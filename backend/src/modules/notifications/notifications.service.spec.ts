@@ -681,6 +681,19 @@ describe('notifications', () => {
     expect(written.create.updatedBy).toBe('user-1');
   });
 
+  it('a partial save keeps what it does not name (a disabled alert stays disabled)', async () => {
+    const { service } = makeHarness();
+    await service.updateSetting(COMPANY, 'user-1', STOCK_BELOW_MINIMUM, {
+      isEnabled: false,
+      roles: ['MANAGER'],
+      warehouseIds: [WAREHOUSE],
+    });
+
+    const after = await service.updateSetting(COMPANY, 'user-1', STOCK_BELOW_MINIMUM, { severity: 'CRITICAL' });
+
+    expect(after).toMatchObject({ isEnabled: false, severity: 'CRITICAL', roles: ['MANAGER'], warehouseIds: [WAREHOUSE] });
+  });
+
   it('keeps the repeat interval inside a sensible range', async () => {
     const { service } = makeHarness();
 

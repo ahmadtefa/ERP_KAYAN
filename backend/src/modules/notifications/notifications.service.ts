@@ -597,18 +597,24 @@ export class NotificationsService {
     if (severity && !['INFO', 'WARNING', 'CRITICAL'].includes(severity)) {
       throw new NotFoundException({ code: 'NOTIFICATION_SEVERITY_UNKNOWN', message: `Unknown severity: ${dto.severity}` });
     }
+    // A partial save changes only what it names: a field left out keeps the
+    // stored value (a disabled alert stays disabled, a warehouse limit stays).
+    const existing = (await this.prisma.notificationSetting.findUnique({
+      where: { companyId_type: { companyId, type: kind.type } },
+    })) as SettingRow | null;
+    const keptList = (value: unknown): string[] => (Array.isArray(value) ? (value as string[]) : []);
     const data = {
-      isEnabled: dto.isEnabled ?? true,
-      severity: severity ?? null,
-      warehouseIds: dto.warehouseIds ?? [],
+      isEnabled: dto.isEnabled ?? existing?.isEnabled ?? true,
+      severity: dto.severity !== undefined ? (severity ?? null) : (existing?.severity ?? null),
+      warehouseIds: dto.warehouseIds ?? keptList(existing?.warehouseIds),
       expiryDays:
         kind.type === STOCK_EXPIRY_SOON || kind.type === STOCK_EXPIRED
-          ? normalizeExpiryDays(dto.expiryDays)
+          ? normalizeExpiryDays(dto.expiryDays ?? (existing?.expiryDays as number[] | undefined))
           : [],
-      repeatAfterHours: Math.min(Math.max(dto.repeatAfterHours ?? 24, 1), 24 * 30),
-      roles: Array.isArray(dto.roles)
-        ? dto.roles.filter((role) => typeof role === 'string' && role.length > 0)
-        : [],
+      repeatAfterHours: Math.min(Math.max(dto.repeatAfterHours ?? existing?.repeatAfterHours ?? 24, 1), 24 * 30),
+      roles: (dto.roles !== undefined ? dto.roles : keptList(existing?.roles)).filter(
+        (role) => typeof role === 'string' && role.length > 0,
+      ),
       updatedBy: userId,
     };
     await this.prisma.notificationSetting.upsert({

@@ -34,6 +34,7 @@ class UpdateNotificationSettingDto {
   @IsOptional() @IsArray() warehouseIds?: string[];
   @IsOptional() @IsArray() expiryDays?: number[];
   @IsOptional() @IsNumber() @Min(1) @Max(720) repeatAfterHours?: number;
+  @IsOptional() @IsArray() roles?: string[];
 }
 
 /// The notification centre.
