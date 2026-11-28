@@ -466,14 +466,14 @@ export class CashVouchersService {
           }
           const dueForeign = fxInvoice.foreignTotal.minus(fxInvoice.foreignPaid);
           if (allocation.amount.greaterThan(dueForeign)) {
-            throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Purchase invoice ${invoice.invoiceNumber} has only ${dueForeign.toFixed(MONEY_SCALE)} ${voucher.currency} left to pay; ${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.` });
+            throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Purchase invoice ${invoice.invoiceNumber} has only ${dueForeign.toFixed(MONEY_SCALE)} ${voucher.currency} left to pay; ${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.`, params: { number: invoice.invoiceNumber, due: `${dueForeign.toFixed(MONEY_SCALE)} ${voucher.currency}`, allocated: `${allocation.amount.toFixed(MONEY_SCALE)} ${voucher.currency}` } });
           }
           // The payable leaves the books at the invoice's own rate; the last payment clears
           // exactly what is left. Gain is positive when the cash paid is less than the payable cleared.
           const dueBase = invoice.totalAmount.minus(invoice.paidAmount);
           const baseSettled = allocation.amount.equals(dueForeign) ? dueBase : toBase(allocation.amount, fxInvoice.rate);
           if (baseSettled.greaterThan(dueBase)) {
-            throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Purchase invoice ${invoice.invoiceNumber} has only ${dueBase.toFixed(MONEY_SCALE)} left to pay` });
+            throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Purchase invoice ${invoice.invoiceNumber} has only ${dueBase.toFixed(MONEY_SCALE)} left to pay`, params: { number: invoice.invoiceNumber, due: `${dueBase.toFixed(MONEY_SCALE)}`, allocated: `${allocation.amount.toFixed(MONEY_SCALE)}` } });
           }
           const cashBase = toBase(allocation.amount, voucherRate);
           const gain = baseSettled.minus(cashBase);
@@ -508,14 +508,14 @@ export class CashVouchersService {
           }
           const dueForeign = fxInvoice.foreignTotal.minus(fxInvoice.foreignPaid);
           if (allocation.amount.greaterThan(dueForeign)) {
-            throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${dueForeign.toFixed(MONEY_SCALE)} ${voucher.currency} left to pay; ${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.` });
+            throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${dueForeign.toFixed(MONEY_SCALE)} ${voucher.currency} left to pay; ${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.`, params: { number: invoice.invoiceNumber, due: `${dueForeign.toFixed(MONEY_SCALE)} ${voucher.currency}`, allocated: `${allocation.amount.toFixed(MONEY_SCALE)} ${voucher.currency}` } });
           }
           // The receivable leaves the books at the invoice's own rate. The last payment clears
           // exactly what is left, so rounding never strands a few piastres on the invoice.
           const dueBase = invoice.totalAmount.minus(invoice.paidAmount);
           const baseSettled = allocation.amount.equals(dueForeign) ? dueBase : toBase(allocation.amount, fxInvoice.rate);
           if (baseSettled.greaterThan(dueBase)) {
-            throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${dueBase.toFixed(MONEY_SCALE)} left to pay` });
+            throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${dueBase.toFixed(MONEY_SCALE)} left to pay`, params: { number: invoice.invoiceNumber, due: `${dueBase.toFixed(MONEY_SCALE)}`, allocated: `${allocation.amount.toFixed(MONEY_SCALE)}` } });
           }
           const cashBase = toBase(allocation.amount, voucherRate);
           settled.push({ allocationId: allocation.id, base: baseSettled, foreign: allocation.amount, diff: cashBase.minus(baseSettled) });
@@ -565,7 +565,7 @@ export class CashVouchersService {
           const due = invoice.totalAmount.minus(invoice.paidAmount).minus(returnedSales);
           if (allocation.amount.greaterThan(due)) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} left to pay; ` +
-                `${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.` });
+                `${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.`, params: { number: invoice.invoiceNumber, due: `${due.toFixed(MONEY_SCALE)}`, allocated: `${allocation.amount.toFixed(MONEY_SCALE)}` } });
           }
           await tx.salesInvoice.update({
             where: { id: invoice.id },
@@ -619,7 +619,7 @@ export class CashVouchersService {
           const due = invoice.totalAmount.minus(invoice.paidAmount).minus(returnedPurchase);
           if (allocation.amount.greaterThan(due)) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Purchase invoice ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} left to pay; ` +
-                `${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.` });
+                `${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.`, params: { number: invoice.invoiceNumber, due: `${due.toFixed(MONEY_SCALE)}`, allocated: `${allocation.amount.toFixed(MONEY_SCALE)}` } });
           }
           await tx.purchaseInvoice.update({
             where: { id: invoice.id },
@@ -1096,7 +1096,7 @@ export class CashVouchersService {
       owed.set(id, used);
       const due = fxInvoice.foreignTotal.minus(fxInvoice.foreignPaid);
       if (used.greaterThan(due)) {
-        throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} ${currency} left to pay; ${used.toFixed(MONEY_SCALE)} was allocated to it.` });
+        throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} ${currency} left to pay; ${used.toFixed(MONEY_SCALE)} was allocated to it.`, params: { number: invoice.invoiceNumber, due: `${due.toFixed(MONEY_SCALE)} ${currency}`, allocated: `${used.toFixed(MONEY_SCALE)} ${currency}` } });
       }
     }
   }
@@ -1279,7 +1279,7 @@ export class CashVouchersService {
       const due = invoice.totalAmount.minus(invoice.paidAmount);
       if (total.greaterThan(due)) {
         throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `${label} ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} left to pay; ` +
-            `${total.toFixed(MONEY_SCALE)} was allocated to it.` });
+            `${total.toFixed(MONEY_SCALE)} was allocated to it.`, params: { number: invoice.invoiceNumber, due: `${due.toFixed(MONEY_SCALE)}`, allocated: `${total.toFixed(MONEY_SCALE)}` } });
       }
     }
   }

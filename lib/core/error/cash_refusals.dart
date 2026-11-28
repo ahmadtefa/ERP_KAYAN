@@ -102,8 +102,8 @@ const Map<String, List<String>> cashRefusals = {
     'One of the invoices is in a different currency from the voucher. Choose invoices in the voucher currency. Nothing was saved.',
   ],
   'VOUCHER_INVOICE_OVERPAID': [
-    'المبلغ الموزع على إحدى الفواتير أكبر من المتبقي عليها. قلّل المبلغ إلى المتبقي أو أقل. لم يُحفظ شيء.',
-    'The amount allocated to one invoice is more than what is left to pay on it. Lower it to the remaining amount or less. Nothing was saved.',
+    'الفاتورة {number}: المتبقي عليها {due} فقط بعد خصم المسدد والمرتجعات المرحّلة، والمبلغ الموزع عليها {allocated} أكبر من ذلك. قلّل المبلغ إلى {due} أو أقل. لم يُحفظ شيء.',
+    'Invoice {number} has only {due} left to pay after payments and posted returns, and {allocated} was allocated to it. Lower the amount to {due} or less. Nothing was saved.',
   ],
   'VOUCHER_INVOICE_REVERSED': [
     'إحدى الفواتير مُعكوسة فلا تُسدَّد. أزلها من التوزيع. لم يُحفظ شيء.',
