@@ -63,34 +63,54 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final user = ref.watch(currentUserProvider);
+    final canUsers = user?.can('admin.users.manage') ?? false;
+    final canRoles = user?.can('admin.roles.manage') ?? false;
+    final canAudit = user?.can('admin.audit.read') ?? false;
+    if (!canUsers && !canRoles && !canAudit) {
+      final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+      return Center(
+        child: Text(
+          isArabic
+              ? 'لا تملك صلاحية لأي قسم في الإدارة. اطلب من مدير النظام منحك الصلاحية المناسبة.'
+              : 'You do not have access to any part of Administration. Ask the system administrator to give you the right access.',
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
     return DefaultTabController(
-      length: 3,
+      length: (canUsers ? 1 : 0) + (canRoles ? 1 : 0) + (canAudit ? 1 : 0),
       child: Column(
         children: [
           TabBar(
             tabs: [
-              Tab(text: l10n.users, icon: const Icon(Icons.person_outline)),
-              Tab(text: l10n.roles, icon: const Icon(Icons.badge_outlined)),
-              Tab(
-                text: l10n.auditTrail,
-                icon: const Icon(Icons.history_outlined),
-              ),
+              if (canUsers)
+                Tab(text: l10n.users, icon: const Icon(Icons.person_outline)),
+              if (canRoles)
+                Tab(text: l10n.roles, icon: const Icon(Icons.badge_outlined)),
+              if (canAudit)
+                Tab(
+                  text: l10n.auditTrail,
+                  icon: const Icon(Icons.history_outlined),
+                ),
             ],
           ),
           Expanded(
             child: TabBarView(
               children: [
-                _UsersTab(
-                  exitRelay: _exitRelay,
-                  actionStarted: _actionStarted,
-                  actionFinished: _actionFinished,
-                ),
-                _RolesTab(
-                  exitRelay: _exitRelay,
-                  actionStarted: _actionStarted,
-                  actionFinished: _actionFinished,
-                ),
-                const _AuditTab(),
+                if (canUsers)
+                  _UsersTab(
+                    exitRelay: _exitRelay,
+                    actionStarted: _actionStarted,
+                    actionFinished: _actionFinished,
+                  ),
+                if (canRoles)
+                  _RolesTab(
+                    exitRelay: _exitRelay,
+                    actionStarted: _actionStarted,
+                    actionFinished: _actionFinished,
+                  ),
+                if (canAudit) const _AuditTab(),
               ],
             ),
           ),
@@ -662,6 +682,9 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
     final l10n = context.l10n;
     final async = ref.watch(usersListProvider);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    // The user form and the permission dialogs read the roles list and the
+    // permission catalogue, which belong to the roles permission.
+    final canRoles = ref.watch(currentUserProvider)?.can('admin.roles.manage') ?? false;
 
     return ModuleScaffold(
       title: l10n.users,
@@ -672,12 +695,14 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
             hint: l10n.searchUsers,
             onChanged: (value) => setState(() => _query = value.trim()),
           ),
-          const SizedBox(width: 12),
-          FilledButton.icon(
-            onPressed: _busy ? null : () => _edit(),
-            icon: const Icon(Icons.person_add_alt),
-            label: Text(l10n.newUser),
-          ),
+          if (canRoles) ...[
+            const SizedBox(width: 12),
+            FilledButton.icon(
+              onPressed: _busy ? null : () => _edit(),
+              icon: const Icon(Icons.person_add_alt),
+              label: Text(l10n.newUser),
+            ),
+          ],
         ],
       ),
       body: AsyncStateView<List<Json>>(
@@ -725,16 +750,19 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
               icon: const Icon(Icons.photo_camera_outlined, size: 20),
               onPressed: _busy ? null : () => _changePhoto(row),
             ),
+            if (canRoles)
             IconButton(
               tooltip: l10n.extraPermissions,
               icon: const Icon(Icons.rule_outlined, size: 20),
               onPressed: _busy ? null : () => _editExtraPermissions(row),
             ),
+            if (canRoles)
             IconButton(
               tooltip: l10n.edit,
               icon: const Icon(Icons.edit_outlined, size: 20),
               onPressed: _busy ? null : () => _edit(existing: row),
             ),
+            if (canRoles)
             IconButton(
               tooltip: 'الصلاحيات المرفوضة / Denied permissions',
               icon: const Icon(Icons.block_outlined, size: 20),
@@ -1692,6 +1720,9 @@ class _AuditTabState extends ConsumerState<_AuditTab> {
   }
 
   Future<void> _loadUsers() async {
+    // The user list needs the users permission; an auditor without it simply
+    // gets no user filter instead of a refused request.
+    if (!(ref.read(currentUserProvider)?.can('admin.users.manage') ?? false)) return;
     try {
       final body = await ref.read(apiClientProvider).getObject('/admin/users');
       if (mounted) setState(() => _users = listOf(body['items']));
