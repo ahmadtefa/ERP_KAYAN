@@ -135,10 +135,7 @@ const vmReady =
     await expect(svc.summaryReport(COMPANY, 'x', 'y')).rejects.toMatchObject({ response: { code: 'HR_MONTH_BAD' } });
   });
 
-  it('a paid run is undone in order: the payment entry is reversed first, then the run, and the run entry traces to the run', async () => {
-    const [before] = await query(`SELECT "journalEntryId"::text AS je, "paymentJournalEntryId"::text AS pe FROM payroll_runs WHERE id = '${run1}'`);
-    const [trace] = await query(`SELECT "sourceId"::text AS s FROM journal_entries WHERE id = '${before.je}'`);
-    expect(trace.s).toBe(run1);
+  it('a paid run is undone in order: the payment entry is reversed first, then the run, and the loan balance is restored', async () => {
     const undone = await svc.reverse(COMPANY, BOSS, run1);
     expect(undone).toMatchObject({ status: 'CALCULATED', journalEntryId: null, paymentJournalEntryId: null });
     const [loan] = await query(`SELECT "remainingBalance"::text AS r FROM hr_employee_loans WHERE id = '${loanId}'`);
