@@ -59,20 +59,22 @@ AppUser _with(List<String> permissions) => AppUser(
       permissions: permissions,
     );
 
+Finder _tab(String label) => find.descendant(of: find.byType(TabBar), matching: find.text(label));
+
 void main() {
   testWidgets('an auditor sees only the audit tab and never asks for the users list', (tester) async {
     final api = await _open(tester, _with(['admin.audit.read']));
-    expect(find.text('Audit trail'), findsOneWidget);
-    expect(find.text('Users'), findsNothing);
-    expect(find.text('Roles'), findsNothing);
+    expect(_tab('Audit trail'), findsOneWidget);
+    expect(_tab('Users'), findsNothing);
+    expect(_tab('Roles'), findsNothing);
     expect(api.paths.any((p) => p.contains('/admin/users')), isFalse);
   });
 
   testWidgets('a user manager without the roles permission gets no new-user button', (tester) async {
     await _open(tester, _with(['admin.users.manage']));
-    expect(find.text('Users'), findsWidgets);
-    expect(find.text('Roles'), findsNothing);
-    expect(find.text('Audit trail'), findsNothing);
+    expect(_tab('Users'), findsOneWidget);
+    expect(_tab('Roles'), findsNothing);
+    expect(_tab('Audit trail'), findsNothing);
     expect(find.widgetWithText(FilledButton, 'New user'), findsNothing);
   });
 
@@ -84,9 +86,9 @@ void main() {
 
   testWidgets('a super administrator still sees all three tabs and the new-user button', (tester) async {
     await _open(tester, fullAccessTestUser);
-    expect(find.text('Users'), findsWidgets);
-    expect(find.text('Roles'), findsOneWidget);
-    expect(find.text('Audit trail'), findsOneWidget);
+    expect(_tab('Users'), findsOneWidget);
+    expect(_tab('Roles'), findsOneWidget);
+    expect(_tab('Audit trail'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'New user'), findsOneWidget);
   });
 }
