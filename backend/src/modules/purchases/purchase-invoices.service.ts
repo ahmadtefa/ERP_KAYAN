@@ -784,10 +784,8 @@ export class PurchaseInvoicesService {
         });
         if (!item) throw new BadRequestException({ code: 'LINE_ITEM_MISSING', message: 'An invoice line references a missing item' });
         if (!item.isStockTracked) {
-          throw new BadRequestException(
-            `Item ${item.code} is not stock-tracked, so it cannot be purchased through a ` +
-              'purchase invoice. Record a journal entry for it instead.',
-          );
+          throw new BadRequestException({ code: 'PURCHASE_ITEM_NOT_TRACKED', message: `Item ${item.code} is not stock-tracked, so it cannot be purchased through a ` +
+              'purchase invoice. Record a journal entry for it instead.', params: { code: item.code } });
         }
 
         // The purchase price becomes the cost of what is received.

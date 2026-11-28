@@ -483,10 +483,8 @@ export class OpeningBalancesService {
           select: { id: true },
         });
         if (openingStockAtCreate) {
-          throw new BadRequestException(
-            `Item ${item.code} already has opening stock recorded when it was created. ` +
-              'Remove that opening stock or leave the item out of this document.',
-          );
+          throw new BadRequestException({ code: 'OPENING_ITEM_HAS_STOCK', message: `Item ${item.code} already has opening stock recorded when it was created. ` +
+              'Remove that opening stock or leave the item out of this document.', params: { code: item.code } });
         }
 
         const openShelf = (line as { storageLocationId?: string | null }).storageLocationId ?? null;
@@ -789,16 +787,14 @@ export class OpeningBalancesService {
       });
       if (!account) throw new BadRequestException({ code: 'OPENING_LINE_ACCOUNT_NOT_FOUND', message: `Line ${index + 1}: the account does not exist` });
       if (!account.isPostable) {
-        throw new BadRequestException(
-          `Line ${index + 1}: account ${account.code} is a grouping account and cannot carry a balance`,
-        );
+        throw new BadRequestException({ code: 'OPENING_ACCOUNT_GROUPING', message: `Line ${index + 1}: account ${account.code} is a grouping account and cannot carry a balance`, params: { line: index + 1, code: account.code } });
       }
       if (!account.isActive) {
-        throw new BadRequestException(`Line ${index + 1}: account ${account.code} is inactive`);
+        throw new BadRequestException({ code: 'OPENING_ACCOUNT_INACTIVE', message: `Line ${index + 1}: account ${account.code} is inactive`, params: { line: index + 1, code: account.code } });
       }
 
       if (currency && account.currency && account.currency !== currency) {
-        throw new BadRequestException(`Line ${index + 1}: account ${account.code} uses ${account.currency}, expected ${currency}`);
+        throw new BadRequestException({ code: 'OPENING_ACCOUNT_CURRENCY', message: `Line ${index + 1}: account ${account.code} uses ${account.currency}, expected ${currency}`, params: { line: index + 1, code: account.code, currency: account.currency, expected: currency } });
       }
       if (currency && (raw.customerId || raw.supplierId)) {
         const key = raw.customerId ? 'accountsReceivable' : 'accountsPayable';

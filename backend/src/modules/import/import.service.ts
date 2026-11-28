@@ -1067,7 +1067,7 @@ export class ImportService {
         }
         for (const row of newRows.values()) {
           if (currentByCode.has(row.code)) {
-            throw new BadRequestException(`Account code "${row.code}" changed while this workbook was being imported. Read it again and retry.`);
+            throw new BadRequestException({ code: 'IMPORT_ACCOUNT_CHANGED', message: `Account code "${row.code}" changed while this workbook was being imported. Read it again and retry.`, params: { code: row.code } });
           }
         }
         const idByCode = new Map<string, string>();

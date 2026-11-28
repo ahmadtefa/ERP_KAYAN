@@ -1938,9 +1938,7 @@ export class BatchesService {
     });
     if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND', message: 'Item not found' });
     if (!item.isStockTracked) {
-      throw new BadRequestException(
-        `الصنف ${item.code} غير مخزني. / Item ${item.code} is not stock-tracked.`,
-      );
+      throw new BadRequestException({ code: 'BATCH_ITEM_NOT_TRACKED', message: `الصنف ${item.code} غير مخزني. / Item ${item.code} is not stock-tracked.`, params: { code: item.code } });
     }
     return item;
   }

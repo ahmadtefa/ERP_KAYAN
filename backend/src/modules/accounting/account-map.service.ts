@@ -97,15 +97,13 @@ export class AccountMapService {
       const code = map[key];
       const account = accounts.find((a) => a.code === code);
       if (!account) {
-        throw new BadRequestException(
-          `Required account ${code} (${key}) does not exist in this company's chart of accounts`,
-        );
+        throw new BadRequestException({ code: 'ACCOUNT_MAP_MISSING', message: `Required account ${code} (${key}) does not exist in this company's chart of accounts`, params: { code: code, key: key } });
       }
       if (!account.isPostable) {
-        throw new BadRequestException(`Account ${code} cannot receive postings`);
+        throw new BadRequestException({ code: 'ACCOUNT_MAP_GROUPING', message: `Account ${code} cannot receive postings`, params: { code: code } });
       }
       if (!account.isActive) {
-        throw new BadRequestException(`Account ${code} is inactive`);
+        throw new BadRequestException({ code: 'ACCOUNT_MAP_INACTIVE', message: `Account ${code} is inactive`, params: { code: code } });
       }
       result[key] = account.id;
     }

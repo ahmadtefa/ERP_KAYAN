@@ -258,7 +258,7 @@ export class CashVouchersService {
       });
       if (!center) throw new BadRequestException({ code: 'VOUCHER_COST_CENTER_MISSING', message: 'The cost center does not exist' });
       if (!center.isActive) {
-        throw new BadRequestException(`Cost center ${center.code} is inactive`);
+        throw new BadRequestException({ code: 'VOUCHER_COST_CENTER_INACTIVE', message: `Cost center ${center.code} is inactive`, params: { code: center.code } });
       }
       if (!party.counterAccountId) {
         throw new BadRequestException({ code: 'VOUCHER_COST_CENTER_NEEDS_COUNTER', message: 'A cost center can only be recorded on a voucher that names a counter account' });
@@ -1275,9 +1275,9 @@ export class CashVouchersService {
       });
       if (!account) throw new BadRequestException({ code: 'ACCOUNT_MISSING', message: 'The counter account does not exist' });
       if (!account.isPostable) {
-        throw new BadRequestException(`Account ${account.code} is a grouping account`);
+        throw new BadRequestException({ code: 'VOUCHER_COUNTER_GROUPING', message: `Account ${account.code} is a grouping account`, params: { code: account.code } });
       }
-      if (!account.isActive) throw new BadRequestException(`Account ${account.code} is inactive`);
+      if (!account.isActive) throw new BadRequestException({ code: 'VOUCHER_COUNTER_INACTIVE', message: `Account ${account.code} is inactive`, params: { code: account.code } });
     }
 
     const parties = [dto.customerId, dto.supplierId].filter(Boolean).length;

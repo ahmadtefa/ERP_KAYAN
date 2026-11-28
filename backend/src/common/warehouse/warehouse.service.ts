@@ -125,7 +125,7 @@ export class WarehouseService {
       select: { id: true, deletedAt: true },
     });
     if (existing && !existing.deletedAt) {
-      throw new ConflictException(`Warehouse code ${code} is already used`);
+      throw new ConflictException({ code: 'WAREHOUSE_CODE_TAKEN', message: `Warehouse code ${code} is already used`, params: { code: code } });
     }
 
     // The first warehouse of a branch is its default without being asked:
@@ -526,12 +526,10 @@ export class WarehouseService {
       });
       if (!named) throw new BadRequestException({ code: 'WAREHOUSE_MISSING', message: 'The warehouse does not exist in this company' });
       if (named.branchId !== branchId) {
-        throw new BadRequestException(
-          `Warehouse ${named.code} belongs to another branch; a document cannot move goods across branches`,
-        );
+        throw new BadRequestException({ code: 'WAREHOUSE_OTHER_BRANCH', message: `Warehouse ${named.code} belongs to another branch; a document cannot move goods across branches`, params: { code: named.code } });
       }
       if (!named.isActive) {
-        throw new BadRequestException(`Warehouse ${named.code} is inactive`);
+        throw new BadRequestException({ code: 'WAREHOUSE_DOC_INACTIVE', message: `Warehouse ${named.code} is inactive`, params: { code: named.code } });
       }
       return named.id;
     }

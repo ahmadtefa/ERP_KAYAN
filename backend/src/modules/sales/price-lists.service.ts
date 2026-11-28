@@ -108,7 +108,7 @@ export class PriceListsService {
       select: { id: true, deletedAt: true },
     });
     if (existing && !existing.deletedAt) {
-      throw new ConflictException(`Price list code ${code} is already used`);
+      throw new ConflictException({ code: 'PRICE_LIST_CODE_TAKEN', message: `Price list code ${code} is already used`, params: { code: code } });
     }
 
     const created = await this.prisma.priceList.create({
@@ -386,9 +386,9 @@ export class PriceListsService {
       select: { isActive: true, validTo: true, code: true },
     });
     if (!list) throw new NotFoundException({ code: 'PRICE_LIST_NOT_FOUND', message: 'Price list not found' });
-    if (!list.isActive) throw new BadRequestException(`Price list ${list.code} is inactive`);
+    if (!list.isActive) throw new BadRequestException({ code: 'PRICE_LIST_INACTIVE', message: `Price list ${list.code} is inactive`, params: { code: list.code } });
     if (list.validTo && new Date() > list.validTo) {
-      throw new BadRequestException(`Price list ${list.code} expired`);
+      throw new BadRequestException({ code: 'PRICE_LIST_EXPIRED', message: `Price list ${list.code} expired`, params: { code: list.code } });
     }
   }
 

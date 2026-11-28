@@ -187,9 +187,7 @@ export class CompanyService {
           select: { id: true },
         });
         if (clash) {
-          throw new ConflictException(
-            `Another company already uses the code "${code}"`,
-          );
+          throw new ConflictException({ code: 'COMPANY_CODE_IN_USE', message: `Another company already uses the code "${code}"`, params: { code: code } });
         }
       }
 
@@ -370,9 +368,7 @@ export class CompanyService {
         select: { id: true },
       });
       if (clash) {
-        throw new ConflictException(
-          `Branch code "${dto.code}" already exists in this company`,
-        );
+        throw new ConflictException({ code: 'BRANCH_CODE_TAKEN', message: `Branch code "${dto.code}" already exists in this company`, params: { code: dto.code } });
       }
 
       if (kind === 'HEADQUARTERS') {
@@ -381,10 +377,8 @@ export class CompanyService {
           select: { id: true, code: true },
         });
         if (existingHq) {
-          throw new ConflictException(
-            `This company already has a headquarters (code "${existingHq.code}"). ` +
-              'A company has exactly one headquarters.',
-          );
+          throw new ConflictException({ code: 'COMPANY_HQ_EXISTS', message: `This company already has a headquarters (code "${existingHq.code}"). ` +
+              'A company has exactly one headquarters.', params: { code: existingHq.code } });
         }
       }
 
@@ -470,9 +464,7 @@ export class CompanyService {
           select: { code: true },
         });
         if (otherHq) {
-          throw new ConflictException(
-            `This company already has a headquarters (code "${otherHq.code}")`,
-          );
+          throw new ConflictException({ code: 'COMPANY_HQ_EXISTS', message: `This company already has a headquarters (code "${otherHq.code}")`, params: { code: otherHq.code } });
         }
       }
 

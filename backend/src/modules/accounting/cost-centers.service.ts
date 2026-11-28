@@ -155,7 +155,7 @@ export class CostCentersService {
       select: { id: true, deletedAt: true },
     });
     if (existing && !existing.deletedAt) {
-      throw new ConflictException(`Cost center code ${code} is already used`);
+      throw new ConflictException({ code: 'COST_CENTER_CODE_TAKEN', message: `Cost center code ${code} is already used`, params: { code: code } });
     }
 
     const created = await this.prisma.costCenter.create({
@@ -513,16 +513,12 @@ export class CostCentersService {
     const day = entryDate.toISOString().slice(0, 10);
     for (const row of rows) {
       if (!row.isActive) {
-        throw new BadRequestException(
-          `Cost center ${row.code} is inactive and cannot receive new postings`,
-        );
+        throw new BadRequestException({ code: 'COST_CENTER_POST_INACTIVE', message: `Cost center ${row.code} is inactive and cannot receive new postings`, params: { code: row.code } });
       }
       const start = row.startDate ? row.startDate.toISOString().slice(0, 10) : null;
       const end = row.endDate ? row.endDate.toISOString().slice(0, 10) : null;
       if ((start && day < start) || (end && day > end)) {
-        throw new BadRequestException(
-          `Cost center ${row.code} is not valid on ${day}`,
-        );
+        throw new BadRequestException({ code: 'COST_CENTER_OUT_OF_DATES', message: `Cost center ${row.code} is not valid on ${day}`, params: { code: row.code, day: day } });
       }
     }
   }

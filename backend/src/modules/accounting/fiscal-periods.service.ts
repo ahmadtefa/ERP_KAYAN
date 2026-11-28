@@ -164,9 +164,7 @@ export class FiscalPeriodsService {
         startDate: { lte: endDate }, endDate: { gte: startDate } },
     });
     if (overlapping) {
-      throw new BadRequestException(
-        `That range overlaps period ${overlapping.code} (${this.day(overlapping.startDate)} to ${this.day(overlapping.endDate)})`,
-      );
+      throw new BadRequestException({ code: 'PERIOD_RANGE_OVERLAP', message: `That range overlaps period ${overlapping.code} (${this.day(overlapping.startDate)} to ${this.day(overlapping.endDate)})`, params: { code: overlapping.code, from: this.day(overlapping.startDate), to: this.day(overlapping.endDate) } });
     }
   }
 

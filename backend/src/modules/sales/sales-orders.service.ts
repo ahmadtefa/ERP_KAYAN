@@ -202,7 +202,7 @@ export class SalesOrdersService {
       select: { id: true, isActive: true, code: true },
     });
     if (!customer) throw new BadRequestException({ code: 'SALES_CUSTOMER_MISSING', message: 'The customer does not exist in this company' });
-    if (!customer.isActive) throw new BadRequestException(`Customer ${customer.code} is inactive`);
+    if (!customer.isActive) throw new BadRequestException({ code: 'SALES_ORDER_CUSTOMER_INACTIVE', message: `Customer ${customer.code} is inactive`, params: { code: customer.code } });
 
     const orderDate = this.date(dto.orderDate, 'orderDate');
     const rawLines = Array.isArray(dto.lines) ? (dto.lines as OrderLineInput[]) : [];
@@ -601,7 +601,7 @@ export class SalesOrdersService {
         select: { id: true, code: true, nameEn: true, unit: true, isActive: true, salePrice: true, taxRate: true, units: true },
       });
       if (!item) throw new BadRequestException({ code: 'LINE_ITEM_MISSING', message: `Line ${index + 1}: the item does not exist` });
-      if (!item.isActive) throw new BadRequestException(`Line ${index + 1}: item ${item.code} is inactive`);
+      if (!item.isActive) throw new BadRequestException({ code: 'SALES_ORDER_ITEM_INACTIVE', message: `Line ${index + 1}: item ${item.code} is inactive`, params: { line: index + 1, code: item.code } });
 
       const enteredQuantity = parseDocumentQuantity(raw.quantity, `Line ${index + 1} quantity`);
       if (enteredQuantity.lessThanOrEqualTo(0)) throw new BadRequestException({ code: 'LINE_QTY_POSITIVE', message: `Line ${index + 1} quantity must be greater than zero` });

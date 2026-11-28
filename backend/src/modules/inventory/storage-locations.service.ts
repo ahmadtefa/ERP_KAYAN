@@ -167,9 +167,7 @@ export class StorageLocationsService {
       select: { id: true },
     });
     if (duplicate) {
-      throw new ConflictException(
-        `الكود ${input.code} مستخدم في هذا المخزن. / Code ${input.code} already exists here.`,
-      );
+      throw new ConflictException({ code: 'LOCATION_CODE_TAKEN', message: `الكود ${input.code} مستخدم في هذا المخزن. / Code ${input.code} already exists here.`, params: { code: input.code } });
     }
 
     const created = await this.prisma.storageLocation.create({
@@ -229,7 +227,7 @@ export class StorageLocationsService {
         select: { id: true },
       });
       if (duplicate) {
-        throw new ConflictException(`Code ${input.code} already exists in this warehouse`);
+        throw new ConflictException({ code: 'LOCATION_CODE_TAKEN', message: `Code ${input.code} already exists in this warehouse`, params: { code: input.code } });
       }
     }
     if (input.parentId !== undefined && input.parentId !== existing.parentId) {

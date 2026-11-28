@@ -1037,10 +1037,8 @@ export class SalesInvoicesService {
         // for it: there would be nothing to point at when somebody asks which
         // batch the customer received.
         if (batchPolicyOf(item).requiresBatch && !warehouseId) {
-          throw new BadRequestException(
-            `الصنف ${item.code} يتطلب دفعة ولا يوجد مخزن للفرع. / ` +
-              `Item ${item.code} is lot-controlled, and this branch has no warehouse to issue it from.`,
-          );
+          throw new BadRequestException({ code: 'SALES_LOT_NO_WAREHOUSE', message: `الصنف ${item.code} يتطلب دفعة ولا يوجد مخزن للفرع. / ` +
+              `Item ${item.code} is lot-controlled, and this branch has no warehouse to issue it from.`, params: { code: item.code } });
         }
 
         // Where the goods come from. When the item has placed stock in this
@@ -1160,12 +1158,10 @@ export class SalesInvoicesService {
                 });
                 const response = error.getResponse();
                 const original = typeof response === 'string' ? response : ((response as { message?: string }).message ?? '');
-                throw new BadRequestException(
-                  `السطر ${line.lineNumber} (${item.code}) من الموقع ${code?.code ?? entry.storageLocationId}: ${original} ` +
+                throw new BadRequestException({ code: 'SALES_LOCATION_LINE_REFUSED', message: `السطر ${line.lineNumber} (${item.code}) من الموقع ${code?.code ?? entry.storageLocationId}: ${original} ` +
                     'غيّر الكمية أو اختر موقعًا آخر ثم رحّل؛ بيانات الفاتورة محفوظة. / ' +
                     `Line ${line.lineNumber} (${item.code}) from location ${code?.code ?? entry.storageLocationId}: ${original} ` +
-                    'Lower that quantity or pick another location, then post again. The invoice data is kept.',
-                );
+                    'Lower that quantity or pick another location, then post again. The invoice data is kept.', params: { line: line.lineNumber, code: item.code, location: code?.code ?? entry.storageLocationId } });
               }
               throw error;
             }

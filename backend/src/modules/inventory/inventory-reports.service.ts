@@ -46,14 +46,14 @@ export class InventoryReportsService {
     const nameEn = String(dto.nameEn ?? '').trim();
     const nameAr = String(dto.nameAr ?? '').trim();
     if (!code || !nameEn || !nameAr) {
-      throw new BadRequestException('code, nameEn and nameAr are required');
+      throw new BadRequestException({ code: 'CATEGORY_FIELDS_REQUIRED', message: 'code, nameEn and nameAr are required' });
     }
     const existing = await this.prisma.itemCategory.findFirst({
       where: { companyId, code },
       select: { id: true, deletedAt: true },
     });
     if (existing && !existing.deletedAt) {
-      throw new ConflictException(`Category code ${code} is already used`);
+      throw new ConflictException({ code: 'CATEGORY_CODE_TAKEN', message: `Category code ${code} is already used`, params: { code: code } });
     }
     const created = await this.prisma.itemCategory.create({
       data: { companyId, code, nameEn, nameAr, createdBy: userId, updatedBy: userId },
@@ -148,14 +148,14 @@ export class InventoryReportsService {
         where: { itemId, unit: name, id: { not: unitId } },
         select: { id: true },
       });
-      if (clash) throw new ConflictException(`Item ${item.code} already has a unit called ${name}`);
+      if (clash) throw new ConflictException({ code: 'ITEM_UNIT_NAME_TAKEN', message: `Item ${item.code} already has a unit called ${name}`, params: { code: item.code, unit: name } });
       data.unit = name;
     }
 
     if (dto.factor !== undefined) {
       const factor = this.parseFactor(dto.factor);
       if (isBase && !factor.equals(1)) {
-        throw new BadRequestException(`factor must be 1 for the base unit of ${item.code}`);
+        throw new BadRequestException({ code: 'UNIT_BASE_FACTOR', message: `factor must be 1 for the base unit of ${item.code}`, params: { code: item.code } });
       }
       data.factor = factor;
     }
@@ -452,11 +452,9 @@ export class InventoryReportsService {
         include: { item: { select: { code: true } } },
       }),
     ]);
-    if (item) throw new ConflictException(`Barcode ${barcode} is already assigned to item ${item.code}`);
+    if (item) throw new ConflictException({ code: 'BARCODE_TAKEN_ITEM', message: `Barcode ${barcode} is already assigned to item ${item.code}`, params: { barcode: barcode, code: item.code } });
     if (unit) {
-      throw new ConflictException(
-        `Barcode ${barcode} is already assigned to unit ${unit.unit} of item ${unit.item.code}`,
-      );
+      throw new ConflictException({ code: 'BARCODE_TAKEN_UNIT', message: `Barcode ${barcode} is already assigned to unit ${unit.unit} of item ${unit.item.code}`, params: { barcode: barcode, unit: unit.unit, code: unit.item.code } });
     }
   }
 
@@ -481,9 +479,7 @@ export class InventoryReportsService {
 
     const factor = this.parseFactor(dto.factor);
     if (unit === item.unit && !factor.equals(1)) {
-      throw new BadRequestException(
-        `factor must be 1 for the base unit of ${item.code}`,
-      );
+      throw new BadRequestException({ code: 'UNIT_BASE_FACTOR', message: `factor must be 1 for the base unit of ${item.code}`, params: { code: item.code } });
     }
 
     const barcode = String(dto.barcode ?? '').trim() || null;
@@ -499,15 +495,15 @@ export class InventoryReportsService {
         }),
       ]);
       if (itemBarcode) {
-        throw new ConflictException(`Barcode ${barcode} is already assigned to item ${itemBarcode.code}`);
+        throw new ConflictException({ code: 'BARCODE_TAKEN_ITEM', message: `Barcode ${barcode} is already assigned to item ${itemBarcode.code}`, params: { barcode: barcode, code: itemBarcode.code } });
       }
       if (unitBarcode) {
-        throw new ConflictException(`Barcode ${barcode} is already assigned to unit ${unitBarcode.unit} of item ${unitBarcode.item.code}`);
+        throw new ConflictException({ code: 'BARCODE_TAKEN_UNIT', message: `Barcode ${barcode} is already assigned to unit ${unitBarcode.unit} of item ${unitBarcode.item.code}`, params: { barcode: barcode, unit: unitBarcode.unit, code: unitBarcode.item.code } });
       }
     }
 
     const existing = await this.prisma.itemUnit.findFirst({ where: { itemId, unit } });
-    if (existing) throw new ConflictException(`Item ${item.code} already has a unit called ${unit}`);
+    if (existing) throw new ConflictException({ code: 'ITEM_UNIT_NAME_TAKEN', message: `Item ${item.code} already has a unit called ${unit}`, params: { code: item.code, unit: unit } });
 
     const created = await this.prisma.itemUnit.create({
       data: {

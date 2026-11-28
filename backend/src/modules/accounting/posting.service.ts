@@ -230,11 +230,9 @@ export class PostingService {
     const entryDate = request.entryDate;
     const period = await this.periods.periodFor(tx, request.companyId, entryDate);
     if (period && period.status === 'CLOSED') {
-      throw new BadRequestException(
-        `Period ${period.code} is closed, so nothing can be posted on ${entryDate
+      throw new BadRequestException({ code: 'PERIOD_CLOSED', message: `Period ${period.code} is closed, so nothing can be posted on ${entryDate
           .toISOString()
-          .slice(0, 10)}`,
-      );
+          .slice(0, 10)}`, params: { code: period.code, day: entryDate.toISOString().slice(0, 10) } });
     }
 
     // The number comes first: it decides where this entry lands in the cash
@@ -370,11 +368,9 @@ export class PostingService {
     // one of its entries with a date inside it.
     const reversalPeriod = await this.periods.periodFor(tx, companyId, entryDate);
     if (reversalPeriod && reversalPeriod.status === 'CLOSED') {
-      throw new BadRequestException(
-        `Period ${reversalPeriod.code} is closed, so the reversal cannot be dated ${entryDate
+      throw new BadRequestException({ code: 'PERIOD_CLOSED_REVERSAL', message: `Period ${reversalPeriod.code} is closed, so the reversal cannot be dated ${entryDate
           .toISOString()
-          .slice(0, 10)}`,
-      );
+          .slice(0, 10)}`, params: { code: reversalPeriod.code, day: entryDate.toISOString().slice(0, 10) } });
     }
 
     const reversal = await tx.journalEntry.create({

@@ -307,11 +307,9 @@ export class JournalEntriesService {
       entry.entryDate,
     );
     if (period && period.status === 'CLOSED') {
-      throw new BadRequestException(
-        `Period ${period.code} is closed, so nothing can be posted on ${entry.entryDate
+      throw new BadRequestException({ code: 'PERIOD_CLOSED', message: `Period ${period.code} is closed, so nothing can be posted on ${entry.entryDate
           .toISOString()
-          .slice(0, 10)}`,
-      );
+          .slice(0, 10)}`, params: { code: period.code, day: entry.entryDate.toISOString().slice(0, 10) } });
     }
 
     return this.transition(companyId, userId, entry, {
@@ -599,11 +597,9 @@ export class JournalEntriesService {
       reversalDate,
     );
     if (period && period.status === 'CLOSED') {
-      throw new BadRequestException(
-        `Period ${period.code} is closed, so the reversal cannot be dated ${reversalDate
+      throw new BadRequestException({ code: 'PERIOD_CLOSED_REVERSAL', message: `Period ${period.code} is closed, so the reversal cannot be dated ${reversalDate
           .toISOString()
-          .slice(0, 10)}`,
-      );
+          .slice(0, 10)}`, params: { code: period.code, day: reversalDate.toISOString().slice(0, 10) } });
     }
 
     const reversal = await this.prisma.$transaction(async (tx) => {

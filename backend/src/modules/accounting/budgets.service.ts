@@ -512,9 +512,7 @@ export class BudgetsService {
       throw new BadRequestException({ code: 'BUDGET_COST_CENTER_MISSING', message: 'costCenterId does not name a cost center of this company' });
     }
     if (requireActive && !center.isActive) {
-      throw new BadRequestException(
-        `Cost center ${center.code} is inactive and cannot receive a new budget`,
-      );
+      throw new BadRequestException({ code: 'BUDGET_CENTER_INACTIVE', message: `Cost center ${center.code} is inactive and cannot receive a new budget`, params: { code: center.code } });
     }
     return center.id;
   }
@@ -535,15 +533,11 @@ export class BudgetsService {
       throw new BadRequestException({ code: 'BUDGET_ACCOUNT_MISSING', message: 'accountId does not name an account of this company' });
     }
     if (!account.isPostable) {
-      throw new BadRequestException(
-        `Account ${account.code} is a heading account, not one that can be posted to`,
-      );
+      throw new BadRequestException({ code: 'BUDGET_ACCOUNT_HEADING', message: `Account ${account.code} is a heading account, not one that can be posted to`, params: { code: account.code } });
     }
     if (!BUDGETABLE_TYPES.has(account.type)) {
-      throw new BadRequestException(
-        `Account ${account.code} is a ${account.type.toLowerCase()} account. ` +
-          'A budget must name a revenue or an expense account.',
-      );
+      throw new BadRequestException({ code: 'BUDGET_ACCOUNT_TYPE', message: `Account ${account.code} is a ${account.type.toLowerCase()} account. ` +
+          'A budget must name a revenue or an expense account.', params: { code: account.code } });
     }
     return account.id;
   }

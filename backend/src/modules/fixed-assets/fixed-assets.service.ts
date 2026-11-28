@@ -1324,7 +1324,7 @@ export class FixedAssetsService {
       throw new BadRequestException({ code: 'ASSET_ACCOUNT_MISSING', message: `The ${role} account does not exist in this company` });
     }
     if (!account.isPostable || !account.isActive) {
-      throw new BadRequestException(`Account ${account.code} cannot receive postings`);
+      throw new BadRequestException({ code: 'ASSET_ACCOUNT_UNPOSTABLE', message: `Account ${account.code} cannot receive postings`, params: { code: account.code } });
     }
   }
 

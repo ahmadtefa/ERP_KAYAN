@@ -279,7 +279,7 @@ export class MasterDataBackupService {
       if (typeof code !== 'string' || !code.trim() || code !== code.trim() || code.length > 40) {
         throw new BadRequestException({ code: 'MD_FILE_INVALID', message: `Record ${index + 1} has an invalid code.` });
       }
-      if (seen.has(code)) throw new BadRequestException(`Code "${code}" appears more than once in the backup.`);
+      if (seen.has(code)) throw new BadRequestException({ code: 'BACKUP_CODE_REPEATED', message: `Code "${code}" appears more than once in the backup.`, params: { code: code } });
       seen.add(code);
       for (const key of fields) {
         if (!(key in row)) continue;

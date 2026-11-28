@@ -236,12 +236,10 @@ export class ItemsService {
       }),
     ]);
     if (item) {
-      throw new ConflictException(`Barcode ${barcode} is already assigned to item ${item.code}`);
+      throw new ConflictException({ code: 'BARCODE_TAKEN_ITEM', message: `Barcode ${barcode} is already assigned to item ${item.code}`, params: { barcode: barcode, code: item.code } });
     }
     if (unit) {
-      throw new ConflictException(
-        `Barcode ${barcode} is already assigned to unit ${unit.unit} of item ${unit.item.code}`,
-      );
+      throw new ConflictException({ code: 'BARCODE_TAKEN_UNIT', message: `Barcode ${barcode} is already assigned to unit ${unit.unit} of item ${unit.item.code}`, params: { barcode: barcode, unit: unit.unit, code: unit.item.code } });
     }
   }
 
@@ -376,7 +374,7 @@ export class ItemsService {
       select: { id: true, deletedAt: true },
     });
     if (existing && !existing.deletedAt) {
-      throw new ConflictException(`Item code ${code} is already used`);
+      throw new ConflictException({ code: 'ITEM_CODE_TAKEN', message: `Item code ${code} is already used`, params: { code: code } });
     }
 
     const barcode = String(dto.barcode ?? '').trim() || null;
@@ -391,8 +389,8 @@ export class ItemsService {
           include: { item: { select: { code: true } } },
         }),
       ]);
-      if (itemBarcode) throw new ConflictException(`Barcode ${barcode} is already assigned to item ${itemBarcode.code}`);
-      if (unitBarcode) throw new ConflictException(`Barcode ${barcode} is already assigned to unit ${unitBarcode.unit} of item ${unitBarcode.item.code}`);
+      if (itemBarcode) throw new ConflictException({ code: 'BARCODE_TAKEN_ITEM', message: `Barcode ${barcode} is already assigned to item ${itemBarcode.code}`, params: { barcode: barcode, code: itemBarcode.code } });
+      if (unitBarcode) throw new ConflictException({ code: 'BARCODE_TAKEN_UNIT', message: `Barcode ${barcode} is already assigned to unit ${unitBarcode.unit} of item ${unitBarcode.item.code}`, params: { barcode: barcode, unit: unitBarcode.unit, code: unitBarcode.item.code } });
     }
 
     const isStockTracked = (dto.isStockTracked as boolean) ?? true;
@@ -705,8 +703,8 @@ export class ItemsService {
             include: { item: { select: { code: true } } },
           }),
         ]);
-        if (itemBarcode) throw new ConflictException(`Barcode ${barcode} is already assigned to item ${itemBarcode.code}`);
-        if (unitBarcode) throw new ConflictException(`Barcode ${barcode} is already assigned to unit ${unitBarcode.unit} of item ${unitBarcode.item.code}`);
+        if (itemBarcode) throw new ConflictException({ code: 'BARCODE_TAKEN_ITEM', message: `Barcode ${barcode} is already assigned to item ${itemBarcode.code}`, params: { barcode: barcode, code: itemBarcode.code } });
+        if (unitBarcode) throw new ConflictException({ code: 'BARCODE_TAKEN_UNIT', message: `Barcode ${barcode} is already assigned to unit ${unitBarcode.unit} of item ${unitBarcode.item.code}`, params: { barcode: barcode, unit: unitBarcode.unit, code: unitBarcode.item.code } });
       }
       dto.barcode = barcode;
     }
@@ -1163,9 +1161,7 @@ export class ItemsService {
     const seen = new Set<string>();
     for (const code of codes) {
       if (seen.has(code)) {
-        throw new ConflictException(
-          `الباركود ${code} مكرر داخل الصنف. / Barcode ${code} is used twice on this item.`,
-        );
+        throw new ConflictException({ code: 'BARCODE_REPEATED_ON_ITEM', message: `الباركود ${code} مكرر داخل الصنف. / Barcode ${code} is used twice on this item.`, params: { barcode: code } });
       }
       seen.add(code);
     }
@@ -1185,16 +1181,12 @@ export class ItemsService {
       }),
     ]);
     if (unitClash) {
-      throw new ConflictException(
-        `الباركود ${unitClash.barcode} مستخدم في وحدة "${unitClash.unit}" بالصنف ${unitClash.item.code}. / ` +
-          `Barcode ${unitClash.barcode} is already assigned to unit ${unitClash.unit} of item ${unitClash.item.code}`,
-      );
+      throw new ConflictException({ code: 'BARCODE_TAKEN_UNIT', message: `الباركود ${unitClash.barcode} مستخدم في وحدة "${unitClash.unit}" بالصنف ${unitClash.item.code}. / ` +
+          `Barcode ${unitClash.barcode} is already assigned to unit ${unitClash.unit} of item ${unitClash.item.code}`, params: { barcode: unitClash.barcode, unit: unitClash.unit, code: unitClash.item.code } });
     }
     if (itemClash) {
-      throw new ConflictException(
-        `الباركود ${itemClash.barcode} مستخدم في الصنف ${itemClash.code}. / ` +
-          `Barcode ${itemClash.barcode} is already assigned to item ${itemClash.code}`,
-      );
+      throw new ConflictException({ code: 'BARCODE_TAKEN_ITEM', message: `الباركود ${itemClash.barcode} مستخدم في الصنف ${itemClash.code}. / ` +
+          `Barcode ${itemClash.barcode} is already assigned to item ${itemClash.code}`, params: { barcode: itemClash.barcode, code: itemClash.code } });
     }
   }
 

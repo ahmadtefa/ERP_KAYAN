@@ -667,7 +667,7 @@ export class PartiesService {
       select: { id: true, deletedAt: true },
     });
     if (existing && !existing.deletedAt) {
-      throw new ConflictException(`${kind} code ${code} is already used`);
+      throw new ConflictException({ code: kind === 'customer' ? 'CUSTOMER_CODE_TAKEN' : 'SUPPLIER_CODE_TAKEN', message: `${kind} code ${code} is already used`, params: { code: code } });
     }
 
     const data: Record<string, unknown> = {

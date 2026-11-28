@@ -457,7 +457,7 @@ export class StockDocumentsService {
         });
         if (!item) throw new BadRequestException({ code: 'LINE_ITEM_MISSING', message: `Line ${index + 1}: the item does not exist` });
         if (!item.isStockTracked) {
-          throw new BadRequestException(`Line ${index + 1}: item ${item.code} is not stock-tracked`);
+          throw new BadRequestException({ code: 'STOCK_DOC_ITEM_NOT_TRACKED', message: `Line ${index + 1}: item ${item.code} is not stock-tracked`, params: { line: index + 1, code: item.code } });
         }
 
         const requestedUnitName = raw.unitName ?? raw.unit;

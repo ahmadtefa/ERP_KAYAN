@@ -1,0 +1,221 @@
+/// Reviewed sentences for refusals that used to travel without a code:
+/// what happened and how to fix it, `[Arabic, English]`. Values arrive as
+/// `params` and fill the `{name}` slots.
+const Map<String, List<String>> codedRefusals = {
+  'WAREHOUSE_CODE_TAKEN': [
+    'رمز المخزن {code} مستخدم لمخزن آخر. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The warehouse code {code} is already used by another warehouse. Enter a different code and save. Nothing was saved.',
+  ],
+  'WAREHOUSE_OTHER_BRANCH': [
+    'المخزن {code} يتبع فرعًا آخر، ولا ينقل المستند بضاعة بين الفروع. اختر مخزنًا من فرع المستند. لم يُحفظ شيء.',
+    'The warehouse {code} belongs to another branch, and a document cannot move goods between branches. Choose a warehouse of the document branch. Nothing was saved.',
+  ],
+  'WAREHOUSE_DOC_INACTIVE': [
+    'المخزن {code} متوقف. فعّله من شاشة المخازن أو اختر مخزنًا آخر. لم يُحفظ شيء.',
+    'The warehouse {code} is inactive. Activate it in the Warehouses screen or choose another warehouse. Nothing was saved.',
+  ],
+  'ACCOUNT_MAP_MISSING': [
+    'حساب النظام المطلوب {code} غير موجود في دليل حسابات الشركة. أضف حسابًا بهذا الرمز في دليل الحسابات ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The required system account {code} does not exist in the chart of accounts of the company. Add an account with this code in the chart of accounts, then try again. Nothing was saved.',
+  ],
+  'ACCOUNT_MAP_GROUPING': [
+    'الحساب {code} المربوط بالنظام حساب تجميعي ولا يقبل قيودًا. اربط حسابًا فرعيًا بدلًا منه ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The account {code} linked to the system is a grouping account and cannot receive entries. Link a sub-account instead, then try again. Nothing was saved.',
+  ],
+  'ACCOUNT_MAP_INACTIVE': [
+    'الحساب {code} المربوط بالنظام متوقف. فعّله من دليل الحسابات ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The account {code} linked to the system is inactive. Activate it in the chart of accounts, then try again. Nothing was saved.',
+  ],
+  'BUDGET_CENTER_INACTIVE': [
+    'مركز التكلفة {code} متوقف ولا يقبل ميزانية جديدة. فعّله من شاشة مراكز التكلفة أو اختر مركزًا آخر. لم تُحفظ الميزانية.',
+    'The cost center {code} is inactive and cannot take a new budget. Activate it in the Cost Centers screen or choose another center. The budget was not saved.',
+  ],
+  'BUDGET_ACCOUNT_HEADING': [
+    'الحساب {code} حساب رئيسي ولا تُسجَّل عليه ميزانية. اختر حسابًا فرعيًا من حسابات الإيرادات أو المصروفات. لم تُحفظ الميزانية.',
+    'The account {code} is a heading account and cannot take a budget. Choose a sub-account from the revenue or expense accounts. The budget was not saved.',
+  ],
+  'BUDGET_ACCOUNT_TYPE': [
+    'الحساب {code} ليس حساب إيراد أو مصروف، والميزانية تُسجَّل لهذين النوعين فقط. اختر حساب إيراد أو مصروف. لم تُحفظ الميزانية.',
+    'The account {code} is not a revenue or expense account, and a budget is kept for those two types only. Choose a revenue or expense account. The budget was not saved.',
+  ],
+  'COST_CENTER_CODE_TAKEN': [
+    'رمز مركز التكلفة {code} مستخدم بالفعل. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The cost center code {code} is already used. Enter a different code and save. Nothing was saved.',
+  ],
+  'COST_CENTER_POST_INACTIVE': [
+    'مركز التكلفة {code} متوقف ولا يقبل قيودًا جديدة. فعّله من شاشة مراكز التكلفة أو اختر مركزًا آخر. لم يُحفظ شيء.',
+    'The cost center {code} is inactive and takes no new entries. Activate it in the Cost Centers screen or choose another center. Nothing was saved.',
+  ],
+  'COST_CENTER_OUT_OF_DATES': [
+    'مركز التكلفة {code} غير صالح في تاريخ {day}. اختر تاريخًا داخل فترة صلاحية المركز أو مركزًا آخر. لم يُحفظ شيء.',
+    'The cost center {code} is not valid on {day}. Choose a date inside its validity dates or another center. Nothing was saved.',
+  ],
+  'PERIOD_RANGE_OVERLAP': [
+    'المدة المدخلة تتداخل مع الفترة {code} (من {from} إلى {to}). اختر مدة لا تتقاطع مع فترة موجودة. لم تُحفظ الفترة.',
+    'The range you entered overlaps the period {code} (from {from} to {to}). Choose a range that does not cross an existing period. The period was not saved.',
+  ],
+  'PERIOD_CLOSED_REVERSAL': [
+    'الفترة {code} مغلقة فلا يمكن تسجيل العكس بتاريخ {day}. اختر تاريخ عكس في فترة مفتوحة أو اطلب من المسؤول إعادة فتح الفترة. لم يُعكس شيء.',
+    'The period {code} is closed, so the reversal cannot be dated {day}. Choose a reversal date in an open period or ask an administrator to reopen the period. Nothing was reversed.',
+  ],
+  'OPENING_ITEM_HAS_STOCK': [
+    'الصنف {code} له رصيد افتتاحي مسجَّل عند إنشائه. احذف ذلك الرصيد أو اترك الصنف خارج هذا المستند. لم يُحفظ شيء.',
+    'The item {code} already has opening stock recorded when it was created. Remove that opening stock or leave the item out of this document. Nothing was saved.',
+  ],
+  'OPENING_ACCOUNT_GROUPING': [
+    'السطر {line}: الحساب {code} تجميعي ولا يحمل رصيدًا. اختر حسابًا فرعيًا لهذا السطر. لم يُحفظ شيء.',
+    'Line {line}: the account {code} is a grouping account and cannot carry a balance. Choose a sub-account for this line. Nothing was saved.',
+  ],
+  'OPENING_ACCOUNT_INACTIVE': [
+    'السطر {line}: الحساب {code} متوقف. فعّله من دليل الحسابات أو اختر حسابًا آخر. لم يُحفظ شيء.',
+    'Line {line}: the account {code} is inactive. Activate it in the chart of accounts or choose another account. Nothing was saved.',
+  ],
+  'OPENING_ACCOUNT_CURRENCY': [
+    'السطر {line}: عملة الحساب {code} هي {currency} بينما عملة المستند {expected}. اختر حسابًا بعملة المستند. لم يُحفظ شيء.',
+    'Line {line}: the account {code} uses {currency} while the document uses {expected}. Choose an account in the document currency. Nothing was saved.',
+  ],
+  'CASH_CODE_TAKEN': [
+    'رمز الحساب النقدي {code} مستخدم بالفعل. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The cash account code {code} is already used. Enter a different code and save. Nothing was saved.',
+  ],
+  'CASH_LEDGER_GROUPING': [
+    'الحساب {code} تجميعي ولا يصلح لصندوق أو بنك. اختر حسابًا فرعيًا. لم يُحفظ شيء.',
+    'The account {code} is a grouping account and cannot serve as a cash box or bank. Choose a sub-account. Nothing was saved.',
+  ],
+  'CASH_LEDGER_INACTIVE': [
+    'الحساب {code} متوقف. فعّله من دليل الحسابات أو اختر حسابًا آخر. لم يُحفظ شيء.',
+    'The account {code} is inactive. Activate it in the chart of accounts or choose another account. Nothing was saved.',
+  ],
+  'CASH_LEDGER_TAKEN': [
+    'الحساب {code} مربوط بالفعل بالحساب النقدي {cashCode}. اختر حسابًا آخر غير مربوط. لم يُحفظ شيء.',
+    'The account {code} is already linked to the cash account {cashCode}. Choose another account that is not linked. Nothing was saved.',
+  ],
+  'VOUCHER_COST_CENTER_INACTIVE': [
+    'مركز التكلفة {code} متوقف. فعّله من شاشة مراكز التكلفة أو اختر مركزًا آخر للسند. لم يُحفظ شيء.',
+    'The cost center {code} is inactive. Activate it in the Cost Centers screen or choose another center for the voucher. Nothing was saved.',
+  ],
+  'VOUCHER_COUNTER_GROUPING': [
+    'الحساب المقابل {code} تجميعي ولا يقبل قيودًا. اختر حسابًا فرعيًا كحساب مقابل. لم يُحفظ شيء.',
+    'The counter account {code} is a grouping account and cannot receive entries. Choose a sub-account as the counter account. Nothing was saved.',
+  ],
+  'VOUCHER_COUNTER_INACTIVE': [
+    'الحساب المقابل {code} متوقف. فعّله من دليل الحسابات أو اختر حسابًا آخر. لم يُحفظ شيء.',
+    'The counter account {code} is inactive. Activate it in the chart of accounts or choose another account. Nothing was saved.',
+  ],
+  'COMPANY_CODE_IN_USE': [
+    'رمز الشركة {code} تستخدمه شركة أخرى. اكتب رمزًا مختلفًا ثم احفظ. لم يتغير شيء.',
+    'The company code {code} is used by another company. Enter a different code and save. Nothing changed.',
+  ],
+  'BRANCH_CODE_TAKEN': [
+    'رمز الفرع {code} موجود بالفعل في هذه الشركة. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The branch code {code} already exists in this company. Enter a different code and save. Nothing was saved.',
+  ],
+  'COMPANY_HQ_EXISTS': [
+    'للشركة مقر رئيسي بالفعل (الرمز {code}) ولا يجوز أكثر من مقر واحد. اجعل هذا الفرع فرعًا عاديًا أو غيّر نوع المقر الحالي أولًا. لم يُحفظ شيء.',
+    'The company already has a headquarters (code {code}) and only one is allowed. Make this branch a regular branch or change the type of the current headquarters first. Nothing was saved.',
+  ],
+  'ASSET_ACCOUNT_UNPOSTABLE': [
+    'الحساب {code} لا يقبل قيودًا لأنه تجميعي أو متوقف. اختر حسابًا فرعيًا نشطًا. لم يُحفظ شيء.',
+    'The account {code} cannot receive entries because it is a grouping account or inactive. Choose an active sub-account. Nothing was saved.',
+  ],
+  'IMPORT_ACCOUNT_CHANGED': [
+    'تغيّر الحساب {code} أثناء استيراد الملف. أعد قراءة الملف ثم كرر الاستيراد. لم يُحفظ شيء.',
+    'The account {code} changed while the file was being imported. Read the file again and repeat the import. Nothing was saved.',
+  ],
+  'BATCH_ITEM_NOT_TRACKED': [
+    'الصنف {code} غير مخزني فلا تُسجَّل له دفعات. اختر صنفًا مخزنيًا. لم يُحفظ شيء.',
+    'The item {code} is not stock-tracked, so no lots are kept for it. Choose a stock-tracked item. Nothing was saved.',
+  ],
+  'CATEGORY_FIELDS_REQUIRED': [
+    'بيانات التصنيف ناقصة. اكتب الرمز والاسم بالعربية والاسم بالإنجليزية ثم احفظ. لم يُحفظ شيء.',
+    'The category data is incomplete. Enter the code, the Arabic name and the English name, then save. Nothing was saved.',
+  ],
+  'CATEGORY_CODE_TAKEN': [
+    'رمز التصنيف {code} مستخدم بالفعل. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The category code {code} is already used. Enter a different code and save. Nothing was saved.',
+  ],
+  'ITEM_UNIT_NAME_TAKEN': [
+    'للصنف {code} وحدة باسم {unit} بالفعل. اختر اسمًا مختلفًا للوحدة. لم يُحفظ شيء.',
+    'The item {code} already has a unit named {unit}. Choose a different name for the unit. Nothing was saved.',
+  ],
+  'UNIT_BASE_FACTOR': [
+    'معامل الوحدة الأساسية للصنف {code} يجب أن يساوي 1. اكتب 1 لهذه الوحدة أو اجعلها وحدة غير أساسية. لم يُحفظ شيء.',
+    'The factor of the base unit of the item {code} must be 1. Enter 1 for this unit or make it a non-base unit. Nothing was saved.',
+  ],
+  'BARCODE_TAKEN_ITEM': [
+    'الباركود {barcode} مستخدم في الصنف {code}. اكتب باركودًا مختلفًا أو أزله من الصنف الآخر أولًا. لم يُحفظ شيء.',
+    'The barcode {barcode} is already used by the item {code}. Enter a different barcode or remove it from the other item first. Nothing was saved.',
+  ],
+  'BARCODE_TAKEN_UNIT': [
+    'الباركود {barcode} مستخدم في الوحدة {unit} من الصنف {code}. اكتب باركودًا مختلفًا أو أزله من تلك الوحدة أولًا. لم يُحفظ شيء.',
+    'The barcode {barcode} is already used by the unit {unit} of the item {code}. Enter a different barcode or remove it from that unit first. Nothing was saved.',
+  ],
+  'BARCODE_REPEATED_ON_ITEM': [
+    'الباركود {barcode} مكرر داخل الصنف نفسه. اترك الباركود في وحدة واحدة فقط. لم يُحفظ شيء.',
+    'The barcode {barcode} appears twice on the same item. Keep it on one unit only. Nothing was saved.',
+  ],
+  'ITEM_CODE_TAKEN': [
+    'رمز الصنف {code} مستخدم بالفعل. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The item code {code} is already used. Enter a different code and save. Nothing was saved.',
+  ],
+  'STOCK_DOC_ITEM_NOT_TRACKED': [
+    'السطر {line}: الصنف {code} غير مخزني فلا تدخل حركته في مستند مخزني. اختر صنفًا مخزنيًا. لم يُحفظ شيء.',
+    'Line {line}: the item {code} is not stock-tracked and cannot appear in a stock document. Choose a stock-tracked item. Nothing was saved.',
+  ],
+  'LOCATION_CODE_TAKEN': [
+    'رمز الموقع {code} مستخدم في هذا المخزن. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The location code {code} is already used in this warehouse. Enter a different code and save. Nothing was saved.',
+  ],
+  'BACKUP_CODE_REPEATED': [
+    'الرمز {code} ظهر أكثر من مرة في النسخة الاحتياطية. أنشئ النسخة من جديد ثم أعد المحاولة. لم يُستعد شيء.',
+    'The code {code} appears more than once in the backup. Create the backup again, then retry. Nothing was restored.',
+  ],
+  'CUSTOMER_CODE_TAKEN': [
+    'رمز العميل {code} مستخدم لعميل آخر. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The customer code {code} is already used by another customer. Enter a different code and save. Nothing was saved.',
+  ],
+  'SUPPLIER_CODE_TAKEN': [
+    'رمز المورد {code} مستخدم لمورد آخر. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The supplier code {code} is already used by another supplier. Enter a different code and save. Nothing was saved.',
+  ],
+  'PURCHASE_ITEM_NOT_TRACKED': [
+    'الصنف {code} غير مخزني فلا يُشترى بفاتورة شراء. سجّله بقيد يومية بدلًا من ذلك. لم يُحفظ شيء.',
+    'The item {code} is not stock-tracked and cannot be bought on a purchase invoice. Record it with a journal entry instead. Nothing was saved.',
+  ],
+  'PURCHASE_ORDER_SUPPLIER_INACTIVE': [
+    'المورد {code} متوقف. فعّله من شاشة الموردين أو اختر موردًا آخر. لم يُحفظ شيء.',
+    'The supplier {code} is inactive. Activate it in the Suppliers screen or choose another supplier. Nothing was saved.',
+  ],
+  'PURCHASE_ORDER_ITEM_INACTIVE': [
+    'السطر {line}: الصنف {code} متوقف. فعّله من شاشة الأصناف أو احذف السطر. لم يُحفظ شيء.',
+    'Line {line}: the item {code} is inactive. Activate it in the Items screen or remove the line. Nothing was saved.',
+  ],
+  'PRICE_LIST_CODE_TAKEN': [
+    'رمز قائمة الأسعار {code} مستخدم بالفعل. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The price list code {code} is already used. Enter a different code and save. Nothing was saved.',
+  ],
+  'PRICE_LIST_INACTIVE': [
+    'قائمة الأسعار {code} متوقفة. فعّلها من شاشة قوائم الأسعار أو اختر قائمة أخرى. لم يُحفظ شيء.',
+    'The price list {code} is inactive. Activate it in the Price Lists screen or choose another list. Nothing was saved.',
+  ],
+  'PRICE_LIST_EXPIRED': [
+    'قائمة الأسعار {code} انتهت مدتها. مدّد تاريخ انتهائها أو اختر قائمة سارية. لم يُحفظ شيء.',
+    'The price list {code} has expired. Extend its end date or choose a list that is in force. Nothing was saved.',
+  ],
+  'SALES_LOT_NO_WAREHOUSE': [
+    'الصنف {code} يخضع للدفعات ولا يوجد مخزن للفرع يُصرف منه. أضف مخزنًا للفرع ثم رحّل الفاتورة. بيانات الفاتورة محفوظة.',
+    'The item {code} is lot-controlled and the branch has no warehouse to issue it from. Add a warehouse to the branch, then post the invoice. The invoice data is kept.',
+  ],
+  'SALES_LOCATION_LINE_REFUSED': [
+    'تعذّر صرف الكمية المطلوبة من الموقع {location} في السطر {line} (الصنف {code}). غيّر الكمية أو اختر موقعًا آخر ثم رحّل. بيانات الفاتورة محفوظة.',
+    'The requested quantity could not be issued from the location {location} on line {line} (item {code}). Change the quantity or choose another location, then post. The invoice data is kept.',
+  ],
+  'SALES_ORDER_CUSTOMER_INACTIVE': [
+    'العميل {code} متوقف. فعّله من شاشة العملاء أو اختر عميلًا آخر. لم يُحفظ شيء.',
+    'The customer {code} is inactive. Activate it in the Customers screen or choose another customer. Nothing was saved.',
+  ],
+  'SALES_ORDER_ITEM_INACTIVE': [
+    'السطر {line}: الصنف {code} متوقف. فعّله من شاشة الأصناف أو احذف السطر. لم يُحفظ شيء.',
+    'Line {line}: the item {code} is inactive. Activate it in the Items screen or remove the line. Nothing was saved.',
+  ],
+};

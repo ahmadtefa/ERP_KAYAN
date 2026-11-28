@@ -84,7 +84,7 @@ export class CashAccountsService {
       select: { id: true, deletedAt: true },
     });
     if (existing && !existing.deletedAt) {
-      throw new ConflictException(`Cash account code ${code} is already used`);
+      throw new ConflictException({ code: 'CASH_CODE_TAKEN', message: `Cash account code ${code} is already used`, params: { code: code } });
     }
 
     // The ledger account must be able to carry money, must belong to this
@@ -96,20 +96,16 @@ export class CashAccountsService {
     });
     if (!account) throw new BadRequestException({ code: 'ACCOUNT_MISSING', message: 'The ledger account does not exist' });
     if (!account.isPostable) {
-      throw new BadRequestException(
-        `Account ${account.code} is a grouping account and cannot be a cash or bank account`,
-      );
+      throw new BadRequestException({ code: 'CASH_LEDGER_GROUPING', message: `Account ${account.code} is a grouping account and cannot be a cash or bank account`, params: { code: account.code } });
     }
-    if (!account.isActive) throw new BadRequestException(`Account ${account.code} is inactive`);
+    if (!account.isActive) throw new BadRequestException({ code: 'CASH_LEDGER_INACTIVE', message: `Account ${account.code} is inactive`, params: { code: account.code } });
 
     const taken = await this.prisma.cashAccount.findFirst({
       where: { companyId, accountId, deletedAt: null },
       select: { code: true },
     });
     if (taken) {
-      throw new ConflictException(
-        `Account ${account.code} already belongs to cash account ${taken.code}`,
-      );
+      throw new ConflictException({ code: 'CASH_LEDGER_TAKEN', message: `Account ${account.code} already belongs to cash account ${taken.code}`, params: { code: account.code, cashCode: taken.code } });
     }
 
     const created = await this.prisma.cashAccount.create({
