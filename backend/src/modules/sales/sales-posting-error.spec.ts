@@ -26,4 +26,19 @@ describe('safe sales posting errors', () => {
       new ConflictException({code:'CUSTOMER_CREDIT_LIMIT_EXCEEDED'}), new ForbiddenException('private'),
       new InternalServerErrorException('private'), new Error('private')]) expect(salesPostingError(error)).toBe(error);
   });
+  it('classifies the coded shared-posting refusals into the sales-posting categories', () => {
+    const cases: Array<[string, string, string]> = [
+      ['ACCOUNT_MAP_MISSING', "Required account 1103 (accountsReceivable) does not exist in this company's chart of accounts", 'SALES_POST_ACCOUNT_MISSING'],
+      ['ACCOUNT_MAP_INACTIVE', 'Account 1103 is inactive', 'SALES_POST_ACCOUNT_UNAVAILABLE'],
+      ['ACCOUNT_MAP_GROUPING', 'Account 1103 cannot receive postings', 'SALES_POST_ACCOUNT_UNAVAILABLE'],
+      ['PERIOD_CLOSED', 'Period Synthetic is closed, so nothing can be posted on 2026-11-07', 'SALES_POST_PERIOD_CLOSED'],
+      ['SALES_LOT_NO_WAREHOUSE', 'Item Synthetic is lot-controlled, and this branch has no warehouse to issue it from.', 'SALES_POST_WAREHOUSE_REQUIRED'],
+    ];
+    for (const [inner, message, code] of cases) {
+      const error = salesPostingError(new BadRequestException({ code: inner, message, params: { code: 'x' } })) as BadRequestException;
+      expect(error.getResponse()).toEqual(expect.objectContaining({ code }));
+    }
+    const shown = salesPostingError(new BadRequestException({ code: 'ACCOUNT_MAP_MISSING', message: "Required account 1103 (accountsReceivable) does not exist in this company's chart of accounts" }), true) as BadRequestException;
+    expect((shown.getResponse() as { errors?: unknown }).errors).toEqual({ accountCode: '1103', accountKey: 'accountsReceivable' });
+  });
 });

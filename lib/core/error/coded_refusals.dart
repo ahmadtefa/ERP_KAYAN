@@ -195,12 +195,12 @@ const Map<String, List<String>> codedRefusals = {
     'The price list code {code} is already used. Enter a different code and save. Nothing was saved.',
   ],
   'PRICE_LIST_INACTIVE': [
-    'قائمة الأسعار {code} متوقفة. فعّلها من شاشة قوائم الأسعار أو اختر قائمة أخرى. لم يُحفظ شيء.',
-    'The price list {code} is inactive. Activate it in the Price Lists screen or choose another list. Nothing was saved.',
+    'قائمة الأسعار {code} متوقفة. اطلب من المسؤول تفعيلها أو استخدم قائمة أسعار سارية أخرى. لم يُحفظ شيء.',
+    'The price list {code} is inactive. Ask an administrator to activate it or use another price list that is in force. Nothing was saved.',
   ],
   'PRICE_LIST_EXPIRED': [
-    'قائمة الأسعار {code} انتهت مدتها. مدّد تاريخ انتهائها أو اختر قائمة سارية. لم يُحفظ شيء.',
-    'The price list {code} has expired. Extend its end date or choose a list that is in force. Nothing was saved.',
+    'قائمة الأسعار {code} انتهت مدتها. اطلب من المسؤول تمديد تاريخ انتهائها أو استخدم قائمة سارية. لم يُحفظ شيء.',
+    'The price list {code} has expired. Ask an administrator to extend its end date or use a list that is in force. Nothing was saved.',
   ],
   'SALES_LOT_NO_WAREHOUSE': [
     'الصنف {code} يخضع للدفعات ولا يوجد مخزن للفرع يُصرف منه. أضف مخزنًا للفرع ثم رحّل الفاتورة. بيانات الفاتورة محفوظة.',

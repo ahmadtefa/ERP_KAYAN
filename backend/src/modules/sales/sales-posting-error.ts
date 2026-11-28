@@ -4,10 +4,20 @@ import { BadRequestException } from '@nestjs/common';
  * package arbitrary exception text, company names or database diagnostics.
  * Only 400s are classified; authentication, credit, concurrency and 5xx
  * errors keep their original status and handling. */
+/** Codes the shared posting code now sends. Their message text is unchanged, so
+ * they are still classified below into the sales-posting categories. */
+const RECLASSIFIED_CODES = new Set([
+  'ACCOUNT_MAP_MISSING',
+  'ACCOUNT_MAP_GROUPING',
+  'ACCOUNT_MAP_INACTIVE',
+  'PERIOD_CLOSED',
+  'SALES_LOT_NO_WAREHOUSE',
+]);
+
 export function salesPostingError(error: unknown, mayReadAccounts = false): unknown {
   if (!(error instanceof BadRequestException)) return error;
   const body = error.getResponse();
-  if (typeof body !== 'string' && typeof body === 'object' && body !== null && 'code' in body) return error;
+  if (typeof body !== 'string' && typeof body === 'object' && body !== null && 'code' in body && !RECLASSIFIED_CODES.has(String((body as { code?: unknown }).code))) return error;
   const message = typeof body === 'string' ? body : (body as { message?: unknown }).message;
   const text = typeof message === 'string' ? message : '';
   const rules: Array<[RegExp, string, string]> = [
