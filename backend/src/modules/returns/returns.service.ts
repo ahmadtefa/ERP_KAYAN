@@ -1694,6 +1694,42 @@ export class ReturnsService {
   }
 
   /** Reverses a posted return: the mirror entry, and the stock back the way it came. */
+  /// Cancels a return that was saved but never posted. A draft return has touched neither the
+  /// ledger nor stock, so it is only marked deleted; a posted return is reversed instead.
+  async cancelDraft(
+    companyId: string,
+    userId: string,
+    side: 'sales' | 'purchases',
+    id: string,
+    branchScope: string[] | null = null,
+  ): Promise<{ id: string; cancelled: true }> {
+    const documentType = side === 'sales' ? InvoiceDocumentType.CREDIT_NOTE : InvoiceDocumentType.DEBIT_NOTE;
+    const bw = branchScope ? { branchId: { in: branchScope } } : {};
+    await this.prisma.$transaction(async (tx) => {
+      const delegate = (side === 'sales' ? tx.salesInvoice : tx.purchaseInvoice) as typeof tx.salesInvoice;
+      const document = await delegate.findFirst({
+        where: { id, companyId, deletedAt: null, documentType, ...bw },
+        select: { id: true, status: true, invoiceNumber: true },
+      });
+      if (!document) throw new NotFoundException({ code: 'RETURN_DOCUMENT_NOT_FOUND', message: 'Return document not found' });
+      if (document.status !== InvoiceStatus.DRAFT) {
+        throw new BadRequestException({ code: 'RETURN_CANCEL_NOT_DRAFT', message: `Only a draft return can be cancelled (current status: ${document.status}). Reverse a posted return instead.` });
+      }
+      const claimed = await delegate.updateMany({
+        where: { id, companyId, status: InvoiceStatus.DRAFT, deletedAt: null, documentType },
+        data: { deletedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException({ code: 'RETURN_CANCEL_NOT_DRAFT', message: 'The return was posted or cancelled by someone else. Reload and check its status.' });
+      }
+      await this.audit.recordRequired(
+        { companyId, userId, action: 'CANCEL_DRAFT', entity: side === 'sales' ? 'sales_returns' : 'purchase_returns', entityId: id, after: { invoiceNumber: document.invoiceNumber } },
+        tx,
+      );
+    });
+    return { id, cancelled: true };
+  }
+
   async reverse(companyId: string, userId: string, side: 'sales' | 'purchases', id: string, mayReadCost = true) {
     if (side === 'sales') {
       const document = await this.prisma.salesInvoice.findFirst({

@@ -222,4 +222,8 @@ const Map<String, List<String>> codedRefusals = {
     'المستند {number} مستند مرتجع وليس فاتورة، ولا يُحصَّل أو يُسدَّد بسند. اختر الفاتورة الأصلية التي يخصها المرتجع. لم يُحفظ شيء.',
     'The document {number} is a return and not an invoice, so a voucher cannot collect or pay it. Choose the original invoice that the return belongs to. Nothing was saved.',
   ],
+  'RETURN_CANCEL_NOT_DRAFT': [
+    'لا يُلغى إلا المرتجع في حالة مسودة، وهذا المرتجع رُحِّل أو أُلغي بالفعل. حدّث الشاشة لترى حالته، وإن كان مرحّلًا فاعكسه بدل إلغائه. لم يتغير شيء.',
+    'Only a draft return can be cancelled, and this one was already posted or cancelled. Reload the screen to see its state, and reverse it instead if it is posted. Nothing changed.',
+  ],
 };

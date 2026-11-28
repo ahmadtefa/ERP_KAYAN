@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
 import { branchReadScope } from '../../common/auth/branch-read-scope';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -48,6 +48,12 @@ export class ReturnsController {
     return this.service.createSalesReturn(user.companyId, user.branchId, user.userId, body as never, canReadCost(user)).then((result) => this.redact(user, result, 'sale'));
   }
 
+  @Delete('sales/:id')
+  @RequirePermissions('sales.invoices.create')
+  cancelSalesDraft(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.cancelDraft(user.companyId, user.userId, 'sales', id, branchReadScope(user));
+  }
+
   @Post('sales/:id/post')
   @RequirePermissions('sales.invoices.post')
   postSales(@CurrentUser() user: AuthUser, @Param('id') id: string) {
@@ -93,6 +99,12 @@ export class ReturnsController {
       body as never,
       canReadCost(user),
     ).then((result) => this.redact(user, result, 'purchase'));
+  }
+
+  @Delete('purchases/:id')
+  @RequirePermissions('purchases.invoices.create')
+  cancelPurchaseDraft(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.cancelDraft(user.companyId, user.userId, 'purchases', id, branchReadScope(user));
   }
 
   @Post('purchases/:id/post')
