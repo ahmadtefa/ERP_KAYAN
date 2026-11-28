@@ -149,6 +149,50 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
     }
   }
 
+  Future<void> _cancelDraft(Json row) async {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final number = text(row, 'invoiceNumber');
+    final accepted = await confirmAction(
+      context,
+      title: arabic ? 'إلغاء المسودة' : 'Cancel the draft',
+      message: arabic
+          ? 'سيُلغى المرتجع $number. المرتجع مسودة لم تُرحَّل، فلن يتحرك مخزون ولن يتغير رصيد الطرف. لا رجعة بعد الإلغاء.'
+          : 'Return $number will be cancelled. It is a draft that was never posted, so no stock moves and no balance changes. This cannot be undone.',
+      confirmLabel: arabic ? 'إلغاء المسودة' : 'Cancel the draft',
+      destructive: true,
+    );
+    if (!accepted || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(apiClientProvider)
+          .delete('${widget.kind.returnsPath}/${text(row, 'id')}');
+      await ref.read(returnListProvider(widget.kind).notifier).reload();
+      if (mounted) {
+        showMessage(
+          context,
+          arabic ? 'أُلغي المرتجع $number.' : 'Return $number was cancelled.',
+        );
+      }
+    } on Failure catch (error) {
+      if (mounted) {
+        ref.invalidate(returnListProvider(widget.kind));
+        showMessage(context, error, error: true);
+      }
+    } catch (error) {
+      if (mounted) {
+        ref.invalidate(returnListProvider(widget.kind));
+        showAppError(context, error);
+      }
+    } finally {
+      if (mounted) {
+        invalidateDashboardAndReports(ref);
+        setState(() => _busy = false);
+      }
+    }
+  }
+
   Future<void> _showDetails(Json summary) async {
     await showReturnDetail(
       context,
@@ -270,6 +314,14 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                   tooltip: l10n.post,
                   icon: const Icon(Icons.check_circle_outline, size: 20),
                   onPressed: _busy ? null : () => _post(row),
+                ),
+              if (status == 'draft' && canCreate)
+                IconButton(
+                  tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'إلغاء المسودة'
+                      : 'Cancel the draft',
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: _busy ? null : () => _cancelDraft(row),
                 ),
               if (status == 'posted' && canPost)
                 IconButton(
