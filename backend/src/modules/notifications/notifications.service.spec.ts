@@ -1405,8 +1405,14 @@ describe('notifications', () => {
 
     await service.scanBusiness(COMPANY, TODAY);
 
+    await service.scanBusiness(COMPANY, TODAY);
+
     const raised = state.notifications.filter((one) => one.type === 'ADMIN_ALERT');
     expect(raised).toHaveLength(3);
+    const auditor = user({ permissions: ['admin.audit.read'], branchIds: [] });
+    const other = user({ permissions: ['inventory.stock.read'], branchIds: [] });
+    expect((await service.unreadCount(auditor as never)).unread).toBe(3);
+    expect((await service.unreadCount(other as never)).unread).toBe(0);
   });
 
   it('still tells an auditor about a restore or reset of the company, keyed by the audit row', async () => {

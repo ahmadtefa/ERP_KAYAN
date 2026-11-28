@@ -156,7 +156,7 @@ One table, one catalogue of kinds (`notification-kinds.ts`), two scanners.
 | `JOURNAL_PENDING_APPROVAL` | A journal entry waiting for approval | `accounting.journal.approve` |
 | `INVOICE_OVERDUE` | A posted customer invoice past its date with money on it | `sales.invoices.read` |
 | `PAYABLE_DUE` / `PAYABLE_OVERDUE` | A supplier bill falling due within 7 days, or past it | `purchases.invoices.read` |
-| `ADMIN_ALERT` | Role/user changes, password resets, restores, resets | `admin.audit.read` |
+| `ADMIN_ALERT` | A restore of the company (full restore, database-archive restore, company-file restore) or the rollback after a failed restore. Sign-in, sign-out, role, permission and password changes raise no alert: the administration screen's audit history owns them | `admin.audit.read` |
 | `STOCK_TRANSFER_LEVEL_PENDING` | A configured approval chain is waiting on a level | that level's own permission |
 | `STOCK_TRANSFER_RETURNED` | A request was sent back to its author for amendment | `inventory.transfer.create` |
 
