@@ -218,4 +218,8 @@ const Map<String, List<String>> codedRefusals = {
     'السطر {line}: الصنف {code} متوقف. فعّله من شاشة الأصناف أو احذف السطر. لم يُحفظ شيء.',
     'Line {line}: the item {code} is inactive. Activate it in the Items screen or remove the line. Nothing was saved.',
   ],
+  'VOUCHER_NOT_AN_INVOICE': [
+    'المستند {number} مستند مرتجع وليس فاتورة، ولا يُحصَّل أو يُسدَّد بسند. اختر الفاتورة الأصلية التي يخصها المرتجع. لم يُحفظ شيء.',
+    'The document {number} is a return and not an invoice, so a voucher cannot collect or pay it. Choose the original invoice that the return belongs to. Nothing was saved.',
+  ],
 };

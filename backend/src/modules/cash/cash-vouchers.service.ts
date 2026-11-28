@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CashVoucherKind, InvoiceStatus, Prisma } from '@prisma/client';
+import { CashVoucherKind, InvoiceDocumentType, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -547,9 +547,11 @@ export class CashVouchersService {
               totalAmount: true,
               paidAmount: true,
               status: true,
+              documentType: true,
             },
           });
           if (!invoice) throw new BadRequestException({ code: 'VOUCHER_INVOICE_MISSING', message: 'An allocation references a missing sales invoice' });
+          this.assertSettlesInvoice(invoice, 'Sales invoice');
           if (invoice.status !== InvoiceStatus.POSTED) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_NOT_POSTED', message: `Sales invoice ${invoice.invoiceNumber} is not posted, so it cannot be paid` });
           }
@@ -559,7 +561,8 @@ export class CashVouchersService {
           if (invoice.currency !== voucher.currency) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_CURRENCY', message: `Sales invoice ${invoice.invoiceNumber} is in ${invoice.currency}; this voucher moves ${voucher.currency}` });
           }
-          const due = invoice.totalAmount.minus(invoice.paidAmount);
+          const returnedSales = (await this.returnedTotals(tx as never, 'sales_invoices', 'CREDIT_NOTE', companyId, [invoice.id])).get(invoice.id) ?? new Prisma.Decimal(0);
+          const due = invoice.totalAmount.minus(invoice.paidAmount).minus(returnedSales);
           if (allocation.amount.greaterThan(due)) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} left to pay; ` +
                 `${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.` });
@@ -598,6 +601,7 @@ export class CashVouchersService {
               totalAmount: true,
               paidAmount: true,
               status: true,
+              documentType: true,
             },
           });
           if (!invoice) throw new BadRequestException({ code: 'VOUCHER_INVOICE_MISSING', message: 'An allocation references a missing purchase invoice' });
@@ -610,7 +614,9 @@ export class CashVouchersService {
           if (invoice.currency !== voucher.currency) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_CURRENCY', message: `Purchase invoice ${invoice.invoiceNumber} is in ${invoice.currency}; this voucher moves ${voucher.currency}` });
           }
-          const due = invoice.totalAmount.minus(invoice.paidAmount);
+          this.assertSettlesInvoice(invoice, 'Purchase invoice');
+          const returnedPurchase = (await this.returnedTotals(tx as never, 'purchase_invoices', 'DEBIT_NOTE', companyId, [invoice.id])).get(invoice.id) ?? new Prisma.Decimal(0);
+          const due = invoice.totalAmount.minus(invoice.paidAmount).minus(returnedPurchase);
           if (allocation.amount.greaterThan(due)) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Purchase invoice ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} left to pay; ` +
                 `${allocation.amount.toFixed(MONEY_SCALE)} was allocated to it.` });
@@ -940,6 +946,7 @@ export class CashVouchersService {
           customerId: partyId,
           deletedAt: null,
           status: InvoiceStatus.POSTED,
+          documentType: InvoiceDocumentType.INVOICE,
         },
         orderBy: { invoiceDate: 'asc' },
         select: {
@@ -953,6 +960,7 @@ export class CashVouchersService {
           documentType: true,
         },
       });
+      const returnedS = await this.returnedTotals(this.prisma as never, 'sales_invoices', 'CREDIT_NOTE', companyId, invoices.map((i) => i.id));
       return {
         items: invoices
           .map((invoice) => ({
@@ -964,7 +972,8 @@ export class CashVouchersService {
             currency: invoice.currency,
             total: invoice.totalAmount.toFixed(MONEY_SCALE),
             paid: invoice.paidAmount.toFixed(MONEY_SCALE),
-            balance: invoice.totalAmount.minus(invoice.paidAmount).toFixed(MONEY_SCALE),
+            returned: (returnedS.get(invoice.id) ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+            balance: invoice.totalAmount.minus(invoice.paidAmount).minus(returnedS.get(invoice.id) ?? 0).toFixed(MONEY_SCALE),
           }))
           .filter((invoice) => new Prisma.Decimal(invoice.balance).greaterThan(0)),
       };
@@ -976,6 +985,7 @@ export class CashVouchersService {
         supplierId: partyId,
         deletedAt: null,
         status: InvoiceStatus.POSTED,
+        documentType: InvoiceDocumentType.INVOICE,
       },
       orderBy: { invoiceDate: 'asc' },
       select: {
@@ -989,6 +999,7 @@ export class CashVouchersService {
         documentType: true,
       },
     });
+    const returnedP = await this.returnedTotals(this.prisma as never, 'purchase_invoices', 'DEBIT_NOTE', companyId, invoices.map((i) => i.id));
     return {
       items: invoices
         .map((invoice) => ({
@@ -1000,7 +1011,8 @@ export class CashVouchersService {
           currency: invoice.currency,
           total: invoice.totalAmount.toFixed(MONEY_SCALE),
           paid: invoice.paidAmount.toFixed(MONEY_SCALE),
-          balance: invoice.totalAmount.minus(invoice.paidAmount).toFixed(MONEY_SCALE),
+          returned: (returnedP.get(invoice.id) ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+          balance: invoice.totalAmount.minus(invoice.paidAmount).minus(returnedP.get(invoice.id) ?? 0).toFixed(MONEY_SCALE),
         }))
         .filter((invoice) => new Prisma.Decimal(invoice.balance).greaterThan(0)),
     };
@@ -1126,9 +1138,11 @@ export class CashVouchersService {
           currency: true,
           totalAmount: true,
           paidAmount: true,
+          documentType: true,
         },
       });
-      const byId = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+      const returnedS = await this.returnedTotals(this.prisma as never, 'sales_invoices', 'CREDIT_NOTE', companyId, invoices.map((i) => i.id));
+      const byId = new Map(invoices.map((invoice) => [invoice.id, { ...invoice, paidAmount: invoice.paidAmount.plus(returnedS.get(invoice.id) ?? 0) }]));
       for (const id of salesIds) {
         if (!byId.has(id)) {
           throw new BadRequestException({ code: 'VOUCHER_INVOICE_MISSING', message: 'An allocation references a missing sales invoice' });
@@ -1138,6 +1152,7 @@ export class CashVouchersService {
         if (invoice.customerId !== party.customerId) {
           throw new BadRequestException({ code: 'VOUCHER_INVOICE_OTHER_PARTY', message: `Sales invoice ${invoice.invoiceNumber} does not belong to this voucher's customer` });
         }
+        this.assertSettlesInvoice(invoice, 'Sales invoice');
         this.assertAllocatable(invoice, 'Sales invoice', currency);
       }
       this.assertWithinDue(
@@ -1164,9 +1179,11 @@ export class CashVouchersService {
           currency: true,
           totalAmount: true,
           paidAmount: true,
+          documentType: true,
         },
       });
-      const byId = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+      const returnedP = await this.returnedTotals(this.prisma as never, 'purchase_invoices', 'DEBIT_NOTE', companyId, invoices.map((i) => i.id));
+      const byId = new Map(invoices.map((invoice) => [invoice.id, { ...invoice, paidAmount: invoice.paidAmount.plus(returnedP.get(invoice.id) ?? 0) }]));
       for (const id of purchaseIds) {
         if (!byId.has(id)) {
           throw new BadRequestException({ code: 'VOUCHER_INVOICE_MISSING', message: 'An allocation references a missing purchase invoice' });
@@ -1176,6 +1193,7 @@ export class CashVouchersService {
         if (invoice.supplierId !== party.supplierId) {
           throw new BadRequestException({ code: 'VOUCHER_INVOICE_OTHER_PARTY', message: `Purchase invoice ${invoice.invoiceNumber} does not belong to this voucher's supplier` });
         }
+        this.assertSettlesInvoice(invoice, 'Purchase invoice');
         this.assertAllocatable(invoice, 'Purchase invoice', currency);
       }
       this.assertWithinDue(
@@ -1185,6 +1203,39 @@ export class CashVouchersService {
         'Purchase invoice',
       );
     }
+  }
+
+  /// Only a real invoice is settled by a voucher. A return document is not collected or
+  /// paid through a voucher: it reduces what the invoice it returns still owes.
+  private assertSettlesInvoice(invoice: { invoiceNumber: string; documentType?: InvoiceDocumentType }, label: string): void {
+    if (invoice.documentType !== undefined && invoice.documentType !== InvoiceDocumentType.INVOICE) {
+      throw new BadRequestException({ code: 'VOUCHER_NOT_AN_INVOICE', message: `${label} ${invoice.invoiceNumber} is a return document, not an invoice`, params: { number: invoice.invoiceNumber } });
+    }
+  }
+
+  /// What posted returns have already taken off each invoice, in company currency.
+  private async returnedTotals(
+    client: { $queryRaw: (query: Prisma.Sql) => Promise<unknown> },
+    table: 'sales_invoices' | 'purchase_invoices',
+    noteType: 'CREDIT_NOTE' | 'DEBIT_NOTE',
+    companyId: string,
+    ids: string[],
+  ): Promise<Map<string, Prisma.Decimal>> {
+    const out = new Map<string, Prisma.Decimal>();
+    if (ids.length === 0) return out;
+    const rows = (await client.$queryRaw(Prisma.sql`
+      SELECT "originalInvoiceId"::text AS id, COALESCE(SUM("totalAmount"), 0)::text AS total
+        FROM ${Prisma.raw(table)}
+       WHERE "companyId" = ${companyId}::uuid
+         AND "originalInvoiceId" = ANY(${ids}::uuid[])
+         AND "documentType" = ${noteType}::"InvoiceDocumentType"
+         AND "status" = 'POSTED'::"InvoiceStatus"
+         AND "deletedAt" IS NULL
+       GROUP BY "originalInvoiceId"`)) as Array<{ id?: unknown; total?: unknown }>;
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (typeof row.id === 'string' && typeof row.total === 'string') out.set(row.id, new Prisma.Decimal(row.total));
+    }
+    return out;
   }
 
   private assertAllocatable(
