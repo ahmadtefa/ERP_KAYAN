@@ -1383,6 +1383,19 @@ describe('notifications', () => {
     expect(state.auditLogs).toHaveLength(3);
   });
 
+  it('raises an alert for the audit actions that restores really write', async () => {
+    const { service, state } = makeHarness();
+    const who = { username: 'admin', fullNameEn: 'System Administrator', fullNameAr: 'مدير النظام' };
+    state.auditLogs = ['RESTORE', 'RESTORE_DATABASE_ARCHIVE', 'RESTORE_ROLLBACK'].map((action, i) => ({
+      id: `audit-real-${i}`, companyId: COMPANY, action, entity: 'company', entityId: 'c-1', createdAt: days(0), user: who,
+    }));
+
+    await service.scanBusiness(COMPANY, TODAY);
+
+    const raised = state.notifications.filter((one) => one.type === 'ADMIN_ALERT');
+    expect(raised).toHaveLength(3);
+  });
+
   it('still tells an auditor about a restore or reset of the company, keyed by the audit row', async () => {
     const { service, state } = makeHarness();
     state.auditLogs = [

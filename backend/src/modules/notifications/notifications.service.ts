@@ -1575,7 +1575,9 @@ export class NotificationsService {
             // Sign-in/sign-out and who-may-do-what changes (roles, permissions,
             // users) are NOT alerts here: the administration screen owns them.
             // Only operations that alter the company itself are raised.
-            in: ['admin.backup.restore'],
+            // The names the restore code really writes (system restore, its
+            // rollback, database-archive restore, backup restore).
+            in: ['admin.backup.restore', 'RESTORE', 'RESTORE_REPLACE', 'RESTORE_DATABASE_ARCHIVE', 'RESTORE_ROLLBACK'],
           },
         },
         select: {
