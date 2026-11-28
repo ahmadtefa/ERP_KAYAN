@@ -32,6 +32,14 @@ type LineRow = {
 };
 
 /** Monthly payroll runs: calculate, approve (a second person), post to the ledger, pay, reverse. Employee loans. */
+/** The date a payroll run is booked: the last day of its month, or today while that month is still running. */
+export function payrollEntryDate(month: string, now: Date = new Date()): Date {
+  const [y, m] = month.split('-').map(Number);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return now;
+  const end = new Date(Date.UTC(y, m, 0, 12, 0, 0));
+  return end.getTime() <= now.getTime() ? end : now;
+}
+
 @Injectable()
 export class PayrollService {
   constructor(
@@ -296,8 +304,8 @@ export class PayrollService {
         credit(acc.deductionsPayableId, sum((l) => l.deductions), `Other deductions ${run.month}`);
         credit(acc.salariesPayableId, sum((l) => l.net), `Net salaries ${run.month}`);
         const posted = await this.posting.post(tx, {
-          companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: new Date(), description: `Payroll ${run.month}`,
-          sourceType: 'PAYROLL_RUN', sourceId: randomUUID(), sourceNumber: `PAY-${run.month}`, lines: entry,
+          companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: payrollEntryDate(run.month), description: `Payroll ${run.month}`,
+          sourceType: 'PAYROLL_RUN', sourceId: id, sourceNumber: `PAY-${run.month}`, lines: entry,
         });
         const deductions = await tx.$queryRaw<{ id: string; loanId: string; amount: Prisma.Decimal }[]>(Prisma.sql`SELECT id, "loanId", amount FROM hr_loan_deductions WHERE "runId" = ${id}::uuid`);
         for (const d of deductions) {
@@ -328,7 +336,7 @@ export class PayrollService {
         if (D(run.totalNet).gt(0)) {
           const posted = await this.posting.post(tx, {
             companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: new Date(), description: `Salary payment ${run.month}`,
-            sourceType: 'PAYROLL_PAYMENT', sourceId: randomUUID(), sourceNumber: `PAYOUT-${run.month}`,
+            sourceType: 'PAYROLL_PAYMENT', sourceId: id, sourceNumber: `PAYOUT-${run.month}`,
             lines: [
               { accountId: acc.salariesPayableId, debit: f4(run.totalNet), description: `Net salaries ${run.month}` },
               { accountId: fundingAccountId, credit: f4(run.totalNet), description: `Net salaries ${run.month}` },
@@ -348,7 +356,15 @@ export class PayrollService {
     try {
       await this.prisma.$transaction(async (tx) => {
         const run = await this.mustRun(tx, companyId, id, true);
-        if (run.status === 'PAID') throw new HrError('PAYROLL_RUN_PAID', 'A paid run cannot be reversed. Reverse the payment entry first');
+        if (run.status === 'PAID') {
+          // A paid run is undone in the order it was made: the payment entry first, then the run.
+          const [paid] = await tx.$queryRaw<{ paymentJournalEntryId: string | null }[]>(Prisma.sql`SELECT "paymentJournalEntryId" FROM payroll_runs WHERE id = ${id}::uuid`);
+          if (paid?.paymentJournalEntryId) {
+            await this.posting.reverse(tx, companyId, userId, paid.paymentJournalEntryId, `Reversal of salary payment ${run.month}`);
+          }
+          await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'POSTED', "paymentJournalEntryId" = NULL, "paidBy" = NULL, "paidAt" = NULL, "updatedAt" = now() WHERE id = ${id}::uuid`);
+          run.status = 'POSTED';
+        }
         if (run.status !== 'POSTED' || !run.journalEntryId) throw new HrError('PAYROLL_RUN_STATE', 'Only a posted run can be reversed', { status: run.status });
         await this.posting.reverse(tx, companyId, userId, run.journalEntryId, `Reversal of payroll ${run.month}`);
         const deductions = await tx.$queryRaw<{ id: string; loanId: string; amount: Prisma.Decimal }[]>(Prisma.sql`SELECT id, "loanId", amount FROM hr_loan_deductions WHERE "runId" = ${id}::uuid AND applied`);

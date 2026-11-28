@@ -109,13 +109,12 @@ const vmReady =
     expect((await svc.post(COMPANY, BOSS, run1)).status).toBe('POSTED');
   });
 
-  it('payment needs a posted run and a cash or bank account; a paid run cannot be reversed', async () => {
+  it('payment needs a posted run and a cash or bank account; a paid run is only undone by the reversal below', async () => {
     await expect(svc.pay(COMPANY, BOSS, run1, A(3))).rejects.toMatchObject({ response: { code: 'PAYROLL_FUNDING_INVALID' } });
     const paid = await svc.pay(COMPANY, BOSS, run1, A(8));
     expect(paid.status).toBe('PAID');
     expect(paid.paymentJournalEntryId).not.toBeNull();
     await expect(svc.pay(COMPANY, BOSS, run1, A(8))).rejects.toMatchObject({ response: { code: 'PAYROLL_RUN_STATE' } });
-    await expect(svc.reverse(COMPANY, BOSS, run1)).rejects.toMatchObject({ response: { code: 'PAYROLL_RUN_PAID' } });
     const [pay] = await query(`SELECT sum(debit)::text AS d FROM journal_lines WHERE "journalEntryId" = '${paid.paymentJournalEntryId}' AND "accountId" = '${A(6)}'`);
     expect(pay.d).toBe('2170.0000');
   });
@@ -134,5 +133,15 @@ const vmReady =
     expect(r.months[0]).not.toHaveProperty('lines');
     await expect(svc.summaryReport(COMPANY, '2026-05', '2026-01')).rejects.toMatchObject({ response: { code: 'HR_MONTH_BAD' } });
     await expect(svc.summaryReport(COMPANY, 'x', 'y')).rejects.toMatchObject({ response: { code: 'HR_MONTH_BAD' } });
+  });
+
+  it('a paid run is undone in order: the payment entry is reversed first, then the run, and the run entry traces to the run', async () => {
+    const [before] = await query(`SELECT "journalEntryId"::text AS je, "paymentJournalEntryId"::text AS pe FROM payroll_runs WHERE id = '${run1}'`);
+    const [trace] = await query(`SELECT "sourceId"::text AS s FROM journal_entries WHERE id = '${before.je}'`);
+    expect(trace.s).toBe(run1);
+    const undone = await svc.reverse(COMPANY, BOSS, run1);
+    expect(undone).toMatchObject({ status: 'CALCULATED', journalEntryId: null, paymentJournalEntryId: null });
+    const [loan] = await query(`SELECT "remainingBalance"::text AS r FROM hr_employee_loans WHERE id = '${loanId}'`);
+    expect(loan.r).toBe('1200.0000');
   });
 });
