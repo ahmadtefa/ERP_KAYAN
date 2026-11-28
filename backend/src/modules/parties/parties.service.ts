@@ -166,8 +166,38 @@ export class PartiesService {
         kind === 'customer'
           ? { salesInvoice: { customerId: id, deletedAt: null } }
           : { purchaseInvoice: { supplierId: id, deletedAt: null } },
-      select: { amount: true },
+      select: { id: true, amount: true },
     } as const;
+  }
+
+  /// A voucher on a foreign-currency cash account settles foreign-currency invoices, so its
+  /// allocation amounts are in that currency. A statement and a balance run in company
+  /// currency, so those allocations are read at what they settled in company currency.
+  private async inCompanyCurrency<T extends { allocations: Array<{ id: string; amount: Prisma.Decimal }> }>(
+    db: Prisma.TransactionClient | PrismaService,
+    companyId: string,
+    vouchers: T[],
+  ): Promise<T[]> {
+    const ids = vouchers.flatMap((v) => v.allocations.map((a) => a.id)).filter((x) => typeof x === 'string');
+    if (ids.length === 0) return vouchers;
+    const rows = (await db.$queryRaw(Prisma.sql`
+      SELECT f."allocationId"::text AS id, f."baseSettled"::text AS base
+        FROM voucher_allocation_fx f
+        JOIN cash_voucher_allocations a ON a.id = f."allocationId"
+        JOIN cash_vouchers v ON v.id = a."voucherId"
+       WHERE v."companyId" = ${companyId}::uuid AND f."allocationId" = ANY(${ids}::uuid[])`)) as Array<{ id?: unknown; base?: unknown }>;
+    const base = new Map<string, Prisma.Decimal>();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (typeof row.id === 'string' && typeof row.base === 'string') base.set(row.id, new Prisma.Decimal(row.base));
+    }
+    if (base.size === 0) return vouchers;
+    for (const voucher of vouchers) {
+      for (const allocation of voucher.allocations) {
+        const settled = base.get(allocation.id);
+        if (settled) allocation.amount = settled;
+      }
+    }
+    return vouchers;
   }
 
   private async openingEntries(
@@ -256,7 +286,7 @@ export class PartiesService {
             orderBy: { invoiceDate: 'desc' },
           });
 
-    const vouchers = await db.cashVoucher.findMany({
+    const vouchers = await this.inCompanyCurrency(db, companyId, await db.cashVoucher.findMany({
       where: {
         companyId,
         deletedAt: null,
@@ -281,7 +311,7 @@ export class PartiesService {
         allocations: this.voucherAllocationSelect(kind, id),
       },
       orderBy: { voucherDate: 'desc' },
-    });
+    }));
 
     /// A receipt is a customer's money in our hands; a payment to a customer is
     /// a refund and works the other way. For a supplier it is the mirror image.
@@ -459,7 +489,7 @@ export class PartiesService {
       ...(kind === 'customer' ? { customerId: id } : { supplierId: id }),
     } as const;
 
-    const [invoices, vouchers] = await Promise.all([
+    const [invoices, vouchersRaw] = await Promise.all([
       kind === 'customer'
         ? this.prisma.salesInvoice.findMany({
             where: invoiceWhere,
@@ -512,6 +542,7 @@ export class PartiesService {
         orderBy: { voucherDate: 'asc' },
       }),
     ]);
+    const vouchers = await this.inCompanyCurrency(this.prisma, companyId, vouchersRaw);
 
     type Entry = {
       date: Date;
