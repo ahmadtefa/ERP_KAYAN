@@ -969,8 +969,16 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                 leading: (row) =>
                     ItemThumbnail(bytes: pictures[text(row, 'id')]),
               ),
-              ColumnSpec('Name', value: (r) => text(r, 'nameEn')),
-              ColumnSpec('الاسم', value: (r) => text(r, 'nameAr')),
+              // One name column in the language of the screen (the other name is
+              // the fallback), so an Arabic screen has no English column header.
+              ColumnSpec(
+                Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'الاسم'
+                    : 'Name',
+                value: (r) => Localizations.localeOf(context).languageCode == 'ar'
+                    ? text(r, 'nameAr', fallback: text(r, 'nameEn'))
+                    : text(r, 'nameEn', fallback: text(r, 'nameAr')),
+              ),
               ColumnSpec(l10n.unit, value: (r) => text(r, 'unit')),
               if (canSeeSalePrice)
                 ColumnSpec(
@@ -979,7 +987,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                   value: (r) => formatAmount(asString(r['salePrice'])),
                 ),
               ColumnSpec(
-                l10n.taxAmount,
+                l10n.taxRate,
                 numeric: true,
                 value: (r) => formatQuantity(asString(r['taxRate'])),
               ),
