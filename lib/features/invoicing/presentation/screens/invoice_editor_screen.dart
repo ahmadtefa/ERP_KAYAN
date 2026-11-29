@@ -1234,6 +1234,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                             Expanded(
                               flex: 3,
                               child: TextField(
+                                textInputAction: TextInputAction.next,
                                 key: ValueKey('landed-cost-description-$index'),
                                 controller: _landedCosts[index].description,
                                 decoration: InputDecoration(
@@ -1255,6 +1256,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                             Expanded(
                               flex: 2,
                               child: TextField(
+                                textInputAction: TextInputAction.next,
                                 key: ValueKey('landed-cost-amount-$index'),
                                 controller: _landedCosts[index].amount,
                                 keyboardType:
@@ -1277,6 +1279,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: TextField(
+                                textInputAction: TextInputAction.next,
                                 key: ValueKey('landed-cost-tax-$index'),
                                 controller: _landedCosts[index].taxRate,
                                 keyboardType:
@@ -1530,6 +1533,7 @@ class _Header extends StatelessWidget {
                   const SizedBox(width: 16),
                   Expanded(
                     child: TextFormField(
+                      textInputAction: TextInputAction.next,
                       initialValue: supplierReference,
                       decoration: InputDecoration(
                         labelText: l10n.supplierReference,
@@ -1648,6 +1652,7 @@ class _Header extends StatelessWidget {
                 SizedBox(
                   width: 200,
                   child: TextField(
+                    textInputAction: TextInputAction.next,
                     key: const ValueKey('document-discount-value'),
                     controller: discountController,
                     enabled: discountKind != DiscountKind.none,
@@ -1957,6 +1962,7 @@ class _LinesTable extends StatelessWidget {
                           child: KeyedSubtree(
                             key: lineKey(index, 'quantity'),
                             child: TextFormField(
+                              textInputAction: TextInputAction.next,
                               key: ValueKey('line-quantity-$index'),
                               controller: lines[index].quantity,
                               keyboardType:
@@ -2000,6 +2006,7 @@ class _LinesTable extends StatelessWidget {
                           child: KeyedSubtree(
                             key: lineKey(index, 'unitPrice'),
                             child: TextFormField(
+                              textInputAction: TextInputAction.next,
                               key: ValueKey('line-price-$index'),
                               controller: lines[index].unitPrice,
                               keyboardType:
@@ -2027,6 +2034,7 @@ class _LinesTable extends StatelessWidget {
                           child: KeyedSubtree(
                             key: lineKey(index, 'taxRate'),
                             child: TextFormField(
+                              textInputAction: TextInputAction.next,
                               key: ValueKey('line-tax-rate-$index'),
                               controller: lines[index].taxRate,
                               keyboardType:
@@ -2088,18 +2096,21 @@ class _LinesTable extends StatelessWidget {
                     if (!kind.isSales && lines[index].itemId != null)
                       Padding(padding: const EdgeInsets.all(8), child: Wrap(spacing: 12, runSpacing: 8, children: [
                         SizedBox(width: 220, child: TextFormField(
+                          textInputAction: TextInputAction.next,
                           key: ValueKey('purchase-batch-$index-${lines[index].itemId}'),
                           initialValue: lines[index].batchNumber,
                           decoration: InputDecoration(labelText: language == 'ar' ? 'رقم الدفعة' : 'Batch number'),
                           onChanged: (v) { lines[index].batchNumber = v; onChanged(); },
                         )),
                         SizedBox(width: 220, child: TextFormField(
+                          textInputAction: TextInputAction.next,
                           key: ValueKey('purchase-production-$index-${lines[index].itemId}'),
                           initialValue: lines[index].batchProductionDate,
                           decoration: InputDecoration(labelText: language == 'ar' ? 'تاريخ الإنتاج' : 'Production date', hintText: 'YYYY-MM-DD'),
                           onChanged: (v) { lines[index].batchProductionDate = v; onChanged(); },
                         )),
                         SizedBox(width: 220, child: TextFormField(
+                          textInputAction: TextInputAction.next,
                           key: ValueKey('purchase-expiry-$index-${lines[index].itemId}'),
                           initialValue: lines[index].batchExpiryDate,
                           decoration: InputDecoration(labelText: language == 'ar' ? 'تاريخ الانتهاء' : 'Expiry date', hintText: 'YYYY-MM-DD'),
@@ -2175,6 +2186,7 @@ class _LinesTable extends StatelessWidget {
                             child: KeyedSubtree(
                               key: lineKey(index, 'discount'),
                               child: TextFormField(
+                                textInputAction: TextInputAction.next,
                                 key: ValueKey('line-discount-value-$index'),
                                 controller: lines[index].discountValue,
                                 enabled:

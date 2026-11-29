@@ -1322,6 +1322,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                     SizedBox(
                                       width: 120,
                                       child: TextFormField(
+                                        textInputAction: TextInputAction.next,
                                         initialValue: _currency,
                                         decoration: InputDecoration(
                                           labelText: l10n.currency,
@@ -1339,6 +1340,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                 KeyedSubtree(
                                   key: _errorFieldKeys['subject'],
                                   child: TextField(
+                                    textInputAction: TextInputAction.next,
                                     key: const ValueKey('quotation-subject'),
                                     controller: _subject,
                                     onChanged: (_) =>
@@ -1515,6 +1517,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                     SizedBox(
                                       width: 220,
                                       child: TextField(
+                                        textInputAction: TextInputAction.next,
                                         controller: _managerName,
                                         decoration: InputDecoration(
                                           labelText: l10n.managerName,
@@ -1526,6 +1529,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                     SizedBox(
                                       width: 220,
                                       child: TextField(
+                                        textInputAction: TextInputAction.next,
                                         controller: _responsibleName,
                                         decoration: InputDecoration(
                                           labelText: l10n.responsibleName,
@@ -1537,6 +1541,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                     SizedBox(
                                       width: 200,
                                       child: TextField(
+                                        textInputAction: TextInputAction.next,
                                         controller: _responsiblePhone,
                                         decoration: InputDecoration(
                                           labelText: l10n.responsiblePhone,
@@ -3332,6 +3337,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
       child: TextField(
         key: fieldKey,
         controller: controller,
+        textInputAction: TextInputAction.next,
         keyboardType: numeric
             ? const TextInputType.numberWithOptions(decimal: true)
             : null,
