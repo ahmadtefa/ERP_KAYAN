@@ -248,9 +248,9 @@ export class StockDocumentsController {
       toWarehouseId?: string | null;
     };
     const kind = String(document?.kind ?? '').toUpperCase();
-    // Undoing a write-off puts destroyed goods back on the shelf and removes a recorded loss, so it
-    // needs the write-off grant, not only the general stock-adjust or voucher-post grant.
-    if (action === 'reverse' && kind === 'WRITE_OFF' && !user.isSuperAdmin && !user.permissions.includes('inventory.writeoff.post')) {
+    // Posting a write-off books the loss, and undoing it puts destroyed goods back on the shelf, so both
+    // need the write-off grant, not only the general stock-adjust or voucher-post grant.
+    if ((action === 'reverse' || action === 'post') && kind === 'WRITE_OFF' && !user.isSuperAdmin && !user.permissions.includes('inventory.writeoff.post')) {
       throw new ForbiddenException({ code: 'STOCK_DOCUMENTS_CREATE_E132', message: 'Missing permission: inventory.writeoff.post. Ask an administrator to grant it to your role.', params: { permission: 'inventory.writeoff.post' } });
     }
     if (kind === 'TRANSFER') {

@@ -901,6 +901,10 @@ export class StockDocumentsService {
       } else {
         if (!document.reviewedAt) throw new BadRequestException({ code: 'STOCKVOUCHER_REVIEW_REQUIRED', message: 'The stock voucher must be reviewed before approval' });
         if (document.approvedAt) return;
+        // Same rule as purchase orders: with segregation of duties on, the person who raised the voucher may not approve it.
+        if ((await this.settings.get(companyId)).segregationOfDuties && document.createdBy && document.createdBy === userId) {
+          throw new BadRequestException({ code: 'STOCKVOUCHER_SELF_APPROVE', message: 'Segregation of duties is on: the person who raised this voucher may not approve it' });
+        }
         await tx.stockDocument.update({ where: { id }, data: { approvedAt: new Date(), approvedBy: userId, editVersion: { increment: 1 } } });
       }
       await this.auditInTx(tx, { companyId, userId, action: stage, entity: 'stock_documents', entityId: id }, );

@@ -16,8 +16,10 @@ SELECT DISTINCT rp."roleId", target.id
   JOIN "permissions" src ON src.id = rp."permissionId"
   JOIN (VALUES
     ('sales.invoices.read', 'sales.returns.read'),
+    ('sales.invoices.create', 'sales.returns.read'),
     ('sales.invoices.create', 'sales.returns.manage'),
     ('purchases.invoices.read', 'purchases.returns.read'),
+    ('purchases.invoices.create', 'purchases.returns.read'),
     ('purchases.invoices.create', 'purchases.returns.manage')
   ) AS m(from_code, to_code) ON m.from_code = src.code
   JOIN "permissions" target ON target.code = m.to_code

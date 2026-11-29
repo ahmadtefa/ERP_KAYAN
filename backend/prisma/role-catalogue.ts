@@ -567,6 +567,11 @@ export function permissionsForRole(
   for (const side of ['sales', 'purchases']) {
     if (wanted.has(`${side}.invoices.read`) && catalogue.includes(`${side}.returns.read`)) wanted.add(`${side}.returns.read`);
     if (wanted.has(`${side}.invoices.create`) && catalogue.includes(`${side}.returns.manage`)) wanted.add(`${side}.returns.manage`);
+    if (wanted.has(`${side}.invoices.create`) && catalogue.includes(`${side}.returns.read`)) wanted.add(`${side}.returns.read`);
+  }
+  // Posting a write-off used to be possible with stock-adjust alone; roles that create write-offs keep posting them.
+  if (wanted.has('inventory.stock.adjust') && wanted.has('inventory.writeoff.create') && catalogue.includes('inventory.writeoff.post')) {
+    wanted.add('inventory.writeoff.post');
   }
   return [...wanted].sort();
 }

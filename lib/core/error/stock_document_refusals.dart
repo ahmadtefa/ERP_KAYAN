@@ -9,6 +9,10 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'نص البحث أطول من المسموح (120 حرفًا). اكتب كلمة أقصر ثم أعد البحث. لم يتغير شيء.',
     'The search text is longer than allowed (120 characters). Type a shorter word and search again. Nothing changed.',
   ],
+  'STOCKVOUCHER_SELF_APPROVE': [
+    'فصل المهام مفعّل، فلا يجوز لمن أنشأ سند المخزون أن يعتمده. اطلب من مستخدم آخر لديه صلاحية الاعتماد أن يعتمده. لم يتغير شيء.',
+    'Segregation of duties is on, so the person who created a stock voucher cannot approve it. Ask another user who may approve to approve it. Nothing changed.',
+  ],
   'STOCKVOUCHER_DATE_FUTURE': [
     'لا يمكن أن يكون تاريخ إذن المخزون في المستقبل. اختر تاريخ اليوم أو تاريخًا سابقًا ثم احفظ الإذن. لم يُحفظ شيء.',
     'A stock voucher cannot be dated in the future. Choose today or an earlier date and save the voucher again. Nothing was saved.',
