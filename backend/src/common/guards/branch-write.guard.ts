@@ -1,5 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
+import { Prisma } from '@prisma/client';
+
 import { branchReadScope } from '../auth/branch-read-scope';
 import type { AuthUser } from '../decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -86,6 +88,17 @@ export class BranchWriteGuard implements CanActivate {
         throw new NotFoundException({ code: 'BRANCH_WRITE_CAN_ACTIVATE_E004', message: 'Not found' });
       }
       return true;
+    }
+    // Cheques live in a raw-SQL table, so they are looked up directly.
+    const cheque = /^\/api\/v1\/cheques\/([0-9a-f-]{36})(\/|$)/i.exec(path);
+    if (cheque) {
+      const rows = await (this.prisma as unknown as {
+        $queryRaw(query: Prisma.Sql): Promise<Array<{ branchId: string | null }>>;
+      }).$queryRaw(Prisma.sql`SELECT "branchId" FROM cheques WHERE id = ${cheque[1]}::uuid AND "companyId" = ${user.companyId}::uuid`);
+      const row = rows[0];
+      if (row && (row.branchId === null || !scope.includes(row.branchId))) {
+        throw new NotFoundException({ code: 'BRANCH_WRITE_CAN_ACTIVATE_E004', message: 'Not found' });
+      }
     }
     return true;
   }

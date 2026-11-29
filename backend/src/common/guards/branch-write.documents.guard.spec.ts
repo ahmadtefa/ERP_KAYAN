@@ -47,4 +47,10 @@ describe('BranchWriteGuard', () => {
     const u = { companyId: 'c', isSuperAdmin: false, branchIds: [], roles: ['SALES_CLERK'] };
     await expect(g.canActivate(ctx({ method: 'POST', url: `/api/v1/sales/invoices/${DOC}/reverse`, user: u }))).rejects.toThrow(NotFoundException);
   });
+  it('hides a foreign-branch cheque from a change and allows an own-branch one', async () => {
+    const make = (branchId: string) => new BranchWriteGuard({ $queryRaw: jest.fn().mockResolvedValue([{ branchId }]) } as never);
+    const req = { method: 'POST', url: `/api/v1/cheques/${DOC}/collect`, user: branchUser };
+    await expect(make('main').canActivate(ctx(req))).rejects.toThrow(NotFoundException);
+    await expect(make('mns').canActivate(ctx(req))).resolves.toBe(true);
+  });
 });

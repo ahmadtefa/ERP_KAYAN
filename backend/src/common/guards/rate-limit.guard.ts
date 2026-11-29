@@ -76,6 +76,8 @@ export class RateLimitGuard implements CanActivate {
     '/auth/login',
     '/auth/refresh',
     '/auth/change-password',
+    // Public until the first company exists: keep guessing and hammering cheap to refuse.
+    '/setup/initial',
   ];
 
   canActivate(context: ExecutionContext): boolean | Promise<boolean> {

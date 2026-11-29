@@ -39,13 +39,15 @@ export class WithholdingController {
   }
 
   @Put('vouchers/:voucherId')
-  @RequirePermissions('cash.vouchers.create')
+  // Changing the tax on a voucher needs the voucher right and the withholding right together.
+  @RequirePermissions('cash.vouchers.create', 'withholding.read')
   attach(@CurrentUser() user: AuthUser, @Param('voucherId', ParseUUIDPipe) voucherId: string, @Body() body: { rateId: string }) {
     return this.service.attach(user.companyId, user.userId, voucherId, body?.rateId);
   }
 
   @Delete('vouchers/:voucherId')
-  @RequirePermissions('cash.vouchers.create')
+  // Changing the tax on a voucher needs the voucher right and the withholding right together.
+  @RequirePermissions('cash.vouchers.create', 'withholding.read')
   detach(@CurrentUser() user: AuthUser, @Param('voucherId', ParseUUIDPipe) voucherId: string) {
     return this.service.detach(user.companyId, user.userId, voucherId);
   }
