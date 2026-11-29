@@ -108,9 +108,31 @@ abstract class JsonListController extends AsyncNotifier<List<Json>> {
       _total = api.lastTotalFor(resourcePath);
       return rows;
     }
-    return ref
-        .read(apiClientProvider)
-        .getList(resourcePath, query: resourceQuery.isEmpty ? null : resourceQuery);
+    final api = ref.read(apiClientProvider);
+    final first = await api.getList(resourcePath, query: resourceQuery.isEmpty ? null : resourceQuery);
+    // The server answers one default page (50 rows). A list that is not paged on screen must still hold every
+    // record, otherwise a customer, item or voucher past the 50th would be missing from lists and pickers
+    // without any sign. When the server reports a larger total, read the remaining pages.
+    final total = api.lastTotalFor(resourcePath);
+    if (first.isEmpty || total == null || total <= first.length) return first;
+    final rows = <Json>[...first];
+    final known = {for (final r in first) '${r['id']}'};
+    final size = first.length;
+    for (var page = 2; rows.length < total && page <= 200; page++) {
+      final next = await api.getList(
+        resourcePath,
+        query: {...resourceQuery, 'page': page, 'pageSize': size},
+      );
+      var added = 0;
+      for (final r in next) {
+        if (known.add('${r['id']}')) {
+          rows.add(r);
+          added++;
+        }
+      }
+      if (added == 0 || next.length < size) break;
+    }
+    return rows;
   }
 
   Future<AsyncValue<List<Json>>> _startLoad() {
