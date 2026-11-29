@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { columnLabel, normalizeColumns } from '../sales/quotation-columns';
@@ -78,6 +79,26 @@ const STATUS_AR: Record<string, string> = {
 function statusText(status: unknown, lang: 'ar' | 'en'): string {
   const raw = String(status ?? '');
   return lang === 'ar' ? (STATUS_AR[raw] ?? raw) : raw;
+}
+
+/** Line discount plus the line's share of the invoice discount, as one printed amount. */
+function lineDiscountOf(line: { discountAmount?: unknown; invoiceDiscountAmount?: unknown }): Prisma.Decimal {
+  return new Prisma.Decimal(String(line.discountAmount ?? 0)).plus(String(line.invoiceDiscountAmount ?? 0));
+}
+
+/** The Discount column is printed only when some line carries a discount. */
+function invoiceHasDiscount(lines: Array<{ discountAmount?: unknown; invoiceDiscountAmount?: unknown }>): boolean {
+  return lines.some((line) => lineDiscountOf(line).gt(0));
+}
+
+/** Paid and remaining, printed under the total once something has been paid. */
+function paidTotals(invoice: { totalAmount: Prisma.Decimal; paidAmount?: Prisma.Decimal | null }): ReportTable['totals'] {
+  const paid = new Prisma.Decimal(String(invoice.paidAmount ?? 0));
+  if (paid.lte(0)) return [];
+  return [
+    { labelEn: 'Paid', labelAr: 'المدفوع', value: paid.toFixed(MONEY) },
+    { labelEn: 'Remaining', labelAr: 'المتبقي', value: invoice.totalAmount.minus(paid).toFixed(MONEY) },
+  ];
 }
 
 @Injectable()
@@ -219,6 +240,7 @@ export class DocumentsService {
         unit: l.unitName ?? l.item?.unit ?? '',
         quantity: (l.unitQuantity ?? l.quantity).toFixed(MONEY),
         unitPrice: l.unitPrice.toFixed(MONEY),
+        ...(invoiceHasDiscount(invoice.lines) ? { discount: lineDiscountOf(l).toFixed(MONEY) } : {}),
         taxAmount: l.taxAmount.toFixed(MONEY),
         lineTotal: l.lineTotal.toFixed(MONEY),
       })),
@@ -226,6 +248,7 @@ export class DocumentsService {
         { labelEn: 'Subtotal', labelAr: 'المجموع الفرعي', value: invoice.subTotal.toFixed(MONEY) },
         { labelEn: 'Tax', labelAr: 'الضريبة', value: invoice.taxAmount.toFixed(MONEY) },
         { labelEn: 'Total', labelAr: 'الإجمالي', value: invoice.totalAmount.toFixed(MONEY) },
+        ...paidTotals(invoice),
       ],
     });
   }
@@ -279,6 +302,7 @@ export class DocumentsService {
         unit: l.unitName ?? l.item?.unit ?? '',
         quantity: (l.unitQuantity ?? l.quantity).toFixed(MONEY),
         unitPrice: l.unitPrice.toFixed(MONEY),
+        ...(invoiceHasDiscount(invoice.lines) ? { discount: lineDiscountOf(l).toFixed(MONEY) } : {}),
         taxAmount: l.taxAmount.toFixed(MONEY),
         lineTotal: l.lineTotal.toFixed(MONEY),
       })),
@@ -286,6 +310,7 @@ export class DocumentsService {
         { labelEn: 'Subtotal', labelAr: 'المجموع الفرعي', value: invoice.subTotal.toFixed(MONEY) },
         { labelEn: 'Tax', labelAr: 'الضريبة', value: invoice.taxAmount.toFixed(MONEY) },
         { labelEn: 'Total', labelAr: 'الإجمالي', value: invoice.totalAmount.toFixed(MONEY) },
+        ...paidTotals(invoice),
       ],
     });
   }
@@ -657,6 +682,9 @@ export class DocumentsService {
         { key: 'unit', labelEn: 'Unit', labelAr: 'الوحدة', width: 10 },
         { key: 'quantity', labelEn: 'Qty', labelAr: 'الكمية', numeric: true, width: 12 },
         { key: 'unitPrice', labelEn: 'Price', labelAr: 'السعر', numeric: true, width: 14 },
+        ...(input.lines.some((row) => row.discount !== undefined)
+          ? [{ key: 'discount', labelEn: 'Discount', labelAr: 'الخصم', numeric: true, width: 12 }]
+          : []),
         { key: 'taxAmount', labelEn: 'Tax', labelAr: 'الضريبة', numeric: true, width: 12 },
         { key: 'lineTotal', labelEn: 'Line total', labelAr: 'الإجمالي', numeric: true, width: 14 },
       ],
