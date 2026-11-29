@@ -838,9 +838,12 @@ export class QuotationsService {
       // discount allocation, or line rounding changes the accepted offer.
       // A discrepancy aborts the entire transaction for explicit correction.
       const acceptedNet = quotation.subTotal.minus(quotation.discountTotal);
-      const tolerance = new Prisma.Decimal('0.0001').mul(lines.length);
+      // The invoice rounds its totals to the cent (decision D-7) while the quotation
+      // keeps four decimals, so a gap of up to half a cent is rounding, not a
+      // different debt.
+      const tolerance = new Prisma.Decimal('0.005').plus(new Prisma.Decimal('0.0001').mul(lines.length));
       const off = (a: Prisma.Decimal, b: Prisma.Decimal) => a.minus(b).abs().greaterThan(tolerance);
-      if (!invoice.subTotal.equals(acceptedNet) || off(invoice.taxAmount, quotation.taxAmount) ||
+      if (off(invoice.subTotal, acceptedNet) || off(invoice.taxAmount, quotation.taxAmount) ||
           off(invoice.totalAmount, quotation.totalAmount)) {
         throw new BadRequestException({ code: 'QUOTE_TOTALS_DIFFER', message: 'Invoice totals differ from the accepted quotation; review tax and discounts before conversion' });
       }
