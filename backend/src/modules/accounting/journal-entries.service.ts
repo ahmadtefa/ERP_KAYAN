@@ -1,3 +1,4 @@
+import { companyToday, dayInZone } from '../../common/time/company-today';
 import { branchWhere } from '../../common/auth/branch-read-scope';
 import {
   BadRequestException,
@@ -609,7 +610,10 @@ export class JournalEntriesService {
     // The mirror is dated today unless the user chose a day: a day in a closed period is
     // refused, so the choice is how a reversal is made once today's period is closed. It may
     // not precede the entry it undoes or lie in the future.
-    let reversalDate = new Date();
+    // "Today" is the company's own calendar day (Cairo), not UTC: between midnight and 2 AM
+    // the UTC day is still yesterday.
+    const today = await companyToday(this.prisma as never, companyId).catch(() => dayInZone(null));
+    let reversalDate = new Date(`${today}T00:00:00.000Z`);
     if (options.date !== undefined && options.date !== null && String(options.date).trim() !== '') {
       const raw = String(options.date).trim();
       const chosen = new Date(`${raw}T00:00:00.000Z`);
@@ -617,7 +621,7 @@ export class JournalEntriesService {
         throw new BadRequestException({ code: 'REVERSAL_DATE_INVALID', message: 'The reversal date must be a real date written as YYYY-MM-DD' });
       }
       const day = (d: Date) => d.toISOString().slice(0, 10);
-      if (raw < day(original.entryDate) || raw > day(new Date())) {
+      if (raw < day(original.entryDate) || raw > today) {
         throw new BadRequestException({ code: 'REVERSAL_DATE_RANGE', message: 'The reversal date cannot be before the entry or in the future', params: { day: day(original.entryDate) } });
       }
       reversalDate = chosen;
