@@ -52,8 +52,14 @@ export function track(res) {
   if (res.status >= 500) serverErrors.add(1);
 }
 
+let reportedFailures = 0;
 export function expect2xx(res, label) {
   const ok = check(res, { [`${label} 2xx`]: (r) => r.status >= 200 && r.status < 300 });
+  // Say why, a few times per VU, so a failing run explains itself (status and the start of the reply).
+  if (!ok && reportedFailures < 3) {
+    reportedFailures += 1;
+    console.error(`${label}: status ${res.status} ${String(res.body).slice(0, 300)}`);
+  }
   okRate.add(ok);
   return ok;
 }

@@ -147,6 +147,9 @@ void main() {
       -300,
       scrollable: find.byType(Scrollable).first,
     );
+    // Built is not on screen: bring the button fully into view before tapping it.
+    await tester.ensureVisible(find.byKey(const ValueKey('edit-columns-0')));
+    await tester.pumpAndSettle();
 
     // The offer's own column layout: rename the description header, hide the
     // origin column and move the total above the unit price.
