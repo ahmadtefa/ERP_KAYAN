@@ -161,6 +161,10 @@ const Map<String, List<String>> accountingRefusals = {
     'على الحساب حركات قيود، فلا يُغيَّر رمزه. أوقفه وأنشئ حسابًا جديدًا. لم يتغير شيء.',
     'The account already has journal movements, so its code cannot be changed. Deactivate it and create a new account. Nothing changed.',
   ],
+  'ACCOUNT_POSTABLE_HAS_MOVEMENTS': [
+    'على الحساب حركات قيود، فلا يصير حسابًا تجميعيًا لأن رصيده سيختفي من القوائم. أوقف الحساب بدلًا من ذلك. لم يتغير شيء.',
+    'The account already has journal movements, so it cannot become a grouping account because its balance would disappear from the statements. Deactivate it instead. Nothing changed.',
+  ],
   'ACCOUNT_GROUPING': [
     'للحساب حسابات فرعية فهو حساب تجميعي ولا تُرحَّل عليه قيود. انقل الحسابات الفرعية أولًا. لم يتغير شيء.',
     'The account has sub-accounts, so it is a grouping account and cannot receive entries. Move the sub-accounts first. Nothing changed.',

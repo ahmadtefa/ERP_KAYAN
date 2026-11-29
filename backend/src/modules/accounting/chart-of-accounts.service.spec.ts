@@ -286,6 +286,14 @@ describe('ChartOfAccountsService', () => {
       expect(prisma.calls.some((c: {method:string})=>c.method==='account.update')).toBe(false);
     });
 
+    it('refuses to make an account with journal lines a grouping account', async () => {
+      const prisma = fakePrisma({ accounts: baseAccounts, journalLines: 1 });
+      await expect(
+        serviceWith(prisma).update('c1', 'u1', 'child-11', { isPostable: false }),
+      ).rejects.toThrow(/cannot become a grouping account/);
+      expect(prisma.calls.some((c: { method: string }) => c.method === 'account.update')).toBe(false);
+    });
+
     it('refuses to make a parent postable while it has children', async () => {
       const prisma = fakePrisma({ accounts: baseAccounts });
       const service = serviceWith(prisma);

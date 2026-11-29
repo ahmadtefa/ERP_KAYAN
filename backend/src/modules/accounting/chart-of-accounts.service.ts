@@ -293,6 +293,14 @@ export class ChartOfAccountsService {
       if (dto.isPostable === true && await tx.account.count({where:{parentId:id,companyId,deletedAt:null}})) {
         throw new BadRequestException({ code: 'ACCOUNT_GROUPING', message: 'This account has sub-accounts, so it is a grouping account and cannot receive postings. Remove the sub-accounts first.' });
       }
+      if (dto.isPostable === false && account.isPostable) {
+        // A balance on an account that stops being postable would vanish from the
+        // statements while the journal keeps its lines.
+        await this.lockSubtree(tx, companyId, id);
+        if (await tx.journalLine.count({ where: { accountId: id } })) {
+          throw new BadRequestException({ code: 'ACCOUNT_POSTABLE_HAS_MOVEMENTS', message: 'This account already has journal movements, so it cannot become a grouping account. Deactivate it instead.' });
+        }
+      }
       if (parentChanged) {
         // Report groups are calculated from the current tree. Changing the
         // parent of a subtree with even a draft journal line could silently
