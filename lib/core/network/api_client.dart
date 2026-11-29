@@ -483,7 +483,7 @@ class ApiClient {
         return ApiFailure(
           message,
           statusCode: status,
-          code: code,
+          code: status == 429 ? 'RATE_LIMITED' : code,
           fieldErrors: fieldErrors,
           params: params,
           creditSummary: CreditSummary.fromProblem(data is Map ? data['creditSummary'] : null, code),

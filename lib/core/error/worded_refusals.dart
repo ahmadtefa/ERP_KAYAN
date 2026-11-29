@@ -166,6 +166,10 @@ const Map<String, List<String>> wordedRefusals = {
     'لا يمكن لمسؤول الفرع إزالة آخر قيد للمخازن. يجب أن يبقى قيد واحد على الأقل.',
     'A branch manager cannot remove the last warehouse restriction. At least one restriction must remain.',
   ],
+  'RATE_LIMITED': [
+    'أُرسلت طلبات كثيرة في وقت قصير فأوقف الخادم الطلبات مؤقتًا لحماية النظام. انتظر دقيقة ثم أعد المحاولة، وإذا تكرر ذلك فأبلغ المسؤول ليرفع حد الطلبات.',
+    'Too many requests were sent in a short time, so the server paused them to protect the system. Wait a minute and try again, and if it keeps happening tell the administrator so the request limit can be raised.',
+  ],
   'AUTH_ACCOUNT_LOCKED': [
     'أُغلق تسجيل الدخول لهذا الحساب مؤقتًا بسبب محاولات خاطئة متكررة. انتظر قليلًا ثم حاول مرة أخرى، أو اطلب من المسؤول فتح الحساب.',
     'Sign-in for this account is temporarily locked after repeated wrong attempts. Wait a little and try again, or ask the administrator to unlock the account.',

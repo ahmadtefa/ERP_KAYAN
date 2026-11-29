@@ -102,13 +102,28 @@ export class RateLimitGuard implements CanActivate {
     const sensitive = RateLimitGuard.sensitiveRoutes.some((route) =>
       path.includes(route),
     );
-    const limit = sensitive
-      ? this.config.get<number>('RATE_LIMIT_AUTH_MAX', 10)
-      : this.config.get<number>('RATE_LIMIT_MAX', 300);
+    // Sign-in, token renewal and password change each have their own allowance per
+    // address. An office behind one address signs in together every morning and every
+    // signed-in screen renews its token now and then: one shared small bucket would
+    // lock honest users out. Guessing a password is still stopped per account (the
+    // account lock), so this limit mainly stops floods.
+    const route = !sensitive
+      ? 'api'
+      : path.includes('/auth/refresh')
+        ? 'refresh'
+        : path.includes('/auth/login')
+          ? 'login'
+          : 'auth';
+    const authMax = this.config.get<number>('RATE_LIMIT_AUTH_MAX', 30);
+    const limit = !sensitive
+      ? this.config.get<number>('RATE_LIMIT_MAX', 300)
+      : route === 'refresh'
+        ? this.config.get<number>('RATE_LIMIT_REFRESH_MAX', Math.max(authMax * 4, 120))
+        : authMax;
     const windowMs = this.config.get<number>('RATE_LIMIT_WINDOW_MS', 60_000);
 
     const address = this.clientAddress(request);
-    const key = `${sensitive ? 'auth' : 'api'}:${address}`;
+    const key = `${route}:${address}`;
     const now = Date.now();
 
     if (this.remote) {

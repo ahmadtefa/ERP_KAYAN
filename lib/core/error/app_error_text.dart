@@ -567,6 +567,13 @@ class AppErrorMessageResolver {
           businessMessage: fillRefusalParams(moduleRefusals[error.code]![isArabic ? 0 : 1], error.params),
         );
       }
+      if (error is ApiFailure && error.statusCode == 429 && error.code == 'RATE_LIMITED') {
+        return AppErrorText(
+          reason: AppErrorReason.server,
+          severity: AppErrorSeverity.warning,
+          businessMessage: moduleRefusals['RATE_LIMITED']![isArabic ? 0 : 1],
+        );
+      }
       if (error is ApiFailure && error.statusCode == 403 && moduleRefusals.containsKey(error.code)) {
         return AppErrorText(
           reason: AppErrorReason.permission,
