@@ -104,6 +104,16 @@ describe('InventoryReportsService unit management', () => {
     );
   });
 
+  it('refuses an invalid or negative unit price on add with a reviewed code, not a 500', async () => {
+    const { service } = build();
+    await expect(
+      service.addUnit('company-1', 'user-1', 'item-1', { unit: 'box', factor: '6', salePrice: 'abc' }),
+    ).rejects.toMatchObject({ response: { code: 'REPORT_AMOUNT_INVALID' } });
+    await expect(
+      service.addUnit('company-1', 'user-1', 'item-1', { unit: 'box', factor: '6', purchasePrice: '-1' }),
+    ).rejects.toMatchObject({ response: { code: 'REPORT_AMOUNT_INVALID' } });
+  });
+
   it('refuses a factor other than 1 on the base unit', async () => {
     const { service } = build();
 

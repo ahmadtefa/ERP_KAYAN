@@ -172,13 +172,7 @@ export class InventoryReportsService {
         data[key] = null;
         continue;
       }
-      try {
-        const value = new Prisma.Decimal(String(dto[key])).toDecimalPlaces(MONEY_SCALE);
-        if (value.isNegative()) throw new Error('negative');
-        data[key] = value;
-      } catch {
-        throw new BadRequestException({ code: 'REPORT_AMOUNT_INVALID', message: `${key} is not a valid amount` });
-      }
+      data[key] = this.parseUnitPrice(dto[key], key);
     }
 
     for (const key of ['isDefaultSale', 'isDefaultPurchase'] as const) {
@@ -209,12 +203,14 @@ export class InventoryReportsService {
       action: 'UPDATE',
       entity: 'item_units',
       entityId: unitId,
-      before: { item: item.code, unit: unit.unit, factor: unit.factor.toFixed(6), barcode: unit.barcode },
+      before: { item: item.code, unit: unit.unit, factor: unit.factor.toFixed(6), barcode: unit.barcode, salePrice: unit.salePrice?.toFixed(MONEY_SCALE) ?? null, purchasePrice: unit.purchasePrice?.toFixed(MONEY_SCALE) ?? null },
       after: {
         item: item.code,
         unit: updated.unit,
         factor: updated.factor.toFixed(6),
         barcode: updated.barcode,
+        salePrice: updated.salePrice?.toFixed(MONEY_SCALE) ?? null,
+        purchasePrice: updated.purchasePrice?.toFixed(MONEY_SCALE) ?? null,
       },
     });
     return this.listUnits(companyId, itemId, mayReadCost);
@@ -461,6 +457,22 @@ export class InventoryReportsService {
   /// Adds a unit and the factor that converts it to the item's base unit.
   /// The base unit itself is always 1 - a conversion that contradicts that
   /// would make the stock ledger ambiguous.
+  /// One rule for a unit price on add and on update: a number, not negative, within range.
+  private parseUnitPrice(raw: unknown, key: string): Prisma.Decimal {
+    try {
+      const value = new Prisma.Decimal(String(raw)).toDecimalPlaces(MONEY_SCALE);
+      if (value.isNegative() || !value.isFinite() || value.greaterThanOrEqualTo('1e12')) throw new Error('range');
+      return value;
+    } catch {
+      throw new BadRequestException({ code: 'REPORT_AMOUNT_INVALID', message: `${key} is not a valid amount` });
+    }
+  }
+
+  private optionalUnitPrice(raw: unknown, key: string): Prisma.Decimal | null {
+    if (raw === undefined || raw === null || raw === '') return null;
+    return this.parseUnitPrice(raw, key);
+  }
+
   async addUnit(
     companyId: string,
     userId: string,
@@ -512,9 +524,8 @@ export class InventoryReportsService {
         factor,
         barcode,
         isActive: true,
-        salePrice: dto.salePrice === undefined ? null : new Prisma.Decimal(String(dto.salePrice)),
-        purchasePrice:
-          dto.purchasePrice === undefined ? null : new Prisma.Decimal(String(dto.purchasePrice)),
+        salePrice: this.optionalUnitPrice(dto.salePrice, 'salePrice'),
+        purchasePrice: this.optionalUnitPrice(dto.purchasePrice, 'purchasePrice'),
       },
     });
 
