@@ -3,6 +3,7 @@ import '../../core/error/app_error_text.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/router/draft_exit_guard.dart';
 import '../../app/theme/design_tokens.dart';
@@ -304,9 +305,17 @@ class _FormSheetState extends State<_FormSheet> {
       if (number == null ||
           (field.minInteger != null && number < field.minInteger!) ||
           (field.maxInteger != null && number > field.maxInteger!)) {
-        return ar
-            ? 'أدخل عددًا صحيحًا بين ${field.minInteger ?? 0} و${field.maxInteger ?? 999999999}'
-            : 'Enter a whole number between ${field.minInteger ?? 0} and ${field.maxInteger ?? 999999999}';
+        final low = field.minInteger;
+        final high = field.maxInteger;
+        if (low != null && high != null) {
+          return ar
+              ? 'أدخل عددًا صحيحًا بين $low و$high.'
+              : 'Enter a whole number between $low and $high.';
+        }
+        if (low != null) {
+          return ar ? 'أدخل عددًا صحيحًا لا يقل عن $low.' : 'Enter a whole number of $low or more.';
+        }
+        return ar ? 'أدخل عددًا صحيحًا لا يزيد على $high.' : 'Enter a whole number of $high or less.';
       }
     }
     final reason = field.validator?.call(text);
@@ -806,6 +815,9 @@ class _FormSheetState extends State<_FormSheet> {
             autocorrect: !field.obscure,
             enableIMEPersonalizedLearning: !field.obscure,
             maxLines: field.kind == FieldKind.multiline ? field.maxLines : 1,
+            inputFormatters: field.kind == FieldKind.decimal || field.kind == FieldKind.integer
+                ? const [_WesternDigitsFormatter()]
+                : null,
             keyboardType: switch (field.kind) {
               FieldKind.decimal => const TextInputType.numberWithOptions(
                 decimal: true,
@@ -823,5 +835,31 @@ class _FormSheetState extends State<_FormSheet> {
           ),
         );
     }
+  }
+}
+
+/// Egyptian keyboards type Arabic-Indic digits (٠-٩) and the Arabic decimal mark (٫).
+/// Amounts and counts travel to the server as Western digits, so the text is converted
+/// as it is typed instead of being refused as "invalid number".
+class _WesternDigitsFormatter extends TextInputFormatter {
+  const _WesternDigitsFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final buffer = StringBuffer();
+    for (final unit in newValue.text.runes) {
+      if (unit >= 0x0660 && unit <= 0x0669) {
+        buffer.writeCharCode(0x30 + unit - 0x0660);
+      } else if (unit >= 0x06F0 && unit <= 0x06F9) {
+        buffer.writeCharCode(0x30 + unit - 0x06F0);
+      } else if (unit == 0x066B) {
+        buffer.write('.');
+      } else {
+        buffer.writeCharCode(unit);
+      }
+    }
+    final text = buffer.toString();
+    if (text == newValue.text) return newValue;
+    return newValue.copyWith(text: text);
   }
 }

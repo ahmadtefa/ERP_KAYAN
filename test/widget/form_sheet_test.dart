@@ -70,7 +70,7 @@ void main() {
       expect(find.text('Enter a valid email'), findsOneWidget);
       expect(find.text('Use at least 12 characters'), findsOneWidget);
       expect(
-        find.text('Enter a whole number between 1 and 1200'),
+        find.text('Enter a whole number between 1 and 1200.'),
         findsOneWidget,
       );
       await tester.enterText(find.widgetWithText(TextFormField, 'Email'), '');
