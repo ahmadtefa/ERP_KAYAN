@@ -90,24 +90,11 @@ describe('RateLimitGuard', () => {
     expect(() => guard.canActivate(context('/x', '10.0.0.1').context)).toThrow(HttpException);
   });
 
-  it('ignores a forwarded address unless a proxy is trusted', () => {
-    const guard = guardFor({ RATE_LIMIT_MAX: 1 });
-    const headers = { 'x-forwarded-for': '203.0.113.9' };
-    // Without TRUST_PROXY the header is not believed: a caller cannot reset
-    // its own counter by inventing one.
-    expect(guard.canActivate(context('/x', '10.0.0.1', headers).context)).toBe(true);
-    expect(() => guard.canActivate(context('/x', '10.0.0.1', headers).context)).toThrow(HttpException);
-  });
-
-  it('believes the forwarded address when a proxy is trusted', () => {
+  it('never reads the forwarded header itself: the address is the one Express resolved', () => {
     const guard = guardFor({ RATE_LIMIT_MAX: 1, TRUST_PROXY: 'true' });
-    const headers = { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' };
-    expect(guard.canActivate(context('/x', '10.0.0.1', headers).context)).toBe(true);
-    // Same proxy, different real client: a fresh allowance.
-    const other = { 'x-forwarded-for': '203.0.113.10, 10.0.0.1' };
-    expect(guard.canActivate(context('/x', '10.0.0.1', other).context)).toBe(true);
-    // The first client is now over.
-    expect(() => guard.canActivate(context('/x', '10.0.0.1', headers).context)).toThrow(HttpException);
+    // A caller cannot get a fresh allowance by inventing a forwarded address.
+    expect(guard.canActivate(context('/x', '10.0.0.1', { 'x-forwarded-for': '203.0.113.9' }).context)).toBe(true);
+    expect(() => guard.canActivate(context('/x', '10.0.0.1', { 'x-forwarded-for': '203.0.113.10' }).context)).toThrow(HttpException);
   });
 
   it('can be switched off by configuration', () => {

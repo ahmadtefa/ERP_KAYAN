@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Post, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Post, Req } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
 
 import { Public } from '../../common/decorators/public.decorator';
@@ -25,10 +26,33 @@ export class SetupController {
   @Public()
   @Post('initial')
   initial(@Body() dto: InitialSetupDto, @Req() req: Request) {
+    assertMaySetUp(req);
     return this.service.initialSetup(
       dto,
       req.ip ?? undefined,
       req.headers['user-agent'] ?? undefined,
     );
   }
+}
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/// A fresh installation has no account yet, so the first request would otherwise become the administrator,
+/// whoever sends it. The first setup is accepted from the server computer itself, or from anywhere when the
+/// person who installed the server put a secret in KAYAN_SETUP_TOKEN and the request carries it, or when
+/// KAYAN_ALLOW_REMOTE_SETUP=true is set on purpose (a container or test rig).
+export function assertMaySetUp(req: Pick<Request, 'ip' | 'headers'>, env: NodeJS.ProcessEnv = process.env): void {
+  if (env.KAYAN_ALLOW_REMOTE_SETUP === 'true') return;
+  if (req.ip && LOOPBACK.has(req.ip)) return;
+  const expected = (env.KAYAN_SETUP_TOKEN ?? '').trim();
+  const given = req.headers['x-setup-token'];
+  if (expected.length >= 16 && typeof given === 'string') {
+    const a = Buffer.from(given);
+    const b = Buffer.from(expected);
+    if (a.length === b.length && timingSafeEqual(a, b)) return;
+  }
+  throw new ForbiddenException({
+    code: 'SETUP_LOCAL_ONLY',
+    message: 'The first setup can only be done from the server computer itself',
+  });
 }

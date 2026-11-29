@@ -26,6 +26,23 @@ const BRANCH_OWNED: Array<{ prefix: RegExp; model: string }> = [
 ];
 
 /**
+ * The path as the router sees it. Express decodes percent-escapes and ignores repeated slashes before it
+ * matches a route, so an id written as %61bc... or a path with // still reaches the handler. The patterns
+ * above must see the same text, otherwise such a request would skip the branch check. A path that cannot be
+ * decoded is refused outright.
+ */
+export function routePathOf(rawUrl: string): string {
+  const raw = rawUrl.split('?')[0].split('#')[0];
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    throw new NotFoundException({ code: 'BRANCH_WRITE_CAN_ACTIVATE_E004', message: 'Not found' });
+  }
+  return decoded.replace(/\/{2,}/g, '/');
+}
+
+/**
  * Owner policy: a branch employee works on their own branch only. Reads are
  * filtered in the services; this guard covers every state-changing request
  * that names a branch document by id. Super administrators and accounts with
@@ -51,11 +68,11 @@ export class BranchWriteGuard implements CanActivate {
     if (scope === null) return true;
     // Reading one stock document by id is branch-confined too (lists already
     // are); other reads are filtered inside their services.
-    if (method === 'GET' && !/\/inventory\/stock-documents\//.test((request.originalUrl ?? request.url).split('?')[0])) return true;
+    if (method === 'GET' && !/\/inventory\/stock-documents\//.test(routePathOf(request.originalUrl ?? request.url))) return true;
 
     // Creating stock documents: the branch and warehouses named in the body
     // must be inside the caller's scope.
-    if (method === 'POST' && /\/inventory\/stock-documents\/?(vouchers\/?)?$/.test((request.originalUrl ?? request.url).split('?')[0])) {
+    if (method === 'POST' && /\/inventory\/stock-documents\/?(vouchers\/?)?$/.test(routePathOf(request.originalUrl ?? request.url))) {
       const body = (request.body ?? {}) as Record<string, unknown>;
       for (const key of ['branchId', 'toBranchId', 'fromBranchId']) {
         const v = body[key];
@@ -71,7 +88,7 @@ export class BranchWriteGuard implements CanActivate {
       return true;
     }
 
-    const path = (request.originalUrl ?? request.url).split('?')[0];
+    const path = routePathOf(request.originalUrl ?? request.url);
     for (const { prefix, model } of BRANCH_OWNED) {
       const match = prefix.exec(path);
       if (!match) continue;

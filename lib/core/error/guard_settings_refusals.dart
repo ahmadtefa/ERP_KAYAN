@@ -70,6 +70,10 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'حالة الشيك المختارة غير صالحة. اخترها من القائمة ثم أعد المحاولة. لم يتغير شيء.',
     'The chosen cheque status is not valid. Choose it from the list and try again. Nothing changed.',
   ],
+  'SETUP_LOCAL_ONLY': [
+    'لا يمكن إجراء الإعداد الأول إلا من جهاز الخادم نفسه. افتح البرنامج على الجهاز الذي يعمل عليه الخادم وأعد المحاولة. لم يتغير شيء.',
+    'The first setup can only be done from the server computer itself. Open the program on the computer that runs the server and try again. Nothing changed.',
+  ],
   'SETUP_CLOSED': [
     'التثبيت يحتوي بيانات شركة أو مستخدمين بالفعل، فالإعداد الأول مغلق. استخدم المسار المعتمد لإضافة شركة أو استعادة بيانات. لم يتغير شيء.',
     'This installation already has company or user data, so the first setup is closed. Use the approved way to add a company or restore data. Nothing changed.',

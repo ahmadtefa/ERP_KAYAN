@@ -52,6 +52,18 @@ async function bootstrap() {
 
   app.useGlobalFilters(new ProblemDetailsFilter());
 
+  // Basic hardening headers on every answer. No Content-Security-Policy here: the print pages are HTML and
+  // carry their own styles. HSTS only when the server is declared to sit behind an HTTPS proxy.
+  const behindHttps = (process.env.KAYAN_TRUST_PROXY ?? '').trim().length > 0;
+  app.use((_req: unknown, res: { setHeader(name: string, value: string): void }, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'microphone=(), geolocation=()');
+    if (behindHttps) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+    next();
+  });
+
   // Behind a declared reverse proxy, Express must read the forwarded address
   // so audit rows and rate limits see the caller, not the proxy. Nothing is
   // trusted when the variable is absent.

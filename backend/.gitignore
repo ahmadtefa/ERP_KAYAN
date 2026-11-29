@@ -6,3 +6,4 @@ dist/
 !.env.production.example
 *.log
 coverage/
+starts.tmp.sh

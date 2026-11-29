@@ -102,3 +102,16 @@ describe('BranchWriteGuard stock documents', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+describe('BranchWriteGuard path normalisation', () => {
+  it('sees a percent-encoded id and doubled slashes the way the router does', async () => {
+    const { run } = setup();
+    const encoded = DOC.replace('4444', '%34444');
+    await expect(run('POST', `/api/v1/sales/invoices/${encoded}/reverse`)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(run('POST', `/api/v1//sales//invoices/${DOC}/reverse`)).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('refuses a path that cannot be decoded', async () => {
+    const { run } = setup();
+    await expect(run('POST', '/api/v1/sales/invoices/%E0%A4%A/reverse')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});

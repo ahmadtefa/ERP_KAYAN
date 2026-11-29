@@ -219,6 +219,10 @@ async function main(): Promise<void> {
   // through the environment. No password is ever hardcoded in application
   // source, and none ships inside the program.
   const adminUsername = process.env.KAYAN_ADMIN_USERNAME?.trim() || 'admin';
+  // A production database never gets the familiar development password: without a chosen one, stop.
+  if (process.env.NODE_ENV === 'production' && !process.env.KAYAN_ADMIN_PASSWORD) {
+    throw new Error('KAYAN_ADMIN_PASSWORD must be set when seeding a production database.');
+  }
   const adminPassword = process.env.KAYAN_ADMIN_PASSWORD || 'Admin@12345';
   const isDevelopmentDefault = adminUsername === 'admin' && adminPassword === 'Admin@12345';
   const passwordHash = await argon2.hash(adminPassword);

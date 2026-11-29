@@ -23,7 +23,7 @@ import { RateReplyMessage, RateRequestMessage } from '../cluster/rate-window-sto
 ///
 /// Note for deployment: behind a reverse proxy every request arrives from the
 /// proxy's address, so the proxy must be configured to forward the real client
-/// address (X-Forwarded-For) and this server started with TRUST_PROXY=true.
+/// address (X-Forwarded-For) and this server started with KAYAN_TRUST_PROXY set.
 /// Without that, one abusive client would use up everyone's allowance.
 interface WindowEntry { count: number; resetAt: number }
 
@@ -213,20 +213,15 @@ export class RateLimitGuard implements CanActivate {
     return this.config.get<string>('RATE_LIMIT_ENABLED', 'true') !== 'false';
   }
 
-  /// The caller's address, honouring a proxy only when the deployment says a
-  /// proxy is trusted. Trusting the header blindly would let anyone reset
-  /// their own counter by inventing a value.
+  /// The caller's address as Express resolved it. Behind a reverse proxy the server is started with
+  /// KAYAN_TRUST_PROXY, and Express then reads X-Forwarded-For from the trusted hops only, so `request.ip`
+  /// is the real client. The header is never read here: a caller who sets it themselves cannot get a fresh
+  /// allowance, and there is no second setting that could disagree with KAYAN_TRUST_PROXY.
   private clientAddress(request: {
     ip?: string;
     socket?: { remoteAddress?: string };
     headers: Record<string, string | string[] | undefined>;
   }): string {
-    if (this.config.get<string>('TRUST_PROXY', 'false') === 'true') {
-      const forwarded = request.headers['x-forwarded-for'];
-      const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-      const first = value?.split(',')[0]?.trim();
-      if (first) return first;
-    }
     return request.ip ?? request.socket?.remoteAddress ?? 'unknown';
   }
 
