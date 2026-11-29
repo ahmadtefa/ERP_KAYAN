@@ -1,3 +1,4 @@
+import { dayInZone } from '../../common/time/company-today';
 import { branchReadScope } from '../../common/auth/branch-read-scope';
 import { Injectable } from '@nestjs/common';
 import { CashVoucherKind, InvoiceStatus, Prisma } from '@prisma/client';
@@ -69,7 +70,7 @@ export class DashboardService {
     const companyId = user.companyId;
     const sections = dashboardSectionsFor(user);
     const branches = effectiveBranches(user, query.branchId);
-    const to = query.to ? new Date(`${query.to.slice(0, 10)}T23:59:59.999Z`) : new Date();
+    const to = query.to ? new Date(`${query.to.slice(0, 10)}T23:59:59.999Z`) : new Date(`${dayInZone(null)}T23:59:59.999Z`);
     const from = query.from
       ? new Date(`${query.from.slice(0, 10)}T00:00:00.000Z`)
       : new Date(Date.UTC(to.getUTCFullYear(), Math.floor(to.getUTCMonth() / 3) * 3, 1));
@@ -609,7 +610,8 @@ export class DashboardService {
     const companyId = user.companyId;
     const branches = effectiveBranches(user, query.branchId);
     const months = Math.min(Math.max(query.months ?? 12, 3), 24);
-    const now = new Date();
+    // The company's calendar month (Cairo), not the UTC month.
+    const now = new Date(`${dayInZone(null)}T12:00:00.000Z`);
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
     const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
