@@ -248,7 +248,7 @@ class _AutoBackupSectionState extends ConsumerState<AutoBackupSection> {
             Text(_t('النسخ الاحتياطي التلقائي', 'Automatic backup'), style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(_t(
-                'يأخذ البرنامج نسخة كاملة (قاعدة البيانات والملفات وحالة الترخيص) ويفحصها بعد كل مرة. لا تُحذف النسخ القديمة إلا بعد نجاح نسخة جديدة.',
+                'يأخذ البرنامج نسخة من قاعدة البيانات (ولا تشمل الترخيص ولا مجلد المرفقات) ويفحصها بعد كل مرة. لا تُحذف النسخ القديمة إلا بعد نجاح نسخة جديدة.',
                 'The program takes a complete backup (database, files and licence state) and verifies it each time. Older copies are removed only after a new copy succeeds.')),
             const SizedBox(height: 12),
             if (_loading) const LinearProgressIndicator(),
