@@ -62,7 +62,7 @@ export function readCsv(buffer: Buffer): Sheet {
   // A byte-order mark is common in files exported from Excel; it would
   // otherwise glue itself to the first header and break matching.
   const content = decodeCsv(buffer).replace(/^\uFEFF/, '');
-  const grid = parseCsv(content);
+  const grid = parseCsv(content, detectDelimiter(content));
   return gridToSheet(grid);
 }
 
@@ -125,14 +125,22 @@ function cellText(value: unknown): string {
 export function normaliseHeader(value: string): string {
   return value
     .toLowerCase()
-    .replace(/[\s_.\-()/\\]/g, '')
+    .replace(/[\s_.\-()/\\%]/g, '')
     .trim();
 }
 
 function gridToSheet(grid: string[][], numbers?: number[]): Sheet {
-  const headerRowIndex = grid.findIndex((row) =>
-    row.some((cell) => cell.trim() !== ''),
-  );
+  const filled = (row: string[]) => row.filter((cell) => cell.trim() !== '').length;
+  let headerRowIndex = grid.findIndex((row) => filled(row) > 0);
+  // A file this program exported starts with a title, the company name and a few
+  // "label, value" lines before the column headings. Skip those lead-in rows: a row
+  // of one or two cells is a lead-in when a wider row follows within the next 15 rows.
+  while (headerRowIndex !== -1 && filled(grid[headerRowIndex]) <= 2) {
+    const width = filled(grid[headerRowIndex]);
+    const next = grid.findIndex((row, i) => i > headerRowIndex && i <= headerRowIndex + 15 && filled(row) >= 3 && filled(row) > width);
+    if (next === -1) break;
+    headerRowIndex = grid.findIndex((row, i) => i > headerRowIndex && filled(row) > 0);
+  }
   if (headerRowIndex === -1) {
     throw new ImportFormatError('The file is empty.', 'IMPORT_EMPTY_FILE');
   }
@@ -160,7 +168,21 @@ function gridToSheet(grid: string[][], numbers?: number[]): Sheet {
 /// A small RFC-4180 CSV reader: quoted fields, escaped quotes, and both CRLF
 /// and LF line endings. Written out rather than pulled in, because it is
 /// twenty lines and it is on the path of every import.
-function parseCsv(content: string): string[][] {
+/// Excel with Arabic or European regional settings writes `;` (and some tools write a tab) instead of
+/// a comma. The separator is the one most used outside quotes on the first non-empty line.
+function detectDelimiter(content: string): string {
+  const line = content.split('\n').find((l) => l.trim() !== '') ?? '';
+  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
+  let inQuotes = false;
+  for (const char of line) {
+    if (char === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && char in counts) counts[char] += 1;
+  }
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return best[1] > 0 && best[1] > counts[','] ? best[0] : ',';
+}
+
+function parseCsv(content: string, delimiter = ','): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -185,7 +207,7 @@ function parseCsv(content: string): string[][] {
 
     if (char === '"') {
       inQuotes = true;
-    } else if (char === ',') {
+    } else if (char === delimiter) {
       row.push(field);
       field = '';
     } else if (char === '\r') {

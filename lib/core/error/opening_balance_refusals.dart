@@ -93,6 +93,10 @@ const Map<String, List<String>> openingBalanceRefusals = {
     'سطر العميل أو المورّد يجب أن يُرحَّل إلى حساب العملاء أو الموردين المحدد للشركة. اختر ذلك الحساب ثم أعد المحاولة. لم يُحفظ شيء.',
     'A customer or supplier line must post to the company\'s designated receivables or payables account. Choose that account and try again. Nothing was saved.',
   ],
+  'OPENING_CONTROL_ACCOUNT_NEEDS_PARTY': [
+    'السطر على حساب العملاء أو الموردين الإجمالي دون تحديد عميل أو مورّد. اختر العميل أو المورّد صاحب الرصيد في السطر ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The line is on the customers or suppliers control account without a customer or supplier. Choose the customer or supplier who owns the balance on the line and try again. Nothing was saved.',
+  ],
   'OPENING_LINE_ITEM_REPEATED': [
     'الصنف نفسه مكرر في أكثر من سطر. اجمع كميته وتكلفته في سطر واحد ثم أعد المحاولة. لم يُحفظ شيء.',
     'The same stock item is repeated on more than one line. Combine its quantity and cost into one line and try again. Nothing was saved.',

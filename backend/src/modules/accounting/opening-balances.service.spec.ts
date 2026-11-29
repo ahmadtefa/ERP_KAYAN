@@ -45,6 +45,25 @@ describe('OpeningBalancesService', () => {
     expect(tx.openingBalance.create).not.toHaveBeenCalled();
   });
 
+  it('refuses a balance on the customers control account without a customer', async () => {
+    const tx = {
+      branch: { findFirst: jest.fn().mockResolvedValue({ id: 'branch-id' }) },
+      account: { findFirst: jest.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, code: where.id === 'ar-id' ? '1103' : '3101', isPostable: true, isActive: true })) },
+      openingBalance: { create: jest.fn() },
+    };
+    const prisma = { $transaction: jest.fn(async (work: (client: unknown) => unknown) => work(tx)), openingBalance: { findFirst: jest.fn() } };
+    const service = new OpeningBalancesService(
+      prisma as never, { next: jest.fn() } as never, {} as never,
+      { resolve: jest.fn().mockResolvedValue({}) } as never,
+      { record: jest.fn() } as never, { resolve: jest.fn() } as never, { post: jest.fn() } as never,
+    );
+    await expect(service.create('company-id', 'branch-id', 'user-id', {
+      asOfDate: '2026-01-01',
+      lines: [{ accountId: 'ar-id', debit: '100' }, { accountId: 'eq-id', credit: '100' }],
+    })).rejects.toMatchObject({ response: { code: 'OPENING_CONTROL_ACCOUNT_NEEDS_PARTY' } });
+    expect(tx.openingBalance.create).not.toHaveBeenCalled();
+  });
+
   it('does not write stock or accounting when a concurrent post loses its draft claim', async () => {
     const document = {
       id: 'opening-id',

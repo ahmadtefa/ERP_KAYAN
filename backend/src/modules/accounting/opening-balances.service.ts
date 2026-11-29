@@ -10,7 +10,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { StockLedgerService } from '../../common/warehouse/stock-ledger.service';
 import { WarehouseService } from '../../common/warehouse/warehouse.service';
-import { AccountMapService } from './account-map.service';
+import { AccountMapService, CONTROL_ACCOUNT_CODES } from './account-map.service';
 import { DocumentNumberService } from './document-number.service';
 import { PostingService } from './posting.service';
 
@@ -158,8 +158,8 @@ export class OpeningBalancesService {
     }
     const asOfDate = this.date(dto.asOfDate);
     const minimum = dto.autoBalanceToEquity === true ? 1 : 2;
-    if (!Array.isArray(dto.lines) || dto.lines.length < minimum || dto.lines.length > 1000) {
-      throw new BadRequestException({ code: 'OPENING_BALANCES_CREATE_E031', message: `An opening balance needs between ${minimum} and 1,000 lines`, params: { minimum: minimum } });
+    if (!Array.isArray(dto.lines) || dto.lines.length < minimum || dto.lines.length > 5000) {
+      throw new BadRequestException({ code: 'OPENING_BALANCES_CREATE_E031', message: `An opening balance needs between ${minimum} and 5,000 lines`, params: { minimum: minimum } });
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -796,12 +796,16 @@ export class OpeningBalancesService {
       if (currency && account.currency && account.currency !== currency) {
         throw new BadRequestException({ code: 'OPENING_ACCOUNT_CURRENCY', message: `Line ${index + 1}: account ${account.code} uses ${account.currency}, expected ${currency}`, params: { line: index + 1, code: account.code, currency: account.currency, expected: currency } });
       }
-      if (currency && (raw.customerId || raw.supplierId)) {
+      if (raw.customerId || raw.supplierId) {
         const key = raw.customerId ? 'accountsReceivable' : 'accountsPayable';
         const mapped = await this.accounts.resolve(tx, companyId, [key]);
         if (account.id !== mapped[key]) {
           throw new BadRequestException({ code: 'OPENING_LINE_DESIGNATED_ACCOUNT', message: `Line ${index + 1}: use the designated ${key} account` });
         }
+      } else if (CONTROL_ACCOUNT_CODES.includes(account.code)) {
+        // A receivable or payable balance without a customer or supplier would sit in the ledger
+        // with no one to collect it from or pay it to, and the party statements would not match.
+        throw new BadRequestException({ code: 'OPENING_CONTROL_ACCOUNT_NEEDS_PARTY', message: `Line ${index + 1}: account ${account.code} is a customers or suppliers control account. Give the line a customer or a supplier.`, params: { line: index + 1, code: account.code } });
       }
 
       let quantity: Prisma.Decimal | null = null;

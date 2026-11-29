@@ -330,7 +330,7 @@ export class ImportService {
         labelAr: 'نسبة الضريبة %',
         example: '14',
         decimal: true,
-        aliases: ['vat', 'vatrate', 'tax', 'نسبةالضريبة'],
+        aliases: ['vat', 'vatrate', 'tax', 'نسبةالضريبة', 'الضريبة'],
       },
       {
         key: 'isstocktracked',
@@ -338,7 +338,7 @@ export class ImportService {
         labelAr: 'يتتبع بالمخزون',
         example: 'yes',
         boolean: true,
-        aliases: ['stocktracked', 'isstocked', 'trackstock'],
+        aliases: ['stocktracked', 'isstocked', 'trackstock', 'instock'],
       },
       {
         key: 'notes',
@@ -731,6 +731,11 @@ export class ImportService {
         });
         continue;
       }
+
+      // A NEW item with no tax rate in the file keeps no rate of its own, exactly like an item
+      // created on screen: the company's default tax applies when it is sold. Zero is written only
+      // when the file says 0.
+      if (!exists && blankTaxCell) delete values.taxrate;
 
       if (exists) {
         if (blankTaxCell && options.clearBlankTaxRates !== false) clearedBlankTaxRates += 1;
@@ -1209,8 +1214,8 @@ export class ImportService {
     if (sheet.rows.length === 0) {
       errors.push({ row: 0, column: 'File', message: 'The spreadsheet has no opening-balance lines' });
     }
-    if (sheet.rows.length > 1000) {
-      errors.push({ row: 0, column: 'File', message: 'An opening-balance import may contain at most 1,000 lines' });
+    if (sheet.rows.length > 5000) {
+      errors.push({ row: 0, column: 'File', message: 'An opening-balance import may contain at most 5,000 lines' });
     }
     if (rows.length < 2) {
       errors.push({ row: 0, column: 'File', message: 'An opening balance needs at least two valid lines' });
@@ -1592,7 +1597,7 @@ export class ImportService {
           nameAr: arabicName,
           unit: values.unit ?? 'piece',
           salePrice: this.decimal(values.saleprice) ?? new Prisma.Decimal(0),
-          taxRate: this.decimal(values.taxrate) ?? new Prisma.Decimal(0),
+          taxRate: this.decimal(values.taxrate) ?? null,
           isStockTracked: this.boolean(values.isstocktracked) ?? true,
           notes: values.notes ?? null,
         },

@@ -4,13 +4,14 @@ import { ImportService } from './import.service';
 const company = 'company', user = 'user';
 function fixture() {
   const updates = jest.fn(async (_args: {data: Record<string, unknown>}) => ({count:1}));
-  const tx = {item:{updateMany:updates,create:jest.fn(async () => ({}))}};
+  const creates = jest.fn(async (_args: {data: Record<string, unknown>}) => ({}));
+  const tx = {item:{updateMany:updates,create:creates}};
   const prisma = {item:{findMany:jest.fn(async () => [{id:'i1',code:'I1'},{id:'i2',code:'I2'}])},
     $transaction:jest.fn(async (fn:(arg:typeof tx)=>unknown) => fn(tx))};
   const service = new ImportService(prisma as never,{record:jest.fn()} as never,{} as never);
   const run = (csv:string, options:Record<string,unknown>) => service.run('items',company,user,
     {originalname:'items.csv',buffer:Buffer.from(csv)}, {dryRun:false,mode:'upsert',...options} as never);
-  return {run,updates,prisma};
+  return {run,updates,creates,prisma};
 }
 describe('item tax spreadsheet safety',()=>{
   it('keeps a missing column and defaults blank cells to zero',async()=>{
@@ -53,5 +54,17 @@ describe('item tax spreadsheet safety',()=>{
     expect(report.errors[0]).toMatchObject({ row: 2, column: 'Tracked in stock' });
     expect(report.errors[0].message).toContain('نعم أو لا');
     expect(f.updates).not.toHaveBeenCalled();
+  });
+
+  it('a new item with a blank or missing tax cell gets no rate of its own, so the company default applies; an explicit 0 stays 0',async()=>{
+    const f=fixture();
+    await f.run('code,name,tax\nN1,New one,\nN2,New two,0\nN3,New three,14\n',{});
+    const rates=f.creates.mock.calls.map((c)=>c[0].data.taxRate);
+    expect(rates[0]).toBeNull();
+    expect(String(rates[1])).toBe('0');
+    expect(String(rates[2])).toBe('14');
+    const g=fixture();
+    await g.run('code,name\nN4,New four\n',{});
+    expect(g.creates.mock.calls[0][0].data.taxRate).toBeNull();
   });
 });

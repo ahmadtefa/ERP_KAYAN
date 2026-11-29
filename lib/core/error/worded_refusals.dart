@@ -859,8 +859,8 @@ const Map<String, List<String>> wordedRefusals = {
     'There is not enough stock in this branch: {available} available and {requested} requested. Reduce the quantity or transfer stock into the branch, then try again. Nothing changed.',
   ],
   'OPENING_BALANCES_CREATE_E031': [
-    'الرصيد الافتتاحي يحتاج عددًا من الأسطر بين {minimum} و1,000 سطر. عدّل عدد الأسطر ليقع ضمن هذا الحد، ثم أعد المحاولة.',
-    'An opening balance needs between {minimum} and 1,000 lines. Adjust the number of lines to fall within this range, then try again.',
+    'الرصيد الافتتاحي يحتاج عددًا من الأسطر بين {minimum} و5,000 سطر. عدّل عدد الأسطر ليقع ضمن هذا الحد، ثم أعد المحاولة.',
+    'An opening balance needs between {minimum} and 5,000 lines. Adjust the number of lines to fall within this range, then try again.',
   ],
   'OPENING_BALANCES_POST_E033': [
     'يوجد لهذا الفرع رصيد افتتاحي مسجل بالفعل ({documentNumber} بتاريخ {date}). إن لزم، احذف الرصيد الحالي أو اطرحه قبل ترحيل رصيد جديد، حتى لا تتضاعف بداية الدفاتر.',
