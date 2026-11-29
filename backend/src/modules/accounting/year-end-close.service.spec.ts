@@ -226,6 +226,29 @@ describe('YearEndCloseService', () => {
     await expect(service.close(companyId,userId,periodId)).rejects.toThrow('injected audit failure');
   });
 
+  it('posts one closing entry per branch, each closing only its own figures', async () => {
+    const inBranch = (row: any, branchId: string) => ({ ...row, branchId });
+    const { service, posting } = buildService({
+      balances: [
+        inBranch(revenueRow('rev-1', '1000'), 'branch-a'),
+        inBranch(expenseRow('exp-1', '300'), 'branch-a'),
+        inBranch(revenueRow('rev-1', '200'), 'branch-b'),
+        inBranch(expenseRow('exp-1', '500'), 'branch-b'),
+      ],
+    });
+    const result = await service.close(companyId, userId, periodId);
+    expect(posting.post).toHaveBeenCalledTimes(2);
+    const calls = (posting.post as jest.Mock).mock.calls.map((c) => c[1]);
+    const a = calls.find((c) => c.branchId === 'branch-a');
+    const b = calls.find((c) => c.branchId === 'branch-b');
+    const retained = (req: any) => req.lines.find((l: any) => l.accountId === retainedId);
+    expect(retained(a).credit.toString()).toBe('700');
+    expect(retained(b).debit.toString()).toBe('300');
+    expect(a.lines.find((l: any) => l.accountId === 'rev-1').debit.toString()).toBe('1000');
+    expect(b.lines.find((l: any) => l.accountId === 'rev-1').debit.toString()).toBe('200');
+    expect(result.totals).toMatchObject({ revenue: '1200.0000', expenses: '800.0000', result: '400.0000' });
+  });
+
   describe('closing entry for a profitable year', () => {
     const balances = [
       revenueRow('rev-1', '1000'),

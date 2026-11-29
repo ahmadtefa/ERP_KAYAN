@@ -39,7 +39,7 @@ export class YearEndCloseService {
   /** What closing this period would do, without doing any of it. */
   async preview(companyId: string, periodId: string) {
     const period = await this.requirePeriod(companyId, periodId);
-    const balances = await this.accountBalances(companyId, period.startDate, period.endDate);
+    const balances = this.mergeByAccount(await this.accountBalances(companyId, period.startDate, period.endDate));
 
     const revenue = balances.filter((row) => row.type === AccountType.REVENUE);
     const expenses = balances.filter((row) => row.type === AccountType.EXPENSE);
@@ -139,41 +139,58 @@ export class YearEndCloseService {
       if (!branch) {
         throw new BadRequestException({ code: 'YEAR_CLOSE_NO_BRANCH', message: 'This company has no active branch to post the closing entry to' });
       }
-      const lines: Array<{
-        accountId: string;
-        debit?: Prisma.Decimal;
-        credit?: Prisma.Decimal;
-        description: string;
-      }> = [];
-      for (const row of revenue) {
-        if (row.balance.isZero()) continue;
-        lines.push(row.balance.greaterThan(0)
-          ? { accountId: row.accountId, debit: row.balance, description: 'Closing revenue' }
-          : { accountId: row.accountId, credit: row.balance.negated(), description: 'Closing revenue' });
+      // One closing entry per branch: each branch's own revenue and expense is closed inside that
+      // branch, so a branch report after the close shows zero for the year, and no branch carries
+      // the other branches' figures. Rows without a branch fall back to the default branch.
+      const byBranch = new Map<string, typeof balances>();
+      for (const row of balances) {
+        const key = row.branchId ?? branch.id;
+        byBranch.set(key, [...(byBranch.get(key) ?? []), row]);
       }
-      for (const row of expenses) {
-        if (row.balance.isZero()) continue;
-        lines.push(row.balance.greaterThan(0)
-          ? { accountId: row.accountId, credit: row.balance, description: 'Closing expense' }
-          : { accountId: row.accountId, debit: row.balance.negated(), description: 'Closing expense' });
+      const retainedAccountId = result.isZero() && ![...byBranch.values()].some((rows) => !this.branchResult(rows).isZero())
+        ? null
+        : (await this.accounts.resolve(tx, companyId, ['retainedEarnings'])).retainedEarnings;
+      const journals: Array<Awaited<ReturnType<PostingService['post']>>> = [];
+      for (const [branchId, rows] of [...byBranch.entries()].sort(([x], [y]) => (x < y ? -1 : 1))) {
+        const branchRevenue = rows.filter((row) => row.type === AccountType.REVENUE);
+        const branchExpenses = rows.filter((row) => row.type === AccountType.EXPENSE);
+        const branchNet = this.branchResult(rows);
+        const lines: Array<{
+          accountId: string;
+          debit?: Prisma.Decimal;
+          credit?: Prisma.Decimal;
+          description: string;
+        }> = [];
+        for (const row of branchRevenue) {
+          if (row.balance.isZero()) continue;
+          lines.push(row.balance.greaterThan(0)
+            ? { accountId: row.accountId, debit: row.balance, description: 'Closing revenue' }
+            : { accountId: row.accountId, credit: row.balance.negated(), description: 'Closing revenue' });
+        }
+        for (const row of branchExpenses) {
+          if (row.balance.isZero()) continue;
+          lines.push(row.balance.greaterThan(0)
+            ? { accountId: row.accountId, credit: row.balance, description: 'Closing expense' }
+            : { accountId: row.accountId, debit: row.balance.negated(), description: 'Closing expense' });
+        }
+        if (lines.length === 0) continue;
+        if (!branchNet.isZero() && retainedAccountId) {
+          lines.push(branchNet.greaterThan(0)
+            ? { accountId: retainedAccountId, credit: branchNet, description: 'Result of the year transferred to retained earnings' }
+            : { accountId: retainedAccountId, debit: branchNet.negated(), description: 'Loss of the year transferred to retained earnings' });
+        }
+        journals.push(await this.posting.post(tx, {
+          companyId, branchId, userId,
+          entryDate: period.endDate,
+          description: `Closing entry for ${period.code}`,
+          sourceType: 'YEAR_END_CLOSE', sourceId: period.id, sourceNumber: period.code,
+          entryDescription: reason
+            ? `Closing entry for ${period.code} — ${reason}`
+            : `Closing entry for ${period.code}`,
+          lines,
+        }));
       }
-      // No retained-earnings lookup is needed when the result is exactly zero.
-      if (!result.isZero()) {
-        const accounts = await this.accounts.resolve(tx, companyId, ['retainedEarnings']);
-        lines.push(result.greaterThan(0)
-          ? { accountId: accounts.retainedEarnings, credit: result, description: 'Result of the year transferred to retained earnings' }
-          : { accountId: accounts.retainedEarnings, debit: result.negated(), description: 'Loss of the year transferred to retained earnings' });
-      }
-      const journal = await this.posting.post(tx, {
-        companyId, branchId: branch.id, userId,
-        entryDate: period.endDate,
-        description: `Closing entry for ${period.code}`,
-        sourceType: 'YEAR_END_CLOSE', sourceId: period.id, sourceNumber: period.code,
-        entryDescription: reason
-          ? `Closing entry for ${period.code} — ${reason}`
-          : `Closing entry for ${period.code}`,
-        lines,
-      });
+      const journal = journals[0];
       const closed = await tx.fiscalPeriod.update({
         where: { id: period.id },
         data: { status: PeriodStatus.CLOSED, closedAt: new Date(), closedBy: userId },
@@ -181,11 +198,11 @@ export class YearEndCloseService {
       await this.audit.recordRequired({
         companyId, userId, action: 'fiscal_year.close', entity: 'fiscal_periods',
         entityId: period.id,
-        after: { code: period.code, closingEntry: journal.entryNumber,
+        after: { code: period.code, closingEntry: journal.entryNumber, closingEntries: journals.map((j) => j.entryNumber),
           result: result.toFixed(MONEY_SCALE), reason: reason ?? null },
       }, tx);
       return {
-        period: this.periodResponse(closed), closingEntry: journal,
+        period: this.periodResponse(closed), closingEntry: journal, closingEntries: journals,
         totals: {
           revenue: totalRevenue.toFixed(MONEY_SCALE),
           expenses: totalExpenses.toFixed(MONEY_SCALE),
@@ -194,6 +211,23 @@ export class YearEndCloseService {
         },
       };
     });
+  }
+
+  private branchResult(rows: Array<{ type: AccountType; balance: Prisma.Decimal }>): Prisma.Decimal {
+    return rows.reduce(
+      (sum, row) => (row.type === AccountType.REVENUE ? sum.plus(row.balance) : sum.minus(row.balance)),
+      new Prisma.Decimal(0),
+    );
+  }
+
+  /** The same account across branches becomes one row (the preview shows the company, not a branch). */
+  private mergeByAccount<T extends { accountId: string; balance: Prisma.Decimal }>(rows: T[]): T[] {
+    const merged = new Map<string, T>();
+    for (const row of rows) {
+      const seen = merged.get(row.accountId);
+      merged.set(row.accountId, seen ? { ...seen, balance: seen.balance.plus(row.balance) } : { ...row });
+    }
+    return [...merged.values()];
   }
 
   private async requirePeriod(companyId: string, periodId: string, db: Prisma.TransactionClient | PrismaService = this.prisma) {
@@ -402,9 +436,10 @@ export class YearEndCloseService {
   /** Money in each revenue and expense account over the period, by account type. */
   private async accountBalances(companyId: string, from: Date, to: Date, db: Prisma.TransactionClient | PrismaService = this.prisma) {
     const rows = await db.$queryRaw<
-      Array<{ accountId: string; code: string; nameEn: string; nameAr: string; type: AccountType; balance: Prisma.Decimal }>
+      Array<{ accountId: string; branchId?: string; code: string; nameEn: string; nameAr: string; type: AccountType; balance: Prisma.Decimal }>
     >(Prisma.sql`
       SELECT a.id                                  AS "accountId",
+             e."branchId"                          AS "branchId",
              a.code                                AS code,
              a."nameEn"                            AS "nameEn",
              a."nameAr"                            AS "nameAr",
@@ -419,12 +454,13 @@ export class YearEndCloseService {
          AND e.status IN ('POSTED', 'REVERSED')
          AND e."entryDate" >= ${from}::date
          AND e."entryDate" <= ${to}::date
-       GROUP BY a.id, a.code, a."nameEn", a."nameAr", a.type
-       ORDER BY a.code ASC
+       GROUP BY a.id, e."branchId", a.code, a."nameEn", a."nameAr", a.type
+       ORDER BY a.code ASC, e."branchId" ASC
     `);
 
     return rows.map((row) => ({
       accountId: row.accountId,
+      branchId: row.branchId,
       code: row.code,
       nameEn: row.nameEn,
       nameAr: row.nameAr,
