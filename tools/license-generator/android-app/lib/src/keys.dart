@@ -13,12 +13,27 @@ import 'package:cryptography/cryptography.dart';
 
 import 'der.dart';
 
-/// `KYN1` and `KYNREQ1` — from `license-key.ts`, never changed here.
-const String keyPrefix = 'KYN1';
+/// The product a key is issued for. Both use the same vendor keypair; the prefix is part of the
+/// signed text, so a key for one product never verifies as the other.
+enum LicenceProduct {
+  kayan('KYN1', 'KYNREQ1'),
+  almarwa('ALM1', 'ALMREQ1');
 
-/// Format 2: keys for a licence registered as a per-company licence.
+  const LicenceProduct(this.key, this.request);
+  final String key;
+  final String request;
+}
+
+/// The product being issued for. KAYAN is the default and its output is unchanged.
+LicenceProduct currentProduct = LicenceProduct.kayan;
+
+/// `KYN1` and `KYNREQ1` for KAYAN (from `license-key.ts`, never changed here), `ALM1` and
+/// `ALMREQ1` for Almarwa.
+String get keyPrefix => currentProduct.key;
+
+/// Format 2: keys for a licence registered as a per-company licence (KAYAN only).
 const String keyPrefixV2 = 'KYN2';
-const String requestPrefix = 'KYNREQ1';
+String get requestPrefix => currentProduct.request;
 
 /// The tool's version, the same string the Windows tool writes into audit.log.
 const String toolVersion = '1.1.0';

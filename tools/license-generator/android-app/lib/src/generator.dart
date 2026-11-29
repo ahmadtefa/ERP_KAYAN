@@ -152,7 +152,7 @@ ActivationRequest parseRequestCode(String? code) {
   if (parts.length != 3 || parts[0] != requestPrefix) {
     refuse(
       'That is not an activation/transfer request code (it should start with '
-      'KYNREQ1.). Ask the customer to copy the whole code from the licence '
+      '$requestPrefix.). Ask the customer to copy the whole code from the licence '
       'screen.',
     );
   }
@@ -787,6 +787,9 @@ Map<String, dynamic> previewOf(Map<String, dynamic> payload) => <String, dynamic
 /// `KYN1.<payload>.<signature>` over exactly the payload text built above.
 Future<String> signPayload(Map<String, dynamic> payload, SigningKey key) async {
   final json = payloadJson(payload);
+  if (payload['v'] == 2 && currentProduct != LicenceProduct.kayan) {
+    refuse('Per-company (format 2) keys exist for KAYAN only. Choose the KAYAN product for this licence.');
+  }
   final prefix = payload['v'] == 2 ? keyPrefixV2 : keyPrefix;
   final signedText = '$prefix.${b64url(utf8.encode(json))}';
   final signature = await key.sign(utf8.encode(signedText));
@@ -801,7 +804,7 @@ Future<({Map<String, dynamic> payload, bool valid})> readPayload(
   final text = keyText.replaceAll(RegExp(r'\s+'), '').trim();
   final parts = text.split('.');
   if (parts.length != 3 || (parts[0] != keyPrefix && parts[0] != keyPrefixV2)) {
-    refuse('That is not a KAYAN key (it should start with KYN1. or KYN2.).');
+    refuse('That is not a key for this product (it should start with $keyPrefix.).');
   }
   final Map<String, dynamic> payload;
   try {

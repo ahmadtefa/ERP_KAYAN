@@ -352,6 +352,20 @@ class _IssueTabState extends State<IssueTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              SegmentedButton<LicenceProduct>(
+                segments: const [
+                  ButtonSegment(value: LicenceProduct.kayan, label: Text('KAYAN')),
+                  ButtonSegment(value: LicenceProduct.almarwa, label: Text('Almarwa')),
+                ],
+                selected: {currentProduct},
+                showSelectedIcon: false,
+                onSelectionChanged: (selection) => setState(() {
+                  currentProduct = selection.first;
+                  _result = null;
+                  _preview = null;
+                }),
+              ),
+              const SizedBox(height: 10),
               SegmentedButton<String>(
                 segments: _typeSegments,
                 selected: {_type},
