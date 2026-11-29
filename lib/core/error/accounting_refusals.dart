@@ -257,4 +257,8 @@ const Map<String, List<String>> accountingRefusals = {
     'هذه الفترة المحاسبية مغلقة من قبل، فلا يمكن إغلاقها مرة أخرى. حدّث قائمة الفترات للاطلاع على حالتها. لم يتغير شيء.',
     'This fiscal period is already closed, so it cannot be closed again. Reload the period list to see its status. Nothing changed.',
   ],
+  'CONVERT_FOREIGN_CURRENCY': [
+    'هذا المستند بعملة أجنبية، ولا يُحوَّل إلى فاتورة تلقائيًا لأن الأرقام ستظهر بعملة الشركة دون تحويل. أنشئ الفاتورة يدويًا بالعملة وسعر الصرف المطلوبين. لم يُحفظ شيء.',
+    'This document is in a foreign currency and is not converted to an invoice automatically, because the same numbers would appear in the company currency without conversion. Create the invoice manually with the currency and exchange rate you need. Nothing was saved.',
+  ],
 };

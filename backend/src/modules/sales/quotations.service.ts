@@ -791,6 +791,12 @@ export class QuotationsService {
       if (claimed.count !== 1) {
         throw new BadRequestException({ code: 'QUOTE_ALREADY_CONVERTED', message: 'This quotation was converted by someone else a moment ago' });
       }
+      // The invoice is built in the company currency; a foreign-currency offer would silently become the same
+      // numbers in the company currency. Refuse until the order of work for foreign invoices is explicit.
+      const [{ currency: baseCurrency }] = await tx.$queryRaw<{ currency: string }[]>(Prisma.sql`SELECT currency FROM companies WHERE id = ${companyId}::uuid`);
+      if (quotation.currency.toUpperCase() !== (baseCurrency ?? 'EGP').toUpperCase()) {
+        throw new BadRequestException({ code: 'CONVERT_FOREIGN_CURRENCY', message: 'This document is in a foreign currency and cannot be converted to an invoice automatically', params: { currency: quotation.currency } });
+      }
       const invoice = await this.invoices.createInTransaction(companyId, branchId, userId, {
         invoiceDate: dto.invoiceDate ? this.date(dto.invoiceDate, 'invoiceDate').toISOString() : new Date().toISOString(),
         customerId: quotation.customerId,

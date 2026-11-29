@@ -543,6 +543,12 @@ export class SalesOrdersService {
     }
 
 
+      // The invoice is built in the company currency; a foreign-currency offer would silently become the same
+      // numbers in the company currency. Refuse until the order of work for foreign invoices is explicit.
+      const [{ currency: baseCurrency }] = await tx.$queryRaw<{ currency: string }[]>(Prisma.sql`SELECT currency FROM companies WHERE id = ${companyId}::uuid`);
+      if (order.currency.toUpperCase() !== (baseCurrency ?? 'EGP').toUpperCase()) {
+        throw new BadRequestException({ code: 'CONVERT_FOREIGN_CURRENCY', message: 'This document is in a foreign currency and cannot be converted to an invoice automatically', params: { currency: order.currency } });
+      }
       const invoice = await this.invoices.createInTransaction(companyId, branchId, userId, {
         invoiceDate: String(dto.invoiceDate ?? new Date().toISOString().slice(0, 10)),
         customerId: order.customerId, notes: `From sales order ${order.orderNumber}`, lines: invoiceLines,

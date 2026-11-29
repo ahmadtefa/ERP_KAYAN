@@ -8,7 +8,7 @@ describe('quotation conversion transaction', () => {
     const d = (n: string) => new Prisma.Decimal(n);
     const quotation = {
       id: 'q1', companyId: 'co', status: 'ACCEPTED', convertedInvoiceId: null,
-      customerId: 'customer', quotationNumber: 'Q1', discountType: null,
+      customerId: 'customer', currency: 'EGP', quotationNumber: 'Q1', discountType: null,
       discountPercent: d('0'), discountAmount: d('0'),
       subTotal: d('100'), discountTotal: d('0'), taxRate: d('0'), taxAmount: d('0'), totalAmount: d('100'),
       tables: [{ title: 'Goods', discountAmount: d('0'), lines: [{
@@ -28,6 +28,7 @@ describe('quotation conversion transaction', () => {
       $transaction: jest.fn(async (work: (tx: any) => Promise<any>) => {
         const draft = structuredClone(state);
         const tx = {
+          $queryRaw: async () => [{ currency: 'EGP' }],
           draft,
           quotation: {
             updateMany: (args: any) => update(draft,args),
@@ -79,6 +80,14 @@ describe('quotation conversion transaction', () => {
     quotation.taxAmount = new Prisma.Decimal('14');
     quotation.totalAmount = new Prisma.Decimal('114');
     await expect(service.convert('co','branch','user','q1')).rejects.toThrow(/totals differ/);
+    expect(state).toEqual({status:'ACCEPTED',convertedInvoiceId:null,invoices:[],events:[]});
+  });
+
+  it('refuses to convert a foreign-currency quotation instead of dropping the currency', async () => {
+    const {service,state,quotation,invoices} = setup();
+    quotation.currency = 'USD';
+    await expect(service.convert('co','branch','user','q1')).rejects.toMatchObject({ response: { code: 'CONVERT_FOREIGN_CURRENCY' } });
+    expect(invoices.createInTransaction).not.toHaveBeenCalled();
     expect(state).toEqual({status:'ACCEPTED',convertedInvoiceId:null,invoices:[],events:[]});
   });
 
