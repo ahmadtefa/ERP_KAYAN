@@ -419,10 +419,12 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
                   ),
                 ),
               ],
-              if (!canCreate) ...[
+              if (!canCreate && !_saved) ...[
                 const SizedBox(height: 12),
                 Text(
-                  l10n.notAvailable,
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'لا يمكنك إنشاء مرتجع: يلزمك صلاحية إنشاء الفواتير وفرع مرتبط بحسابك. اطلب ذلك من مدير النظام.'
+                      : 'You cannot create a return: you need the permission to create invoices and a branch assigned to your account. Ask a system administrator.',
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],

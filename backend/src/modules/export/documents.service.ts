@@ -68,6 +68,18 @@ export const DOCUMENT_SPECS: Record<DocumentKind, DocumentSpec> = {
 
 const MONEY = 4;
 
+/** Document status shown in the reader's language (Arabic for Arabic documents). */
+const STATUS_AR: Record<string, string> = {
+  DRAFT: 'مسودة', POSTED: 'مرحَّل', REVERSED: 'معكوس', CANCELLED: 'ملغى', CANCELED: 'ملغى',
+  PENDING_APPROVAL: 'بانتظار الاعتماد', APPROVED: 'معتمد', REJECTED: 'مرفوض', SENT: 'مرسل',
+  ACCEPTED: 'مقبول', EXPIRED: 'منتهي', CONVERTED: 'محوَّل', OPEN: 'مفتوح', CLOSED: 'مغلق',
+  PARTIALLY_PAID: 'مدفوع جزئيًا', PAID: 'مدفوع', VOID: 'ملغى',
+};
+function statusText(status: unknown, lang: 'ar' | 'en'): string {
+  const raw = String(status ?? '');
+  return lang === 'ar' ? (STATUS_AR[raw] ?? raw) : raw;
+}
+
 @Injectable()
 export class DocumentsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -133,7 +145,7 @@ export class DocumentsService {
       meta:[
         {labelEn:'Number',labelAr:'الرقم',value:doc.documentNumber},
         {labelEn:'Date',labelAr:'التاريخ',value:doc.documentDate.toISOString().slice(0,10)},
-        {labelEn:'Status',labelAr:'الحالة',value:doc.status},
+        {labelEn:'Status',labelAr:'الحالة',value: statusText(doc.status, lang)},
         {labelEn:'Branch',labelAr:'الفرع',value:name(doc.branch)},
         {labelEn:'Warehouse',labelAr:'المخزن',value:name(doc.toWarehouse)},
         {labelEn:'Counterparty',labelAr:'الجهة',value:doc.counterpartyName ?? ''},
@@ -189,7 +201,7 @@ export class DocumentsService {
       meta: [
         { labelEn: 'Number', labelAr: 'الرقم', value: invoice.invoiceNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: invoice.invoiceDate.toISOString().slice(0, 10) },
-        { labelEn: 'Status', labelAr: 'الحالة', value: invoice.status },
+        { labelEn: 'Status', labelAr: 'الحالة', value: statusText(invoice.status, lang) },
         { labelEn: 'Customer', labelAr: 'العميل', value: `${party?.code ?? ''} ${partyName ?? ''}`.trim() },
         {
           labelEn: 'Branch',
@@ -250,7 +262,7 @@ export class DocumentsService {
       meta: [
         { labelEn: 'Number', labelAr: 'الرقم', value: invoice.invoiceNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: invoice.invoiceDate.toISOString().slice(0, 10) },
-        { labelEn: 'Status', labelAr: 'الحالة', value: invoice.status },
+        { labelEn: 'Status', labelAr: 'الحالة', value: statusText(invoice.status, lang) },
         { labelEn: 'Supplier', labelAr: 'المورد', value: `${party?.code ?? ''} ${partyName ?? ''}`.trim() },
         {
           labelEn: 'Branch',
@@ -484,7 +496,7 @@ export class DocumentsService {
         { labelEn: 'Subject', labelAr: 'الموضوع', value: quotation.subject ?? '' },
         { labelEn: 'Currency', labelAr: 'العملة', value: quotation.currency },
         { labelEn: 'Version', labelAr: 'الإصدار', value: String(quotation.version) },
-        { labelEn: 'Status', labelAr: 'الحالة', value: quotation.status },
+        { labelEn: 'Status', labelAr: 'الحالة', value: statusText(quotation.status, lang) },
       ].filter((item) => item.value.trim().length > 0),
       columns,
       rows,
@@ -549,7 +561,7 @@ export class DocumentsService {
         { labelEn: 'Number', labelAr: 'الرقم', value: voucher.voucherNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: voucher.voucherDate.toISOString().slice(0, 10) },
         { labelEn: 'Kind', labelAr: 'النوع', value: voucher.kind },
-        { labelEn: 'Status', labelAr: 'الحالة', value: voucher.status },
+        { labelEn: 'Status', labelAr: 'الحالة', value: statusText(voucher.status, lang) },
         { labelEn: 'Cash / bank', labelAr: 'الخزينة / البنك', value: `${voucher.cashAccount.code} ${cashName}` },
         { labelEn: 'Party', labelAr: 'الطرف', value: party },
         { labelEn: 'Description', labelAr: 'البيان', value: voucher.description ?? '' },
@@ -598,7 +610,7 @@ export class DocumentsService {
       meta: [
         { labelEn: 'Number', labelAr: 'الرقم', value: entry.entryNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: entry.entryDate.toISOString().slice(0, 10) },
-        { labelEn: 'Status', labelAr: 'الحالة', value: entry.status },
+        { labelEn: 'Status', labelAr: 'الحالة', value: statusText(entry.status, lang) },
         { labelEn: 'Description', labelAr: 'البيان', value: entry.description ?? '' },
       ],
       columns: [
