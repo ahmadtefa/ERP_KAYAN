@@ -146,6 +146,14 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'عدد المقاعد في هذا المفتاح أقل من الحسابات المستخدمة فعلاً، والحساب المحذوف لا يُرجع مقعده. اطلب من المورّد مفتاحاً يغطي عدد الحسابات الحالي على الأقل. لم يتغير شيء.',
     'The seat count in this key is lower than the accounts already in use, and a removed account never returns its seat. Ask the supplier for a key that covers at least the current number of accounts. Nothing changed.',
   ],
+  'BACKUP_RESTORE_SEATS_EXCEEDED': [
+    'ملف النسخة يحوي حسابات مستخدمين أكثر مما يسمح به الترخيص، فلم تُستعد أي بيانات. اطلب من المورّد مفتاح مقاعد إضافية وطبّقه من شاشة الترخيص، ثم أعد الاستعادة. لم يتغير شيء.',
+    'The backup file holds more user accounts than the licence allows, so nothing was restored. Ask the supplier for a seats key, apply it on the licence screen, and restore again. Nothing changed.',
+  ],
+  'LICENSE_V2_UNAVAILABLE': [
+    'ميزة الترخيص لكل شركة غير متاحة في هذه النسخة من البرنامج، وما زال الترخيص الحالي سارياً. استخدم الترخيص العادي، أو اطلب من المورّد نسخة تدعم هذه الميزة.',
+    'The per-company licence feature is not available in this build, and the current licence is still enforced. Use the normal licence, or ask the supplier for a build that supports it.',
+  ],
   'LICENSE_SEATS_EXHAUSTED': [
     'استُهلكت كل مقاعد الترخيص، فلا يمكن إنشاء حساب جديد. اطلب من المورّد مفتاح مقاعد إضافية ثم أعد المحاولة.',
     'All licence seats are in use, so a new account cannot be created. Ask the supplier for an extra seats key and try again.',

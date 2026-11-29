@@ -118,7 +118,7 @@ export interface LicenseActor {
 export interface ReserveSeatInput {
   userId: string;
   username: string;
-  reason: 'SETUP_ADMIN' | 'USER_CREATE';
+  reason: 'SETUP_ADMIN' | 'USER_CREATE' | 'RESTORE_USER';
   idempotencyKey?: string | null;
   /**
    * The licence whose seat this is. Left out, the installation's one licence is

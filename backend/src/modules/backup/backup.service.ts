@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -375,6 +376,33 @@ export class BackupService {
       if (created) await unlink(path).catch(() => {});
       this.logger.error('The company safety backup could not be written or verified.');
       throw new ServiceUnavailableException({ code: 'BACKUP_WRITE_SAFETY_BACKUP_E040', message: 'Could not create and verify the company safety backup. The database was not changed.' });
+    }
+  }
+
+  private async seatRestoredAccounts(tx: Prisma.TransactionClient, companyId: string): Promise<void> {
+    if (typeof this.licensing?.reserveSeat !== 'function' || !tx?.user?.findMany || !tx?.licenseSeatUsage?.findFirst) return;
+    const accounts = (await tx.user.findMany({
+      where: { companyId, deletedAt: null },
+      select: { id: true, username: true },
+    })) as Array<{ id: string; username: string }>;
+    for (const account of accounts) {
+      const seated = await tx.licenseSeatUsage.findFirst({ where: { userId: account.id }, select: { id: true } });
+      if (seated) continue;
+      try {
+        await this.licensing.reserveSeat(tx, {
+          userId: account.id,
+          username: account.username,
+          reason: 'RESTORE_USER',
+          idempotencyKey: `user-restore:${account.id}`,
+        });
+      } catch (error) {
+        const code = (error as { response?: { code?: string } })?.response?.code;
+        if (code !== 'LICENSE_SEATS_EXHAUSTED') throw error;
+        throw new ForbiddenException({
+          code: 'BACKUP_RESTORE_SEATS_EXCEEDED',
+          detail: 'The backup holds more user accounts than the licence allows. Nothing was restored.',
+        });
+      }
     }
   }
 
@@ -827,6 +855,12 @@ export class BackupService {
         // full-backup screens. Reconcile access with the *current* program
         // before anyone signs in to the restored data.
         const access = await reconcileRestoredAccess(tx, requesterCompanyId);
+
+        // Accounts the file brought back that never held a seat take one now,
+        // in this transaction: a file with more accounts than the licence
+        // allows is refused as a whole (nothing is restored) instead of
+        // quietly exceeding the seat limit.
+        await this.seatRestoredAccounts(tx, requesterCompanyId);
 
         // The purge is recorded now that the accounts are back, and what was
         // put back is written right after it. Both live where the restore
