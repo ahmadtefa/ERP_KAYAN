@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../app/router/draft_exit_guard.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/state_views.dart';
@@ -203,9 +204,13 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
         return;
       }
       if (quantity > draft.remaining) {
+        final arabic = Localizations.localeOf(context).languageCode == 'ar';
+        final left = formatQuantity(draft.remaining.toString(), decimals: 4);
         _flagLine(
           draft,
-          '${l10n.remainingToReturn}: ${draft.remaining.toString()}',
+          arabic
+              ? 'الكمية المدخلة أكبر من المتبقي للإرجاع في هذا البند. المتبقي $left ${draft.unitName} فقط. قلّل الكمية أو امسح الحقل. لم يُحفظ شيء.'
+              : 'The quantity is more than what is left to return on this line. Only $left ${draft.unitName} is left. Lower the quantity or clear the field. Nothing was saved.',
         );
         return;
       }
@@ -447,7 +452,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
                   Text(code.isEmpty ? name : '$code · $name'),
                   const SizedBox(height: 4),
                   Text(
-                    '${l10n.remainingToReturn}: ${line.remaining.toString()} '
+                    '${l10n.remainingToReturn}: ${formatQuantity(line.remaining.toString(), decimals: 4)} '
                     '${line.unitName}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),

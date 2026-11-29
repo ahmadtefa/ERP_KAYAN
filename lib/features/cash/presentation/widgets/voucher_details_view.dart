@@ -7,6 +7,7 @@ import '../../../../core/json/discount_math.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/records_table.dart';
+import '../../../invoicing/presentation/invoice_status.dart';
 
 /// One receipt or payment with everything behind it: the partner, the box the
 /// money moved through, the invoices it settled and the entries it wrote.
@@ -81,7 +82,7 @@ class VoucherDetailsView extends StatelessWidget {
             ),
             if (cashLabel.isNotEmpty)
               _Fact(label: l10n.cashAccount, value: cashLabel),
-            _Fact(label: l10n.status, value: text(voucher, 'status')),
+            _Fact(label: l10n.status, value: statusLabel(context, voucher)),
           ],
         ),
         if (notes.isNotEmpty || reference.isNotEmpty) ...[

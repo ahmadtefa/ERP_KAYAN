@@ -291,7 +291,9 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
               },
             ),
             ColumnSpec(
-              l10n.totalAmount,
+              Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'قيمة المرتجع'
+                  : 'Return value',
               numeric: true,
               value: (row) => formatAmount(asString(row['totalAmount'])),
             ),
@@ -384,7 +386,7 @@ class _ReturnDetailDialog extends StatelessWidget {
                         : text(line, 'itemNameEn'),
                   ),
                   subtitle: Text(
-                    '${l10n.quantityToReturn}: ${text(line, 'quantity')} · '
+                    '${l10n.quantityToReturn}: ${formatQuantity(text(line, 'quantity'), decimals: 4)} · '
                     '${l10n.totalAmount}: ${formatAmount(text(line, 'lineTotal'))}',
                   ),
                   trailing:
