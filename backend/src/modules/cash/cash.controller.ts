@@ -1,5 +1,5 @@
 import { branchReadScope } from '../../common/auth/branch-read-scope';
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { BankReconciliationService } from './bank-reconciliation.service';
@@ -120,6 +120,13 @@ export class CashController {
     return this.vouchers.create(user.companyId, user.branchId, user.userId, body as never, {
       discloseBalance: mayReadCashBalance(user),
     });
+  }
+
+  /// A draft has not touched the books, so whoever may create vouchers may discard one.
+  @Delete('vouchers/:id')
+  @RequirePermissions('cash.vouchers.create')
+  cancelVoucherDraft(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.vouchers.cancelDraft(user.companyId, user.userId, id, branchReadScope(user));
   }
 
   @Post('vouchers/:id/post')

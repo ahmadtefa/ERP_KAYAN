@@ -99,6 +99,32 @@ export class CashVouchersService {
     return { items: items.map((row) => this.toResponse(row)), total, page, pageSize };
   }
 
+  /** Discard a draft voucher. Its number and retry key stay on record; nothing was posted, so no entry exists to reverse. */
+  async cancelDraft(companyId: string, userId: string, id: string, branchScope: string[] | null = null) {
+    await this.prisma.$transaction(async (tx) => {
+      const voucher = await tx.cashVoucher.findFirst({
+        where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
+        select: { id: true, status: true, voucherNumber: true },
+      });
+      if (!voucher) throw new NotFoundException({ code: 'CASH_VOUCHER_NOT_FOUND', message: 'Cash voucher not found' });
+      if (voucher.status !== InvoiceStatus.DRAFT) {
+        throw new BadRequestException({ code: 'VOUCHER_NOT_DRAFT_CANCEL', message: 'Only a draft voucher can be cancelled' });
+      }
+      const claimed = await tx.cashVoucher.updateMany({
+        where: { id, companyId, status: InvoiceStatus.DRAFT, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException({ code: 'VOUCHER_CHANGED_RELOAD', message: 'This voucher has just been changed by someone else.' });
+      }
+      await this.audit.recordRequired({
+        companyId, userId, action: 'CANCEL_DRAFT', entity: 'cash_vouchers', entityId: id,
+        after: { voucherNumber: voucher.voucherNumber },
+      }, tx);
+    });
+    return { id, cancelled: true };
+  }
+
   async findOne(companyId: string, id: string, branchScope: string[] | null = null) {
     const voucher = await this.prisma.cashVoucher.findFirst({
       where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },

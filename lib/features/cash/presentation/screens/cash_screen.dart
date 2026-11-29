@@ -455,6 +455,24 @@ class _CashScreenState extends ConsumerState<CashScreen>
     });
   }
 
+  Future<void> _cancelDraft(String id) async {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final ok = await confirmAction(
+      context,
+      title: isArabic ? 'إلغاء المسودة' : 'Cancel draft',
+      message: isArabic
+          ? 'تُلغى مسودة السند ولا يتأثر أي حساب، ويبقى رقمها محفوظًا في السجل.'
+          : 'The draft voucher is cancelled. No account is affected and its number stays on record.',
+      confirmLabel: isArabic ? 'إلغاء المسودة' : 'Cancel draft',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await _run(() async {
+      await ref.read(apiClientProvider).delete('/cash/vouchers/$id');
+      if (mounted) showMessage(context, isArabic ? 'أُلغيت المسودة.' : 'The draft was cancelled.');
+    });
+  }
+
   Future<void> _reverse(String path) async {
     final l10n = context.l10n;
     final ok = await confirmAction(
@@ -785,6 +803,13 @@ class _CashScreenState extends ConsumerState<CashScreen>
                             l10n.confirmPost,
                             l10n.posted,
                           ),
+                  ),
+                if (_can('cash.vouchers.create') && text(row, 'status').toUpperCase() == 'DRAFT')
+                  IconButton(
+                    key: ValueKey('voucher-cancel-${text(row, 'id')}'),
+                    tooltip: isArabic ? 'إلغاء المسودة' : 'Cancel draft',
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    onPressed: _busy ? null : () => _cancelDraft(text(row, 'id')),
                   ),
                 if (_can('cash.vouchers.post') && text(row, 'status').toUpperCase() == 'POSTED')
                   IconButton(

@@ -73,6 +73,10 @@ const Map<String, List<String>> cashRefusals = {
     'لا يُوزَّع السند على فواتير إلا إذا اخترت عميلًا أو موردًا. اختر العميل أو المورد أو احذف التوزيع. لم يُحفظ شيء.',
     'A voucher can only be allocated to invoices when it names a customer or a supplier. Choose the customer or supplier or remove the allocation. Nothing was saved.',
   ],
+  'VOUCHER_NOT_DRAFT_CANCEL': [
+    'لا تُلغى إلا المسودة، وهذا السند ليس مسودة. إن كان مرحَّلًا فاعكسه بدل إلغائه. لم يتغير شيء.',
+    'Only a draft voucher can be cancelled, and this one is not a draft. If it is posted, reverse it instead. Nothing changed.',
+  ],
   'VOUCHER_NOT_DRAFT': [
     'لا يُرحَّل إلا السند في حالة مسودة، وهذا السند ليس كذلك. حدّث الشاشة لترى حالته الحالية. لم يتغير شيء.',
     'Only a draft voucher can be posted, and this one is not a draft. Reload the screen to see its current state. Nothing changed.',
