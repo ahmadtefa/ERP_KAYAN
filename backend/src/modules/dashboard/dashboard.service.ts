@@ -1,3 +1,4 @@
+import { branchReadScope } from '../../common/auth/branch-read-scope';
 import { Injectable } from '@nestjs/common';
 import { CashVoucherKind, InvoiceStatus, Prisma } from '@prisma/client';
 
@@ -26,12 +27,8 @@ export interface DashboardUser {
  * another branch by name: the requested branch is ignored, never honoured.
  */
 function branchScopeOf(user: DashboardUser): string[] | null {
-  if (user.isSuperAdmin) return null;
-  const assigned = (user.branchIds ?? []).filter(
-    (id): id is string => typeof id === 'string' && id !== '',
-  );
-  if (assigned.length > 0) return assigned;
-  return user.branchId ? [user.branchId] : null;
+  // Same rule as every report: no assignment and no company-wide role sees nothing (fail closed).
+  return branchReadScope(user);
 }
 
 /**

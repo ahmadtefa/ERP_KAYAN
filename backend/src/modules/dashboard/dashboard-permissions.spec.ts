@@ -51,6 +51,12 @@ describe('dashboard section permissions', () => {
     expect(effectiveBranches(user, 'branch-outside')).toEqual(['branch-a', 'branch-b']);
   });
 
+  it('fails closed for an ordinary account with no branch, and keeps company-wide roles company-wide', () => {
+    expect(effectiveBranches({ companyId: 'c', roles: ['SALES_REP'] })).toEqual([]);
+    expect(effectiveBranches({ companyId: 'c', roles: ['SALES_REP'] }, 'branch-x')).toEqual([]);
+    expect(effectiveBranches({ companyId: 'c', roles: ['GENERAL_MANAGER'] })).toBeNull();
+  });
+
   it('omits unauthorized KPI values and derived totals instead of returning zeroes', () => {
     const safe = filterDashboardSummaryPayload({
       sales: { total: '98.00' },
