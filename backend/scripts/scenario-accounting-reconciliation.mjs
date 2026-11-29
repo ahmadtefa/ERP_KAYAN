@@ -644,7 +644,7 @@ async function main() {
   // ── 6. disposal: cost 120,000, accumulated 5,400, sold for 120,000 ─────
   const disposed = await must('sell the machine for 120,000', `/fixed-assets/${machine.id}/dispose`, {
     method: 'POST',
-    json: { date: '2024-06-01', proceeds: '120000', proceedsAccountId: cashLedger.id },
+    json: { date: '2024-04-01', proceeds: '120000', proceedsAccountId: cashLedger.id },
   });
   check(
     'disposal gain is proceeds − book value: 120,000 − 114,600 = 5,400',
