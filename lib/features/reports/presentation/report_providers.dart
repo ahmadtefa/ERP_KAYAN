@@ -7,7 +7,11 @@ import '../../auth/presentation/providers/auth_providers.dart';
 /// The branch chosen on the reports screen; null means "all my branches".
 class ReportBranchController extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() {
+    // A different person (or company) signing in starts again on the default.
+    ref.watch(currentUserProvider.select((u) => u?.id));
+    return null;
+  }
   void choose(String? id) => state = id;
 }
 

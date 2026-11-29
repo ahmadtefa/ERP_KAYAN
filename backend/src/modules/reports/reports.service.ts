@@ -286,7 +286,9 @@ export class ReportsService {
   async customerBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
     // The balance is read as of the end of the period the person chose when no explicit date is sent.
     const asOfText = query.asOf || query.to;
-    const asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date();
+    let asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date();
+    // A bare date means the whole of that day: include documents stamped later that day.
+    if (asOfText && /^\d{4}-\d{2}-\d{2}$/.test(asOfText)) asOf = new Date(asOf.getTime() + 24 * 60 * 60 * 1000 - 1);
 
     const customers = await this.prisma.customer.findMany({
       where: { companyId, deletedAt: null },
@@ -420,7 +422,9 @@ export class ReportsService {
   async supplierBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
     // The balance is read as of the end of the period the person chose when no explicit date is sent.
     const asOfText = query.asOf || query.to;
-    const asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date();
+    let asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date();
+    // A bare date means the whole of that day: include documents stamped later that day.
+    if (asOfText && /^\d{4}-\d{2}-\d{2}$/.test(asOfText)) asOf = new Date(asOf.getTime() + 24 * 60 * 60 * 1000 - 1);
 
     const suppliers = await this.prisma.supplier.findMany({
       where: { companyId, deletedAt: null },

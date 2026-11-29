@@ -242,7 +242,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: DropdownButton<String?>(
-                    value: ref.watch(reportBranchProvider),
+                    value: branches.any((b) => text(b, 'id') == ref.watch(reportBranchProvider))
+                        ? ref.watch(reportBranchProvider)
+                        : null,
                     hint: Text(_t(context, 'كل الفروع', 'All branches')),
                     items: [
                       DropdownMenuItem<String?>(
