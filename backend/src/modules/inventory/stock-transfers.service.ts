@@ -914,7 +914,17 @@ export class StockTransfersService {
     return updated;
   }
 
+  /// Runs after the transfer step has committed. A failure to raise an alert must never
+  /// turn a transfer that moved into an error; the notification scan raises it on its next pass.
   private async notifyNextStages(transfer: Awaited<ReturnType<StockTransfersService['findOne']>>) {
+    try {
+      await this.notifyNextStagesUnsafe(transfer);
+    } catch {
+      // The 30-minute scan is the backstop.
+    }
+  }
+
+  private async notifyNextStagesUnsafe(transfer: Awaited<ReturnType<StockTransfersService['findOne']>>) {
     const stages: string[] = [];
     // A configured chain announces the level that is actually waiting, not the
     // generic "awaiting approval". That is what makes the alert land in front
