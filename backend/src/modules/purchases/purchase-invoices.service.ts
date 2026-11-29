@@ -1653,7 +1653,10 @@ export class PurchaseInvoicesService {
       paidAmount: invoice.paidAmount.toFixed(MONEY_SCALE),
       returnedAmount: returned.toFixed(MONEY_SCALE),
       // What is still owed: the total less what was paid and less what posted returns took off.
-      balanceDue: Prisma.Decimal.max(invoice.totalAmount.minus(invoice.paidAmount).minus(returned), new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+      // A reversed or cancelled document owes nothing.
+      balanceDue: ['REVERSED', 'CANCELLED'].includes(String(invoice.status))
+        ? new Prisma.Decimal(0).toFixed(MONEY_SCALE)
+        : Prisma.Decimal.max(invoice.totalAmount.minus(invoice.paidAmount).minus(returned), new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
       createdAt: invoice.createdAt.toISOString(),
     };
   }
