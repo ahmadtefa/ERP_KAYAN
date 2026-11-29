@@ -21,6 +21,7 @@ import { pglitePrisma } from '../../testing/pglite-adapter';
 import { SalesInvoicesService } from './sales-invoices.service';
 import { ReturnsService } from '../returns/returns.service';
 import { StorageLocationsService } from '../inventory/storage-locations.service';
+import { stampDraftEdits } from '../../common/testing-draft-stamp';
 
 /// A whole sales invoice, posted and reversed, on a real PostgreSQL engine.
 ///
@@ -206,6 +207,7 @@ function serviceWith(db: PGlite) {
     batches,
     ledger, { assertCanPost: async () => undefined, assertPeriodCanPost: async () => undefined } as never,
     );
+  stampDraftEdits(service as never, db, 'sales_invoices');
   return { service, prisma, ledger, batches };
 }
 

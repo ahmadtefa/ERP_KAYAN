@@ -16,6 +16,7 @@ import { StockLedgerService } from '../../common/warehouse/stock-ledger.service'
 import { pglitePrisma } from '../../testing/pglite-adapter';
 
 import { PurchaseInvoicesService } from './purchase-invoices.service';
+import { stampDraftEdits } from '../../common/testing-draft-stamp';
 
 const COMPANY = '11111111-1111-4111-8111-111111111111';
 const BRANCH = '22222222-2222-4222-8222-222222222222';
@@ -132,6 +133,7 @@ function serviceWith(db: PGlite) {
     audit as never,
     batches,
   );
+  stampDraftEdits(service as never, db, 'purchase_invoices');
   return { service, prisma, ledger, batches };
 }
 

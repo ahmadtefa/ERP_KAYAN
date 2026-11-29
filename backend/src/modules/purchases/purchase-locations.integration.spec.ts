@@ -17,6 +17,7 @@ import { pglitePrisma } from '../../testing/pglite-adapter';
 import { ReturnsService } from '../returns/returns.service';
 import { BatchesService } from '../inventory/batches.service';
 import { PurchaseInvoicesService } from './purchase-invoices.service';
+import { stampDraftEdits } from '../../common/testing-draft-stamp';
 
 /// A whole sales invoice, posted and reversed, on a real PostgreSQL engine.
 ///
@@ -153,6 +154,7 @@ function parts(db: PGlite) {
     batches,
   );
   const returns = new ReturnsService(prisma as never, new DocumentNumberService(), posting, new AccountMapService(), audit as never, new WarehouseService(prisma as never, audit as never));
+  stampDraftEdits(service as never, db, 'purchase_invoices');
   return { service, batches, returns };
 }
 const serviceWith = (db: PGlite) => parts(db).service;
