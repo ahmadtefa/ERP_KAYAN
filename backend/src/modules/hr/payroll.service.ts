@@ -6,6 +6,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PostingService } from '../accounting/posting.service';
 import { asHttp, daysInMonth, HrError, pastOrTodayDate, money, monthKey, TaxBracket } from './hr-rules';
+import { dayInZone } from '../../common/time/company-today';
 import { calculateLine, currentMonthKey, loanInstalmentDue } from './payroll-rules';
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
@@ -35,9 +36,11 @@ type LineRow = {
 /** The date a payroll run is booked: the last day of its month, or today while that month is still running. */
 export function payrollEntryDate(month: string, now: Date = new Date()): Date {
   const [y, m] = month.split('-').map(Number);
-  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return now;
+  // Today is the company's calendar day (Cairo), not the UTC day: between 00:00 and 02:00 the two differ.
+  const today = new Date(`${dayInZone(null, now)}T12:00:00.000Z`);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return today;
   const end = new Date(Date.UTC(y, m, 0, 12, 0, 0));
-  return end.getTime() <= now.getTime() ? end : now;
+  return end.getTime() <= today.getTime() ? end : today;
 }
 
 @Injectable()
@@ -345,7 +348,7 @@ export class PayrollService {
         if (!fund || fund.type !== 'ASSET' || !fund.isPostable || !fund.isActive) throw new HrError('PAYROLL_FUNDING_INVALID', 'The paying account must be an active, postable asset account (usually cash or bank)');
         if (D(run.totalNet).gt(0)) {
           const posted = await this.posting.post(tx, {
-            companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: new Date(), description: `Salary payment ${run.month}`,
+            companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: payrollEntryDate('x'), description: `Salary payment ${run.month}`,
             sourceType: 'PAYROLL_PAYMENT', sourceId: await this.journalSourceId(tx, companyId, 'PAYROLL_PAYMENT', id), sourceNumber: `PAYOUT-${run.month}`,
             lines: [
               { accountId: acc.salariesPayableId, debit: f4(run.totalNet), description: `Net salaries ${run.month}` },
