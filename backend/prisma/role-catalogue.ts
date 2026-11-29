@@ -471,7 +471,7 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
     descriptionEn: 'Reads everything and sees the audit trail; changes nothing.',
     descriptionAr: 'يقرأ كل شيء ويرى سجل التدقيق، ولا يغيّر شيئًا.',
     category: 'AUDIT',
-    permissions: ['admin.audit.read', 'reports.export', '.read', 'notifications.read'],
+    permissions: ['admin.audit.read', 'company.totals.read', 'reports.export', '.read', 'notifications.read'],
     seeded: true,
   },
   {
@@ -526,6 +526,9 @@ const EXPLICIT_ONLY_PRICE_PERMISSIONS = new Set([
   'inventory.items.saleprice.manage',
   'inventory.items.purchaseprice.manage',
   'inventory.cost.manage',
+  // Company-wide totals: a read-only user or a reports officer limited to a branch must not reach
+  // them through the generic read wildcard. Roles that need them list the exact code.
+  'company.totals.read',
 ]);
 
 /**

@@ -36,6 +36,7 @@ prefix that matches nothing.
 | --- | --- | --- | --- |
 | `ADMIN` | مدير النظام | System administrator | Management |
 | `GENERAL_MANAGER` | مدير عام | General manager | Management |
+| `HR_MANAGER` | مدير الموارد البشرية | HR manager | Management |
 | `FINANCE_MANAGER` | مدير مالي | Finance manager | Finance |
 | `ACCOUNTANT` | محاسب | Accountant | Finance |
 | `SALES_MANAGER` | مدير مبيعات | Sales manager | Sales |

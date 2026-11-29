@@ -128,4 +128,12 @@ describe('role catalogue', () => {
     expect(accountant).not.toContain('hr.salary.read');
     expect(accountant).not.toContain('hr.employee.read');
   });
+  it('company-wide totals reach only the roles that list them by exact code', () => {
+    for (const code of ['READ_ONLY', 'REPORT_USER']) {
+      expect(permissionsForRole(SEEDED.find((r) => r.code === code)!, CODES)).not.toContain('company.totals.read');
+    }
+    for (const code of ['INTERNAL_AUDITOR', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_MANAGER']) {
+      expect(permissionsForRole(SEEDED.find((r) => r.code === code)!, CODES)).toContain('company.totals.read');
+    }
+  });
 });
