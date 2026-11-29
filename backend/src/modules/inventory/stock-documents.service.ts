@@ -387,6 +387,7 @@ export class StockDocumentsService {
       }
 
       const date = this.date(dto.documentDate, 'documentDate');
+      if (voucherKind) this.refuseFutureVoucherDate(date);
     const created = await this.prisma.$transaction(async (tx) => {
       if (identity) {
         // Serialize retries before reading mutable item/unit data. A lost
@@ -791,6 +792,7 @@ export class StockDocumentsService {
         throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_COUNT', message: 'A stock voucher needs between 1 and 1000 lines' });
       }
       const date = this.date(dto.documentDate, 'documentDate');
+      this.refuseFutureVoucherDate(date);
       const warehouse = await tx.warehouse.findFirst({ where: { id: dto.toWarehouseId, companyId, branchId, deletedAt: null, isActive: true }, select: { id: true } });
       if (!warehouse) throw new BadRequestException({ code: 'VOUCHER_WAREHOUSE_INVALID', message: 'The voucher warehouse does not belong to this branch or is inactive' });
       const costCenterId = dto.costCenterId ? String(dto.costCenterId).trim() : null;
@@ -2623,6 +2625,15 @@ export class StockDocumentsService {
       throw new BadRequestException({ code: 'FIELD_BAD_DATE', message: `${field} is not a valid date`, field });
     }
     return parsed;
+  }
+
+  /// A voucher records something that already happened. One day of slack
+  /// covers a server clock that is behind the user's local date.
+  private refuseFutureVoucherDate(date: Date): void {
+    const limit = Date.now() + 24 * 60 * 60 * 1000;
+    if (date.getTime() > limit) {
+      throw new BadRequestException({ code: 'STOCKVOUCHER_DATE_FUTURE', message: 'A stock voucher cannot be dated in the future' });
+    }
   }
 
   private toSummary(document: {

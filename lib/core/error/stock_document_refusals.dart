@@ -9,6 +9,10 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'نص البحث أطول من المسموح (120 حرفًا). اكتب كلمة أقصر ثم أعد البحث. لم يتغير شيء.',
     'The search text is longer than allowed (120 characters). Type a shorter word and search again. Nothing changed.',
   ],
+  'STOCKVOUCHER_DATE_FUTURE': [
+    'لا يمكن أن يكون تاريخ إذن المخزون في المستقبل. اختر تاريخ اليوم أو تاريخًا سابقًا ثم احفظ الإذن. لم يُحفظ شيء.',
+    'A stock voucher cannot be dated in the future. Choose today or an earlier date and save the voucher again. Nothing was saved.',
+  ],
   'STOCKVOUCHER_KIND_UNKNOWN': [
     'نوع إذن المخزون غير معروف. اختر «استلام» أو «صرف» ثم أعد المحاولة. لم يُحفظ شيء.',
     'The stock voucher type is not known. Choose Receipt or Issue and try again. Nothing was saved.',

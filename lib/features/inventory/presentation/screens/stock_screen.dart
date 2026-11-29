@@ -432,6 +432,8 @@ class _LedgerDialog extends ConsumerStatefulWidget {
 
 class _LedgerDialogState extends ConsumerState<_LedgerDialog> {
   late Future<Json> _future;
+  DateTime? _from;
+  DateTime? _to;
 
   @override
   void initState() {
@@ -439,10 +441,37 @@ class _LedgerDialogState extends ConsumerState<_LedgerDialog> {
     _future = _load();
   }
 
+  static String _day(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
   Future<Json> _load() {
-    return ref
-        .read(apiClientProvider)
-        .getObject('/inventory/stock/${widget.itemId}/ledger');
+    final query = <String>[
+      if (_from != null) 'from=${_day(_from!)}',
+      if (_to != null) 'to=${_day(_to!)}',
+    ];
+    return ref.read(apiClientProvider).getObject(
+      '/inventory/stock/${widget.itemId}/ledger${query.isEmpty ? '' : '?${query.join('&')}'}',
+    );
+  }
+
+  Future<void> _pick(bool isFrom) async {
+    final now = DateTime.now();
+    final current = (isFrom ? _from : _to) ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 1, 12, 31),
+    );
+    if (picked == null) return;
+    setState(() {
+      if (isFrom) {
+        _from = picked;
+      } else {
+        _to = picked;
+      }
+      _future = _load();
+    });
   }
 
   @override
@@ -533,6 +562,37 @@ class _LedgerDialogState extends ConsumerState<_LedgerDialog> {
                 icon: const Icon(Icons.text_snippet_outlined, size: 18),
                 label: Text(l10n.exportCsv),
               ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _pick(true),
+                icon: const Icon(Icons.date_range_outlined, size: 18),
+                label: Text(
+                  '${Localizations.localeOf(context).languageCode == 'ar' ? 'من' : 'From'}: ${_from == null ? (Localizations.localeOf(context).languageCode == 'ar' ? 'البداية' : 'Start') : _day(_from!)}',
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _pick(false),
+                icon: const Icon(Icons.date_range_outlined, size: 18),
+                label: Text(
+                  '${Localizations.localeOf(context).languageCode == 'ar' ? 'إلى' : 'To'}: ${_to == null ? (Localizations.localeOf(context).languageCode == 'ar' ? 'اليوم' : 'Today') : _day(_to!)}',
+                ),
+              ),
+              if (_from != null || _to != null)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _from = null;
+                    _to = null;
+                    _future = _load();
+                  }),
+                  child: Text(Localizations.localeOf(context).languageCode == 'ar' ? 'كل الفترة' : 'Whole history'),
+                ),
             ],
           ),
           const SizedBox(height: 8),

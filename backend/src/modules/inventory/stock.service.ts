@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
@@ -219,7 +219,14 @@ export class StockService {
     mayReadCost = true,
     warehouseIds?: string[],
     branchIds?: string[] | null,
+    range: { from?: string; to?: string } = {},
   ) {
+    const dayOk = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    const from = dayOk(range.from);
+    const to = dayOk(range.to);
+    if ((range.from && !from) || (range.to && !to)) {
+      throw new BadRequestException({ code: 'FIELD_BAD_DATE', message: 'from and to must be dates (YYYY-MM-DD)' });
+    }
     const item = await this.prisma.item.findFirst({
       where: { id: itemId, companyId, deletedAt: null },
       select: { id: true, code: true, nameEn: true, nameAr: true, unit: true },
@@ -235,6 +242,9 @@ export class StockService {
         // company-wide account and adds no condition.
         ...(branchIds ? { branchId: { in: branchIds } } : {}),
         ...(warehouseIds !== undefined ? { warehouseId: { in: warehouseIds } } : {}),
+        // Everything up to the end date is read so the running balance starts
+        // from the true opening figure; the start date only trims what is shown.
+        ...(to ? { movementDate: { lte: new Date(`${to}T23:59:59.999Z`) } } : {}),
       },
       orderBy: [{ movementDate: 'asc' }, { createdAt: 'asc' }],
       include: {
@@ -246,9 +256,27 @@ export class StockService {
     let runningQty = new Prisma.Decimal(0);
     let runningValue = new Prisma.Decimal(0);
 
+    const shown: typeof movements = [];
+    let openingQty = new Prisma.Decimal(0);
+    let openingValue = new Prisma.Decimal(0);
+    for (const m of movements) {
+      if (from && m.movementDate.toISOString().slice(0, 10) < from) {
+        openingQty = openingQty.plus(m.direction === 'IN' ? m.quantity : m.quantity.negated());
+        openingValue = openingValue.plus(m.direction === 'IN' ? m.totalCost : m.totalCost.negated());
+      } else {
+        shown.push(m);
+      }
+    }
+    runningQty = openingQty;
+    runningValue = openingValue;
+
     return {
       item,
-      movements: movements.map((m) => {
+      from: from ?? null,
+      to: to ?? null,
+      openingQuantity: openingQty.toFixed(MONEY_SCALE),
+      openingValue: mayReadCost ? openingValue.toFixed(MONEY_SCALE) : null,
+      movements: shown.map((m) => {
         const signedQty = m.direction === 'IN' ? m.quantity : m.quantity.negated();
         const signedValue = m.direction === 'IN' ? m.totalCost : m.totalCost.negated();
         runningQty = runningQty.plus(signedQty);

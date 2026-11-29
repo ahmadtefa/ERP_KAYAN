@@ -1547,13 +1547,28 @@ class _StockVoucherCreateScreenState
                         ),
                         TextFormField(
                           controller: _date,
-                          onChanged: (_) => _edited('documentDate'),
+                          readOnly: true,
+                          onTap: () async {
+                            final today = DateTime.now();
+                            final current = DateTime.tryParse(_date.text.trim()) ?? today;
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: current.isAfter(today) ? today : current,
+                              firstDate: DateTime(2000),
+                              lastDate: DateTime(today.year, today.month, today.day),
+                            );
+                            if (picked == null) return;
+                            _date.text =
+                                '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                            _edited('documentDate');
+                          },
                           decoration: InputDecoration(
                             labelText: _label(
                               context,
-                              'التاريخ YYYY-MM-DD',
-                              'Date YYYY-MM-DD',
+                              'التاريخ (اضغط للاختيار)',
+                              'Date (tap to choose)',
                             ),
+                            suffixIcon: const Icon(Icons.calendar_today_outlined),
                           ),
                           validator: (value) {
                             final raw = (value ?? '').trim();

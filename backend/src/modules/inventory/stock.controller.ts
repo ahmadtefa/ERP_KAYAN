@@ -61,7 +61,12 @@ export class StockController {
 
   @Get(':itemId/ledger')
   @RequirePermissions('inventory.stock.read')
-  ledger(@CurrentUser() user: AuthUser, @Param('itemId') itemId: string) {
+  ledger(
+    @CurrentUser() user: AuthUser,
+    @Param('itemId') itemId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
     const grants = grantsOf(user);
     const visible = grants?.filter((grant) => grant.canView) ?? [];
     const mayReadCosts =
@@ -75,6 +80,7 @@ export class StockController {
       // place where "which branch" has to be decided by the caller's
       // assignment rather than by a filter the client chooses.
       warehouseScopeOf(user),
+      { from, to },
     );
   }
 }
