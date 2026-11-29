@@ -83,6 +83,17 @@ describe('RateLimitGuard', () => {
     expect(guard.canActivate(context('/api/v1/inventory/items').context)).toBe(true);
   });
 
+  it('keeps sign-in and token renewal in separate buckets, renewal with the larger allowance', () => {
+    const guard = guardFor({ RATE_LIMIT_MAX: 100, RATE_LIMIT_AUTH_MAX: 2, RATE_LIMIT_REFRESH_MAX: 5 });
+    for (let i = 0; i < 2; i += 1) expect(guard.canActivate(context('/api/v1/auth/login').context)).toBe(true);
+    expect(() => guard.canActivate(context('/api/v1/auth/login').context)).toThrow(HttpException);
+    // Sign-in being used up does not stop an office's open sessions from renewing.
+    for (let i = 0; i < 5; i += 1) expect(guard.canActivate(context('/api/v1/auth/refresh').context)).toBe(true);
+    expect(() => guard.canActivate(context('/api/v1/auth/refresh').context)).toThrow(HttpException);
+    // Another address has its own buckets.
+    expect(guard.canActivate(context('/api/v1/auth/login', '10.0.0.2').context)).toBe(true);
+  });
+
   it('counts each caller separately', () => {
     const guard = guardFor({ RATE_LIMIT_MAX: 1 });
     expect(guard.canActivate(context('/x', '10.0.0.1').context)).toBe(true);
