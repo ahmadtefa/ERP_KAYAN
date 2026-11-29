@@ -227,7 +227,7 @@ class _NotificationLine extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            Icon(Icons.chevron_left_rounded, size: 16, color: theme.colorScheme.outline),
+            Icon(Icons.chevron_right_rounded, size: 16, color: theme.colorScheme.outline),
           ],
         ),
       ),

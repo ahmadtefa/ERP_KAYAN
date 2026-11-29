@@ -15,8 +15,13 @@ class LocaleController extends AsyncNotifier<Locale?> {
   }
 
   Future<void> setLocale(Locale? locale) async {
-    await ref.read(tokenStoreProvider).saveLocale(locale?.languageCode ?? '');
+    // The choice applies at once. Saving it can fail (a locked or read-only
+    // settings file); that must never leave the screen unchanged or throw
+    // from a button press, so the choice then lasts for this session only.
     state = AsyncValue.data(locale);
+    try {
+      await ref.read(tokenStoreProvider).saveLocale(locale?.languageCode ?? '');
+    } catch (_) {}
   }
 }
 

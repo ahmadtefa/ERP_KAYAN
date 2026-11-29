@@ -15,8 +15,11 @@ class TextScaleController extends AsyncNotifier<double> {
 
   Future<void> set(double value) async {
     final next = normalizeTextScale(value);
-    await ref.read(tokenStoreProvider).saveTextScale(next);
+    // Applied at once; a failed save only means the size is not remembered next time.
     state = AsyncValue.data(next);
+    try {
+      await ref.read(tokenStoreProvider).saveTextScale(next);
+    } catch (_) {}
   }
 
   /// Moves one step larger (+1) or smaller (-1); does nothing at the ends.

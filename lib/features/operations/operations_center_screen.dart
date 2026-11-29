@@ -407,7 +407,7 @@ class _OpsCard extends StatelessWidget {
                 ),
               ),
               Icon(
-                arabic ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+                Icons.chevron_right_rounded,
                 size: 18,
                 color: theme.colorScheme.outline,
               ),

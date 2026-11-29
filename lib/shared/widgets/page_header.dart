@@ -157,7 +157,6 @@ class PageBreadcrumb extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.length < 2) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     final children = <Widget>[];
     for (var index = 0; index < items.length; index += 1) {
       final isLast = index == items.length - 1;
@@ -166,7 +165,7 @@ class PageBreadcrumb extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Icon(
-              rtl ? Icons.chevron_left : Icons.chevron_right,
+              Icons.chevron_right, // mirrors itself in right-to-left
               size: 14,
               color: AppColors.textDisabled,
             ),
