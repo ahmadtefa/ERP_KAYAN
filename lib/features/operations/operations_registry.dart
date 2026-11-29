@@ -74,9 +74,9 @@ class OperationsRegistry {
   static const adminColor = Color(0xFF475569);
 
   static const returnsPipe =
-      'sales.returns.read|sales.invoices.read|sales.invoices.create';
+      'sales.returns.read';
   static const purchaseReturnsPipe =
-      'purchases.returns.read|purchases.invoices.read|purchases.invoices.create';
+      'purchases.returns.read';
   static const cashPipe = 'cash.accounts.read|cash.vouchers.read|cash.reports.read';
 
   /// Every report tab that actually exists in ReportsScreen. Query parameters

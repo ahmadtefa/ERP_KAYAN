@@ -766,14 +766,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         AppRoutes.salesReturns,
         Icons.assignment_return_outlined,
         l10n.salesReturns,
-        // The returns API itself is guarded by the invoice permissions, so a
-        // role that can use it must not lose the menu entry for lacking the
-        // separately-seeded `sales.returns.read` grant.
-        permissions: const [
-          'sales.returns.read',
-          'sales.invoices.read',
-          'sales.invoices.create',
-        ],
+        permissions: const ['sales.returns.read'],
         group: _NavGroup.sales,
       ),
       _NavItem(
@@ -794,11 +787,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         AppRoutes.purchaseReturns,
         Icons.keyboard_return_outlined,
         l10n.purchaseReturns,
-        permissions: const [
-          'purchases.returns.read',
-          'purchases.invoices.read',
-          'purchases.invoices.create',
-        ],
+        permissions: const ['purchases.returns.read'],
         group: _NavGroup.purchases,
       ),
       _NavItem(

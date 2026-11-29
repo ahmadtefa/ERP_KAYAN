@@ -20,7 +20,7 @@ export class ReturnsController {
   }
 
   @Get('sales')
-  @RequirePermissions('sales.invoices.read')
+  @RequirePermissions('sales.returns.read')
   listSales(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
     return this.service.findAll(
       user.companyId,
@@ -37,19 +37,19 @@ export class ReturnsController {
   }
 
   @Get('sales/:id')
-  @RequirePermissions('sales.invoices.read')
+  @RequirePermissions('sales.returns.read')
   getSales(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.findOne(user.companyId, 'sales', id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'sale'));
   }
 
   @Post('sales')
-  @RequirePermissions('sales.invoices.create')
+  @RequirePermissions('sales.returns.manage')
   createSales(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
     return this.service.createSalesReturn(user.companyId, user.branchId, user.userId, body as never, canReadCost(user)).then((result) => this.redact(user, result, 'sale'));
   }
 
   @Delete('sales/:id')
-  @RequirePermissions('sales.invoices.create')
+  @RequirePermissions('sales.returns.manage')
   cancelSalesDraft(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.cancelDraft(user.companyId, user.userId, 'sales', id, branchReadScope(user));
   }
@@ -67,7 +67,7 @@ export class ReturnsController {
   }
 
   @Get('purchases')
-  @RequirePermissions('purchases.invoices.read')
+  @RequirePermissions('purchases.returns.read')
   listPurchases(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
     return this.service.findAll(
       user.companyId,
@@ -84,13 +84,13 @@ export class ReturnsController {
   }
 
   @Get('purchases/:id')
-  @RequirePermissions('purchases.invoices.read')
+  @RequirePermissions('purchases.returns.read')
   getPurchase(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.findOne(user.companyId, 'purchases', id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'purchase'));
   }
 
   @Post('purchases')
-  @RequirePermissions('purchases.invoices.create')
+  @RequirePermissions('purchases.returns.manage')
   createPurchase(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
     return this.service.createPurchaseReturn(
       user.companyId,
@@ -102,7 +102,7 @@ export class ReturnsController {
   }
 
   @Delete('purchases/:id')
-  @RequirePermissions('purchases.invoices.create')
+  @RequirePermissions('purchases.returns.manage')
   cancelPurchaseDraft(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.cancelDraft(user.companyId, user.userId, 'purchases', id, branchReadScope(user));
   }

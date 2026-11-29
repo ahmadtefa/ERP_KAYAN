@@ -562,6 +562,12 @@ export function permissionsForRole(
           (explicit || !isExplicitOnly(code))) wanted.add(code);
     }
   }
+  // Returns follow the invoices they undo: whoever could see or create the
+  // invoices of a side keeps seeing or creating its returns.
+  for (const side of ['sales', 'purchases']) {
+    if (wanted.has(`${side}.invoices.read`) && catalogue.includes(`${side}.returns.read`)) wanted.add(`${side}.returns.read`);
+    if (wanted.has(`${side}.invoices.create`) && catalogue.includes(`${side}.returns.manage`)) wanted.add(`${side}.returns.manage`);
+  }
   return [...wanted].sort();
 }
 

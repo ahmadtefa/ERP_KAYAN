@@ -333,8 +333,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // These permissions match the GET endpoints. The user intentionally
-      // does not hold the separate returns.read or opening-balances.manage
-      // codes; a view-only grant must still reveal the screen whose API GET is
+      // does not hold opening-balances.manage; a view-only grant must still reveal the screen whose API GET is
       // allowed, and manage must not be required just to look.
       //
       // The menu is an accordion, so each label is looked for inside its own
@@ -542,6 +541,8 @@ class _PermissionTestAuthController extends AuthController {
           'accounting.openingbalances.read',
           'sales.invoices.read',
           'purchases.invoices.read',
+          'sales.returns.read',
+          'purchases.returns.read',
           'sales.quotations.read',
         ],
       );

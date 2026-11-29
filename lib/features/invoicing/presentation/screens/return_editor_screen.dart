@@ -310,7 +310,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
     final user = ref.watch(currentUserProvider);
     final invoices = ref.watch(invoiceListProvider(widget.kind));
     final canCreate = !_saved && user?.branchId != null &&
-        (user!.can(widget.kind.isSales ? 'sales.invoices.create' : 'purchases.invoices.create'));
+        (user!.can(widget.kind.isSales ? 'sales.returns.manage' : 'purchases.returns.manage'));
 
     return ModuleScaffold(
       leading: IconButton(key:const Key('return-editor-back'),tooltip:MaterialLocalizations.of(context).backButtonTooltip,

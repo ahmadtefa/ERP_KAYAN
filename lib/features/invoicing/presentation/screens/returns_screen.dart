@@ -219,7 +219,7 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
     final canCreate =
         user?.branchId != null &&
         (user!.can(
-          isSales ? 'sales.invoices.create' : 'purchases.invoices.create',
+          isSales ? 'sales.returns.manage' : 'purchases.returns.manage',
         ));
     final canPost =
         user?.can(
