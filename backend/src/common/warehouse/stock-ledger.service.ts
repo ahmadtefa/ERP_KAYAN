@@ -149,6 +149,9 @@ export class StockLedgerService {
     const value = new Prisma.Decimal(posting.value).toDecimalPlaces(MONEY_SCALE);
     const allowNegative = options.allowNegative ?? false;
 
+    if (quantity.isNegative() && posting.warehouseId) {
+      await this.assertNotFrozenByCount(tx, posting);
+    }
     if (!quantity.isZero() || !value.isZero()) {
       await this.applyBranch(tx, posting, quantity, value);
     }
@@ -156,6 +159,30 @@ export class StockLedgerService {
       return this.branchPosition(tx, posting);
     }
     return this.applyShelf(tx, posting, quantity, value, allowNegative);
+  }
+
+  /// While a stock count is COUNTING, stock leaving the counted warehouse would be counted twice: once by
+  /// the shelf walk and again as a variance against the frozen figure. Issues and transfers out of a counted
+  /// item are refused until the count is finished or cancelled. Receipts are not blocked.
+  private async assertNotFrozenByCount(tx: Prisma.TransactionClient, posting: LedgerPosting): Promise<void> {
+    const sessions = (tx as unknown as { stockTakeSession?: Prisma.TransactionClient['stockTakeSession'] }).stockTakeSession;
+    if (!sessions) return;
+    const counting = await sessions.findFirst({
+      where: {
+        companyId: posting.companyId,
+        status: 'COUNTING',
+        OR: [{ warehouseId: posting.warehouseId as string }, { warehouseId: null, branchId: posting.branchId }],
+        AND: [{ OR: [{ scope: 'FULL' }, { lines: { some: { itemId: posting.itemId } } }] }],
+      },
+      select: { code: true },
+    } as never) as { code: string } | null;
+    if (counting) {
+      throw new BadRequestException({
+        code: 'STOCK_FROZEN_BY_COUNT',
+        message: `This item is being counted in stock count ${counting.code}, so stock cannot leave it now. Finish or cancel the count first.`,
+        params: { code: counting.code },
+      });
+    }
   }
 
   /// Receives into a shelf and reports the average it now carries.

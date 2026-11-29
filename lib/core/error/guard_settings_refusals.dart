@@ -26,6 +26,10 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'هذا القيد أنشأه مستند (فاتورة أو سند أو غيره)، فلا يُعكس وحده. اعكس المستند نفسه من شاشته ليُعكس القيد معه. لم يتغير شيء.',
     'This entry was created by a document such as an invoice or a voucher, so it cannot be reversed on its own. Reverse the document itself from its screen and the entry is reversed with it. Nothing changed.',
   ],
+  'STOCK_FROZEN_BY_COUNT': [
+    'هذا الصنف قيد الجرد في الجرد {code}، فلا يمكن إخراج كمية منه الآن حتى لا تُحسب مرتين. أنهِ الجرد أو ألغه ثم أعد المحاولة. لم يتغير شيء.',
+    'This item is being counted in stock count {code}, so stock cannot leave it now or it would be counted twice. Finish or cancel the count and try again. Nothing changed.',
+  ],
   'PERMISSION_MISSING': [
     'لا تملك الصلاحية اللازمة لهذا الإجراء. اطلبها من المدير ثم أعد المحاولة. لم يتغير شيء.',
     'You do not have the permission this action needs. Ask an administrator for it and try again. Nothing changed.',
