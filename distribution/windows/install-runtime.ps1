@@ -122,7 +122,7 @@ try {
       [IO.File]::WriteAllText((Join-Path $diagnostics 'installer-result.txt'), "Failing step: product preflight $preflightStage ($failureType)", (New-Object Text.UTF8Encoding($false)))
     }
   } catch { }
-  $advice = if ($preflightStage -eq 'public-key-comparison') { 'The licence key inside this Setup is not the key of the installed program, so Setup stopped before changing anything. Use the Setup file that came with your licence, or contact the vendor.' } elseif ($preflightStage -eq 'existing-key-absent') { 'Licence data exists on this computer but its protected key is missing, so Setup stopped before changing anything. Run Repair KAYAN ERP, or contact the vendor.' } else { 'Setup stopped before changing anything. Run Setup again, and send logs\installer-result.txt to the vendor if it repeats.' }
+  $advice = if ($preflightStage -eq 'public-key-comparison') { 'The licence key inside this Setup is not the key of the installed program, so Setup stopped before changing the licence or the company data (program files may already be copied; running Setup again is safe). Use the Setup file that came with your licence, or contact the vendor.' } elseif ($preflightStage -eq 'existing-key-absent') { 'Licence data exists on this computer but its protected key is missing, so Setup stopped before changing the licence or the company data (program files may already be copied; running Setup again is safe). Run Repair KAYAN ERP, or contact the vendor.' } else { 'Setup stopped before changing the licence or the company data. Run Setup again, and send logs\installer-result.txt to the vendor if it repeats.' }
   throw "Product runtime preflight failed at $preflightStage; no licence state was changed. $advice"
 }
 $bootstrapLog = Join-Path (Join-Path $env:ProgramData 'KAYAN-ERP') 'logs\installer.log'
@@ -291,11 +291,11 @@ function Invoke-DatabasePrepare([hashtable]$Settings, [int]$CompanyCount) {
   $prepare = Join-Path $PSScriptRoot 'backend\scripts\prepare-database.mjs'
   if (-not (Test-Path -LiteralPath $prepare)) {
     Write-RuntimeMarker 'KAYAN-DB-PREPARE-UNAVAILABLE (script missing from the package)'
-    return ''
+    throw 'The database step is missing from this Setup package, so the backup and the upgrade of the company data cannot run. Nothing was changed. Download the Setup again, or contact the vendor.'
   }
   if (-not $Settings['ADMIN_DATABASE_URL']) {
     Write-RuntimeMarker 'KAYAN-DB-PREPARE-UNAVAILABLE (no administrator connection in settings)'
-    return ''
+    throw 'The settings of this computer have no database administrator connection, so the backup and the upgrade of the company data cannot run. Nothing was changed. Run Repair KAYAN ERP, or contact the vendor.'
   }
   # Which database this is, from the connection string itself. It used to be
   # the literal 'erp_kayan' here, which was wrong the moment a new company got

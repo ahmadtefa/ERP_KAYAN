@@ -110,11 +110,30 @@ async function main() {
   const client = new pg.Client({ connectionString });
   await client.connect();
   try {
-    await client.query(MIGRATIONS_TABLE);
-
-    const { rows: applied } = await client.query(
-      'SELECT migration_name, checksum, finished_at, rolled_back_at FROM "_prisma_migrations" ORDER BY started_at',
-    );
+    // One migrator at a time: a second run waits here instead of racing the first.
+    // The lock belongs to this connection and disappears with it.
+    if (!dryRun) await client.query('SELECT pg_advisory_lock(7240115)');
+    // A dry run must not change the database, not even by creating the bookkeeping table.
+    const { rows: tableRows } = await client.query(`SELECT to_regclass('public._prisma_migrations') AS t`);
+    if (!dryRun || tableRows[0].t) {
+      if (!dryRun) await client.query(MIGRATIONS_TABLE);
+    }
+    const { rows: allRows } = tableRows[0].t
+      ? await client.query(
+          'SELECT migration_name, checksum, finished_at, rolled_back_at FROM "_prisma_migrations" ORDER BY started_at',
+        )
+      : { rows: [] };
+    // finished_at empty and not rolled back = a run that stopped half way (or is still running):
+    // never count it as applied, and never continue on top of it.
+    const unfinished = allRows.filter((row) => !row.finished_at && !row.rolled_back_at);
+    if (unfinished.length > 0) {
+      throw new Error(
+        `migration ${unfinished[0].migration_name} did not finish in an earlier run (it is recorded as started but not completed). ` +
+          'Do not continue: restore the backup taken before the upgrade, or ask support to resolve this migration.',
+      );
+    }
+    // A migration marked as rolled back is applied again; only finished ones count as applied.
+    const applied = allRows.filter((row) => row.finished_at && !row.rolled_back_at);
     const appliedByName = new Map(applied.map((row) => [row.migration_name, row]));
     const onDisk = migrationsOnDisk();
     const diskNames = new Set(onDisk.map((m) => m.name));
