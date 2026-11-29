@@ -234,7 +234,7 @@ const vmReady =
     await ins(W2, 'WRITE_OFF', 'WO-2', '', '');
     const approver = nu(CHIEF, ['inventory.stock.approve'], ['WAREHOUSE_MANAGER']);
     const woApprover = nu(MANAGER, ['inventory.writeoff.approve'], ['WAREHOUSE_MANAGER']);
-    const docs: any = new StockDocumentsService(prisma as never, undefined as never, undefined as never, undefined as never, { record: async () => undefined } as never, undefined as never, undefined as never, undefined as never, undefined as never, notif);
+    const docs: any = new StockDocumentsService(prisma as never, undefined as never, undefined as never, undefined as never, { record: async () => undefined } as never, { get: async () => ({ segregationOfDuties: false }) } as never, undefined as never, undefined as never, undefined as never, notif);
     const swallow = (e: Error) => { if (!/findOne|undefined|Cannot read/.test(String(e.stack))) throw e; };
     // Approval before review is refused and raises nothing.
     await expect(docs.transitionVoucher(COMPANY, BRANCH_A, MANAGER, V2, 'APPROVE')).rejects.toThrow(/reviewed before approval/);
