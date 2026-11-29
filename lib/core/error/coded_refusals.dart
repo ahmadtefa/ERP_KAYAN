@@ -66,6 +66,14 @@ const Map<String, List<String>> codedRefusals = {
     'تاريخ التقرير غير صالح. اكتب التاريخ بصيغة سنة-شهر-يوم ثم أعد المحاولة. لم يتغير شيء.',
     'The report date is not valid. Enter the date as year-month-day and try again. Nothing changed.',
   ],
+  'BRANCH_HAS_ACTIVE_CHILDREN': [
+    'تحت هذه الوحدة {count} وحدة نشطة فلا توقف. أوقف الوحدات التي تحتها أولًا ثم أوقفها. لم يتغير شيء.',
+    'This unit still has {count} active units under it and cannot be deactivated. Deactivate the units under it first, then deactivate it. Nothing changed.',
+  ],
+  'BRANCH_HAS_STOCK': [
+    'مخازن هذه الوحدة ما زال فيها رصيد في {count} بندًا فلا توقف. انقل الرصيد بإذن تحويل أو أخرجه ثم أوقف الوحدة. لم يتغير شيء.',
+    'The warehouses of this unit still hold stock in {count} items and the unit cannot be deactivated. Move the stock with a transfer, or issue it, then deactivate the unit. Nothing changed.',
+  ],
   'WAREHOUSE_HAS_STOCK': [
     'المخزن {code} ما زال فيه رصيد في {count} صنفًا فلا يُوقف. انقل الرصيد إلى مخزن آخر بإذن تحويل أو أخرجه ثم أوقف المخزن. لم يتغير شيء.',
     'The warehouse {code} still holds stock in {count} items and cannot be deactivated. Move the stock to another warehouse with a transfer, or issue it, then deactivate the warehouse. Nothing changed.',

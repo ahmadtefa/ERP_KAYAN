@@ -468,6 +468,22 @@ export class CompanyService {
         }
       }
 
+      if (dto.isActive === false && branch.isActive) {
+        // Switching a unit off must not strand its children or the stock held in its warehouses.
+        const activeChildren = await tx.branch.count({
+          where: { companyId, parentBranchId: branchId, isActive: true, deletedAt: null },
+        });
+        if (activeChildren > 0) {
+          throw new BadRequestException({ code: 'BRANCH_HAS_ACTIVE_CHILDREN', message: 'This unit still has active units under it; deactivate them first', params: { count: activeChildren } });
+        }
+        const held = await tx.warehouseStockBalance.count({
+          where: { companyId, quantity: { not: 0 }, warehouse: { branchId, deletedAt: null } },
+        });
+        if (held > 0) {
+          throw new BadRequestException({ code: 'BRANCH_HAS_STOCK', message: 'The warehouses of this unit still hold stock; move it out first', params: { count: held } });
+        }
+      }
+
       // A headquarters stands at the top of its tree: giving it a parent would
       // make the relationship circular by construction.
       if (dto.kind === 'HEADQUARTERS' || branch.kind === 'HEADQUARTERS') {

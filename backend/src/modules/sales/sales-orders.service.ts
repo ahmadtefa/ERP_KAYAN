@@ -365,7 +365,7 @@ export class SalesOrdersService {
     return this.findOne(companyId, id);
   }
 
-  async approve(companyId: string, userId: string, id: string) {
+  async approve(companyId: string, userId: string, id: string, branchScope: string[] | null = null) {
     const settings = await this.settings.get(companyId);
     await this.prisma.$transaction(async (tx) => {
       // Share the order lock with conversion and cancellation. The audit is a
@@ -376,7 +376,7 @@ export class SalesOrdersService {
       `);
       if (locked.length !== 1) throw new NotFoundException({ code: 'SALES_ORDER_NOT_FOUND', message: 'Sales order not found' });
       const order = await tx.salesOrder.findFirst({
-        where: { id, companyId, deletedAt: null },
+        where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
         select: { id: true, status: true, createdBy: true, orderNumber: true },
       });
       if (!order) throw new NotFoundException({ code: 'SALES_ORDER_NOT_FOUND', message: 'Sales order not found' });
@@ -420,14 +420,14 @@ export class SalesOrdersService {
     return approved;
   }
 
-  async cancel(companyId: string, userId: string, id: string, reason?: string, mayCancelApproved = true) {
+  async cancel(companyId: string, userId: string, id: string, reason?: string, mayCancelApproved = true, branchScope: string[] | null = null) {
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id FROM sales_orders WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid
           AND "deletedAt" IS NULL FOR UPDATE
       `);
       if (locked.length !== 1) throw new NotFoundException({ code: 'SALES_ORDER_NOT_FOUND', message: 'Sales order not found' });
-      const order = await tx.salesOrder.findFirst({ where: { id, companyId, deletedAt: null } });
+      const order = await tx.salesOrder.findFirst({ where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) } });
       if (!order) throw new NotFoundException({ code: 'SALES_ORDER_NOT_FOUND', message: 'Sales order not found' });
       if (order.status === OrderStatus.CANCELLED) throw new BadRequestException({ code: 'SALES_ORDER_CANCELLED', message: 'This order is already cancelled' });
       if (order.status !== OrderStatus.DRAFT && !mayCancelApproved) {
