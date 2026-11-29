@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -209,6 +209,10 @@ export class HrController {
   @Get('payroll/runs/:id/payslips/:employeeId')
   @RequirePermissions('payroll.payslip.print')
   payslip(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('employeeId', ParseUUIDPipe) employeeId: string) {
+    // A payslip is one employee's pay: printing it needs the right to read salaries too.
+    if (!user.isSuperAdmin && !(user.permissions ?? []).includes('hr.salary.read') && !(user.permissions ?? []).includes('*')) {
+      throw new ForbiddenException({ code: 'HR_SALARY_READ_REQUIRED', message: 'Salary figures need the hr.salary.read permission' });
+    }
     return this.payroll.payslip(user.companyId, id, employeeId);
   }
 

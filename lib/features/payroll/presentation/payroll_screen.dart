@@ -303,7 +303,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
             FilledButton(onPressed: () => Navigator.of(dialogContext).pop('approve'), child: Text(_arabic ? 'اعتماد' : 'Approve')),
           if (status == 'APPROVED' && _can('payroll.run.post'))
             FilledButton(onPressed: () => Navigator.of(dialogContext).pop('post'), child: Text(_arabic ? 'ترحيل للحسابات' : 'Post to the ledger')),
-          if (status == 'POSTED' && _can('payroll.run.post'))
+          if ((status == 'POSTED' && _can('payroll.run.post')) || (status == 'PAID' && _can('payroll.run.post') && _can('payroll.run.pay')))
             OutlinedButton(onPressed: () => Navigator.of(dialogContext).pop('reverse'), child: Text(_arabic ? 'عكس الترحيل' : 'Reverse the posting')),
           if (status == 'POSTED' && _can('payroll.run.pay'))
             FilledButton(onPressed: () => Navigator.of(dialogContext).pop('pay'), child: Text(_arabic ? 'صرف الرواتب' : 'Pay the salaries')),
@@ -322,7 +322,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
           title: Text(action == 'post' ? (_arabic ? 'ترحيل المسيّر؟' : 'Post this run?') : (_arabic ? 'عكس ترحيل المسيّر؟' : 'Reverse this posting?')),
           content: Text(action == 'post'
               ? (_arabic ? 'يُسجَّل قيد يومية بالرواتب وتُخصم أقساط السلف من أرصدتها.' : 'A journal entry is posted and loan instalments are taken off the loan balances.')
-              : (_arabic ? 'يُعكس قيد اليومية وتعود أقساط السلف إلى أرصدتها ويعود المسيّر إلى حالة «محسوب».' : 'The journal entry is reversed, loan instalments go back onto the balances and the run returns to Calculated.')),
+              : (_arabic ? 'إن كان المسيّر مدفوعًا يُعكس قيد الصرف أولًا، ثم يُعكس قيد اليومية وتعود أقساط السلف إلى أرصدتها ويعود المسيّر إلى حالة «محسوب».' : 'If the run was paid, the payment entry is reversed first. Then the journal entry is reversed, loan instalments go back onto the balances and the run returns to Calculated.')),
           actions: [
             TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(_arabic ? 'إلغاء' : 'Cancel')),
             FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(_arabic ? 'تأكيد' : 'Confirm')),

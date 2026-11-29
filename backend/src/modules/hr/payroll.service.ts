@@ -351,7 +351,7 @@ export class PayrollService {
     } catch (e) { return asHttp(e); }
   }
 
-  /** Reverse a posted run that has not been paid: the entry is reversed, loans are restored, the run goes back to calculated. */
+  /** Reverse a posted run, or a paid one (the payment entry is reversed first): the entry is reversed, loans are restored, the run goes back to calculated. */
   async reverse(companyId: string, userId: string, id: string) {
     try {
       await this.prisma.$transaction(async (tx) => {

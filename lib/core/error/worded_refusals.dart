@@ -754,6 +754,10 @@ const Map<String, List<String>> wordedRefusals = {
     'الاستقطاعات أكبر من صافي ما يستحقه الموظف هذا الشهر. راجع الاستقطاعات وقسط السلفة ثم أعد المحاولة. لم يُنشأ مسيّر.',
     'Deductions are more than the employee is owed this month. Check the deductions and the loan instalment and try again. No run was created.',
   ],
+  'HR_SALARY_READ_REQUIRED': [
+    'لا يمكنك فتح قسيمة الراتب لأن حسابك لا يملك صلاحية الاطلاع على الرواتب. اطلب من مدير النظام منحك صلاحية «الاطلاع على الرواتب». لم يتغير شيء.',
+    'You cannot open the payslip because your account may not read salaries. Ask a system administrator to give you the permission to read salaries. Nothing changed.',
+  ],
   'PAYROLL_PAYSLIP_NOT_FOUND': [
     'هذا الموظف ليس ضمن مسيّر الرواتب المفتوح، فلا توجد له قسيمة. افتح مسيّرًا يضم الموظف ثم أعد المحاولة. لم يتغير شيء.',
     'This employee is not part of the payroll run, so there is no payslip. Open a run that includes the employee and try again. Nothing changed.',
