@@ -36,11 +36,11 @@ const run = process.env.KAYAN_DASHBOARD_PG === '1';
       it(`${side}: ${dateLabel} ${label} scope matches exact legacy total and nonzero invoice count`,async()=>{
         const scope=branches===null?null:[...branches];
         const where={companyId:co,deletedAt:null,status:'POSTED' as const,invoiceDate:{lte:asOf},...(scope?{branchId:{in:scope}}:{})};
-        const rows=side==='sales'?await prisma.salesInvoice.findMany({where,select:{totalAmount:true,paidAmount:true}}):await prisma.purchaseInvoice.findMany({where,select:{totalAmount:true,paidAmount:true}});
-        const total=rows.reduce((sum,row)=>sum.plus(row.totalAmount).minus(row.paidAmount),new Prisma.Decimal(0));
+        const rows=side==='sales'?await prisma.salesInvoice.findMany({where,select:{totalAmount:true,paidAmount:true,documentType:true}}):await prisma.purchaseInvoice.findMany({where,select:{totalAmount:true,paidAmount:true,documentType:true}});
+        const total=rows.reduce((sum,row)=>{const left=row.totalAmount.minus(row.paidAmount);return row.documentType===(side==='sales'?'CREDIT_NOTE':'DEBIT_NOTE')?sum.minus(left):sum.plus(left);},new Prisma.Decimal(0));
         const expected={total:total.toFixed(4),invoices:rows.filter(row=>!row.totalAmount.minus(row.paidAmount).isZero()).length};
         expect(await (service as any).openBalances(co,side,asOf,scope)).toEqual(expected);
-        if(label==='all'&&dateLabel==='boundary'){expect(expected.invoices).toBe(4);expect(expected.total).toBe('115.4565');}
+        if(label==='all'&&dateLabel==='boundary'){expect(expected.invoices).toBe(4);expect(expected.total).toBe(side==='sales'?'101.4565':'99.4565');}
       });
     }
     }

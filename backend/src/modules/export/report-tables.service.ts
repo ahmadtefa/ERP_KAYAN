@@ -150,7 +150,19 @@ export class ReportTablesService {
   private async generalJournal(companyId: string, query: PeriodQueryDto) {
     // The day book answers with paged `items`, not `rows`; the printed table
     // shows the page it was asked for and totals that page honestly.
-    const data = await this.statements.generalJournal(companyId, query);
+    // The export carries every entry of the period, in pages of 500, up to a cap that keeps one
+    // request bounded. If the period holds more than the cap the sheet says so instead of
+    // silently stopping, and the totals say they cover the entries listed.
+    const cap = 10_000;
+    const first = await this.statements.generalJournal(companyId, { ...query, page: 1, pageSize: 500 });
+    const items = [...first.items];
+    for (let page = 2; items.length < Math.min(first.total, cap) && page <= cap / 500; page += 1) {
+      const next = await this.statements.generalJournal(companyId, { ...query, page, pageSize: 500 });
+      if (next.items.length === 0) break;
+      items.push(...next.items);
+    }
+    const truncated = items.length < first.total;
+    const data = { ...first, items };
     return this.table({
       slug: 'general-journal',
       titleEn: 'General journal',
@@ -171,7 +183,7 @@ export class ReportTablesService {
         sourceNumber: entry.sourceNumber ?? '',
       })),
       totals: [
-        { labelEn: 'Entries (page)', labelAr: 'عدد القيود (الصفحة)', value: String(data.items.length) },
+        { labelEn: 'Entries', labelAr: 'عدد القيود', value: String(data.items.length) },
         {
           labelEn: 'Total debit',
           labelAr: 'إجمالي المدين',
@@ -183,7 +195,14 @@ export class ReportTablesService {
           value: this.sum(data.items.map((entry) => entry.totalCredit as string)),
         },
       ],
-      notes: [],
+      notes: truncated
+        ? [
+            {
+              en: `Only the first ${items.length} of ${first.total} entries are listed. Narrow the date range to export the rest.`,
+              ar: `تم عرض أول ${items.length} قيدًا من أصل ${first.total} فقط. ضيّق الفترة لتصدير الباقي.`,
+            },
+          ]
+        : [],
     });
   }
 

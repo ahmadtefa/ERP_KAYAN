@@ -107,6 +107,23 @@ interface SettingRow {
 /// an alert the list cannot show.
 const CENTRE_WINDOW = 2000;
 
+/// The oldest due dates are often fully paid, so a plain "first 200" can hide every real
+/// overdue document. Read the pages in order and keep only the ones with something left to pay,
+/// up to 200 of them (and at most 25 pages, so a scan stays cheap).
+async function unpaidPages<T extends { totalAmount: unknown; paidAmount: unknown }>(
+  page: (skip: number) => Promise<T[]>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let pageNo = 0; pageNo < 25 && out.length < 200; pageNo += 1) {
+    const rows = await page(pageNo * 200);
+    for (const row of rows) {
+      if (Number(row.totalAmount) - Number(row.paidAmount) > 0) out.push(row);
+    }
+    if (rows.length < 200) break;
+  }
+  return out.slice(0, 200);
+}
+
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -860,7 +877,8 @@ export class NotificationsService {
               titleAr: input.titleAr,
               severity,
               severityRank: RANK[severity] ?? 1,
-              lastRaisedAt: new Date(),
+              // lastRaisedAt is NOT touched here: the scan runs every 30 minutes and
+              // stamping it each time would keep the repeat interval from ever passing.
             },
       });
       if (dueForRepeat) {
@@ -1435,7 +1453,8 @@ export class NotificationsService {
 
     // ── money owed to us ─────────────────────────────────────────────────
     if (enabled(INVOICE_OVERDUE)) {
-      const invoices = await this.prisma.salesInvoice.findMany({
+      const invoices = await unpaidPages((skip) =>
+        this.prisma.salesInvoice.findMany({
         where: {
           companyId,
           status: 'POSTED',
@@ -1451,9 +1470,11 @@ export class NotificationsService {
           paidAmount: true,
           customer: { select: { nameEn: true, nameAr: true } },
         },
-        orderBy: { dueDate: 'asc' },
-        take: 200,
-      });
+        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+          skip,
+          take: 200,
+        }),
+      );
       for (const invoice of invoices) {
         // A fully paid invoice that kept an old due date is not overdue, and
         // telling a collection clerk it is would teach them to ignore the list.
@@ -1490,7 +1511,8 @@ export class NotificationsService {
     // ── money we owe ─────────────────────────────────────────────────────
     if (enabled(PAYABLE_DUE) || enabled(PAYABLE_OVERDUE)) {
       const horizon = new Date(startOfDay.getTime() + 7 * 86_400_000);
-      const bills = await this.prisma.purchaseInvoice.findMany({
+      const bills = await unpaidPages((skip) =>
+        this.prisma.purchaseInvoice.findMany({
         where: {
           companyId,
           status: 'POSTED',
@@ -1506,9 +1528,11 @@ export class NotificationsService {
           paidAmount: true,
           supplier: { select: { nameEn: true, nameAr: true } },
         },
-        orderBy: { dueDate: 'asc' },
-        take: 200,
-      });
+        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+          skip,
+          take: 200,
+        }),
+      );
       for (const bill of bills) {
         const outstanding = Number(bill.totalAmount) - Number(bill.paidAmount);
         if (outstanding <= 0) continue;

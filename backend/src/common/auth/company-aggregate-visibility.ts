@@ -4,19 +4,22 @@ import { map, type Observable } from 'rxjs';
 export interface AggregateVisibilityPrincipal {
   isSuperAdmin?: boolean;
   roles?: string[] | null;
+  permissions?: string[] | null;
 }
 
-/** The only ordinary company roles allowed to receive cross-record aggregates. */
+/** The permission that lets a person see company-wide totals on reports and lists. A role is only a bundle of
+ * permissions: giving or taking this one is how an administrator decides who sees totals, for any role. */
+export const COMPANY_TOTALS_PERMISSION = 'company.totals.read';
+
+/** Who may receive cross-record aggregates (totals, counts, statistics): holders of the permission. */
 export function mayReadCompanyAggregates(user: AggregateVisibilityPrincipal): boolean {
-  const roles = new Set((user.roles ?? []).map((role) => role.trim().toUpperCase()));
-  // Technical administration is not a financial role, even for a super admin.
-  return roles.has('GENERAL_MANAGER') || roles.has('FINANCE_MANAGER');
+  return (user.permissions ?? []).includes(COMPANY_TOTALS_PERMISSION);
 }
 
-/** Dashboard-only audience. Does not widen report or other aggregate access. */
+/** Dashboard statistics follow the same permission as report totals; each section still needs its own
+ * dashboard permission (see dashboard-permissions.ts). */
 export function mayReadDashboardStatistics(user: AggregateVisibilityPrincipal): boolean {
-  const roles = new Set((user.roles ?? []).map((role) => role.trim().toUpperCase()));
-  return roles.has('ADMIN') || roles.has('FINANCE_MANAGER');
+  return mayReadCompanyAggregates(user) || Boolean(user.isSuperAdmin);
 }
 
 const AGGREGATE_KEYS = new Set([

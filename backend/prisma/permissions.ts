@@ -127,6 +127,8 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['reports.outstanding-invoices.read', 'View outstanding invoices report', 'عرض تقرير outstanding invoices', 'reports'],
   ['reports.party-statement.read', 'View party statements', 'عرض كشوف حساب الأطراف', 'reports'],
   ['reports.read', 'View reports', 'عرض التقارير', 'reports'],
+  // Outside the 'reports.' prefix on purpose, so a role that may open reports does not get company totals by that prefix.
+  ['company.totals.read', 'See company-wide totals on reports and the dashboard', 'عرض إجماليات الشركة في التقارير ولوحة التحكم', 'reports'],
   ['reports.print', 'Print reports', 'طباعة التقارير', 'reports'],
   ['dashboard.view', 'View dashboard', 'عرض لوحة التحكم', 'dashboard'],
   ['dashboard.financial', 'View financial dashboard summaries', 'عرض ملخصات مالية في لوحة التحكم', 'dashboard'],

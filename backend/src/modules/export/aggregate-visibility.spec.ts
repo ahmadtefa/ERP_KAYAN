@@ -11,13 +11,13 @@ const table: ReportTable = {
 
 describe('report print/export aggregate visibility', () => {
   it('preserves detail rows but omits footer totals for non-managers', () => {
-    const filtered = filterReportAggregates(table, { roles: ['REPORT_USER'] });
+    const filtered = filterReportAggregates(table, { permissions: ['reports.read'] });
     expect(filtered.totals).toEqual([]);
     expect(filtered.rows).toEqual(table.rows);
   });
 
-  it('preserves full totals for finance and company managers', () => {
-    expect(filterReportAggregates(table, { roles: ['FINANCE_MANAGER'] })).toBe(table);
-    expect(filterReportAggregates(table, { roles: ['GENERAL_MANAGER'] })).toBe(table);
+  it('preserves full totals for holders of the totals permission', () => {
+    expect(filterReportAggregates(table, { permissions: ['company.totals.read'] })).toBe(table);
+    expect(filterReportAggregates(table, { roles: ['MY_CUSTOM_ROLE'], permissions: ['company.totals.read'] })).toBe(table);
   });
 });

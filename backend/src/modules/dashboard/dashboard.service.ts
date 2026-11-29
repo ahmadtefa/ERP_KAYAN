@@ -82,8 +82,12 @@ export class DashboardService {
       : Prisma.sql``;
     const branchFilterDoc = branches ? { branchId: { in: branches } } : {};
 
+    const lengthMs = to.getTime() - from.getTime();
+    const previousTo = new Date(from.getTime() - 1);
+    const previousFrom = new Date(from.getTime() - lengthMs - 1);
+
     // ---------------------------------------------------------- trading
-    const trading = await this.prisma.$queryRaw<
+    const q0 = Promise.resolve(this.prisma.$queryRaw<
       Array<{ revenue: Prisma.Decimal; expenses: Prisma.Decimal }>
     >(Prisma.sql`
       SELECT COALESCE(SUM(CASE WHEN a.type = 'REVENUE' THEN l.credit - l.debit ELSE 0 END), 0) AS revenue,
@@ -96,14 +100,12 @@ export class DashboardService {
          AND e."entryDate" >= ${from}::date
          AND e."entryDate" <= ${to}::date
          ${branchFilter}
-    `);
-    const revenue = new Prisma.Decimal(trading[0]?.revenue ?? 0);
-    const expenses = new Prisma.Decimal(trading[0]?.expenses ?? 0);
+    `));
 
     // Sales and purchases are counted from the documents, which is what a
     // manager means by "how much did we sell?" - including what has not been
     // paid yet.
-    const [sales, purchases] = await Promise.all([
+    const q1 = Promise.resolve(Promise.all([
       this.prisma.salesInvoice.aggregate({
         where: {
           companyId,
@@ -128,10 +130,10 @@ export class DashboardService {
         _sum: { totalAmount: true },
         _count: { _all: true },
       }),
-    ]);
+    ]));
 
     // ---------------------------------------------------------- cash
-    const cashRows = await this.prisma.$queryRaw<Array<{ net: Prisma.Decimal }>>(Prisma.sql`
+    const q2 = Promise.resolve(this.prisma.$queryRaw<Array<{ net: Prisma.Decimal }>>(Prisma.sql`
       SELECT COALESCE(SUM(l.debit - l.credit), 0) AS net
         FROM journal_lines l
         JOIN journal_entries e ON e.id = l."journalEntryId"
@@ -141,12 +143,11 @@ export class DashboardService {
          AND e."entryDate" <= ${to}::date
          AND ca."deletedAt" IS NULL
          ${branchFilter}
-    `);
-    const cashPosition = new Prisma.Decimal(cashRows[0]?.net ?? 0);
+    `));
 
     // Receipts and payments in the period come from the vouchers themselves:
     // "how much money moved" is a cash question, not a ledger question.
-    const [receipts, payments] = await Promise.all([
+    const q3 = Promise.resolve(Promise.all([
       this.prisma.cashVoucher.aggregate({
         where: {
           companyId,
@@ -171,16 +172,16 @@ export class DashboardService {
         _sum: { amount: true },
         _count: { _all: true },
       }),
-    ]);
+    ]));
 
     // Every cash box and bank account with what is in it, so the manager can
     // see where the money is, not only how much there is.
-    const cashAccounts = await this.prisma.cashAccount.findMany({
+    const q4 = Promise.resolve(this.prisma.cashAccount.findMany({
       where: { companyId, deletedAt: null, isActive: true },
       orderBy: [{ kind: 'asc' }, { code: 'asc' }],
       select: { id: true, code: true, nameEn: true, nameAr: true, kind: true, accountId: true },
-    });
-    const cashBalances = await this.prisma.$queryRaw<
+    }));
+    const q5 = Promise.resolve(this.prisma.$queryRaw<
       Array<{ accountId: string; net: Prisma.Decimal }>
     >(Prisma.sql`
       SELECT l."accountId"::text AS "accountId",
@@ -194,20 +195,17 @@ export class DashboardService {
          AND ca."deletedAt" IS NULL
          ${branchFilter}
        GROUP BY l."accountId"
-    `);
-    const balanceByAccount = new Map(
-      cashBalances.map((row) => [row.accountId, new Prisma.Decimal(row.net)]),
-    );
+    `));
 
     // ------------------------------------------------- receivables/payables
-    const [receivables, payables] = await Promise.all([
+    const q6 = Promise.resolve(Promise.all([
       this.openBalances(companyId, 'sales', to, branches),
       this.openBalances(companyId, 'purchases', to, branches),
-    ]);
+    ]));
 
     // Unpaid invoices past their due date. This is the number that turns into
     // phone calls, so it counts documents, not ledger totals.
-    const overdueRows = await this.prisma.$queryRaw<
+    const q7 = Promise.resolve(this.prisma.$queryRaw<
       Array<{ overdue: Prisma.Decimal; count: bigint }>
     >(Prisma.sql`
       SELECT COALESCE(SUM("totalAmount" - "paidAmount"), 0) AS overdue,
@@ -216,14 +214,15 @@ export class DashboardService {
        WHERE "companyId" = ${companyId}::uuid
          AND "deletedAt" IS NULL
          AND status = 'POSTED'
+         AND "documentType" = 'INVOICE'
          AND "dueDate" IS NOT NULL
          AND "dueDate" < ${to}::date
          AND ("totalAmount" - "paidAmount") > 0
          ${branches ? Prisma.sql`AND "branchId" = ANY(${branches}::uuid[])` : Prisma.sql``}
-    `);
+    `));
 
     // Due but not yet late: what is still open without a crisis attached.
-    const outstandingRows = await this.prisma.$queryRaw<
+    const q8 = Promise.resolve(this.prisma.$queryRaw<
       Array<{ outstanding: Prisma.Decimal; count: bigint }>
     >(Prisma.sql`
       SELECT COALESCE(SUM("totalAmount" - "paidAmount"), 0) AS outstanding,
@@ -232,12 +231,13 @@ export class DashboardService {
        WHERE "companyId" = ${companyId}::uuid
          AND "deletedAt" IS NULL
          AND status = 'POSTED'
+         AND "documentType" = 'INVOICE'
          AND ("totalAmount" - "paidAmount") > 0
          ${branches ? Prisma.sql`AND "branchId" = ANY(${branches}::uuid[])` : Prisma.sql``}
-    `);
+    `));
 
     // ---------------------------------------------------------- stock
-    const stockRows = await this.prisma.$queryRaw<
+    const q9 = Promise.resolve(this.prisma.$queryRaw<
       Array<{ value: Prisma.Decimal; items: bigint; negative: bigint }>
     >(Prisma.sql`
       SELECT COALESCE(SUM(value), 0) AS value,
@@ -246,13 +246,8 @@ export class DashboardService {
         FROM stock_balances
        WHERE "companyId" = ${companyId}::uuid
        ${branches ? Prisma.sql`AND "branchId" = ANY(${branches}::uuid[])` : Prisma.sql``}
-    `);
-
-    // ------------------------------------------------- period comparison
-    const lengthMs = to.getTime() - from.getTime();
-    const previousTo = new Date(from.getTime() - 1);
-    const previousFrom = new Date(from.getTime() - lengthMs - 1);
-    const previous = await this.prisma.$queryRaw<
+    `));
+    const q10 = Promise.resolve(this.prisma.$queryRaw<
       Array<{ revenue: Prisma.Decimal; expenses: Prisma.Decimal }>
     >(Prisma.sql`
       SELECT COALESCE(SUM(CASE WHEN a.type = 'REVENUE' THEN l.credit - l.debit ELSE 0 END), 0) AS revenue,
@@ -265,12 +260,10 @@ export class DashboardService {
          AND e."entryDate" >= ${previousFrom}::date
          AND e."entryDate" <= ${previousTo}::date
          ${branchFilter}
-    `);
-    const previousRevenue = new Prisma.Decimal(previous[0]?.revenue ?? 0);
-    const previousExpenses = new Prisma.Decimal(previous[0]?.expenses ?? 0);
+    `));
 
     // ------------------------------------------------- who and what sells
-    const topCustomers = await this.prisma.$queryRaw<
+    const q11 = Promise.resolve(this.prisma.$queryRaw<
       Array<{
         id: string;
         nameEn: string;
@@ -294,9 +287,9 @@ export class DashboardService {
        GROUP BY c.id, c."nameEn", c."nameAr"
        ORDER BY total DESC
        LIMIT 5
-    `);
+    `));
 
-    const topItems = await this.prisma.$queryRaw<
+    const q12 = Promise.resolve(this.prisma.$queryRaw<
       Array<{
         id: string;
         nameEn: string;
@@ -321,10 +314,10 @@ export class DashboardService {
        GROUP BY i.id, i."nameEn", i."nameAr"
        ORDER BY total DESC
        LIMIT 5
-    `);
+    `));
 
     // ------------------------------------------------- latest activity
-    const recentSales = await this.prisma.salesInvoice.findMany({
+    const q13 = Promise.resolve(this.prisma.salesInvoice.findMany({
       where: { companyId, deletedAt: null, ...branchFilterDoc },
       orderBy: { invoiceDate: 'desc' },
       take: 5,
@@ -337,8 +330,8 @@ export class DashboardService {
         documentType: true,
         customer: { select: { nameEn: true, nameAr: true } },
       },
-    });
-    const recentPurchases = await this.prisma.purchaseInvoice.findMany({
+    }));
+    const q14 = Promise.resolve(this.prisma.purchaseInvoice.findMany({
       where: { companyId, deletedAt: null, ...branchFilterDoc },
       orderBy: { invoiceDate: 'desc' },
       take: 5,
@@ -351,8 +344,8 @@ export class DashboardService {
         documentType: true,
         supplier: { select: { nameEn: true, nameAr: true } },
       },
-    });
-    const recentVouchers = await this.prisma.cashVoucher.findMany({
+    }));
+    const q15 = Promise.resolve(this.prisma.cashVoucher.findMany({
       where: { companyId, deletedAt: null, ...branchFilterDoc },
       orderBy: { voucherDate: 'desc' },
       take: 5,
@@ -366,8 +359,35 @@ export class DashboardService {
         customer: { select: { nameEn: true, nameAr: true } },
         supplier: { select: { nameEn: true, nameAr: true } },
       },
-    });
+    }));
 
+    // All the independent queries start together: this screen opens on every login, so it waits for the slowest one, not the sum of all of them.
+    const [
+      trading,
+      [sales, purchases],
+      cashRows,
+      [receipts, payments],
+      cashAccounts,
+      cashBalances,
+      [receivables, payables],
+      overdueRows,
+      outstandingRows,
+      stockRows,
+      previous,
+      topCustomers,
+      topItems,
+      recentSales,
+      recentPurchases,
+      recentVouchers,
+    ] = await Promise.all([q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15]);
+    const revenue = new Prisma.Decimal(trading[0]?.revenue ?? 0);
+    const expenses = new Prisma.Decimal(trading[0]?.expenses ?? 0);
+    const cashPosition = new Prisma.Decimal(cashRows[0]?.net ?? 0);
+    const balanceByAccount = new Map(
+      cashBalances.map((row) => [row.accountId, new Prisma.Decimal(row.net)]),
+    );
+    const previousRevenue = new Prisma.Decimal(previous[0]?.revenue ?? 0);
+    const previousExpenses = new Prisma.Decimal(previous[0]?.expenses ?? 0);
     const recentDocuments = [
       ...recentSales.map((row) => ({
         kind: 'SALES_INVOICE' as const,
@@ -421,6 +441,9 @@ export class DashboardService {
         where: { companyId, status: 'DRAFT', ...branchFilterDoc },
       }),
     ]);
+
+    // ------------------------------------------------- period comparison
+
 
     const documentsInPeriod =
       (sections.has('sales') ? sales._count?._all ?? 0 : 0) +
@@ -491,11 +514,19 @@ export class DashboardService {
     if (sections.has('receivables')) {
       result.receivables = receivables.total;
       result.overdue = {
-        total: new Prisma.Decimal(overdueRows[0]?.overdue ?? 0).toFixed(MONEY_SCALE),
+        // Money paid on account is not tied to a document, so the document totals can exceed the
+        // balance the customer actually owes: never show more overdue than the receivable itself.
+        total: Prisma.Decimal.min(
+          new Prisma.Decimal(overdueRows[0]?.overdue ?? 0),
+          Prisma.Decimal.max(new Prisma.Decimal(receivables.total), 0),
+        ).toFixed(MONEY_SCALE),
         invoices: Number(overdueRows[0]?.count ?? 0),
       };
       result.outstanding = {
-        total: new Prisma.Decimal(outstandingRows[0]?.outstanding ?? 0).toFixed(MONEY_SCALE),
+        total: Prisma.Decimal.min(
+          new Prisma.Decimal(outstandingRows[0]?.outstanding ?? 0),
+          Prisma.Decimal.max(new Prisma.Decimal(receivables.total), 0),
+        ).toFixed(MONEY_SCALE),
         invoices: Number(outstandingRows[0]?.count ?? 0),
       };
     }
@@ -765,19 +796,56 @@ export class DashboardService {
     // filters, same exact decimal arithmetic.
     const table = side === 'sales' ? Prisma.sql`sales_invoices` : Prisma.sql`purchase_invoices`;
     const branchSql = branches ? Prisma.sql`AND "branchId" = ANY(${branches}::uuid[])` : Prisma.sql``;
-    const rows = await this.prisma.$queryRaw<Array<{ total: Prisma.Decimal; invoices: bigint }>>(Prisma.sql`
-      SELECT COALESCE(SUM("totalAmount" - "paidAmount"), 0) AS total,
-             COUNT(*) FILTER (WHERE "totalAmount" <> "paidAmount") AS invoices
-        FROM ${table}
-       WHERE "companyId" = ${companyId}::uuid
-         AND "deletedAt" IS NULL
-         AND status = 'POSTED'
-         AND "invoiceDate" <= ${asOf}::date
-         ${branchSql}
+    const customerSide = side === 'sales';
+    // The document that takes money off what is owed: a credit note we issue, a debit note we receive back.
+    const returnType = customerSide ? 'CREDIT_NOTE' : 'DEBIT_NOTE';
+    const partyColumn = customerSide ? Prisma.sql`"customerId"` : Prisma.sql`"supplierId"`;
+    const receiptKind = customerSide ? 'RECEIPT' : 'PAYMENT';
+    const refundKind = customerSide ? 'PAYMENT' : 'RECEIPT';
+    const voucherBranchSql = branches ? Prisma.sql`AND v."branchId" = ANY(${branches}::uuid[])` : Prisma.sql``;
+    // Same arithmetic as the customer / supplier balances report, so the card and the report agree:
+    // an invoice or debit note adds what is left to pay, a credit note takes it off, money paid on account that no
+    // invoice claimed is a credit, and opening balances are part of what is owed.
+    const rows = await this.prisma.$queryRaw<
+      Array<{ docs: Prisma.Decimal; invoices: bigint; on_account: Prisma.Decimal; opening: Prisma.Decimal }>
+    >(Prisma.sql`
+      SELECT
+        (SELECT COALESCE(SUM(CASE WHEN "documentType" = ${returnType}::"InvoiceDocumentType" THEN -("totalAmount" - "paidAmount")
+                                  ELSE "totalAmount" - "paidAmount" END), 0)
+           FROM ${table}
+          WHERE "companyId" = ${companyId}::uuid AND "deletedAt" IS NULL AND status = 'POSTED'
+            AND "invoiceDate" <= ${asOf}::date ${branchSql}) AS docs,
+        (SELECT COUNT(*) FILTER (WHERE "totalAmount" <> "paidAmount")
+           FROM ${table}
+          WHERE "companyId" = ${companyId}::uuid AND "deletedAt" IS NULL AND status = 'POSTED'
+            AND "invoiceDate" <= ${asOf}::date ${branchSql}) AS invoices,
+        (SELECT COALESCE(SUM(CASE WHEN x.kind = ${receiptKind}::"CashVoucherKind" THEN x.loose ELSE -x.loose END), 0)
+           FROM (SELECT v.kind,
+                        GREATEST(v.amount - COALESCE((SELECT SUM(a.amount) FROM cash_voucher_allocations a WHERE a."voucherId" = v.id), 0), 0) AS loose
+                   FROM cash_vouchers v
+                  WHERE v."companyId" = ${companyId}::uuid AND v."deletedAt" IS NULL AND v.status = 'POSTED'
+                    AND v."voucherDate" <= ${asOf}::date
+                    AND v.${partyColumn} IS NOT NULL
+                    AND v.kind IN (${receiptKind}::"CashVoucherKind", ${refundKind}::"CashVoucherKind")
+                    ${voucherBranchSql}) x) AS on_account,
+        (SELECT COALESCE(SUM(CASE WHEN j."reversalOfId" IS NULL THEN line.debit - line.credit ELSE line.credit - line.debit END), 0)
+           FROM opening_balance_lines line
+           JOIN opening_balances d ON d.id = line."openingBalanceId"
+           JOIN journal_entries j ON j."companyId" = d."companyId"
+            AND (j.id = d."journalEntryId" OR j."reversalOfId" = d."journalEntryId")
+          WHERE d."companyId" = ${companyId}::uuid AND d."deletedAt" IS NULL AND d.status IN ('POSTED', 'REVERSED')
+            AND j."entryDate" <= ${asOf}::date
+            AND line.${partyColumn} IS NOT NULL
+            ${branches ? Prisma.sql`AND d."branchId" = ANY(${branches}::uuid[])` : Prisma.sql``}) AS opening
     `);
+    const row = rows[0];
+    const opening = new Prisma.Decimal(row?.opening ?? 0);
+    const total = new Prisma.Decimal(row?.docs ?? 0)
+      .plus(customerSide ? opening : opening.negated())
+      .minus(new Prisma.Decimal(row?.on_account ?? 0));
     return {
-      total: new Prisma.Decimal(rows[0]?.total ?? 0).toFixed(MONEY_SCALE),
-      invoices: Number(rows[0]?.invoices ?? 0),
+      total: total.toFixed(MONEY_SCALE),
+      invoices: Number(row?.invoices ?? 0),
     };
   }
 }

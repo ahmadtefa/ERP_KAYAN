@@ -2,29 +2,16 @@ import { of, lastValueFrom } from 'rxjs';
 import {
   CompanyAggregateVisibilityInterceptor,
   mayReadCompanyAggregates,
-  mayReadDashboardStatistics,
-  redactCompanyAggregates,
+    redactCompanyAggregates,
 } from './company-aggregate-visibility';
 
 describe('company aggregate visibility', () => {
-  it('only grants company-wide aggregates to company and finance managers', () => {
-    expect(mayReadCompanyAggregates({ roles: ['SALES_MANAGER'] })).toBe(false);
-    expect(mayReadCompanyAggregates({ roles: ['ACCOUNTANT'] })).toBe(false);
-    expect(mayReadCompanyAggregates({ roles: ['finance_manager'] })).toBe(true);
-    expect(mayReadCompanyAggregates({ roles: ['GENERAL_MANAGER'] })).toBe(true);
-    expect(mayReadCompanyAggregates({ roles: ['ADMIN'] })).toBe(false);
+  it('grants company-wide aggregates to whoever holds the totals permission, whatever the role is called', () => {
+    expect(mayReadCompanyAggregates({ roles: ['SALES_MANAGER'], permissions: ['reports.read'] })).toBe(false);
+    expect(mayReadCompanyAggregates({ roles: ['FINANCE_MANAGER'] })).toBe(false);
+    expect(mayReadCompanyAggregates({ roles: ['MY_CUSTOM_ROLE'], permissions: ['company.totals.read'] })).toBe(true);
+    expect(mayReadCompanyAggregates({ roles: ['ADMIN'], permissions: ['company.totals.read'] })).toBe(true);
     expect(mayReadCompanyAggregates({ isSuperAdmin: true })).toBe(false);
-    expect(mayReadCompanyAggregates({ isSuperAdmin: true, roles: ['GENERAL_MANAGER'] })).toBe(true);
-  });
-
-  it('keeps the dashboard audience separate from broader reports', () => {
-    expect(mayReadDashboardStatistics({ roles: [' admin '] })).toBe(true);
-    expect(mayReadDashboardStatistics({ roles: ['FINANCE_MANAGER'] })).toBe(true);
-    for (const role of ['GENERAL_MANAGER', 'ACCOUNTANT', 'SALES_MANAGER']) {
-      expect(mayReadDashboardStatistics({ roles: [role], isSuperAdmin: true })).toBe(false);
-    }
-    expect(mayReadCompanyAggregates({ roles: ['ADMIN'] })).toBe(false);
-    expect(mayReadCompanyAggregates({ roles: ['GENERAL_MANAGER'] })).toBe(true);
   });
 
   it('removes aggregate totals and statistics recursively, preserving permitted detail rows', () => {
@@ -54,12 +41,12 @@ describe('company aggregate visibility', () => {
     const interceptor = new CompanyAggregateVisibilityInterceptor();
     const response = { totals: { net: '10' }, rows: [{ id: 'row-1' }] };
     const next = { handle: () => of(response) };
-    const context = (roles: string[]) => ({
-      switchToHttp: () => ({ getRequest: () => ({ user: { roles } }) }),
+    const context = (permissions: string[]) => ({
+      switchToHttp: () => ({ getRequest: () => ({ user: { permissions } }) }),
     });
-    await expect(lastValueFrom(interceptor.intercept(context(['SALES_MANAGER']) as never, next)))
+    await expect(lastValueFrom(interceptor.intercept(context(['reports.read']) as never, next)))
       .resolves.toEqual({ rows: [{ id: 'row-1' }] });
-    await expect(lastValueFrom(interceptor.intercept(context(['FINANCE_MANAGER']) as never, next)))
+    await expect(lastValueFrom(interceptor.intercept(context(['company.totals.read']) as never, next)))
       .resolves.toBe(response);
   });
 });

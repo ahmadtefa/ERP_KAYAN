@@ -65,6 +65,7 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
     descriptionAr: 'يرى العمل كله ويعتمد ما يعده الآخرون، دون إدارة المستخدمين أو النسخ الاحتياطي.',
     category: 'MANAGEMENT',
     permissions: [
+      'company.totals.read',
       'contracts.',
       'dashboard.',
       'dashboard.view',
@@ -94,6 +95,7 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
     descriptionAr: 'يملك الحسابات والخزينة والبنوك، ويرى التكلفة والربح.',
     category: 'FINANCE',
     permissions: [
+      'company.totals.read',
       'contracts.read',
       'accounting.',
       'sales.credit.approve',
@@ -137,6 +139,7 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
     descriptionAr: 'يمسك الدفاتر: القيود والحسابات والفترات ومراكز التكلفة والأصول الثابتة وسندات الخزينة.',
     category: 'FINANCE',
     permissions: [
+      'company.totals.read',
       'accounting.accounts.',
       'accounting.journal.read',
       'accounting.journal.create',

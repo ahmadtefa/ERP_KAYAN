@@ -11,37 +11,34 @@ describe('dashboard section permissions', () => {
     expect([...dashboardSectionsFor({ permissions: ['dashboard.sales'] })]).toEqual([]);
     expect([...dashboardSectionsFor({ permissions: ['dashboard.sales', 'sales.price.read'], roles: ['ADMIN'] })]).toEqual(['sales']);
     expect([...dashboardSectionsFor({ permissions: ['dashboard.purchases', 'purchases.price.read'], roles: ['FINANCE_MANAGER'] })]).toEqual(['purchases']);
-    expect([...dashboardSectionsFor({ permissions: ['dashboard.financial'] })]).toEqual([]);
-    expect([...dashboardSectionsFor({ permissions: ['dashboard.financial'], roles: ['ACCOUNTANT'] })]).toEqual([]);
+    expect([...dashboardSectionsFor({ permissions: ['dashboard.financial'] })].sort()).toEqual(['cash', 'movements']);
+    expect([...dashboardSectionsFor({ permissions: ['dashboard.financial'], roles: ['ACCOUNTANT'] })].sort()).toEqual(['cash', 'movements']);
     expect([...dashboardSectionsFor({ permissions: ['dashboard.financial', 'sales.price.read', 'purchases.price.read'], roles: ['FINANCE_MANAGER'] })].sort()).toEqual([
       'cash', 'movements', 'profit', 'revenue',
     ]);
   });
 
-  it('keeps dashboard aggregates to admin and finance managers, while allowing permitted recent documents', () => {
+  it('decides by permission only: the role name does not matter, and recent documents stay separate', () => {
     expect([...dashboardSectionsFor({
       roles: ['SALES_MANAGER'],
       permissions: ['dashboard.sales', 'sales.price.read', 'dashboard.recent'],
-    })]).toEqual(['recent']);
+    })].sort()).toEqual(['recent', 'sales']);
     expect([...dashboardSectionsFor({
-      roles: ['ADMIN'],
+      roles: ['GENERAL_MANAGER'],
       permissions: ['dashboard.sales', 'sales.price.read'],
     })]).toEqual(['sales']);
     expect([...dashboardSectionsFor({
-      roles: ['FINANCE_MANAGER'],
+      roles: ['MY_CUSTOM_ROLE'],
       permissions: ['dashboard.financial', 'sales.price.read', 'purchases.price.read'],
     })]).toEqual(expect.arrayContaining(['revenue', 'profit']));
+    expect([...dashboardSectionsFor({ roles: ['ADMIN'], permissions: ['dashboard.recent'] })]).toEqual(['recent']);
   });
 
-  it('requires an approved role even for super admins', () => {
-    expect([...dashboardSectionsFor({ isSuperAdmin: true })]).toEqual(['recent']);
+  it('gives a super admin every section and a user with no dashboard permission nothing', () => {
+    expect([...dashboardSectionsFor({ isSuperAdmin: true })].sort()).toEqual([...DASHBOARD_SECTIONS].sort());
     for (const role of ['GENERAL_MANAGER', 'ACCOUNTANT', 'SALES_MANAGER']) {
-      expect([...dashboardSectionsFor({ roles: [role], permissions: ['dashboard.sales', 'sales.price.read', 'dashboard.charts'] })]).toEqual([]);
+      expect([...dashboardSectionsFor({ roles: [role], permissions: [] })]).toEqual([]);
     }
-    expect([...dashboardSectionsFor({ isSuperAdmin: true, roles: ['GENERAL_MANAGER'] })]).toEqual(['recent']);
-    expect([...dashboardSectionsFor({ isSuperAdmin: true, roles: ['ADMIN'] })].sort()).toEqual(
-      [...DASHBOARD_SECTIONS].sort(),
-    );
     expect(effectiveBranches({
       companyId: 'company-a', isSuperAdmin: true, branchIds: ['branch-a'],
     }, 'branch-b')).toEqual(['branch-b']);

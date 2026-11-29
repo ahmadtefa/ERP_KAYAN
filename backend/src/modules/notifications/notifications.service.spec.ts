@@ -802,6 +802,7 @@ describe('notifications', () => {
   it('keeps a still-true alert quiet until its repeat interval passes', async () => {
     // Ten minutes later, the same lot: the wording may improve, the row must
     // not look new, and the person must not be woken again.
+    const stamp = Date.now() - 600_000;
     const { service, state } = makeHarness({
       notifications: [
         notification({
@@ -825,6 +826,8 @@ describe('notifications', () => {
     expect(state.notifications[0].status).toBe('READ');
     expect(state.notifications[0].raisedCount).toBe(1);
     expect(state.notifications[0].titleEn).toBe('Expired lot (better wording)');
+    // The scan runs every 30 minutes: it must not restart the repeat clock.
+    expect(new Date(state.notifications[0].lastRaisedAt as Date).getTime()).toBeLessThanOrEqual(stamp + 1000);
   });
 
   it('re-opens an alert nobody acted on once the interval has passed', async () => {

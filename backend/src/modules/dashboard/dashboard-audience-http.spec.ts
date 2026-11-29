@@ -22,22 +22,23 @@ describe('dashboard statistics audience over HTTP', () => {
     app.setGlobalPrefix('api/v1');
     app.use((req: any, _res: any, next: () => void) => {
       // Test-only principal injection, never used in runtime authentication.
-      req.user = { companyId: 'fixture', roles: [String(req.headers['x-fixture-role'])], permissions,
-        isSuperAdmin: req.headers['x-fixture-super'] === 'true' };
+      const holds = req.headers['x-fixture-role'] === 'HOLDER';
+      req.user = { companyId: 'fixture', roles: [String(req.headers['x-fixture-role'])],
+        permissions: holds ? permissions : ['dashboard.recent'], isSuperAdmin: false };
       next();
     });
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
   });
   afterAll(async () => app?.close());
-  it.each(['ADMIN', 'FINANCE_MANAGER', 'GENERAL_MANAGER', 'ACCOUNTANT', 'SALES_MANAGER', 'UNKNOWN'])(
-    'enforces the audience for %s at both dashboard endpoints', async (role) => {
-      const headers = { 'x-fixture-role': role, 'x-fixture-super': 'true' };
+  it.each(['HOLDER', 'GENERAL_MANAGER', 'ACCOUNTANT', 'SALES_MANAGER', 'UNKNOWN'])(
+    'enforces the audience by permission for a user called %s at both dashboard endpoints', async (role) => {
+      const headers = { 'x-fixture-role': role };
       const summary = await fetch(`${base}/api/v1/dashboard/summary`, { headers });
       expect(summary.status).toBe(200);
       const data: any = await summary.json();
       const monthly: any = await (await fetch(`${base}/api/v1/dashboard/monthly`, { headers })).json();
-      if (['ADMIN', 'FINANCE_MANAGER'].includes(role)) {
+      if (role === 'HOLDER') {
         expect(data.sales).toEqual({ total: '123.4500' });
         expect(monthly.months[0].sales).toBe('123.4500');
       } else {

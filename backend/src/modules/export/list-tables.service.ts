@@ -45,6 +45,9 @@ export const LIST_SLUGS = [
   'cash-transfers',
 ] as const;
 
+/// The most rows one download carries. One more is read so the sheet can say it was cut.
+export const LIST_ROW_CAP = 20_000;
+
 export type ListSlug = (typeof LIST_SLUGS)[number];
 
 /// What a person can ask for. Every list accepts the ones it understands and
@@ -125,6 +128,7 @@ export class ListTablesService {
   ): Promise<ReportTable> {
     const model = kind === 'customer' ? this.prisma.customer : this.prisma.supplier;
     const rows = await (model as Prisma.CustomerDelegate).findMany({
+      take: LIST_ROW_CAP + 1,
       where: {
         companyId,
         ...(query.includeInactive === 'true' ? {} : { isActive: true }),
@@ -191,6 +195,7 @@ export class ListTablesService {
       },
     });
     const movements = await this.prisma.stockMovement.findMany({
+      take: LIST_ROW_CAP + 1,
       where: {
         companyId,
         itemId: query.itemId,
@@ -272,6 +277,7 @@ export class ListTablesService {
 
   async items(companyId: string, query: ListQuery): Promise<ReportTable> {
     const rows = await this.prisma.item.findMany({
+      take: LIST_ROW_CAP + 1,
       where: {
         companyId,
         ...(query.includeInactive === 'true' ? {} : { isActive: true }),
@@ -397,11 +403,13 @@ export class ListTablesService {
 
     const rows = isSales
       ? await this.prisma.salesInvoice.findMany({
+      take: LIST_ROW_CAP + 1,
           where,
           include: { customer: true, branch: true },
           orderBy: [{ invoiceDate: 'desc' }, { invoiceNumber: 'desc' }],
         })
       : await this.prisma.purchaseInvoice.findMany({
+      take: LIST_ROW_CAP + 1,
           where,
           include: { supplier: true, branch: true },
           orderBy: [{ invoiceDate: 'desc' }, { invoiceNumber: 'desc' }],
@@ -460,6 +468,7 @@ export class ListTablesService {
 
   async journalEntries(companyId: string, query: ListQuery): Promise<ReportTable> {
     const rows = await this.prisma.journalEntry.findMany({
+      take: LIST_ROW_CAP + 1,
       where: {
         companyId,
         ...(query.branchId ? { branchId: query.branchId } : {}),
@@ -544,6 +553,7 @@ export class ListTablesService {
 
   async chartOfAccounts(companyId: string, query: ListQuery): Promise<ReportTable> {
     const rows = await this.prisma.account.findMany({
+      take: LIST_ROW_CAP + 1,
       where: {
         companyId,
         deletedAt: null,
@@ -617,6 +627,7 @@ export class ListTablesService {
 
   async fiscalPeriods(companyId: string): Promise<ReportTable> {
     const rows = await this.prisma.fiscalPeriod.findMany({
+      take: LIST_ROW_CAP + 1,
       where: { companyId },
       orderBy: { startDate: 'asc' },
     });
@@ -640,6 +651,7 @@ export class ListTablesService {
 
   async users(companyId: string): Promise<ReportTable> {
     const rows = await this.prisma.user.findMany({
+      take: LIST_ROW_CAP + 1,
       where: { companyId },
       include: { userRoles: { include: { role: true } } },
       orderBy: { username: 'asc' },
@@ -682,6 +694,7 @@ export class ListTablesService {
   /// where they can be filtered and pressed one by one.
   async roles(companyId: string): Promise<ReportTable> {
     const rows = await this.prisma.role.findMany({
+      take: LIST_ROW_CAP + 1,
       // A built-in role belongs to no company and is offered to all of them.
       where: { OR: [{ companyId }, { companyId: null }], deletedAt: null },
       include: {
@@ -772,6 +785,7 @@ export class ListTablesService {
   /// Cash and bank accounts, including the ledger account each one posts to.
   async cashAccounts(companyId: string, query: ListQuery): Promise<ReportTable> {
     const rows = await this.prisma.cashAccount.findMany({
+      take: LIST_ROW_CAP + 1,
       where: { companyId, deletedAt: null },
       include: {
         branch: { select: { code: true, nameEn: true, nameAr: true } },
@@ -833,6 +847,7 @@ export class ListTablesService {
   /// Receipts and payments, with party, account, posting state and references.
   async cashVouchers(companyId: string, query: ListQuery): Promise<ReportTable> {
     const rows = await this.prisma.cashVoucher.findMany({
+      take: LIST_ROW_CAP + 1,
       where: {
         companyId,
         deletedAt: null,
@@ -900,6 +915,7 @@ export class ListTablesService {
   /// Transfers between two company cash/bank accounts.
   async cashTransfers(companyId: string, query: ListQuery): Promise<ReportTable> {
     const rows = await this.prisma.cashTransfer.findMany({
+      take: LIST_ROW_CAP + 1,
       where: {
         companyId,
         deletedAt: null,
@@ -973,6 +989,19 @@ export class ListTablesService {
     totals?: Array<{ labelEn: string; labelAr: string; value: string; stretch?: number }>;
     notes?: Array<{ en: string; ar: string }>;
   }): ReportTable {
+    const cut = input.rows.length > LIST_ROW_CAP;
+    const rows = cut ? input.rows.slice(0, LIST_ROW_CAP) : input.rows;
+    const notes = [
+      ...(input.notes ?? []),
+      ...(cut
+        ? [
+            {
+              en: `Only the first ${LIST_ROW_CAP} rows are listed. Narrow the filters to export the rest.`,
+              ar: `تم عرض أول ${LIST_ROW_CAP} سجلًا فقط. ضيّق عوامل التصفية لتصدير الباقي.`,
+            },
+          ]
+        : []),
+    ];
     return {
       slug: input.slug,
       titleEn: input.titleEn,
@@ -986,9 +1015,9 @@ export class ListTablesService {
         },
       ],
       columns: input.columns,
-      rows: input.rows,
+      rows,
       totals: input.totals ?? [],
-      notes: input.notes ?? [],
+      notes,
     };
   }
 

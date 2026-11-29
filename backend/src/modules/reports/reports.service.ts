@@ -367,7 +367,7 @@ export class ReportsService {
         notes: new Prisma.Decimal(0),
         paid: new Prisma.Decimal(0),
       };
-      if (inv.documentType === InvoiceDocumentType.INVOICE) {
+      if (inv.documentType !== InvoiceDocumentType.CREDIT_NOTE) {
         current.invoiced = current.invoiced.plus(inv.totalAmount);
         current.paid = current.paid.plus(inv.paidAmount);
       } else {
@@ -487,7 +487,7 @@ export class ReportsService {
         notes: new Prisma.Decimal(0),
         paid: new Prisma.Decimal(0),
       };
-      if (inv.documentType === InvoiceDocumentType.INVOICE) {
+      if (inv.documentType !== InvoiceDocumentType.DEBIT_NOTE) {
         current.invoiced = current.invoiced.plus(inv.totalAmount);
         current.paid = current.paid.plus(inv.paidAmount);
       } else {
