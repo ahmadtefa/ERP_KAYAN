@@ -1,3 +1,4 @@
+import { dayInZone } from '../../common/time/company-today';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
@@ -160,13 +161,15 @@ const vmReady =
       svc.act(COMPANY, USER, BRANCH, c.id, 'collect'),
     ]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    expect((await query(`SELECT count(*)::int AS n FROM cash_vouchers WHERE reference='CHQ ${c.chequeNumber}'`))[0].n).toBe(1);
+    // The loser's draft is cancelled (soft-deleted); exactly one live voucher, and it is posted.
+    expect((await query(`SELECT count(*)::int AS n FROM cash_vouchers WHERE reference='CHQ ${c.chequeNumber}' AND "deletedAt" IS NULL`))[0].n).toBe(1);
+    expect((await query(`SELECT count(*)::int AS n FROM cash_vouchers WHERE reference='CHQ ${c.chequeNumber}' AND "deletedAt" IS NULL AND status = 'POSTED'`))[0].n).toBe(1);
   });
 
   it('the list filters, flags overdue cheques and totals the open ones', async () => {
     const open: any = await svc.list(COMPANY, { status: 'OPEN' });
     expect(open.rows.every((r: any) => r.status === 'HELD' || r.status === 'DEPOSITED')).toBe(true);
-    expect(open.rows.every((r: any) => r.overdue === (r.dueDate < new Date().toISOString().slice(0, 10)))).toBe(true);
+    expect(open.rows.every((r: any) => r.overdue === (r.dueDate < dayInZone('Africa/Cairo')))).toBe(true);
     const issuedOnly: any = await svc.list(COMPANY, { direction: 'ISSUED' });
     expect(issuedOnly.rows.every((r: any) => r.direction === 'ISSUED')).toBe(true);
     await expect(svc.list(COMPANY, { status: 'nope' })).rejects.toBeDefined();
