@@ -408,8 +408,8 @@ export class ReturnsService {
           originalInvoiceId: original.id,
           returnReason: dto.reason?.trim() || null,
           subTotal,
-          taxAmount,
-          totalAmount: subTotal.plus(taxAmount),
+          taxAmount: subTotal.plus(taxAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).minus(subTotal),
+          totalAmount: subTotal.plus(taxAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
           costOfGoods: prepared.reduce(
             (sum, line) => sum.plus(line.costTotal ?? new Prisma.Decimal(0)),
             new Prisma.Decimal(0),
@@ -1037,7 +1037,10 @@ export class ReturnsService {
         });
       }
 
-      postedTotalAmount = returnedSubTotal.plus(returnedTaxTotal);
+      // Same rule as the invoice (decision D-7): the credit note total is rounded to 2 decimals half-up and
+      // the difference goes into the tax, so a full return takes back exactly what the invoice booked.
+      postedTotalAmount = returnedSubTotal.plus(returnedTaxTotal).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      returnedTaxTotal = postedTotalAmount.minus(returnedSubTotal);
       await this.applyForeignReturn(tx, 'sales', companyId, document.id, document.originalInvoiceId as string, postedTotalAmount);
 
       const journalLines = [

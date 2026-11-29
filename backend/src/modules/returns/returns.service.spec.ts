@@ -506,10 +506,12 @@ describe('ReturnsService', () => {
     const journalLines = posting.post.mock.calls[0]![1].lines;
     const debit = journalLines.reduce((sum: Prisma.Decimal, line: any) => sum.plus(line.debit ?? 0), D(0));
     const credit = journalLines.reduce((sum: Prisma.Decimal, line: any) => sum.plus(line.credit ?? 0), D(0));
-    expect(debit.toFixed(4)).toBe('0.4335');
-    expect(credit.toFixed(4)).toBe('0.4335');
+    // D-7: the credit note total (0.3334 + 0.0001 = 0.3335) is rounded to 2 decimals half-up like an invoice
+    // (0.33, the difference goes into the tax), plus the 0.10 stock cost: 0.43 on each side.
+    expect(debit.toFixed(4)).toBe('0.4300');
+    expect(credit.toFixed(4)).toBe('0.4300');
     expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ entity: 'sales_returns', after: expect.objectContaining({ totalAmount: '0.3335' }) }),
+      expect.objectContaining({ entity: 'sales_returns', after: expect.objectContaining({ totalAmount: '0.3300' }) }),
     );
   });
 
