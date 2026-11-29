@@ -1289,6 +1289,22 @@ jobs:
           }
           if ($p.ExitCode -ne 0) { throw "Setup failed with exit code $($p.ExitCode)" }
 
+      - name: Installed licence keys are the pinned current and next public keys
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'C:\ProgramData\KAYAN-ERP\license'
+          foreach ($pair in @(@('public-key.pem', '.\distribution\windows\public-key.pem'), @('public-key-next.pem', '.\distribution\windows\public-key-next.pem'))) {
+            $installed = Join-Path $dir $pair[0]
+            if (-not (Test-Path -LiteralPath $installed)) { throw "Missing installed key: $installed" }
+            $a = (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
+            $b = (Get-FileHash -LiteralPath $pair[1] -Algorithm SHA256).Hash
+            Write-Host "$($pair[0]): installed SHA256 $a, repository SHA256 $b"
+            if ($a -ne $b) { throw "Installed $($pair[0]) differs from the repository key." }
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $dir 'keyring.required'))) { throw 'keyring.required is missing: the transition key would not be enforced.' }
+          Write-Host 'Both pinned public keys and the keyring marker are installed.'
+
       - name: Database is UTF-8 and stores Arabic
         shell: powershell
         run: |
