@@ -14,6 +14,14 @@ const mayShowPersonal = (user: AuthUser) => user.isSuperAdmin || user.permission
 export class HrController {
   constructor(private readonly service: HrService, private readonly payroll: PayrollService, private readonly eos: EosService) {}
 
+  /// A run's steps and totals belong to whoever works the run; each employee's
+  /// own figures belong to whoever may read salaries (the payslip route has its
+  /// own permission). Without that permission the per-employee lines are left out.
+  private hideSalaries<T extends { lines?: unknown[] }>(user: AuthUser, run: T): T {
+    if (user.isSuperAdmin || (user.permissions ?? []).includes('hr.salary.read')) return run;
+    return { ...run, lines: [], linesHidden: true };
+  }
+
   // ---- end-of-service provision ----
 
   @Get('eos/settings')
@@ -159,43 +167,43 @@ export class HrController {
   @Get('payroll/runs/:id')
   @RequirePermissions('payroll.run.read')
   run(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.payroll.getRun(user.companyId, id);
+    return this.payroll.getRun(user.companyId, id).then((run) => this.hideSalaries(user, run));
   }
 
   @Post('payroll/runs')
   @RequirePermissions('payroll.run.create')
   createRun(@CurrentUser() user: AuthUser, @Body() body: { month?: string }) {
-    return this.payroll.createRun(user.companyId, user.userId, user.branchId, body?.month ?? '');
+    return this.payroll.createRun(user.companyId, user.userId, user.branchId, body?.month ?? '').then((run) => this.hideSalaries(user, run));
   }
 
   @Post('payroll/runs/:id/recalculate')
   @RequirePermissions('payroll.run.create')
   recalculate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.payroll.recalculate(user.companyId, user.userId, id);
+    return this.payroll.recalculate(user.companyId, user.userId, id).then((run) => this.hideSalaries(user, run));
   }
 
   @Post('payroll/runs/:id/approve')
   @RequirePermissions('payroll.run.approve')
   approve(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.payroll.approve(user.companyId, user.userId, id);
+    return this.payroll.approve(user.companyId, user.userId, id).then((run) => this.hideSalaries(user, run));
   }
 
   @Post('payroll/runs/:id/post')
   @RequirePermissions('payroll.run.post')
   postRun(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.payroll.post(user.companyId, user.userId, id);
+    return this.payroll.post(user.companyId, user.userId, id).then((run) => this.hideSalaries(user, run));
   }
 
   @Post('payroll/runs/:id/reverse')
   @RequirePermissions('payroll.run.post')
   reverseRun(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.payroll.reverse(user.companyId, user.userId, id);
+    return this.payroll.reverse(user.companyId, user.userId, id).then((run) => this.hideSalaries(user, run));
   }
 
   @Post('payroll/runs/:id/pay')
   @RequirePermissions('payroll.run.pay')
   payRun(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: { fundingAccountId?: string }) {
-    return this.payroll.pay(user.companyId, user.userId, id, body?.fundingAccountId ?? '');
+    return this.payroll.pay(user.companyId, user.userId, id, body?.fundingAccountId ?? '').then((run) => this.hideSalaries(user, run));
   }
 
   @Get('payroll/runs/:id/payslips/:employeeId')

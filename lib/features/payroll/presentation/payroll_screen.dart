@@ -278,6 +278,10 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
             children: [
               Text(_arabic ? 'إجمالي المستحق ${text(run, 'totalGross')}، وصافي المدفوع ${text(run, 'totalNet')}.' : 'Total gross ${text(run, 'totalGross')}, total net ${text(run, 'totalNet')}.'),
               const SizedBox(height: 8),
+              if (run['linesHidden'] == true)
+                Text(_arabic
+                    ? 'أرقام كل موظف غير ظاهرة لك لأن صلاحية عرض الرواتب غير ممنوحة لك. تظهر لك المجاميع وخطوات المسيّر فقط.'
+                    : 'Each employee\'s figures are hidden because you do not have the permission to view salaries. You see the totals and the run steps only.'),
               for (final l in lines)
                 ListTile(
                   dense: true,
