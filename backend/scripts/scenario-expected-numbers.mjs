@@ -259,6 +259,69 @@ async function main() {
       `output ${vat.totals?.outputTax}, input ${vat.totals?.inputTax} (other data may add to a shared database)`);
   }
 
+
+  // ---- Foreign-currency part (H10..H13, H14) -------------------------------------------------------------
+  const fxEntries = [];
+  const keepFx = (doc) => { if (doc?.journalEntryId) fxEntries.push(doc.journalEntryId); return doc; };
+  const usdCurrency = await api('/currencies');
+  const hasUsd = (usdCurrency.data?.items ?? usdCurrency.data ?? []).some?.((c) => c.code === 'USD');
+  if (!hasUsd) {
+    await must('add USD currency', '/currencies', { method: 'POST', json: { code: 'USD', nameEn: 'US dollar', nameAr: 'دولار أمريكي', symbol: '$' } });
+  }
+  const usdLedger = await must('open a dollar bank ledger account', '/accounting/chart-of-accounts', {
+    method: 'POST',
+    json: { code: `1106.EN${stamp}`, nameEn: `USD bank ${stamp}`, nameAr: `بنك دولار ${stamp}`, type: 'ASSET', parentId: accountId('1102'), isPostable: true },
+  });
+  const usdBank = usdLedger ? await must('open a dollar cash account', '/cash/accounts', {
+    method: 'POST',
+    json: { code: `EN-USD-${stamp}`, nameEn: `USD ${stamp}`, nameAr: `دولار ${stamp}`, kind: 'BANK', accountId: usdLedger.id, currency: 'USD' },
+  }) : null;
+  const delta = await must('create the dollar supplier', '/parties/suppliers', { method: 'POST', json: { code: `EN-D-${stamp}`, nameEn: `Delta ${stamp}`, nameAr: `دلتا ${stamp}` } });
+  const gulf = await must('create the dollar customer', '/parties/customers', { method: 'POST', json: { code: `EN-G-${stamp}`, nameEn: `Gulf ${stamp}`, nameAr: `الخليج ${stamp}` } });
+  const c300 = await mkItem('C-300', '97.0000');
+  if (usdBank && delta && gulf && c300) {
+    const pi4 = await purchase('PI-004 (USD)', '12-15', [{ itemId: c300.id, quantity: '100', unitPrice: '2', taxRate: '14' }], { supplierId: delta.id, currency: 'USD', exchangeRate: '48.50' });
+    keepFx(pi4 && { journalEntryId: pi4.journalEntryId });
+    header('PI-004 (100 x 2.00 USD at 48.50)', pi4, 11058, 1358);
+    const si3 = await sale('SI-003 (USD)', '12-18', [{ itemId: c300.id, quantity: '40', unitPrice: '3.5', taxRate: '14' }], { customerId: gulf.id, currency: 'USD', exchangeRate: '48.80' });
+    keepFx(si3 && { journalEntryId: si3.journalEntryId });
+    header('SI-003 (40 x 3.50 USD at 48.80)', si3, 7788.48, 956.48);
+    if (pi4 && si3) {
+      const rc2 = await must('RC-002: create', '/cash/vouchers', {
+        method: 'POST',
+        json: { kind: 'RECEIPT', voucherDate: day('12-20'), cashAccountId: usdBank.id, customerId: gulf.id, amount: '159.60', exchangeRate: '49.30', description: `Expected numbers USD receipt ${stamp}`, allocations: [{ salesInvoiceId: si3.id, amount: '159.60' }] },
+      });
+      keepFx(rc2?.id ? await must('RC-002: post', `/cash/vouchers/${rc2.id}/post`, { method: 'POST' }) : null);
+      const prDraft = await must('PR-001: create', '/returns/purchases', {
+        method: 'POST',
+        json: { originalInvoiceId: pi4.id, returnDate: day('12-22'), reason: 'expected numbers', lines: [{ originalLineId: pi4.lines[0].id, quantity: '10' }] },
+      });
+      const prPosted = prDraft?.id ? await must('PR-001: post', `/returns/purchases/${prDraft.id}/post`, { method: 'POST' }) : null;
+      keepFx(prPosted);
+      header('PR-001 (10 of 100)', prPosted, 1105.8, 135.8);
+      const ft = await totals(fxEntries, usdLedger.code);
+      const fxAccount = (code, debit, credit) => {
+        const got = ft(code);
+        check(`FX part, account ${code}: debit ${debit}, credit ${credit}`, near(got.debit, debit) && near(got.credit, credit), `got debit ${got.debit}, credit ${got.credit}`);
+      };
+      fxAccount('BANK', 7868.28, 0);
+      fxAccount('1103', 7788.48, 7788.48);
+      fxAccount('1104', 9700, 4850);
+      fxAccount('1105', 1358, 135.8);
+      fxAccount('2101', 1105.8, 11058);
+      fxAccount('2103', 0, 956.48);
+      fxAccount('4101', 0, 6832);
+      fxAccount('4103', 0, 79.8);
+      fxAccount('5101', 3880, 0);
+      const c300Stock = await stock(companyId, branchId, c300.id);
+      check('C-300: 50 units worth 4850 after the dollar purchase, sale and return', near(c300Stock.quantity, 50) && near(c300Stock.value, 4850), `quantity ${c300Stock.quantity}, value ${c300Stock.value}`);
+      const gulfCard = await must('dollar customer card', `/parties/customers/summary/${gulf.id}`);
+      check('dollar customer is settled to zero after the receipt', near(cardNet(gulfCard), 0), JSON.stringify(gulfCard)?.slice(0, 200));
+      const deltaCard = await must('dollar supplier card', `/parties/suppliers/summary/${delta.id}`);
+      check('dollar supplier owes 11058 - 1105.8 = 9952.2', near(cardNet(deltaCard), 9952.2), JSON.stringify(deltaCard)?.slice(0, 200));
+    }
+  }
+
   console.log('\nExpected-numbers scenario results:');
   for (const result of results) console.log(`  ${result.ok ? 'PASS' : 'FAIL'} ${result.name}`);
   if (results.some((result) => !result.ok)) process.exitCode = 1;
