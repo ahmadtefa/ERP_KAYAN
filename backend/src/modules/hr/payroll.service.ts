@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PostingService } from '../accounting/posting.service';
-import { asHttp, daysInMonth, HrError, isoDate, pastOrTodayDate, money, monthKey, TaxBracket } from './hr-rules';
+import { asHttp, daysInMonth, HrError, pastOrTodayDate, money, monthKey, TaxBracket } from './hr-rules';
 import { calculateLine, loanInstalmentDue } from './payroll-rules';
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
@@ -174,6 +174,9 @@ export class PayrollService {
   async createRun(companyId: string, userId: string, branchId: string | null, monthRaw: string) {
     try {
       const month = monthKey(monthRaw);
+      if (month > new Date(Date.now() + 86400000).toISOString().slice(0, 7)) {
+        throw new HrError('PAYROLL_MONTH_FUTURE', 'A payroll run cannot be opened for a month that has not started', { month });
+      }
       const id = randomUUID();
       await this.prisma.$transaction(async (tx) => {
         const [exists] = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM payroll_runs WHERE "companyId" = ${companyId}::uuid AND month = ${month}`);
@@ -430,6 +433,9 @@ export class PayrollService {
       const instalments = Number(input.instalments);
       if (!Number.isInteger(instalments) || instalments < 1 || instalments > 120) throw new HrError('PAYROLL_LOAN_INSTALMENTS', 'The number of instalments must be a whole number from 1 to 120');
       const firstDeductionMonth = monthKey(input.firstDeductionMonth);
+      if (firstDeductionMonth < loanDate.slice(0, 7)) {
+        throw new HrError('LOAN_FIRST_MONTH_BEFORE_LOAN', 'The first deduction month cannot be before the month of the loan', { firstDeductionMonth, loanDate });
+      }
       const id = randomUUID();
       await this.prisma.$transaction(async (tx) => {
         const [emp] = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM hr_employees WHERE id = ${employeeId}::uuid AND "companyId" = ${companyId}::uuid AND status = 'ACTIVE'`);

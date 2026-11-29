@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PostingService } from '../accounting/posting.service';
-import { asHttp, HrError, isoDate, pastOrTodayDate, money, monthKey } from './hr-rules';
+import { asHttp, HrError, pastOrTodayDate, money, monthKey } from './hr-rules';
 import { payrollEntryDate } from './payroll.service';
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);

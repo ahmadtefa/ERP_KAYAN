@@ -583,8 +583,16 @@ const Map<String, List<String>> wordedRefusals = {
     'One of the dates entered is not valid. Choose a real date in the form year-month-day and try again. Nothing was saved.',
   ],
   'HR_DATE_FUTURE': [
-    'التاريخ المدخل يقع في المستقبل، ولا يجوز تسجيل سلفة أو صرف مستحقات بتاريخ لم يأتِ بعد. اختر تاريخ اليوم أو تاريخًا سابقًا ثم أعد المحاولة.',
-    'The date entered is in the future, and a loan or a payout cannot be recorded with a date that has not come yet. Choose today or an earlier date and try again.',
+    'التاريخ المدخل يقع في المستقبل، ولا يجوز تسجيل سلفة أو صرف مستحقات بتاريخ لم يأتِ بعد. اختر تاريخ اليوم أو تاريخًا سابقًا ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The date entered is in the future, and a loan or a payout cannot be recorded with a date that has not come yet. Choose today or an earlier date and try again. Nothing was saved.',
+  ],
+  'LOAN_FIRST_MONTH_BEFORE_LOAN': [
+    'شهر أول خصم يسبق شهر السلفة، ولا يمكن البدء بخصم سلفة قبل صرفها. اختر شهر أول خصم مساويًا لشهر السلفة أو لاحقًا له ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The first deduction month is before the month of the loan, and a loan cannot be deducted before it is paid out. Choose a first deduction month equal to or after the loan month and try again. Nothing was saved.',
+  ],
+  'PAYROLL_MONTH_FUTURE': [
+    'لا يمكن فتح مسير رواتب لشهر لم يبدأ بعد. اختر الشهر الحالي أو شهرًا سابقًا ثم أعد المحاولة. لم يُحفظ شيء.',
+    'A payroll run cannot be opened for a month that has not started yet. Choose the current month or an earlier month and try again. Nothing was saved.',
   ],
   'HR_MONTH_BAD': [
     'الشهر المدخل غير صحيح. اختر الشهر بالشكل سنة-شهر مثل 2026-03 ثم أعد المحاولة. لم يُحفظ شيء.',
