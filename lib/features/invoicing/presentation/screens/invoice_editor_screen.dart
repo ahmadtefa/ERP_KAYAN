@@ -761,15 +761,6 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       line.unitPrice.text = formatQuantity(price, decimals: 4);
       line.unitPriceAutomatic = true;
     }
-    // The item's own VAT rate fills an empty tax field, so the person does not
-    // retype it on every line. Typed values are never replaced, and an item
-    // with no rate of its own leaves the field alone (blank still posts 0).
-    if (!line.taxRateEdited && line.taxRate.text.trim().isEmpty) {
-      final itemRate = Decimal.tryParse(text(item, 'taxRate').trim());
-      if (itemRate != null && itemRate != Decimal.zero) {
-        line.taxRate.text = formatQuantity(itemRate.toString());
-      }
-    }
   }
 
   /// Reasons the server gave for one line's field, keyed `index.field`
