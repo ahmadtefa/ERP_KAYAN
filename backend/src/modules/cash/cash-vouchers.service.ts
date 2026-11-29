@@ -474,6 +474,9 @@ export class CashVouchersService {
           if (!allocation.purchaseInvoiceId || voucher.kind !== CashVoucherKind.PAYMENT) {
             throw new BadRequestException({ code: 'VOUCHER_FX_NO_PARTY', message: 'A voucher on a foreign-currency account cannot name a customer or supplier or settle invoices' });
           }
+          // Lock the invoice row first: two vouchers settling the same invoice at once would
+          // otherwise both read the same paid amount and together overpay it.
+          await tx.$executeRaw(Prisma.sql`SELECT id FROM purchase_invoices WHERE id = ${allocation.purchaseInvoiceId}::uuid FOR UPDATE`);
           const invoice = await tx.purchaseInvoice.findFirst({
             where: { id: allocation.purchaseInvoiceId, companyId, deletedAt: null },
             select: { id: true, invoiceNumber: true, supplierId: true, totalAmount: true, paidAmount: true, status: true },
@@ -517,6 +520,9 @@ export class CashVouchersService {
           if (!allocation.salesInvoiceId || voucher.kind !== CashVoucherKind.RECEIPT) {
             throw new BadRequestException({ code: 'VOUCHER_FX_NO_PARTY', message: 'A voucher on a foreign-currency account cannot name a customer or supplier or settle invoices' });
           }
+          // Lock the invoice row first: two vouchers settling the same invoice at once would
+          // otherwise both read the same paid amount and together overpay it.
+          await tx.$executeRaw(Prisma.sql`SELECT id FROM sales_invoices WHERE id = ${allocation.salesInvoiceId}::uuid FOR UPDATE`);
           const invoice = await tx.salesInvoice.findFirst({
             where: { id: allocation.salesInvoiceId, companyId, deletedAt: null },
             select: { id: true, invoiceNumber: true, customerId: true, totalAmount: true, paidAmount: true, status: true },
@@ -564,6 +570,9 @@ export class CashVouchersService {
           if (voucher.kind !== CashVoucherKind.RECEIPT) {
             throw new BadRequestException({ code: 'SETTLE_SALES_NEEDS_RECEIPT', message: 'A sales invoice can only be settled by a receipt' });
           }
+          // Lock the invoice row first: two vouchers settling the same invoice at once would
+          // otherwise both read the same paid amount and together overpay it.
+          await tx.$executeRaw(Prisma.sql`SELECT id FROM sales_invoices WHERE id = ${allocation.salesInvoiceId}::uuid FOR UPDATE`);
           const invoice = await tx.salesInvoice.findFirst({
             where: { id: allocation.salesInvoiceId, companyId, deletedAt: null },
             select: {
@@ -618,6 +627,9 @@ export class CashVouchersService {
           if (voucher.kind !== CashVoucherKind.PAYMENT) {
             throw new BadRequestException({ code: 'SETTLE_PURCHASE_NEEDS_PAYMENT', message: 'A purchase invoice can only be settled by a payment' });
           }
+          // Lock the invoice row first: two vouchers settling the same invoice at once would
+          // otherwise both read the same paid amount and together overpay it.
+          await tx.$executeRaw(Prisma.sql`SELECT id FROM purchase_invoices WHERE id = ${allocation.purchaseInvoiceId}::uuid FOR UPDATE`);
           const invoice = await tx.purchaseInvoice.findFirst({
             where: { id: allocation.purchaseInvoiceId, companyId, deletedAt: null },
             select: {

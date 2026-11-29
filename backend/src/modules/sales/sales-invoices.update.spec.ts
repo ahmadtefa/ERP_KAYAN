@@ -145,4 +145,57 @@ describe('SalesInvoicesService.updateDraft', () => {
       } as never),
     ).rejects.toThrow('Only a draft sales invoice can be edited');
   });
+  it('refuses a save made from a stale copy instead of overwriting the other editor', async () => {
+    const existing = {
+      id: INVOICE_ID,
+      companyId: COMPANY_ID,
+      branchId: BRANCH_ID,
+      documentType: InvoiceDocumentType.INVOICE,
+      status: InvoiceStatus.DRAFT,
+      totalAmount: new Prisma.Decimal('22.0000'),
+      deletedAt: null,
+    };
+    const { service, tx } = serviceWith(existing);
+    jest.spyOn(service as any, 'prepareLines').mockResolvedValue({
+        lines: [
+          {
+            lineNumber: 1,
+            itemId: ITEM_ID,
+            description: 'Test item',
+            quantity: new Prisma.Decimal('2'),
+            unitPrice: new Prisma.Decimal('10'),
+            taxRate: new Prisma.Decimal('10'),
+            taxAmount: new Prisma.Decimal('1.5000'),
+            lineTotal: new Prisma.Decimal('15.0000'),
+            grossLineTotal: new Prisma.Decimal('20.0000'),
+            discountType: null,
+            discountPercent: new Prisma.Decimal('0'),
+            discountAmount: new Prisma.Decimal('0'),
+            invoiceDiscountAmount: new Prisma.Decimal('5.0000'),
+            costCenterId: null,
+          },
+        ],
+        documentDiscount: {
+          type: 'AMOUNT',
+          percent: new Prisma.Decimal('0'),
+          amount: new Prisma.Decimal('5.0000'),
+          base: new Prisma.Decimal('20.0000'),
+          net: new Prisma.Decimal('15.0000'),
+        },
+        lineDiscountTotal: new Prisma.Decimal('0'),
+      });
+    tx.$queryRaw.mockReset().mockResolvedValueOnce([
+      { status: InvoiceStatus.DRAFT, salesOrderId: null, updatedAt: new Date('2026-10-19T10:05:00.000Z') },
+    ]);
+
+    await expect(
+      service.updateDraft(COMPANY_ID, BRANCH_ID, USER_ID, INVOICE_ID, {
+        invoiceDate: '2026-10-19',
+        customerId: CUSTOMER_ID,
+        expectedUpdatedAt: '2026-10-19T10:00:00.000Z',
+        lines: [{ quantity: '1', unitPrice: '1' }],
+      } as never),
+    ).rejects.toMatchObject({ response: { code: 'INVOICE_CHANGED_RELOAD' } });
+    expect(tx.salesInvoice.update).not.toHaveBeenCalled();
+  });
 });

@@ -494,14 +494,18 @@ export class SalesInvoicesService {
     const dueDate = terms.dueDate;
 
     await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ status: InvoiceStatus; salesOrderId: string | null }>>(Prisma.sql`
-        SELECT status, "salesOrderId"
+      const locked = await tx.$queryRaw<Array<{ status: InvoiceStatus; salesOrderId: string | null; updatedAt: Date }>>(Prisma.sql`
+        SELECT status, "salesOrderId", "updatedAt"
           FROM sales_invoices
          WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid AND "deletedAt" IS NULL
          FOR UPDATE
       `);
       if (locked.length !== 1 || locked[0].status !== InvoiceStatus.DRAFT) {
         throw new BadRequestException({ code: 'INVOICE_CHANGED_RELOAD', message: 'This invoice was posted or changed by someone else. Reload it before editing.' });
+      }
+      // Two people editing the same draft: the second save must not silently erase the first.
+      if (dto.expectedUpdatedAt && new Date(locked[0].updatedAt).toISOString() !== new Date(dto.expectedUpdatedAt).toISOString()) {
+        throw new ConflictException({ code: 'INVOICE_CHANGED_RELOAD', message: 'This invoice was changed by someone else after you opened it. Reload it before editing.' });
       }
 
       if (locked[0].salesOrderId) throw new BadRequestException({ code: 'ORDER_REVIEW_REQUIRED', message: 'Order-linked draft editing requires allocation reconciliation; manual review required' });

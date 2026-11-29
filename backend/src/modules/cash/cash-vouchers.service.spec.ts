@@ -56,6 +56,8 @@ describe('CashVouchersService allocation validation', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest.fn().mockResolvedValue({}),
       },
+      // The row lock taken on an invoice before its paid amount is read.
+      $executeRaw: jest.fn().mockResolvedValue(1),
       salesInvoice: {
         findFirst: jest.fn().mockResolvedValue(salesInvoice),
         update: jest.fn().mockResolvedValue({}),

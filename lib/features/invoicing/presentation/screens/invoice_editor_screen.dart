@@ -192,6 +192,10 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
   String? _partyId;
   String? _supplierReference;
   String? _notes;
+
+  /// The `updatedAt` this draft had when it was opened. Sent back on save so a draft that someone
+  /// else saved in the meantime is refused instead of overwritten.
+  String? _loadedUpdatedAt;
   late String _invoiceDate;
   /// When the goods were delivered or received (sales only, optional): the
   /// customer's delivery-date payment term counts from it.
@@ -362,6 +366,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         if (mounted) Navigator.of(context).pop();
         return;
       }
+      _loadedUpdatedAt = asString(invoice['updatedAt']);
       _warehouseId = asString(invoice['warehouseId']);
       for (final line in _lines) {
         line.dispose();
@@ -1035,6 +1040,10 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         if (!widget.kind.isSales && _supplierReference != null)
           'supplierReference': _supplierReference,
         if (_notes != null && _notes!.isNotEmpty) 'notes': _notes,
+        if (widget.kind.isSales &&
+            widget.invoiceId != null &&
+            _loadedUpdatedAt != null)
+          'expectedUpdatedAt': _loadedUpdatedAt,
         if (_documentDiscountKind != DiscountKind.none) ...{
           'discountType': discountTypeOf(_documentDiscountKind),
           if (_documentDiscountKind == DiscountKind.percent &&

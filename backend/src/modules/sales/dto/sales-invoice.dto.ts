@@ -79,6 +79,10 @@ export class CreateSalesInvoiceDto {
   @IsOptional() @Transform(({ value }) => typeof value === 'number' && Number.isFinite(value) ? String(value) : value) @IsString() @MaxLength(30) exchangeRate?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
 
+  /// Editing a draft: the `updatedAt` the editor loaded. When it no longer matches, someone else saved
+  /// in between and the edit is refused instead of silently overwriting their work.
+  @IsOptional() @IsString() @MaxLength(40) expectedUpdatedAt?: string;
+
   /// The warehouse the goods leave. Omit to use the branch's default.
   @IsOptional() @IsUUID() warehouseId?: string;
 
