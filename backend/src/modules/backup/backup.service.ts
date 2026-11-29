@@ -161,7 +161,7 @@ export const TABLES: TableSpec[] = [
   { model: 'userPermission', scope: 'child', parent: 'user', foreignKey: 'userId' },
   { model: 'userRole', scope: 'company' },
   { model: 'userBranch', scope: 'child', parent: 'user', foreignKey: 'userId' },
-  { model: 'userProfilePhoto', scope: 'child', parent: 'user', foreignKey: 'userId' },
+  { model: 'userProfilePhoto', scope: 'child', parent: 'user', foreignKey: 'userId', binaryFields: ['data'] },
   { model: 'fiscalPeriod', scope: 'company' },
   {
     model: 'account',
@@ -1251,7 +1251,10 @@ export class BackupService {
         const pairKey = `${assignmentId}:${mappedPermissionId}`;
         if (seenPairs.has(pairKey)) continue;
         seenPairs.add(pairKey);
-        remapped.push({ [assignmentField]: assignmentId, permissionId: mappedPermissionId });
+        // Keep every other column (an explicit deny and its reason on a user
+        // permission): dropping them turned a denied permission into an allow.
+        const { permissionCode: _code, permissionId: _id, ...rest } = row;
+        remapped.push({ ...rest, [assignmentField]: assignmentId, permissionId: mappedPermissionId });
       }
 
       if (missingLegacyCodes.length > 0) {
