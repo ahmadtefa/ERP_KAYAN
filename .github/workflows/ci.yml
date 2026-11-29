@@ -9,6 +9,10 @@ on:
         description: 'Also run the full 100-session load, stress and spike (about 40 minutes, synthetic data only)'
         type: boolean
         default: false
+      windows_install_smoke:
+        description: 'Also build the Setup on a Windows runner, install it silently and check the database is UTF-8 and stores Arabic (CI only, no release)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -1162,3 +1166,150 @@ jobs:
           path: dist/key-generator/BUILD-INFO.txt
           if-no-files-found: error
           retention-days: 14
+
+  # Optional (input windows_install_smoke): builds the licence-protected Setup on a hosted Windows runner, installs
+  # it silently and proves the program database is UTF-8 and stores Arabic text. CI only: no signing, no release,
+  # nothing is uploaded. Hosted runner minutes only.
+  windows-install-smoke:
+    name: Windows Setup installed silently (database encoding and Arabic round trip)
+    if: ${{ inputs.windows_install_smoke }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read application version
+        id: app-version
+        shell: powershell
+        run: |
+          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\S+)' | Select-Object -First 1
+          if (-not $line) { throw 'Could not read app version from pubspec.yaml' }
+          $version = $line.Matches[0].Groups[1].Value.Split('+')[0]
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # The same payload and policy gates the real build runs. They must pass
+      # before a package is produced, so a Setup missing the migration runner
+      # cannot be built here either.
+      - name: Payload contract and build policy
+        run: >
+          node --experimental-transform-types --test
+          scripts/windows-release-policy.test.mjs
+          scripts/windows-payload-contract.test.mjs
+          scripts/license-key-compatibility.test.mjs
+          scripts/inspect-final-inno.test.mjs
+          scripts/verify-extracted-windows-installer.test.mjs
+          scripts/remove-everything-safety.test.mjs
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Set up Python for CI diagnostics
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Enable Flutter Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Install Inno Setup 6
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup --version=6.2.2 -y --no-progress
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            throw 'ISCC.exe was not installed.'
+          }
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Generate Prisma Client
+        working-directory: backend
+        run: npm run prisma:generate
+
+      - name: Clean build backend
+        working-directory: backend
+        run: npm run build:clean
+
+      - name: Get Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build Windows installer
+        id: installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Product mode uses only the pinned PUBLIC key that is already in the
+          # repository. No private key is generated, requested or stored.
+          $operatorKey = ''
+          foreach ($candidate in @('.\distribution\windows\public-key.pem', '.\distribution\windows\licensing\public-key.pem')) {
+            if (Test-Path -LiteralPath $candidate) { $operatorKey = (Resolve-Path -LiteralPath $candidate).Path; break }
+          }
+          if (-not $operatorKey) { throw 'The approved licence public key is missing.' }
+          & node .\scripts\license-build-policy.mjs --mode product --public-key $operatorKey
+          if ($LASTEXITCODE -ne 0) { throw 'Licence public key validation failed.' }
+
+          & .\distribution\windows\build-installer.ps1 -DisposableSource
+          if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
+
+          $setup = 'build\windows-installer\KAYAN-ERP-Setup.exe'
+          if (-not (Test-Path -LiteralPath $setup)) { throw "Expected installer not found: $setup" }
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+          Write-Host "::notice title=Installer SHA256::KAYAN-ERP-Setup.exe SHA256=$hash"
+          "path=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install the Setup silently
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Resolve-Path 'build\windows-installer\KAYAN-ERP-Setup.exe').Path
+          $log = Join-Path $env:RUNNER_TEMP 'kayan-setup.log'
+          $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=$log") -Wait -PassThru
+          Write-Host "Setup exit code: $($p.ExitCode)"
+          if (Test-Path $log) { Get-Content $log -Tail 60 }
+          foreach ($r in @('C:\ProgramData\KAYAN-ERP\logs\installer-result.txt','C:\ProgramData\KAYAN-ERP\logs\installer.log')) {
+            if (Test-Path $r) { Write-Host "== $r"; Get-Content $r -Tail 40 }
+          }
+          if ($p.ExitCode -ne 0) { throw "Setup failed with exit code $($p.ExitCode)" }
+
+      - name: Database is UTF-8 and stores Arabic
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $svc = Get-Service -Name KayanERPPostgreSQL -ErrorAction Stop
+          Write-Host "PostgreSQL service: $($svc.Status)"
+          if ($svc.Status -ne 'Running') { throw 'The KAYAN PostgreSQL service is not running after Setup.' }
+          $line = Get-Content 'C:\ProgramData\KAYAN-ERP\kayan.env' | Where-Object { $_ -match '^ADMIN_DATABASE_URL=' } | Select-Object -First 1
+          if (-not $line) { throw 'No ADMIN_DATABASE_URL in the machine settings.' }
+          $url = $line.Substring('ADMIN_DATABASE_URL='.Length).Trim().Trim('"')
+          if ($url -notmatch '^postgresql://([^:]+):([^@]+)@([^:/]+):(\d+)/') { throw 'ADMIN_DATABASE_URL has an unexpected shape.' }
+          $pgUser = $Matches[1]; $pgPass = $Matches[2]; $pgHost = $Matches[3]; $pgPort = $Matches[4]
+          Write-Output "::add-mask::$pgPass"
+          $psql = Get-ChildItem -Path $env:ProgramFiles -Recurse -Filter psql.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $psql) { throw 'psql.exe was not found in the installed program.' }
+          $env:PGPASSWORD = $pgPass
+          $env:PGCLIENTENCODING = 'UTF8'
+          function Q($db, $sql) { $o = & $psql.FullName -h $pgHost -p $pgPort -U $pgUser -d $db -tA -v ON_ERROR_STOP=1 -c $sql; if ($LASTEXITCODE -ne 0) { throw "psql failed: $sql" }; return (($o | Out-String).Trim()) }
+          $clusterEnc = Q 'postgres' 'SHOW server_encoding'
+          $dbEnc = Q 'postgres' "SELECT pg_encoding_to_char(encoding) FROM pg_database WHERE datname = 'erp_kayan'"
+          Write-Host "cluster encoding: $clusterEnc; erp_kayan encoding: $dbEnc"
+          if ($clusterEnc -ne 'UTF8') { throw "cluster encoding is $clusterEnc, expected UTF8" }
+          if ($dbEnc -ne 'UTF8') { throw "erp_kayan encoding is $dbEnc, expected UTF8" }
+          $r = Q 'erp_kayan' "CREATE TEMP TABLE t(x text); INSERT INTO t VALUES (E'\u0645\u0631\u062D\u0628\u0627'); SELECT length(x) || ':' || x FROM t;"
+          Write-Host "round trip: $r"
+          if (-not ($r -like '5:*')) { throw "Arabic text did not round-trip (got: $r)" }
+          Write-Host 'Database encoding and Arabic round trip: OK (installed Setup, synthetic runner)'
