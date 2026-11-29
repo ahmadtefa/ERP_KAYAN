@@ -293,13 +293,11 @@ export class ChequesService {
       }
     }
 
-    // A cheque the bank returned after it was credited: undo the collection (voucher and its entry) first.
-    // If that is refused (closed period, ...) nothing about the cheque changes.
-    if (action === 'bounce' && current.status === 'COLLECTED') {
-      if (!current.voucherId) {
-        throw new ConflictException({ code: 'CHEQUE_STATE', message: 'This collected cheque has no collection voucher to reverse.' });
-      }
-      await this.vouchers.reverse(companyId, userId, current.voucherId, `Cheque ${current.chequeNumber} returned by the bank: ${note}`, options);
+    // A cheque the bank returned after it was credited: its collection is undone AFTER the claim below,
+    // so only the person who wins the claim can reverse the voucher.
+    const bounceCollected = action === 'bounce' && current.status === 'COLLECTED';
+    if (bounceCollected && !current.voucherId) {
+      throw new ConflictException({ code: 'CHEQUE_STATE', message: 'This collected cheque has no collection voucher to reverse.' });
     }
 
     // Claim the move, so two people pressing the button cannot both win.
@@ -312,6 +310,16 @@ export class ChequesService {
         await this.prisma.$executeRaw(Prisma.sql`UPDATE cash_vouchers SET "deletedAt" = now() WHERE id = ${voucherId}::uuid AND status = 'DRAFT'`);
       }
       throw new ConflictException({ code: 'CHEQUE_STATE', message: 'The cheque was changed by someone else. Reload and try again.' });
+    }
+
+    if (bounceCollected) {
+      try {
+        await this.vouchers.reverse(companyId, userId, current.voucherId!, `Cheque ${current.chequeNumber} returned by the bank: ${note}`, options);
+      } catch (error) {
+        // Refused (closed period, ...): the cheque goes back to collected, nothing about it changed.
+        await this.prisma.$executeRaw(Prisma.sql`UPDATE cheques SET status = ${current.status}, "updatedAt" = now() WHERE id = ${id}::uuid AND status = ${target}`);
+        throw error;
+      }
     }
 
     if (action === 'collect' && voucherId) {
