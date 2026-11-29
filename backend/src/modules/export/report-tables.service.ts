@@ -180,7 +180,7 @@ export class ReportTablesService {
       rows: data.items.map((entry: Record<string, unknown>) => ({
         ...entry,
         sourceType: (entry.source as { type?: string } | null)?.type ?? '',
-        sourceNumber: entry.sourceNumber ?? '',
+        sourceNumber: (entry.source as { number?: string | null } | null)?.number ?? '',
       })),
       totals: [
         { labelEn: 'Entries', labelAr: 'عدد القيود', value: String(data.items.length) },

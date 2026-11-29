@@ -71,8 +71,14 @@ export class ReportsService {
   async trialBalance(
     companyId: string,
     query: { from?: string; to?: string; branchId?: string },
+    options: { excludeYearEndClose?: boolean } = {},
   ) {
     const { from, to } = this.period(query);
+    // The income statement reports what the business earned, so the closing entry that
+    // sweeps the result into equity must not cancel it out.
+    const closeFilter = options.excludeYearEndClose
+      ? Prisma.sql`AND (e."sourceType" IS NULL OR e."sourceType" <> 'YEAR_END_CLOSE')`
+      : Prisma.sql``;
     const branchFilter = query.branchId ? Prisma.sql`AND e."branchId" = ${query.branchId}::uuid` : Prisma.sql``;
 
     const accounts = await this.prisma.account.findMany({
@@ -117,6 +123,7 @@ export class ReportsService {
          AND e."entryDate" >= ${from}::date
          AND e."entryDate" <= ${to}::date
          ${branchFilter}
+         ${closeFilter}
        GROUP BY l."accountId"
     `);
 
@@ -211,7 +218,7 @@ export class ReportsService {
     companyId: string,
     query: { from?: string; to?: string; branchId?: string },
   ) {
-    const tb = await this.trialBalance(companyId, query);
+    const tb = await this.trialBalance(companyId, query, { excludeYearEndClose: true });
     const rows = tb.rows.filter(
       (r) => r.type === AccountType.REVENUE.toLowerCase() || r.type === AccountType.EXPENSE.toLowerCase(),
     );

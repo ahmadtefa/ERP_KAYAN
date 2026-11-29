@@ -1042,7 +1042,8 @@ class _BalanceSheetTab extends ConsumerWidget {
           final lines = StringBuffer();
           for (final row in rows) {
             lines.writeln(
-              '${text(row, 'code')}  ${text(row, 'nameEn')}  '
+              '${text(row, 'code')}  '
+              '${localizedRecordName(row, arabic: Localizations.localeOf(context).languageCode == 'ar')}  '
               '${formatAmount(asString(row['balance']))}',
             );
           }
@@ -1054,6 +1055,17 @@ class _BalanceSheetTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  _t(
+                    context,
+                    'الميزانية تراكمية: تعرض الأرصدة منذ بدء النشاط حتى ${period.to}، ولا تقتصر على حركة الفترة.',
+                    'The balance sheet is cumulative: it shows balances from the start of the business up to ${period.to}, not only the movement of the period.',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
               _SummaryStrip(
                 entries: [
                   MapEntry(
@@ -1750,9 +1762,13 @@ class _GeneralJournalTab extends ConsumerWidget {
                       final kind = source is Map
                           ? text(source as Map<String, dynamic>, 'type')
                           : '';
+                      // The server nests the number inside `source`; a flat field is kept as a fallback.
+                      final number = source is Map
+                          ? text(source as Map<String, dynamic>, 'number')
+                          : text(r, 'sourceNumber');
                       return [
                         kind,
-                        text(r, 'sourceNumber'),
+                        number,
                       ].where((part) => part.isNotEmpty).join(' ');
                     },
                   ),
