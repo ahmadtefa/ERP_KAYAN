@@ -76,9 +76,10 @@ export class JournalEntriesController {
 
   @Post(':id/reverse')
   @RequirePermissions('accounting.journal.post')
-  reverse(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  reverse(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body?: { date?: string }) {
     return this.service.reverse(user.companyId, user.userId, id, {
       discloseBalance: mayReadCashBalance(user),
+      date: body?.date,
     });
   }
 }

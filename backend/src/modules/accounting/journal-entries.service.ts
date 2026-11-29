@@ -568,7 +568,7 @@ export class JournalEntriesService {
     companyId: string,
     userId: string,
     id: string,
-    options: { discloseBalance?: boolean } = {},
+    options: { discloseBalance?: boolean; date?: string } = {},
   ) {
     const original = await this.prisma.journalEntry.findFirst({
       where: { id, companyId },
@@ -590,7 +590,22 @@ export class JournalEntriesService {
     // The mirror entry is dated today; if today falls inside a closed
     // period it is refused like any other posting into one. (Posting into
     // a date no period covers stays allowed, as everywhere else.)
-    const reversalDate = new Date();
+    // The mirror is dated today unless the user chose a day: a day in a closed period is
+    // refused, so the choice is how a reversal is made once today's period is closed. It may
+    // not precede the entry it undoes or lie in the future.
+    let reversalDate = new Date();
+    if (options.date !== undefined && options.date !== null && String(options.date).trim() !== '') {
+      const raw = String(options.date).trim();
+      const chosen = new Date(`${raw}T00:00:00.000Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(chosen.getTime()) || chosen.toISOString().slice(0, 10) !== raw) {
+        throw new BadRequestException({ code: 'REVERSAL_DATE_INVALID', message: 'The reversal date must be a real date written as YYYY-MM-DD' });
+      }
+      const day = (d: Date) => d.toISOString().slice(0, 10);
+      if (raw < day(original.entryDate) || raw > day(new Date())) {
+        throw new BadRequestException({ code: 'REVERSAL_DATE_RANGE', message: 'The reversal date cannot be before the entry or in the future', params: { day: day(original.entryDate) } });
+      }
+      reversalDate = chosen;
+    }
     const period = await this.periods.periodFor(
       this.prisma,
       companyId,

@@ -62,9 +62,17 @@ const Map<String, List<String>> codedRefusals = {
     'المدة المدخلة تتداخل مع الفترة {code} (من {from} إلى {to}). اختر مدة لا تتقاطع مع فترة موجودة. لم تُحفظ الفترة.',
     'The range you entered overlaps the period {code} (from {from} to {to}). Choose a range that does not cross an existing period. The period was not saved.',
   ],
+  'REVERSAL_DATE_INVALID': [
+    'تاريخ العكس غير صحيح. اختر تاريخًا حقيقيًا من التقويم ثم أعد العكس. لم يُعكس شيء.',
+    'The reversal date is not valid. Choose a real date from the calendar and reverse again. Nothing was reversed.',
+  ],
+  'REVERSAL_DATE_RANGE': [
+    'تاريخ العكس لا يسبق تاريخ القيد ({day}) ولا يكون بعد اليوم. اختر تاريخًا بينهما ثم أعد العكس. لم يُعكس شيء.',
+    'The reversal date cannot be before the entry date ({day}) or after today. Choose a date between them and reverse again. Nothing was reversed.',
+  ],
   'PERIOD_CLOSED_REVERSAL': [
-    'الفترة {code} مغلقة فلا يمكن تسجيل العكس بتاريخ {day}. اختر تاريخ عكس في فترة مفتوحة فالفترة المقفلة لا تُعاد فتحها في البرنامج. لم يُعكس شيء.',
-    'The period {code} is closed, so the reversal cannot be dated {day}. Choose a reversal date in an open period because a closed period cannot be reopened in the program. Nothing was reversed.',
+    'الفترة {code} مغلقة فلا يمكن تسجيل العكس بتاريخ {day}. اعكس القيد مرة أخرى واختر تاريخ عكس داخل فترة مفتوحة، فالفترة المقفلة لا تُعاد فتحها في البرنامج. لم يُعكس شيء.',
+    'The period {code} is closed, so the reversal cannot be dated {day}. Reverse the entry again and choose a reversal date inside an open period, because a closed period cannot be reopened in the program. Nothing was reversed.',
   ],
   'OPENING_ITEM_HAS_STOCK': [
     'الصنف {code} له رصيد افتتاحي مسجَّل عند إنشائه. احذف ذلك الرصيد أو اترك الصنف خارج هذا المستند. لم يُحفظ شيء.',

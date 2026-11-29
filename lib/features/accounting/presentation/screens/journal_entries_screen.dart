@@ -135,10 +135,30 @@ class _JournalEntriesScreenState extends ConsumerState<JournalEntriesScreen> {
         destructive: action == 'reverse' || action == 'cancel',
       );
       if (!ok || !mounted) return;
+      Object? body;
+      if (action == 'reverse') {
+        // The reversal is dated by the user: today by default, any earlier day back to the
+        // entry date. A closed period at today's date is passed by choosing an open day.
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final entryDay = DateTime.tryParse(text(row, 'entryDate'));
+        final first = entryDay == null || entryDay.isAfter(today)
+            ? today
+            : DateTime(entryDay.year, entryDay.month, entryDay.day);
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: today,
+          firstDate: first,
+          lastDate: today,
+          helpText: _label('تاريخ قيد العكس', 'Reversal date'),
+        );
+        if (picked == null || !mounted) return;
+        body = {'date': DateFormat('yyyy-MM-dd', 'en').format(picked)};
+      }
       await _run(
         () => ref
             .read(apiClientProvider)
-            .post('/accounting/journal-entries/${row['id']}/$action'),
+            .post('/accounting/journal-entries/${row['id']}/$action', body: body),
         success,
       );
     } finally {
