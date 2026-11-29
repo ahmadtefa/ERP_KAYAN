@@ -1549,7 +1549,7 @@ class _StockVoucherCreateScreenState
                           controller: _date,
                           readOnly: true,
                           onTap: () async {
-                            final today = DateTime.now();
+                            final today = DateUtils.dateOnly(DateTime.now());
                             final current = DateTime.tryParse(_date.text.trim()) ?? today;
                             final picked = await showDatePicker(
                               context: context,
