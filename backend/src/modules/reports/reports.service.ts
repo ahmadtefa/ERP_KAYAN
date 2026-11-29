@@ -283,8 +283,10 @@ export class ReportsService {
     return out;
   }
 
-  async customerBalances(companyId: string, query: { asOf?: string | null; branchId?: string }) {
-    const asOf = query.asOf ? this.parseDate(query.asOf, 'asOf') : new Date();
+  async customerBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
+    // The balance is read as of the end of the period the person chose when no explicit date is sent.
+    const asOfText = query.asOf || query.to;
+    const asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date();
 
     const customers = await this.prisma.customer.findMany({
       where: { companyId, deletedAt: null },
@@ -415,8 +417,10 @@ export class ReportsService {
   }
 
   /** The mirror image: what the company still owes each supplier. */
-  async supplierBalances(companyId: string, query: { asOf?: string | null; branchId?: string }) {
-    const asOf = query.asOf ? this.parseDate(query.asOf, 'asOf') : new Date();
+  async supplierBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
+    // The balance is read as of the end of the period the person chose when no explicit date is sent.
+    const asOfText = query.asOf || query.to;
+    const asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date();
 
     const suppliers = await this.prisma.supplier.findMany({
       where: { companyId, deletedAt: null },

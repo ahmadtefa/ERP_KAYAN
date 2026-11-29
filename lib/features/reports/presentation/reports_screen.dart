@@ -16,6 +16,7 @@ import '../../accounting/presentation/providers/chart_of_accounts_providers.dart
 import '../../auth/domain/entities/app_user.dart';
 import '../../auth/presentation/providers/auth_providers.dart';
 import '../../common/presentation/screens/module_scaffold.dart';
+import '../../settings/presentation/providers/company_providers.dart';
 import '../../data/presentation/widgets/export_actions.dart';
 import 'report_providers.dart';
 
@@ -228,6 +229,38 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                 .where((entry) => _visibleTabs.contains(entry.key))
                 .map((entry) => entry.value)
                 .toList(growable: false),
+          ),
+          Builder(
+            builder: (context) {
+              final branches =
+                  ref.watch(branchesProvider).asData?.value ?? const [];
+              if (branches.length < 2) return const SizedBox.shrink();
+              final arabic =
+                  Localizations.localeOf(context).languageCode == 'ar';
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: DropdownButton<String?>(
+                    value: ref.watch(reportBranchProvider),
+                    hint: Text(_t(context, 'كل الفروع', 'All branches')),
+                    items: [
+                      DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text(_t(context, 'كل الفروع', 'All branches')),
+                      ),
+                      for (final b in branches)
+                        DropdownMenuItem<String?>(
+                          value: text(b, 'id'),
+                          child: Text(localizedRecordName(b, arabic: arabic)),
+                        ),
+                    ],
+                    onChanged: (v) =>
+                        ref.read(reportBranchProvider.notifier).choose(v),
+                  ),
+                ),
+              );
+            },
           ),
           // Download and print always reflect the tab that is open and the
           // period on screen, because they are built from the same values.
@@ -625,8 +658,9 @@ class _BalancesTab extends ConsumerWidget {
     final l10n = context.l10n;
     final period = ref.watch(periodProvider);
     final async = ref.watch(
-      reportProvider('$path?from=${period.from}&to=${period.to}'),
+      reportProvider('$path?asOf=${period.to}'),
     );
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
 
     return AsyncStateView<Json>(
       value: async,
@@ -641,38 +675,70 @@ class _BalancesTab extends ConsumerWidget {
         final showsOnAccount = rows.any(
           (row) => amount(row, 'onAccount') != '0.0000',
         );
-        return RecordsTable(
-          rows: rows,
-          columns: [
-            ColumnSpec(
-              l10n.accountCode,
-              value: (r) => text(r, 'code'),
-              emphasise: true,
-            ),
-            ColumnSpec('Name', value: (r) => text(r, 'nameEn')),
-            ColumnSpec(
-              isCustomer ? l10n.customer : l10n.supplier,
-              value: (r) => text(r, 'nameAr'),
-            ),
-            ColumnSpec(
-              l10n.balance,
-              numeric: true,
-              value: (r) => formatAmount(asString(r['balance'])),
-              emphasise: !showsOnAccount,
-            ),
-            if (showsOnAccount) ...[
-              ColumnSpec(
-                _t(context, 'على الحساب', 'On account'),
-                numeric: true,
-                value: (r) => formatAmount(amount(r, 'onAccount')),
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  '${_t(context, 'الرصيد حتى تاريخ', 'Balance as of')}: ${text(data, 'asOf', fallback: period.to)}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ),
-              ColumnSpec(
-                _t(context, 'الصافي', 'Net'),
-                numeric: true,
-                value: (r) => formatAmount(amount(r, 'netBalance')),
-                emphasise: true,
+            ),
+            Expanded(
+              child: RecordsTable(
+                rows: rows,
+                columns: [
+                  ColumnSpec(
+                    l10n.accountCode,
+                    value: (r) => text(r, 'code'),
+                    emphasise: true,
+                  ),
+                  ColumnSpec(
+                    isCustomer ? l10n.customer : l10n.supplier,
+                    value: (r) => localizedRecordName(r, arabic: arabic),
+                  ),
+                  ColumnSpec(
+                    _t(context, 'رصيد أول المدة', 'Opening balance'),
+                    numeric: true,
+                    value: (r) => formatAmount(amount(r, 'openingBalance')),
+                  ),
+                  ColumnSpec(
+                    isCustomer
+                        ? _t(context, 'إجمالي الفواتير', 'Invoiced')
+                        : _t(context, 'إجمالي فواتير الشراء', 'Purchased'),
+                    numeric: true,
+                    value: (r) => formatAmount(amount(r, 'invoiced')),
+                  ),
+                  ColumnSpec(
+                    _t(context, 'المسدَّد', 'Paid'),
+                    numeric: true,
+                    value: (r) => formatAmount(amount(r, 'paid')),
+                  ),
+                  ColumnSpec(
+                    l10n.balance,
+                    numeric: true,
+                    value: (r) => formatAmount(asString(r['balance'])),
+                    emphasise: !showsOnAccount,
+                  ),
+                  if (showsOnAccount) ...[
+                    ColumnSpec(
+                      _t(context, 'على الحساب', 'On account'),
+                      numeric: true,
+                      value: (r) => formatAmount(amount(r, 'onAccount')),
+                    ),
+                    ColumnSpec(
+                      _t(context, 'الصافي', 'Net'),
+                      numeric: true,
+                      value: (r) => formatAmount(amount(r, 'netBalance')),
+                      emphasise: true,
+                    ),
+                  ],
+                ],
               ),
-            ],
+            ),
           ],
         );
       },
