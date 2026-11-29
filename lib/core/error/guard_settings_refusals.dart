@@ -30,6 +30,10 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'هذا الصنف قيد الجرد في الجرد {code}، فلا يمكن إخراج كمية منه الآن حتى لا تُحسب مرتين. أنهِ الجرد أو ألغه ثم أعد المحاولة. لم يتغير شيء.',
     'This item is being counted in stock count {code}, so stock cannot leave it now or it would be counted twice. Finish or cancel the count and try again. Nothing changed.',
   ],
+  'EOS_EMPLOYEE_NOT_LEFT': [
+    'لا تُصرف مكافأة نهاية الخدمة إلا لموظف ترك العمل. سجّل تاريخ ترك العمل في ملف الموظف وغيّر حالته إلى «ترك العمل» ثم أعد المحاولة. لم يتغير شيء.',
+    'End-of-service is paid only to an employee who has left. Record the leaving date on the employee file and set the status to left, then try again. Nothing changed.',
+  ],
   'PERMISSION_MISSING': [
     'لا تملك الصلاحية اللازمة لهذا الإجراء. اطلبها من المدير ثم أعد المحاولة. لم يتغير شيء.',
     'You do not have the permission this action needs. Ask an administrator for it and try again. Nothing changed.',

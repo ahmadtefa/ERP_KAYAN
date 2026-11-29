@@ -105,5 +105,8 @@ export function loanInstalmentDue(amount: string, instalments: number, remaining
   const plan = r2(D(amount).div(instalments));
   const left = D(remaining);
   if (left.lte(0)) return D(0);
+  // Rounding the plan to cents can leave a few cents after the last full instalment (1000 / 3 leaves 0.01):
+  // that residue goes into the last instalment instead of becoming one more month of 0.01.
+  if (left.gt(plan) && left.sub(plan).lte(D('0.01').mul(instalments))) return left;
   return Prisma.Decimal.min(plan, left);
 }

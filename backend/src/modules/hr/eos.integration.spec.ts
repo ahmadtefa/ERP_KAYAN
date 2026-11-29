@@ -88,6 +88,8 @@ const vmReady =
   });
 
   it('a payout uses the provision first and expenses only the excess', async () => {
+    await expect(eos.settle(COMPANY, USER, { employeeId: emp.id, amount: '100', payoutDate: '2026-04-01', fundingAccountId: A(8) })).rejects.toMatchObject({ response: { code: 'EOS_EMPLOYEE_NOT_LEFT' } });
+    await hr.updateEmployee(COMPANY, USER, emp.id, { status: 'LEFT', leaveDate: '2026-03-31' } as never);
     await expect(eos.settle(COMPANY, USER, { employeeId: emp.id, amount: '0', payoutDate: '2026-04-01', fundingAccountId: A(8) })).rejects.toMatchObject({ response: { code: 'HR_AMOUNT_BAD' } });
     await expect(eos.settle(COMPANY, USER, { employeeId: emp.id, amount: '100', payoutDate: '2026-04-01', fundingAccountId: A(3) })).rejects.toMatchObject({ response: { code: 'EOS_ACCOUNT_INVALID' } });
     const small: any = await eos.settle(COMPANY, USER, { employeeId: emp.id, amount: '100', payoutDate: '2026-04-01', fundingAccountId: A(8) });

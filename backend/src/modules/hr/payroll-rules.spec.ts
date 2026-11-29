@@ -85,5 +85,9 @@ describe('payroll line', () => {
     expect(loanInstalmentDue('1200', 12, '1200').toFixed(2)).toBe('100.00');
     expect(loanInstalmentDue('1200', 12, '60').toFixed(2)).toBe('60.00');
     expect(loanInstalmentDue('1200', 12, '0').toFixed(2)).toBe('0.00');
+    // 1000 over 3 months: 333.33, 333.33, then 333.34 (no fourth instalment of 0.01).
+    expect(loanInstalmentDue('1000', 3, '1000').toFixed(2)).toBe('333.33');
+    expect(loanInstalmentDue('1000', 3, '666.67').toFixed(2)).toBe('333.33');
+    expect(loanInstalmentDue('1000', 3, '333.34').toFixed(2)).toBe('333.34');
   });
 });
