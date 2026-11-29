@@ -199,7 +199,6 @@ export class CashVouchersService {
     party: { customerId: string | null; supplierId: string | null; counterAccountId: string | null },
     date: Date,
   ): Promise<{ rate: Prisma.Decimal; source: 'TYPED' | 'TABLE' } | null> {
-    if (accountCurrency === 'EGP') return null;
     const [co] = await this.prisma.$queryRaw<{ currency: string }[]>(Prisma.sql`SELECT currency FROM companies WHERE id = ${companyId}::uuid`);
     if (accountCurrency === (co?.currency ?? 'EGP')) return null;
     // A receipt from a customer that settles foreign-currency sales invoices is the one

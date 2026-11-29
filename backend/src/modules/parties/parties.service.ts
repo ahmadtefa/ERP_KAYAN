@@ -195,7 +195,12 @@ export class PartiesService {
     for (const voucher of vouchers) {
       for (const allocation of voucher.allocations) {
         const settled = base.get(allocation.id);
-        if (settled) allocation.amount = settled;
+        if (settled) {
+          allocation.amount = settled;
+          // The voucher's own amount is in the account's foreign currency: statements must
+          // read the settled company-currency allocations, not that raw figure.
+          (voucher as { settledInCompanyCurrency?: boolean }).settledInCompanyCurrency = true;
+        }
       }
     }
     return vouchers;
@@ -325,7 +330,7 @@ export class PartiesService {
     const attributed = (voucher: (typeof vouchers)[number]) => {
       const named =
         kind === 'customer' ? voucher.customerId === id : voucher.supplierId === id;
-      if (named) return voucher.amount;
+      if (named && !(voucher as { settledInCompanyCurrency?: boolean }).settledInCompanyCurrency) return voucher.amount;
       return voucher.allocations.reduce(
         (sum, allocation) => sum.plus(allocation.amount),
         new Prisma.Decimal(0),
@@ -604,7 +609,7 @@ export class PartiesService {
       // debits them (we paid / they received). See the voucher posting.
       const isReceipt = voucher.kind === 'RECEIPT';
       const named = kind === 'customer' ? voucher.customerId === id : voucher.supplierId === id;
-      const amount = named
+      const amount = named && !(voucher as { settledInCompanyCurrency?: boolean }).settledInCompanyCurrency
         ? voucher.amount
         : voucher.allocations.reduce(
             (sum, allocation) => sum.plus(allocation.amount),
