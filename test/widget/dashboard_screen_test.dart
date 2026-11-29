@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:erp_kayan/app/theme/app_theme.dart';
 import 'package:erp_kayan/l10n/generated/app_localizations.dart';
+import 'package:erp_kayan/core/error/failure.dart';
 import 'package:erp_kayan/core/json/json_utils.dart';
 import 'package:erp_kayan/features/auth/domain/entities/app_user.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
@@ -213,6 +214,27 @@ void main() {
     expect(find.text('Inventory value'), findsNothing);
     expect(find.text('Top customers'), findsNothing);
     expect(find.text('Monthly performance'), findsNothing);
+  });
+
+  testWidgets('a failed dashboard load explains the real failure, not always the connection', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          currentUserProvider.overrideWithValue(_dashboardUser),
+          notificationFeedProvider.overrideWith((ref) async => <Json>[]),
+          dashboardSummaryProvider.overrideWith(
+            (ref) async => throw const ApiFailure('raw server text', statusCode: 403),
+          ),
+          dashboardMonthlyProvider.overrideWith((ref) async => _monthly),
+        ],
+        child: wrapWithApp(child: const DashboardScreen(), locale: const Locale('en')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Check the connection and try again'), findsNothing);
+    expect(find.textContaining('raw server text'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
   });
 
   testWidgets('shows a simple localized home when no dashboard indicator is allowed', (tester) async {

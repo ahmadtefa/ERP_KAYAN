@@ -672,10 +672,7 @@ class _NotificationCenterScreenState
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            _t(
-                              'تعذر تحميل التنبيهات. تحقق من الاتصال ثم أعد المحاولة.',
-                              'Notifications could not be loaded. Check the connection and retry.',
-                            ),
+                            presentErrorText(context, snapshot.error),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: AppSpacing.sm),

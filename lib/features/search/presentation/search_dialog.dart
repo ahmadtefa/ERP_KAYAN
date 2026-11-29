@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/design_tokens.dart';
 import '../../../core/json/amount_format.dart';
 import '../../../core/json/json_utils.dart';
+import '../../../shared/widgets/app_error_dialog.dart';
 import '../../dashboard/presentation/providers/dashboard_providers.dart';
 /// The one search box: documents, partners and items answered together, so
 /// nobody has to open every screen to find an invoice by its number.
@@ -127,9 +128,7 @@ class _GlobalSearchDialogState extends ConsumerState<_GlobalSearchDialog> {
                         child: Padding(
                           padding: const EdgeInsets.all(20),
                           child: Text(
-                            arabic
-                                ? 'تعذر إتمام البحث. تحقق من الاتصال ثم أعد المحاولة.'
-                                : 'The search could not run. Check the connection and try again.',
+                            presentErrorText(context, error),
                             textAlign: TextAlign.center,
                           ),
                         ),

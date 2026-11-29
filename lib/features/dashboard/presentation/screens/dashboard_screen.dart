@@ -6,6 +6,7 @@ import '../../../../app/router/app_router.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
+import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/kpi_card.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/surface_card.dart';
@@ -84,6 +85,7 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 error: (error, _) => _ErrorCard(
                   arabic: arabic,
+                  error: error,
                   onRetry: () => ref.invalidate(dashboardSummaryProvider),
                 ),
                 data: (summary) => _SummarySections(
@@ -828,9 +830,17 @@ Set<String> _dashboardSectionsFor(AppUser? user) {
 }
 
 class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({required this.arabic, required this.onRetry});
+  const _ErrorCard({
+    required this.arabic,
+    required this.error,
+    required this.onRetry,
+  });
 
   final bool arabic;
+
+  /// The real failure: its cause (no permission, server problem, no connection)
+  /// is explained from its code instead of always blaming the connection.
+  final Object error;
   final VoidCallback onRetry;
 
   @override
@@ -855,9 +865,7 @@ class _ErrorCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            arabic
-                ? 'تعذر تحميل مؤشرات لوحة التحكم. تحقق من الاتصال ثم أعد المحاولة.'
-                : 'The dashboard figures could not be loaded. Check the connection and try again.',
+            presentErrorText(context, error),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
