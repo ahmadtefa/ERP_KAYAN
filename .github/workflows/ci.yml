@@ -871,6 +871,14 @@ jobs:
             exit 1
           fi
 
+          echo "Running the concurrent-vouchers scenario..."
+          if ! ADMIN_USERNAME=ci-admin ADMIN_PASSWORD=CI-only-Admin-Password-12345 python ../scripts/ci-diagnose.py bash -o pipefail -c 'node scripts/scenario-concurrent-vouchers.mjs http://127.0.0.1:3000/api/v1 | tee /tmp/kayan-concurrent-vouchers.log'; then
+            echo "::group::API logs after concurrent-vouchers scenario failure"
+            cat /tmp/kayan-regressions-api.log
+            echo "::endgroup::"
+            exit 1
+          fi
+
           echo "Running the two-company tenant isolation scenario (last: it adds a second company)..."
           if ! ADMIN_USERNAME=ci-admin ADMIN_PASSWORD=CI-only-Admin-Password-12345 python ../scripts/ci-diagnose.py bash -o pipefail -c 'node scripts/scenario-tenant-isolation.mjs http://127.0.0.1:3000/api/v1 | tee /tmp/kayan-tenant-isolation.log'; then
             echo "::group::API logs after tenant isolation scenario failure"

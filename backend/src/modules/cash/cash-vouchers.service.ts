@@ -467,6 +467,17 @@ export class CashVouchersService {
       const voucherRate = voucherFx ? new Prisma.Decimal(voucherFx.rate) : null;
       const settled: Array<{ allocationId: string; base: Prisma.Decimal; foreign: Prisma.Decimal; diff: Prisma.Decimal }> = [];
 
+      // Lock every invoice this voucher settles up front, in id order. Two vouchers that list the same
+      // invoices in opposite orders would otherwise each hold one row and wait for the other (deadlock).
+      for (const [table, ids] of [
+        ['sales_invoices', voucher.allocations.map((a) => a.salesInvoiceId)],
+        ['purchase_invoices', voucher.allocations.map((a) => a.purchaseInvoiceId)],
+      ] as const) {
+        const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))].sort();
+        if (unique.length === 0) continue;
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM ${Prisma.raw(table)} WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`);
+      }
+
       // ---- allocations: what the money settled
       let allocated = new Prisma.Decimal(0);
       for (const allocation of voucher.allocations) {
