@@ -46,6 +46,10 @@ void main() {
     expect(formatAmount('0.0000'), '0.00');
     expect(formatAmount('-250.0000'), '-250.00');
     expect(formatAmount(null), '');
+    expect(formatAmount('2.3450'), '2.35');
+    expect(formatAmount('2.3449'), '2.34');
+    expect(formatAmount('999.9950'), '1,000.00');
+    expect(formatAmount('-0.0040'), '0.00');
   });
 
   test('quantities drop trailing zeros', () {

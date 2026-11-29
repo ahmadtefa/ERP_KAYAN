@@ -25,6 +25,9 @@ export interface TableTotal {
   value: string;
   /// How many of the leading columns the label spans in the printed page.
   stretch?: number;
+  /// Key of the column the value is printed under (its label spans the columns before it).
+  /// Without it the value sits under the last column.
+  column?: string;
 }
 
 export interface TableMeta {

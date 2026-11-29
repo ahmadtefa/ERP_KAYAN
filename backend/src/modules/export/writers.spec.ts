@@ -135,3 +135,35 @@ describe('export writers', () => {
     });
   });
 });
+
+describe('printed page figures and totals', () => {
+  it('prints thousands separators and at least two decimals, never rounding', () => {
+    const { printNumber } = require('./writers');
+    expect(printNumber('11400.0000')).toBe('11,400.00');
+    expect(printNumber('-149.5')).toBe('-149.50');
+    expect(printNumber('0.1234')).toBe('0.1234');
+    expect(printNumber('1234567')).toBe('1,234,567.00');
+    expect(printNumber('INV-001')).toBe('INV-001');
+    expect(printNumber('')).toBe('');
+  });
+
+  it('puts each total under its own column and fixes A4 paper, ltr numbers and the Cairo time', () => {
+    const { toPrintHtml } = require('./writers');
+    const html: string = toPrintHtml({
+      slug: 't', titleEn: 'T', titleAr: 'ت', meta: [],
+      columns: [
+        { key: 'a', labelEn: 'A', labelAr: 'أ' },
+        { key: 'debit', labelEn: 'Debit', labelAr: 'مدين', numeric: true },
+        { key: 'credit', labelEn: 'Credit', labelAr: 'دائن', numeric: true },
+        { key: 'bal', labelEn: 'Bal', labelAr: 'رصيد', numeric: true },
+      ],
+      rows: [{ a: 'x', debit: '1500.0000', credit: '0', bal: '-1500' }],
+      totals: [{ labelEn: 'Total debit', labelAr: 'مدين', value: '1500', column: 'debit' }],
+      notes: [],
+    }, 'en', 'Co', { generatedAt: new Date('2026-06-01T21:30:00Z') });
+    expect(html).toContain('@page { size: A4;');
+    expect(html).toContain('<td class="num" dir="ltr">-1,500.00</td>');
+    expect(html).toContain('<tr><th colspan="1">Total debit</th><td class="num" dir="ltr">1,500.00</td><td colspan="2"></td></tr>');
+    expect(html).toContain('2026-06-02 00:30 (Cairo)');
+  });
+});

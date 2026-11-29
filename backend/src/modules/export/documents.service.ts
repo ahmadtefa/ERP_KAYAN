@@ -73,7 +73,7 @@ const STATUS_AR: Record<string, string> = {
   DRAFT: 'مسودة', POSTED: 'مرحَّل', REVERSED: 'معكوس', CANCELLED: 'ملغى', CANCELED: 'ملغى',
   PENDING_APPROVAL: 'بانتظار الاعتماد', APPROVED: 'معتمد', REJECTED: 'مرفوض', SENT: 'مرسل',
   ACCEPTED: 'مقبول', EXPIRED: 'منتهي', CONVERTED: 'محوَّل', OPEN: 'مفتوح', CLOSED: 'مغلق',
-  PARTIALLY_PAID: 'مدفوع جزئيًا', PAID: 'مدفوع', VOID: 'ملغى',
+  PARTIALLY_PAID: 'مدفوع جزئيًا', FULFILLED: 'منفَّذ بالكامل', PARTIALLY_FULFILLED: 'منفَّذ جزئيًا', PARTIALLY_RECEIVED: 'مستلم جزئيًا', RECEIVED: 'مستلم', IN_TRANSIT: 'في الطريق', COMPLETED: 'مكتمل', PAID: 'مدفوع', VOID: 'ملغى',
 };
 function statusText(status: unknown, lang: 'ar' | 'en'): string {
   const raw = String(status ?? '');
@@ -104,9 +104,9 @@ export class DocumentsService {
       case 'purchase-invoice':
         return this.purchaseInvoice(companyId, id, lang, branchScope);
       case 'sales-order':
-        return this.salesOrder(companyId, id, branchScope);
+        return this.salesOrder(companyId, id, branchScope, lang);
       case 'purchase-order':
-        return this.purchaseOrder(companyId, id, branchScope);
+        return this.purchaseOrder(companyId, id, branchScope, lang);
       case 'sales-quotation':
         return this.salesQuotation(companyId, id, lang, branchScope);
       case 'cash-voucher':
@@ -294,6 +294,7 @@ export class DocumentsService {
     companyId: string,
     id: string,
     branchScope: string[] | null,
+    lang: 'ar' | 'en' = 'en',
   ): Promise<ReportTable> {
     const order = await this.prisma.salesOrder.findFirst({
       where: {
@@ -318,17 +319,17 @@ export class DocumentsService {
       meta: [
         { labelEn: 'Number', labelAr: 'الرقم', value: order.orderNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: order.orderDate.toISOString().slice(0, 10) },
-        { labelEn: 'Status', labelAr: 'الحالة', value: order.status },
+        { labelEn: 'Status', labelAr: 'الحالة', value: statusText(order.status, lang) },
         {
           labelEn: 'Customer',
           labelAr: 'العميل',
-          value: `${order.customer?.code ?? ''} ${order.customer?.nameEn ?? ''}`.trim(),
+          value: `${order.customer?.code ?? ''} ${(lang === 'ar' ? order.customer?.nameAr || order.customer?.nameEn : order.customer?.nameEn) ?? ''}`.trim(),
         },
       ],
       lines: order.lines.map((l) => ({
         lineNumber: String(l.lineNumber),
         itemCode: l.item?.code ?? '',
-        description: l.description || l.item?.nameEn || '',
+        description: l.description || (lang === 'ar' ? l.item?.nameAr || l.item?.nameEn : l.item?.nameEn) || '',
         unit: l.unitName ?? l.item?.unit ?? '',
         quantity: (l.unitQuantity ?? l.quantity).toFixed(MONEY),
         unitPrice: l.unitPrice.toFixed(MONEY),
@@ -343,6 +344,7 @@ export class DocumentsService {
     companyId: string,
     id: string,
     branchScope: string[] | null,
+    lang: 'ar' | 'en' = 'en',
   ): Promise<ReportTable> {
     const order = await this.prisma.purchaseOrder.findFirst({
       where: {
@@ -367,17 +369,17 @@ export class DocumentsService {
       meta: [
         { labelEn: 'Number', labelAr: 'الرقم', value: order.orderNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: order.orderDate.toISOString().slice(0, 10) },
-        { labelEn: 'Status', labelAr: 'الحالة', value: order.status },
+        { labelEn: 'Status', labelAr: 'الحالة', value: statusText(order.status, lang) },
         {
           labelEn: 'Supplier',
           labelAr: 'المورد',
-          value: `${order.supplier?.code ?? ''} ${order.supplier?.nameEn ?? ''}`.trim(),
+          value: `${order.supplier?.code ?? ''} ${(lang === 'ar' ? order.supplier?.nameAr || order.supplier?.nameEn : order.supplier?.nameEn) ?? ''}`.trim(),
         },
       ],
       lines: order.lines.map((l) => ({
         lineNumber: String(l.lineNumber),
         itemCode: l.item?.code ?? '',
-        description: l.description || l.item?.nameEn || '',
+        description: l.description || (lang === 'ar' ? l.item?.nameAr || l.item?.nameEn : l.item?.nameEn) || '',
         unit: l.unitName ?? l.item?.unit ?? '',
         quantity: (l.unitQuantity ?? l.quantity).toFixed(MONEY),
         unitPrice: l.unitPrice.toFixed(MONEY),

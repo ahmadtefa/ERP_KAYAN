@@ -10,14 +10,23 @@ String formatAmount(String? raw, {int decimals = 2, String? locale}) {
   final negative = raw.startsWith('-');
   final digits = negative ? raw.substring(1) : raw;
   final parts = digits.split('.');
-  final whole = parts.first.isEmpty ? '0' : parts.first;
+  var whole = parts.first.isEmpty ? '0' : parts.first;
   final fraction = parts.length > 1 ? parts[1] : '';
 
+  // Half-up on the decimal digits, the same rule the server uses: 2.345 reads 2.35,
+  // never 2.34. Done on the digit string, so no double is involved.
+  var kept = fraction.padRight(decimals, '0').substring(0, decimals);
+  if (fraction.length > decimals && fraction.codeUnitAt(decimals) >= 0x35) {
+    final bumped = (BigInt.parse('$whole$kept') + BigInt.one).toString().padLeft(whole.length + decimals, '0');
+    whole = bumped.substring(0, bumped.length - decimals);
+    kept = bumped.substring(bumped.length - decimals);
+  }
+  final isZero = RegExp(r'^0*$').hasMatch('$whole$kept');
+
   final buffer = StringBuffer()
-    ..write(negative ? '-' : '')
+    ..write(negative && !isZero ? '-' : '')
     ..write(_group(whole, locale));
   if (decimals > 0) {
-    final kept = fraction.padRight(decimals, '0').substring(0, decimals);
     buffer..write('.')..write(kept);
   }
   return buffer.toString();

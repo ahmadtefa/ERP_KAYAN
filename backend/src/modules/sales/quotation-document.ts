@@ -709,7 +709,7 @@ ${NASKH_FONT_FACE}
   .page-bg .watermark {
     position: absolute; top: 118mm; left: 8mm; right: 8mm; text-align: center;
     color: ${PRIMARY}; opacity: 0.04; font-size: 62pt; font-weight: 700;
-    letter-spacing: 0.06em; transform: rotate(-22deg); white-space: nowrap;
+    transform: rotate(-22deg); white-space: nowrap;
   }
 
   .page-bg .page-footer {
@@ -736,12 +736,12 @@ ${NASKH_FONT_FACE}
 
   .title-band { text-align: center; padding: 1mm 0 3mm; }
   .title-band .rule { width: 18mm; height: 0.8mm; background: ${SECONDARY}; margin: 0 auto 3mm; }
-  .title-band h2 { margin: 0; color: ${PRIMARY_DEEP}; font-size: 21pt; font-weight: 700; line-height: 1.15; letter-spacing: 0.01em; }
+  .title-band h2 { margin: 0; color: ${PRIMARY_DEEP}; font-size: 21pt; font-weight: 700; line-height: 1.15; }
   .title-band .english { margin-top: 1mm; color: ${MUTED}; font-size: 8.5pt; line-height: 1.2; letter-spacing: 0.18em; text-transform: uppercase; }
   .title-band .number { margin-top: 1.5mm; color: ${PRIMARY_DEEP}; font-size: 10pt; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
   .panels { display: flex; gap: 4mm; margin-bottom: 4mm; }
   .panel { flex: 1; border: 0.3mm solid ${LINE}; border-radius: 1.5mm; padding: 2.4mm 3mm; background: ${SURFACE}; }
-  .panel .eyebrow { color: ${PRIMARY}; font-size: 7.5pt; line-height: 1.2; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 1.2mm; }
+  .panel .eyebrow { color: ${PRIMARY}; font-size: 7.5pt; line-height: 1.2; font-weight: 800; text-transform: uppercase; margin-bottom: 1.2mm; }
   .panel h3 { margin: 0 0 0.6mm; font-size: 10.5pt; line-height: 1.25; }
   .panel .code { color: ${MUTED}; font-size: 8pt; line-height: 1.3; margin-bottom: 1.5mm; }
   .panel .row { display: flex; justify-content: space-between; gap: 4mm; font-size: 8.2pt; line-height: 1.25; padding: 0.15mm 0; }

@@ -198,34 +198,42 @@ export class ReportTablesService {
       nameEn: `${'  '.repeat(group.depth)}${group.nameEn} (subtotal)`,
       nameAr: `${'  '.repeat(group.depth)}${group.nameAr} (إجمالي فرعي)`,
     }));
+    // Numeric code order (1, 2, 11, 101), a heading's subtotal right after its own children.
+    const codeOf = (row: { code: string }) => row.code.replace(' ▸', '');
     const printRows = [...data.rows, ...groupRows].sort((a, b) =>
-      a.code.localeCompare(b.code),
+      codeOf(a).localeCompare(codeOf(b), 'en', { numeric: true }) ||
+      Number(b.code.endsWith('▸')) - Number(a.code.endsWith('▸')),
     );
     const totals: TableTotal[] = [
       {
         labelEn: 'Total movement',
         labelAr: 'إجمالي الحركة',
         value: '',
+        column: 'debit',
       },
       {
         labelEn: 'Movement — debit',
         labelAr: 'حركة مدين',
         value: data.totals.debit,
+        column: 'debit',
       },
       {
         labelEn: 'Movement — credit',
         labelAr: 'حركة دائن',
         value: data.totals.credit,
+        column: 'credit',
       },
       {
         labelEn: 'Closing — debit',
         labelAr: 'رصيد ختامي مدين',
         value: data.totals.closingDebit,
+        column: 'closing',
       },
       {
         labelEn: 'Closing — credit',
         labelAr: 'رصيد ختامي دائن',
         value: data.totals.closingCredit,
+        column: 'closing',
       },
     ];
     // A difference of anything other than zero is a defect, so it is printed
@@ -234,6 +242,7 @@ export class ReportTablesService {
       labelEn: 'Difference (must be zero)',
       labelAr: 'الفرق (لازم يكون صفر)',
       value: data.totals.difference,
+      column: 'closing',
     });
 
     return this.table({
@@ -444,7 +453,7 @@ export class ReportTablesService {
       ],
       rows: movements,
       totals: [
-        { labelEn: 'Closing balance', labelAr: 'الرصيد الختامي', value: data.closing },
+        { labelEn: 'Closing balance', labelAr: 'الرصيد الختامي', value: data.closing, column: 'runningBalance' },
       ],
       notes: [
         {
@@ -1037,9 +1046,9 @@ export class ReportTablesService {
       ],
       rows: data.rows,
       totals: [
-        { labelEn: 'Total debit', labelAr: 'إجمالي المدين', value: data.totalDebit },
-        { labelEn: 'Total credit', labelAr: 'إجمالي الدائن', value: data.totalCredit },
-        { labelEn: 'Closing balance', labelAr: 'الرصيد الختامي', value: data.closingBalance },
+        { labelEn: 'Total debit', labelAr: 'إجمالي المدين', value: data.totalDebit, column: 'debit' },
+        { labelEn: 'Total credit', labelAr: 'إجمالي الدائن', value: data.totalCredit, column: 'credit' },
+        { labelEn: 'Closing balance', labelAr: 'الرصيد الختامي', value: data.closingBalance, column: 'balance' },
       ],
       notes: [],
     });

@@ -61,7 +61,8 @@ export async function toXlsx(
 
   // The company's logo, when it has one, sits by the title. It is decoration
   // with a job: the printed sheet has to say whose numbers these are.
-  if (options.logo?.data?.length) {
+  // Excel takes PNG and JPEG only; another format (WebP) is left out rather than stored under the wrong type.
+  if (options.logo?.data?.length && /^image\/(png|jpe?g)$/i.test(options.logo.mime)) {
     const extension = options.logo.mime === 'image/png' ? 'png' : 'jpeg';
     const imageId = workbook.addImage({
       buffer: options.logo.data as unknown as ExcelBuffer,
@@ -337,8 +338,9 @@ export function toPrintHtml(
         '<tr>' +
         table.columns
           .map((column) => {
-            const value = escapeHtml(textOf(row[column.key]));
-            return `<td class="${column.numeric ? 'num' : ''}">${value || '—'}</td>`;
+            const raw = textOf(row[column.key]);
+            const value = escapeHtml(column.numeric ? printNumber(raw) : raw);
+            return `<td class="${column.numeric ? 'num' : ''}"${column.numeric ? ' dir="ltr"' : ''}>${value || '—'}</td>`;
           })
           .join('') +
         '</tr>',
@@ -346,12 +348,13 @@ export function toPrintHtml(
     .join('');
 
   const totals = table.totals
-    .map(
-      (total) =>
-        `<tr><th colspan="${Math.max(table.columns.length - 1, 1)}">${
-          rtl ? total.labelAr : total.labelEn
-        }</th><td class="num">${escapeHtml(total.value)}</td></tr>`,
-    )
+    .map((total) => {
+      const at = total.column ? table.columns.findIndex((c) => c.key === total.column) : -1;
+      const index = at > 0 ? at : table.columns.length - 1;
+      const rest = table.columns.length - 1 - index;
+      const label = rtl ? total.labelAr : total.labelEn;
+      return `<tr><th colspan="${Math.max(index, 1)}">${label}</th><td class="num" dir="ltr">${escapeHtml(printNumber(total.value))}</td>${rest > 0 ? `<td colspan="${rest}"></td>` : ''}</tr>`;
+    })
     .join('');
 
   const meta = table.meta
@@ -371,7 +374,7 @@ export function toPrintHtml(
     .map((detail) => `<div><span class="label">${escapeHtml(rtl ? detail.labelAr : detail.labelEn)}</span> ${escapeHtml(detail.value)}</div>`)
     .join('');
 
-  const stamp = generatedAt.toISOString().slice(0, 16).replace('T', ' ');
+  const stamp = cairoStamp(generatedAt);
 
   return `<!doctype html>
 <html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}">
@@ -379,6 +382,7 @@ export function toPrintHtml(
 <meta charset="utf-8">
 <title>${escapeHtml(title)} — ${escapeHtml(companyName)}</title>
 <style>
+  @page { size: A4; margin: 12mm; }
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
   body {
@@ -404,7 +408,7 @@ export function toPrintHtml(
   th, td { border: 1px solid #d5d9e0; padding: 6px 8px; text-align: start; }
   thead th { background: #e8eef7; font-weight: 600; }
   tbody tr:nth-child(even) { background: #fafbfd; }
-  .num { text-align: ${rtl ? 'left' : 'right'}; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .num { text-align: ${rtl ? 'left' : 'right'}; font-variant-numeric: tabular-nums; white-space: nowrap; unicode-bidi: isolate; }
   tfoot th, tfoot td { background: #f0f3f8; font-weight: 700; }
   .notes { margin-top: 14px; font-size: 12px; color: #666; }
   .notes ul { margin: 6px 0 0; padding-inline-start: 18px; }
@@ -424,6 +428,7 @@ export function toPrintHtml(
     thead { display: table-header-group; }
     tfoot { display: table-row-group; }
     tr { page-break-inside: avoid; }
+    tfoot tr { break-inside: avoid; }
     .print-foot { display: block; position: fixed; bottom: 0; inset-inline: 0; }
   }
   .print-foot { display: none; font-size: 10px; color: #888; margin-top: 10px; }
@@ -460,6 +465,27 @@ export function toPrintHtml(
   ${options.autoPrint ? '<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),300));</script>' : ''}
 </body>
 </html>`;
+}
+
+/// A figure as a person reads it on paper: thousands separators and at least two decimals
+/// (never fewer, never rounded: the stored digits are kept up to four decimals).
+export function printNumber(text: string): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text.trim());
+  if (!m) return text;
+  const whole = m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  let frac = m[3] ?? '';
+  while (frac.length > 2 && frac.endsWith('0')) frac = frac.slice(0, -1);
+  while (frac.length < 2) frac += '0';
+  return `${m[1]}${whole}.${frac}`;
+}
+
+/// The time on the page is the company's (Cairo), with the zone written, not UTC without a label.
+export function cairoStamp(at: Date): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(at);
+  const g = (t: string) => parts.find((x) => x.type === t)?.value ?? '';
+  return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')} (Cairo)`;
 }
 
 function escapeHtml(value: string): string {
