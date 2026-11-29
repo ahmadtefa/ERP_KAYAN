@@ -455,7 +455,9 @@ export class BudgetsService {
       from: this.day(from),
       to: this.day(to),
       rows,
-      totals: this.totals(rows),
+      // A retired or switched-off budget is shown for reading only: counting it would add
+      // its plan and the same ledger actual a second time next to its replacement.
+      totals: this.totals(rows.filter((row) => row.isActive && !row.retired)),
       basis:
         'Each row compares the company-level budget with posted ledger lines attributed to the same cost centre and account inside the budget own period. When a branch is selected, actuals are restricted to that branch; budgets themselves are not branch-assigned. Nothing is prorated or converted between currencies.',
     };

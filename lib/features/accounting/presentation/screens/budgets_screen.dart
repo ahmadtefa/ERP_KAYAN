@@ -265,7 +265,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           .read(apiClientProvider)
           .delete('/accounting/budgets/${row['id']}');
       await _refresh();
-      if (mounted) showMessage(context, l10n.budgetSaved);
+      if (mounted) showMessage(context, l10n.budgetRetired);
     } catch (error) {
       if (mounted) {
         ref.invalidate(budgetsProvider);

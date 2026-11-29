@@ -55,8 +55,8 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'Restoring this kind needs two permissions together. Ask an administrator for both and try again. Nothing changed.',
   ],
   'BUDGET_REPORT_RESTRICTED': [
-    'أرقام الموازنة على مستوى الشركة لمديري الشركة والمالية فقط. اطلب التقرير منهم أو اختر فرعك. لم يتغير شيء.',
-    'Company-wide budget figures are for company and finance managers only. Ask them for the report or choose your branch. Nothing changed.',
+    'أرقام الموازنة على مستوى الشركة تحتاج صلاحية «إجماليات الشركة». اطلب من المسؤول منح هذه الصلاحية لحسابك، أو اطلب التقرير من مدير المالية. لم يتغير شيء.',
+    'Company-wide budget figures need the "company totals" permission. Ask the administrator to grant it to your account, or ask the finance manager for the report. Nothing changed.',
   ],
   'CREDIT_APPROVAL_UNAVAILABLE': [
     'اعتماد الائتمان غير متاح في هذا الإصدار. لم يتغير شيء.',

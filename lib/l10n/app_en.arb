@@ -549,7 +549,7 @@
   "noBudgets": "No budgets yet",
   "budgetSaved": "Budget saved",
   "retireBudget": "Retire budget",
-  "confirmRetireBudget": "A retired budget keeps its history and leaves the active list. Continue?",
+  "confirmRetireBudget": "A retired budget keeps its history and leaves the active list and the totals. It cannot be reactivated or edited; create a new budget if needed. Continue?",
   "budgetReport": "Budget vs actual",
   "favorable": "Favorable",
   "unfavorable": "Unfavorable",

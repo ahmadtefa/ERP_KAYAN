@@ -1726,7 +1726,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get confirmRetireBudget =>
-      'A retired budget keeps its history and leaves the active list. Continue?';
+      'A retired budget keeps its history and leaves the active list and the totals. It cannot be reactivated or edited; create a new budget if needed. Continue?';
 
   @override
   String get budgetReport => 'Budget vs actual';

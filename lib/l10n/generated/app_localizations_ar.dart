@@ -1718,7 +1718,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get confirmRetireBudget =>
-      'الموازنة الموقوفة تحتفظ بسجلها وتخرج من القائمة النشطة. هل تريد المتابعة؟';
+      'الموازنة الموقوفة تحتفظ بسجلها وتخرج من القائمة النشطة وإجمالياتها، ولا يمكن إعادة تشغيلها أو تعديلها؛ أنشئ موازنة جديدة عند الحاجة. هل تريد المتابعة؟';
 
   @override
   String get budgetReport => 'الموازنة مقابل الفعلي';
