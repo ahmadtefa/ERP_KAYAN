@@ -167,7 +167,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
       context: context,
       initialDate: initialDate,
       firstDate: firstDate,
-      lastDate: DateTime(2100),
+      lastDate: initialDate,
     );
     if (selected != null && mounted) {
       setState(() => _returnDate = _formatDate(selected));

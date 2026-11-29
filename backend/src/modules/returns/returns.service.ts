@@ -278,6 +278,7 @@ export class ReturnsService {
     }
 
     const date = this.date(dto.returnDate, 'returnDate');
+    this.assertNotFuture(date);
     if (date < original.invoiceDate) {
       throw new BadRequestException({ code: 'RETURN_DATE_BEFORE_INVOICE', message: 'The return date cannot be before the invoice date' });
     }
@@ -1198,6 +1199,7 @@ export class ReturnsService {
     }
 
     const date = this.date(dto.returnDate, 'returnDate');
+    this.assertNotFuture(date);
     if (date < original.invoiceDate) {
       throw new BadRequestException({ code: 'RETURN_DATE_BEFORE_INVOICE', message: 'The return date cannot be before the invoice date' });
     }
@@ -2195,6 +2197,17 @@ export class ReturnsService {
       throw new BadRequestException({ code: 'FIELD_NOT_NEGATIVE', message: `${field} cannot be negative`, field });
     }
     return decimal;
+  }
+
+  /// A return records something that already happened. One day of slack keeps a
+  /// user ahead of the server's clock (Cairo is ahead of UTC) from being refused.
+  private assertNotFuture(date: Date): void {
+    const limit = new Date();
+    limit.setUTCHours(0, 0, 0, 0);
+    limit.setUTCDate(limit.getUTCDate() + 1);
+    if (date > limit) {
+      throw new BadRequestException({ code: 'RETURN_DATE_FUTURE', message: 'The return date cannot be in the future' });
+    }
   }
 
   private date(value: string, field: string): Date {

@@ -25,6 +25,10 @@ const Map<String, List<String>> returnRefusals = {
     'المرتجع بلا سطور. اختر سطرًا واحدًا على الأقل ثم احفظ. لم يُحفظ شيء.',
     'The return has no lines. Choose at least one line and save. Nothing was saved.',
   ],
+  'RETURN_DATE_FUTURE': [
+    'تاريخ المرتجع في المستقبل، والمرتجع يسجّل أمرًا حدث فعلًا. اختر تاريخ اليوم أو تاريخًا سابقًا. لم يُحفظ شيء.',
+    'The return date is in the future, and a return records something that has already happened. Choose today or an earlier date. Nothing was saved.',
+  ],
   'RETURN_DATE_BEFORE_INVOICE': [
     'تاريخ المرتجع قبل تاريخ الفاتورة. اختر تاريخًا في يوم الفاتورة أو بعده. لم يُحفظ شيء.',
     'The return date is before the invoice date. Choose a date on or after the invoice date. Nothing was saved.',
