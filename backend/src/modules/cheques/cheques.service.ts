@@ -262,6 +262,11 @@ export class ChequesService {
       throw new BadRequestException({ code: 'VALIDATION', message: 'A short reason is required', field: 'note' });
     }
     const bankId = input.cashAccountId ?? current.cashAccountId;
+    if (input.cashAccountId && input.cashAccountId !== current.cashAccountId) {
+      // The account is written onto the cheque for every action, so it must be this company's own.
+      const own = await this.prisma.cashAccount.findFirst({ where: { id: input.cashAccountId, companyId }, select: { id: true } });
+      if (!own) throw new BadRequestException({ code: 'VALIDATION', message: 'Bank account not found', field: 'cashAccountId' });
+    }
     if (action === 'collect' && !bankId) {
       throw new BadRequestException({ code: 'VALIDATION', message: 'Choose the bank account the cheque is collected into', field: 'cashAccountId' });
     }
