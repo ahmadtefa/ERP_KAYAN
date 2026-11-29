@@ -423,10 +423,10 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
         : _t(
             context,
             'أنت على وشك استعادة أرشيف قاعدة بيانات (DUMP): يستبدل كل الشركات والمستخدمين على هذا الجهاز.\n'
-                'الملفات الخارجية (الصور والمرفقات) والإعدادات والترخيص ليست داخله — استخدم النسخة الكاملة للنظام لذلك.\n'
+                'الملفات الخارجية (الصور والمرفقات) والإعدادات والترخيص ليست داخله. انسخ مجلد المرفقات من الجهاز القديم بنفسك وإلا ظهرت السجلات بلا ملفاتها، والترخيص لا يُنسخ بل يُنقل بمفتاح نقل على هذا الجهاز.\n'
                 'قبل التنفيذ تؤخذ نسخة وقائية من قاعدة البيانات الحالية، وتُجرَّب الاستعادة أولاً على قاعدة منفصلة.',
             'You are about to restore a database archive (DUMP): it replaces every company and user on this installation.\n'
-                'External files (images, attachments), settings and the licence are NOT inside it — use a complete system backup for those.\n'
+                'External files (images, attachments), settings and the licence are NOT inside it. Copy the attachments folder from the old machine yourself, or records will appear without their files; the licence is not copied but moved with a transfer key on this machine.\n'
                 'A protective copy of the current database is taken first, and the restore is rehearsed on a separate database before anything is replaced.',
           );
     final warned = await showDialog<bool>(
