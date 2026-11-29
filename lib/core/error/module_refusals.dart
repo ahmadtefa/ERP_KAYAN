@@ -315,8 +315,8 @@ const Map<String, List<String>> moduleRefusals = {
     'This document was already reversed and cannot be reversed twice. Open the reversal entry in the journal to review it. Nothing changed.',
   ],
   'ONLY_POSTED_REVERSE': [
-    'لا يُعكس إلا المستند المرحّل. المسودة تُعدَّل أو تُحذف بدل عكسها. لم يتغير شيء.',
-    'Only a posted document can be reversed. Edit or delete a draft instead of reversing it. Nothing changed.',
+    'لا يُعكس إلا المستند المرحّل. المسودة لا تُعكس، بل تُرحَّل أو تُلغى من شاشتها. لم يتغير شيء.',
+    'Only a posted document can be reversed. A draft is not reversed; post it or cancel it from its own screen. Nothing changed.',
   ],
   'CASH_ACCOUNT_MISSING': [
     'حساب الصندوق أو البنك المختار غير موجود. اختره من القائمة أو أضفه من شاشة الحسابات النقدية. لم يُحفظ شيء.',

@@ -176,7 +176,7 @@ export class FiscalPeriodsService {
       const period = await tx.fiscalPeriod.findFirst({ where: { id, companyId } });
       if (!period) throw new NotFoundException({ code: 'FISCAL_PERIOD_NOT_FOUND', message: 'Fiscal period not found' });
       if (period.status === PeriodStatus.CLOSED) {
-        throw new BadRequestException({ code: 'PERIOD_CLOSED', message: 'This period is already closed' });
+        throw new BadRequestException({ code: 'PERIOD_ALREADY_CLOSED', message: 'This period is already closed' });
       }
       // Legacy data can contain overlapping periods from earlier releases.
       // The DB posting trigger locks only one matching row, so an ambiguous

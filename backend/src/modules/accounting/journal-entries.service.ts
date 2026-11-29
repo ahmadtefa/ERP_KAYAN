@@ -188,6 +188,15 @@ export class JournalEntriesService {
       new Date(dto.entryDate),
     );
 
+    // A draft dated in a closed period could never be posted, so refuse it now
+    // instead of letting the user fill the whole entry and fail at posting.
+    const draftDay = new Date(dto.entryDate);
+    const draftPeriod = await this.periods.periodFor(this.prisma, companyId, draftDay);
+    if (draftPeriod && draftPeriod.status === 'CLOSED') {
+      const day = draftDay.toISOString().slice(0, 10);
+      throw new BadRequestException({ code: 'PERIOD_CLOSED', message: `Period ${draftPeriod.code} is closed, so nothing can be posted on ${day}`, params: { code: draftPeriod.code, day } });
+    }
+
     // Number allocation and the insert share one transaction: if the insert
     // fails, the reserved number is rolled back with it.
     const created = await this.prisma.$transaction(async (tx) => {

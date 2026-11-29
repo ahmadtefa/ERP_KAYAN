@@ -253,4 +253,8 @@ const Map<String, List<String>> accountingRefusals = {
     'مركز تكلفة أو أكثر غير موجود في هذه الشركة. اختر المراكز من القائمة. لم يُحفظ شيء.',
     'One or more cost centers do not exist in this company. Choose the centers from the list. Nothing was saved.',
   ],
+  'PERIOD_ALREADY_CLOSED': [
+    'هذه الفترة المحاسبية مغلقة من قبل، فلا يمكن إغلاقها مرة أخرى. حدّث قائمة الفترات للاطلاع على حالتها. لم يتغير شيء.',
+    'This fiscal period is already closed, so it cannot be closed again. Reload the period list to see its status. Nothing changed.',
+  ],
 };
