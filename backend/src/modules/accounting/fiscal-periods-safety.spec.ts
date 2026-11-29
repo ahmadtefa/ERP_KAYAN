@@ -88,20 +88,28 @@ describe('fiscal period locking and range validation', () => {
   });
   it('refuses to close legacy overlapping periods', async () => {
     const {service,tx,periods} = setup();
+    periods[0] = {...periods[0],startDate:new Date('2026-11-01T00:00:00Z')}; // a quarter, not a year: whole years close through the year-end close
     periods[1] = {...periods[1],startDate:new Date('2026-12-01T00:00:00Z')};
     await expect(service.close('company','user','one')).rejects.toThrow(/overlaps/);
     expect(tx.fiscalPeriod.update).not.toHaveBeenCalled();
   });
   it('blocks unposted cash transfers when closing a period', async () => {
-    const {service,tx} = setup();
+    const {service,tx,periods} = setup();
+    periods[0] = {...periods[0],startDate:new Date('2026-11-01T00:00:00Z')}; // a quarter, not a year: whole years close through the year-end close
     tx.cashTransfer.count.mockResolvedValue(1);
     await expect(service.close('company','user','one')).rejects.toThrow(/draft document/);
     expect(tx.fiscalPeriod.update).not.toHaveBeenCalled();
   });
   it('makes the close audit part of the same transaction', async () => {
-    const {service,tx,audit} = setup();
+    const {service,tx,audit,periods} = setup();
+    periods[0] = {...periods[0],startDate:new Date('2026-11-01T00:00:00Z')}; // a quarter, not a year: whole years close through the year-end close
     await service.close('company','user','one');
     expect(audit.recordRequired).toHaveBeenCalledWith(expect.objectContaining({action:'fiscal_period.close'}),tx);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+  it('refuses a plain close of a full-year period: the year-end close posts the closing entry', async () => {
+    const {service,tx} = setup();
+    await expect(service.close('company','user','one')).rejects.toMatchObject({response:{code:'PERIOD_USE_YEAR_END_CLOSE'}});
+    expect(tx.fiscalPeriod.update).not.toHaveBeenCalled();
   });
 });

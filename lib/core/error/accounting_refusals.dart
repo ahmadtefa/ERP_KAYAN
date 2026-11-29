@@ -265,4 +265,8 @@ const Map<String, List<String>> accountingRefusals = {
     'الحسابان بعملة أجنبية، والتحويل بين حسابات العملات الأجنبية غير مدعوم بعد لأن القيد يُسجَّل بعملة الشركة. سجّل التحويل بسندَي صرف وقبض بسعر الصرف المناسب. لم يُحفظ شيء.',
     'Both accounts use a foreign currency, and transfers between foreign-currency accounts are not supported yet because the entry is booked in the company currency. Record the transfer as a payment voucher and a receipt voucher at the right exchange rate. Nothing was saved.',
   ],
+  'PERIOD_USE_YEAR_END_CLOSE': [
+    'هذه فترة سنة كاملة، وتُقفل من خيار إقفال السنة لأنه يرحّل ربح السنة أو خسارتها إلى الأرباح المحتجزة ثم يقفل الفترة. اختر إقفال السنة من شاشة الفترات. لم يتغير شيء.',
+    'This period covers a whole year, so it is closed with the year-end close, which moves the year result to retained earnings and then locks the period. Choose the year-end close on the periods screen. Nothing changed.',
+  ],
 };

@@ -178,6 +178,14 @@ export class FiscalPeriodsService {
       if (period.status === PeriodStatus.CLOSED) {
         throw new BadRequestException({ code: 'PERIOD_ALREADY_CLOSED', message: 'This period is already closed' });
       }
+      // A period that spans a whole year is closed through the year-end close, which posts the
+      // closing entry (profit or loss into retained earnings) and locks the period together.
+      // A plain lock would leave the result in revenue and expense accounts and then refuse the
+      // year-end close, with no way back.
+      const spanDays = (period.endDate.getTime() - period.startDate.getTime()) / 86_400_000;
+      if (spanDays >= 360) {
+        throw new BadRequestException({ code: 'PERIOD_USE_YEAR_END_CLOSE', message: 'A full-year period is closed with the year-end close, which also posts the closing entry.' });
+      }
       // Legacy data can contain overlapping periods from earlier releases.
       // The DB posting trigger locks only one matching row, so an ambiguous
       // range is not safe to close until the overlaps are corrected.
