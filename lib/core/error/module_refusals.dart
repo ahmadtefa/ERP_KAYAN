@@ -286,6 +286,10 @@ const Map<String, List<String>> moduleRefusals = {
     'كميات التحويل يجب أن تكون أكبر من صفر قبل الترحيل. صحّح الكميات أو احذف السطر الفارغ ثم أعد الترحيل. لم يتغير شيء.',
     'Transfer quantities must be above zero before posting. Correct the quantities or remove the empty line, then post again. Nothing changed.',
   ],
+  'IDEMPOTENT_REQUEST_IN_PROGRESS': [
+    'هذا الطلب ما زال قيد التنفيذ من محاولة سابقة. انتظر دقيقة ثم افتح السجل للتأكد مما حُفظ قبل أن تعيد الإرسال. لم يُنشأ شيء جديد.',
+    'This request is still being processed from an earlier attempt. Wait a minute, then open the record to check what was saved before you send it again. Nothing new was created.',
+  ],
   'REQUEST_KEY_REUSED': [
     'هذا الطلب أُرسل من قبل بمحتوى مختلف. افتح السجل السابق لتراجعه، أو ابدأ طلبًا جديدًا. لم يُنشأ شيء جديد.',
     'This request was already sent with different content. Open the earlier record to review it, or start a new request. Nothing new was created.',

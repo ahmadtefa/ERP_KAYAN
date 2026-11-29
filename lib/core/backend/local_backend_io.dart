@@ -610,8 +610,22 @@ class LocalBackend {
       'that the address is correct, that both computers are on the same network and that the firewall allows the port, then try again.';
 
   static Future<LocalBackendStatus> _connectToRemote(String address) async {
-    final health = await _healthAt(address);
+    var health = await _healthAt(address);
+    if (health == null) {
+      // One quiet retry: a busy network or a server that is just waking up often answers the second time.
+      await Future<void>.delayed(const Duration(seconds: 2));
+      health = await _healthAt(address);
+    }
     if (health == null) return LocalBackendStatus.failed(_remoteUnreachable(address));
+    if (setupRequiresRecovery(healthValue: health['recoveryRequired'])) {
+      return LocalBackendStatus.failed('$setupRecoveryMessageAr / $setupRecoveryMessageEn');
+    }
+    if (health['needsSetup'] == true) {
+      return LocalBackendStatus.failed(
+        'الجهاز الرئيسي لم يُعدّ بعد: لم يُنشأ فيه المدير الأول. افتح البرنامج على الجهاز الرئيسي وأنشئ المدير الأول، ثم أعد المحاولة من هذا الجهاز. / '
+        'The main computer is not set up yet: its first administrator has not been created. Open the program on the main computer and create the first administrator, then try again from this computer.',
+      );
+    }
     final licenceProblem = _licenceStateProblem(health);
     if (licenceProblem != null) return LocalBackendStatus.failed(licenceProblem);
     final minimum = '${health['minClientVersion'] ?? ''}';
@@ -627,7 +641,7 @@ class LocalBackend {
   }
 
   /// The version of this program, as set at build time (`--dart-define=KAYAN_APP_VERSION=...`).
-  static const String clientVersion = String.fromEnvironment('KAYAN_APP_VERSION', defaultValue: '0.2.0');
+  static const String clientVersion = AppBuildInfo.version;
 
   /// True when [a] is an older dotted version than [b]; anything after `+` or `-` is ignored.
   static bool isOlderVersion(String a, String b) {

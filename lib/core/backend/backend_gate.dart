@@ -339,14 +339,24 @@ class _CouldNotStart extends StatelessWidget {
                   children: [
                     Icon(Icons.error_outline, size: 44, color: scheme.error),
                     const SizedBox(height: 16),
-                    const Text(
-                      'السيرفر المحلي ما اشتغلش',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'The local server did not start',
-                      style: TextStyle(fontSize: 13, color: Colors.grey),
+                    FutureBuilder<String?>(
+                      future: LocalBackend.savedClientServer(),
+                      builder: (context, snapshot) {
+                        final client = (snapshot.data ?? '').isNotEmpty;
+                        return Column(
+                          children: [
+                            Text(
+                              client ? 'تعذّر الاتصال بالجهاز الرئيسي' : 'تعذّر تشغيل البرنامج على هذا الجهاز',
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              client ? 'Could not connect to the main computer' : 'The program could not start on this computer',
+                              style: const TextStyle(fontSize: 13, color: Colors.grey),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 20),
                     Text(message, style: const TextStyle(fontSize: 15)),

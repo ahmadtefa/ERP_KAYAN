@@ -113,3 +113,15 @@ describe('IdempotencyInterceptor', () => {
     expect(() => new IdempotencyInterceptor(null as never).handle(ctx({ key: 'a b' }).context, { handle: () => of(1) }, new MemoryStore())).toThrow();
   });
 });
+
+describe('IdempotencyStore start-up', () => {
+  it('releases unfinished request keys when the server starts, and survives a missing table', async () => {
+    const { IdempotencyStore } = require('./idempotency.store');
+    const calls: string[] = [];
+    const ok = new IdempotencyStore({ $queryRaw: jest.fn(async (q: { sql?: string; strings?: string[] }) => { calls.push(JSON.stringify(q)); return []; }) });
+    await ok.onApplicationBootstrap();
+    expect(calls.join(' ')).toContain('IN_PROGRESS');
+    const broken = new IdempotencyStore({ $queryRaw: jest.fn(async () => { throw new Error('no table'); }) });
+    await expect(broken.onApplicationBootstrap()).resolves.toBeUndefined();
+  });
+});

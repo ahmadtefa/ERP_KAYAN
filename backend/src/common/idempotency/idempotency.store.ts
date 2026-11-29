@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -24,8 +24,20 @@ export interface IdempotencyStorage {
 }
 
 @Injectable()
-export class IdempotencyStore implements IdempotencyStorage {
+export class IdempotencyStore implements IdempotencyStorage, OnApplicationBootstrap {
   constructor(private readonly prisma: PrismaService) {}
+
+  /// A request that was still running when the server stopped will never finish. Its record is
+  /// released at start-up, so the person who retries is not told "in progress" for five minutes.
+  /// One server serves one database, so no live request is affected.
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      await this.prisma.$queryRaw(Prisma.sql`
+        DELETE FROM idempotency_records WHERE "state" = 'IN_PROGRESS' RETURNING 1 AS gone`);
+    } catch (error) {
+      new Logger('Idempotency').warn(`Could not release unfinished request keys: ${error instanceof Error ? error.message : error}`);
+    }
+  }
 
   async claim(companyId: string, userId: string, key: string, route: string, hash: string): Promise<boolean> {
     // An expired record under the same key is dropped first, so the key is reusable after 24 hours.
