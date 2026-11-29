@@ -301,6 +301,30 @@ class ApiClient {
   /// (null when it did not report one). Paged lists use it to know whether more
   /// pages exist.
   int? lastTotalFor(String path) => _lastTotals[path];
+
+  /// Reads a list the screen shows whole. The server answers one default page; when it reports a larger
+  /// total the remaining pages are read too (same page size, de-duplicated by id, stops when a page adds
+  /// nothing), so nothing past the first page is silently missing.
+  Future<List<Map<String, dynamic>>> getListAll(String path, {Map<String, dynamic>? query}) async {
+    final first = await getList(path, query: query);
+    final total = lastTotalFor(path);
+    if (first.isEmpty || total == null || total <= first.length) return first;
+    final rows = <Map<String, dynamic>>[...first];
+    final known = {for (final r in first) '${r['id']}'};
+    final size = first.length;
+    for (var page = 2; rows.length < total && page <= 200; page++) {
+      final next = await getList(path, query: {...?query, 'page': page, 'pageSize': size});
+      var added = 0;
+      for (final r in next) {
+        if (known.add('${r['id']}')) {
+          rows.add(r);
+          added++;
+        }
+      }
+      if (added == 0 || next.length < size) break;
+    }
+    return rows;
+  }
   final Map<String, int> _lastTotals = {};
 
   /// Reads an endpoint that returns a collection.

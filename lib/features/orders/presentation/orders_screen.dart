@@ -73,7 +73,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     if (key != null) _exitGuard.unregister(key, _exitRelay.canLeave);
     super.dispose();
   }
-  Future<List<Json>> _load() => ref.read(apiClientProvider).getList(_path);
+  Future<List<Json>> _load() => ref.read(apiClientProvider).getListAll(_path);
   void _refresh() => setState(() { _future = _load(); });
 
   Future<void> _create() async {

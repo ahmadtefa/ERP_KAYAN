@@ -79,7 +79,7 @@ final quotationsProvider = FutureProvider<List<Json>>((ref) async {
   final filters = ref.watch(quotationFiltersProvider);
   return ref
       .read(apiClientProvider)
-      .getList('/sales/quotations', query: filters.toQuery());
+      .getListAll('/sales/quotations', query: filters.toQuery());
 });
 
 /// One quotation with its tables, lines, events and issued snapshot.
