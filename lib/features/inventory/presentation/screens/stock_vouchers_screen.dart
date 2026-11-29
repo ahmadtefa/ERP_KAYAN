@@ -22,6 +22,37 @@ const _base = '/inventory/stock-documents';
 String _label(BuildContext context, String ar, String en) =>
     Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
 
+/// Plain wording for the codes the server sends, so no raw code reaches the screen.
+String _kindName(BuildContext c, String kind) => switch (kind.toUpperCase()) {
+  'RECEIPT' => _label(c, 'إذن إضافة', 'Receipt'),
+  'ISSUE' => _label(c, 'إذن صرف', 'Issue'),
+  _ => kind,
+};
+String _statusName(BuildContext c, String status) => switch (status.toLowerCase()) {
+  'draft' => _label(c, 'مسودة', 'Draft'),
+  'reviewed' => _label(c, 'تمت المراجعة', 'Reviewed'),
+  'approved' => _label(c, 'معتمد', 'Approved'),
+  'posted' => _label(c, 'مرحّل', 'Posted'),
+  'reversed' => _label(c, 'معكوس', 'Reversed'),
+  'cancelled' || 'canceled' => _label(c, 'ملغى', 'Cancelled'),
+  _ => status,
+};
+String _actionName(BuildContext c, String action) => switch (action.toUpperCase()) {
+  'CREATE' => _label(c, 'إنشاء', 'Created'),
+  'UPDATE' || 'EDIT' => _label(c, 'تعديل', 'Edited'),
+  'REVIEW' => _label(c, 'مراجعة', 'Reviewed'),
+  'APPROVE' => _label(c, 'اعتماد', 'Approved'),
+  'POST' => _label(c, 'ترحيل', 'Posted'),
+  'REVERSE' => _label(c, 'عكس', 'Reversed'),
+  'CANCEL' => _label(c, 'إلغاء', 'Cancelled'),
+  _ => action,
+};
+/// Date and time as "2026-11-29 14:05" instead of the raw timestamp.
+String _when(String raw) {
+  if (raw.length >= 16 && raw[10] == 'T') return '${raw.substring(0, 10)} ${raw.substring(11, 16)}';
+  return raw.length >= 10 ? raw.substring(0, 10) : raw;
+}
+
 /// A short heading that groups the fields under it, so a long form reads in two parts.
 Widget _sectionHeading(BuildContext context, String title) => Align(
   alignment: AlignmentDirectional.centerStart,
@@ -277,10 +308,10 @@ class _StockVouchersScreenState extends ConsumerState<StockVouchersScreen> {
                                 for (final row in rows)
                                   ListTile(
                                     title: Text(
-                                      '${text(row, 'documentNumber')} • ${text(row, 'voucherKind')}',
+                                      '${text(row, 'documentNumber')} • ${_kindName(context, text(row, 'voucherKind'))}',
                                     ),
                                     subtitle: Text(
-                                      '${text(row, 'documentDate')} • ${text(row, 'status')} • ${text(row, 'counterpartyName')}',
+                                      '${_when(text(row, 'documentDate'))} • ${_statusName(context, text(row, 'status'))} • ${text(row, 'counterpartyName')}',
                                     ),
                                     onTap: () => _detail(text(row, 'id')),
                                   ),
@@ -503,11 +534,11 @@ class _StockVoucherDetailScreenState
               padding: const EdgeInsets.all(20),
               children: [
                 Text(
-                  '${text(doc, 'documentNumber')} • ${text(doc, 'voucherKind')} • $status',
+                  '${text(doc, 'documentNumber')} • ${_kindName(context, text(doc, 'voucherKind'))} • ${_statusName(context, status)}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  '${_label(context, 'التاريخ', 'Date')}: ${text(doc, 'documentDate')}',
+                  '${_label(context, 'التاريخ', 'Date')}: ${_when(text(doc, 'documentDate'))}',
                 ),
                 Text(
                   '${_label(context, 'الجهة', 'Counterparty')}: ${text(doc, 'counterpartyName')}',
@@ -525,13 +556,13 @@ class _StockVoucherDetailScreenState
                   '${_label(context, 'ملاحظات', 'Notes')}: ${text(doc, 'notes', fallback: '—')}',
                 ),
                 Text(
-                  '${_label(context, 'القيد', 'Journal entry')}: ${text(doc, 'journalEntryId', fallback: '—')}',
+                  '${_label(context, 'القيد المحاسبي', 'Journal entry')}: ${asString(doc['journalEntryId']) == null ? _label(context, 'لم يُرحَّل بعد', 'Not posted yet') : _label(context, 'تم إنشاؤه عند الترحيل', 'Created when posted')}',
                 ),
                 Text(
-                  '${_label(context, 'المراجعة', 'Reviewed')}: ${text(doc, 'reviewedAt', fallback: '—')}',
+                  '${_label(context, 'المراجعة', 'Reviewed')}: ${_when(text(doc, 'reviewedAt', fallback: '—'))}',
                 ),
                 Text(
-                  '${_label(context, 'الاعتماد', 'Approved')}: ${text(doc, 'approvedAt', fallback: '—')}',
+                  '${_label(context, 'الاعتماد', 'Approved')}: ${_when(text(doc, 'approvedAt', fallback: '—'))}',
                 ),
                 for (final line in listOf(doc['lines']))
                   ListTile(
@@ -688,9 +719,9 @@ class _VoucherHistoryState extends ConsumerState<_VoucherHistory> {
               children: [
                 for (final event in snapshot.data!)
                   ListTile(
-                    title: Text(text(event, 'action')),
+                    title: Text(_actionName(context, text(event, 'action'))),
                     subtitle: Text(
-                      '${text(event, 'createdAt')} • ${text(event, 'userId')}',
+                      _when(text(event, 'createdAt')),
                     ),
                   ),
               ],
