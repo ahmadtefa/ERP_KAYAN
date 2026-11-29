@@ -261,4 +261,8 @@ const Map<String, List<String>> accountingRefusals = {
     'هذا المستند بعملة أجنبية، ولا يُحوَّل إلى فاتورة تلقائيًا لأن الأرقام ستظهر بعملة الشركة دون تحويل. أنشئ الفاتورة يدويًا بالعملة وسعر الصرف المطلوبين. لم يُحفظ شيء.',
     'This document is in a foreign currency and is not converted to an invoice automatically, because the same numbers would appear in the company currency without conversion. Create the invoice manually with the currency and exchange rate you need. Nothing was saved.',
   ],
+  'TRANSFER_FOREIGN_CURRENCY': [
+    'الحسابان بعملة أجنبية، والتحويل بين حسابات العملات الأجنبية غير مدعوم بعد لأن القيد يُسجَّل بعملة الشركة. سجّل التحويل بسندَي صرف وقبض بسعر الصرف المناسب. لم يُحفظ شيء.',
+    'Both accounts use a foreign currency, and transfers between foreign-currency accounts are not supported yet because the entry is booked in the company currency. Record the transfer as a payment voucher and a receipt voucher at the right exchange rate. Nothing was saved.',
+  ],
 };

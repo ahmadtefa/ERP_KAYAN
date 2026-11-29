@@ -126,6 +126,12 @@ export class CashTransfersService {
       throw new BadRequestException({ code: 'TRANSFER_CURRENCY_MISMATCH', message: `The two accounts use different currencies (${from.currency} and ${to.currency}). ` +
           'A transfer between currencies needs an exchange rate and is not supported yet.' });
     }
+    // The ledger books a transfer in the company currency. Two accounts in the same foreign currency would post
+    // the foreign amount as if it were company currency, so that case is refused until rates are supported.
+    const [company] = await this.prisma.$queryRaw<{ currency: string }[]>(Prisma.sql`SELECT currency FROM companies WHERE id = ${companyId}::uuid`);
+    if (from.currency.toUpperCase() !== (company?.currency ?? 'EGP').toUpperCase()) {
+      throw new BadRequestException({ code: 'TRANSFER_FOREIGN_CURRENCY', message: `Both accounts use ${from.currency}, which is not the company currency; transfers in a foreign currency are not supported yet`, params: { currency: from.currency } });
+    }
     const date = this.date(dto.transferDate);
 
     // A transfer the source box cannot cover is refused at save, like a
