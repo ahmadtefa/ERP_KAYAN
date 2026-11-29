@@ -382,7 +382,14 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
             : '/inventory/warehouses/$id/reactivate',
       );
       await ref.read(warehousesListProvider.notifier).reload();
-      if (mounted) showMessage(context, l10n.createdSuccessfully);
+      if (mounted) {
+        showMessage(
+          context,
+          isActive
+              ? (_arabic ? 'تم إيقاف المخزن.' : 'The warehouse was deactivated.')
+              : (_arabic ? 'تمت إعادة تفعيل المخزن.' : 'The warehouse was reactivated.'),
+        );
+      }
     } catch (error) {
       if (mounted) {
         ref.invalidate(warehousesListProvider);
