@@ -681,7 +681,7 @@ void main() {
     });
 
     testWidgets('split refusal retains all source quantities and reason for correction', (tester) async {
-      final api = _BatchApi(failPost: const ApiFailure('Source B-02 has only 1. Refresh balances and reduce B-02 or choose another source.', statusCode: 400))..secondLocation = true;
+      final api = _BatchApi(failPost: const ApiFailure('Source B-02 has only 1.', statusCode: 400, code: 'LOT_LOCATION_SHORT'))..secondLocation = true;
       await pump(tester, api);
       await tapText(tester, 'Issue');
       await tester.enterText(find.widgetWithText(TextFormField, 'Quantity'), '5');
@@ -691,7 +691,7 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('issue-source-loc-1')), '2');
       await tester.enterText(find.byKey(const ValueKey('issue-source-loc-2')), '3');
       await tapText(tester, 'Issue');
-      expect(find.textContaining('Refresh balances and reduce'), findsOneWidget);
+      expect(find.textContaining('Choose another location or lower the quantity'), findsOneWidget);
       await tapText(tester, 'OK');
       for (final entry in {'loc-1': '2', 'loc-2': '3'}.entries) {
         expect(tester.widget<TextFormField>(find.byKey(ValueKey('issue-source-${entry.key}'))).controller!.text, entry.value);
@@ -881,13 +881,14 @@ void main() {
       );
     });
 
-    testWidgets('a server refusal is shown as the server worded it', (
+    testWidgets('a server refusal is shown through the reviewed template for its code', (
       tester,
     ) async {
       final api = _BatchApi(
         failPost: const ApiFailure(
           'Not enough of lot LOT-A: 2.0000 left',
           statusCode: 400,
+          code: 'LOT_LOCATION_SHORT',
         ),
       );
       await pump(tester, api);
@@ -900,11 +901,11 @@ void main() {
       await tapText(tester, 'Issue');
 
       expect(
-        find.textContaining('Not enough of lot LOT-A'),
+        find.textContaining('does not hold the requested quantity'),
         findsOneWidget,
         reason:
-            'the refusal names the lot and the balance; a generic '
-            '"something went wrong" would not',
+            'the reviewed template says what happened and how to fix it; '
+            'the raw server sentence is never shown',
       );
       expect(api.listCalls, isNot(0));
     });
