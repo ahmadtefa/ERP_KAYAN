@@ -25,6 +25,10 @@ const Map<String, List<String>> accountingRefusals = {
     'توجد موازنة بنفس مركز التكلفة والحساب والفترة. عدّل الموجودة بدل إنشاء أخرى. لم يُحفظ شيء.',
     'A budget for this cost center, account and period already exists. Edit that one instead of creating another. Nothing was saved.',
   ],
+  'BUDGET_OVERLAP': [
+    'توجد موازنة لنفس مركز التكلفة والحساب تغطي جزءًا من هذه الفترة، وبقاؤهما معًا يحسب المصروف الفعلي مرتين. عدّل الفترة الجديدة حتى لا تتقاطع، أو عدّل الموازنة الموجودة. لم يُحفظ شيء.',
+    'A budget for this cost center and account already covers part of this period, so both would count the same actual spending. Change the dates so they do not overlap, or edit the existing budget. Nothing was saved.',
+  ],
   'BUDGET_AMOUNT_INVALID': [
     'مبلغ الموازنة يجب أن يكون رقمًا أكبر من صفر وبحد أقصى أربع خانات عشرية. صحّحه ثم احفظ. لم يُحفظ شيء.',
     'The budget amount must be a number above zero with at most four decimal places. Correct it and save. Nothing was saved.',

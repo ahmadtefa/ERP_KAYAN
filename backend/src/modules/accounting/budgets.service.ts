@@ -552,20 +552,28 @@ export class BudgetsService {
     },
     exceptId?: string,
   ) {
+    // Two budgets for the same cost centre and account whose periods overlap would
+    // both claim the same actual spending, so any overlap is refused, not only an
+    // identical period.
     const duplicate = await this.prisma.budget.findFirst({
       where: {
         companyId,
         deletedAt: null,
         costCenterId: key.costCenterId,
         accountId: key.accountId,
-        periodStart: key.periodStart,
-        periodEnd: key.periodEnd,
+        periodStart: { lte: key.periodEnd },
+        periodEnd: { gte: key.periodStart },
         ...(exceptId ? { id: { not: exceptId } } : {}),
       },
-      select: { id: true },
+      select: { id: true, periodStart: true, periodEnd: true },
     });
     if (duplicate) {
-      throw new ConflictException({ code: 'BUDGET_DUPLICATE', message: 'A budget for this cost center, account and period already exists' });
+      const same = !duplicate.periodStart || !duplicate.periodEnd
+        || (duplicate.periodStart.getTime() === key.periodStart.getTime() && duplicate.periodEnd.getTime() === key.periodEnd.getTime());
+      if (same) {
+        throw new ConflictException({ code: 'BUDGET_DUPLICATE', message: 'A budget for this cost center, account and period already exists' });
+      }
+      throw new ConflictException({ code: 'BUDGET_OVERLAP', message: 'A budget for this cost center and account already covers part of this period' });
     }
   }
 

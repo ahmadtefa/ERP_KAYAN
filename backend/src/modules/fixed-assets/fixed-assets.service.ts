@@ -643,6 +643,11 @@ export class FixedAssetsService {
           ).map((row) => row.assetId),
         );
 
+        const lastByAsset = await this.lastDepreciationByAsset(companyId, ids);
+        const [keyYear, keyMonth] = periodKey.split('-').map(Number);
+        const previousKey = keyMonth === 1
+          ? `${keyYear - 1}-12`
+          : `${keyYear}-${String(keyMonth - 1).padStart(2, '0')}`;
         const eligible: Array<{
           asset: FixedAsset;
           amount: Prisma.Decimal;
@@ -663,6 +668,18 @@ export class FixedAssetsService {
               assetId: asset.id,
               code: asset.code,
               reason: `enters service on ${day(asset.inServiceDate)}, after ${periodKey}`,
+            });
+            continue;
+          }
+          // Months are charged in order. If the last charged month is more than one
+          // month behind, the missed month must be run first; otherwise the asset's
+          // accumulated depreciation would silently lag the calendar.
+          const lastKey = lastByAsset.get(asset.id);
+          if (lastKey && lastKey < previousKey) {
+            skipped.push({
+              assetId: asset.id,
+              code: asset.code,
+              reason: `the month after ${lastKey} was not depreciated; run the missed months in order first`,
             });
             continue;
           }

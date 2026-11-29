@@ -166,6 +166,17 @@ describe('BudgetsService', () => {
     );
   });
 
+  it('refuses a budget whose period overlaps an existing one for the same centre and account', async () => {
+    const { service } = build({ existing: stored() });
+
+    await expect(
+      service.create('company', 'user', { ...base, periodStart: '2026-06-01', periodEnd: '2026-06-30' }),
+    ).rejects.toMatchObject({ response: { code: 'BUDGET_OVERLAP' } });
+    await expect(service.create('company', 'user', base)).rejects.toMatchObject({
+      response: { code: 'BUDGET_DUPLICATE' },
+    });
+  });
+
   it('keeps a budget in the company currency: no exchange-rate arithmetic', async () => {
     const { service } = build({ existing: null });
 

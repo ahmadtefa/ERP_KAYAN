@@ -6,6 +6,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PostingService } from '../accounting/posting.service';
 import { asHttp, HrError, isoDate, money, monthKey } from './hr-rules';
+import { payrollEntryDate } from './payroll.service';
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const f4 = (v: Prisma.Decimal.Value) => D(v).toFixed(4);
@@ -91,8 +92,8 @@ export class EosService {
         for (const [centre, v] of byCentre) entry.push({ accountId: settings.expenseAccountId, debit: f4(v), description: `End-of-service accrual ${month}`, costCenterId: centre || null });
         entry.push({ accountId: settings.provisionAccountId, credit: f4(total), description: `End-of-service provision ${month}` });
         const posted = await this.posting.post(tx, {
-          companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: new Date(), description: `End-of-service accrual ${month}`,
-          sourceType: 'EOS_ACCRUAL', sourceId: id, sourceNumber: `EOS-${month}`, lines: entry,
+          companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: payrollEntryDate(month), description: `End-of-service accrual ${month}`,
+          sourceType: 'EOS_ACCRUAL', sourceId: run.id, sourceNumber: `EOS-${month}`, lines: entry,
         });
         await tx.$executeRaw(Prisma.sql`
           INSERT INTO hr_eos_accruals (id, "companyId", month, "runId", "accrualPercent", total, "journalEntryId", "postedBy")
