@@ -18,6 +18,13 @@ import {
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 const MAX_FAILED_ATTEMPTS = 5;
+
+let decoy: Promise<string> | undefined;
+/** A hash of a throwaway secret, made once, used only to keep unknown-account sign-ins as slow as real ones. */
+function decoyHash(): Promise<string> {
+  decoy ??= argon2.hash(`decoy-${Date.now()}-${Math.random()}`);
+  return decoy;
+}
 const LOCK_MINUTES = 15;
 
 export interface SessionUser {
@@ -112,6 +119,9 @@ export class AuthService {
                 : 'company suspended or retired'
         }`,
       );
+      // Spend the same time a real password check would, so the answer time does not
+      // tell a guesser whether the account exists.
+      await argon2.verify(await decoyHash(), password).catch(() => false);
       await this.audit.record({
         action: 'LOGIN_FAILED',
         entity: 'users',
