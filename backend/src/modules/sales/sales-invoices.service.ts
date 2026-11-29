@@ -1285,9 +1285,9 @@ export class SalesInvoicesService {
    * stock goes back in at exactly the cost it left at, and the invoice is
    * marked REVERSED so it can never be posted twice.
    */
-  async reverse(companyId: string, userId: string, id: string, mayReadCost = true) {
+  async reverse(companyId: string, userId: string, id: string, mayReadCost = true, branchScope: string[] | null = null) {
     const invoice = await this.prisma.salesInvoice.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
       include: { lines: { orderBy: { lineNumber: 'asc' } } },
     });
     if (!invoice) throw new NotFoundException({ code: 'SALES_INVOICE_NOT_FOUND', message: 'Sales invoice not found' });

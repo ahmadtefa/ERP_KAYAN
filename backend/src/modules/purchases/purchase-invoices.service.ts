@@ -944,9 +944,9 @@ export class PurchaseInvoicesService {
     return this.findOne(companyId, id, mayReadCost);
   }
 
-  async reverse(companyId: string, userId: string, id: string, mayReadCost = true) {
+  async reverse(companyId: string, userId: string, id: string, mayReadCost = true, branchScope: string[] | null = null) {
     const invoice = await this.prisma.purchaseInvoice.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
       include: { lines: { orderBy: { lineNumber: 'asc' } } },
     });
     if (!invoice) throw new NotFoundException({ code: 'PURCHASE_INVOICE_NOT_FOUND', message: 'Purchase invoice not found' });

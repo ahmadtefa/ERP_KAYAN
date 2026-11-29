@@ -1758,10 +1758,11 @@ export class ReturnsService {
     return { id, cancelled: true };
   }
 
-  async reverse(companyId: string, userId: string, side: 'sales' | 'purchases', id: string, mayReadCost = true) {
+  async reverse(companyId: string, userId: string, side: 'sales' | 'purchases', id: string, mayReadCost = true, branchScope: string[] | null = null) {
+    const scopeWhere = branchScope ? { branchId: { in: branchScope } } : {};
     if (side === 'sales') {
       const document = await this.prisma.salesInvoice.findFirst({
-        where: { id, companyId, deletedAt: null },
+        where: { id, companyId, deletedAt: null, ...scopeWhere },
         include: { lines: true },
       });
       if (!document) throw new NotFoundException({ code: 'RETURN_DOCUMENT_NOT_FOUND', message: 'Return document not found' });
@@ -1886,7 +1887,7 @@ export class ReturnsService {
     }
 
     const document = await this.prisma.purchaseInvoice.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...scopeWhere },
       include: { lines: true },
     });
     if (!document) throw new NotFoundException({ code: 'RETURN_DOCUMENT_NOT_FOUND', message: 'Return document not found' });

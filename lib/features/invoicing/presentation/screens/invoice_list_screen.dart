@@ -362,7 +362,8 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
           actions: (row) {
             final status = text(row, 'status').toLowerCase();
             return [
-              if (status == 'draft')
+              if (status == 'draft' &&
+                  user?.can(isSales ? 'sales.invoices.create' : 'purchases.invoices.create') == true)
                 IconButton(
                   tooltip: l10n.editDraftInvoice,
                   icon: const Icon(Icons.edit_outlined, size: 20),

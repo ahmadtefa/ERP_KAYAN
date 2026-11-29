@@ -551,7 +551,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get confirmReverse =>
-      'Reverse this document? The original stays in the books and a mirror entry cancels it.';
+      'Reverse this document? The original stays in the books and a mirror entry cancels it, and the balances linked to it (including stock, where it applies) return to what they were.';
 
   @override
   String get invoicePosted => 'Invoice posted';

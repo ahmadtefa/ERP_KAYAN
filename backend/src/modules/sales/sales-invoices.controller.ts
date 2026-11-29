@@ -126,6 +126,6 @@ export class SalesInvoicesController {
   @Post(':id/reverse')
   @RequirePermissions('sales.invoices.post')
   reverse(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.reverse(user.companyId, user.userId, id, canReadCost(user)).then((result) => this.redact(user, result));
+    return this.service.reverse(user.companyId, user.userId, id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result));
   }
 }

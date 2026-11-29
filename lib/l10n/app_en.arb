@@ -174,7 +174,7 @@
   "draft": "Draft",
   "reversed": "Reversed",
   "confirmPost": "Post this document? Stock and the ledger will be updated and it cannot be edited afterwards.",
-  "confirmReverse": "Reverse this document? The original stays in the books and a mirror entry cancels it.",
+  "confirmReverse": "Reverse this document? The original stays in the books and a mirror entry cancels it, and the balances linked to it (including stock, where it applies) return to what they were.",
   "invoicePosted": "Invoice posted",
   "invoiceReversed": "Invoice reversed",
   "invoiceSaved": "Draft saved",

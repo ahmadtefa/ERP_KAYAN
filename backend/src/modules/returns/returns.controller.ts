@@ -63,7 +63,7 @@ export class ReturnsController {
   @Post('sales/:id/reverse')
   @RequirePermissions('sales.invoices.post')
   reverseSales(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.reverse(user.companyId, user.userId, 'sales', id, canReadCost(user)).then((result) => this.redact(user, result, 'sale'));
+    return this.service.reverse(user.companyId, user.userId, 'sales', id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'sale'));
   }
 
   @Get('purchases')
@@ -116,6 +116,6 @@ export class ReturnsController {
   @Post('purchases/:id/reverse')
   @RequirePermissions('purchases.invoices.post')
   reversePurchase(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.reverse(user.companyId, user.userId, 'purchases', id, canReadCost(user)).then((result) => this.redact(user, result, 'purchase'));
+    return this.service.reverse(user.companyId, user.userId, 'purchases', id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'purchase'));
   }
 }

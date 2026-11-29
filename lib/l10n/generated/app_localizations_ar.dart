@@ -550,7 +550,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get confirmReverse =>
-      'عكس المستند؟ يبقى القيد الأصلي في الدفاتر ويُضاف قيد عكسي يلغي أثره.';
+      'عكس المستند؟ يبقى القيد الأصلي في الدفاتر ويُضاف قيد عكسي يلغي أثره، وتعود الأرصدة المرتبطة به (ومنها المخزون إن وُجد) إلى ما كانت عليه.';
 
   @override
   String get invoicePosted => 'تم ترحيل الفاتورة';
