@@ -492,4 +492,13 @@ const STARTER_ACCOUNTS: Array<{
   { code: '5105', nameEn: 'Depreciation expense', nameAr: 'مصروف الإهلاك', type: AccountType.EXPENSE, parent: '5', postable: true },
   { code: '5106', nameEn: 'Professional fees', nameAr: 'أتعاب مهنية', type: AccountType.EXPENSE, parent: '5', postable: true },
   { code: '5107', nameEn: 'Inventory differences', nameAr: 'فروق المخزون', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5108', nameEn: 'Electricity', nameAr: 'الكهرباء', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5109', nameEn: 'Water', nameAr: 'المياه', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5110', nameEn: 'Telephone and internet', nameAr: 'الهاتف والإنترنت', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5111', nameEn: 'Transport and fuel', nameAr: 'النقل والوقود', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5112', nameEn: 'Marketing and advertising', nameAr: 'التسويق والإعلان', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5113', nameEn: 'Repairs and maintenance', nameAr: 'الصيانة والإصلاح', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5114', nameEn: 'Bank charges', nameAr: 'مصروفات بنكية', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5115', nameEn: 'Office supplies', nameAr: 'أدوات مكتبية ومطبوعات', type: AccountType.EXPENSE, parent: '5', postable: true },
+  { code: '5116', nameEn: 'Other expenses', nameAr: 'مصروفات متنوعة', type: AccountType.EXPENSE, parent: '5', postable: true },
 ];

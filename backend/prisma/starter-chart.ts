@@ -92,6 +92,15 @@ export const EIGHT_DIGIT_STARTER_ACCOUNTS: StarterAccount[] = [
   p('05020103', 'Utilities', 'المرافق والخدمات', X),
   p('05020104', 'Depreciation expense', 'مصروف الإهلاك', X),
   p('05020105', 'Professional fees', 'أتعاب مهنية', X),
+  p('05020106', 'Electricity', 'الكهرباء', X),
+  p('05020107', 'Water', 'المياه', X),
+  p('05020108', 'Telephone and internet', 'الهاتف والإنترنت', X),
+  p('05020109', 'Transport and fuel', 'النقل والوقود', X),
+  p('05020110', 'Marketing and advertising', 'التسويق والإعلان', X),
+  p('05020111', 'Repairs and maintenance', 'الصيانة والإصلاح', X),
+  p('05020112', 'Bank charges', 'مصروفات بنكية', X),
+  p('05020113', 'Office supplies', 'أدوات مكتبية ومطبوعات', X),
+  p('05020114', 'Other expenses', 'مصروفات متنوعة', X),
 ];
 
 /**
@@ -136,4 +145,13 @@ export const LEGACY_STARTER_ACCOUNTS: StarterAccount[] = [
   { code: '5105', nameEn: 'Depreciation expense', nameAr: 'مصروف الإهلاك', type: X, parent: '5', postable: true },
   { code: '5106', nameEn: 'Professional fees', nameAr: 'أتعاب مهنية', type: X, parent: '5', postable: true },
   { code: '5107', nameEn: 'Inventory differences', nameAr: 'فروق المخزون', type: X, parent: '5', postable: true },
+  { code: '5108', nameEn: 'Electricity', nameAr: 'الكهرباء', type: X, parent: '5', postable: true },
+  { code: '5109', nameEn: 'Water', nameAr: 'المياه', type: X, parent: '5', postable: true },
+  { code: '5110', nameEn: 'Telephone and internet', nameAr: 'الهاتف والإنترنت', type: X, parent: '5', postable: true },
+  { code: '5111', nameEn: 'Transport and fuel', nameAr: 'النقل والوقود', type: X, parent: '5', postable: true },
+  { code: '5112', nameEn: 'Marketing and advertising', nameAr: 'التسويق والإعلان', type: X, parent: '5', postable: true },
+  { code: '5113', nameEn: 'Repairs and maintenance', nameAr: 'الصيانة والإصلاح', type: X, parent: '5', postable: true },
+  { code: '5114', nameEn: 'Bank charges', nameAr: 'مصروفات بنكية', type: X, parent: '5', postable: true },
+  { code: '5115', nameEn: 'Office supplies', nameAr: 'أدوات مكتبية ومطبوعات', type: X, parent: '5', postable: true },
+  { code: '5116', nameEn: 'Other expenses', nameAr: 'مصروفات متنوعة', type: X, parent: '5', postable: true },
 ];

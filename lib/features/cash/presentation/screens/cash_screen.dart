@@ -351,8 +351,11 @@ class _CashScreenState extends ConsumerState<CashScreen>
         if (ledgerAccounts.isNotEmpty)
           FieldSpec(
             'counterAccountId',
-            arabicForm ? 'الحساب المقابل (لحسابات العملة الأجنبية)' : 'Counter account (for foreign-currency accounts)',
+            arabicForm ? 'حساب المصروف أو الحساب المقابل' : 'Expense or counter account',
             kind: FieldKind.select,
+            helper: arabicForm
+                ? 'لتسجيل مصروف مثل الإيجار أو الكهرباء أو المياه أو الرواتب دون مورد، اختر حساب المصروف هنا. اتركه فارغًا إذا اخترت عميلًا أو موردًا. وهو مطلوب لحسابات العملة الأجنبية.'
+                : 'To record an expense such as rent, electricity, water or salaries without a supplier, choose the expense account here. Leave it empty if you chose a customer or a supplier. It is required for foreign-currency accounts.',
             options: [
               FieldOption('', l10n.noAllocation),
               for (final a in ledgerAccounts)
