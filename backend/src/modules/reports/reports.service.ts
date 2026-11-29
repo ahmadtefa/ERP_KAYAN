@@ -7,6 +7,7 @@ import {
   JournalStatus,
   Prisma,
 } from '@prisma/client';
+import { dayInZone } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { buildTrialBalanceGroups } from './trial-balance-groups';
 
@@ -50,7 +51,7 @@ export class ReportsService {
   }
 
   private period(query: { from?: string; to?: string }) {
-    const to = query.to ? this.parseDate(query.to, 'to') : new Date();
+    const to = query.to ? this.parseDate(query.to, 'to') : new Date(`${dayInZone(null)}T00:00:00.000Z`);
     const from = query.from
       ? this.parseDate(query.from, 'from')
       : new Date(Date.UTC(to.getUTCFullYear(), 0, 1));
@@ -293,7 +294,7 @@ export class ReportsService {
   async customerBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
     // The balance is read as of the end of the period the person chose when no explicit date is sent.
     const asOfText = query.asOf || query.to;
-    let asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date();
+    let asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date(`${dayInZone(null)}T00:00:00.000Z`);
     // A bare date means the whole of that day: include documents stamped later that day.
     if (asOfText && /^\d{4}-\d{2}-\d{2}$/.test(asOfText)) asOf = new Date(asOf.getTime() + 24 * 60 * 60 * 1000 - 1);
 
@@ -429,7 +430,7 @@ export class ReportsService {
   async supplierBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
     // The balance is read as of the end of the period the person chose when no explicit date is sent.
     const asOfText = query.asOf || query.to;
-    let asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date();
+    let asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date(`${dayInZone(null)}T00:00:00.000Z`);
     // A bare date means the whole of that day: include documents stamped later that day.
     if (asOfText && /^\d{4}-\d{2}-\d{2}$/.test(asOfText)) asOf = new Date(asOf.getTime() + 24 * 60 * 60 * 1000 - 1);
 
