@@ -303,8 +303,8 @@ const Map<String, List<String>> moduleRefusals = {
     'Someone else approved this write-off a moment ago. Reload the screen and check its status. Your approval was not repeated.',
   ],
   'PERIOD_CLOSED': [
-    'هذه الفترة المحاسبية مغلقة ولا تقبل قيودًا جديدة. اختر تاريخًا في فترة مفتوحة، أو اطلب من المسؤول إعادة فتح الفترة. لم يُسجَّل شيء.',
-    'This fiscal period is closed and takes no new entries. Choose a date in an open period, or ask an administrator to reopen it. Nothing was recorded.',
+    'هذه الفترة المحاسبية مغلقة ولا تقبل قيودًا جديدة. اختر تاريخًا في فترة مفتوحة، فالفترة المقفلة لا تُعاد فتحها في البرنامج، وإن كان القيد تصحيحًا لفترة مقفلة فسجّله بتاريخ في فترة مفتوحة حالية. لم يُسجَّل شيء.',
+    'This fiscal period is closed and takes no new entries. Choose a date in an open period, because a closed period cannot be reopened in the program; if the entry corrects a closed period, date it in a current open period. Nothing was recorded.',
   ],
   'ALREADY_REVERSED': [
     'هذا المستند عُكس من قبل، ولا يُعكس مرتين. افتح قيد العكس من دفتر اليومية إن أردت مراجعته. لم يتغير شيء.',

@@ -55,8 +55,8 @@ const Map<String, List<String>> codedRefusals = {
     'The range you entered overlaps the period {code} (from {from} to {to}). Choose a range that does not cross an existing period. The period was not saved.',
   ],
   'PERIOD_CLOSED_REVERSAL': [
-    'الفترة {code} مغلقة فلا يمكن تسجيل العكس بتاريخ {day}. اختر تاريخ عكس في فترة مفتوحة أو اطلب من المسؤول إعادة فتح الفترة. لم يُعكس شيء.',
-    'The period {code} is closed, so the reversal cannot be dated {day}. Choose a reversal date in an open period or ask an administrator to reopen the period. Nothing was reversed.',
+    'الفترة {code} مغلقة فلا يمكن تسجيل العكس بتاريخ {day}. اختر تاريخ عكس في فترة مفتوحة فالفترة المقفلة لا تُعاد فتحها في البرنامج. لم يُعكس شيء.',
+    'The period {code} is closed, so the reversal cannot be dated {day}. Choose a reversal date in an open period because a closed period cannot be reopened in the program. Nothing was reversed.',
   ],
   'OPENING_ITEM_HAS_STOCK': [
     'الصنف {code} له رصيد افتتاحي مسجَّل عند إنشائه. احذف ذلك الرصيد أو اترك الصنف خارج هذا المستند. لم يُحفظ شيء.',

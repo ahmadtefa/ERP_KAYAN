@@ -387,9 +387,11 @@ export class ChartOfAccountsService {
       select: { id: true },
     });
     if (clash) {
-      throw new ConflictException(
-        `The code "${code}" is already used by another account in this company`,
-      );
+      throw new ConflictException({
+        code: 'ACCOUNT_CODE_DUPLICATE',
+        message: `The code "${code}" is already used by another account in this company`,
+        params: { code },
+      });
     }
   }
 

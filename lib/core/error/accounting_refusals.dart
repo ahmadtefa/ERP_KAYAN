@@ -49,9 +49,13 @@ const Map<String, List<String>> accountingRefusals = {
     'توجد فترة مالية بنفس الرمز. اكتب رمزًا مختلفًا. لم يُحفظ شيء.',
     'A fiscal period with that code already exists. Use a different code. Nothing was saved.',
   ],
+  'ACCOUNT_CODE_DUPLICATE': [
+    'الكود {code} مستخدم بالفعل في حساب آخر بهذه الشركة. اختر كودًا غير مستخدم أو عدّل الحساب الموجود بهذا الكود. لم يُحفظ شيء.',
+    'The code {code} is already used by another account in this company. Choose an unused code or edit the existing account that has it. Nothing was saved.',
+  ],
   'PERIOD_CLOSED_EDIT': [
-    'الفترة المالية مقفلة ولا تُعدَّل. افتحها أولًا إن كان لديك صلاحية ذلك. لم يتغير شيء.',
-    'A closed fiscal period cannot be changed. Reopen it first if you have permission. Nothing changed.',
+    'الفترة المالية مقفلة ولا تُعدَّل. الفترة المقفلة لا تُعاد فتحها في البرنامج. سجّل التصحيح بقيد في فترة مفتوحة حالية. لم يتغير شيء.',
+    'A closed fiscal period cannot be changed. A closed period cannot be reopened in the program, so record the correction as an entry in a current open period. Nothing changed.',
   ],
   'PERIOD_HAS_HISTORY': [
     'في الفترة قيود مرحّلة، فلا تُغيَّر حدودها. أنشئ فترة جديدة بدل تعديل التواريخ. لم يتغير شيء.',
