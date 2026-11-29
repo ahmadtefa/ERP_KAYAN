@@ -161,6 +161,7 @@
   "taxAmount": "الضريبة",
   "totalAmount": "الإجمالي",
   "paidAmount": "المدفوع",
+  "returnedTotalAmount": "المرتجع",
   "remaining": "المتبقي",
   "costOfGoods": "تكلفة البضاعة",
   "grossProfit": "الربح الإجمالي",

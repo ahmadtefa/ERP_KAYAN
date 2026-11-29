@@ -53,6 +53,7 @@ import {
   ListPurchaseInvoicesDto,
   PurchaseInvoiceLineDto,
 } from './dto/purchase-invoice.dto';
+import { postedReturnTotals } from '../sales/returned-totals';
 
 const MONEY_SCALE = 4;
 const RATE_SCALE = 4;
@@ -150,7 +151,7 @@ export class PurchaseInvoicesService {
       this.prisma.purchaseInvoice.count({ where }),
     ]);
 
-    return { items: items.map((i) => this.toSummary(i, mayReadCost)), total, page, pageSize };
+    return { items: await this.withReturns(companyId, items, mayReadCost), total, page, pageSize };
   }
 
   async findOne(companyId: string, id: string, mayReadCost = true, branchScope: string[] | null = null) {
@@ -172,7 +173,7 @@ export class PurchaseInvoicesService {
         FROM purchase_invoice_fx WHERE "invoiceId" = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
 
     return {
-      ...this.toSummary(invoice, mayReadCost),
+      ...this.toSummary(invoice, mayReadCost, (await postedReturnTotals(this.prisma as never, 'purchases', companyId, [invoice.id])).get(invoice.id)),
       branch: invoice.branch,
       // Present only on a foreign-currency invoice. Every other figure on the invoice is
       // in the company currency, converted once at this rate.
@@ -1588,6 +1589,11 @@ export class PurchaseInvoicesService {
     });
   }
 
+  private async withReturns<T extends { id: string }>(companyId: string, items: T[], mayReadCost: boolean) {
+    const returned = await postedReturnTotals(this.prisma as never, 'purchases', companyId, items.map((i) => i.id));
+    return items.map((i) => this.toSummary(i as never, mayReadCost, returned.get(i.id)));
+  }
+
   private toSummary(invoice: {
     id: string;
     branchId: string;
@@ -1609,7 +1615,7 @@ export class PurchaseInvoicesService {
     paidAmount: Prisma.Decimal;
     createdAt: Date;
     supplier?: { id?: string; code: string; nameEn: string; nameAr: string };
-  }, mayReadCost = true) {
+  }, mayReadCost = true, returned: Prisma.Decimal = new Prisma.Decimal(0)) {
     return {
       id: invoice.id,
       branchId: invoice.branchId,
@@ -1630,7 +1636,9 @@ export class PurchaseInvoicesService {
       landedCostAmount: mayReadCost ? invoice.landedCostAmount.toFixed(MONEY_SCALE) : null,
       landedCostCharges: mayReadCost ? this.toLandedCostCharges(invoice.landedCostCharges) : null,
       paidAmount: invoice.paidAmount.toFixed(MONEY_SCALE),
-      balanceDue: invoice.totalAmount.minus(invoice.paidAmount).toFixed(MONEY_SCALE),
+      returnedAmount: returned.toFixed(MONEY_SCALE),
+      // What is still owed: the total less what was paid and less what posted returns took off.
+      balanceDue: Prisma.Decimal.max(invoice.totalAmount.minus(invoice.paidAmount).minus(returned), new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
       createdAt: invoice.createdAt.toISOString(),
     };
   }

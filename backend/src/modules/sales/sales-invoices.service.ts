@@ -48,6 +48,7 @@ import {
   ListInvoicesDto,
   SalesInvoiceLineDto,
 } from './dto/sales-invoice.dto';
+import { postedReturnTotals } from './returned-totals';
 
 const MONEY_SCALE = 4;
 const RATE_SCALE = 4;
@@ -192,7 +193,7 @@ export class SalesInvoicesService {
     ]);
 
     return {
-      items: items.map((i) => this.toSummary(i, mayReadCost)),
+      items: await this.withReturns(companyId, items, mayReadCost),
       total,
       page,
       pageSize,
@@ -222,7 +223,7 @@ export class SalesInvoicesService {
         FROM sales_invoice_fx WHERE "invoiceId" = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
 
     return {
-      ...this.toSummary(invoice, mayReadCost),
+      ...this.toSummary(invoice, mayReadCost, (await postedReturnTotals(this.prisma as never, 'sales', companyId, [invoice.id])).get(invoice.id)),
       // Present only on a foreign-currency invoice. Every other figure on the invoice is
       // in the company currency, converted once at this rate.
       foreign: fxRow
@@ -1878,6 +1879,11 @@ export class SalesInvoicesService {
     }
   }
 
+  private async withReturns<T extends { id: string }>(companyId: string, items: T[], mayReadCost: boolean) {
+    const returned = await postedReturnTotals(this.prisma as never, 'sales', companyId, items.map((i) => i.id));
+    return items.map((i) => this.toSummary(i as never, mayReadCost, returned.get(i.id)));
+  }
+
   private toSummary(
     invoice: {
     id: string;
@@ -1901,6 +1907,7 @@ export class SalesInvoicesService {
     customer?: { id?: string; code: string; nameEn: string; nameAr: string };
     },
     mayReadCost = true,
+    returned: Prisma.Decimal = new Prisma.Decimal(0),
   ) {
     return {
       id: invoice.id,
@@ -1920,7 +1927,9 @@ export class SalesInvoicesService {
       taxAmount: invoice.taxAmount.toFixed(MONEY_SCALE),
       totalAmount: invoice.totalAmount.toFixed(MONEY_SCALE),
       paidAmount: invoice.paidAmount.toFixed(MONEY_SCALE),
-      balanceDue: invoice.totalAmount.minus(invoice.paidAmount).toFixed(MONEY_SCALE),
+      returnedAmount: returned.toFixed(MONEY_SCALE),
+      // What is still owed: the total less what was paid and less what posted returns took off.
+      balanceDue: Prisma.Decimal.max(invoice.totalAmount.minus(invoice.paidAmount).minus(returned), new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
       // Cost-derived figures: withheld for callers without inventory.cost.read.
       costOfGoods: mayReadCost ? invoice.costOfGoods.toFixed(MONEY_SCALE) : null,
       grossProfit: mayReadCost

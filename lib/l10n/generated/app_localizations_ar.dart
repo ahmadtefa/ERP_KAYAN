@@ -509,6 +509,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get paidAmount => 'المدفوع';
 
   @override
+  String get returnedTotalAmount => 'المرتجع';
+
+  @override
   String get remaining => 'المتبقي';
 
   @override

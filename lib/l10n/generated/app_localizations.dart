@@ -1064,6 +1064,12 @@ abstract class AppLocalizations {
   /// **'Paid'**
   String get paidAmount;
 
+  /// No description provided for @returnedTotalAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Returned'**
+  String get returnedTotalAmount;
+
   /// No description provided for @remaining.
   ///
   /// In en, this message translates to:

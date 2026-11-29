@@ -228,6 +228,19 @@ class _InvoiceDetailDialogState extends ConsumerState<InvoiceDetailDialog> {
                             l10n.totalAmount,
                             formatAmount(asString(invoice['totalAmount'])),
                           ),
+                          field(
+                            l10n.paidAmount,
+                            formatAmount(asString(invoice['paidAmount'])),
+                          ),
+                          if (decimalOf(asString(invoice['returnedAmount'])) > Decimal.zero)
+                            field(
+                              l10n.returnedTotalAmount,
+                              formatAmount(asString(invoice['returnedAmount'])),
+                            ),
+                          field(
+                            l10n.remaining,
+                            formatAmount(asString(invoice['balanceDue'])),
+                          ),
                           if (isSales) ...[
                             field(
                               l10n.costOfGoods,

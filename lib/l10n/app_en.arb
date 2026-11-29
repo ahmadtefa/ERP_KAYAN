@@ -161,6 +161,7 @@
   "taxAmount": "Tax",
   "totalAmount": "Total",
   "paidAmount": "Paid",
+  "returnedTotalAmount": "Returned",
   "remaining": "Remaining",
   "costOfGoods": "Cost of goods",
   "grossProfit": "Gross profit",

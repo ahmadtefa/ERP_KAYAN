@@ -510,6 +510,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paidAmount => 'Paid';
 
   @override
+  String get returnedTotalAmount => 'Returned';
+
+  @override
   String get remaining => 'Remaining';
 
   @override
