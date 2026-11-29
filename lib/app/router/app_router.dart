@@ -149,6 +149,16 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       if (!isSignedIn) return onLogin ? null : AppRoutes.login;
       if (onLogin) return AppRoutes.dashboard;
+      // A quotation editor opened from a saved or shared address needs the same
+      // permission as the button that normally opens it; without it the person
+      // lands on the quotation list instead of an editor the server will refuse.
+      final isQuotationEditor =
+          location == AppRoutes.quotationNew ||
+          (location.startsWith('${AppRoutes.quotations}/') && location.endsWith('/edit'));
+      if (isQuotationEditor) {
+        final user = ref.read(currentUserProvider);
+        if (user != null && !user.can('sales.quotations.manage')) return AppRoutes.quotations;
+      }
       return null;
     },
     routes: [
