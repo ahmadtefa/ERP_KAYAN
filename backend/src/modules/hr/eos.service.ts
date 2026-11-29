@@ -133,7 +133,7 @@ export class EosService {
           }
         }
         await this.posting.reverse(tx, companyId, userId, acc.journalEntryId, `Reversal of end-of-service accrual ${acc.month}`);
-        await tx.$executeRaw(Prisma.sql`UPDATE hr_eos_accruals SET status = 'REVERSED' WHERE id = ${id}::uuid`);
+        await tx.$executeRaw(Prisma.sql`UPDATE hr_eos_accruals SET status = 'REVERSED' WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       });
       await this.audit.record({ companyId, userId, action: 'EOS_ACCRUAL_REVERSE', entity: 'hr_eos_accruals', entityId: id });
       return this.listAccruals(companyId).then((l) => l.items.find((a) => a.id === id));
@@ -187,7 +187,7 @@ export class EosService {
         if (!p) throw new HrError('EOS_PAYOUT_NOT_FOUND', 'Payout not found');
         if (p.status !== 'POSTED') throw new HrError('EOS_PAYOUT_STATE', 'Only a posted payout can be reversed');
         await this.posting.reverse(tx, companyId, userId, p.journalEntryId, 'Reversal of end-of-service payment');
-        await tx.$executeRaw(Prisma.sql`UPDATE hr_eos_payouts SET status = 'REVERSED' WHERE id = ${id}::uuid`);
+        await tx.$executeRaw(Prisma.sql`UPDATE hr_eos_payouts SET status = 'REVERSED' WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       });
       await this.audit.record({ companyId, userId, action: 'EOS_PAYOUT_REVERSE', entity: 'hr_eos_payouts', entityId: id });
       return { id, status: 'REVERSED' };

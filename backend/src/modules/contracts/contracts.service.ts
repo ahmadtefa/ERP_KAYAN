@@ -166,7 +166,7 @@ export class ContractsService {
     } catch (e) {
       asHttp(e);
     }
-    await this.prisma.$executeRaw(Prisma.sql`UPDATE contracts SET status = ${status} WHERE id = ${c.id}::uuid`);
+    await this.prisma.$executeRaw(Prisma.sql`UPDATE contracts SET status = ${status} WHERE id = ${c.id}::uuid AND "companyId" = ${companyId}::uuid`);
     await this.audit.record({ companyId, userId, action: 'CONTRACT_STATUS', entity: 'contracts', entityId: id, after: { status } });
     return this.get(companyId, id);
   }

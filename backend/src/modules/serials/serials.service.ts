@@ -253,9 +253,9 @@ export class SerialsService {
       if (action === 'return') {
         await tx.$executeRaw(Prisma.sql`
           UPDATE serial_units SET status = ${to}, "salesInvoiceId" = NULL, "customerId" = NULL, "soldOn" = NULL, "warrantyEndsOn" = NULL, "updatedAt" = now()
-           WHERE id = ${id}::uuid`);
+           WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       } else {
-        await tx.$executeRaw(Prisma.sql`UPDATE serial_units SET status = ${to}, "updatedAt" = now() WHERE id = ${id}::uuid`);
+        await tx.$executeRaw(Prisma.sql`UPDATE serial_units SET status = ${to}, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       }
       await tx.$executeRaw(Prisma.sql`
         INSERT INTO serial_events (id,"serialId",action,"fromStatus","toStatus","salesInvoiceId",note,"userId")

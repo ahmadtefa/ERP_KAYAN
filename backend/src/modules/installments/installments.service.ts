@@ -87,7 +87,7 @@ export class InstallmentsService {
       }),
     );
     const planId = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(Prisma.sql`SELECT id FROM sales_invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`);
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM sales_invoices WHERE id = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`);
       await tx.$executeRaw(Prisma.sql`DELETE FROM installment_plans WHERE "salesInvoiceId" = ${invoiceId}::uuid`);
       const id = randomUUID();
       await tx.$executeRaw(Prisma.sql`

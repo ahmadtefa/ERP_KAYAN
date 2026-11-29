@@ -148,7 +148,7 @@ export class CommissionsService {
           SELECT ce.id FROM commission_entries ce JOIN sales_invoices cn ON cn.id = ce."salesInvoiceId" WHERE cn."originalInvoiceId" = ${e.salesInvoiceId}::uuid LIMIT 1`);
         if (ret) throw new ConflictException({ code: 'COMMISSION_HAS_RETURN', message: 'A return of this invoice carries commission. Remove that entry first.' });
       }
-      await tx.$executeRaw(Prisma.sql`DELETE FROM commission_entries WHERE id = ${id}::uuid`);
+      await tx.$executeRaw(Prisma.sql`DELETE FROM commission_entries WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
     });
     await this.audit.record({ companyId, userId, action: 'COMMISSION_REMOVE', entity: 'commission_entries', entityId: id });
     return { removed: true };

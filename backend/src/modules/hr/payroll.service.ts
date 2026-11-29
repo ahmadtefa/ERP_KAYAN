@@ -193,7 +193,7 @@ export class PayrollService {
         const run = await this.mustRun(tx, companyId, id, true);
         if (!['DRAFT', 'CALCULATED'].includes(run.status)) throw new HrError('PAYROLL_RUN_LOCKED', 'Only a run that is not yet approved can be recalculated', { status: run.status });
         await this.calculateIn(tx, companyId, id, run.month);
-        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET "preparedBy" = ${userId}::uuid WHERE id = ${id}::uuid`);
+        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET "preparedBy" = ${userId}::uuid WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       });
       await this.audit.record({ companyId, userId, action: 'PAYROLL_RUN_RECALCULATE', entity: 'payroll_runs', entityId: id });
       return this.getRun(companyId, id);
@@ -266,7 +266,7 @@ export class PayrollService {
     if (missingAttendance.length) throw new HrError('PAYROLL_ATTENDANCE_MISSING', 'Enter the monthly attendance for every employee first', { employees: missingAttendance.join(', '), month });
     await tx.$executeRaw(Prisma.sql`
       UPDATE payroll_runs SET status = 'CALCULATED', "settingsId" = ${settings.id}::uuid, "totalGross" = ${totalGross.toFixed(4)}::numeric, "totalNet" = ${totalNet.toFixed(4)}::numeric,
-        "approvedBy" = NULL, "approvedAt" = NULL, "updatedAt" = now() WHERE id = ${runId}::uuid`);
+        "approvedBy" = NULL, "approvedAt" = NULL, "updatedAt" = now() WHERE id = ${runId}::uuid AND "companyId" = ${companyId}::uuid`);
   }
 
   /** The approver must be a different person from whoever prepared the run. */
@@ -276,7 +276,7 @@ export class PayrollService {
         const run = await this.mustRun(tx, companyId, id, true);
         if (run.status !== 'CALCULATED') throw new HrError('PAYROLL_RUN_STATE', 'Only a calculated run can be approved', { status: run.status });
         if (run.preparedBy === userId) throw new HrError('PAYROLL_APPROVER_IS_PREPARER', 'The person who prepared the run cannot approve it');
-        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'APPROVED', "approvedBy" = ${userId}::uuid, "approvedAt" = now(), "updatedAt" = now() WHERE id = ${id}::uuid`);
+        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'APPROVED', "approvedBy" = ${userId}::uuid, "approvedAt" = now(), "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       });
       await this.audit.record({ companyId, userId, action: 'PAYROLL_RUN_APPROVE', entity: 'payroll_runs', entityId: id });
       return this.getRun(companyId, id);
@@ -322,7 +322,7 @@ export class PayrollService {
           await tx.$executeRaw(Prisma.sql`UPDATE hr_employee_loans SET "remainingBalance" = ${left.toFixed(4)}::numeric, status = ${left.isZero() ? 'SETTLED' : 'OPEN'} WHERE id = ${d.loanId}::uuid`);
           await tx.$executeRaw(Prisma.sql`UPDATE hr_loan_deductions SET applied = true WHERE id = ${d.id}::uuid`);
         }
-        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'POSTED', "postedBy" = ${userId}::uuid, "postedAt" = now(), "journalEntryId" = ${posted.id}::uuid, "updatedAt" = now() WHERE id = ${id}::uuid`);
+        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'POSTED', "postedBy" = ${userId}::uuid, "postedAt" = now(), "journalEntryId" = ${posted.id}::uuid, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       });
       await this.audit.record({ companyId, userId, action: 'PAYROLL_RUN_POST', entity: 'payroll_runs', entityId: id });
       return this.getRun(companyId, id);
@@ -349,9 +349,9 @@ export class PayrollService {
               { accountId: fundingAccountId, credit: f4(run.totalNet), description: `Net salaries ${run.month}` },
             ],
           });
-          await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET "paymentJournalEntryId" = ${posted.id}::uuid WHERE id = ${id}::uuid`);
+          await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET "paymentJournalEntryId" = ${posted.id}::uuid WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
         }
-        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'PAID', "paidBy" = ${userId}::uuid, "paidAt" = now(), "updatedAt" = now() WHERE id = ${id}::uuid`);
+        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'PAID', "paidBy" = ${userId}::uuid, "paidAt" = now(), "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       });
       await this.audit.record({ companyId, userId, action: 'PAYROLL_RUN_PAY', entity: 'payroll_runs', entityId: id });
       return this.getRun(companyId, id);
@@ -373,11 +373,11 @@ export class PayrollService {
           // Undoing a salary payment moves cash back: it needs the permission that records payment, not only the one that posts.
           if (!mayUndoPayment) throw new HrError('PAYROLL_REVERSE_PAID_NEEDS_PAY_PERMISSION', 'This run is paid. Reversing it also reverses the salary payment, which needs the payment permission', { permission: 'payroll.run.pay' });
           // A paid run is undone in the order it was made: the payment entry first, then the run.
-          const [paid] = await tx.$queryRaw<{ paymentJournalEntryId: string | null }[]>(Prisma.sql`SELECT "paymentJournalEntryId" FROM payroll_runs WHERE id = ${id}::uuid`);
+          const [paid] = await tx.$queryRaw<{ paymentJournalEntryId: string | null }[]>(Prisma.sql`SELECT "paymentJournalEntryId" FROM payroll_runs WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
           if (paid?.paymentJournalEntryId) {
             await this.posting.reverse(tx, companyId, userId, paid.paymentJournalEntryId, `Reversal of salary payment ${run.month}`);
           }
-          await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'POSTED', "paymentJournalEntryId" = NULL, "paidBy" = NULL, "paidAt" = NULL, "updatedAt" = now() WHERE id = ${id}::uuid`);
+          await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'POSTED', "paymentJournalEntryId" = NULL, "paidBy" = NULL, "paidAt" = NULL, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
           run.status = 'POSTED';
         }
         if (run.status !== 'POSTED' || !run.journalEntryId) throw new HrError('PAYROLL_RUN_STATE', 'Only a posted run can be reversed', { status: run.status });
@@ -387,7 +387,7 @@ export class PayrollService {
           await tx.$executeRaw(Prisma.sql`UPDATE hr_employee_loans SET "remainingBalance" = "remainingBalance" + ${f4(d.amount)}::numeric, status = 'OPEN' WHERE id = ${d.loanId}::uuid`);
           await tx.$executeRaw(Prisma.sql`UPDATE hr_loan_deductions SET applied = false WHERE id = ${d.id}::uuid`);
         }
-        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'CALCULATED', "journalEntryId" = NULL, "approvedBy" = NULL, "approvedAt" = NULL, "postedBy" = NULL, "postedAt" = NULL, "updatedAt" = now() WHERE id = ${id}::uuid`);
+        await tx.$executeRaw(Prisma.sql`UPDATE payroll_runs SET status = 'CALCULATED', "journalEntryId" = NULL, "approvedBy" = NULL, "approvedAt" = NULL, "postedBy" = NULL, "postedAt" = NULL, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       });
       await this.audit.record({ companyId, userId, action: 'PAYROLL_RUN_REVERSE', entity: 'payroll_runs', entityId: id });
       return this.getRun(companyId, id);
