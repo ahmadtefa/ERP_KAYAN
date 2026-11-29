@@ -234,7 +234,7 @@ class OperationsRegistry {
           path: AppRoutes.items, permission: 'inventory.items.read&inventory.items.create',
           groupAr: _inventory.$1, groupEn: _inventory.$2, opensForm: true),
         OpsItem(
-          id: 'warehouse-new', ar: 'مستودع جديد', en: 'New warehouse',
+          id: 'warehouse-new', ar: 'مخزن جديد', en: 'New warehouse',
           icon: Icons.warehouse_rounded, color: inventoryColor,
           path: AppRoutes.warehouses, permission: 'inventory.warehouses.read&inventory.warehouses.manage',
           groupAr: _inventory.$1, groupEn: _inventory.$2, opensForm: true),

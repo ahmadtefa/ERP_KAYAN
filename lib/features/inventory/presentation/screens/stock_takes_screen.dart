@@ -139,7 +139,7 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
               emphasise: true,
             ),
             ColumnSpec(
-              _arabic ? 'المستودع' : 'Warehouse',
+              _arabic ? 'المخزن' : 'Warehouse',
               value: _warehouseName,
             ),
             ColumnSpec(
@@ -182,7 +182,7 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
         showMessage(
           context,
           _arabic
-              ? 'لا توجد مستودعات نشطة.'
+              ? 'لا توجد مخازن نشطة.'
               : 'No active warehouses are available.',
           error: true,
         );
@@ -278,7 +278,7 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
                     child: DropdownButtonFormField<String>(
                       initialValue: warehouseId,
                       decoration: InputDecoration(
-                        labelText: _arabic ? 'المستودع' : 'Warehouse',
+                        labelText: _arabic ? 'المخزن' : 'Warehouse',
                       ),
                       items: [
                         if (!warehouses.any(
@@ -288,7 +288,7 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
                             value: warehouseId,
                             child: Text(
                               _arabic
-                                  ? 'المستودع المحفوظ غير متاح'
+                                  ? 'المخزن المحفوظ غير متاح'
                                   : 'Saved warehouse unavailable',
                             ),
                           ),
@@ -1274,7 +1274,7 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
               children: [
                 Chip(
                   label: Text(
-                    "${_t('المستودع', 'Warehouse')}: "
+                    "${_t('المخزن', 'Warehouse')}: "
                     "${_ar ? text(_session, 'warehouseNameAr', fallback: text(_session, 'warehouseNameEn')) : text(_session, 'warehouseNameEn', fallback: text(_session, 'warehouseNameAr'))}",
                   ),
                 ),

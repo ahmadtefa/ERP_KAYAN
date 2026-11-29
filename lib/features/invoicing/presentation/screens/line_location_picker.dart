@@ -64,7 +64,7 @@ Future<Json?> pickLineLocations(
                     initialValue: chosen,
                     isExpanded: true,
                     decoration: InputDecoration(
-                      labelText: t('المستودع', 'Warehouse'),
+                      labelText: t('المخزن', 'Warehouse'),
                     ),
                     items: [
                       for (final w in warehouses)
@@ -139,7 +139,7 @@ Future<Json?> pickLineLocations(
                 if (chosen == null) {
                   update(
                     () => error = t(
-                      'اختر المستودع أولًا.',
+                      'اختر المخزن أولًا.',
                       'Choose the warehouse first.',
                     ),
                   );

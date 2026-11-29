@@ -86,7 +86,7 @@ class _WarehouseBalanceDialogState
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(_arabic
-                            ? 'تعذر تحميل أرصدة المستودع.'
+                            ? 'تعذر تحميل أرصدة المخزن.'
                             : 'Could not load warehouse balances.'),
                         const SizedBox(height: 8),
                         FilledButton.icon(
@@ -114,7 +114,7 @@ class _WarehouseBalanceDialogState
                   return Center(
                     child: Text(_arabic
                         ? (rows.isEmpty
-                            ? 'لا توجد أرصدة في هذا المستودع.'
+                            ? 'لا توجد أرصدة في هذا المخزن.'
                             : 'لا توجد أصناف مطابقة للبحث.')
                         : (rows.isEmpty
                             ? 'No balances in this warehouse.'

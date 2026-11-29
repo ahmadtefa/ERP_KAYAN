@@ -236,7 +236,7 @@ class _BatchesScreenState extends ConsumerState<BatchesScreen> {
             ),
             ColumnSpec(_arabic ? 'الصنف' : 'Item', value: _itemName),
             ColumnSpec(
-              _arabic ? 'المستودع' : 'Warehouse',
+              _arabic ? 'المخزن' : 'Warehouse',
               value: _warehouseName,
             ),
             ColumnSpec(

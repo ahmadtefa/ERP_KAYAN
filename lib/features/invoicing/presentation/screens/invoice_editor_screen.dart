@@ -259,7 +259,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         final warehouse = asString(result['warehouseId']);
         if (_warehouseId != null && warehouse != _warehouseId && _lines.any((other) => !identical(other, line) && other.storageLocationId != null)) {
           showMessage(context, Localizations.localeOf(context).languageCode == 'ar'
-              ? 'الفاتورة تستلم في مستودع واحد. احذف مواقع السطور الأخرى قبل تغيير المستودع.'
+              ? 'الفاتورة تستلم في مخزن واحد. احذف مواقع السطور الأخرى قبل تغيير المخزن.'
               : 'An invoice receives into one warehouse. Clear other lines destinations before changing the warehouse.', error: true);
           return;
         }
@@ -298,7 +298,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         showMessage(
           context,
           Localizations.localeOf(context).languageCode == 'ar'
-              ? 'الفاتورة تصرف من مستودع واحد. احذف توزيع المواقع من السطور الأخرى قبل تغيير المستودع.'
+              ? 'الفاتورة تصرف من مخزن واحد. احذف توزيع المواقع من السطور الأخرى قبل تغيير المخزن.'
               : "An invoice issues from one warehouse. Clear other lines' allocations before changing the warehouse.",
           error: true,
         );

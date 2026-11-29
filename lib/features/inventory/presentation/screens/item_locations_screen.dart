@@ -78,7 +78,7 @@ class _ItemLocationsScreenState extends ConsumerState<ItemLocationsScreen> {
       showMessage(
         context,
         _t(
-          'أنشئ موقع تخزين نشطًا آخر في هذا المستودع ثم أعد المحاولة.',
+          'أنشئ موقع تخزين نشطًا آخر في هذا المخزن ثم أعد المحاولة.',
           'Create an active destination location in this warehouse, then retry.',
         ),
         error: true,
@@ -154,7 +154,7 @@ class _ItemLocationsScreenState extends ConsumerState<ItemLocationsScreen> {
                             }),
                       validator: (v) => v == null
                           ? _t(
-                              'اختر موقعًا داخل نفس المستودع.',
+                              'اختر موقعًا داخل نفس المخزن.',
                               'Choose a location in the same warehouse.',
                             )
                           : null,
@@ -316,7 +316,7 @@ class _ItemLocationsScreenState extends ConsumerState<ItemLocationsScreen> {
           return Center(
             child: Text(
               _t(
-                'لا يوجد رصيد ظاهر لهذا الصنف في المخازن المسموح لك بعرضها. إن كنت تتوقع رصيدًا فراجع صلاحيات المستودعات أو سجّل استلامًا أولًا.',
+                'لا يوجد رصيد ظاهر لهذا الصنف في المخازن المسموح لك بعرضها. إن كنت تتوقع رصيدًا فراجع صلاحيات المخازن أو سجّل استلامًا أولًا.',
                 'No stock for this item in the warehouses you may view. If you expect stock, review the warehouse access or record a receipt first.',
               ),
             ),

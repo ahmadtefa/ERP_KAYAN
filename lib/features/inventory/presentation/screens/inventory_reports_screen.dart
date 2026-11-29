@@ -251,8 +251,8 @@ class _InventoryReportsScreenState
     final selected = (asString(filters['warehouseIds']) ?? '')
         .split(',').where((id) => id.isNotEmpty).toSet();
     final label = selected.isEmpty
-        ? (_arabic ? 'كل المستودعات المسموحة' : 'All assigned warehouses')
-        : (_arabic ? 'المستودعات: ${selected.length}' : 'Warehouses: ${selected.length}');
+        ? (_arabic ? 'كل المخازن المسموحة' : 'All assigned warehouses')
+        : (_arabic ? 'المخازن: ${selected.length}' : 'Warehouses: ${selected.length}');
     return OutlinedButton.icon(
       onPressed: () async {
         final chosen = await showDialog<Set<String>>(
@@ -262,7 +262,7 @@ class _InventoryReportsScreenState
                 ? available.map((warehouse) => text(warehouse, 'id')).toSet()
                 : {...selected};
             return StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
-              title: Text(_arabic ? 'نطاق المستودعات' : 'Warehouse scope'),
+              title: Text(_arabic ? 'نطاق المخازن' : 'Warehouse scope'),
               content: SizedBox(
                 width: 420,
                 child: ListView(

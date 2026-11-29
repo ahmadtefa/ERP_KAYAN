@@ -264,7 +264,7 @@ void main() {
     }
     // Nothing is open yet, so no section's items are on screen.
     for (final item in const [
-      'المستودعات',
+      'المخازن',
       'الدفعات',
       'فواتير البيع',
       'دليل الحسابات',
@@ -284,7 +284,7 @@ void main() {
 
     await _tapGroup(tester, 'nav-group-inventory');
 
-    expect(_inMenu('المستودعات'), findsOneWidget);
+    expect(_inMenu('المخازن'), findsOneWidget);
     expect(_inMenu('الدفعات'), findsOneWidget);
 
     await _shoot(tester, 'menu_inventory_open_ar');
@@ -294,12 +294,12 @@ void main() {
     await _pumpShell(tester);
 
     await _tapGroup(tester, 'nav-group-inventory');
-    expect(_inMenu('المستودعات'), findsOneWidget);
+    expect(_inMenu('المخازن'), findsOneWidget);
 
     await _tapGroup(tester, 'nav-group-sales');
 
     expect(
-      _inMenu('المستودعات'),
+      _inMenu('المخازن'),
       findsNothing,
       reason: 'opening sales must close inventory, or the menu is not an '
           'accordion and grows without bound as sections are visited',
@@ -337,7 +337,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final heading in const [
       'الأصناف والأرصدة',
-      'المستودعات والمواقع',
+      'المخازن والمواقع',
       'حركة المخزون',
       'الصلاحية والتنبيهات والتقارير',
     ]) {
@@ -345,7 +345,7 @@ void main() {
     }
     for (final item in const [
       'الأصناف', 'أرصدة المخزون', 'الأرقام التسلسلية والضمان', 'الدفعات',
-      'المستودعات', 'مواقع التخزين', 'من يدخل أي مستودع',
+      'المخازن', 'مواقع التخزين', 'من يدخل أي مخزن',
       'مستندات المخزون', 'التحويلات المخزنية', 'الجرد', 'إعدام المخزون التالف',
       'تنبيهات انتهاء الصلاحية', 'حدود الأصناف', 'تقارير المخزون',
     ]) {
@@ -370,12 +370,12 @@ void main() {
     await _pumpShell(tester);
 
     await _tapGroup(tester, 'nav-group-inventory');
-    expect(_inMenu('المستودعات'), findsOneWidget);
+    expect(_inMenu('المخازن'), findsOneWidget);
 
     await _tapGroup(tester, 'nav-group-inventory');
 
     expect(
-      _inMenu('المستودعات'),
+      _inMenu('المخازن'),
       findsNothing,
       reason: 'a section must close when its own heading is tapped again',
     );

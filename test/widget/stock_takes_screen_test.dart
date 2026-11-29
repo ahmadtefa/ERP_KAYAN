@@ -939,7 +939,7 @@ void main() {
       await tester.pumpAndSettle();
       api.missingWarehouse = true;
       await open();
-      expect(find.text('المستودع المحفوظ غير متاح'), findsWidgets);
+      expect(find.text('المخزن المحفوظ غير متاح'), findsWidgets);
       expect(
         tester
             .widget<TextField>(find.widgetWithText(TextField, 'ملاحظات'))

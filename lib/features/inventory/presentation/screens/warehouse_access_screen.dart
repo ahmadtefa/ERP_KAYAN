@@ -67,12 +67,12 @@ class WarehouseAccessScreen extends ConsumerWidget {
         false;
     if (!mayRead) {
       return ModuleScaffold(
-        title: arabic ? 'صلاحيات المستودعات' : 'Warehouse access',
+        title: arabic ? 'صلاحيات المخازن' : 'Warehouse access',
         eyebrow: arabic ? 'المخزون' : 'Inventory',
         body: Center(
           child: Text(
             arabic
-                ? 'تحتاج صلاحية عرض صلاحيات المستودعات.'
+                ? 'تحتاج صلاحية عرض صلاحيات المخازن.'
                 : 'You need the warehouse-access read grant.',
           ),
         ),
@@ -81,7 +81,7 @@ class WarehouseAccessScreen extends ConsumerWidget {
 
     final people = ref.watch(_peopleProvider);
     return ModuleScaffold(
-      title: arabic ? 'صلاحيات المستودعات' : 'Warehouse access',
+      title: arabic ? 'صلاحيات المخازن' : 'Warehouse access',
       eyebrow: arabic ? 'المخزون' : 'Inventory',
       trailing: IconButton(
         tooltip: arabic ? 'تحديث' : 'Refresh',
@@ -242,13 +242,13 @@ class _AccessEditorState extends ConsumerState<_AccessEditor> {
                       restricted
                           ? (_restrictedOutsideScope
                                 ? (arabic
-                                    ? 'مقيَّد بمستودعات محددة، وقد توجد تخصيصات خارج نطاقك لا تظهر هنا.'
+                                    ? 'مقيَّد بمخازن محددة، وقد توجد تخصيصات خارج نطاقك لا تظهر هنا.'
                                     : 'Restricted to selected warehouses; some assignments may be outside your scope.')
                                 : (arabic
-                                    ? 'مقيَّد بالمستودعات المحددة أدناه.'
+                                    ? 'مقيَّد بالمخازن المحددة أدناه.'
                                     : 'Restricted to the warehouses marked below.'))
                           : (arabic
-                                ? 'غير مقيَّد: يرى كل مستودعات فروعه. اختر مستودعًا لتقييده.'
+                                ? 'غير مقيَّد: يرى كل مخازن فروعه. اختر مخزنًا لتقييده.'
                                 : 'Unrestricted: sees every warehouse of their '
                                       'branches. Mark one to restrict them.'),
                       style: Theme.of(context).textTheme.bodyMedium,
@@ -338,7 +338,7 @@ class _AccessEditorState extends ConsumerState<_AccessEditor> {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   arabic
-                      ? 'لا صلاحية: هذا المستودع غير مرئي له.'
+                      ? 'لا صلاحية: هذا المخزن غير مرئي له.'
                       : 'No right: this warehouse is not visible to them.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
@@ -397,10 +397,10 @@ class _AccessEditorState extends ConsumerState<_AccessEditor> {
                 : 'Only assignments within your scope will be saved. Assignments outside your scope remain unchanged.')
           : grants.isEmpty
               ? (arabic
-                    ? 'لن تبقى له صلاحيات خاصة، فيرى كل مستودعات فروعه.'
+                    ? 'لن تبقى له صلاحيات خاصة، فيرى كل مخازن فروعه.'
                     : 'They will have no specific rights and will see every warehouse of their branches.')
               : (arabic
-                    ? 'ستُحفظ التخصيصات المعروضة ضمن نطاقك. المستودعات التي أُطفئت ستختفي من عرضه.'
+                    ? 'ستُحفظ التخصيصات المعروضة ضمن نطاقك. المخازن التي أُطفئت ستختفي من عرضه.'
                     : 'The displayed assignments within your scope will be saved. Warehouses switched off will disappear from their view.'),
       confirmLabel: arabic ? 'حفظ' : 'Save',
     );

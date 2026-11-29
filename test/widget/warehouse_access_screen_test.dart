@@ -341,7 +341,7 @@ void main() {
 
   testWidgets('Arabic reads the Arabic names and mirrors', (tester) async {
     await pump(tester, _AccessApi(), locale: const Locale('ar'));
-    expect(find.text('صلاحيات المستودعات'), findsOneWidget);
+    expect(find.text('صلاحيات المخازن'), findsOneWidget);
     await tester.tap(find.text('سارة علي'));
     await tester.pumpAndSettle();
     expect(find.text('MAIN — المخزن الرئيسي'), findsOneWidget);

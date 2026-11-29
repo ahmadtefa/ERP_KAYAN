@@ -45,7 +45,7 @@ Future<Json?> pickReceiptLocation(
               children: [
                 Text(
                   t(
-                    'اختر المستودع وموقع وضع البضاعة. بدون موقع تبقى الكمية غير موزعة.',
+                    'اختر المخزن وموقع وضع البضاعة. بدون موقع تبقى الكمية غير موزعة.',
                     'Choose the warehouse and physical destination. Without a location, stock remains unlocated.',
                   ),
                 ),
@@ -54,7 +54,7 @@ Future<Json?> pickReceiptLocation(
                   initialValue: chosen,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: t('المستودع', 'Warehouse'),
+                    labelText: t('المخزن', 'Warehouse'),
                   ),
                   items: [
                     for (final w in warehouses)

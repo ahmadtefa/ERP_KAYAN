@@ -543,7 +543,7 @@ class _DraftDialogState extends State<_DraftDialog> {
                 line.supplierId == null &&
                 line.itemId == null)
               _picker(
-                _label('بنك أو خزنة', 'Bank or cash'),
+                _label('بنك أو خزينة', 'Bank or cash'),
                 cash,
                 cash.any((row) => row['accountId'] == line.accountId)
                     ? line.accountId

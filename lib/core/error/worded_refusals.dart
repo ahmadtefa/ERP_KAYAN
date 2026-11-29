@@ -143,7 +143,7 @@ const Map<String, List<String>> wordedRefusals = {
     'A counted quantity cannot be negative. Enter zero or a positive number.',
   ],
   'STOCK_BALANCES_E153': [
-    'إجماليات المخزون على مستوى الفرع غير متاحة مع تقييد صلاحيات المستودعات. استخدم عرض أرصدة المستودعات بدلًا من ذلك.',
+    'إجماليات المخزون على مستوى الفرع غير متاحة مع تقييد صلاحيات المخازن. استخدم عرض أرصدة المخازن بدلًا من ذلك.',
     'Branch-wide stock totals are unavailable with restricted warehouse access. Use the warehouse balance view instead.',
   ],
   'UNIT_INPUT_X_E156': [
@@ -163,7 +163,7 @@ const Map<String, List<String>> wordedRefusals = {
     'The base unit factor must be 1. Set it to 1, then try again.',
   ],
   'WAREHOUSE_ACCESS_SET_FOR_USER_E165': [
-    'لا يمكن لمسؤول الفرع إزالة آخر قيد للمستودعات. يجب أن يبقى قيد واحد على الأقل.',
+    'لا يمكن لمسؤول الفرع إزالة آخر قيد للمخازن. يجب أن يبقى قيد واحد على الأقل.',
     'A branch manager cannot remove the last warehouse restriction. At least one restriction must remain.',
   ],
   'AUTH_ACCOUNT_LOCKED': [
@@ -507,7 +507,7 @@ const Map<String, List<String>> wordedRefusals = {
     'Not every required account was chosen. Choose the expense account and the provision account from the chart of accounts, then save again. Nothing was saved.',
   ],
   'EOS_ACCOUNT_INVALID': [
-    'أحد الحسابات المختارة غير صالح للترحيل أو من نوع غير مناسب. اختر حسابًا فعّالًا قابلًا للترحيل: مصروف للمصروف، التزام للمخصص، وأصل (خزنة أو بنك) للصرف، ثم أعد المحاولة. لم يُحفظ شيء.',
+    'أحد الحسابات المختارة غير صالح للترحيل أو من نوع غير مناسب. اختر حسابًا فعّالًا قابلًا للترحيل: مصروف للمصروف، التزام للمخصص، وأصل (خزينة أو بنك) للصرف، ثم أعد المحاولة. لم يُحفظ شيء.',
     'One of the chosen accounts cannot be posted to or is the wrong type. Choose an active postable account: an expense for the expense, a liability for the provision and an asset (cash or bank) for the payment, then try again. Nothing was saved.',
   ],
   'EOS_BRANCH_MISSING': [

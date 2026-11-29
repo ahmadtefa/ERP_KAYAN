@@ -94,7 +94,7 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
         false;
 
     return ModuleScaffold(
-      title: _arabic ? 'المستودعات' : 'Warehouses',
+      title: _arabic ? 'المخازن' : 'Warehouses',
       eyebrow: _arabic ? 'المخزون' : 'Inventory',
       // MainAxisSize.min and a flexible search keep this toolbar inside the
       // header's Flexible: a plain Row there overflowed once a third button
@@ -112,7 +112,7 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
             icon: const Icon(Icons.refresh),
           ),
           SearchField(
-            hint: _arabic ? 'بحث في المستودعات' : 'Search warehouses',
+            hint: _arabic ? 'بحث في المخازن' : 'Search warehouses',
             onChanged: (value) => setState(() => _query = value.trim()),
           ),
           // Reading what is on the shelves is a read grant, not a manage one:
@@ -139,7 +139,7 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
             FilledButton.icon(
               onPressed: _busy ? null : () => _save(),
               icon: const Icon(Icons.add),
-              label: Text(_arabic ? 'مستودع جديد' : 'New warehouse'),
+              label: Text(_arabic ? 'مخزن جديد' : 'New warehouse'),
             ),
         ],
       ),
@@ -148,7 +148,7 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
         onRetry: () => ref.read(warehousesListProvider.notifier).reload(),
         isEmpty: (rows) => _filter(rows).isEmpty,
         emptyMessage: _arabic
-            ? 'لا توجد مستودعات لعرضها. اضغط «مستودع جديد» لإضافة مستودع، أو امسح البحث.'
+            ? 'لا توجد مخازن لعرضها. اضغط «مخزن جديد» لإضافة مخزن، أو امسح البحث.'
             : 'No warehouses to show. Choose "New warehouse" to add one, or clear the search.',
         data: (rows) => RecordsTable(
           rows: _filter(rows),
@@ -185,7 +185,7 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
           ],
           actions: (row) => [
             IconButton(
-              tooltip: _arabic ? 'أرصدة المستودع' : 'Warehouse balances',
+              tooltip: _arabic ? 'أرصدة المخزن' : 'Warehouse balances',
               icon: const Icon(Icons.account_balance_wallet_outlined, size: 20),
               onPressed: () => _openBalances(row),
             ),
@@ -288,12 +288,12 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
           'code',
           arabic ? 'الكود' : 'Code',
           required: true,
-          section: arabic ? 'بيانات المستودع' : 'Warehouse details',
+          section: arabic ? 'بيانات المخزن' : 'Warehouse details',
         ),
       FieldSpec(
         'nameEn',
         arabic ? 'الاسم (إنجليزي)' : 'Name (English)',
-        section: isEdit ? (arabic ? 'بيانات المستودع' : 'Warehouse details') : null,
+        section: isEdit ? (arabic ? 'بيانات المخزن' : 'Warehouse details') : null,
       ),
       FieldSpec('nameAr', 'الاسم (عربي)'),
       FieldSpec(
@@ -317,11 +317,11 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
       ),
       FieldSpec(
         'isDefault',
-        arabic ? 'المستودع الافتراضي للفرع' : 'Default for the branch',
+        arabic ? 'المخزن الافتراضي للفرع' : 'Default for the branch',
         kind: FieldKind.toggle,
         section: arabic ? 'الإعداد' : 'Setting',
         helper: arabic
-            ? 'أول مستودع في الفرع يصبح افتراضيًا تلقائيًا.'
+            ? 'أول مخزن في الفرع يصبح افتراضيًا تلقائيًا.'
             : 'The first warehouse of a branch becomes the default.',
       ),
     ];
@@ -329,8 +329,8 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
     final values = await showFormSheet(
       context,
       title: isEdit
-          ? (arabic ? 'تعديل مستودع' : 'Edit warehouse')
-          : (arabic ? 'مستودع جديد' : 'New warehouse'),
+          ? (arabic ? 'تعديل مخزن' : 'Edit warehouse')
+          : (arabic ? 'مخزن جديد' : 'New warehouse'),
       fields: fields,
       initial: existing ?? const {},
       exitRelay: _exitRelay,
@@ -365,7 +365,7 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
         context,
         title: l10n.deactivate,
         message: _arabic
-            ? 'المستودع لا يُحذف، بل يُوقف. المستندات القديمة تظل تشير إليه.'
+            ? 'المخزن لا يُحذف، بل يُوقف. المستندات القديمة تظل تشير إليه.'
             : 'A warehouse is not deleted, it is switched off. Old documents keep naming it.',
         confirmLabel: l10n.deactivate,
         destructive: true,

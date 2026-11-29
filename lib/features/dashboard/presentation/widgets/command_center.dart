@@ -44,7 +44,7 @@ class CommandCenter extends StatelessWidget {
       const Color(0xFF218653), [
         (path: AppRoutes.stock, label: l10n.stock, permission: 'inventory.stock.read'),
         (path: AppRoutes.items, label: l10n.items, permission: 'inventory.items.read'),
-        (path: AppRoutes.warehouses, label: arabic ? 'المستودعات' : 'Warehouses', permission: 'inventory.warehouses.read'),
+        (path: AppRoutes.warehouses, label: arabic ? 'المخازن' : 'Warehouses', permission: 'inventory.warehouses.read'),
       ]),
     _Module('accounting', arabic ? 'الحسابات' : 'Accounting', Icons.account_balance_rounded,
       const Color(0xFF7052B7), [

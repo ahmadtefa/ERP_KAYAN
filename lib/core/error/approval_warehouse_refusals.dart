@@ -70,19 +70,19 @@ const Map<String, List<String>> approvalWarehouseRefusals = {
     'Someone else decided this level a moment ago. Reload the screen to see the request. Nothing changed.',
   ],
   'WAREHOUSE_NAME_REQUIRED': [
-    'اسم المستودع مطلوب. اكتبه بالعربية أو بالإنجليزية ثم احفظ. لم يُحفظ شيء.',
+    'اسم المخزن مطلوب. اكتبه بالعربية أو بالإنجليزية ثم احفظ. لم يُحفظ شيء.',
     'The warehouse needs a name. Write it in Arabic or English and save. Nothing was saved.',
   ],
   'WAREHOUSE_DEFAULT_KEEP': [
-    'لكل فرع مستودع افتراضي ولا يُوقف. اجعل مستودعًا آخر هو الافتراضي أولًا. لم يتغير شيء.',
+    'لكل فرع مخزن افتراضي ولا يُوقف. اجعل مخزنًا آخر هو الافتراضي أولًا. لم يتغير شيء.',
     'A branch must keep a default warehouse, and it cannot be deactivated. Make another warehouse the default first. Nothing changed.',
   ],
   'WAREHOUSE_MISSING': [
-    'المستودع غير موجود في هذه الشركة. حدّث الشاشة واختره من القائمة. لم يُحفظ شيء.',
+    'المخزن غير موجود في هذه الشركة. حدّث الشاشة واختره من القائمة. لم يُحفظ شيء.',
     'The warehouse does not exist in this company. Reload the screen and choose it from the list. Nothing was saved.',
   ],
   'WAREHOUSE_ORIGINAL_UNAVAILABLE': [
-    'المستودع المسجّل في المستند الأصلي لم يعد متاحًا في هذه الشركة والفرع. راجع المستودعات أو اختر مستندًا آخر. لم يتغير شيء.',
+    'المخزن المسجّل في المستند الأصلي لم يعد متاحًا في هذه الشركة والفرع. راجع المخازن أو اختر مستندًا آخر. لم يتغير شيء.',
     'The warehouse recorded on the original document is no longer available in this company and branch. Check the warehouses or choose another document. Nothing changed.',
   ],
 };

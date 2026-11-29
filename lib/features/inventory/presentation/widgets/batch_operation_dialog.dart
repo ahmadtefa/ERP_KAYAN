@@ -317,14 +317,14 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
     // A lot always names its item and warehouse; a form opened without either
     // would otherwise post empty strings that the endpoint rejects as a 400.
     if ((_itemId ?? '').isEmpty || (_warehouseId ?? '').isEmpty) {
-      _fail(_label('اختر الصنف والمستودع', 'Choose the item and warehouse'));
+      _fail(_label('اختر الصنف والمخزن', 'Choose the item and warehouse'));
       return;
     }
     if (operation == BatchOperation.transfer &&
         (_toWarehouseId == null || _toWarehouseId == _warehouseId)) {
       setState(
         () => _fieldErrors['toWarehouseId'] = _label(
-          'اختر مستودعًا مختلفًا للتحويل',
+          'اختر مخزنًا مختلفًا للتحويل',
           'Choose a different destination warehouse',
         ),
       );
@@ -583,7 +583,7 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: _warehouseField(
-                      label: _label('المستودع', 'Warehouse'),
+                      label: _label('المخزن', 'Warehouse'),
                       value: _warehouseId,
                       fieldKey: 'warehouseId',
                       // Switching warehouse must drop the shelf: the one that
@@ -603,7 +603,7 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                     padding: const EdgeInsets.only(top: 12),
                     child: _warehouseField(
                       enabled: false,
-                      label: _label('من مستودع', 'From warehouse'),
+                      label: _label('من مخزن', 'From warehouse'),
                       value: _warehouseId,
                       fieldKey: 'warehouseId',
                       onChanged: (value) => setState(() {
@@ -615,7 +615,7 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: _warehouseField(
-                      label: _label('إلى مستودع', 'To warehouse'),
+                      label: _label('إلى مخزن', 'To warehouse'),
                       value: _toWarehouseId,
                       fieldKey: 'toWarehouseId',
                       onChanged: (value) => setState(() {
@@ -812,7 +812,7 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                   )
                 : rows.isEmpty
                 ? _label(
-                    'لا توجد مواقع في هذا المستودع. أنشئ موقعًا ثم حدّث القائمة.',
+                    'لا توجد مواقع في هذا المخزن. أنشئ موقعًا ثم حدّث القائمة.',
                     'No locations in this warehouse. Create one, then refresh.',
                   )
                 : null,

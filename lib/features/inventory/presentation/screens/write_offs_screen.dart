@@ -151,7 +151,7 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
               value: (r) => text(r, 'documentDate'),
             ),
             ColumnSpec(
-              _arabic ? 'المستودع' : 'Warehouse',
+              _arabic ? 'المخزن' : 'Warehouse',
               value: _warehouseName,
             ),
             ColumnSpec(

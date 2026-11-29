@@ -127,7 +127,7 @@ class StorageLocationsScreen extends ConsumerWidget {
         onRetry: () => ref.invalidate(_warehouseOptionsProvider),
         isEmpty: (rows) => rows.isEmpty,
         emptyMessage: arabic
-            ? 'لا توجد مستودعات بعد. أنشئ مستودعًا أولًا.'
+            ? 'لا توجد مخازن بعد. أنشئ مخزنًا أولًا.'
             : 'No warehouses yet. Create a warehouse first.',
         data: (rows) {
           final active = selected ?? text(rows.first, 'id');
@@ -173,7 +173,7 @@ class StorageLocationsScreen extends ConsumerWidget {
                           ref.read(storageLocationsProvider.notifier).reload(),
                       isEmpty: (list) => list.isEmpty,
                       emptyMessage: arabic
-                          ? 'لا توجد مواقع في هذا المستودع.'
+                          ? 'لا توجد مواقع في هذا المخزن.'
                           : 'No locations in this warehouse.',
                       data: (list) => RecordsTable(
                         rows: list,
@@ -318,7 +318,7 @@ class StorageLocationsScreen extends ConsumerWidget {
           required: true,
           section: arabic ? 'النوع والموقع الأب' : 'Kind and parent',
           helper: arabic
-              ? 'النوع يحدد الأعلى منه والأدنى منه في المستودع.'
+              ? 'النوع يحدد الأعلى منه والأدنى منه في المخزن.'
               : 'The kind decides what may sit above and below it in the warehouse.',
           options: [
             for (final kind in _kinds)

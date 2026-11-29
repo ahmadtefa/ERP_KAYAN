@@ -194,7 +194,7 @@ void main() {
                 'id': 'supplier-1',
                 'code': 'SUP-1',
                 'nameEn': 'Depot',
-                'nameAr': 'مستودع',
+                'nameAr': 'مخزن',
                 'isActive': true,
               },
             ],

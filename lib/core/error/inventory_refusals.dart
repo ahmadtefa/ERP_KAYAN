@@ -46,11 +46,11 @@ const Map<String, List<String>> inventoryRefusals = {
     'One of the units has no barcode. Add a barcode to it in the item screen and print again. Nothing was printed.',
   ],
   'BATCH_NOT_IN_WAREHOUSE': [
-    'الدفعة غير موجودة في هذا المستودع. اختر دفعة من قائمة دفعات المستودع. لم يتغير شيء.',
+    'الدفعة غير موجودة في هذا المخزن. اختر دفعة من قائمة دفعات المخزن. لم يتغير شيء.',
     'The batch is not in this warehouse. Choose a batch from the warehouse batch list. Nothing changed.',
   ],
   'BATCH_NOT_IN_SOURCE': [
-    'الدفعة غير موجودة في المستودع المحوَّل منه. اختر دفعة من ذلك المستودع. لم يتغير شيء.',
+    'الدفعة غير موجودة في المخزن المحوَّل منه. اختر دفعة من ذلك المخزن. لم يتغير شيء.',
     'The batch is not in the source warehouse. Choose a batch from that warehouse. Nothing changed.',
   ],
   'UNIT_INACTIVE_DEFAULT': [

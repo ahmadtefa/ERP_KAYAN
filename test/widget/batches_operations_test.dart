@@ -495,7 +495,7 @@ void main() {
       await pump(tester,api,locale:Locale(ar?'ar':'en'));
       if(ar){tester.view.physicalSize=const Size(700,1100);await tester.pumpAndSettle();}
       await tapText(tester,ar?'تحويل':'Transfer');
-      await pickDropdownItem(tester,ar?'إلى مستودع':'To warehouse',ar?'SEC • الثاني':'SEC • Second');
+      await pickDropdownItem(tester,ar?'إلى مخزن':'To warehouse',ar?'SEC • الثاني':'SEC • Second');
       await tester.enterText(find.widgetWithText(TextFormField,ar?'الكمية':'Quantity'),'3');
       await tapText(tester,ar?'تحويل':'Transfer');
       expect(api.posted,isEmpty);

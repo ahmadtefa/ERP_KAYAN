@@ -78,7 +78,7 @@ class _ItemThresholdsScreenState extends ConsumerState<ItemThresholdsScreen> {
         onRetry: () => ref.read(itemThresholdsProvider.notifier).reload(),
         isEmpty: (rows) => rows.isEmpty,
         emptyMessage: _arabic
-            ? 'لم تُضبط حدود بعد. أضف أصنافًا ومستودعات أولًا، ثم عد إلى هنا لضبط الحدود.'
+            ? 'لم تُضبط حدود بعد. أضف أصنافًا ومخازن أولًا، ثم عد إلى هنا لضبط الحدود.'
             : 'No thresholds have been set yet. Add items and warehouses first, then come back to set them.',
         data: (rows) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -114,7 +114,7 @@ class _ItemThresholdsScreenState extends ConsumerState<ItemThresholdsScreen> {
                     emphasise: true,
                   ),
                   ColumnSpec(
-                    _arabic ? 'المستودع' : 'Warehouse',
+                    _arabic ? 'المخزن' : 'Warehouse',
                     value: _warehouseName,
                   ),
                   ColumnSpec(

@@ -74,7 +74,7 @@ enum _NavGroup { overview, accounting, parties, inventory, sales, purchases, ins
 const _subHeadings = <_NavGroup, List<(String, String)>>{
   _NavGroup.inventory: [
     ('الأصناف والأرصدة', 'Items and balances'),
-    ('المستودعات والمواقع', 'Warehouses and locations'),
+    ('المخازن والمواقع', 'Warehouses and locations'),
     ('حركة المخزون', 'Stock movements'),
     ('الصلاحية والتنبيهات والتقارير', 'Expiry, alerts and reports'),
   ],
@@ -607,7 +607,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         AppRoutes.warehouses,
         Icons.warehouse_outlined,
         Localizations.localeOf(context).languageCode == 'ar'
-            ? 'المستودعات'
+            ? 'المخازن'
             : 'Warehouses',
         permissions: const ['inventory.warehouses.read'],
         group: _NavGroup.inventory,
@@ -695,7 +695,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         AppRoutes.warehouseAccess,
         Icons.key_outlined,
         Localizations.localeOf(context).languageCode == 'ar'
-            ? 'من يدخل أي مستودع'
+            ? 'من يدخل أي مخزن'
             : 'Warehouse access',
         permissions: const ['inventory.warehouse.access.read'],
         group: _NavGroup.inventory,

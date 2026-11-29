@@ -425,7 +425,7 @@ void main() {
         await tester.tap(inventory);
         await tester.pumpAndSettle();
         expect(
-          find.text(arabic ? 'المستودعات' : 'Warehouses'),
+          find.text(arabic ? 'المخازن' : 'Warehouses'),
           findsOneWidget,
         );
         expect(
