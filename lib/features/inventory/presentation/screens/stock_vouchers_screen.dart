@@ -729,8 +729,8 @@ class _VoucherHistoryState extends ConsumerState<_VoucherHistory> {
                     subtitle: Text(
                       [
                         _when(text(event, 'createdAt')),
-                        if (text(event, 'username').isNotEmpty) text(event, 'username'),
-                      ].join(' • '),
+                        text(event, 'username'),
+                      ].where((part) => part.isNotEmpty).join(' • '),
                     ),
                   ),
               ],
