@@ -137,6 +137,10 @@ const Map<String, List<String>> salesRefusals = {
     'تحوّل عرض السعر إلى فاتورة فلا تتغير حالته. افتح الفاتورة للمتابعة. لم يتغير شيء.',
     'The quotation has become an invoice, so its status can no longer change. Open the invoice to continue. Nothing changed.',
   ],
+  'QUOTE_EXPIRED_NO_DECISION': [
+    'انتهت صلاحية عرض السعر فلا يمكن تسجيل قبول أو رفض عليه. أنشئ عرضًا جديدًا بتاريخ صلاحية جديد. لم يتغير شيء.',
+    'This quotation has expired, so an acceptance or rejection cannot be recorded on it. Create a new quotation with a new validity date. Nothing changed.',
+  ],
   'QUOTE_ALREADY_STATUS': [
     'عرض السعر في هذه الحالة بالفعل. حدّث الشاشة لترى حالته. لم يتغير شيء.',
     'The quotation is already in this status. Reload the screen to see its state. Nothing changed.',

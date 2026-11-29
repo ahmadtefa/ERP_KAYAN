@@ -483,6 +483,9 @@ export class QuotationsService {
     outcome: QuotationStatus,
     note?: string,
   ) {
+    // A quotation past its validity date is expired before anyone can accept
+    // it: the customer's yes to an offer that has lapsed is not an order.
+    await this.expireOverdue(companyId);
     await this.prisma.$transaction(async (tx) => {
       // Lock the row before selecting its status, lines and snapshot. If it
       // was sent just before this request, reuse that exact issued snapshot.
@@ -495,6 +498,9 @@ export class QuotationsService {
         if (!existing) throw new NotFoundException({ code: 'QUOTATION_NOT_FOUND', message: 'Quotation not found' });
         if (existing.status === QuotationStatus.CONVERTED) {
           throw new BadRequestException({ code: 'QUOTE_CONVERTED_LOCKED', message: 'A converted quotation can no longer change status' });
+        }
+        if (existing.status === QuotationStatus.EXPIRED) {
+          throw new BadRequestException({ code: 'QUOTE_EXPIRED_NO_DECISION', message: 'This quotation has expired, so a decision can no longer be recorded on it' });
         }
         throw new BadRequestException({ code: 'QUOTE_ALREADY_STATUS', message: `This quotation is already ${existing.status.toLowerCase()}` });
       }

@@ -17,7 +17,7 @@ describe('quotation issuance snapshot isolation', () => {
       quotationEvent: { create: jest.fn(async () => ({})) },
     };
     const prisma = {
-      quotation: { findFirst: jest.fn(async () => quotation) },
+      quotation: { findFirst: jest.fn(async () => quotation), findMany: jest.fn(async () => []) },
       $transaction: jest.fn(async (work: (arg: typeof tx) => Promise<unknown>) => {
         inside = true;
         try { return await work(tx); } finally { inside = false; }
@@ -51,5 +51,22 @@ describe('quotation issuance snapshot isolation', () => {
     tx.quotation.findFirst.mockResolvedValue({status} as never);
 
     await expect(service.accept('co','user','q1')).rejects.toThrow(message);
+  });
+});
+
+describe('a lapsed quotation cannot be accepted', () => {
+  it('sweeps overdue SENT quotations to EXPIRED before the decision is claimed', async () => {
+    const order: string[] = [];
+    const tx = {
+      quotation: { updateMany: jest.fn(async () => ({ count: 0 })), findFirst: jest.fn(async () => ({ status: 'EXPIRED' })) },
+      quotationEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      quotation: { findMany: jest.fn(async () => { order.push('sweep'); return []; }) },
+      $transaction: jest.fn(async (work: (arg: typeof tx) => Promise<unknown>) => { order.push('decide'); return work(tx); }),
+    };
+    const service = new QuotationsService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never);
+    await expect(service.accept('c1', 'u1', 'q1')).rejects.toMatchObject({ response: { code: 'QUOTE_EXPIRED_NO_DECISION' } });
+    expect(order[0]).toBe('sweep');
   });
 });
