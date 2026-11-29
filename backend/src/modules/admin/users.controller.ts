@@ -66,6 +66,10 @@ export class UsersController {
     @Body() dto: CreateUserDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
+    // An empty list would pass the check above and strip every branch from the person.
+    if (branchReadScope(user) !== null && dto.branchIds !== undefined && dto.branchIds.length === 0) {
+      throw new ForbiddenException({ code: 'BRANCH_ASSIGN_OUTSIDE', message: 'You can only assign branches you are assigned to. / لا يمكنك إسناد فروع خارج فروعك.' })
+    }
     if (!branchesWithinScope(branchReadScope(user), dto.branchIds)) {
       throw new ForbiddenException({ code: 'BRANCH_ASSIGN_OUTSIDE', message: 'You can only assign branches you are assigned to. / لا يمكنك إسناد فروع خارج فروعك.' });
     }
@@ -85,6 +89,10 @@ export class UsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUserDto,
   ) {
+    // An empty list would pass the check above and strip every branch from the person.
+    if (branchReadScope(user) !== null && dto.branchIds !== undefined && dto.branchIds.length === 0) {
+      throw new ForbiddenException({ code: 'BRANCH_ASSIGN_OUTSIDE', message: 'You can only assign branches you are assigned to. / لا يمكنك إسناد فروع خارج فروعك.' })
+    }
     if (!branchesWithinScope(branchReadScope(user), dto.branchIds)) {
       throw new ForbiddenException({ code: 'BRANCH_ASSIGN_OUTSIDE', message: 'You can only assign branches you are assigned to. / لا يمكنك إسناد فروع خارج فروعك.' });
     }
@@ -95,6 +103,7 @@ export class UsersController {
       dto,
       user.permissions,
       user.isSuperAdmin,
+      branchReadScope(user),
     );
   }
 

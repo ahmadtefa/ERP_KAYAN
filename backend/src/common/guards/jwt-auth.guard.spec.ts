@@ -112,6 +112,7 @@ describe('JwtAuthGuard account status and live authorization', () => {
         deletedAt: true,
         tokenVersion: true,
         company: { select: { isActive: true, deletedAt: true } },
+        _count: { select: { branches: true } },
         userRoles: {
           where: {
             companyId: payload.companyId,

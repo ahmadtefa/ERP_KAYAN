@@ -124,6 +124,8 @@ export class JwtAuthGuard implements CanActivate {
         tokenVersion: true,
         // A suspended or retired company stops all of its people at once.
         company: { select: { isActive: true, deletedAt: true } },
+        // Every assignment row, active branch or not: a person whose only branch was switched off still has a branch.
+        _count: { select: { branches: true } },
         userRoles: {
           where: {
             companyId: payload.companyId,
@@ -233,7 +235,11 @@ export class JwtAuthGuard implements CanActivate {
       sessionHash: payload.sessionHash,
       // The full assignment list, so a screen can show every branch the
       // person actually works in without a second round trip.
-      branchIds: principal.branches.map((branch) => branch.branchId),
+      // An assignment that exists but points only at inactive or deleted branches must not turn into "no branch",
+      // which company-wide roles read as the whole company. A branch that matches nothing keeps such a person out.
+      branchIds: principal.branches.length === 0 && ((principal as { _count?: { branches?: number } })._count?.branches ?? 0) > 0
+        ? ['00000000-0000-0000-0000-000000000000']
+        : principal.branches.map((branch) => branch.branchId),
       roles,
       warehouseAccess: (principal as { warehouseAccess?: unknown[] }).warehouseAccess
         ? ((principal as { warehouseAccess?: unknown[] }).warehouseAccess as never)

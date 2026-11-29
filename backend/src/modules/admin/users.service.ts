@@ -221,6 +221,7 @@ export class UsersService {
     dto: UpdateUserDto,
     actorPermissions: string[],
     isSuperAdmin: boolean,
+    actorBranchScope: string[] | null = null,
   ) {
     if (dto.extraPermissions !== undefined && !Array.isArray(dto.extraPermissions)) {
       throw new BadRequestException({ code: 'USER_EXTRA_PERMS_FORMAT', message: 'Extra permissions must be an array when supplied.' });
@@ -316,7 +317,7 @@ export class UsersService {
         throw uniqueAccountClash(error) ?? error;
       });
       if (dto.roleIds) await this.replaceRoles(tx, companyId, id, dto.roleIds);
-      if (dto.branchIds) await this.replaceBranches(tx, id, dto.branchIds);
+      if (dto.branchIds) await this.replaceBranches(tx, id, dto.branchIds, actorBranchScope);
       if (extraPermissions !== undefined || deniedPermissions !== undefined) {
         await this.replaceOverrides(tx, id, {
           grants: extraPermissions,
@@ -487,10 +488,19 @@ export class UsersService {
     tx: Prisma.TransactionClient,
     userId: string,
     branchIds?: string[],
+    actorScope: string[] | null = null,
   ) {
     if (!branchIds) return;
-    await tx.userBranch.deleteMany({ where: { userId } });
+    // An administrator limited to some branches only changes the assignments inside those branches: the
+    // person's branches outside the administrator's reach stay as they are.
+    await tx.userBranch.deleteMany({
+      where: { userId, ...(actorScope ? { branchId: { in: actorScope } } : {}) },
+    });
+    const keep = actorScope
+      ? new Set((await tx.userBranch.findMany({ where: { userId }, select: { branchId: true } })).map((r) => r.branchId))
+      : new Set<string>();
     for (const branchId of branchIds) {
+      if (keep.has(branchId)) continue;
       await tx.userBranch.create({ data: { userId, branchId } });
     }
   }
