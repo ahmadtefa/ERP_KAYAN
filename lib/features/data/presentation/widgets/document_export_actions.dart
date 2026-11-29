@@ -30,6 +30,11 @@ class DocumentExportActions extends ConsumerWidget {
     final canSeeCost = currentUser?.canReadCost ?? false;
     final canSeePurchasePrice = currentUser?.canReadPurchasePrice ?? false;
     final canSeeSalePrice = currentUser?.canReadSalePrice ?? false;
+    // PDF and file downloads need the document's export permission (printing needs only
+    // read access); an always-refused button is not shown.
+    final exportPermission = _exportPermissionFor[kind];
+    final canExport = currentUser?.isSuperAdmin == true ||
+        (exportPermission != null && currentUser?.can(exportPermission) == true);
 
     Future<void> printDocument() async {
       final visibility = await _visibilityFor(
@@ -79,13 +84,13 @@ class DocumentExportActions extends ConsumerWidget {
           icon: const Icon(Icons.print_outlined, size: 18),
           label: Text(l10n.print),
         ),
-        if (pdfReady)
+        if (pdfReady && canExport)
           OutlinedButton.icon(
             onPressed: ready ? downloadPdf : null,
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
             label: Text(l10n.exportPdf),
           ),
-        OutlinedButton.icon(
+        if (canExport) OutlinedButton.icon(
           onPressed: ready
               ? () => runDownload(
                     context,
@@ -102,7 +107,7 @@ class DocumentExportActions extends ConsumerWidget {
         ),
         // CSV is written by the program itself, so it is offered even when no
         // browser is installed for PDF; the two files are separate requests.
-        OutlinedButton.icon(
+        if (canExport) OutlinedButton.icon(
           onPressed: ready
               ? () => runDownload(
                     context,
@@ -121,6 +126,18 @@ class DocumentExportActions extends ConsumerWidget {
     );
   }
 }
+
+/// The permission the server asks for before it exports each kind of document.
+const _exportPermissionFor = {
+  'sales-invoice': 'sales.invoices.export',
+  'purchase-invoice': 'purchases.invoices.export',
+  'sales-order': 'sales.invoices.export',
+  'purchase-order': 'purchases.invoices.export',
+  'stock-voucher': 'inventory.export',
+  'cash-voucher': 'cash.vouchers.export',
+  'journal-entry': 'reports.export',
+  'sales-quotation': 'sales.quotations.export',
+};
 
 /// Vouchers and journal entries carry no prices, so asking which prices to print would only confuse.
 const _documentsWithoutPrices = {'cash-voucher', 'journal-entry'};

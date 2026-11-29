@@ -115,7 +115,19 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         .toList(growable: false);
     if ((!isEdit && (activeCenters.isEmpty || budgetable.isEmpty)) ||
         (isEdit && (currentCenter.isEmpty || currentAccount.isEmpty))) {
-      showMessage(context, l10n.noData, error: true);
+      final arabic = Localizations.localeOf(context).languageCode == 'ar';
+      final missingCenter = isEdit ? currentCenter.isEmpty : activeCenters.isEmpty;
+      showMessage(
+        context,
+        missingCenter
+            ? (arabic
+                ? 'لا يوجد مركز تكلفة نشط لإنشاء موازنة عليه. أنشئ مركز تكلفة من شاشة مراكز التكلفة ثم عد إلى الموازنات.'
+                : 'There is no active cost centre to budget against. Create one on the Cost centres screen and then come back to Budgets.')
+            : (arabic
+                ? 'لا يوجد حساب إيرادات أو مصروفات يقبل الترحيل لإنشاء موازنة عليه. أضف حسابًا من شجرة الحسابات ثم عد إلى الموازنات.'
+                : 'There is no postable revenue or expense account to budget against. Add one in the chart of accounts and then come back to Budgets.'),
+        error: true,
+      );
       return;
     }
     // Keep a now-inactive existing selection visible, but never offer a

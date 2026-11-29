@@ -152,3 +152,86 @@ describe('quotation spreadsheet export', () => {
     ]);
   });
 });
+
+describe('printed invoice and voucher sums', () => {
+  const d = (value: string) => new Prisma.Decimal(value);
+  type Printed = {
+    columns: Array<{ key: string }>;
+    rows: Array<Record<string, string>>;
+    totals: Array<{ labelEn: string; value: string }>;
+  };
+  const line = (over: Record<string, unknown> = {}) => ({
+    lineNumber: 1,
+    description: 'Item',
+    item: { code: 'I-1', nameEn: 'Item', nameAr: 'صنف', unit: 'PCS' },
+    unitName: null,
+    unitQuantity: null,
+    quantity: d('2'),
+    unitPrice: d('100'),
+    discountAmount: d('0'),
+    invoiceDiscountAmount: d('0'),
+    taxAmount: d('0'),
+    lineTotal: d('200'),
+    ...over,
+  });
+  const invoice = (over: Record<string, unknown> = {}, lines = [line()]) => ({
+    invoiceNumber: 'INV-1',
+    invoiceDate: new Date('2026-11-01'),
+    status: 'POSTED',
+    notes: null,
+    customer: { code: 'C', nameEn: 'Cust', nameAr: 'عميل' },
+    supplier: { code: 'S', nameEn: 'Sup', nameAr: 'مورد' },
+    branch: null,
+    subTotal: d('200'),
+    taxAmount: d('0'),
+    totalAmount: d('200'),
+    paidAmount: d('0'),
+    landedCostAmount: d('0'),
+    lines,
+    ...over,
+  });
+  const sales = async (row: unknown) =>
+    (await new DocumentsService({ salesInvoice: { findFirst: jest.fn().mockResolvedValue(row) } } as never).build('sales-invoice', 'c', 'i', 'en')) as unknown as Printed;
+  const purchase = async (row: unknown) =>
+    (await new DocumentsService({ purchaseInvoice: { findFirst: jest.fn().mockResolvedValue(row) } } as never).build('purchase-invoice', 'c', 'i', 'en')) as unknown as Printed;
+
+  it('prints no discount column or paid rows when there is nothing to show', async () => {
+    const table = await sales(invoice());
+    expect(table.columns.map((c) => c.key)).not.toContain('discount');
+    expect(table.totals.map((t) => t.labelEn)).toEqual(['Subtotal', 'Tax', 'Total']);
+  });
+
+  it('prints each line discount plus its share of the invoice discount', async () => {
+    const table = await sales(invoice({}, [line({ discountAmount: d('10'), invoiceDiscountAmount: d('5') })]));
+    expect(table.columns.map((c) => c.key)).toContain('discount');
+    expect(table.rows[0].discount).toBe('15.0000');
+  });
+
+  it('prints paid and remaining under the total once something is paid', async () => {
+    const table = await sales(invoice({ paidAmount: d('50') }));
+    expect(table.totals.slice(-2)).toEqual([
+      expect.objectContaining({ labelEn: 'Paid', value: '50.0000' }),
+      expect.objectContaining({ labelEn: 'Remaining', value: '150.0000' }),
+    ]);
+  });
+
+  it('prints landed charges on a purchase invoice so subtotal, tax and charges add up to the total', async () => {
+    const table = await purchase(invoice({ landedCostAmount: d('30'), totalAmount: d('230') }));
+    expect(table.totals.map((t) => [t.labelEn, t.value])).toEqual([
+      ['Subtotal', '200.0000'],
+      ['Tax', '0.0000'],
+      ['Additional charges', '30.0000'],
+      ['Total', '230.0000'],
+    ]);
+  });
+
+  it('prints the unallocated part of a voucher as an on-account row', async () => {
+    const voucher = {
+      voucherNumber: 'RV-1', voucherDate: new Date('2026-11-01'), kind: 'RECEIPT', status: 'POSTED', description: null,
+      amount: d('100'), notes: null, currency: 'EGP', counterpartyName: null, cashAccount: { code: 'B', nameEn: 'Bank', nameAr: 'بنك' }, customer: null, supplier: null,
+      allocations: [{ amount: d('60'), salesInvoice: { invoiceNumber: 'INV-1' }, purchaseInvoice: null }],
+    };
+    const table = (await new DocumentsService({ cashVoucher: { findFirst: jest.fn().mockResolvedValue(voucher) } } as never).build('cash-voucher', 'c', 'v', 'en')) as unknown as Printed;
+    expect(table.rows.map((r) => r.amount)).toEqual(['60.0000', '40.0000']);
+  });
+});

@@ -101,6 +101,13 @@ function paidTotals(invoice: { totalAmount: Prisma.Decimal; paidAmount?: Prisma.
   ];
 }
 
+/** The part of a voucher not allocated to any invoice, as one printed row (none when fully allocated). */
+function onAccountRow(total: Prisma.Decimal, allocated: Prisma.Decimal[], lang: 'ar' | 'en'): Array<Record<string, string>> {
+  const rest = allocated.reduce((sum, a) => sum.minus(a), new Prisma.Decimal(String(total)));
+  if (rest.lte(0)) return [];
+  return [{ document: lang === 'ar' ? 'على الحساب (غير مخصص لفاتورة)' : 'On account (not allocated to an invoice)', amount: rest.toFixed(MONEY) }];
+}
+
 @Injectable()
 export class DocumentsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -309,6 +316,10 @@ export class DocumentsService {
       totals: [
         { labelEn: 'Subtotal', labelAr: 'المجموع الفرعي', value: invoice.subTotal.toFixed(MONEY) },
         { labelEn: 'Tax', labelAr: 'الضريبة', value: invoice.taxAmount.toFixed(MONEY) },
+        // Landed charges are part of what is owed, so they must show for the lines to add up to the total.
+        ...(invoice.landedCostAmount && new Prisma.Decimal(String(invoice.landedCostAmount)).gt(0)
+          ? [{ labelEn: 'Additional charges', labelAr: 'رسوم إضافية على الفاتورة', value: new Prisma.Decimal(String(invoice.landedCostAmount)).toFixed(MONEY) }]
+          : []),
         { labelEn: 'Total', labelAr: 'الإجمالي', value: invoice.totalAmount.toFixed(MONEY) },
         ...paidTotals(invoice),
       ],
@@ -600,10 +611,14 @@ export class DocumentsService {
       ],
       rows:
         voucher.allocations.length > 0
-          ? voucher.allocations.map((a) => ({
-              document: a.salesInvoice?.invoiceNumber || a.purchaseInvoice?.invoiceNumber || '',
-              amount: a.amount.toFixed(MONEY),
-            }))
+          ? [
+              ...voucher.allocations.map((a) => ({
+                document: a.salesInvoice?.invoiceNumber || a.purchaseInvoice?.invoiceNumber || '',
+                amount: a.amount.toFixed(MONEY),
+              })),
+              // Money received or paid that is not tied to an invoice, so the lines add up to the total.
+              ...onAccountRow(voucher.amount, voucher.allocations.map((a) => a.amount), lang),
+            ]
           : [{ document: voucher.description ?? voucher.voucherNumber, amount: voucher.amount.toFixed(MONEY) }],
       totals: [{ labelEn: 'Amount', labelAr: 'المبلغ', value: voucher.amount.toFixed(MONEY) }],
       notes: [],
