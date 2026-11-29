@@ -46,6 +46,32 @@ class LicenceGate extends ConsumerWidget {
     final status = ref.watch(licenceStatusProvider).value;
     if (status == null || !status.blocked) return child;
 
+    // An expired licence stops writing, not reading: the screen stays open for
+    // viewing, printing and exporting, under a banner that says so. Any other
+    // blocked state still replaces the screen.
+    if (status.state == 'EXPIRED') {
+      final arabic = Localizations.localeOf(context).languageCode == 'ar';
+      return Column(
+        children: [
+          Material(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.lock_clock),
+              title: Text(arabic
+                  ? 'انتهى الترخيص، فالعرض والطباعة والتصدير متاحة، أما الحفظ والتعديل فمتوقفان. أدخل مفتاح تجديد من شاشة الترخيص لاستئناف العمل.'
+                  : 'The licence has expired: viewing, printing and exporting still work, but saving and editing are stopped. Enter a renewal key on the licence screen to resume work.'),
+              trailing: TextButton(
+                onPressed: () => context.go(AppRoutes.licence),
+                child: Text(context.l10n.licenceOpenLicence),
+              ),
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      );
+    }
+
     return _BlockedView(status: status);
   }
 }

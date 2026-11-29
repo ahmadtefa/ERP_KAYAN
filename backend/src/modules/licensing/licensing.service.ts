@@ -972,6 +972,18 @@ export class LicensingService implements OnModuleInit {
       payload.seats && payload.seats.mode !== 'PRESERVE'
         ? payload.seats.value
         : 0;
+    // A first activation may not set the limit below the accounts that already
+    // exist: a removed account never returns its seat, so such a key would leave
+    // the installation over its limit from the first minute. Nothing is written.
+    if (seatLimit > 0 && seatLimit < used) {
+      throw new ForbiddenException({
+        detail:
+          `This key would set the seat limit to ${seatLimit}, but ${used} account(s) ` +
+          'are already in use and a removed account never returns its seat. ' +
+          'Ask the supplier for a key that covers at least that many.',
+        code: 'LICENSE_SEATS_BELOW_USED',
+      });
+    }
 
     await tx.licenseInstallation.create({
       data: {

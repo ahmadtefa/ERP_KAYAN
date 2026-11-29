@@ -10,8 +10,10 @@ import { LicensingService } from './licensing.service';
 /**
  * What an expired or suspended licence stops, and what it must not stop.
  *
- * It stops business: invoices, vouchers, journals, stock, reports - everything
- * that turns into the customer's books. It never stops:
+ * It stops business writes: invoices, vouchers, journals, stock - everything
+ * that turns into the customer's books. When the licence is merely EXPIRED, reads
+ * (GET) stay open so records, reports and exports can still be viewed; every
+ * other blocked state stops reads too. It never stops:
  *
  *  * signing in, because the licence screen is behind the login;
  *  * the licence routes themselves, because that is where a renewal key is
@@ -46,6 +48,7 @@ export class LicenseGuard implements CanActivate {
       path?: string;
       url?: string;
       route?: { path?: string };
+      method?: string;
     }>();
     const raw = request.route?.path ?? request.path ?? request.url ?? '';
     const rawPath = raw.split('?')[0];
@@ -70,6 +73,18 @@ export class LicenseGuard implements CanActivate {
     // second filesystem read and inconsistent diagnostics during a repair.
     const status = await this.licensing.status();
     if (!status.blocked) return true;
+    // An expired licence stops writing, not reading: the customer can still open,
+    // print and export their own records (and take a backup) while they renew.
+    // Only EXPIRED gets this; a revoked, wrong-machine, not-yet-valid, clock or
+    // missing-key state still blocks everything, as before.
+    const method = String(request.method ?? '').toUpperCase();
+    if (
+      status.configured !== false &&
+      status.state === 'EXPIRED' &&
+      (method === 'GET' || method === 'HEAD' || method === 'OPTIONS')
+    ) {
+      return true;
+    }
     throw new ForbiddenException({
       detail: status.configured === false
         ? 'تعذّر التحقق من مفتاح الترخيص العام. احتفظ بالبيانات وتواصل مع الدعم لاستعادة المفتاح المعتمد. / The licence verification key is unavailable or does not match this installation. Preserve the data and contact support to restore the approved key.'

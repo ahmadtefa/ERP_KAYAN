@@ -10,10 +10,10 @@ import { LicenseGuard, licenceMessage } from './license.guard';
  * take a backup of their data.
  */
 
-const contextFor = (path: string): ExecutionContext =>
+const contextFor = (path: string, method?: string): ExecutionContext =>
   ({
     switchToHttp: () => ({
-      getRequest: () => ({ route: { path }, path, url: `${path}?x=1` }),
+      getRequest: () => ({ route: { path }, path, url: `${path}?x=1`, method }),
     }),
   }) as unknown as ExecutionContext;
 
@@ -105,6 +105,24 @@ describe('LicenseGuard while the licence is blocked', () => {
     const { guard: g } = guard({});
     const body = await codeOf(g.canActivate(contextFor('/authorizations')));
     expect(body?.code).toBe('LICENSE_EXPIRED');
+  });
+
+  it('expired licence: reads stay open, writes are still stopped', async () => {
+    const { guard: g } = guard({});
+    await expect(g.canActivate(contextFor('/invoices', 'GET'))).resolves.toBe(true);
+    await expect(g.canActivate(contextFor('/reports/trial-balance', 'HEAD'))).resolves.toBe(true);
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const body = await codeOf(g.canActivate(contextFor('/invoices', method)));
+      expect(body?.code).toBe('LICENSE_EXPIRED');
+    }
+  });
+
+  it('only an expired licence opens reads: other blocked states still stop them', async () => {
+    for (const state of ['SUSPENDED', 'WRONG_MACHINE', 'UNLICENSED'] as const) {
+      const { guard: g } = guard({ state });
+      const body = await codeOf(g.canActivate(contextFor('/invoices', 'GET')));
+      expect(body).not.toBeNull();
+    }
   });
 
   it('lets everything through when enforcement is off or warn', async () => {

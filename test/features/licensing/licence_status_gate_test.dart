@@ -27,4 +27,18 @@ void main() {
       expect(tester.takeException(),isNull);
     });
   }
+
+  testWidgets('expired licence keeps the screen open for viewing under a banner', (tester) async {
+    tester.view.physicalSize=const Size(1400,1000); tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize); addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[licenceStatusProvider.overrideWith((ref) async =>
+      LicenceStatus.fromJson({'state':'EXPIRED','blocked':true,'configured':true,'enforcement':'enforce'}))],
+      child:MaterialApp(locale:const Locale('ar'),localizationsDelegates:AppLocalizations.localizationsDelegates,
+        supportedLocales:AppLocalizations.supportedLocales,home:const Scaffold(body:LicenceGate(
+          currentPath:'/sales', child:Text('Business screen'))))));
+    await tester.pumpAndSettle();
+    expect(find.text('Business screen'),findsOneWidget);
+    expect(find.textContaining('انتهى الترخيص'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
 }

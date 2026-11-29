@@ -98,4 +98,116 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'معرّف الترخيص غير صالح. اخترْه من قائمة التراخيص ثم أعد المحاولة. لم يتغير شيء.',
     'The licence identifier is not valid. Choose it from the licences list and try again. Nothing changed.',
   ],
+  'LICENSE_KEY_MALFORMED': [
+    'مفتاح الترخيص غير مكتمل أو منسوخ بشكل خاطئ. انسخ المفتاح كاملاً كما أرسله المورّد وألصقه دون مسافات إضافية.',
+    'The licence key is incomplete or was copied wrongly. Copy the whole key exactly as the supplier sent it and paste it without extra characters.',
+  ],
+  'LICENSE_KEY_UNSUPPORTED_VERSION': [
+    'صيغة مفتاح الترخيص هذه لا يدعمها هذا الإصدار من البرنامج. اطلب من المورّد مفتاحاً بالصيغة المناسبة لإصدارك.',
+    'This licence key format is not supported by this version of the program. Ask the supplier for a key that matches your version.',
+  ],
+  'LICENSE_KEY_BAD_FIELD': [
+    'بيانات داخل مفتاح الترخيص غير صالحة. لا تعدّل المفتاح، واطلب من المورّد إصدار مفتاح جديد.',
+    'A field inside the licence key is not valid. Do not edit the key, and ask the supplier to issue a new one.',
+  ],
+  'LICENSE_KEY_NO_PUBLIC_KEY': [
+    'تعذّر التحقق من المفتاح لأن مفتاح التحقق المعتمد غير متاح في هذا التثبيت. تواصل مع المورّد لاستعادته، فبياناتك محفوظة.',
+    'The key could not be checked because the approved verification key is not available in this installation. Contact the supplier to restore it; your data is safe.',
+  ],
+  'LICENSE_KEY_BAD_SIGNATURE': [
+    'توقيع مفتاح الترخيص غير صحيح، فالمفتاح مزيّف أو تالف أو معدَّل. استخدم المفتاح الأصلي كما أصدره المورّد.',
+    'The licence key signature is not valid, so the key is forged, damaged or edited. Use the original key exactly as the supplier issued it.',
+  ],
+  'LICENSE_KEY_ALREADY_USED': [
+    'هذا المفتاح استُخدم من قبل ولا يمكن تطبيقه مرة ثانية. اطلب من المورّد مفتاحاً جديداً للعملية المطلوبة.',
+    'This key was already used and cannot be applied twice. Ask the supplier for a new key for the operation you need.',
+  ],
+  'LICENSE_KEY_FUTURE': [
+    'تاريخ إصدار المفتاح بعد تاريخ هذا الجهاز. صحّح تاريخ الجهاز ثم أعد المحاولة، أو تواصل مع المورّد.',
+    'The key was issued after this computer\'s date. Correct the computer date and try again, or contact the supplier.',
+  ],
+  'LICENSE_KEY_INCOMPLETE': [
+    'مفتاح الترخيص ينقصه جزء من بياناته. انسخ المفتاح كاملاً أو اطلب من المورّد إعادة إرساله.',
+    'The licence key is missing part of its data. Copy the whole key or ask the supplier to send it again.',
+  ],
+  'LICENSE_KEY_WRONG_LICENSE': [
+    'هذا المفتاح مخصص لترخيص آخر غير المثبّت هنا. تأكد من أنه مفتاح هذه الشركة أو اطلب من المورّد المفتاح الصحيح.',
+    'This key belongs to a different licence than the one installed here. Check that it is this company\'s key or ask the supplier for the right one.',
+  ],
+  'LICENSE_KEY_WRONG_MACHINE': [
+    'هذا المفتاح مخصص لجهاز آخر. أرسل للمورّد كود الطلب من شاشة الترخيص في هذا الجهاز ليصدر لك مفتاحاً مناسباً.',
+    'This key is for a different computer. Send the supplier the request code shown on the licence screen of this computer so a matching key can be issued.',
+  ],
+  'LICENSE_KEY_WRONG_TYPE': [
+    'نوع هذا المفتاح لا يناسب حالة الترخيص الحالية، كأن يكون مفتاح تجديد قبل التفعيل. اسأل المورّد عن المفتاح الصحيح لحالتك.',
+    'This key type does not fit the current licence state, for example a renewal key before activation. Ask the supplier which key your situation needs.',
+  ],
+  'LICENSE_SEATS_BELOW_USED': [
+    'عدد المقاعد في هذا المفتاح أقل من الحسابات المستخدمة فعلاً، والحساب المحذوف لا يُرجع مقعده. اطلب من المورّد مفتاحاً يغطي عدد الحسابات الحالي على الأقل. لم يتغير شيء.',
+    'The seat count in this key is lower than the accounts already in use, and a removed account never returns its seat. Ask the supplier for a key that covers at least the current number of accounts. Nothing changed.',
+  ],
+  'LICENSE_SEATS_EXHAUSTED': [
+    'استُهلكت كل مقاعد الترخيص، فلا يمكن إنشاء حساب جديد. اطلب من المورّد مفتاح مقاعد إضافية ثم أعد المحاولة.',
+    'All licence seats are in use, so a new account cannot be created. Ask the supplier for an extra seats key and try again.',
+  ],
+  'LICENSE_ALREADY_ACTIVE': [
+    'الترخيص مفعّل بالفعل على هذا الجهاز. لتمديده استخدم مفتاح تجديد، ولنقله اطلب مفتاح نقل من المورّد.',
+    'The licence is already active on this computer. Use a renewal key to extend it, or ask the supplier for a transfer key to move it.',
+  ],
+  'LICENSE_NOT_INSTALLED': [
+    'لا يوجد ترخيص مفعّل على هذا الجهاز. أدخل مفتاح التفعيل الذي أصدره المورّد من شاشة الترخيص.',
+    'No licence is activated on this computer. Enter the activation key the supplier issued from the licence screen.',
+  ],
+  'LICENSE_NOT_FOUND_FOR_COMPANY': [
+    'لا يوجد ترخيص مفعّل لهذه الشركة. أدخل مفتاح تفعيل هذه الشركة من شاشة الترخيص أو اطلبه من المورّد.',
+    'No licence is activated for this company. Enter this company\'s activation key from the licence screen or ask the supplier for it.',
+  ],
+  'LICENSE_STATE_DAMAGED': [
+    'ملف حالة الترخيص تالف. لا تحذفه، وتواصل مع المورّد لاستعادته؛ بياناتك محفوظة.',
+    'The licence state file is damaged. Do not delete it, and contact the supplier to restore it; your data is safe.',
+  ],
+  'LICENSE_CLOCK_STILL_BEHIND': [
+    'تاريخ الجهاز ما زال أقدم من آخر استخدام مسجّل للترخيص. صحّح تاريخ ووقت الجهاز ثم أعد المحاولة.',
+    'The computer date is still earlier than the last recorded use of the licence. Correct the computer date and time and try again.',
+  ],
+  'LICENSE_RECONCILE_STALE': [
+    'تغيّرت حالة الترخيص أثناء العملية. أغلق شاشة الترخيص وافتحها من جديد ثم أعد المحاولة.',
+    'The licence state changed during the operation. Close the licence screen, open it again and retry.',
+  ],
+  'LICENSE_STATE_WRITE_FAILED': [
+    'تعذّر حفظ حالة الترخيص على القرص. تأكد من وجود مساحة كافية وصلاحية الكتابة ثم أعد المحاولة. لم يُستهلك المفتاح.',
+    'The licence state could not be saved to disk. Check that there is free space and write permission, then try again. The key was not consumed.',
+  ],
+  'LICENSE_PUBLIC_KEY_MISSING': [
+    'تعذّر التحقق من الترخيص لأن مفتاح التحقق المعتمد غير متاح. احتفظ بالبيانات وتواصل مع المورّد لاستعادته.',
+    'The licence could not be checked because the approved verification key is unavailable. Keep the data and contact the supplier to restore it.',
+  ],
+  'LICENSE_STATUS_INVALID': [
+    'حالة الترخيص المسجلة غير صالحة. تواصل مع المورّد، وبياناتك محفوظة.',
+    'The recorded licence status is not valid. Contact the supplier; your data is safe.',
+  ],
+  'LICENSE_EXPIRED': [
+    'انتهى الترخيص. أدخل مفتاح تجديد من شاشة الترخيص لمتابعة العمل، وبياناتك ونسخك الاحتياطية محفوظة.',
+    'The licence has expired. Enter a renewal key on the licence screen to continue; your data and backups are safe.',
+  ],
+  'LICENSE_REQUIRED': [
+    'لا يوجد ترخيص ساري لهذا التثبيت. أدخل مفتاح التفعيل من شاشة الترخيص.',
+    'There is no valid licence for this installation. Enter the activation key on the licence screen.',
+  ],
+  'LICENSE_REVOKED': [
+    'أُلغي هذا الترخيص. تواصل مع المورّد، وبياناتك محفوظة.',
+    'This licence was revoked. Contact the supplier; your data is safe.',
+  ],
+  'LICENSE_WRONG_MACHINE': [
+    'الترخيص مخصص لجهاز آخر. اطلب من المورّد نقلاً معتمداً، وبياناتك محفوظة.',
+    'The licence belongs to another computer. Ask the supplier for an authorised transfer; your data is safe.',
+  ],
+  'LICENSE_NOT_YET_VALID': [
+    'لم يبدأ سريان الترخيص بعد. تحقق من تاريخ الجهاز وصحّحه أو تواصل مع المورّد.',
+    'The licence has not started yet. Check and correct the computer date, or contact the supplier.',
+  ],
+  'LICENSE_CLOCK_TAMPERED': [
+    'تاريخ الجهاز تراجع عن آخر استخدام مسجّل فتوقف العمل. أعد ضبط التاريخ الصحيح، وإن استمر ذلك فتواصل مع المورّد.',
+    'The computer date went back past the last recorded use, so work stopped. Set the correct date, and contact the supplier if it continues.',
+  ],
 };

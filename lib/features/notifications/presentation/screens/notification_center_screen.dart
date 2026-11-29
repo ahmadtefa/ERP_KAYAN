@@ -126,6 +126,8 @@ const notificationTypeFilters = <({String type, String ar, String en})>[
   (type: 'INVOICE_OVERDUE', ar: 'فواتير عملاء متأخرة', en: 'Overdue invoices'),
   (type: 'PAYABLE_DUE', ar: 'مستحقات موردين قريبة', en: 'Supplier bills due'),
   (type: 'PAYABLE_OVERDUE', ar: 'مستحقات موردين متأخرة', en: 'Supplier bills overdue'),
+  (type: 'STOCK_ABOVE_MAXIMUM', ar: 'أكثر من الحد الأقصى', en: 'Above maximum'),
+  (type: 'STOCK_EXPIRED_WRITE_OFF_PENDING', ar: 'منتهي الصلاحية ينتظر الإعدام', en: 'Expired, write-off pending'),
   (type: 'STOCK_ABNORMAL', ar: 'أرصدة غير منطقية', en: 'Impossible balances'),
   (type: 'ADMIN_ALERT', ar: 'تنبيهات إدارية', en: 'Administrative'),
 ];
