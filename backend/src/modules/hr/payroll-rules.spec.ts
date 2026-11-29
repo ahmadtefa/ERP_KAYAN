@@ -91,3 +91,13 @@ describe('payroll line', () => {
     expect(loanInstalmentDue('1000', 3, '333.34').toFixed(2)).toBe('333.34');
   });
 });
+
+import { currentMonthKey } from './payroll-rules';
+
+describe('currentMonthKey', () => {
+  it('uses the company calendar, so the last evening of a month is still that month', () => {
+    // 2026-11-30 22:30 UTC is already 2026-12-01 00:30 in Cairo (UTC+2).
+    expect(currentMonthKey(new Date('2026-11-30T22:30:00Z'), 'Africa/Cairo')).toBe('2026-12');
+    expect(currentMonthKey(new Date('2026-11-30T12:00:00Z'), 'Africa/Cairo')).toBe('2026-11');
+  });
+});

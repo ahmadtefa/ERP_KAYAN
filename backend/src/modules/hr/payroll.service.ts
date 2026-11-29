@@ -6,7 +6,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PostingService } from '../accounting/posting.service';
 import { asHttp, daysInMonth, HrError, pastOrTodayDate, money, monthKey, TaxBracket } from './hr-rules';
-import { calculateLine, loanInstalmentDue } from './payroll-rules';
+import { calculateLine, currentMonthKey, loanInstalmentDue } from './payroll-rules';
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const f4 = (v: Prisma.Decimal.Value) => D(v).toFixed(4);
@@ -174,7 +174,7 @@ export class PayrollService {
   async createRun(companyId: string, userId: string, branchId: string | null, monthRaw: string) {
     try {
       const month = monthKey(monthRaw);
-      if (month > new Date(Date.now() + 86400000).toISOString().slice(0, 7)) {
+      if (month > currentMonthKey(new Date())) {
         throw new HrError('PAYROLL_MONTH_FUTURE', 'A payroll run cannot be opened for a month that has not started', { month });
       }
       const id = randomUUID();

@@ -110,3 +110,10 @@ export function loanInstalmentDue(amount: string, instalments: number, remaining
   if (left.gt(plan) && left.sub(plan).lte(D('0.01').mul(instalments))) return left;
   return Prisma.Decimal.min(plan, left);
 }
+
+/** The calendar month (YYYY-MM) of an instant in a time zone: payroll months follow the company's local calendar. */
+export function currentMonthKey(now: Date, timeZone = 'Africa/Cairo'): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('year')}-${get('month')}`;
+}
