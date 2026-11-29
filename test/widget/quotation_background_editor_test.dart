@@ -52,7 +52,7 @@ class _Api extends ApiClient {
 }
 
 Future<void> _open(WidgetTester tester, _Api api, Future<PickedFile?> Function(List<String>) picker) async {
-  tester.view.physicalSize = const Size(1400, 1000);
+  tester.view.physicalSize = const Size(1400, 3000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);

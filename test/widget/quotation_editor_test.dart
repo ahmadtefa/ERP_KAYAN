@@ -134,8 +134,19 @@ void main() {
 
     // Per-offer tax flag: this quotation prints no tax number even though the
     // company profile has one. The API field is showTaxId.
+    // The signature and display options now sit below the items; bring them into view.
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('quotation-show-tax-number')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(const ValueKey('quotation-show-tax-number')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('edit-columns-0')),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
 
     // The offer's own column layout: rename the description header, hide the
     // origin column and move the total above the unit price.

@@ -98,7 +98,7 @@ Future<void> _loadFonts() async {
 void main() {
   testWidgets('paper options sit in the design card and toggle', (tester) async {
     await tester.runAsync(_loadFonts);
-    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.physicalSize = const Size(1400, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -146,7 +146,7 @@ void main() {
       'design':{'backgroundId':'11111111-1111-4111-8111-111111111111','backgroundName':'saved-letterhead.pdf','hideHeader':true,'hideFooter':true},
       'tables':[{'title':'Test','lines':[{'description':'Service','quantity':'1','unitPrice':'100'}]}],
     };
-    tester.view.physicalSize=const Size(1400,900);tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(1400,3000);tester.view.devicePixelRatio=1;
     addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(ProviderScope(overrides:[
       apiClientProvider.overrideWithValue(api),itemsProvider.overrideWith((ref)async=>[]),customersProvider.overrideWith((ref)async=>[{'id':'c','nameEn':'Customer'}]),
@@ -160,7 +160,7 @@ void main() {
   });
 
   testWidgets('saving without a customer marks the customer field and keeps input', (tester) async {
-    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.physicalSize = const Size(1400, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

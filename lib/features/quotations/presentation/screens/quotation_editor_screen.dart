@@ -1336,6 +1336,62 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                   ],
                                 ),
                                 const SizedBox(height: 12),
+                                KeyedSubtree(
+                                  key: _errorFieldKeys['subject'],
+                                  child: TextField(
+                                    key: const ValueKey('quotation-subject'),
+                                    controller: _subject,
+                                    onChanged: (_) =>
+                                        _clearFieldError('subject'),
+                                    maxLength: 200,
+                                    decoration: InputDecoration(
+                                      errorText: _serverErrors['subject'],
+                                      labelText: l10n.subject,
+                                      helperText: l10n.subjectHint,
+                                      border: const OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16, bottom: 6),
+                          child: Text(
+                            Localizations.localeOf(context).languageCode == 'ar'
+                                ? 'بنود العرض'
+                                : 'Quotation items',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        for (var index = 0; index < _tables.length; index++)
+                          _tableCard(index, language, items),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _tables.add(_QTableDraft())),
+                            icon: const Icon(Icons.add),
+                            label: Text(l10n.addTable),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _summary(context),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16, bottom: 6),
+                          child: Text(
+                            Localizations.localeOf(context).languageCode == 'ar'
+                                ? 'الشروط والملاحظات'
+                                : 'Terms and notes',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              children: [
                                 TextField(
                                   key: _errorFieldKeys['terms'],
                                   controller: _terms,
@@ -1422,24 +1478,24 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                     border: const OutlineInputBorder(),
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                KeyedSubtree(
-                                  key: _errorFieldKeys['subject'],
-                                  child: TextField(
-                                    key: const ValueKey('quotation-subject'),
-                                    controller: _subject,
-                                    onChanged: (_) =>
-                                        _clearFieldError('subject'),
-                                    maxLength: 200,
-                                    decoration: InputDecoration(
-                                      errorText: _serverErrors['subject'],
-                                      labelText: l10n.subject,
-                                      helperText: l10n.subjectHint,
-                                      border: const OutlineInputBorder(),
-                                      isDense: true,
-                                    ),
-                                  ),
-                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16, bottom: 6),
+                          child: Text(
+                            Localizations.localeOf(context).languageCode == 'ar'
+                                ? 'بيانات التوقيع والعرض'
+                                : 'Signature and display',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              children: [
                                 SwitchListTile(
                                   key: const ValueKey(
                                     'quotation-show-tax-number',
@@ -1497,19 +1553,6 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                         ),
                         const SizedBox(height: 12),
                         _designCard(context),
-                        const SizedBox(height: 12),
-                        for (var index = 0; index < _tables.length; index++)
-                          _tableCard(index, language, items),
-                        Center(
-                          child: TextButton.icon(
-                            onPressed: () =>
-                                setState(() => _tables.add(_QTableDraft())),
-                            icon: const Icon(Icons.add),
-                            label: Text(l10n.addTable),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        _summary(context),
                       ],
                     ),
                   ),
