@@ -22,6 +22,15 @@ const _base = '/inventory/stock-documents';
 String _label(BuildContext context, String ar, String en) =>
     Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
 
+/// A short heading that groups the fields under it, so a long form reads in two parts.
+Widget _sectionHeading(BuildContext context, String title) => Align(
+  alignment: AlignmentDirectional.centerStart,
+  child: Padding(
+    padding: const EdgeInsets.only(top: 4, bottom: 4),
+    child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+  ),
+);
+
 String _localizedName(
   BuildContext context,
   Json row, {
@@ -1467,6 +1476,10 @@ class _StockVoucherCreateScreenState
                     ignoring: disabled,
                     child: Column(
                       children: [
+                        _sectionHeading(
+                          context,
+                          _label(context, 'بيانات السند', 'Voucher details'),
+                        ),
                         DropdownButtonFormField<String>(
                           initialValue:
                               warehouses.any((x) => text(x, 'id') == _warehouse)
@@ -1620,6 +1633,10 @@ class _StockVoucherCreateScreenState
                           decoration: InputDecoration(
                             labelText: _label(context, 'ملاحظات', 'Notes'),
                           ),
+                        ),
+                        _sectionHeading(
+                          context,
+                          _label(context, 'أصناف السند', 'Voucher items'),
                         ),
                         for (final line in _lines)
                           Builder(
