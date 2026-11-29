@@ -124,6 +124,9 @@ export class WarehouseService {
       where: { companyId, code },
       select: { id: true, deletedAt: true },
     });
+    if (existing && existing.deletedAt) {
+      throw new ConflictException({ code: 'WAREHOUSE_CODE_RETIRED', message: `Warehouse code ${code} belonged to a deleted warehouse`, params: { code: code } });
+    }
     if (existing && !existing.deletedAt) {
       throw new ConflictException({ code: 'WAREHOUSE_CODE_TAKEN', message: `Warehouse code ${code} is already used`, params: { code: code } });
     }
@@ -212,6 +215,7 @@ export class WarehouseService {
       throw new BadRequestException({ code: 'WAREHOUSE_DEFAULT_KEEP', message: 'The default warehouse of a branch cannot be deactivated; make another one the default first' });
     }
 
+    if (dto.isActive === false && before.isActive) await this.assertEmptyBeforeDeactivation(companyId, id, before.code);
     const updated = await this.prisma.$transaction(async (tx) => {
       if (makeDefault) {
         await tx.warehouse.updateMany({
@@ -242,6 +246,17 @@ export class WarehouseService {
     return this.findOne(companyId, id);
   }
 
+  /// A warehouse that still holds goods cannot be switched off: its stock would stay on the
+  /// books where no document can reach it. Empty it with a transfer or an issue first.
+  private async assertEmptyBeforeDeactivation(companyId: string, id: string, code: string) {
+    const held = await this.prisma.warehouseStockBalance.count({
+      where: { companyId, warehouseId: id, quantity: { not: 0 } },
+    });
+    if (held > 0) {
+      throw new BadRequestException({ code: 'WAREHOUSE_HAS_STOCK', message: 'The warehouse still holds stock; move it out before deactivating', params: { code, count: held } });
+    }
+  }
+
   async deactivate(
     companyId: string,
     userId: string,
@@ -257,6 +272,7 @@ export class WarehouseService {
       throw new BadRequestException({ code: 'WAREHOUSE_DEFAULT_KEEP', message: 'The default warehouse of a branch cannot be deactivated; make another one the default first' });
     }
 
+    await this.assertEmptyBeforeDeactivation(companyId, id, before.code);
     await this.prisma.warehouse.update({ where: { id }, data: { isActive: false } });
     await this.audit.record({
       companyId,

@@ -6,6 +6,14 @@ const Map<String, List<String>> codedRefusals = {
     'رمز المخزن {code} مستخدم لمخزن آخر. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
     'The warehouse code {code} is already used by another warehouse. Enter a different code and save. Nothing was saved.',
   ],
+  'WAREHOUSE_CODE_RETIRED': [
+    'الرمز {code} كان لمخزن محذوف ويبقى محجوزًا لسجلاته. اكتب رمزًا جديدًا ثم احفظ. لم يُحفظ شيء.',
+    'The code {code} belonged to a deleted warehouse and stays reserved for its records. Enter a new code and save. Nothing was saved.',
+  ],
+  'WAREHOUSE_HAS_STOCK': [
+    'المخزن {code} ما زال فيه رصيد في {count} صنفًا فلا يُوقف. انقل الرصيد إلى مخزن آخر بإذن تحويل أو أخرجه ثم أوقف المخزن. لم يتغير شيء.',
+    'The warehouse {code} still holds stock in {count} items and cannot be deactivated. Move the stock to another warehouse with a transfer, or issue it, then deactivate the warehouse. Nothing changed.',
+  ],
   'WAREHOUSE_OTHER_BRANCH': [
     'المخزن {code} يتبع فرعًا آخر، ولا ينقل المستند بضاعة بين الفروع. اختر مخزنًا من فرع المستند. لم يُحفظ شيء.',
     'The warehouse {code} belongs to another branch, and a document cannot move goods between branches. Choose a warehouse of the document branch. Nothing was saved.',
