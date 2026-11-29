@@ -139,6 +139,8 @@ describe('SalesInvoicesService.reverse', () => {
         create: jest.fn().mockResolvedValue({}),
         findMany: jest.fn().mockResolvedValue([]),
       },
+      // Serial units sold on the invoice are released by two raw statements.
+      $executeRaw: jest.fn().mockResolvedValue(0),
     };
     const prisma = {
       salesInvoice: { findFirst: jest.fn().mockResolvedValue(invoice(lines)) },
@@ -148,6 +150,8 @@ describe('SalesInvoicesService.reverse', () => {
     const { service, numbers, posting, warehouses, audit, ledger } = serviceWith(prisma, tx);
 
     await service.reverse(COMPANY_ID, USER_ID, INVOICE_ID);
+    // Sold serial units go back to the register in the same transaction (event row, then status).
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
 
     expect(warehouses.resolveForReversal).toHaveBeenCalledWith(
       tx,

@@ -1331,6 +1331,15 @@ export class SalesInvoicesService {
       if (activeReturns > 0) {
         throw new BadRequestException({ code: 'SALES_HAS_RETURNS', message: 'Reverse the posted sales returns before reversing their source invoice.' });
       }
+      // Serial units sold on this invoice go back to the register as returned, in the same
+      // transaction, so a reversed sale never leaves a unit shown as sold (and under warranty).
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO serial_events (id,"serialId",action,"fromStatus","toStatus","salesInvoiceId",note,"userId")
+        SELECT gen_random_uuid(), id, 'return', status, 'RETURNED', "salesInvoiceId", 'Invoice reversed', ${userId}::uuid
+          FROM serial_units WHERE "companyId" = ${companyId}::uuid AND "salesInvoiceId" = ${invoice.id}::uuid AND status = 'SOLD'`);
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE serial_units SET status = 'RETURNED', "salesInvoiceId" = NULL, "customerId" = NULL, "soldOn" = NULL, "warrantyEndsOn" = NULL, "updatedAt" = now()
+         WHERE "companyId" = ${companyId}::uuid AND "salesInvoiceId" = ${invoice.id}::uuid AND status = 'SOLD'`);
       // The journal claim itself happens inside PostingService.reverse,
       // below, in the same transaction as the stock coming back in.
 
