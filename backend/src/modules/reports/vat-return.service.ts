@@ -76,13 +76,25 @@ export class VatReturnService {
     const invoices = Prisma.raw(table === 'sales' ? 'sales_invoices' : 'purchase_invoices');
     const lines = Prisma.raw(table === 'sales' ? 'sales_invoice_lines' : 'purchase_invoice_lines');
     const branch = branchId ? Prisma.sql`AND i."branchId" = ${branchId}::uuid` : Prisma.empty;
+    // A reversed document stays in the month it was issued (that month's return was already filed on it)
+    // and its reversal is a negative line in the month the reversal was made.
     return this.prisma.$queryRaw<RawRow[]>(Prisma.sql`
-      SELECT i."documentType"::text AS "documentType", l."taxRate" AS "taxRate",
-             SUM(l."lineTotal") AS base, SUM(l."taxAmount") AS tax, COUNT(DISTINCT i.id) AS docs
-        FROM ${invoices} i JOIN ${lines} l ON l."invoiceId" = i.id
-       WHERE i."companyId" = ${companyId}::uuid AND i.status = 'POSTED' AND i."deletedAt" IS NULL
-         AND i."invoiceDate" >= ${from}::date AND i."invoiceDate" <= ${to}::date ${branch}
-       GROUP BY i."documentType", l."taxRate"`);
+      SELECT x."documentType", x."taxRate", SUM(x.base * x.sign) AS base, SUM(x.tax * x.sign) AS tax,
+             COUNT(DISTINCT CASE WHEN x.sign = 1 THEN x.id END) AS docs
+        FROM (
+          SELECT i.id, i."documentType"::text AS "documentType", l."taxRate" AS "taxRate",
+                 l."lineTotal" AS base, l."taxAmount" AS tax, 1 AS sign
+            FROM ${invoices} i JOIN ${lines} l ON l."invoiceId" = i.id
+           WHERE i."companyId" = ${companyId}::uuid AND i.status IN ('POSTED', 'REVERSED') AND i."deletedAt" IS NULL
+             AND i."invoiceDate" >= ${from}::date AND i."invoiceDate" <= ${to}::date ${branch}
+          UNION ALL
+          SELECT i.id, i."documentType"::text, l."taxRate", l."lineTotal", l."taxAmount", -1
+            FROM ${invoices} i JOIN ${lines} l ON l."invoiceId" = i.id
+            JOIN journal_entries r ON r."reversalOfId" = i."journalEntryId" AND r."companyId" = i."companyId"
+           WHERE i."companyId" = ${companyId}::uuid AND i.status = 'REVERSED' AND i."deletedAt" IS NULL
+             AND r."entryDate" >= ${from}::date AND r."entryDate" <= ${to}::date ${branch}
+        ) x
+       GROUP BY x."documentType", x."taxRate"`);
   }
 
   async report(companyId: string, query: VatReturnQuery) {
