@@ -61,11 +61,22 @@ import { pathToFileURL } from 'node:url';
 import { startGui } from './license-gui.mjs';
 
 const VERSION = '1.1.0';
-const KEY_PREFIX = 'KYN1';
+// A second product (a separate keypair in its own --home) may issue keys with its
+// own prefix, for example KAYAN_KEY_PREFIX=ALM1 KAYAN_REQUEST_PREFIX=ALMREQ1. With
+// neither variable set the prefixes are exactly KYN1 and KYNREQ1 as before.
+function envPrefix(name, fallback, shape) {
+  const value = process.env[name];
+  if (value === undefined || value === '') return fallback;
+  if (!shape.test(value) || value.startsWith('KYN')) {
+    throw new Error(`${name} must look like ${fallback === 'KYN1' ? 'ALM1' : 'ALMREQ1'} and must not start with KYN`);
+  }
+  return value;
+}
+const KEY_PREFIX = envPrefix('KAYAN_KEY_PREFIX', 'KYN1', /^[A-Z]{3}1$/);
 // Format 2 (per-company) keys. A licence registered with --company issues
 // these; every other licence keeps issuing KYN1 exactly as before.
 const KEY_PREFIX_V2 = 'KYN2';
-const REQUEST_PREFIX = 'KYNREQ1';
+const REQUEST_PREFIX = envPrefix('KAYAN_REQUEST_PREFIX', 'KYNREQ1', /^[A-Z]{3}REQ1$/);
 const REGISTER_VERSION = 1;
 const MAX_TERM_MONTHS = 1200;
 const MAX_TERM_DAYS = 366;
