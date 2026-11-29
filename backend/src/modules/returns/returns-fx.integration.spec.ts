@@ -133,6 +133,8 @@ const vmReady =
     await vouchers.post(COMPANY, USER, part.id);
     const tooBig = await creditNote(inv, '1300');
     await expect(applyReturn(inv, tooBig, '1300')).rejects.toMatchObject({ response: { code: 'RETURN_FX_EXCEEDS_UNPAID' } });
+    // The refused credit note was never posted, so it must not count against the next one.
+    await run(`DELETE FROM sales_invoices WHERE id = '${tooBig}'`);
     const cn = await creditNote(inv, '1210');
     await applyReturn(inv, cn, '1210');
     expect(await state(inv)).toEqual({ paid: '500.0000', fpaid: '10.0000', fret: '24.2000' });
