@@ -10,10 +10,6 @@ const Map<String, List<String>> codedRefusals = {
     'ليس لك صلاحية استلام مخزون في أي مخزن نشط في فرعك، فلا يُحفظ الرصيد الافتتاحي. اطلب من المدير إضافة مخزن إلى صلاحياتك أو احفظ الصنف بلا رصيد. لم يُحفظ شيء.',
     'You are not allowed to receive stock into any active warehouse of your branch, so the opening stock cannot be saved. Ask the administrator to add a warehouse to your access, or save the item without opening stock. Nothing was saved.',
   ],
-  'STOCK_DOC_TRANSFER_LOT_REQUIRED': [
-    'للصنف دفعات في المخزن المحوَّل منه ولم تُحدَّد الدفعة المنقولة في أحد السطور. اختر الدفعة في السطر أو قسّم الكمية على دفعات ثم رحّل من جديد. لم يتغير أي رصيد وبياناتك محفوظة.',
-    'An item on the document has lots in the source warehouse but no lot was chosen on a line. Choose the lot on the line or split the quantity over lots, then post again. No balance changed and your data is kept.',
-  ],
   'STOCK_DOC_VERSION_CHANGED': [
     'تغيّر المستند بعد أن فتحته. أعد تحميله ثم أعد التصحيح. لم يُحفظ شيء.',
     'The document changed after you opened it. Reload it and correct again. Nothing was saved.',
