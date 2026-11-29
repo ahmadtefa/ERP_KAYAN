@@ -516,8 +516,17 @@ export class QuotationsService {
       if (outcome === QuotationStatus.ACCEPTED && quotation.validUntil && quotation.validUntil.toISOString().slice(0, 10) < dayInZone(null)) {
         throw new BadRequestException({ code: 'QUOTE_EXPIRED_NO_DECISION', message: 'This quotation has expired, so a decision can no longer be recorded on it' });
       }
-      const snapshot = quotation.contentSnapshot ??
-        ((await this.snapshotContent(companyId, quotation, tx)) as unknown as Prisma.InputJsonValue);
+      // A decision recorded straight on a draft has no issued snapshot yet. The
+      // one built here is the document the decision refers to, so it carries the
+      // decision; otherwise the printed page keeps saying "Draft" on an offer the
+      // customer has already accepted. An offer that was issued keeps the exact
+      // snapshot it was sent with.
+      const snapshot =
+        quotation.contentSnapshot ??
+        ({
+          ...(await this.snapshotContent(companyId, quotation, tx)),
+          status: outcome,
+        } as unknown as Prisma.InputJsonValue);
       const now = new Date();
       await tx.quotation.update({
         where: { id },
@@ -567,7 +576,10 @@ export class QuotationsService {
           companyId,
           branchId: quotation.branchId,
           quotationNumber,
-          quotationDate: new Date(),
+          // The revision is dated on the company's calendar day. Cairo is UTC+2,
+          // so a revision started between 00:00 and 02:00 used to carry the
+          // previous (UTC) day into a document the customer reads.
+          quotationDate: new Date(`${dayInZone(null)}T00:00:00.000Z`),
           validUntil: quotation.validUntil,
           customerId: quotation.customerId,
           currency: quotation.currency,
@@ -806,7 +818,13 @@ export class QuotationsService {
         throw new BadRequestException({ code: 'CONVERT_FOREIGN_CURRENCY', message: 'This document is in a foreign currency and cannot be converted to an invoice automatically', params: { currency: quotation.currency } });
       }
       const invoice = await this.invoices.createInTransaction(companyId, branchId, userId, {
-        invoiceDate: dto.invoiceDate ? this.date(dto.invoiceDate, 'invoiceDate').toISOString() : new Date().toISOString(),
+        // The invoice is dated on the company's calendar day, like every other
+        // invoice the app raises. The clock instant is a UTC timestamp: between
+        // 00:00 and 02:00 in Cairo it named the previous day, and the payment
+        // terms counted from it.
+        invoiceDate: dto.invoiceDate
+          ? this.date(dto.invoiceDate, 'invoiceDate').toISOString()
+          : `${dayInZone(null)}T00:00:00.000Z`,
         customerId: quotation.customerId,
         warehouseId: dto.warehouseId,
         notes: this.text(dto.notes) ?? `From quotation ${quotation.quotationNumber}` +
