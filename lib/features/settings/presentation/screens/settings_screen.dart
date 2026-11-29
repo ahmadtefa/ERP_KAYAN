@@ -49,14 +49,21 @@ class SettingsScreen extends ConsumerWidget {
         appCommit != apiCommit;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     // The branch is shown by name; the internal id is never shown when the name is known.
-    final branches = ref.watch(branchesProvider).asData?.value ?? const <Map<String, dynamic>>[];
-    String branchDisplay = l10n.notAvailable;
+    final branchesAsync = ref.watch(branchesProvider);
+    final branches = branchesAsync.asData?.value ?? const <Map<String, dynamic>>[];
+    // While the list loads nothing is shown; if the name cannot be found the id is the last fallback.
+    String branchDisplay = branchesAsync.isLoading
+        ? l10n.notAvailable
+        : ((user?.branchId?.isNotEmpty ?? false) ? user!.branchId! : l10n.notAvailable);
     for (final b in branches) {
       if ('${b['id']}' == user?.branchId) {
         final ar = '${b['nameAr'] ?? ''}'.trim();
         final en = '${b['nameEn'] ?? ''}'.trim();
         final name = isArabic ? (ar.isNotEmpty ? ar : en) : (en.isNotEmpty ? en : ar);
-        if (name.isNotEmpty) branchDisplay = name;
+        if (name.isNotEmpty) {
+          branchDisplay = name;
+          break;
+        }
       }
     }
     final dirtyLabel = AppBuildInfo.sourceDirty == 'true'
