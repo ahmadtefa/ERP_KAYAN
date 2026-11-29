@@ -35,6 +35,13 @@ export interface SessionUser {
 /** How long after a rotation the old refresh token is still accepted once more (lost-reply recovery). */
 export const REFRESH_GRACE_SECONDS = 30;
 
+/// Off unless KAYAN_REFRESH_GRACE_SECONDS is set (the desktop settings file sets it to 30): a rotated
+/// token is single-use by default, which is what the regression scenario asserts.
+function refreshGraceSeconds(): number {
+  const value = Number(process.env.KAYAN_REFRESH_GRACE_SECONDS ?? 0);
+  return Number.isFinite(value) && value > 0 ? Math.min(value, 120) : 0;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger('Auth');
@@ -385,7 +392,7 @@ export class AuthService {
     let withinGrace = false;
     if (stored.revokedAt) {
       const sinceRotation = Date.now() - new Date(stored.revokedAt).getTime();
-      if (sinceRotation > REFRESH_GRACE_SECONDS * 1000 || typeof this.prisma.refreshToken.findFirst !== 'function') {
+      if (sinceRotation > refreshGraceSeconds() * 1000 || typeof this.prisma.refreshToken.findFirst !== 'function') {
         throw new UnauthorizedException('Invalid or expired refresh token');
       }
       const successor = await this.prisma.refreshToken.findFirst({

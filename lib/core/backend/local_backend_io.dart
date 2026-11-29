@@ -1624,6 +1624,8 @@ class RuntimeSettings {
 # After editing, close the program completely and open it again.
 
 HOST=0.0.0.0
+# A lost reply to a sign-in refresh may be retried once within 30 seconds (computers on a shared network).
+KAYAN_REFRESH_GRACE_SECONDS=30
 DATABASE_URL="${_defaults['DATABASE_URL']}"
 ADMIN_DATABASE_URL="${_defaults['ADMIN_DATABASE_URL']}"
 JWT_ACCESS_SECRET="${secret()}"

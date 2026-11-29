@@ -20,6 +20,9 @@ function build(revokedSecondsAgo: number | null, successorAlive: boolean) {
   return { service, refreshToken };
 }
 
+beforeAll(() => { process.env.KAYAN_REFRESH_GRACE_SECONDS = String(REFRESH_GRACE_SECONDS); });
+afterAll(() => { delete process.env.KAYAN_REFRESH_GRACE_SECONDS; });
+
 describe('refresh token lost-reply grace window', () => {
   it('lets the program retry a rotation whose reply was lost, while the new session is alive', async () => {
     const { service, refreshToken } = build(5, true);
@@ -45,5 +48,14 @@ describe('refresh token lost-reply grace window', () => {
     const { service, refreshToken } = build(null, false);
     await service.refresh('live-token');
     expect(refreshToken.updateMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('refresh token grace is off by default', () => {
+  it('refuses a rotated token straight away when no grace is configured', async () => {
+    delete process.env.KAYAN_REFRESH_GRACE_SECONDS;
+    const { service, refreshToken } = build(1, true);
+    await expect(service.refresh('old-token')).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(refreshToken.create).not.toHaveBeenCalled();
   });
 });
