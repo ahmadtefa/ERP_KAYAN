@@ -64,6 +64,29 @@ export class CashTransfersService {
     return { items: items.map((row) => this.toResponse(row)), total, page, pageSize };
   }
 
+  /** Discard a draft transfer; nothing was posted, so no entry exists. */
+  async cancelDraft(companyId: string, userId: string, id: string, branchScope: string[] | null = null) {
+    await this.prisma.$transaction(async (tx) => {
+      const transfer = await tx.cashTransfer.findFirst({
+        where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
+        select: { id: true, status: true },
+      });
+      if (!transfer) throw new NotFoundException({ code: 'CASH_TRANSFER_NOT_FOUND', message: 'Cash transfer not found' });
+      if (transfer.status !== InvoiceStatus.DRAFT) {
+        throw new BadRequestException({ code: 'VOUCHER_NOT_DRAFT_CANCEL', message: 'Only a draft transfer can be cancelled' });
+      }
+      const claimed = await tx.cashTransfer.updateMany({
+        where: { id, companyId, status: InvoiceStatus.DRAFT, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException({ code: 'VOUCHER_CHANGED_RELOAD', message: 'This transfer has just been changed by someone else.' });
+      }
+      await this.audit.recordRequired({ companyId, userId, action: 'CANCEL_DRAFT', entity: 'cash_transfers', entityId: id }, tx);
+    });
+    return { id, cancelled: true };
+  }
+
   async findOne(companyId: string, id: string, branchScope: string[] | null = null) {
     const transfer = await this.prisma.cashTransfer.findFirst({
       where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },

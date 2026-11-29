@@ -190,6 +190,12 @@ export class CashController {
     });
   }
 
+  @Delete('transfers/:id')
+  @RequirePermissions('cash.vouchers.create')
+  cancelTransferDraft(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.transfers.cancelDraft(user.companyId, user.userId, id, branchReadScope(user));
+  }
+
   @Post('transfers/:id/post')
   @RequirePermissions('cash.vouchers.post')
   postTransfer(@CurrentUser() user: AuthUser, @Param('id') id: string) {

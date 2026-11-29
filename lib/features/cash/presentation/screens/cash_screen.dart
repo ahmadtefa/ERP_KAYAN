@@ -455,7 +455,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
     });
   }
 
-  Future<void> _cancelDraft(String id) async {
+  Future<void> _cancelDraft(String id, String collection) async {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final ok = await confirmAction(
       context,
@@ -468,7 +468,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
     );
     if (!ok || !mounted) return;
     await _run(() async {
-      await ref.read(apiClientProvider).delete('/cash/vouchers/$id');
+      await ref.read(apiClientProvider).delete('/cash/$collection/$id');
       if (mounted) showMessage(context, isArabic ? 'أُلغيت المسودة.' : 'The draft was cancelled.');
     });
   }
@@ -809,7 +809,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
                     key: ValueKey('voucher-cancel-${text(row, 'id')}'),
                     tooltip: isArabic ? 'إلغاء المسودة' : 'Cancel draft',
                     icon: const Icon(Icons.delete_outline, size: 20),
-                    onPressed: _busy ? null : () => _cancelDraft(text(row, 'id')),
+                    onPressed: _busy ? null : () => _cancelDraft(text(row, 'id'), 'vouchers'),
                   ),
                 if (_can('cash.vouchers.post') && text(row, 'status').toUpperCase() == 'POSTED')
                   IconButton(
@@ -831,6 +831,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
 
   Widget _transfersTab() {
     final l10n = context.l10n;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final transfers = ref.watch(cashTransfersProvider);
 
     return Column(
@@ -888,6 +889,13 @@ class _CashScreenState extends ConsumerState<CashScreen>
                 ),
               ],
               actions: (row) => [
+                if (_can('cash.vouchers.create') && text(row, 'status').toUpperCase() == 'DRAFT')
+                  IconButton(
+                    key: ValueKey('transfer-cancel-${text(row, 'id')}'),
+                    tooltip: isArabic ? 'إلغاء المسودة' : 'Cancel draft',
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    onPressed: _busy ? null : () => _cancelDraft(text(row, 'id'), 'transfers'),
+                  ),
                 if (_can('cash.vouchers.post') && text(row, 'status').toUpperCase() == 'DRAFT')
                   IconButton(
                     tooltip: l10n.post,
