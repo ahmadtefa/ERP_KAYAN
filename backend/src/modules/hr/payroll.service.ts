@@ -127,7 +127,7 @@ export class PayrollService {
         SELECT r.month, r.status, count(l.id)::int AS employees,
                COALESCE(sum(l.basic),0) basic, COALESCE(sum(l.allowances),0) allowances, COALESCE(sum(l.overtime),0) overtime,
                COALESCE(sum(l.gross),0) gross, COALESCE(sum(l."employeeSI"),0) "employeeSI", COALESCE(sum(l."employerSI"),0) "employerSI",
-               COALESCE(sum(l.tax),0) tax, COALESCE(sum(l.deductions + l."loanInstalment" + l."absenceDeduction" + l.penalty),0) "otherDeductions",
+               COALESCE(sum(l.tax),0) tax, COALESCE(sum(l.deductions + l."loanInstalment"),0) "otherDeductions",
                COALESCE(sum(l.net),0) net
           FROM payroll_runs r JOIN payroll_run_lines l ON l."runId" = r.id
          WHERE r."companyId" = ${companyId}::uuid AND r.status IN ('POSTED','PAID') AND r.month BETWEEN ${a} AND ${b}
@@ -233,7 +233,8 @@ export class PayrollService {
          WHERE "companyId" = ${companyId}::uuid AND "employeeId" = ${emp.id}::uuid AND status = 'OPEN' AND "firstDeductionMonth" <= ${month} ORDER BY "loanDate"`);
       const due = loans.map((l) => ({ id: l.id, due: loanInstalmentDue(f4(l.amount), l.instalments, f4(l.remainingBalance)) })).filter((l) => l.due.gt(0));
       const loanTotal = due.reduce((a, l) => a.add(l.due), D(0));
-      const line = calculateLine({
+      let line: ReturnType<typeof calculateLine>;
+      try { line = calculateLine({
         month, hireDate: emp.hireDate.toISOString().slice(0, 10), leaveDate: emp.leaveDate ? emp.leaveDate.toISOString().slice(0, 10) : null,
         basic: f4(sal.basic), coveredBySI: sal.coveredBySI, coveredByTax: sal.coveredByTax,
         items: items.map((i) => ({ kind: i.kind, amount: f4(i.amount), subjectToSI: i.subjectToSI, subjectToTax: i.subjectToTax })),
@@ -243,7 +244,13 @@ export class PayrollService {
           taxBrackets: settings.taxBrackets, personalExemption: f4(settings.personalExemption), overtimeFactor: String(settings.overtimeFactor), monthDivisor: settings.monthDivisor,
         },
         loanInstalment: loanTotal.toFixed(4),
-      });
+      }); } catch (e) {
+        // Name the employee, so the person fixing it knows whose figures to look at.
+        if (e instanceof HrError && (e.code === 'PAYROLL_NEGATIVE_NET' || e.code === 'PAYROLL_NEGATIVE_GROSS')) {
+          throw new HrError(e.code, e.message, { ...(e.params ?? {}), employee: `${emp.code}` });
+        }
+        throw e;
+      }
       await tx.$executeRaw(Prisma.sql`
         INSERT INTO payroll_run_lines (id,"runId","employeeId","costCenterId",basic,allowances,overtime,"absenceDeduction",penalty,gross,"employeeSI","employerSI",tax,deductions,"loanInstalment",net,proration)
         VALUES (${randomUUID()}::uuid, ${runId}::uuid, ${emp.id}::uuid, ${emp.costCenterId}::uuid, ${line.basic}::numeric, ${line.allowances}::numeric, ${line.overtime}::numeric,
@@ -358,11 +365,13 @@ export class PayrollService {
   }
 
   /** Reverse a posted run, or a paid one (the payment entry is reversed first): the entry is reversed, loans are restored, the run goes back to calculated. */
-  async reverse(companyId: string, userId: string, id: string) {
+  async reverse(companyId: string, userId: string, id: string, mayUndoPayment = true) {
     try {
       await this.prisma.$transaction(async (tx) => {
         const run = await this.mustRun(tx, companyId, id, true);
         if (run.status === 'PAID') {
+          // Undoing a salary payment moves cash back: it needs the permission that records payment, not only the one that posts.
+          if (!mayUndoPayment) throw new HrError('PAYROLL_REVERSE_PAID_NEEDS_PAY_PERMISSION', 'This run is paid. Reversing it also reverses the salary payment, which needs the payment permission', { permission: 'payroll.run.pay' });
           // A paid run is undone in the order it was made: the payment entry first, then the run.
           const [paid] = await tx.$queryRaw<{ paymentJournalEntryId: string | null }[]>(Prisma.sql`SELECT "paymentJournalEntryId" FROM payroll_runs WHERE id = ${id}::uuid`);
           if (paid?.paymentJournalEntryId) {

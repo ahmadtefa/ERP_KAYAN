@@ -179,6 +179,8 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
       'payroll.run.approve',
       'payroll.run.post',
       'payroll.run.pay',
+      'hr.loan.read',
+      'hr.loan.manage',
       'payroll.report.read',
       'payroll.eos.read',
       'payroll.eos.post',

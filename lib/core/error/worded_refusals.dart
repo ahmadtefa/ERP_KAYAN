@@ -746,13 +746,17 @@ const Map<String, List<String>> wordedRefusals = {
     'لم يكن الموظف على رأس العمل في هذا الشهر. راجع تاريخ التعيين أو المغادرة ثم أعد المحاولة. لم يُحسب شيء.',
     'The employee was not employed in this month. Check the hiring or leaving date and try again. Nothing was calculated.',
   ],
+  'PAYROLL_REVERSE_PAID_NEEDS_PAY_PERMISSION': [
+    'هذا المسيّر مدفوع، وعكسه يعكس دفع الرواتب أيضًا ويُرجع المبلغ إلى الخزينة، وهذا يحتاج صلاحية «ربط الدفع بمسيرات الرواتب». اطلبها من المدير أو اطلب منه عكس المسيّر. لم يتغير شيء.',
+    'This run is paid. Reversing it also reverses the salary payment and puts the money back, which needs the permission to link payment to payroll runs. Ask an administrator for it, or ask them to reverse the run. Nothing changed.',
+  ],
   'PAYROLL_NEGATIVE_GROSS': [
-    'الغياب والجزاءات أكبر من مستحقات الموظف هذا الشهر. راجع أيام الغياب والجزاءات المُدخلة ثم أعد المحاولة. لم يُنشأ مسيّر.',
-    'Absence and penalties are more than the employee earns this month. Check the absence days and penalties entered and try again. No run was created.',
+    'الغياب والجزاءات أكبر من مستحقات الموظف ({employee}) هذا الشهر. راجع أيام الغياب والجزاءات المُدخلة ثم أعد المحاولة. لم يُنشأ مسيّر.',
+    'Absence and penalties are more than employee {employee} earns this month. Check the absence days and penalties entered and try again. No run was created.',
   ],
   'PAYROLL_NEGATIVE_NET': [
-    'الاستقطاعات أكبر من صافي ما يستحقه الموظف هذا الشهر. راجع الاستقطاعات وقسط السلفة ثم أعد المحاولة. لم يُنشأ مسيّر.',
-    'Deductions are more than the employee is owed this month. Check the deductions and the loan instalment and try again. No run was created.',
+    'الاستقطاعات أكبر من صافي ما يستحقه الموظف ({employee}) هذا الشهر. راجع الاستقطاعات وقسط السلفة ثم أعد المحاولة. لم يُنشأ مسيّر.',
+    'Deductions are more than employee {employee} is owed this month. Check the deductions and the loan instalment and try again. No run was created.',
   ],
   'HR_SALARY_READ_REQUIRED': [
     'لا يمكنك فتح قسيمة الراتب لأن حسابك لا يملك صلاحية الاطلاع على الرواتب. اطلب من مدير النظام منحك صلاحية «الاطلاع على الرواتب». لم يتغير شيء.',

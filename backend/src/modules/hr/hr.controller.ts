@@ -197,7 +197,7 @@ export class HrController {
   @Post('payroll/runs/:id/reverse')
   @RequirePermissions('payroll.run.post')
   reverseRun(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.payroll.reverse(user.companyId, user.userId, id).then((run) => this.hideSalaries(user, run));
+    return this.payroll.reverse(user.companyId, user.userId, id, user.isSuperAdmin || user.permissions.includes('payroll.run.pay')).then((run) => this.hideSalaries(user, run));
   }
 
   @Post('payroll/runs/:id/pay')
@@ -223,7 +223,9 @@ export class HrController {
   }
 
   @Post('loans')
-  @RequirePermissions('hr.loan.manage')
+  // A loan pays money out of a cash or bank account and posts to the ledger, so recording it needs the
+  // payment permission as well (the person who records HR data does not also move the cash).
+  @RequirePermissions('hr.loan.manage', 'payroll.run.pay')
   createLoan(@CurrentUser() user: AuthUser, @Body() body: Record<string, never>) {
     return this.payroll.createLoan(user.companyId, user.userId, user.branchId, body ?? {});
   }
