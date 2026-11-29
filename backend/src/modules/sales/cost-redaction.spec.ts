@@ -191,7 +191,7 @@ describe('sales invoice write responses honour cost permission', () => {
     const { SalesInvoicesController } = await import('./sales-invoices.controller');
     const service = {create:jest.fn().mockResolvedValue({}),updateDraft:jest.fn().mockResolvedValue({}),post:jest.fn().mockResolvedValue({}),reverse:jest.fn().mockResolvedValue({})};
     const controller = new SalesInvoicesController(service as never);
-    const principal = {userId:'u',companyId:'c',branchId:'b',username:'test',isSuperAdmin:false,permissions:[]};
+    const principal = {userId:'u',companyId:'c',branchId:'b',username:'test',isSuperAdmin:false,permissions:['sales.price.read']};
     const dto = {lines:[]} as never;
     controller.create(principal,dto);
     controller.updateDraft(principal,'i',dto);
@@ -207,7 +207,7 @@ describe('sales invoice write responses honour cost permission', () => {
       reason: null,
     }, { mayDiscloseBalance: false, mayReadStock: false, mayReadInvoice: false });
     expect(service.reverse).toHaveBeenLastCalledWith('c','u','i',false);
-    const allowed = {...principal,permissions:['inventory.cost.read']};
+    const allowed = {...principal,permissions:['sales.price.read','inventory.cost.read']};
     controller.create(allowed,dto);
     controller.updateDraft(allowed,'i',dto);
     controller.post(allowed,'i');
@@ -228,10 +228,10 @@ describe('return write responses honour cost permission on both sides', () => {
     const service = {createSalesReturn:jest.fn().mockResolvedValue({}),postSalesReturn:jest.fn().mockResolvedValue({}),createPurchaseReturn:jest.fn().mockResolvedValue({}),
       postPurchaseReturn:jest.fn().mockResolvedValue({}),reverse:jest.fn().mockResolvedValue({})};
     const controller = new ReturnsController(service as never);
-    const principal = {userId:'u',companyId:'c',branchId:'b',username:'test',isSuperAdmin:false,permissions:[]};
+    const principal = {userId:'u',companyId:'c',branchId:'b',username:'test',isSuperAdmin:false,permissions:['sales.price.read']};
     const body = {originalInvoiceId:'i'};
     for (const allowed of [false,true]) {
-      const caller = {...principal,permissions:allowed ? ['inventory.cost.read'] : []};
+      const caller = {...principal,permissions:allowed ? ['sales.price.read','inventory.cost.read'] : ['sales.price.read']};
       controller.createSales(caller,body);
       controller.postSales(caller,'i');
       controller.reverseSales(caller,'i');

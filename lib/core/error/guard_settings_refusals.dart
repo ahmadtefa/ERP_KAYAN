@@ -18,6 +18,10 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'لا تملك صلاحية رؤية الأسعار في هذه الفاتورة، لذلك لا يمكنك تعديلها حتى لا تُمسح أسعارها. اطلب من المدير صلاحية «عرض الأسعار» لدورك ثم أعد المحاولة. لم يتغير شيء.',
     'You cannot see the prices on this invoice, so you cannot edit it without wiping them. Ask an administrator to give your role the permission to view prices and try again. Nothing changed.',
   ],
+  'INVOICE_HAS_PAYMENTS_REVERSE_FIRST': [
+    'لا يمكن عكس هذه الفاتورة لأن عليها مدفوعات مسجلة. اعكس المدفوعات أولًا من شاشة السندات ثم اعكس الفاتورة. لم يتغير شيء.',
+    'This invoice cannot be reversed because payments are recorded against it. Reverse its payments first from the vouchers screen, then reverse the invoice. Nothing changed.',
+  ],
   'PERMISSION_MISSING': [
     'لا تملك الصلاحية اللازمة لهذا الإجراء. اطلبها من المدير ثم أعد المحاولة. لم يتغير شيء.',
     'You do not have the permission this action needs. Ask an administrator for it and try again. Nothing changed.',

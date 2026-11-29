@@ -163,7 +163,12 @@ export class CustomerCreditService {
     if (customer.paymentTermDays <= 0 && customer.paymentTermMethod === DEFAULT_PAYMENT_TERM_METHOD) {
       return result(0, new Prisma.Decimal(0), new Prisma.Decimal(0), '');
     }
-    const asOf = formatDate(invoice.invoiceDate);
+    // Overdue is measured on the later of the invoice date and the server's
+    // today: a backdated invoice date must not hide invoices already overdue.
+    const todayStr = formatDate(new Date());
+    const typedStr = formatDate(invoice.invoiceDate);
+    const asOf = typedStr > todayStr ? typedStr : todayStr;
+    const asOfDate = new Date(`${asOf}T00:00:00.000Z`);
     // dueDate is the first due share, so an invoice with no share due before
     // [asOf] cannot be overdue and is not read at all.
     const rows = await tx.salesInvoice.findMany({
@@ -174,7 +179,7 @@ export class CustomerCreditService {
         documentType: InvoiceDocumentType.INVOICE,
         deletedAt: null,
         id: { not: invoiceId },
-        dueDate: { lt: invoice.invoiceDate },
+        dueDate: { lt: asOfDate },
       },
       select: { id: true, dueDate: true, dueSchedule: true, totalAmount: true, paidAmount: true },
     });

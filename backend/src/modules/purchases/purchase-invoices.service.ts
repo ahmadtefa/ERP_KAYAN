@@ -968,6 +968,11 @@ export class PurchaseInvoicesService {
       throw new BadRequestException({ code: 'ALREADY_REVERSED', message: 'This invoice has already been reversed' });
     }
 
+    // A paid invoice cannot be reversed under its payment: the receipt/payment would be left pointing at a cancelled document.
+    if (new Prisma.Decimal((invoice as { paidAmount?: Prisma.Decimal.Value }).paidAmount ?? 0).gt(0)) {
+      throw new BadRequestException({ code: 'INVOICE_HAS_PAYMENTS_REVERSE_FIRST', message: 'This invoice has payments recorded against it. Reverse its payments first, then reverse the invoice.', params: { paid: new Prisma.Decimal(invoice.paidAmount).toFixed(MONEY_SCALE) } });
+    }
+
     await this.prisma.$transaction(async (tx) => {
       if (invoice.purchaseOrderId) {
         await releaseOrderAllocations(tx, 'purchase', companyId, invoice.purchaseOrderId, invoice.lines);
