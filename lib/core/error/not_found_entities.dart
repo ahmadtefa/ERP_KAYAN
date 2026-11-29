@@ -13,6 +13,7 @@ const Map<String, List<String>> notFoundEntities = {
   'BUDGET_NOT_FOUND': ['الموازنة', 'budget'],
   'CASH_ACCOUNT_NOT_FOUND': ['حساب الخزينة أو البنك', 'cash or bank account'],
   'CASH_VOUCHER_NOT_FOUND': ['سند الخزينة', 'cash voucher'],
+  'CASH_TRANSFER_NOT_FOUND': ['التحويل بين الخزائن', 'cash transfer'],
   'CHEQUE_NOT_FOUND': ['الشيك', 'cheque'],
   'COMPANY_LOGO_NOT_FOUND': ['شعار الشركة', 'company logo'],
   'COMPANY_NOT_FOUND': ['الشركة', 'company'],

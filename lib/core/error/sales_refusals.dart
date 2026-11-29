@@ -186,8 +186,8 @@ const Map<String, List<String>> salesRefusals = {
     'A line has neither an item nor a description. Choose an item or write a description. Nothing was saved.',
   ],
   'QUOTE_BG_SIZE': [
-    'ملف الخلفية فارغ أو أكبر من 5 ميجابايت. اختر ملف PDF أصغر. لم يُرفع شيء.',
-    'The background file is empty or larger than 5 MB. Choose a smaller PDF. Nothing was uploaded.',
+    'ملف الخلفية فارغ أو أكبر من 4 ميجابايت. اختر ملفًا أصغر. لم يُرفع شيء.',
+    'The background file is empty or larger than 4 MB. Choose a smaller file. Nothing was uploaded.',
   ],
   'QUOTE_BG_NOT_PDF': [
     'الملف المختار ليس PDF. اختر ملف PDF للخلفية. لم يُرفع شيء.',

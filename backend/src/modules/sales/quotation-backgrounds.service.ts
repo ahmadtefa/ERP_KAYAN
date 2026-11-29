@@ -6,13 +6,13 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { analyseBackground, type BackgroundZones } from './quotation-background-media';
 
 /// Largest PDF a company may upload as a letterhead.
-export const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
+export const MAX_BACKGROUND_BYTES = 4 * 1024 * 1024;
 
 /// Cuts page `pageNumber` (1-based) out of an uploaded PDF as a one-page PDF.
 /// Throws a 400 with a plain reason when the bytes are not a readable PDF.
 export async function extractBackgroundPage(bytes: Buffer, pageNumber = 1): Promise<Buffer> {
   if (bytes.length === 0 || bytes.length > MAX_BACKGROUND_BYTES) {
-    throw new BadRequestException({ code: 'QUOTE_BG_SIZE', message: 'The background PDF must be between 1 byte and 5 MB' });
+    throw new BadRequestException({ code: 'QUOTE_BG_SIZE', message: 'The background PDF must be between 1 byte and 4 MB' });
   }
   if (bytes.subarray(0, 4).toString('latin1') !== '%PDF') {
     throw new BadRequestException({ code: 'QUOTE_BG_NOT_PDF', message: 'The background file is not a PDF' });

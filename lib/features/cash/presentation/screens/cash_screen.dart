@@ -785,7 +785,8 @@ class _CashScreenState extends ConsumerState<CashScreen>
                 ),
                 if (text(row, 'status').toUpperCase() == 'DRAFT' &&
                     voucherTakesWithholding(row) &&
-                    (ref.watch(currentUserProvider)?.can('withholding.read') ?? false))
+                    (ref.watch(currentUserProvider)?.can('withholding.read') ?? false) &&
+                    (ref.watch(currentUserProvider)?.can('cash.vouchers.create') ?? false))
                   IconButton(
                     key: ValueKey('voucher-withholding-${text(row, 'id')}'),
                     tooltip: isArabic ? 'ضريبة الخصم' : 'Withholding tax',
