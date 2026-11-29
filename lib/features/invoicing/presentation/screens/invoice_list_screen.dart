@@ -184,6 +184,40 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
     }
   }
 
+  Future<void> _cancelDraft(Json row) async {
+    final number = text(row, 'invoiceNumber');
+    final ok = await confirmAction(
+      context,
+      title: _t('إلغاء المسودة', 'Cancel the draft'),
+      message: _t(
+        'ستُلغى المسودة $number. هي مسودة لم تُرحَّل، فلن يتحرك مخزون ولن يتغير رصيد الطرف. لا رجعة بعد الإلغاء.',
+        'Draft $number will be cancelled. It was never posted, so no stock moves and no balance changes. This cannot be undone.',
+      ),
+      confirmLabel: _t('إلغاء المسودة', 'Cancel the draft'),
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiClientProvider).delete('$_basePath/${row['id']}');
+      await ref.read(invoiceListProvider(widget.kind).notifier).reload();
+      if (mounted) showMessage(context, _t('أُلغيت المسودة $number.', 'Draft $number was cancelled.'));
+    } on Failure catch (e) {
+      if (mounted) {
+        ref.invalidate(invoiceListProvider(widget.kind));
+        showMessage(context, e, error: true);
+      }
+    } catch (error) {
+      if (mounted) {
+        ref.invalidate(invoiceListProvider(widget.kind));
+        showAppError(context, error);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _reverse(Json row) async {
     final l10n = context.l10n;
     final ok = await confirmAction(
@@ -362,6 +396,12 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
                   tooltip: l10n.post,
                   icon: const Icon(Icons.check_circle_outline, size: 20),
                   onPressed: _busy ? null : () => _post(row),
+                ),
+              if (status == 'draft' && user?.can(isSales ? 'sales.invoices.create' : 'purchases.invoices.create') == true)
+                IconButton(
+                  tooltip: _t('إلغاء المسودة', 'Cancel the draft'),
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: _busy ? null : () => _cancelDraft(row),
                 ),
               if (status == 'posted' && user?.can(isSales ? 'sales.invoices.post' : 'purchases.invoices.post') == true)
                 IconButton(
