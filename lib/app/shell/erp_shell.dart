@@ -40,12 +40,17 @@ class _NavItem {
     this.permissions,
     this.group = _NavGroup.administration,
     this.accentOverride,
+    this.requireAll = false,
   });
 
   final String path;
   final IconData icon;
   final String label;
   final List<String>? permissions;
+
+  /// True when every listed permission is needed (the screen's server call
+  /// needs all of them), so the entry is hidden rather than always refused.
+  final bool requireAll;
   final _NavGroup group;
 
   /// A section colour of its own when the entry is a daily destination in
@@ -57,7 +62,7 @@ class _NavItem {
   bool allows(bool Function(String) can) {
     final required = permissions;
     if (required == null || required.isEmpty) return true;
-    return required.any(can);
+    return requireAll ? required.every(can) : required.any(can);
   }
 }
 
@@ -537,7 +542,8 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         AppRoutes.budgets,
         Icons.savings_outlined,
         l10n.budgets,
-        permissions: const ['accounting.budgets.read'],
+        permissions: const ['accounting.budgets.read', 'company.totals.read'],
+        requireAll: true,
         group: _NavGroup.accounting,
       ),
       _NavItem(
