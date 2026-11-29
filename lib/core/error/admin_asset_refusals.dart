@@ -141,6 +141,14 @@ const Map<String, List<String>> adminAssetRefusals = {
     'رصيد المخزون لا يكفي لرسملة الأصل من المخزن. أدخل البضاعة أو قلّل الكمية. لم يتغير شيء.',
     'There is not enough stock to capitalise the asset from stock. Bring the stock in or lower the quantity. Nothing changed.',
   ],
+  'ASSET_DISPOSAL_FUTURE': [
+    'لا يمكن أن يكون تاريخ الاستبعاد في المستقبل. اكتب تاريخ الاستبعاد الفعلي ثم احفظ. لم يُسجَّل شيء.',
+    'The disposal date cannot be in the future. Enter the actual disposal date and save. Nothing was recorded.',
+  ],
+  'ASSET_DISPOSAL_DEPRECIATION_BEHIND': [
+    'لم يُسجَّل إهلاك الأصل حتى الشهر السابق لتاريخ الاستبعاد. شغّل إهلاك الأشهر الناقصة بالترتيب ثم أعد الاستبعاد. لم يُسجَّل شيء.',
+    'Depreciation has not been booked up to the month before the disposal date. Run the missing months in order, then dispose of the asset again. Nothing was recorded.',
+  ],
   'DEPRECIATION_NOTHING': [
     'لا يوجد ما يُهلك في هذه الفترة. راجع الأصول وتواريخ تفعيلها. لم يُسجَّل شيء.',
     'There is nothing to depreciate in this period. Check the assets and their activation dates. Nothing was recorded.',

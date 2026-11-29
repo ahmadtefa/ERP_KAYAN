@@ -372,6 +372,11 @@ export class FixedAssetsService {
         ? this.amount(dto.salvageValue, 'salvageValue')
         : asset.salvageValue;
     this.assertEconomics(cost, salvageValue);
+    const nextPurchase = dto.purchaseDate ? this.date(dto.purchaseDate, 'purchaseDate') : asset.purchaseDate;
+    const nextService = dto.inServiceDate ? this.date(dto.inServiceDate, 'inServiceDate') : asset.inServiceDate;
+    if (nextService < nextPurchase) {
+      throw new BadRequestException({ code: 'ASSET_SERVICE_BEFORE_PURCHASE', message: 'The in-service date cannot be before the purchase date' });
+    }
     await this.assertAccounts(companyId, {
       assetAccountId: dto.assetAccountId ?? asset.assetAccountId,
       accumulatedAccountId: dto.accumulatedAccountId ?? asset.accumulatedAccountId,
@@ -646,7 +651,7 @@ export class FixedAssetsService {
           ).map((row) => row.assetId),
         );
 
-        const lastByAsset = await this.lastDepreciationByAsset(companyId, ids);
+        const lastByAsset = await this.lastDepreciationByAsset(companyId, ids, tx);
         const [keyYear, keyMonth] = periodKey.split('-').map(Number);
         const previousKey = keyMonth === 1
           ? `${keyYear - 1}-12`
@@ -926,6 +931,21 @@ export class FixedAssetsService {
       }
       if (this.date(dto.date, 'date') < asset.inServiceDate) {
         throw new BadRequestException({ code: 'ASSET_DISPOSAL_BEFORE_SERVICE', message: 'The disposal date cannot be before the date the asset entered service' });
+      }
+      const disposalDate = this.date(dto.date, 'date');
+      if (disposalDate.getTime() > Date.now() + 24 * 3600 * 1000) {
+        throw new BadRequestException({ code: 'ASSET_DISPOSAL_FUTURE', message: 'The disposal date cannot be in the future' });
+      }
+      // Depreciation must be booked up to the month before the disposal month, so the gain or loss
+      // is computed on the true book value.
+      const disposalKey = periodKeyOf(disposalDate);
+      const [dy, dm] = disposalKey.split('-').map(Number);
+      const needKey = dm === 1 ? `${dy - 1}-12` : `${dy}-${String(dm - 1).padStart(2, '0')}`;
+      if (periodKeyOf(asset.inServiceDate) <= needKey && asset.status === FixedAssetStatus.ACTIVE) {
+        const last = (await this.lastDepreciationByAsset(companyId, [id], tx)).get(id);
+        if (!last || last < needKey) {
+          throw new BadRequestException({ code: 'ASSET_DISPOSAL_DEPRECIATION_BEHIND', message: `Depreciation must be booked up to ${needKey} before disposing of this asset`, params: { period: needKey } });
+        }
       }
       const claim = await tx.fixedAsset.updateMany({
         where: {
@@ -1295,10 +1315,11 @@ export class FixedAssetsService {
   private async lastDepreciationByAsset(
     companyId: string,
     assetIds: string[],
+    tx?: Prisma.TransactionClient,
   ): Promise<Map<string, string>> {
     const result = new Map<string, string>();
     if (assetIds.length === 0) return result;
-    const rows = await this.prisma.assetDepreciation.groupBy({
+    const rows = await (tx ?? this.prisma).assetDepreciation.groupBy({
       by: ['assetId'],
       where: { companyId, assetId: { in: assetIds } },
       _max: { periodKey: true },
