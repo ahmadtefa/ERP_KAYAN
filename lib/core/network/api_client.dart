@@ -372,11 +372,24 @@ class ApiClient {
   Failure _mapDioException(DioException e) {
     switch (e.type) {
       case DioExceptionType.connectionTimeout:
+        return const NetworkFailure('Network unavailable', null, NetworkKind.noAnswer);
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.transformTimeout:
+        return const NetworkFailure('Network unavailable', null, NetworkKind.slowAnswer);
       case DioExceptionType.connectionError:
-        return const NetworkFailure();
+        final detail = '${e.error ?? e.message ?? ''}'.toLowerCase();
+        final kind = detail.contains('refused') || detail.contains('10061') || detail.contains('errno = 111')
+            ? NetworkKind.serverOff
+            : detail.contains('no route') ||
+                  detail.contains('unreachable') ||
+                  detail.contains('host lookup') ||
+                  detail.contains('nodename') ||
+                  detail.contains('10051') ||
+                  detail.contains('10065')
+            ? NetworkKind.wrongAddress
+            : NetworkKind.unknown;
+        return NetworkFailure('Network unavailable', null, kind);
       case DioExceptionType.badCertificate:
         return const NetworkFailure('Server certificate could not be verified');
       case DioExceptionType.cancel:

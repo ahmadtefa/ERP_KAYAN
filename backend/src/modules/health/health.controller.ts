@@ -88,6 +88,8 @@ export class HealthController {
       recoveryRequired,
       license,
       appVersion: /^[0-9A-Za-z.+-]{1,40}$/.test(appVersion) ? appVersion : 'unknown',
+      // The oldest program version this server accepts as a client; empty means any.
+      minClientVersion: /^[0-9A-Za-z.+-]{1,40}$/.test(process.env.KAYAN_MIN_CLIENT_VERSION?.trim() ?? '') ? process.env.KAYAN_MIN_CLIENT_VERSION!.trim() : '',
       sourceCommit: /^[0-9a-f]{40}$/i.test(sourceCommit) ? sourceCommit : 'unknown',
       sourceDirty: ['true', 'false'].includes(sourceDirty.toLowerCase())
         ? sourceDirty.toLowerCase()

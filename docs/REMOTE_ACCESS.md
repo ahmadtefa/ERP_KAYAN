@@ -32,7 +32,7 @@ KAYAN_TRUST_PROXY="loopback"  # only when a proxy runs on this machine
 KAYAN_TLS_TERMINATED=1        # only when that proxy terminates HTTPS
 ```
 
-* `HOST=127.0.0.1` (the desktop default) is unreachable from another machine.
+* `HOST=127.0.0.1` makes the server unreachable from another machine. The program writes `HOST=0.0.0.0` into a new `kayan.env` (the database still listens on 127.0.0.1 only), so on the main computer only the firewall rule below is missing. On a computer that must stay private, set `HOST=127.0.0.1`.
   Changing it is necessary but not sufficient: the operating system's firewall
   must also allow the port on the private network.
 * `KAYAN_TRUST_PROXY` makes Express read `X-Forwarded-For` and
@@ -159,3 +159,11 @@ They are listed so nobody expects a build to perform them:
 5. If the message says the account details were not returned, the program and
    the server are likely different versions, or the company setup never
    finished. The server log carries the technical detail.
+
+## One main computer, several Windows clients
+
+1. On the main computer run `distribution\windows\allow-network-clients.ps1` once from an administrator PowerShell (it opens the program port for the local subnet on private networks only; `-Remove` takes it away).
+2. On each other computer install the same program version, open it, and on the first screen choose "Connect to the main computer" and type the main computer's address (for example `192.168.1.20`). The program then starts no server and no database of its own and only talks to the main computer. The address is kept in `client-server.txt` in the program data folder; deleting that file returns the computer to running its own server.
+3. The signing secrets (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` in `kayan.env`) belong to the main computer. If the server is ever moved to another machine, copy `kayan.env` with it, or every signed-in user is signed out once.
+4. `KAYAN_MIN_CLIENT_VERSION` (server environment) names the oldest program version the server accepts from a client; older clients are told to update.
+5. Not built, notes only: HTTPS without a domain (use a reverse proxy with an internal certificate, see above) and automatic client update.

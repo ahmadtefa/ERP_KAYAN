@@ -614,7 +614,35 @@ class LocalBackend {
     if (health == null) return LocalBackendStatus.failed(_remoteUnreachable(address));
     final licenceProblem = _licenceStateProblem(health);
     if (licenceProblem != null) return LocalBackendStatus.failed(licenceProblem);
+    final minimum = '${health['minClientVersion'] ?? ''}';
+    if (minimum.isNotEmpty && isOlderVersion(clientVersion, minimum)) {
+      return LocalBackendStatus.failed(
+        'نسخة البرنامج على هذا الجهاز ($clientVersion) أقدم من النسخة التي يقبلها الجهاز الرئيسي ($minimum). '
+        'ثبّت نسخة البرنامج نفسها التي على الجهاز الرئيسي على هذا الجهاز ثم افتحه من جديد. / '
+        'This computer runs program version $clientVersion, older than the $minimum the main computer accepts. '
+        'Install the same program version as the main computer on this computer and open it again.',
+      );
+    }
     return LocalBackendStatus.ready('$address/api/v1');
+  }
+
+  /// The version of this program, as set at build time (`--dart-define=KAYAN_APP_VERSION=...`).
+  static const String clientVersion = String.fromEnvironment('KAYAN_APP_VERSION', defaultValue: '0.2.0');
+
+  /// True when [a] is an older dotted version than [b]; anything after `+` or `-` is ignored.
+  static bool isOlderVersion(String a, String b) {
+    List<int> parts(String v) => v
+        .split(RegExp(r'[+-]'))
+        .first
+        .split('.')
+        .map((p) => int.tryParse(p) ?? 0)
+        .toList();
+    final x = parts(a), y = parts(b);
+    for (var i = 0; i < (x.length > y.length ? x.length : y.length); i++) {
+      final l = i < x.length ? x[i] : 0, r = i < y.length ? y[i] : 0;
+      if (l != r) return l < r;
+    }
+    return false;
   }
 
   static Future<Map<String, dynamic>?> _healthAt(String address) async {

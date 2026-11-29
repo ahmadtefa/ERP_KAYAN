@@ -17,10 +17,34 @@ sealed class Failure implements Exception {
   String toString() => '$runtimeType: $message';
 }
 
+/// Why the server could not be reached, when the platform could tell.
+enum NetworkKind {
+  /// The platform gave no usable reason.
+  unknown,
+
+  /// The address answered "nobody is listening": the server program is off.
+  serverOff,
+
+  /// The address does not exist on this network (typo, other network).
+  wrongAddress,
+
+  /// Nothing answered the connection at all: off, wrong address or a firewall.
+  noAnswer,
+
+  /// The connection was made but the answer took too long; the request may
+  /// still have been applied.
+  slowAnswer,
+}
+
 /// The device could not reach the server (offline, DNS, TLS, timeout).
 class NetworkFailure extends Failure {
-  const NetworkFailure([super.message = 'Network unavailable', Object? cause])
-    : super(cause: cause);
+  const NetworkFailure([
+    super.message = 'Network unavailable',
+    Object? cause,
+    this.kind = NetworkKind.unknown,
+  ]) : super(cause: cause);
+
+  final NetworkKind kind;
 }
 
 /// The server rejected the request (4xx) with a business-level reason.

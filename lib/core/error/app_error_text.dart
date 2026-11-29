@@ -597,6 +597,22 @@ class AppErrorMessageResolver {
           ),
         );
       }
+      if (error is NetworkFailure && error.kind != NetworkKind.unknown) {
+        return AppErrorText(
+          reason: AppErrorReason.network,
+          severity: AppErrorSeverity.error,
+          businessMessage: _networkText(error.kind),
+        );
+      }
+      if (error is ApiFailure && error.code == null && (error.statusCode == 502 || error.statusCode == 503 || error.statusCode == 504)) {
+        return AppErrorText(
+          reason: AppErrorReason.server,
+          severity: AppErrorSeverity.error,
+          businessMessage: isArabic
+              ? 'الخادم أو الوسيط الذي أمامه لا يستجيب الآن. انتظر دقيقة ثم أعد المحاولة، وإن استمر الأمر فأعد تشغيل البرنامج على الجهاز الرئيسي. لم يتغير شيء من بياناتك.'
+              : 'The server, or the gateway in front of it, is not responding right now. Wait a minute and try again; if it continues, restart the program on the main computer. Your data has not changed.',
+        );
+      }
       final preferred = _reasonOf(error);
       final code = _statusOf(error) ?? statusCode;
       final text = _resolveText(
@@ -624,6 +640,29 @@ class AppErrorMessageResolver {
     // Anything else (FormatException, TypeError, ...) is by definition not
     // written for a person.
     return _fallback(statusCode: statusCode);
+  }
+
+  String _networkText(NetworkKind kind) {
+    switch (kind) {
+      case NetworkKind.serverOff:
+        return isArabic
+            ? 'الجهاز الرئيسي لا يستقبل الاتصال. تأكد أن الجهاز الرئيسي يعمل وأن البرنامج مفتوح عليه، ثم أعد المحاولة.'
+            : 'The main computer is not accepting connections. Make sure it is on and the program is running on it, then try again.';
+      case NetworkKind.wrongAddress:
+        return isArabic
+            ? 'تعذّر الوصول إلى عنوان الخادم. تأكد من كتابة عنوان الجهاز الرئيسي بشكل صحيح وأن الجهازين على نفس الشبكة، ثم أعد المحاولة.'
+            : 'The server address cannot be reached. Check that the main computer address is typed correctly and that both computers are on the same network, then try again.';
+      case NetworkKind.noAnswer:
+        return isArabic
+            ? 'الجهاز الرئيسي لم يردّ على الاتصال. غالبًا هو مطفأ أو العنوان خطأ أو جدار الحماية يمنع المنفذ. اطلب من المسؤول السماح بمنفذ البرنامج (3000 عادةً) ثم أعد المحاولة.'
+            : 'The main computer did not answer the connection. It is probably off, the address is wrong, or a firewall blocks the port. Ask the administrator to allow the program port (usually 3000), then try again.';
+      case NetworkKind.slowAnswer:
+        return isArabic
+            ? 'تأخر ردّ الخادم. قد يكون الحفظ تم بالفعل، فافتح القائمة وتحقق قبل أن تعيد المحاولة. وإن أعدت المحاولة فلن يتكرر الترحيل.'
+            : 'The server took too long to answer. The save may already have gone through, so check the list before trying again. If you do try again, the posting will not be repeated.';
+      case NetworkKind.unknown:
+        return '';
+    }
   }
 
   /// The kind of problem a typed failure represents, when the status code
