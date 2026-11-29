@@ -45,7 +45,7 @@ const ACCOUNTS: Array<[string, string, string]> = [
   ['1103', 'AR', 'ASSET'], ['4101', 'Sales', 'REVENUE'], ['2103', 'VAT', 'LIABILITY'], ['1104', 'Inv', 'ASSET'], ['5101', 'COGS', 'EXPENSE'],
 ];
 const uid = (n: number) => `88888888-8888-4888-8888-0000000000${String(n).padStart(2, '0')}`;
-const PERMS = ['sales.invoices.read', 'sales.invoices.post', 'sales.credit.approve', 'parties.customers.read', 'inventory.stock.read', 'accounting.accounts.read'];
+const PERMS = ['sales.invoices.read', 'sales.invoices.post', 'sales.credit.approve', 'parties.customers.read', 'inventory.stock.read', 'accounting.accounts.read', 'company.totals.read'];
 
 type Who = { id: string; token: string };
 
