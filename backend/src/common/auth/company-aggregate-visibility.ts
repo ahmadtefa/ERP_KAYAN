@@ -13,7 +13,7 @@ export const COMPANY_TOTALS_PERMISSION = 'company.totals.read';
 
 /** Who may receive cross-record aggregates (totals, counts, statistics): holders of the permission. */
 export function mayReadCompanyAggregates(user: AggregateVisibilityPrincipal): boolean {
-  return Boolean(user.isSuperAdmin) || (user.permissions ?? []).includes(COMPANY_TOTALS_PERMISSION);
+  return (user.permissions ?? []).includes(COMPANY_TOTALS_PERMISSION);
 }
 
 /** Dashboard statistics follow the same permission as report totals; each section still needs its own

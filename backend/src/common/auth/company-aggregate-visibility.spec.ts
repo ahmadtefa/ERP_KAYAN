@@ -11,8 +11,7 @@ describe('company aggregate visibility', () => {
     expect(mayReadCompanyAggregates({ roles: ['FINANCE_MANAGER'] })).toBe(false);
     expect(mayReadCompanyAggregates({ roles: ['MY_CUSTOM_ROLE'], permissions: ['company.totals.read'] })).toBe(true);
     expect(mayReadCompanyAggregates({ roles: ['ADMIN'], permissions: ['company.totals.read'] })).toBe(true);
-    // A super admin bypasses every permission guard, so company totals are not hidden from one either.
-    expect(mayReadCompanyAggregates({ isSuperAdmin: true })).toBe(true);
+    expect(mayReadCompanyAggregates({ isSuperAdmin: true })).toBe(false);
   });
 
   it('removes aggregate totals and statistics recursively, preserving permitted detail rows', () => {
