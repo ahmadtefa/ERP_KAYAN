@@ -67,25 +67,41 @@ UninstallDisplayName=KAYAN ERP
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+; Arabic is an unofficial Inno Setup translation: the standard install does not
+; ship it, and asking ISCC for a missing file stops the whole build. It is
+; offered when the build machine has the file; otherwise Setup is English only.
+#if FileExists(AddBackslash(CompilerPath) + "Languages\Arabic.isl")
+#define HaveArabic
 Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
+#endif
 
 [CustomMessages]
 ; The company page. Both languages are spelled out here rather than left to
 ; the .isl files, because this page is the one place where the customer has to
 ; understand a decision about their data before Setup touches anything.
 english.CompanyPageCaption=The company on this computer
+#ifdef HaveArabic
 arabic.CompanyPageCaption=الشركة على هذا الجهاز
+#endif
 english.CompanyPageDescription=Setup can start a new, empty company, or keep the company already on this computer. Setup never deletes company data.
+#ifdef HaveArabic
 arabic.CompanyPageDescription=يمكن للمُثبِّت بدء شركة جديدة فارغة، أو الاحتفاظ بالشركة الموجودة بالفعل على هذا الجهاز. لا يحذف المُثبِّت بيانات الشركة أبدًا.
+#endif
 english.CompanyNew=A new company (شركة جديدة)
+#ifdef HaveArabic
 arabic.CompanyNew=شركة جديدة (A new company)
+#endif
 english.CompanyExisting=An existing company (شركة موجودة)
+#ifdef HaveArabic
 arabic.CompanyExisting=شركة موجودة (An existing company)
+#endif
 ; The item list on an option page shows one caption per choice, so the
 ; consequences of each choice are spelled out under the list, in the page's
 ; own sub-caption, instead of being attached to the item.
 english.CompanyChoiceHint=A new company: Setup creates a brand-new empty database and the program then asks for the company and the general manager. A company already on this computer is backed up first and kept - Setup never deletes, empties or reuses it, so its data can always be recovered. No demo data is added. An existing company: every record already on this computer is kept; Setup verifies the database, backs it up, then upgrades it in place.
+#ifdef HaveArabic
 arabic.CompanyChoiceHint=شركة جديدة: يُنشئ المُثبِّت قاعدة بيانات جديدة فارغة، ثم يسأل البرنامج عن بيانات الشركة والمدير العام. وأي شركة موجودة على هذا الجهاز تُؤخذ لها نسخة احتياطية أولًا وتبقى كما هي — لا يحذفها المُثبِّت ولا يفرّغها ولا يعيد استخدامها، فبياناتها قابلة للاسترجاع دائمًا. ولا تُضاف بيانات تجريبية. شركة موجودة: يُحتفظ بكل البيانات الموجودة على هذا الجهاز؛ يتحقق المُثبِّت من قاعدة البيانات ويأخذ نسخة احتياطية، ثم يرقّيها في مكانها.
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce

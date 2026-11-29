@@ -7,7 +7,7 @@
 **حالة حالية:** الأقسام التالية وصف تاريخي وتصميم غير معتمد، وليست دليلًا لنسخة جاهزة أو تعليمات تنزيل. لم يُنتج أو يُختبر Setup نهائي على هذا الرأس، ولم تُثبت الترقية والاستعادة أو التشغيل offline على Windows 10/11. الاسم المطلوب للمثبت النهائي بعد الموافقة هو `KAYAN-ERP-Setup.exe`؛ لا توزّع ملفات المسار القديم المذكورة أدناه. راجع تقارير `docs/release/` قبل أي استخدام.
 
 - التفاصيل الهندسية الكاملة: `docs/DESKTOP_WINDOWS.md` (هذا الملف).
-- بناء النسخة: `scripts\build-desktop-windows.ps1`.
+- بناء النسخة: `distribution\windows\build-installer.ps1`.
 - فحص المشغّل تلقائيًا: `flutter pub run tools/desktop_check.dart`.
 
 ---
@@ -36,7 +36,7 @@ KAYAN-ERP\
 ```
 
 مجلد `backend\pg\` بيتعبّى تلقائيًا في خطوة 5 من أمر البناء
-(`scripts\build-desktop-windows.ps1`): بيُنسخ `pg_dump.exe` و`pg_restore.exe`
+(`distribution\windows\build-installer.ps1`): بيُنسخ `pg_dump.exe` و`pg_restore.exe`
 وكل مكتبات `.dll` اللي بيحملوها من أداة PostgreSQL المحمولة اللي بتنزّلها
 `scripts\install-postgres-portable.bat` (أو من PostgreSQL المثبّت على جهاز
 البناء، الأحدث أولًا). لو النسخ ما اشتغلتش من مكانها الجديد (`--version`)،
@@ -58,7 +58,7 @@ KAYAN-ERP\
 ملف المثبّت بيتعمل بـ **Inno Setup 6** (مجاني، قياسي في الشغلانة دي، وما بيسيبش أي
 مكوّن خلفه). سكربت البناء بيعمله **تلقائيًا** لو الأداة متسطّبة على جهاز البناء،
 لو مش موجودة، البناء يفشل بدل ما يسلّمك نسخة ناقصة من غير Setup.
-ملف التعريف: `scripts\installer-windows.iss` — والمستخدم النهائي مالوش أي علاقة
+ملف التعريف: `distribution\windows\installer.iss` — والمستخدم النهائي مالوش أي علاقة
 بـ Inno Setup ولا بيشوف غير الملف الواحد.
 
 ### المثبّت بيعمل إيه بالظبط
@@ -170,7 +170,7 @@ database». فبدل ما نحقن كلمة سر معروفة في نسخة ال
 على جهاز ويندوز فيه Flutter و Node و Inno Setup 6:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-desktop-windows.ps1
+powershell -ExecutionPolicy Bypass -File distribution\windows\build-installer.ps1
 ```
 
 الناتج: `build\desktop\KAYAN-ERP\` و `build\desktop\KAYAN-ERP-windows.zip`،
@@ -180,27 +180,15 @@ powershell -ExecutionPolicy Bypass -File scripts\build-desktop-windows.ps1
 
 `flutter build windows` محتاج ويندوز وأدوات Visual Studio، فمش ممكن على لينكس أو
 ماك. عشان كده فيه خط بناء جاهز في المستودع:
-`.github/workflows/windows-package.yml` — بيشتغل على جهاز ويندوز حقيقي
+`.github/workflows/windows-evaluation-setup.yml` — بيشتغل على جهاز ويندوز حقيقي
 (`windows-latest`) بنفس السكربت بالظبط.
 
-- **أي push على `main`** بيغيّر في `backend/` أو `lib/` أو `windows/` أو
-  `scripts/` → الخط يبني ويفحص، والنواتج تتحفظ في تبويب **Actions** بتاع
-  المستودع (Artifacts).
-- **وسم إصدار** (tag) زي `v1.0.0` → نفس البناء، والنواتج تتنشر كـ**Release**
-  ينزل منه أي حد من غير تسجيل دخول:
-  `https://github.com/mohamedkamel78/ERP_KAYAN/releases`
+- الخط يعمل **يدويًا فقط** (`workflow_dispatch`): لا يبدأ من push ولا من وسم إصدار،
+  ولا ينشر Release. الناتج يُحفظ كـ Artifact في تبويب **Actions** بالمستودع
+  `https://github.com/ahmadtefa/ERP_KAYAN/actions`.
+- رقم الإصدار يؤخذ من `AppVersion` في `distribution\windows\installer.iss`.
 
-إزاي تعمل إصدار جديد:
-
-```powershell
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-(غيّر `AppVersion` في `scripts\installer-windows.iss` الأول لو عايز رقم الإصدار
-في اسم ملف التنصيب يتغيّر معاه.)
-
-**الإصدار المبني فعلًا:** <https://github.com/mohamedkamel78/ERP_KAYAN/releases/tag/v1.0.0>
+**الإصدار `v1.0.0`:** تاريخي من المسار القديم، ولا يُستخدم.
 الإصدار `v1.0.0` تاريخي وقد يحتوي ملفات التوزيع القديمة. خط البناء الحالي ينشر `KAYAN-Setup.exe` فقط.
 
 **اللي البناء الحقيقي كشفه** (وماكانش ممكن يظهر بأي فحص على لينكس):
@@ -252,7 +240,7 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-package.ps1
 | كود ويندوز `windows/runner/main.cpp` (الكونسول المخفي + job object) | ✅ تُرجم واتربط بمترجم ويندوز حقيقي (mingw-w64) بلا تحذيرات |
 | فحوص البرنامج الكاملة | ✅ acceptance 153/0 · features 134/0 · browser 23/0 |
 | مسار البناء المضمّن في عميل Prisma | ✅ معلومة: `prisma generate` بيكتب مسار مجلد التغليف جوّه `node_modules/.prisma/client/*.js`. البرنامج بيحلّ المسارات نسبيًا من مكانه وقت التشغيل، وده اتثبت عمليًا باختبار النسخة المنقولة (32/32) — يعني المسار ده نص تشخيصي مش اعتماد تشغيلي |
-| **بناء `erp_kayan.exe` على ويندوز حقيقي** | ✅ اتبني بـFlutter 3.47.6 (release) على Windows مع Visual Studio Enterprise 2026 عبر `.github/workflows/windows-package.yml`، والملف الناتج **PE32+ GUI x86-64** |
+| **بناء `erp_kayan.exe` على ويندوز حقيقي** | ✅ اتبني بـFlutter 3.47.6 (release) على Windows مع Visual Studio Enterprise 2026 عبر `.github/workflows/windows-evaluation-setup.yml`، والملف الناتج **PE32+ GUI x86-64** |
 | **تجميع المُثبِّت** | ✅ `KAYAN-ERP-Setup-1.0.0.exe` (96.0 ميجا) — Inno Setup 6.7.0، «Successful compile (128.797 sec)» |
 | **مدقّق النسخة** `scripts\verify-package.ps1` | ✅ **32/0** على النسخة المبنية فعلًا، مش على مجلد مُحاكى |
 | **محتوى النسخة المنشورة** | ✅ 15 205 ملفًا / 502.4 ميجا غير مضغوطة، الـzip 173.8 ميجا: `erp_kayan.exe` + `flutter_windows.dll` + `data\` + `backend\dist\src\main.js` + `backend\node\node.exe` (**v24.21.0**) + `query_engine-windows.dll.node` + `README.txt` |

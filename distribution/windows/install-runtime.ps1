@@ -122,7 +122,8 @@ try {
       [IO.File]::WriteAllText((Join-Path $diagnostics 'installer-result.txt'), "Failing step: product preflight $preflightStage ($failureType)", (New-Object Text.UTF8Encoding($false)))
     }
   } catch { }
-  throw "Product runtime preflight failed at $preflightStage; no licence state was changed."
+  $advice = if ($preflightStage -eq 'public-key-comparison') { 'The licence key inside this Setup is not the key of the installed program, so Setup stopped before changing anything. Use the Setup file that came with your licence, or contact the vendor.' } elseif ($preflightStage -eq 'existing-key-absent') { 'Licence data exists on this computer but its protected key is missing, so Setup stopped before changing anything. Run Repair KAYAN ERP, or contact the vendor.' } else { 'Setup stopped before changing anything. Run Setup again, and send logs\installer-result.txt to the vendor if it repeats.' }
+  throw "Product runtime preflight failed at $preflightStage; no licence state was changed. $advice"
 }
 $bootstrapLog = Join-Path (Join-Path $env:ProgramData 'KAYAN-ERP') 'logs\installer.log'
 $resultLog = Join-Path (Join-Path $env:ProgramData 'KAYAN-ERP') 'logs\installer-result.txt'
