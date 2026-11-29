@@ -61,7 +61,9 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton,'Save')); await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<String>).first); await tester.pumpAndSettle();
       await tester.tap(find.text('A — Box A').last); await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).last); await tester.pumpAndSettle();
+      // A payment also offers an optional customer to refund cash to, so the party is the second select.
+      expect(find.byType(DropdownButtonFormField<String>), findsNWidgets(receipt ? 2 : 3));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1)); await tester.pumpAndSettle();
       await tester.tap(find.text('P — Partner').last); await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextFormField,'Amount'),'12.5');
       await tester.tap(find.widgetWithText(FilledButton,'Save')); await tester.pumpAndSettle();
