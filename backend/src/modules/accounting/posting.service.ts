@@ -491,50 +491,45 @@ export class PostingService {
     // to fund a same-day payment.
     const hasNumber = candidateNumber !== undefined;
     const number = candidateNumber ?? '';
-    // Two plain templates rather than a conditional fragment: the position
-    // rule must stay exactly the one the statement prints.
-    const rows = excludeEntryId
-      ? await db.$queryRaw<
-          Array<{ before_sum: Prisma.Decimal | string; min_after: Prisma.Decimal | string | null }>
-        >(Prisma.sql`
-          SELECT COALESCE(SUM(t.net) FILTER (WHERE t.is_before), 0) AS before_sum,
-                 MIN(t.running) FILTER (WHERE NOT t.is_before) AS min_after
-            FROM (
-              SELECT (l.debit - l.credit) AS net,
-                     (e."entryDate" < ${fromDate}::date
-                      OR (e."entryDate" = ${fromDate}::date
-                          AND (NOT ${hasNumber}::boolean OR e."entryNumber" < ${number}))) AS is_before,
-                     SUM(l.debit - l.credit) OVER (
-                       ORDER BY e."entryDate", e."entryNumber", l."lineNumber"
-                     ) AS running
-                FROM journal_lines l
-                JOIN journal_entries e ON e.id = l."journalEntryId"
-               WHERE e."companyId" = ${companyId}::uuid
-                 AND e.status IN ('POSTED', 'REVERSED')
-                 AND l."accountId" = ${accountId}::uuid
-                 AND e.id <> ${excludeEntryId}::uuid
-            ) t
-        `)
-      : await db.$queryRaw<
-          Array<{ before_sum: Prisma.Decimal | string; min_after: Prisma.Decimal | string | null }>
-        >(Prisma.sql`
-          SELECT COALESCE(SUM(t.net) FILTER (WHERE t.is_before), 0) AS before_sum,
-                 MIN(t.running) FILTER (WHERE NOT t.is_before) AS min_after
-            FROM (
-              SELECT (l.debit - l.credit) AS net,
-                     (e."entryDate" < ${fromDate}::date
-                      OR (e."entryDate" = ${fromDate}::date
-                          AND (NOT ${hasNumber}::boolean OR e."entryNumber" < ${number}))) AS is_before,
-                     SUM(l.debit - l.credit) OVER (
-                       ORDER BY e."entryDate", e."entryNumber", l."lineNumber"
-                     ) AS running
-                FROM journal_lines l
-                JOIN journal_entries e ON e.id = l."journalEntryId"
-               WHERE e."companyId" = ${companyId}::uuid
-                 AND e.status IN ('POSTED', 'REVERSED')
-                 AND l."accountId" = ${accountId}::uuid
-            ) t
-        `);
+    // The entries before the candidate are only added up (no sorting, no window); the running balance
+    // is computed over the entries from the candidate's date on. The two together give the same running
+    // balance as one window over the whole history, because everything "before" comes first in the order.
+    const exclude = excludeEntryId ? Prisma.sql`AND e.id <> ${excludeEntryId}::uuid` : Prisma.sql``;
+    const rows = await db.$queryRaw<
+      Array<{ before_sum: Prisma.Decimal | string; min_after: Prisma.Decimal | string | null }>
+    >(Prisma.sql`
+      WITH before AS (
+        SELECT COALESCE(SUM(l.debit - l.credit), 0) AS sum
+          FROM journal_lines l
+          JOIN journal_entries e ON e.id = l."journalEntryId"
+         WHERE e."companyId" = ${companyId}::uuid
+           AND e.status IN ('POSTED', 'REVERSED')
+           AND l."accountId" = ${accountId}::uuid
+           ${exclude}
+           AND (e."entryDate" < ${fromDate}::date
+                OR (e."entryDate" = ${fromDate}::date
+                    AND (NOT ${hasNumber}::boolean OR e."entryNumber" < ${number})))
+      ), after AS (
+        SELECT MIN(t.running) AS min_running
+          FROM (
+            SELECT SUM(l.debit - l.credit) OVER (
+                     ORDER BY e."entryDate", e."entryNumber", l."lineNumber"
+                   ) AS running
+              FROM journal_lines l
+              JOIN journal_entries e ON e.id = l."journalEntryId"
+             WHERE e."companyId" = ${companyId}::uuid
+               AND e.status IN ('POSTED', 'REVERSED')
+               AND l."accountId" = ${accountId}::uuid
+               ${exclude}
+               AND e."entryDate" >= ${fromDate}::date
+               AND NOT (e."entryDate" = ${fromDate}::date
+                        AND (NOT ${hasNumber}::boolean OR e."entryNumber" < ${number}))
+          ) t
+      )
+      SELECT before.sum AS before_sum,
+             CASE WHEN after.min_running IS NULL THEN NULL ELSE before.sum + after.min_running END AS min_after
+        FROM before, after
+    `);
     const before = new Prisma.Decimal(rows[0]?.before_sum ?? 0);
     const after = rows[0]?.min_after;
     if (after === null || after === undefined) return before;

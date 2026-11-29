@@ -468,6 +468,7 @@ model JournalEntry {
   @@unique([companyId, entryNumber])
   @@index([companyId, entryDate])
   @@index([companyId, status])
+  @@index([sourceType, sourceId])
   @@index([companyId, branchId, entryDate])
   @@map("journal_entries")
 }
@@ -489,6 +490,7 @@ model JournalLine {
 
   @@unique([journalEntryId, lineNumber])
   @@index([accountId])
+  @@index([accountId, journalEntryId])
   @@index([costCenterId])
   @@map("journal_lines")
 }
@@ -1044,6 +1046,8 @@ model CashVoucher {
   @@index([companyId, status])
   @@index([cashAccountId, voucherDate])
   @@index([companyId, branchId, voucherDate])
+  @@index([customerId])
+  @@index([supplierId])
   @@map("cash_vouchers")
 }
 

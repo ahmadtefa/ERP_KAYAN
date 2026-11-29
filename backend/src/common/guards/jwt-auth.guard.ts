@@ -100,7 +100,10 @@ export class JwtAuthGuard implements CanActivate {
     // setting `revokedAt`; without this condition the access token minted
     // alongside it kept working for its full lifetime after sign-out, which
     // made "sign out" a client-side gesture only.
-    const session = await this.prisma.refreshToken.findFirst({
+    // Both reads are independent: they go to the database together, one round trip instead of two.
+    // The session is still checked first, so a revoked session answers exactly as before.
+    const [session, principal] = await Promise.all([
+    this.prisma.refreshToken.findFirst({
       where: {
         tokenHash: payload.sessionHash,
         userId: payload.sub,
@@ -108,12 +111,8 @@ export class JwtAuthGuard implements CanActivate {
         expiresAt: { gt: new Date() },
       },
       select: { id: true },
-    });
-    if (!session) throw new UnauthorizedException({ code: 'AUTH_SESSION_UNAVAILABLE', message: 'Session is unavailable; sign in again' });
-
-    // Authorization data is loaded from the database on every request so
-    // revocations and account/branch changes take effect immediately.
-    const principal = await this.prisma.user.findUnique({
+    }),
+    this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
         id: true,
@@ -178,7 +177,10 @@ export class JwtAuthGuard implements CanActivate {
           },
         },
       },
-    });
+    }),
+    ]);
+    if (!session) throw new UnauthorizedException({ code: 'AUTH_SESSION_UNAVAILABLE', message: 'Session is unavailable; sign in again' });
+
     if (
       !principal ||
       !principal.isActive ||

@@ -29,12 +29,14 @@ export function createPgAdapter(): PrismaPg {
         'postgresql://user:password@localhost:5432/kayan',
     );
   }
-  // Unset keeps the driver default (10). PG_POOL_MAX raises it for a server
+  // Unset uses 20 (the driver default of 10 is too small for 50 people working at once). PG_POOL_MAX changes it for a server
   // sized for it; keep it within the database's max_connections together with
   // BARRIER_POOL_MAX, since every API process uses both pools.
   const configured = Number(process.env.PG_POOL_MAX);
-  const max = Number.isInteger(configured) && configured >= 1 && configured <= 500 ? configured : undefined;
-  return new TransactionSafePg({ connectionString, application_name: API_APPLICATION_NAME, ...(max ? { max } : {}) });
+  const max = Number.isInteger(configured) && configured >= 1 && configured <= 500 ? configured : 20;
+  return new TransactionSafePg({ connectionString, application_name: API_APPLICATION_NAME, max,
+    // A request that cannot get a connection fails after 20 seconds with a clear error instead of waiting for ever.
+    connectionTimeoutMillis: 20_000 });
 }
 
 @Injectable()
