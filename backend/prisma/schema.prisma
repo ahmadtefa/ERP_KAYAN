@@ -181,7 +181,7 @@ model User {
   id           String    @id @default(uuid()) @db.Uuid
   companyId    String    @db.Uuid
   username     String
-  email        String?   @unique
+  email        String?
   fullNameEn   String
   fullNameAr   String
   passwordHash String // Argon2id. Never stores a plain or reversible value.
@@ -211,6 +211,7 @@ model User {
   profilePhoto UserProfilePhoto?
 
   @@unique([companyId, username])
+  @@unique([companyId, email])
   @@index([companyId])
   @@map("users")
 }

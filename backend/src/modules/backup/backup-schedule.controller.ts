@@ -101,7 +101,7 @@ export class BackupScheduleController {
   @Post('prune')
   async prune(@CurrentUser() user: AuthUser) {
     const status = await this.schedule.status(user.companyId);
-    const removed = await this.schedule.pruneRetention(status.retentionCount);
+    const removed = await this.schedule.pruneRetention(status.retentionCount, undefined, undefined, user.companyId);
     return { retentionCount: status.retentionCount, removed };
   }
 }

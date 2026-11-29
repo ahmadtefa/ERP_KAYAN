@@ -276,7 +276,7 @@ export class BackupScheduleService implements OnModuleInit, OnModuleDestroy {
 
     if (status === 'SUCCESS') {
       try {
-        await this.pruneRetention(settings.backupRetentionCount, saved.id, dest.path);
+        await this.pruneRetention(settings.backupRetentionCount, saved.id, dest.path, company.id);
       } catch {
         this.logger.warn('Retention could not be applied after a successful backup.');
       }
@@ -292,11 +292,22 @@ export class BackupScheduleService implements OnModuleInit, OnModuleDestroy {
    * has to be on record. A file an operator dropped into the folder by hand
    * is left alone, because deleting somebody else's copy is not retention.
    */
-  async pruneRetention(count: number, keepRunId?: string, destinationDir?: string | null): Promise<string[]> {
+  async pruneRetention(count: number, keepRunId?: string, destinationDir?: string | null, companyId?: string): Promise<string[]> {
     if (count <= 0) return [];
     await this.full.assertNoRestoreRunning();
 
-    const files = (await this.complete.list()).filter((f) => f.kind === 'full');
+    let files = (await this.complete.list()).filter((f) => f.kind === 'full');
+    if (companyId) {
+      // Retention is per company: only copies recorded for THIS company count
+      // toward its limit and only they can be removed. Another company's
+      // newest copy is never a candidate.
+      const mine: typeof files = [];
+      for (const file of files) {
+        const own = await this.prisma.backupRun.findFirst({ where: { fileName: file.name, companyId }, select: { id: true } });
+        if (own) mine.push(file);
+      }
+      files = mine;
+    }
     const ordered = [...files].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );

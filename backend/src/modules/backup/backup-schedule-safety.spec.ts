@@ -56,7 +56,7 @@ describe('scheduled backup safety', () => {
     expect(result.fileName).toBe('new.kayanbackup');
     expect(prisma.backupRun.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ status: 'SUCCESS', fileName: 'new.kayanbackup' }) }));
-    expect(prune).toHaveBeenCalledWith(1, 'run', null);
+    expect(prune).toHaveBeenCalledWith(1, 'run', null, expect.any(String));
   });
 
   it('a backup that fails verification stays FAILED and never prunes', async () => {
@@ -138,6 +138,30 @@ describe('scheduled backup safety', () => {
     const removed = await service.pruneRetention(2);
     expect(removed).toEqual(['a.kayanbackup']);
     expect(complete.remove).toHaveBeenCalledWith('a.kayanbackup', null);
+  });
+
+  it('retention for one company never counts or removes another company copies', async () => {
+    const { service, complete, prisma, prune } = setup();
+    prune.mockRestore();
+    (service as unknown as { full: { assertNoRestoreRunning: jest.Mock } }).full.assertNoRestoreRunning.mockResolvedValue(undefined);
+    const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString();
+    complete.list.mockResolvedValue([
+      { name: 'b3.kayanbackup', createdAt: day(6), kind: 'full' },
+      { name: 'a3.kayanbackup', createdAt: day(5), kind: 'full' },
+      { name: 'b2.kayanbackup', createdAt: day(4), kind: 'full' },
+      { name: 'a2.kayanbackup', createdAt: day(3), kind: 'full' },
+      { name: 'b1.kayanbackup', createdAt: day(2), kind: 'full' },
+      { name: 'a1.kayanbackup', createdAt: day(1), kind: 'full' },
+    ]);
+    prisma.backupRun.findFirst.mockImplementation(({ where }: { where: { fileName: string; companyId?: string } }) => {
+      const owner = where.fileName.startsWith('a') ? 'A' : 'B';
+      if (where.companyId && where.companyId !== owner) return Promise.resolve(null);
+      return Promise.resolve({ id: `run-${where.fileName}` });
+    });
+    const removed = await service.pruneRetention(1, undefined, undefined, 'A');
+    expect(removed.sort()).toEqual(['a1.kayanbackup', 'a2.kayanbackup']);
+    expect(complete.remove).not.toHaveBeenCalledWith('b1.kayanbackup', null);
+    expect(complete.remove).not.toHaveBeenCalledWith('b2.kayanbackup', null);
   });
 
   it('refuses manual retention before listing or removing any file', async () => {

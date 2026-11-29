@@ -108,6 +108,11 @@ export class CashAccountsService {
       throw new ConflictException({ code: 'CASH_LEDGER_TAKEN', message: `Account ${account.code} already belongs to cash account ${taken.code}`, params: { code: account.code, cashCode: taken.code } });
     }
 
+    if (dto.branchId) {
+      const branch = await this.prisma.branch.findFirst({ where: { id: String(dto.branchId), companyId, deletedAt: null }, select: { id: true } });
+      if (!branch) throw new BadRequestException({ code: 'BRANCH_MISSING', message: 'The branch does not exist in this company' });
+    }
+
     const created = await this.prisma.cashAccount.create({
       data: {
         companyId,
@@ -168,7 +173,25 @@ export class CashAccountsService {
       if (movements > 0) {
         throw new BadRequestException({ code: 'CASH_LEDGER_LOCKED', message: 'This cash account already has posted movements, so its ledger account cannot be changed. Create a new cash account instead.' });
       }
-      data.account = { connect: { id: String(dto.accountId) } };
+      // The same rules as creating the box: the account is in THIS company's
+      // chart, can carry money, is active, and no other box already uses it.
+      const target = await this.prisma.account.findFirst({
+        where: { id: String(dto.accountId), companyId, deletedAt: null },
+        select: { id: true, code: true, isPostable: true, isActive: true },
+      });
+      if (!target) throw new BadRequestException({ code: 'ACCOUNT_MISSING', message: 'The ledger account does not exist' });
+      if (!target.isPostable) {
+        throw new BadRequestException({ code: 'CASH_LEDGER_GROUPING', message: `Account ${target.code} is a grouping account and cannot be a cash or bank account`, params: { code: target.code } });
+      }
+      if (!target.isActive) throw new BadRequestException({ code: 'CASH_LEDGER_INACTIVE', message: `Account ${target.code} is inactive`, params: { code: target.code } });
+      const claimed = await this.prisma.cashAccount.findFirst({
+        where: { companyId, accountId: target.id, deletedAt: null, id: { not: id } },
+        select: { code: true },
+      });
+      if (claimed) {
+        throw new ConflictException({ code: 'CASH_LEDGER_TAKEN', message: `Account ${target.code} already belongs to cash account ${claimed.code}`, params: { code: target.code, cashCode: claimed.code } });
+      }
+      data.account = { connect: { id: target.id } };
     }
 
     const updated = await this.prisma.cashAccount.update({
