@@ -208,10 +208,16 @@ export class HrService {
   async getAttendance(companyId: string, monthRaw: string) {
     try {
       const month = monthKey(monthRaw);
+      // A leaver whose last day falls in this month is still paid for it, so they are listed too.
+      const monthStart = `${month}-01`;
+      const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
       const rows = await this.prisma.$queryRaw<{ employeeId: string; code: string; nameAr: string; workingDays: Prisma.Decimal | null; absenceDays: Prisma.Decimal | null; overtimeHours: Prisma.Decimal | null; penaltyAmount: Prisma.Decimal | null }[]>(Prisma.sql`
         SELECT e.id AS "employeeId", e.code, e."nameAr", a."workingDays", a."absenceDays", a."overtimeHours", a."penaltyAmount"
           FROM hr_employees e LEFT JOIN hr_attendance_summaries a ON a."employeeId" = e.id AND a.month = ${month}
-         WHERE e."companyId" = ${companyId}::uuid AND e.status = 'ACTIVE' ORDER BY e.code`);
+         WHERE e."companyId" = ${companyId}::uuid
+           AND ((e.status = 'ACTIVE' AND e."hireDate" <= ${monthEnd}::date)
+                OR (e.status = 'LEFT' AND e."leaveDate" >= ${monthStart}::date AND e."hireDate" <= ${monthEnd}::date))
+         ORDER BY e.code`);
       return {
         month, daysInMonth: daysInMonth(month),
         items: rows.map((r) => ({

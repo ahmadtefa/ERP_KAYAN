@@ -50,6 +50,9 @@ const vmReady =
     await svc.updateEmployee(COMPANY, USER, emp2.id, { status: 'LEFT', leaveDate: '2026-03-31' });
     expect((await svc.listEmployees(COMPANY, {}, false)).items.map((e) => e.code)).toEqual(['E1']);
     expect((await svc.listEmployees(COMPANY, { status: 'ALL' }, false)).items).toHaveLength(2);
+    // A leaver is still listed for attendance in the month of the last day (and earlier months), not after it.
+    expect((await svc.getAttendance(COMPANY, '2026-03')).items.map((i) => i.code)).toEqual(['E1', 'E2']);
+    expect((await svc.getAttendance(COMPANY, '2026-04')).items.map((i) => i.code)).toEqual(['E1']);
     await svc.updateEmployee(COMPANY, USER, emp2.id, { status: 'ACTIVE' });
     expect((await svc.getEmployee(COMPANY, emp2.id, true)).leaveDate).toBeNull();
   });
