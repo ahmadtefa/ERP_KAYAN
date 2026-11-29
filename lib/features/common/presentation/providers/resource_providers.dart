@@ -146,19 +146,19 @@ abstract class JsonListController extends AsyncNotifier<List<Json>> {
 final customersProvider = FutureProvider<List<Json>>((ref) async {
   return ref
       .read(apiClientProvider)
-      .getList('/parties/customers', query: const {'includeInactive': 'true'});
+      .getListAll('/parties/customers', query: const {'includeInactive': 'true', 'pageSize': 200});
 });
 
 final suppliersProvider = FutureProvider<List<Json>>((ref) async {
   return ref
       .read(apiClientProvider)
-      .getList('/parties/suppliers', query: const {'includeInactive': 'true'});
+      .getListAll('/parties/suppliers', query: const {'includeInactive': 'true', 'pageSize': 200});
 });
 
 final itemsProvider = FutureProvider<List<Json>>((ref) async {
   return ref
       .read(apiClientProvider)
-      .getList('/inventory/items', query: const {'includeInactive': 'true'});
+      .getListAll('/inventory/items', query: const {'includeInactive': 'true', 'pageSize': 200});
 });
 
 final activeItemsProvider = FutureProvider<List<Json>>((ref) async {
