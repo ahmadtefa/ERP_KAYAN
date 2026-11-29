@@ -196,7 +196,8 @@ class _DraftDialogState extends State<_DraftDialog> {
         .map((row) => _DraftLine(Map<String, dynamic>.from(row)))
         .toList();
     if (_lines.isEmpty) _lines.add(_DraftLine());
-    _autoBalance = draft == null;
+    // Off by default: a difference between debit and credit is shown, and moving it to opening equity is the user's explicit choice.
+    _autoBalance = false;
   }
 
   @override

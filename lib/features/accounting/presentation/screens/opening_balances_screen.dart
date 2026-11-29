@@ -6,9 +6,11 @@ import 'package:intl/intl.dart';
 import '../../../../app/router/draft_exit_guard.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/json/amount_format.dart';
+import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/download_feedback.dart';
+import '../../../../shared/widgets/form_sheet.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../cash/presentation/providers/cash_providers.dart';
@@ -153,6 +155,32 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
     final title = reverse
         ? l10n.reverse
         : (arabic ? 'حذف المسودة' : 'Delete draft');
+    String? reversalDay;
+    if (reverse) {
+      final now = DateTime.now();
+      final todayText =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final values = await showFormSheet(
+        context,
+        title: arabic ? 'عكس الرصيد الافتتاحي' : 'Reverse the opening balance',
+        submitLabel: arabic ? 'عكس' : 'Reverse',
+        initial: {'date': todayText},
+        fields: [
+          FieldSpec(
+            'date',
+            arabic ? 'تاريخ العكس' : 'Reversal date',
+            kind: FieldKind.date,
+            required: true,
+            helper: arabic
+                ? 'يُعكس القيد وحركات المخزون بهذا التاريخ. إذا كانت الفترة مقفلة فسيُرفض العكس.'
+                : 'The journal and stock movements are reversed on this date. A closed period refuses the reversal.',
+          ),
+        ],
+        onSubmit: (values) async {},
+      );
+      if (values == null || !mounted) return;
+      reversalDay = text(values, 'date');
+    }
     final confirmed = await confirmAction(
       context,
       title: title,
@@ -172,7 +200,7 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
     final path = '/accounting/opening-balances/$id';
     try {
       if (reverse) {
-        await api.post('$path/reverse');
+        await api.post('$path/reverse', body: {'date': ?reversalDay});
       } else {
         await api.delete(path);
         if (mounted) context.go('/accounting/opening-balances');
@@ -368,6 +396,16 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
                     ),
                   ],
                 ),
+                if (data['hasRestrictedCosts'] == true &&
+                    (status == 'draft' || status == 'posted')) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    isArabic
+                        ? 'هذا المستند يحتوي أصنافًا مخزنية، ولا يعرض لك البرنامج أزرار التعديل أو الترحيل أو الحذف أو العكس لأنها تتطلب صلاحية تكلفة المخزون. اطلب هذه الصلاحية من المدير إن لزم.'
+                        : 'This document contains stock items, so the edit, post, delete and reverse buttons are hidden: they need the inventory cost permission. Ask the administrator for it if you need them.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
                 if (mayManage && (status == 'draft' || status == 'posted')) ...[
                   const SizedBox(height: 16),
                   Wrap(

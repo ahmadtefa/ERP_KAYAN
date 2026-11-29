@@ -570,7 +570,18 @@ export class OpeningBalancesService {
   }
 
   /** Reverses a posted opening balance: a mirror entry, plus stock back out. */
-  async reverse(companyId: string, userId: string, id: string, branchId?: string | null, mayReadCost = true) {
+  async reverse(companyId: string, userId: string, id: string, branchId?: string | null, mayReadCost = true, reversalDay?: string) {
+    let reversalDate: Date | undefined;
+    if (reversalDay) {
+      const parsed = /^\d{4}-\d{2}-\d{2}$/.test(reversalDay) ? new Date(`${reversalDay}T00:00:00.000Z`) : null;
+      if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== reversalDay) {
+        throw new BadRequestException({ code: 'FIELD_BAD_DATE', message: 'date is not a valid date', field: 'date' });
+      }
+      if (parsed.getTime() > Date.now() + 2 * 86400000) {
+        throw new BadRequestException({ code: 'OPENING_REVERSAL_DATE_FUTURE', message: 'The reversal date cannot be in the future' });
+      }
+      reversalDate = parsed;
+    }
     if (branchId === null) throw new BadRequestException({ code: 'BRANCH_REQUIRED', message: 'Select a branch first' });
     const document = await this.prisma.openingBalance.findFirst({
       where: { id, companyId, branchId, deletedAt: null },
@@ -644,13 +655,10 @@ export class OpeningBalancesService {
       if (claimed.count !== 1) {
         throw new BadRequestException({ code: 'OPENING_ALREADY_REVERSED', message: 'This opening balance was already reversed or changed. Refresh the document.' });
       }
-      const reversal = await this.posting.reverse(
-        tx,
-        companyId,
-        userId,
-        document.journalEntryId as string,
-        `Reversal of opening balance ${document.documentNumber}`,
-      );
+      const reversalText = `Reversal of opening balance ${document.documentNumber}`;
+      const reversal = reversalDate
+        ? await this.posting.reverse(tx, companyId, userId, document.journalEntryId as string, reversalText, reversalDate)
+        : await this.posting.reverse(tx, companyId, userId, document.journalEntryId as string, reversalText);
 
       for (const line of document.lines) {
         if (!line.itemId || line.quantity === null || line.unitCost === null) continue;
@@ -699,7 +707,7 @@ export class OpeningBalancesService {
             warehouseId,
             itemId: line.itemId,
             ...({ storageLocationId: openShelf } as object),
-            movementDate: new Date(),
+            movementDate: reversalDate ?? new Date(),
             direction: StockDirection.OUT,
             quantity: line.quantity,
             unitCost: line.unitCost,

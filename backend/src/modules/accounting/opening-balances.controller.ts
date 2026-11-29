@@ -62,7 +62,10 @@ export class OpeningBalancesController {
 
   @Post(':id/reverse')
   @RequirePermissions('accounting.openingbalances.manage')
-  reverse(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.reverse(user.companyId, user.userId, id, user.isSuperAdmin ? undefined : user.branchId, canReadCost(user));
+  reverse(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body?: { date?: string }) {
+    const branch = user.isSuperAdmin ? undefined : user.branchId;
+    return body?.date
+      ? this.service.reverse(user.companyId, user.userId, id, branch, canReadCost(user), body.date)
+      : this.service.reverse(user.companyId, user.userId, id, branch, canReadCost(user));
   }
 }

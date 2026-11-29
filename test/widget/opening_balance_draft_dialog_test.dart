@@ -261,6 +261,10 @@ void main() {
       await tester.enterText(debitFields.last, '0.2002');
       await tester.pumpAndSettle();
       expect(find.textContaining('0.3003'), findsOneWidget);
+      // The difference is moved to opening equity only by an explicit tick.
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save draft for review'));
       await tester.pumpAndSettle();
       expect(api.saved!['branchId'], 'branch');

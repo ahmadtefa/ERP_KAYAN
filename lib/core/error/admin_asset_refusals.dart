@@ -181,6 +181,10 @@ const Map<String, List<String>> adminAssetRefusals = {
     'تاريخ التحصيل يقع في المستقبل، ولا يجوز تسجيل تحصيل لم يحدث بعد. اختر تاريخ اليوم أو تاريخًا سابقًا ثم أعد المحاولة. لم يُحفظ شيء.',
     'The collection date is in the future, and a collection that has not happened yet cannot be recorded. Choose today or an earlier date and try again. Nothing was saved.',
   ],
+  'OPENING_REVERSAL_DATE_FUTURE': [
+    'تاريخ العكس يقع في المستقبل، ولا يجوز عكس رصيد افتتاحي بتاريخ لم يأتِ بعد. اختر تاريخ اليوم أو تاريخًا سابقًا ثم أعد المحاولة. لم يُعكس شيء.',
+    'The reversal date is in the future, and an opening balance cannot be reversed with a date that has not come yet. Choose today or an earlier date and try again. Nothing was reversed.',
+  ],
   'ASSET_NO_BRANCH': [
     'حسابك غير مربوط بفرع فلا يملك أصولًا أو دورات إهلاك. اطلب من المدير ربطك بفرع. لم يُحفظ شيء.',
     'Your account is not assigned to a branch, so it cannot own assets or depreciation runs. Ask the administrator to assign you to a branch. Nothing was saved.',
