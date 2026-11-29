@@ -277,6 +277,7 @@ const vmReady =
         reason: 'sample', counterpartyName: 'Customer', idempotencyKey: key, costCenterId: CC,
         lines: [{ itemId: ITEM, quantity: -2, batchId: await batch(), storageLocationId: SHELF }],
       } as never) as unknown as { id: string };
+      await db.query(`UPDATE stock_documents SET "reviewedAt"=now(), "reviewedBy"=$2, "approvedAt"=now(), "approvedBy"=$2 WHERE id=$1`, [created.id, APPROVER]);
       return created.id;
     };
     await db.query(`UPDATE item_batches SET "expiryDate"='2020-01-01' WHERE "warehouseId"=$1 AND "batchNumber"='L1'`, [WAREHOUSE]);
