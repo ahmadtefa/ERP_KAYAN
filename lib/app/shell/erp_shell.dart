@@ -1829,6 +1829,11 @@ class _ModuleDrawer extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
                 children: [
+                  // Below 800 px the top bar has no search field, so the drawer carries it.
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: Align(alignment: AlignmentDirectional.centerStart, child: _SearchTrigger(expanded: true)),
+                  ),
                   for (final group in _NavGroup.values)
                     if (groups[group]?.isNotEmpty ?? false) ...[
                       _GroupLabel(
