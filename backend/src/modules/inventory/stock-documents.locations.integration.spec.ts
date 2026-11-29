@@ -281,12 +281,12 @@ const vmReady =
     };
     await db.query(`UPDATE item_batches SET "expiryDate"='2020-01-01' WHERE "warehouseId"=$1 AND "batchNumber"='L1'`, [WAREHOUSE]);
     const expiredId = await voucher('expired-lot-voucher-1');
-    const err = await failure(documents.post(COMPANY, APPROVER, expiredId));
+    const err = await failure(documents.post(COMPANY, APPROVER, expiredId, true, BRANCH));
     expect(err?.code).toBe('STOCKVOUCHER_LOT_EXPIRED');
     expect((await lot(WAREHOUSE)).r).toBe('10.0000');
     expect(await shelf(SHELF)).toBe(6);
     await db.query(`UPDATE item_batches SET "expiryDate"='2099-01-01' WHERE "warehouseId"=$1 AND "batchNumber"='L1'`, [WAREHOUSE]);
-    await documents.post(COMPANY, APPROVER, await voucher('expired-lot-voucher-2'));
+    await documents.post(COMPANY, APPROVER, await voucher('expired-lot-voucher-2'), true, BRANCH);
     expect((await lot(WAREHOUSE)).r).toBe('8.0000');
   });
 
