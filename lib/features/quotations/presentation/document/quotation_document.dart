@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/json/amount_format.dart';
@@ -571,9 +572,10 @@ class QuotationDocument {
     final totalsRaw = source['totals'] is Map
         ? Map<String, dynamic>.from(source['totals'] as Map)
         : const <String, dynamic>{};
-    final tableDiscount = sections.fold<double>(
-      0,
-      (sum, section) => sum + (num.tryParse(section.discountAmount) ?? 0),
+    final tableDiscount = sections.fold<Decimal>(
+      Decimal.zero,
+      (sum, section) =>
+          sum + (Decimal.tryParse(section.discountAmount) ?? Decimal.zero),
     );
     final discountTotal = text(
       totalsRaw,
@@ -581,7 +583,7 @@ class QuotationDocument {
       fallback: text(quotation, 'discountTotal'),
     );
     final quotationDiscount =
-        (num.tryParse(discountTotal) ?? 0) - tableDiscount;
+        (Decimal.tryParse(discountTotal) ?? Decimal.zero) - tableDiscount;
     final subTotal = text(
       totalsRaw,
       'subTotal',
@@ -662,10 +664,8 @@ class QuotationDocument {
       totals: QuotationDocumentTotals(
         subTotal: subTotal,
         discountTotal: discountTotal,
-        tableDiscountTotal: tableDiscount.toStringAsFixed(2),
-        quotationDiscount: quotationDiscount < 0
-            ? '0'
-            : quotationDiscount.toStringAsFixed(2),
+        tableDiscountTotal: _twoDecimals(tableDiscount),
+        quotationDiscount: _twoDecimals(quotationDiscount),
         totalAmount: totalAmount,
         taxRate: text(
           totalsRaw,
@@ -831,3 +831,8 @@ class QuotationDocument {
 extension _EmptyFallback on String {
   String ifEmpty(String fallback) => trim().isEmpty ? fallback : this;
 }
+
+/// Half-up to two decimals, like the server, with exact decimal arithmetic.
+/// A negative difference is shown as it is: hiding it would hide inconsistent data.
+String _twoDecimals(Decimal value) =>
+    value.round(scale: 2).toStringAsFixed(2);

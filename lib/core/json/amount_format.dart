@@ -32,13 +32,12 @@ String formatAmount(String? raw, {int decimals = 2, String? locale}) {
   return buffer.toString();
 }
 
+/// Thousands separators are always Latin digits and commas, in both languages: the decimals are
+/// Latin, and mixing Hindi digits with a Latin fraction would print one number in two scripts.
 String _group(String digits, String? locale) {
-  final pattern = locale?.startsWith('ar') ?? false
-      ? NumberFormat('#,##0', 'ar_EG')
-      : NumberFormat('#,##0', 'en_US');
   final value = int.tryParse(digits);
   if (value == null) return digits;
-  return pattern.format(value);
+  return NumberFormat('#,##0', 'en_US').format(value);
 }
 
 /// Trims the four trailing zeros the API sends, so `150.0000` reads `150`.

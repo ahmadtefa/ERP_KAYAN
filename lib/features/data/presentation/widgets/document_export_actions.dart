@@ -32,9 +32,10 @@ class DocumentExportActions extends ConsumerWidget {
     final canSeeSalePrice = currentUser?.canReadSalePrice ?? false;
 
     Future<void> printDocument() async {
-      final visibility = await choosePriceVisibility(
+      final visibility = await _visibilityFor(
         context,
-        arabic: language == 'ar',
+        kind: kind,
+        language: language,
         canSeeCost: canSeeCost,
         canSeePurchasePrice: canSeePurchasePrice,
         canSeeSalePrice: canSeeSalePrice,
@@ -51,9 +52,10 @@ class DocumentExportActions extends ConsumerWidget {
     }
 
     Future<void> downloadPdf() async {
-      final visibility = await choosePriceVisibility(
+      final visibility = await _visibilityFor(
         context,
-        arabic: language == 'ar',
+        kind: kind,
+        language: language,
         canSeeCost: canSeeCost,
         canSeePurchasePrice: canSeePurchasePrice,
         canSeeSalePrice: canSeeSalePrice,
@@ -118,4 +120,29 @@ class DocumentExportActions extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Vouchers and journal entries carry no prices, so asking which prices to print would only confuse.
+const _documentsWithoutPrices = {'cash-voucher', 'journal-entry'};
+
+Future<Map<String, bool>?> _visibilityFor(
+  BuildContext context, {
+  required String kind,
+  required String language,
+  required bool canSeeCost,
+  required bool canSeePurchasePrice,
+  required bool canSeeSalePrice,
+}) {
+  if (_documentsWithoutPrices.contains(kind)) {
+    return Future.value(
+      {'showSalePrice': false, 'showPurchasePrice': false, 'showCost': false},
+    );
+  }
+  return choosePriceVisibility(
+    context,
+    arabic: language == 'ar',
+    canSeeCost: canSeeCost,
+    canSeePurchasePrice: canSeePurchasePrice,
+    canSeeSalePrice: canSeeSalePrice,
+  );
 }
