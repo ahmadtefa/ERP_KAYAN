@@ -36,7 +36,7 @@ export class PermissionsGuard implements CanActivate {
     }
   }
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+  canActivate(context: ExecutionContext): boolean | Promise<boolean> {
     const required = this.reflector.getAllAndOverride<string[]>(
       PERMISSIONS_KEY,
       [context.getHandler(), context.getClass()],
@@ -50,9 +50,12 @@ export class PermissionsGuard implements CanActivate {
 
     const missing = required.filter((p) => !user.permissions.includes(p));
     if (missing.length > 0) {
-      throw new ForbiddenException({ code: 'PERMISSIONS_CAN_ACTIVATE_E006', message: `ليس لديك صلاحية تنفيذ هذا الإجراء (${(await this.arabicNames(missing)).join('، ')}). ` +
+      const refuse = (names: string[]) => new ForbiddenException({ code: 'PERMISSIONS_CAN_ACTIVATE_E006', message: `ليس لديك صلاحية تنفيذ هذا الإجراء (${names.join('، ')}). ` +
           'اطلب من مدير النظام منح هذه الصلاحية لدورك من شاشة الأدوار والصلاحيات. ' +
           `/ Missing permission: ${missing.join(', ')}. Ask an administrator to grant it to your role.`, params: { permission: missing.join(', ') } });
+      // With a database the refusal names the permission in Arabic (a promise); without one it is immediate.
+      if (!this.prisma) throw refuse(missing);
+      return this.arabicNames(missing).then((names) => { throw refuse(names); });
     }
     return true;
   }

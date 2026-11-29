@@ -12,11 +12,13 @@ function guardNeeding(codes: string[], prisma?: unknown) {
   return new PermissionsGuard(reflector, prisma as never);
 }
 
+const refusal = (guard: PermissionsGuard, user: unknown): Promise<unknown> =>
+  Promise.resolve(guard.canActivate(contextFor(user))).then(() => null, (e: unknown) => e);
+
 describe('PermissionsGuard refusal', () => {
   it('names the missing permission in Arabic, not by its code', async () => {
     const prisma = { permission: { findMany: jest.fn().mockResolvedValue([{ code: 'purchases.orders.approve', nameAr: 'اعتماد أوامر الشراء' }]) } };
-    const error = await guardNeeding(['purchases.orders.approve'], prisma)
-      .canActivate(contextFor({ permissions: [], isSuperAdmin: false })).catch((e) => e);
+    const error = await refusal(guardNeeding(['purchases.orders.approve'], prisma), { permissions: [], isSuperAdmin: false });
     expect(error).toBeInstanceOf(ForbiddenException);
     const message = (error as ForbiddenException).getResponse() as { message: string; params: { permission: string } };
     expect(message.message).toContain('(اعتماد أوامر الشراء)');
@@ -26,11 +28,11 @@ describe('PermissionsGuard refusal', () => {
 
   it('falls back to the code when the name cannot be read', async () => {
     const prisma = { permission: { findMany: jest.fn().mockRejectedValue(new Error('down')) } };
-    const error = await guardNeeding(['x.y.z'], prisma).canActivate(contextFor({ permissions: [] })).catch((e) => e);
+    const error = await refusal(guardNeeding(['x.y.z'], prisma), { permissions: [] });
     expect(((error as ForbiddenException).getResponse() as { message: string }).message).toContain('(x.y.z)');
   });
 
   it('lets a holder of the permission through', async () => {
-    await expect(guardNeeding(['x.y.z']).canActivate(contextFor({ permissions: ['x.y.z'] }))).resolves.toBe(true);
+    expect(guardNeeding(['x.y.z']).canActivate(contextFor({ permissions: ['x.y.z'] }))).toBe(true);
   });
 });
