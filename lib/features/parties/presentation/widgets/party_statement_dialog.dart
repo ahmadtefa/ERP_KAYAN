@@ -331,11 +331,11 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
                                   ),
                                   ColumnSpec(
                                     arabic ? 'النوع' : 'Kind',
-                                    value: (r) => text(r, 'type'),
+                                    value: (r) => _statementKind(text(r, 'type'), arabic),
                                   ),
                                   ColumnSpec(
                                     arabic ? 'الحالة' : 'Status',
-                                    value: (r) => text(r, 'status'),
+                                    value: (r) => _statementStatus(text(r, 'status'), arabic),
                                   ),
                                   ColumnSpec(
                                     arabic ? 'البيان' : 'Description',
@@ -529,3 +529,24 @@ class _StatementExport extends ConsumerWidget {
     );
   }
 }
+
+
+/// Plain wording for the document kinds and statuses a statement row carries.
+/// An unknown value is shown as the server sent it rather than hidden.
+String _statementKind(String kind, bool arabic) => switch (kind) {
+  'SALES_INVOICE' => arabic ? 'فاتورة مبيعات' : 'Sales invoice',
+  'PURCHASE_INVOICE' => arabic ? 'فاتورة مشتريات' : 'Purchase invoice',
+  'CREDIT_NOTE' => arabic ? 'مرتجع مبيعات' : 'Sales return',
+  'DEBIT_NOTE' => arabic ? 'مرتجع مشتريات' : 'Purchase return',
+  'CASH_RECEIPT' => arabic ? 'سند قبض' : 'Receipt voucher',
+  'CASH_PAYMENT' => arabic ? 'سند صرف' : 'Payment voucher',
+  _ => kind,
+};
+
+String _statementStatus(String status, bool arabic) => switch (status.toUpperCase()) {
+  'POSTED' => arabic ? 'مرحَّل' : 'Posted',
+  'DRAFT' => arabic ? 'مسودة' : 'Draft',
+  'REVERSED' => arabic ? 'معكوس' : 'Reversed',
+  'CANCELLED' || 'CANCELED' => arabic ? 'ملغى' : 'Cancelled',
+  _ => status,
+};

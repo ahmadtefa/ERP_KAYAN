@@ -398,7 +398,8 @@ class _TrialBalanceTab extends ConsumerWidget {
         final balanced = amount(totals, 'difference') == '0.0000';
         return Column(
           children: [
-            _TotalsBar(totals: totals, balanced: balanced),
+            // A user without the company-totals permission gets no totals: no verdict is shown for them.
+            if (totals.isNotEmpty) _TotalsBar(totals: totals, balanced: balanced),
             Expanded(
               child: RecordsTable(
                 rows: rows,
@@ -592,7 +593,7 @@ class _SheetSection extends StatelessWidget {
                 child: Row(
                   children: [
                     SizedBox(width: 70, child: Text(text(row, 'code'))),
-                    Expanded(child: Text(text(row, 'nameEn'))),
+                    Expanded(child: Text(localizedRecordName(row, arabic: Localizations.localeOf(context).languageCode == 'ar'))),
                     Text(formatAmount(asString(row['amount']))),
                   ],
                 ),
