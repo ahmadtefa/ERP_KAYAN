@@ -114,8 +114,8 @@ const Map<String, List<String>> purchaseRefusals = {
     'This order is already cancelled. Reload the screen to see its state. Nothing changed.',
   ],
   'PURCHASE_ORDER_HAS_INVOICES_CANCEL': [
-    'على الأمر فواتير فعّالة. اعكس هذه الفواتير أولًا ثم ألغِ الأمر. لم يتغير شيء.',
-    'The order has active invoices. Reverse those invoices first, then cancel the order. Nothing changed.',
+    'على الأمر فواتير مرحّلة أو مسودات. اعكس الفواتير المرحّلة وألغِ المسودات أولًا ثم ألغِ الأمر. لم يتغير شيء.',
+    'The order has posted invoices or drafts. Reverse the posted invoices and cancel the drafts first, then cancel the order. Nothing changed.',
   ],
   'PURCHASE_ORDER_INVOICE_INACTIVE': [
     'الفاتورة المرتبطة بهذه العملية لم تعد فعّالة. حدّث الشاشة وابدأ فاتورة جديدة من الأمر. لم يتغير شيء.',

@@ -379,8 +379,8 @@ const Map<String, List<String>> moduleRefusals = {
     'This invoice is tied to an order (sales or purchase) and cannot be changed automatically here. Review it by hand with an accountant, or cancel the draft and create a new invoice from the order. Nothing changed.',
   ],
   'INVOICE_NO_ORDER': [
-    'هذه الفاتورة غير مرتبطة بأمر بيع، فلا يمكن تعديل توزيعها على أمر. عدّلها كفاتورة عادية. لم يتغير شيء.',
-    'This invoice is not linked to a sales order, so its order allocation cannot be amended. Edit it as an ordinary invoice. Nothing changed.',
+    'هذه الفاتورة غير مرتبطة بأمر، فلا يمكن تعديل توزيعها على أمر. عدّلها كفاتورة عادية. لم يتغير شيء.',
+    'This invoice is not linked to an order, so its order allocation cannot be amended. Edit it as an ordinary invoice. Nothing changed.',
   ],
   'ORDER_NOT_AMENDABLE': [
     'أمر البيع المرتبط ملغي أو مسودة فلا يمكن التعديل عليه. افتح الأمر وراجع حالته. لم يتغير شيء.',
