@@ -285,6 +285,7 @@ export class PurchaseInvoicesService {
     });
     if (!supplier) throw new BadRequestException({ code: 'SUPPLIER_MISSING', message: 'The supplier does not exist' });
     if (!supplier.isActive) throw new BadRequestException({ code: 'SUPPLIER_INACTIVE', message: 'The supplier is inactive' });
+    await this.assertSupplierReferenceFree(tx, companyId, dto.supplierId, dto.supplierReference, null);
 
     // A foreign-currency invoice is priced twice: once as the supplier billed it, and once
     // converted at the rate, which is what the books and every report use.
@@ -448,6 +449,7 @@ export class PurchaseInvoicesService {
     });
     if (!supplier) throw new BadRequestException({ code: 'SUPPLIER_MISSING', message: 'The supplier does not exist' });
     if (!supplier.isActive) throw new BadRequestException({ code: 'SUPPLIER_INACTIVE', message: 'The supplier is inactive' });
+    await this.assertSupplierReferenceFree(this.prisma, companyId, dto.supplierId, dto.supplierReference, id);
 
     const fx = await resolveInvoiceFx(this.prisma, companyId, dto);
     const foreignPrepared = fx ? await this.foreignFigures(companyId, dto, undefined, this.prisma) : null;
@@ -1196,6 +1198,34 @@ export class PurchaseInvoicesService {
     }, { maxWait: 10000, timeout: 30000 });
 
     return this.findOne(companyId, id, mayReadCost);
+  }
+
+  /// The supplier's own invoice number is entered once per supplier: the same
+  /// bill keyed twice would be paid twice.
+  private async assertSupplierReferenceFree(
+    client: { purchaseInvoice: { findFirst: Prisma.TransactionClient['purchaseInvoice']['findFirst'] } },
+    companyId: string,
+    supplierId: string,
+    reference: string | null | undefined,
+    exceptId: string | null,
+  ) {
+    const ref = reference?.trim();
+    if (!ref) return;
+    const clash = await client.purchaseInvoice.findFirst({
+      where: {
+        companyId,
+        supplierId,
+        deletedAt: null,
+        documentType: InvoiceDocumentType.INVOICE,
+        status: { not: InvoiceStatus.REVERSED },
+        supplierReference: { equals: ref, mode: 'insensitive' },
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { invoiceNumber: true },
+    });
+    if (clash) {
+      throw new BadRequestException({ code: 'SUPPLIER_INVOICE_DUPLICATE', message: `This supplier's invoice number is already recorded on ${clash.invoiceNumber}`, params: { number: clash.invoiceNumber } });
+    }
   }
 
   /// The due date the supplier's payment terms imply, or null when they have

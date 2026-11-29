@@ -226,6 +226,10 @@ const Map<String, List<String>> moduleRefusals = {
     'لا يُلغى إلا الفاتورة المسودة. الفاتورة المرحّلة تُصحَّح بمرتجع أو إشعار دائن.',
     'Only a draft invoice can be cancelled. A posted invoice is corrected with a return or credit note.',
   ],
+  'SUPPLIER_INVOICE_DUPLICATE': [
+    'رقم فاتورة المورد مسجَّل من قبل على فاتورة أخرى لنفس المورد، وتكراره قد يؤدي إلى سداد الفاتورة مرتين. افتح الفاتورة المسجلة أو اكتب رقمًا مختلفًا. لم يُحفظ شيء.',
+    'This supplier invoice number is already recorded on another invoice for the same supplier, and entering it twice could pay the bill twice. Open the recorded invoice or enter a different number. Nothing was saved.',
+  ],
   'QUOTE_NOT_DRAFT_EDIT': [
     'لا يمكن تعديل عرض السعر بعد إصداره. أنشئ مراجعة جديدة منه ثم عدّلها.',
     'A quotation cannot be edited once it is issued. Create a new revision of it and edit that.',
