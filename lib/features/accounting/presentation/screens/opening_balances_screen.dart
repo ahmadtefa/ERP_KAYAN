@@ -397,6 +397,7 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
                   ],
                 ),
                 if (data['hasRestrictedCosts'] == true &&
+                    user?.can('accounting.openingbalances.manage') == true &&
                     (status == 'draft' || status == 'posted')) ...[
                   const SizedBox(height: 12),
                   Text(

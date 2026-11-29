@@ -177,6 +177,14 @@ const Map<String, List<String>> adminAssetRefusals = {
     'دورة الإهلاك المطلوبة غير موجودة أو حُذفت. حدّث الشاشة واختر دورة موجودة في القائمة ثم أعد المحاولة. لم يُحفظ شيء.',
     'The depreciation run you asked for does not exist or was removed. Refresh the screen and choose a run from the list, then try again. Nothing was saved.',
   ],
+  'OPENING_REVERSAL_DATE_BEFORE': [
+    'تاريخ العكس يسبق تاريخ الرصيد الافتتاحي، ولا يجوز عكس قيد قبل تسجيله. اختر تاريخ الرصيد أو تاريخًا لاحقًا له ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The reversal date is before the opening balance date, and an entry cannot be reversed before it was recorded. Choose the balance date or a later date and try again. Nothing was saved.',
+  ],
+  'CHEQUE_DATE_BEFORE_ISSUE': [
+    'تاريخ التحصيل يسبق تاريخ إصدار الشيك، ولا يمكن تحصيل شيك قبل كتابته. اختر تاريخًا يساوي تاريخ الإصدار أو يلحقه ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The collection date is before the cheque issue date, and a cheque cannot be collected before it was written. Choose the issue date or a later date and try again. Nothing was saved.',
+  ],
   'CHEQUE_DATE_FUTURE': [
     'تاريخ التحصيل يقع في المستقبل، ولا يجوز تسجيل تحصيل لم يحدث بعد. اختر تاريخ اليوم أو تاريخًا سابقًا ثم أعد المحاولة. لم يُحفظ شيء.',
     'The collection date is in the future, and a collection that has not happened yet cannot be recorded. Choose today or an earlier date and try again. Nothing was saved.',

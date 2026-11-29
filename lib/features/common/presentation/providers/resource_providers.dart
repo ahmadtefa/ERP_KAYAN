@@ -24,12 +24,16 @@ abstract class JsonListController extends AsyncNotifier<List<Json>> {
   int _page = 1;
   int? _total;
   bool _loadingMore = false;
+  bool _lastPageFull = false;
   Map<String, dynamic> _filters = const {};
 
   /// More rows exist on the server than are on the screen.
   bool get hasMore {
     final shown = state.asData?.value.length ?? 0;
-    return paged && _total != null && shown < _total!;
+    if (!paged) return false;
+    // A server that sends no total is asked again while the last page came back full.
+    if (_total == null) return _lastPageFull;
+    return shown < _total!;
   }
 
   bool get loadingMore => _loadingMore;
@@ -59,6 +63,7 @@ abstract class JsonListController extends AsyncNotifier<List<Json>> {
       final current = state.asData?.value ?? const <Json>[];
       final known = {for (final r in current) '${r['id']}'};
       _page = next;
+      _lastPageFull = rows.length >= pageSize;
       _total = api.lastTotalFor(resourcePath) ?? _total;
       state = AsyncValue.data([
         ...current,
@@ -99,6 +104,7 @@ abstract class JsonListController extends AsyncNotifier<List<Json>> {
         query: {...resourceQuery, ..._filters, 'page': 1, 'pageSize': pageSize},
       );
       _page = 1;
+      _lastPageFull = rows.length >= pageSize;
       _total = api.lastTotalFor(resourcePath);
       return rows;
     }

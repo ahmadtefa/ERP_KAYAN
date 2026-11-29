@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { companyToday } from '../../common/time/company-today';
 import { InvoiceStatus, Prisma, StockDirection } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
@@ -577,7 +578,7 @@ export class OpeningBalancesService {
       if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== reversalDay) {
         throw new BadRequestException({ code: 'FIELD_BAD_DATE', message: 'date is not a valid date', field: 'date' });
       }
-      if (parsed.getTime() > Date.now() + 2 * 86400000) {
+      if (reversalDay > await companyToday(this.prisma, companyId)) {
         throw new BadRequestException({ code: 'OPENING_REVERSAL_DATE_FUTURE', message: 'The reversal date cannot be in the future' });
       }
       reversalDate = parsed;
@@ -590,6 +591,9 @@ export class OpeningBalancesService {
     if (!document) throw new NotFoundException({ code: 'OPENING_BALANCE_DOCUMENT_NOT_FOUND', message: 'Opening balance document not found' });
     if (!mayReadCost && document.lines.some(line => line.itemId !== null)) {
       throw new ForbiddenException({ code: 'OPENING_COST_PERMISSION', message: 'Stock opening balances require inventory cost permission' });
+    }
+    if (reversalDay && reversalDay < document.asOfDate.toISOString().slice(0, 10)) {
+      throw new BadRequestException({ code: 'OPENING_REVERSAL_DATE_BEFORE', message: 'The reversal date cannot be before the opening balance date' });
     }
     if (document.status !== InvoiceStatus.POSTED || !document.journalEntryId) {
       throw new BadRequestException({ code: 'OPENING_BALANCES_REVERSE_E034', message: 'Only a posted opening balance can be reversed' });

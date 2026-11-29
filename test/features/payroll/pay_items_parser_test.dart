@@ -40,4 +40,10 @@ void main() {
     final b = parseBrackets('0,100,0');
     expect(b![0]['to'], '100');
   });
+
+  test('a closing figure not above the opening one is refused', () {
+    expect(parseBrackets('10,000,25'), isNull);
+    expect(parseBrackets('100, 100, 5'), isNull);
+    expect(parseBrackets('100, , 5'), isNotNull);
+  });
 }

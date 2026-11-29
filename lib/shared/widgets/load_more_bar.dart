@@ -27,6 +27,19 @@ class _LoadMoreBarState extends State<LoadMoreBar> {
     setState(() => _busy = true);
     try {
       await widget.onLoadMore();
+    } catch (_) {
+      // The rows already on screen stay; the person can press again.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.arabic
+                  ? 'تعذر تحميل المزيد من السجلات. تحقق من الاتصال ثم اضغط «عرض المزيد» مرة أخرى.'
+                  : 'The next records could not be loaded. Check the connection and press Show more again.',
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

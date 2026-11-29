@@ -84,6 +84,9 @@ List<Map<String, dynamic>>? parseBrackets(String input) {
     if (parts.length != 3) parts = cells(line.replaceAll(_thousandsComma, ''));
     if (parts.length != 3 || !_plainNumber.hasMatch(parts[0]) || !_plainNumber.hasMatch(parts[2])) return null;
     if (parts[1].isNotEmpty && !_plainNumber.hasMatch(parts[1])) return null;
+    // A closing figure that is not above the opening one is a typing slip (for example
+    // "10,000,25" read as 10 / 000 / 25), so it is refused instead of saved silently.
+    if (parts[1].isNotEmpty && num.parse(parts[1]) <= num.parse(parts[0])) return null;
     out.add({'from': parts[0], 'to': parts[1].isEmpty ? null : parts[1], 'ratePercent': parts[2]});
   }
   return out;
