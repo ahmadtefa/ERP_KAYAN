@@ -50,7 +50,7 @@ These are **not** UI conveniences — the API rejects violations:
 
 ### 1. Install prerequisites
 
-- **Node.js 20 LTS** — https://nodejs.org (LTS installer, accept defaults)
+- **Node.js 22 LTS** — https://nodejs.org (LTS installer, accept defaults)
 - **PostgreSQL 17** — https://www.postgresql.org/download/windows/
   Remember the password you set for the `postgres` superuser.
 
