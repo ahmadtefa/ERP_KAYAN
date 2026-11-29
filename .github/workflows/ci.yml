@@ -1227,7 +1227,10 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          choco install innosetup --version=6.2.2 -y --no-progress
+          # The hosted image may already carry a newer Inno Setup 6; use it instead of forcing a downgrade.
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup --version=6.2.2 -y --no-progress
+          }
           if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
             throw 'ISCC.exe was not installed.'
           }
