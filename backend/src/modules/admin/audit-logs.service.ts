@@ -27,11 +27,28 @@ export class AuditLogsService {
     return new Date(guess - (asLocal - guess));
   }
 
+  private nextDay(day: string): string {
+    const [y, m, d] = day.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  }
+
+  private validZone(zone: string | null | undefined): string {
+    if (!zone) return 'Africa/Cairo';
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: zone });
+      return zone;
+    } catch {
+      return 'Africa/Cairo';
+    }
+  }
+
   private async companyZone(companyId: string): Promise<string> {
     try {
       const row = await this.prisma.company.findFirst({ where: { id: companyId }, select: { timezone: true } });
-      return row?.timezone || 'Africa/Cairo';
-    } catch {
+      return this.validZone(row?.timezone);
+    } catch (error) {
+      // The audit trail must still open when the company row cannot be read; the default zone is Cairo.
+      console.warn('audit log: company time zone unavailable, using Africa/Cairo', error instanceof Error ? error.message : error);
       return 'Africa/Cairo';
     }
   }
@@ -56,7 +73,7 @@ export class AuditLogsService {
               ...(query.to
                 ? {
                     lt: dayOnly(query.to)
-                      ? new Date(this.zonedDayStart(query.to, zone).getTime() + 24 * 3600 * 1000)
+                      ? this.zonedDayStart(this.nextDay(query.to), zone)
                       : new Date(query.to),
                   }
                 : {}),

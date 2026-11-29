@@ -92,7 +92,7 @@ export class HrService {
     try { return this.view(await this.mustEmployee(companyId, id), personal); } catch (e) { return asHttp(e); }
   }
 
-  async createEmployee(companyId: string, userId: string, input: EmployeeInput) {
+  async createEmployee(companyId: string, userId: string, input: EmployeeInput, personal = true) {
     try {
       const code = this.text(input.code, 'code', 32, true)!;
       const nameAr = this.text(input.nameAr, 'nameAr', 160, true)!;
@@ -111,11 +111,11 @@ export class HrService {
         throw error;
       }
       await this.audit.record({ companyId, userId, action: 'CREATE', entity: 'hr_employees', entityId: id, after: { code } });
-      return this.view(await this.mustEmployee(companyId, id), true);
+      return this.view(await this.mustEmployee(companyId, id), personal);
     } catch (e) { return asHttp(e); }
   }
 
-  async updateEmployee(companyId: string, userId: string, id: string, input: EmployeeInput) {
+  async updateEmployee(companyId: string, userId: string, id: string, input: EmployeeInput, personal = true) {
     try {
       const cur = await this.mustEmployee(companyId, id);
       const nameAr = input.nameAr !== undefined ? this.text(input.nameAr, 'nameAr', 160, true)! : cur.nameAr;
@@ -140,7 +140,7 @@ export class HrService {
           "updatedAt" = now()
          WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       await this.audit.record({ companyId, userId, action: 'UPDATE', entity: 'hr_employees', entityId: id, after: { status } });
-      return this.view(await this.mustEmployee(companyId, id), true);
+      return this.view(await this.mustEmployee(companyId, id), personal);
     } catch (e) { return asHttp(e); }
   }
 

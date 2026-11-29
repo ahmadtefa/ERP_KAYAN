@@ -1821,7 +1821,7 @@ class _AuditTabState extends ConsumerState<_AuditTab> {
       'REACTIVATE': 'إعادة تفعيل',
       'RECEIVE': 'استلام',
       'RECEIVE_BATCH': 'استلام دفعة',
-      'RECONCILE': 'تسوية',
+      'RECONCILE': 'مطابقة',
       'RECONCILE_LOCATION': 'تسوية موقع تخزين',
       'RECOVER_DATABASE_ARCHIVE': 'استرجاع أرشيف قاعدة البيانات',
       'REP_CREATE': 'إضافة مندوب',

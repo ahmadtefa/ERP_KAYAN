@@ -87,13 +87,13 @@ export class HrController {
   @Post('employees')
   @RequirePermissions('hr.employee.manage')
   createEmployee(@CurrentUser() user: AuthUser, @Body() body: EmployeeInput) {
-    return this.service.createEmployee(user.companyId, user.userId, body);
+    return this.service.createEmployee(user.companyId, user.userId, body, mayShowPersonal(user));
   }
 
   @Patch('employees/:id')
   @RequirePermissions('hr.employee.manage')
   updateEmployee(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: EmployeeInput) {
-    return this.service.updateEmployee(user.companyId, user.userId, id, body);
+    return this.service.updateEmployee(user.companyId, user.userId, id, body, mayShowPersonal(user));
   }
 
   @Get('employees/:id/salary')

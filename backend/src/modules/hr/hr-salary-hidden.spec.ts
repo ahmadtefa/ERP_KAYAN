@@ -34,3 +34,21 @@ describe('payslip is one employee pay', () => {
     await expect(controller.payslip(user(['payroll.payslip.print', 'hr.salary.read']), 'r', 'e')).resolves.toBe(slip);
   });
 });
+
+describe('employee create/update answers follow the personal-data rule', () => {
+  const service = { createEmployee: jest.fn(async () => ({})), updateEmployee: jest.fn(async () => ({})) };
+  const controller = new HrController(service as never, {} as never, {} as never);
+  const user = (permissions: string[]) => ({ companyId: 'c', userId: 'u', isSuperAdmin: false, permissions }) as never;
+
+  it('asks for masked personal data when the user cannot read salaries', async () => {
+    await controller.createEmployee(user(['hr.employee.manage']), {} as never);
+    await controller.updateEmployee(user(['hr.employee.manage']), 'id', {} as never);
+    expect(service.createEmployee).toHaveBeenLastCalledWith('c', 'u', {}, false);
+    expect(service.updateEmployee).toHaveBeenLastCalledWith('c', 'u', 'id', {}, false);
+  });
+
+  it('shows personal data to a user with hr.salary.read', async () => {
+    await controller.createEmployee(user(['hr.employee.manage', 'hr.salary.read']), {} as never);
+    expect(service.createEmployee).toHaveBeenLastCalledWith('c', 'u', {}, true);
+  });
+});
