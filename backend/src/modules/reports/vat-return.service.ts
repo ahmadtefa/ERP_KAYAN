@@ -97,6 +97,12 @@ export class VatReturnService {
     return {
       from,
       to,
+      // What the figures cover, so nobody reads them as the whole VAT ledger.
+      scope: 'POSTED_INVOICES_AND_NOTES',
+      scopeNote: {
+        ar: 'الأرقام من الفواتير والإشعارات المرحّلة فقط. قيود اليومية اليدوية على حسابات الضريبة غير مشمولة؛ راجعها في دفتر الأستاذ.',
+        en: 'Figures come from posted invoices and credit or debit notes only. Manual journal entries on the VAT accounts are not included; check them in the ledger.',
+      },
       rows,
       totals: {
         outputTax: output.tax.toFixed(SCALE),
