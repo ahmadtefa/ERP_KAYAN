@@ -126,7 +126,9 @@ export class NotificationsService {
 
     const status = (query.status ?? 'OPEN').toUpperCase();
     if (status !== 'ALL') {
-      if (status === 'OPEN') {
+      // Reading is personal, so "read by me" is a filter over rows that are still
+      // open for everyone; the row's own status never turns READ for a colleague's read.
+      if (status === 'OPEN' || status === 'READ') {
         where.status = { in: ['OPEN', 'READ'] };
         where.archivedAt = null;
       } else {
