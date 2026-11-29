@@ -177,6 +177,10 @@ const Map<String, List<String>> adminAssetRefusals = {
     'دورة الإهلاك المطلوبة غير موجودة أو حُذفت. حدّث الشاشة واختر دورة موجودة في القائمة ثم أعد المحاولة. لم يُحفظ شيء.',
     'The depreciation run you asked for does not exist or was removed. Refresh the screen and choose a run from the list, then try again. Nothing was saved.',
   ],
+  'CHEQUE_DATE_FUTURE': [
+    'تاريخ التحصيل يقع في المستقبل، ولا يجوز تسجيل تحصيل لم يحدث بعد. اختر تاريخ اليوم أو تاريخًا سابقًا ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The collection date is in the future, and a collection that has not happened yet cannot be recorded. Choose today or an earlier date and try again. Nothing was saved.',
+  ],
   'ASSET_NO_BRANCH': [
     'حسابك غير مربوط بفرع فلا يملك أصولًا أو دورات إهلاك. اطلب من المدير ربطك بفرع. لم يُحفظ شيء.',
     'Your account is not assigned to a branch, so it cannot own assets or depreciation runs. Ask the administrator to assign you to a branch. Nothing was saved.',

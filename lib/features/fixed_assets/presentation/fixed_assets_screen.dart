@@ -417,8 +417,24 @@ class _FixedAssetsScreenState extends ConsumerState<FixedAssetsScreen> {
                               '${listOf(run['lines']).length} '
                               '${_t('أصل', 'asset(s)')}',
                             ),
-                            trailing: Text(
-                              formatAmount(asString(run['totalAmount'])),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(formatAmount(asString(run['totalAmount']))),
+                                if (run['reversed'] == true)
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(start: 8),
+                                    child: Text(_t('معكوسة', 'Reversed')),
+                                  )
+                                else if (_can('accounting.fixedassets.depreciate'))
+                                  TextButton(
+                                    onPressed: () {
+                                      Navigator.of(dialogContext).pop();
+                                      _reverseRun(run);
+                                    },
+                                    child: Text(_t('عكس', 'Reverse')),
+                                  ),
+                              ],
                             ),
                           ),
                       ],
@@ -435,6 +451,60 @@ class _FixedAssetsScreenState extends ConsumerState<FixedAssetsScreen> {
       );
     } on Failure catch (e) {
       if (mounted) showMessage(context, e, error: true);
+    }
+  }
+
+  Future<void> _reverseRun(Json run) async {
+    if (_busy || _actionUncertain) return;
+    final ok = await confirmAction(
+      context,
+      title: _t('عكس تشغيلة الإهلاك', 'Reverse the depreciation run'),
+      message: _t(
+        'سيُعكس قيد الإهلاك لشهر ${text(run, 'period')} وتُحذف أسطره من الأصول ليمكن تشغيل الشهر من جديد. لا يُسمح بالعكس إذا كان آخر إهلاك لأحد الأصول لشهر لاحق أو استُبعد أصل بعد التشغيلة.',
+        'The depreciation entry for ${text(run, 'period')} will be reversed and its asset lines removed so the month can be run again. Reversal is refused if an asset has a later depreciation month or was disposed of after this run.',
+      ),
+      confirmLabel: _t('عكس', 'Reverse'),
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiClientProvider).post('/fixed-assets/depreciation-runs/${run['id']}/reverse', body: const {});
+      if (mounted) showMessage(context, _t('تم عكس التشغيلة', 'The run was reversed'));
+    } catch (error) {
+      if (mounted) showMessage(context, error, error: true);
+    } finally {
+      if (mounted) {
+        _refreshAffectedViews();
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _deleteDraft(Json asset) async {
+    if (_busy || _actionUncertain) return;
+    final ok = await confirmAction(
+      context,
+      title: _t('حذف الأصل', 'Delete the asset'),
+      message: _t(
+        'سيُحذف الأصل ${text(asset, 'code')} وهو مسودة لم تُسجَّل في الدفاتر. الأصل المسجَّل لا يُحذف بل يُستبعد.',
+        'The draft asset ${text(asset, 'code')} will be deleted. It was never posted to the books. A posted asset is disposed of, not deleted.',
+      ),
+      confirmLabel: _t('حذف', 'Delete'),
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiClientProvider).delete('/fixed-assets/${asset['id']}');
+      if (mounted) showMessage(context, _t('تم حذف الأصل', 'The asset was deleted'));
+    } catch (error) {
+      if (mounted) showMessage(context, error, error: true);
+    } finally {
+      if (mounted) {
+        _refreshAffectedViews();
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -860,6 +930,14 @@ class _FixedAssetsScreenState extends ConsumerState<FixedAssetsScreen> {
                           onPressed: _busy || _actionUncertain
                               ? null
                               : () => _activate(row),
+                        ),
+                      if (_can('accounting.fixedassets.manage') && status == 'DRAFT')
+                        IconButton(
+                          tooltip: _t('حذف الأصل', 'Delete the asset'),
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          onPressed: _busy || _actionUncertain
+                              ? null
+                              : () => _deleteDraft(row),
                         ),
                       if (_can('accounting.fixedassets.manage') && (status == 'ACTIVE' || status == 'FULLY_DEPRECIATED'))
                         IconButton(

@@ -1873,6 +1873,11 @@ class _LinePrefix {
 /// that is not here is shown as written, so nothing is hidden by a missing
 /// entry.
 const _fieldLabelsAr = <String, String>{
+  'chequeNumber': 'رقم الشيك',
+  'bankName': 'اسم البنك',
+  'issueDate': 'تاريخ الشيك',
+  'note': 'السبب',
+  'cashAccountId': 'حساب البنك',
   'name': 'الاسم',
   'nameAr': 'الاسم بالعربية',
   'nameEn': 'الاسم بالإنجليزية',

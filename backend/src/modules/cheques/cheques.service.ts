@@ -266,6 +266,9 @@ export class ChequesService {
       throw new BadRequestException({ code: 'VALIDATION', message: 'Choose the bank account the cheque is collected into', field: 'cashAccountId' });
     }
     const when = input.date ? this.date(input.date, 'date') : await companyToday(this.prisma, companyId);
+    if (input.date && when > new Date(new Date(await companyToday(this.prisma, companyId)).getTime() + 86400000).toISOString().slice(0, 10)) {
+      throw new BadRequestException({ code: 'CHEQUE_DATE_FUTURE', message: 'The date cannot be in the future' });
+    }
 
     let voucherId: string | null = null;
     if (action === 'collect') {

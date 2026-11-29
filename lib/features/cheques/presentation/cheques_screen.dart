@@ -229,21 +229,34 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
   Future<void> _act(Json row, String action, String label) async {
     String? note;
     String? accountId;
-    if (action == 'collect' && text(row, 'cashAccountId').isEmpty) {
-      List<Json> banks;
-      try {
-        banks = await ref.read(apiClientProvider).getList('/cash/accounts');
-      } catch (error) {
-        if (mounted) showMessage(context, error, error: true);
-        return;
+    String? collectDate;
+    if (action == 'collect') {
+      final needBank = text(row, 'cashAccountId').isEmpty;
+      List<Json> banks = const [];
+      if (needBank) {
+        try {
+          banks = await ref.read(apiClientProvider).getList('/cash/accounts');
+        } catch (error) {
+          if (mounted) showMessage(context, error, error: true);
+          return;
+        }
       }
       if (!mounted) return;
+      final now = DateTime.now();
+      final todayText = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final values = await showFormSheet(
         context,
         title: label,
         submitLabel: _arabic ? 'تأكيد' : 'Confirm',
+        initial: {'date': todayText},
         fields: [
           FieldSpec(
+            'date',
+            _arabic ? 'تاريخ التحصيل' : 'Collection date',
+            kind: FieldKind.date,
+            required: true,
+          ),
+          if (needBank) FieldSpec(
             'cashAccountId',
             _arabic ? 'حساب البنك' : 'Bank account',
             kind: FieldKind.select,
@@ -258,7 +271,8 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
         onSubmit: (values) async {},
       );
       if (values == null || !mounted) return;
-      accountId = text(values, 'cashAccountId');
+      accountId = needBank ? text(values, 'cashAccountId') : null;
+      collectDate = text(values, 'date');
     }
     if (action == 'bounce' || action == 'cancel') {
       final values = await showFormSheet(
@@ -297,7 +311,7 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
     try {
       await ref.read(apiClientProvider).post(
         '/cheques/${text(row, 'id')}/$action',
-        body: {'note': ?note, 'cashAccountId': ?accountId},
+        body: {'note': ?note, 'cashAccountId': ?accountId, 'date': ?collectDate},
       );
       if (mounted) showMessage(context, _arabic ? 'تم' : 'Done');
     } catch (error) {
