@@ -1099,6 +1099,22 @@ export class StockDocumentsService {
       if (document.kind === StockDocumentKind.WRITE_OFF && (!document.approvedAt || !document.approvedBy)) {
         throw new BadRequestException({ code: 'STOCK_DOCUMENTS_POST_E142', message: 'A write-off must be approved before it is posted. / يجب اعتماد مستند الإعدام قبل ترحيله.' });
       }
+      // A closed period is a finished year. Stock may not move into it either:
+      // a transfer or a zero-value document writes no journal, so the ledger
+      // check alone would let it through and change a signed-off year.
+      const stockPeriod = tx.fiscalPeriod?.findFirst
+        ? await tx.fiscalPeriod.findFirst({
+            where: { companyId, startDate: { lte: document.documentDate }, endDate: { gte: document.documentDate } },
+          })
+        : null;
+      if (stockPeriod && stockPeriod.status === 'CLOSED') {
+        const day = document.documentDate.toISOString().slice(0, 10);
+        throw new BadRequestException({
+          code: 'PERIOD_CLOSED',
+          message: `Period ${stockPeriod.code} is closed, so nothing can be posted on ${day}`,
+          params: { code: stockPeriod.code, day },
+        });
+      }
       if (document.voucherKind === 'ISSUE') {
         if (!document.costCenterId) {
           throw new BadRequestException({ code: 'COST_CENTER_REQUIRED_ISSUE', message: 'A cost center is required when issuing stock from a warehouse.' });
