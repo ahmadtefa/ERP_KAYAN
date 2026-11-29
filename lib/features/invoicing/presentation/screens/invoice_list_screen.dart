@@ -372,7 +372,7 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
             return [
               if (status == 'draft' &&
                   user?.can(isSales ? 'sales.invoices.create' : 'purchases.invoices.create') == true &&
-                  (isSales || user?.can('purchases.price.read') == true))
+                  (isSales ? user?.can('sales.price.read') == true : user?.can('purchases.price.read') == true))
                 IconButton(
                   tooltip: l10n.editDraftInvoice,
                   icon: const Icon(Icons.edit_outlined, size: 20),
