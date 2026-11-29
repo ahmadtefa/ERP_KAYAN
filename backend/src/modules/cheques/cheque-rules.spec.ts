@@ -19,10 +19,15 @@ describe('cheque life cycle', () => {
     expect(() => nextChequeStatus('ISSUED', 'HELD', 'deposit')).toThrow(/cannot be deposited/);
     expect(nextChequeStatus('ISSUED', 'BOUNCED', 'represent')).toBe('HELD');
   });
-  it('a collected or cancelled cheque is final, in both directions', () => {
+  it('a received cheque can be returned by the bank after it was collected', () => {
+    expect(nextChequeStatus('RECEIVED', 'COLLECTED', 'bounce')).toBe('BOUNCED');
+    expect(() => nextChequeStatus('ISSUED', 'COLLECTED', 'bounce')).toThrow(ChequeMoveError);
+  });
+  it('a collected or cancelled cheque is final, in both directions, except a bank return of a received one', () => {
     for (const direction of ['RECEIVED', 'ISSUED'] as ChequeDirection[]) {
       for (const status of ['COLLECTED', 'CANCELLED'] as ChequeStatus[]) {
         for (const action of ACTIONS) {
+          if (direction === 'RECEIVED' && status === 'COLLECTED' && action === 'bounce') continue;
           expect(() => nextChequeStatus(direction, status, action)).toThrow(ChequeMoveError);
         }
       }

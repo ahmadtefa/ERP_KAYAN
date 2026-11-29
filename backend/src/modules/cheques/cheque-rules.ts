@@ -11,7 +11,8 @@ const MOVES: Record<ChequeDirection, Record<ChequeAction, { from: ChequeStatus[]
     deposit: { from: ['HELD'], to: 'DEPOSITED' },
     // The bank confirmed the money: this is the only move that books it.
     collect: { from: ['DEPOSITED'], to: 'COLLECTED' },
-    bounce: { from: ['HELD', 'DEPOSITED'], to: 'BOUNCED' },
+    // A bank can return a cheque after it credited it: the collection is reversed first, then the cheque is bounced.
+    bounce: { from: ['HELD', 'DEPOSITED', 'COLLECTED'], to: 'BOUNCED' },
     // A returned cheque is presented again.
     represent: { from: ['BOUNCED'], to: 'DEPOSITED' },
     cancel: { from: ['HELD', 'BOUNCED'], to: 'CANCELLED' },

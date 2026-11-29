@@ -251,6 +251,38 @@ export class ReportsService {
    * This is the document view, not the ledger view: it answers "which invoices
    * are unpaid", which is what a collections call needs.
    */
+  /** What the opening-balance documents put on each customer or supplier, as an amount they owe (customer)
+   * or that is owed to them (supplier), up to [asOf]. A reversed opening document is cancelled by its mirror
+   * entry, so both are read and net to zero. Without this the report is short by the opening balances
+   * while the party card and the control account include them. */
+  private async openingByParty(
+    companyId: string, kind: 'customer' | 'supplier', asOf: Date, branchId?: string,
+  ): Promise<Map<string, Prisma.Decimal>> {
+    const column = kind === 'customer' ? Prisma.sql`line."customerId"` : Prisma.sql`line."supplierId"`;
+    const rows = await this.prisma.$queryRaw<Array<{ id: string; debit: Prisma.Decimal; credit: Prisma.Decimal }>>(Prisma.sql`
+      SELECT ${column} AS id,
+             SUM(CASE WHEN journal."reversalOfId" IS NULL THEN line.debit ELSE line.credit END) AS debit,
+             SUM(CASE WHEN journal."reversalOfId" IS NULL THEN line.credit ELSE line.debit END) AS credit
+      FROM opening_balance_lines AS line
+      JOIN opening_balances AS document ON document.id = line."openingBalanceId"
+      JOIN journal_entries AS journal ON journal."companyId" = document."companyId"
+        AND (journal.id = document."journalEntryId" OR journal."reversalOfId" = document."journalEntryId")
+      WHERE document."companyId" = ${companyId}::uuid
+        AND document."deletedAt" IS NULL
+        AND document.status IN ('POSTED', 'REVERSED')
+        AND journal."entryDate" <= ${asOf}
+        ${branchId ? Prisma.sql`AND document."branchId" = ${branchId}::uuid` : Prisma.sql``}
+        AND ${column} IS NOT NULL
+      GROUP BY ${column}`);
+    const out = new Map<string, Prisma.Decimal>();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const debit = new Prisma.Decimal(row.debit ?? 0);
+      const credit = new Prisma.Decimal(row.credit ?? 0);
+      out.set(row.id, kind === 'customer' ? debit.minus(credit) : credit.minus(debit));
+    }
+    return out;
+  }
+
   async customerBalances(companyId: string, query: { asOf?: string | null; branchId?: string }) {
     const asOf = query.asOf ? this.parseDate(query.asOf, 'asOf') : new Date();
 
@@ -324,6 +356,7 @@ export class ReportsService {
       );
     }
 
+    const openingByCustomer = await this.openingByParty(companyId, 'customer', asOf, query.branchId);
     const byCustomer = new Map<
       string,
       { invoiced: Prisma.Decimal; notes: Prisma.Decimal; paid: Prisma.Decimal }
@@ -362,11 +395,13 @@ export class ReportsService {
             invoiced: agg.invoiced.toFixed(MONEY_SCALE),
             notes: agg.notes.toFixed(MONEY_SCALE),
             paid: agg.paid.toFixed(MONEY_SCALE),
-            balance: agg.invoiced.minus(agg.notes).minus(agg.paid).toFixed(MONEY_SCALE),
+            openingBalance: (openingByCustomer.get(c.id) ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+            balance: agg.invoiced.minus(agg.notes).minus(agg.paid).plus(openingByCustomer.get(c.id) ?? 0).toFixed(MONEY_SCALE),
             onAccount: (onAccountByCustomer.get(c.id) ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
             netBalance: agg.invoiced
               .minus(agg.notes)
               .minus(agg.paid)
+              .plus(openingByCustomer.get(c.id) ?? 0)
               .minus(onAccountByCustomer.get(c.id) ?? 0)
               .toFixed(MONEY_SCALE),
           };
@@ -441,6 +476,7 @@ export class ReportsService {
       );
     }
 
+    const openingBySupplier = await this.openingByParty(companyId, 'supplier', asOf, query.branchId);
     const bySupplier = new Map<
       string,
       { invoiced: Prisma.Decimal; notes: Prisma.Decimal; paid: Prisma.Decimal }
@@ -479,11 +515,13 @@ export class ReportsService {
             invoiced: agg.invoiced.toFixed(MONEY_SCALE),
             notes: agg.notes.toFixed(MONEY_SCALE),
             paid: agg.paid.toFixed(MONEY_SCALE),
-            balance: agg.invoiced.minus(agg.notes).minus(agg.paid).toFixed(MONEY_SCALE),
+            openingBalance: (openingBySupplier.get(s.id) ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+            balance: agg.invoiced.minus(agg.notes).minus(agg.paid).plus(openingBySupplier.get(s.id) ?? 0).toFixed(MONEY_SCALE),
             onAccount: (onAccountBySupplier.get(s.id) ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
             netBalance: agg.invoiced
               .minus(agg.notes)
               .minus(agg.paid)
+              .plus(openingBySupplier.get(s.id) ?? 0)
               .minus(onAccountBySupplier.get(s.id) ?? 0)
               .toFixed(MONEY_SCALE),
           };

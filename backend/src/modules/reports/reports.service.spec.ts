@@ -72,8 +72,9 @@ describe('account ledger manual journal navigation', () => {
 describe('customer and supplier balance reports read returns with the right sign', () => {
   const d = (value: string) => new Prisma.Decimal(value);
 
-  const serviceFor = (invoices: unknown[], vouchers: unknown[] = []) =>
+  const serviceFor = (invoices: unknown[], vouchers: unknown[] = [], openingRows: unknown[] = []) =>
     new ReportsService({
+      $queryRaw: jest.fn().mockResolvedValue(openingRows),
       customer: {
         findMany: jest.fn().mockResolvedValue([
           { id: 'c1', code: 'C-1', nameEn: 'Alpha', nameAr: 'ألفا', phone: null },
@@ -88,6 +89,13 @@ describe('customer and supplier balance reports read returns with the right sign
       purchaseInvoice: { findMany: jest.fn().mockResolvedValue(invoices) },
       cashVoucher: { findMany: jest.fn().mockResolvedValue(vouchers) },
     } as unknown as PrismaService);
+
+  it('adds the opening balance to what a customer owes and what is owed to a supplier', async () => {
+    const customers = await serviceFor([], [], [{ id: 'c1', debit: d('30000'), credit: d('0') }]).customerBalances('company', {});
+    expect(customers.rows[0]).toMatchObject({ openingBalance: '30000.0000', balance: '30000.0000', netBalance: '30000.0000' });
+    const suppliers = await serviceFor([], [], [{ id: 's1', debit: d('0'), credit: d('50000') }]).supplierBalances('company', {});
+    expect(suppliers.rows[0]).toMatchObject({ openingBalance: '50000.0000', balance: '50000.0000' });
+  });
 
   it('subtracts a sales return from what the customer owes', async () => {
     const result = await serviceFor([

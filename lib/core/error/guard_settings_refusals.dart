@@ -22,6 +22,10 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'لا يمكن عكس هذه الفاتورة لأن عليها مدفوعات مسجلة. اعكس المدفوعات أولًا من شاشة السندات ثم اعكس الفاتورة. لم يتغير شيء.',
     'This invoice cannot be reversed because payments are recorded against it. Reverse its payments first from the vouchers screen, then reverse the invoice. Nothing changed.',
   ],
+  'JOURNAL_ENTRY_BELONGS_TO_DOCUMENT': [
+    'هذا القيد أنشأه مستند (فاتورة أو سند أو غيره)، فلا يُعكس وحده. اعكس المستند نفسه من شاشته ليُعكس القيد معه. لم يتغير شيء.',
+    'This entry was created by a document such as an invoice or a voucher, so it cannot be reversed on its own. Reverse the document itself from its screen and the entry is reversed with it. Nothing changed.',
+  ],
   'PERMISSION_MISSING': [
     'لا تملك الصلاحية اللازمة لهذا الإجراء. اطلبها من المدير ثم أعد المحاولة. لم يتغير شيء.',
     'You do not have the permission this action needs. Ask an administrator for it and try again. Nothing changed.',

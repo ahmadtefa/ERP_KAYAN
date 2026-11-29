@@ -293,6 +293,15 @@ export class ChequesService {
       }
     }
 
+    // A cheque the bank returned after it was credited: undo the collection (voucher and its entry) first.
+    // If that is refused (closed period, ...) nothing about the cheque changes.
+    if (action === 'bounce' && current.status === 'COLLECTED') {
+      if (!current.voucherId) {
+        throw new ConflictException({ code: 'CHEQUE_STATE', message: 'This collected cheque has no collection voucher to reverse.' });
+      }
+      await this.vouchers.reverse(companyId, userId, current.voucherId, `Cheque ${current.chequeNumber} returned by the bank: ${note}`, options);
+    }
+
     // Claim the move, so two people pressing the button cannot both win.
     const claimed = await this.prisma.$executeRaw(Prisma.sql`
       UPDATE cheques SET status = ${target}, "updatedAt" = now(), "cashAccountId" = COALESCE(${bankId}::uuid, "cashAccountId"),

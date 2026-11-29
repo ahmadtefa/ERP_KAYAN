@@ -579,6 +579,13 @@ export class JournalEntriesService {
       throw new BadRequestException({ code: 'ONLY_POSTED_REVERSE', message: 'Only posted entries can be reversed' });
     }
 
+    // An entry that a document created (invoice, voucher, payroll, depreciation...) is undone by reversing
+    // that document, which also returns its stock, balances and status. Reversing only the entry would
+    // leave the document standing with no ledger effect.
+    if ((original as { sourceType?: string | null }).sourceType) {
+      throw new BadRequestException({ code: 'JOURNAL_ENTRY_BELONGS_TO_DOCUMENT', message: 'This entry was created by a document. Reverse the document itself instead of the entry.', params: { sourceType: String((original as { sourceType?: string | null }).sourceType) } });
+    }
+
     const alreadyReversed = await this.prisma.journalEntry.findFirst({
       where: { reversalOfId: original.id },
       select: { id: true },
