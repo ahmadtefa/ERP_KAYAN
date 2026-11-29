@@ -425,6 +425,8 @@ export function toPrintHtml(
   .toolbar button.primary { background: #1f4e8c; border-color: #1f4e8c; color: #fff; }
   @media print {
     body { background: #fff; padding: 0; }
+    /* Keep the header and total shading when printed from the browser. */
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .sheet { box-shadow: none; padding: 0; max-width: none; }
     .toolbar { display: none; }
     /* The header row repeats at the top of every page, the identity line at

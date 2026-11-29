@@ -244,7 +244,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                   () => ref.read(reportBranchProvider.notifier).choose(null),
                 );
               }
-              if (branches.length < 2) return const SizedBox.shrink();
+              // The cost-centre report is read from the whole company ledger and has no
+              // branch filter, so a picker above it would promise a filter it cannot apply.
+              if (branches.length < 2 || _originalIndex == 19) return const SizedBox.shrink();
               final arabic =
                   Localizations.localeOf(context).languageCode == 'ar';
               return Padding(
