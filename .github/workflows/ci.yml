@@ -854,6 +854,14 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
+
+          echo "Running the hand-computed expected-numbers scenario (domestic part)..."
+          if ! ADMIN_USERNAME=ci-admin ADMIN_PASSWORD=CI-only-Admin-Password-12345 python ../scripts/ci-diagnose.py bash -o pipefail -c 'node scripts/scenario-expected-numbers.mjs http://127.0.0.1:3000/api/v1 | tee /tmp/kayan-expected-numbers.log'; then
+            echo "::group::API logs after expected-numbers scenario failure"
+            cat /tmp/kayan-regressions-api.log
+            echo "::endgroup::"
+            exit 1
+          fi
       # Same reason as the backend job: the per-scenario totals are the
       # evidence a run can be read without the log host.
       - name: Record scenario totals
