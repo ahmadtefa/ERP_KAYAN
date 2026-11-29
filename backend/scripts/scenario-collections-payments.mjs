@@ -1084,11 +1084,14 @@ async function main() {
     method: 'PATCH',
     json: { amount: '1' },
   });
+  // Draft vouchers can be deleted (a draft moved no money), so DELETE exists and
+  // must refuse anything that is not a draft; the voucher must still be there.
   const deleteAttempt = await api(`/cash/vouchers/${receipt3.id}`, { method: 'DELETE' });
+  const stillThere = await api(`/cash/vouchers/${receipt3.id}`);
   check(
     'a posted collection cannot be edited or deleted in place',
-    [404, 405].includes(editAttempt.status) && [404, 405].includes(deleteAttempt.status),
-    `PATCH ${editAttempt.status}, DELETE ${deleteAttempt.status}`,
+    [404, 405].includes(editAttempt.status) && [400, 404, 405].includes(deleteAttempt.status) && stillThere.status === 200,
+    `PATCH ${editAttempt.status}, DELETE ${deleteAttempt.status}, voucher still readable ${stillThere.status}`,
   );
 
   // Re-collect what the reversal reopened: the invoice is payable again.
