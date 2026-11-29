@@ -17,6 +17,7 @@ import '../../../../shared/widgets/records_table.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../accounting/presentation/screens/journal_entries_screen.dart';
 import '../../../dashboard/presentation/providers/dashboard_providers.dart';
+import '../../../operations/ops_auto_create.dart';
 import '../providers/stock_providers.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
@@ -50,6 +51,12 @@ class StockTakesScreen extends ConsumerStatefulWidget {
 class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
   String _query = '';
   bool _starting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    opsRunAutoCreate(this, _start);
+  }
 
   bool get _arabic => Localizations.localeOf(context).languageCode == 'ar';
 
