@@ -58,7 +58,7 @@ const vmReady =
     await doc('sales', '2026-03-12', 'INVOICE', 'REVERSED', 9999, 14);
     await doc('sales', '2026-03-12', 'INVOICE', 'POSTED', 9999, 14, { deleted: true });
     await doc('purchase', '2026-03-08', 'INVOICE', 'POSTED', 600, 14);
-    await doc('purchase', '2026-03-09', 'CREDIT_NOTE', 'POSTED', 100, 14);
+    await doc('purchase', '2026-03-09', 'DEBIT_NOTE', 'POSTED', 100, 14); // a purchase return is a debit note
     await doc('purchase', '2026-03-09', 'INVOICE', 'DRAFT', 9999, 14);
 
     const r = await svc.report(COMPANY, { from: '2026-03-01', to: '2026-03-31' });
