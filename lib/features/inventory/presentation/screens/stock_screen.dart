@@ -459,7 +459,7 @@ class _LedgerDialogState extends ConsumerState<_LedgerDialog> {
     final current = (isFrom ? _from : _to) ?? now;
     final picked = await showDatePicker(
       context: context,
-      initialDate: current,
+      initialDate: current.isBefore(DateTime(2000)) ? DateTime(2000) : current,
       firstDate: DateTime(2000),
       lastDate: DateTime(now.year + 1, 12, 31),
     );

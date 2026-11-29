@@ -221,11 +221,19 @@ export class StockService {
     branchIds?: string[] | null,
     range: { from?: string; to?: string } = {},
   ) {
-    const dayOk = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    // A real calendar day: 2026-02-31 matches the shape but is not a date.
+    const dayOk = (v?: string) => {
+      if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
+      const parsed = new Date(`${v}T00:00:00.000Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === v ? v : undefined;
+    };
     const from = dayOk(range.from);
     const to = dayOk(range.to);
     if ((range.from && !from) || (range.to && !to)) {
       throw new BadRequestException({ code: 'FIELD_BAD_DATE', message: 'from and to must be dates (YYYY-MM-DD)' });
+    }
+    if (from && to && from > to) {
+      throw new BadRequestException({ code: 'FIELD_BAD_DATE', message: 'from must not be after to' });
     }
     const item = await this.prisma.item.findFirst({
       where: { id: itemId, companyId, deletedAt: null },

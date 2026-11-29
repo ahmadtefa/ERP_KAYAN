@@ -42,6 +42,25 @@ describe('item ledger date range', () => {
     expect(r.openingQuantity).toBe('0.0000');
   });
 
+  it('stops at the end date and ignores later movements', async () => {
+    const r: any = await new StockService({
+      item: { findFirst: async () => ({ id: 'i', code: 'I', nameEn: 'I', nameAr: 'ص', unit: 'u' }) },
+      stockMovement: {
+        findMany: async (args: any) => rows.filter((m) => m.movementDate <= args.where.movementDate.lte),
+      },
+    } as never).itemLedger('c', 'i', true, undefined, null, { to: '2026-02-28' });
+    expect(r.movements.map((m: any) => m.id)).toEqual(['a', 'b']);
+  });
+
+  it('refuses an impossible calendar day and a reversed range', async () => {
+    await expect(service.itemLedger('c', 'i', true, undefined, null, { from: '2026-02-31' })).rejects.toMatchObject({
+      response: { code: 'FIELD_BAD_DATE' },
+    });
+    await expect(
+      service.itemLedger('c', 'i', true, undefined, null, { from: '2026-03-01', to: '2026-02-01' }),
+    ).rejects.toMatchObject({ response: { code: 'FIELD_BAD_DATE' } });
+  });
+
   it('refuses a malformed date', async () => {
     await expect(service.itemLedger('c', 'i', true, undefined, null, { from: 'yesterday' })).rejects.toMatchObject({
       response: { code: 'FIELD_BAD_DATE' },

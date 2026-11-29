@@ -1553,7 +1553,9 @@ class _StockVoucherCreateScreenState
                             final current = DateTime.tryParse(_date.text.trim()) ?? today;
                             final picked = await showDatePicker(
                               context: context,
-                              initialDate: current.isAfter(today) ? today : current,
+                              initialDate: current.isAfter(today)
+                                  ? today
+                                  : (current.isBefore(DateTime(2000)) ? DateTime(2000) : current),
                               firstDate: DateTime(2000),
                               lastDate: DateTime(today.year, today.month, today.day),
                             );

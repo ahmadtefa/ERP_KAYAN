@@ -234,6 +234,16 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
             builder: (context) {
               final branches =
                   ref.watch(branchesProvider).asData?.value ?? const [];
+              final chosen = ref.watch(reportBranchProvider);
+              // A branch that is no longer in the list must not keep filtering
+              // requests while the picker shows "All branches".
+              if (branches.isNotEmpty &&
+                  chosen != null &&
+                  !branches.any((b) => text(b, 'id') == chosen)) {
+                Future.microtask(
+                  () => ref.read(reportBranchProvider.notifier).choose(null),
+                );
+              }
               if (branches.length < 2) return const SizedBox.shrink();
               final arabic =
                   Localizations.localeOf(context).languageCode == 'ar';
