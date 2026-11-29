@@ -128,7 +128,7 @@ class _BarcodeLabelsDialogState extends ConsumerState<BarcodeLabelsDialog> {
                                   isDense: true,
                                 ),
                                 onChanged: (value) {
-                                  final parsed = int.tryParse(value);
+                                  final parsed = int.tryParse(_latinDigits(value.trim()));
                                   setState(() {
                                     if (parsed != null && parsed >= 1 && parsed <= 500) {
                                       unit.copies = parsed;
@@ -207,7 +207,9 @@ class _BarcodeLabelsDialogState extends ConsumerState<BarcodeLabelsDialog> {
           onPressed: (_working || specs.isEmpty || _selected.any((u) => _copyErrors.containsKey(u.unitId)))
               ? null
               : () async {
-                  await _run(() => runPrint(
+                  var opened = false;
+                  await _run(() async {
+                    opened = await runPrint(
                         context,
                         links.barcodeLabelPrint(
                           itemId: widget.itemId,
@@ -216,11 +218,18 @@ class _BarcodeLabelsDialogState extends ConsumerState<BarcodeLabelsDialog> {
                           paper: _paper,
                           showPrice: _showPrice,
                         ),
-                      ));
-                  if (context.mounted) Navigator.of(context).pop();
+                      );
+                  });
+                  // The dialog stays open after a failure so the error and the chosen labels are not lost.
+                  if (opened && context.mounted) Navigator.of(context).pop();
                 },
         ),
       ],
     );
   }
 }
+
+/// Hindi and Persian digits typed on an Arabic keyboard, as Latin digits.
+String _latinDigits(String text) => text
+    .replaceAllMapped(RegExp('[\u0660-\u0669]'), (m) => '${m[0]!.codeUnitAt(0) - 0x0660}')
+    .replaceAllMapped(RegExp('[\u06F0-\u06F9]'), (m) => '${m[0]!.codeUnitAt(0) - 0x06F0}');

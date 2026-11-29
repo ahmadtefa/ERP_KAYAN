@@ -41,7 +41,7 @@ Future<void> runDownload(
 /// desktop with no browser installed, or where policy forbids starting one,
 /// [openInNewTab] fails and the reason is shown here instead of a success
 /// note for something that never happened.
-Future<void> runPrint(
+Future<bool> runPrint(
   BuildContext context,
   Future<String> link, {
   VoidCallback? onStart,
@@ -51,11 +51,13 @@ Future<void> runPrint(
   try {
     final url = await link;
     await openInNewTab(url);
-    if (!context.mounted) return;
+    if (!context.mounted) return true;
     _say(context, context.l10n.printOpened, isError: false);
+    return true;
   } catch (error) {
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     _say(context, _classify(error), isError: true);
+    return false;
   } finally {
     onDone?.call();
   }
