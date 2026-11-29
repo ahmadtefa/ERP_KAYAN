@@ -40,10 +40,12 @@ export class SearchService {
     limit = 8,
     visibility: { sale: boolean; purchase: boolean } = { sale: true, purchase: true },
     branchScope: string[] | null = null,
+    types: ReadonlySet<SearchResult['type']> | null = null,
   ) {
     const term = q.trim();
     if (term.length < 2) return { query: term, results: [] as SearchResult[], total: 0 };
-    const take = Math.min(Math.max(limit, 1), 25);
+    const take = Number.isFinite(limit) ? Math.min(Math.max(Math.trunc(limit), 1), 25) : 8;
+    if (types && types.size === 0) return { query: term, results: [] as SearchResult[], total: 0 };
     const contains = { contains: term, mode: 'insensitive' as const };
 
     const [sales, purchases, vouchers, journals, customers, suppliers, items] =
@@ -263,6 +265,8 @@ export class SearchService {
       })),
     ];
 
-    return { query: term, results, total: results.length };
+    // A row is shown only when the caller may read that kind of record on its own screen.
+    const allowed = types ? results.filter((row) => types.has(row.type)) : results;
+    return { query: term, results: allowed, total: allowed.length };
   }
 }

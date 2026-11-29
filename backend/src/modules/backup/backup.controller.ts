@@ -42,7 +42,7 @@ export class BackupController {
   /// What a backup would contain right now, for the screen to show.
   @Get('summary')
   async summary(@CurrentUser() user: AuthUser) {
-    const file = await this.service.create(user.companyId);
+    const file = await this.service.summary(user.companyId);
     return {
       companyName: file.companyName,
       companyCode: file.companyCode,

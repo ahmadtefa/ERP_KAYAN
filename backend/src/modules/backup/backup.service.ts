@@ -573,6 +573,42 @@ export class BackupService {
     });
   }
 
+  /// What a backup would hold, as counts only. The screen asks for this on every visit, so it
+  /// must not build the whole file (every row of every table) just to count it.
+  async summary(companyId: string): Promise<{
+    companyName: string;
+    companyCode: string;
+    counts: Record<string, number>;
+  }> {
+    const company = await this.prisma.company.findUnique({ where: { id: companyId } });
+    if (!company) throw new BadRequestException({ code: 'BACKUP_COMPANY_MISSING', message: 'Company not found' });
+    const counts: Record<string, number> = {};
+    for (const spec of TABLES) {
+      const delegate = this.delegate(this.prisma as unknown as RestoreClient, spec.model) as
+        | { count?: (args: unknown) => Promise<number>; findMany?: (args: unknown) => Promise<unknown[]> }
+        | undefined;
+      if (!delegate) continue;
+      let where: unknown;
+      if (spec.scope === 'company') where = { companyId };
+      else if (spec.companyWhere) where = spec.companyWhere(companyId);
+      else {
+        const parent = this.delegate(this.prisma as unknown as RestoreClient, spec.parent as string);
+        const parents = (await parent.findMany({ where: { companyId }, select: { id: true } })) as Array<{ id: string }>;
+        if (parents.length === 0) continue;
+        where = { [spec.foreignKey as string]: { in: parents.map((row) => row.id) } };
+      }
+      const n = delegate.count
+        ? await delegate.count({ where })
+        : ((await delegate.findMany?.({ where })) ?? []).length;
+      if (n > 0) counts[spec.model] = n;
+    }
+    return {
+      companyName: company.nameAr ?? company.nameEn,
+      companyCode: company.code,
+      counts,
+    };
+  }
+
   private async readTable(
     client: RestoreClient,
     spec: TableSpec,

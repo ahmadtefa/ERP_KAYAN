@@ -162,7 +162,32 @@ export class HealthController {
    * Discovers all available IPv4 LAN addresses and the active listening port
    * so other devices on the same local network can easily connect.
    */
+  /**
+   * What an unauthenticated visitor may learn: whether the connection is secure and how the
+   * session is stored. No addresses, interface names, host or port: those help only someone
+   * already trusted (see `network`, administrators only).
+   */
   @Public()
+  @Get('network/probe')
+  networkProbe(@Req() request: Request) {
+    const host = process.env.HOST ?? '0.0.0.0';
+    const arrivedAt = advertisedHost(
+      host,
+      request.headers as unknown as Record<string, unknown>,
+      request.socket?.localAddress,
+    );
+    const secure = request.secure || tlsTerminatedByProxy();
+    return {
+      secureContext: secure,
+      sessionStorage: secure || isLoopbackHost(arrivedAt) ? 'durable' : 'memory-only',
+      apiBasePath: '/api/v1',
+      serverTime: new Date().toISOString(),
+    };
+  }
+
+  /// The full report (LAN addresses and interfaces) is for an administrator: it maps the
+  /// server's network and was open to anyone who could reach the port.
+  @RequirePermissions('admin.company.manage')
   @Get('network')
   async network(@Req() request: Request) {
     const port = Number(process.env.PORT ?? 3000);

@@ -65,7 +65,7 @@ export class BackupScheduleService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** What the schedule would do next, for the settings screen. */
-  async status(): Promise<{
+  async status(companyId?: string): Promise<{
     enabled: boolean;
     intervalHours: number;
     retentionCount: number;
@@ -73,7 +73,7 @@ export class BackupScheduleService implements OnModuleInit, OnModuleDestroy {
     nextDueAt: string | null;
   }> {
     const companies = await this.prisma.company.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...(companyId ? { id: companyId } : {}) },
       select: { id: true },
     });
     const first = companies[0];
@@ -89,17 +89,24 @@ export class BackupScheduleService implements OnModuleInit, OnModuleDestroy {
 
     const settings = await this.settings.get(first.id);
     const lastRun = await this.prisma.backupRun.findFirst({
-      where: { kind: 'SCHEDULED', status: { in: ['SUCCESS', 'VERIFIED', 'FAILED'] } },
+      where: { kind: 'SCHEDULED', status: { in: ['SUCCESS', 'VERIFIED', 'FAILED'] }, companyId: first.id },
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true, status: true, fileName: true },
     });
 
     const enabled = settings.backupIntervalHours > 0;
+    const dest = await this.destinations.get(first.id);
+    let nextDue = lastRun
+      ? new Date(lastRun.createdAt.getTime() + settings.backupIntervalHours * 3600 * 1000)
+      : null;
+    // A daily-or-longer schedule waits for the chosen hour of the day, as the timer does.
+    if (nextDue && settings.backupIntervalHours >= 24 && nextDue.getHours() < dest.startHour) {
+      nextDue = new Date(nextDue);
+      nextDue.setHours(dest.startHour, 0, 0, 0);
+    }
     const nextDueAt =
-      enabled && lastRun
-        ? new Date(
-            lastRun.createdAt.getTime() + settings.backupIntervalHours * 3600 * 1000,
-          ).toISOString()
+      enabled && nextDue
+        ? nextDue.toISOString()
         : enabled
           ? new Date().toISOString()
           : null;
@@ -120,8 +127,9 @@ export class BackupScheduleService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The recorded history, newest first. */
-  async history(take = 50) {
+  async history(take = 50, companyId?: string) {
     const rows = await this.prisma.backupRun.findMany({
+      where: companyId ? { companyId } : undefined,
       orderBy: { createdAt: 'desc' },
       take,
     });
@@ -200,7 +208,7 @@ export class BackupScheduleService implements OnModuleInit, OnModuleDestroy {
     if (intervalHours <= 0 && !force) return null;
 
     const lastRun = await this.prisma.backupRun.findFirst({
-      where: { kind: 'SCHEDULED', status: { in: ['SUCCESS', 'VERIFIED', 'FAILED'] } },
+      where: { kind: 'SCHEDULED', status: { in: ['SUCCESS', 'VERIFIED', 'FAILED'] }, companyId: company.id },
       orderBy: { createdAt: 'desc' },
     });
     const dest = await this.destinations.get(company.id);

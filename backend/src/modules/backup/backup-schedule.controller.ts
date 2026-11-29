@@ -78,29 +78,29 @@ export class BackupScheduleController {
 
   /// When the next backup is due, and how many copies are being kept.
   @Get()
-  status() {
-    return this.schedule.status();
+  status(@CurrentUser() user: AuthUser) {
+    return this.schedule.status(user.companyId);
   }
 
   /// The backups this installation has written, newest first.
   @Get('history')
-  history(@Query('take') take?: string) {
+  history(@CurrentUser() user: AuthUser, @Query('take') take?: string) {
     const parsed = Number(take ?? 50);
-    return this.schedule.history(Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 500) : 50);
+    return this.schedule.history(Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 500) : 50, user.companyId);
   }
 
   /// Take one now: write the dump, read it back to prove it is readable, then
   /// apply retention. The same path the timer takes.
   @Post('run')
-  run(@CurrentUser() user: AuthUser, @Body() body: { companyId?: string }) {
-    return this.schedule.runNow(body?.companyId ?? user.companyId);
+  run(@CurrentUser() user: AuthUser) {
+    // Always the caller's own company: a body field must not aim a copy at another one.
+    return this.schedule.runNow(user.companyId);
   }
 
   /// Apply the retention setting without taking a new backup.
   @Post('prune')
   async prune(@CurrentUser() user: AuthUser) {
-    void user;
-    const status = await this.schedule.status();
+    const status = await this.schedule.status(user.companyId);
     const removed = await this.schedule.pruneRetention(status.retentionCount);
     return { retentionCount: status.retentionCount, removed };
   }

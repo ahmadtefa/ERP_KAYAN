@@ -86,7 +86,7 @@ Check from a machine that is **not** the server:
 
 ```bash
 curl -sS https://erp.example.com/api/v1/health
-curl -sS https://erp.example.com/api/v1/health/network
+curl -sS https://erp.example.com/api/v1/health/network/probe
 ```
 
 The second answer reports `secureContext: true` and
@@ -153,7 +153,7 @@ They are listed so nobody expects a build to perform them:
 3. Compare the address in the browser's location bar with that log line. If the
    log says the sign-in succeeded and the browser showed an error, the problem
    is between the answer and the screen, not in authentication.
-4. `GET /api/v1/health/network` on that same address: `secureContext: false`
+4. `GET /api/v1/health/network/probe` on that same address: `secureContext: false`
    plus `sessionStorage: "memory-only"` explains a session that disappears on
    reload, and is not an authentication failure at all.
 5. If the message says the account details were not returned, the program and
