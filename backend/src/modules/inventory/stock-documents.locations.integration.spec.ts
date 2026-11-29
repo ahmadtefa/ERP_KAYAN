@@ -268,6 +268,26 @@ const vmReady =
     return created.id;
   };
 
+  it('an issue voucher is refused for an expired lot with the coded refusal and nothing leaves; an unexpired lot still issues', async () => {
+    const voucher = async (key: string) => {
+      const created = await documents.create(COMPANY, BRANCH, USER, {
+        kind: 'adjustment', voucherKind: 'ISSUE', documentDate: '2026-11-08', toWarehouseId: WAREHOUSE, branchId: BRANCH,
+        reason: 'sample', counterpartyName: 'Customer', idempotencyKey: key,
+        lines: [{ itemId: ITEM, quantity: -2, batchId: await batch(), storageLocationId: SHELF }],
+      } as never) as unknown as { id: string };
+      return created.id;
+    };
+    await db.query(`UPDATE item_batches SET "expiryDate"='2020-01-01' WHERE "warehouseId"=$1 AND "batchNumber"='L1'`, [WAREHOUSE]);
+    const expiredId = await voucher('expired-lot-voucher-1');
+    const err = await failure(documents.post(COMPANY, APPROVER, expiredId));
+    expect(err?.code).toBe('STOCKVOUCHER_LOT_EXPIRED');
+    expect((await lot(WAREHOUSE)).r).toBe('10.0000');
+    expect(await shelf(SHELF)).toBe(6);
+    await db.query(`UPDATE item_batches SET "expiryDate"='2099-01-01' WHERE "warehouseId"=$1 AND "batchNumber"='L1'`, [WAREHOUSE]);
+    await documents.post(COMPANY, APPROVER, await voucher('expired-lot-voucher-2'));
+    expect((await lot(WAREHOUSE)).r).toBe('8.0000');
+  });
+
   it('write-off drains the named shelf and the lot, and the warehouse balance follows', async () => {
     const id = await writeOff({ batchId: await batch(), storageLocationId: SHELF });
     const before = await wh(WAREHOUSE);
