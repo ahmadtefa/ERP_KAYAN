@@ -1862,7 +1862,10 @@ export class SalesInvoicesService {
       (sum, l) => sum.plus(l.taxAmount),
       new Prisma.Decimal(0),
     );
-    return { subTotal, taxAmount, totalAmount: subTotal.plus(taxAmount) };
+    // The invoice total is a whole number of piastres, so a 2-decimal receipt settles it exactly.
+    // The sub-piastre difference goes into the tax figure, which keeps the journal balanced.
+    const totalAmount = subTotal.plus(taxAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    return { subTotal, taxAmount: totalAmount.minus(subTotal), totalAmount };
   }
 
   private positive(value: string, field: string): Prisma.Decimal {

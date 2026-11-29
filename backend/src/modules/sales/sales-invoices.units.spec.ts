@@ -395,3 +395,16 @@ describe('Sales unit validation and legacy behaviour', () => {
     expect(line.grossLineTotal.toFixed(4)).toBe('45.0000');
   });
 });
+
+describe('invoice total rounding', () => {
+  it('rounds the total to 2 decimals and keeps subtotal + tax equal to it', () => {
+    const { Prisma } = require('@prisma/client');
+    const D = (v: string) => new Prisma.Decimal(v);
+    const totals = (SalesInvoicesService.prototype as any).totalsOf.call({}, [
+      { lineTotal: D('33.3333'), taxAmount: D('4.6667') },
+      { lineTotal: D('10.0049'), taxAmount: D('1.4007') },
+    ]);
+    expect(totals.totalAmount.toFixed(4)).toBe('49.4100');
+    expect(totals.subTotal.plus(totals.taxAmount).equals(totals.totalAmount)).toBe(true);
+  });
+});
