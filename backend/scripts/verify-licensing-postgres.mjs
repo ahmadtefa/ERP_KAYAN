@@ -48,6 +48,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, '..', 'prisma', 'migrations');
 const LICENSING_MIGRATION = '20261025120000_offline_licensing';
 const LICENSING_PROOF_MIGRATION = '20261030160000_preserve_verified_licence_proof';
+const LICENSING_COMPANY_LINK_MIGRATION = '20261129190000_licence_company_link';
+// Every migration that needs the licence tables, in order.
+const LICENSING_MIGRATIONS = [LICENSING_MIGRATION, LICENSING_PROOF_MIGRATION, LICENSING_COMPANY_LINK_MIGRATION];
 
 const SUFFIX = process.env.KAYAN_TEST_DB_SUFFIX ? `_${process.env.KAYAN_TEST_DB_SUFFIX}` : '';
 const DATABASES = {
@@ -174,7 +177,7 @@ async function applyMigrations(connectionString, { until, skipLicensing = false 
       if (until && name >= until) break;
       // When modelling an upgrade from before licensing, dependent licence
       // migrations must wait until the base tables have been created too.
-      if (skipLicensing && [LICENSING_MIGRATION, LICENSING_PROOF_MIGRATION].includes(name)) continue;
+      if (skipLicensing && LICENSING_MIGRATIONS.includes(name)) continue;
       const sql = readFileSync(join(MIGRATIONS, name, 'migration.sql'), 'utf8');
       await client.query(sql);
     }
@@ -183,7 +186,7 @@ async function applyMigrations(connectionString, { until, skipLicensing = false 
 
 async function applyLicensingMigration(connectionString) {
   await withClient(connectionString, async (client) => {
-    for (const name of [LICENSING_MIGRATION, LICENSING_PROOF_MIGRATION]) {
+    for (const name of LICENSING_MIGRATIONS) {
       const sql = readFileSync(join(MIGRATIONS, name, 'migration.sql'), 'utf8');
       await client.query(sql);
     }
