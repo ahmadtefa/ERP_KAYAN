@@ -305,7 +305,7 @@ export class PayrollService {
         credit(acc.salariesPayableId, sum((l) => l.net), `Net salaries ${run.month}`);
         const posted = await this.posting.post(tx, {
           companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: payrollEntryDate(run.month), description: `Payroll ${run.month}`,
-          sourceType: 'PAYROLL_RUN', sourceId: id, sourceNumber: `PAY-${run.month}`, lines: entry,
+          sourceType: 'PAYROLL_RUN', sourceId: await this.journalSourceId(tx, companyId, 'PAYROLL_RUN', id), sourceNumber: `PAY-${run.month}`, lines: entry,
         });
         const deductions = await tx.$queryRaw<{ id: string; loanId: string; amount: Prisma.Decimal }[]>(Prisma.sql`SELECT id, "loanId", amount FROM hr_loan_deductions WHERE "runId" = ${id}::uuid`);
         for (const d of deductions) {
@@ -336,7 +336,7 @@ export class PayrollService {
         if (D(run.totalNet).gt(0)) {
           const posted = await this.posting.post(tx, {
             companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: new Date(), description: `Salary payment ${run.month}`,
-            sourceType: 'PAYROLL_PAYMENT', sourceId: id, sourceNumber: `PAYOUT-${run.month}`,
+            sourceType: 'PAYROLL_PAYMENT', sourceId: await this.journalSourceId(tx, companyId, 'PAYROLL_PAYMENT', id), sourceNumber: `PAYOUT-${run.month}`,
             lines: [
               { accountId: acc.salariesPayableId, debit: f4(run.totalNet), description: `Net salaries ${run.month}` },
               { accountId: fundingAccountId, credit: f4(run.totalNet), description: `Net salaries ${run.month}` },
@@ -349,6 +349,12 @@ export class PayrollService {
       await this.audit.record({ companyId, userId, action: 'PAYROLL_RUN_PAY', entity: 'payroll_runs', entityId: id });
       return this.getRun(companyId, id);
     } catch (e) { return asHttp(e); }
+  }
+
+  /** The run id traces the first entry of a run; a run posted or paid again after a reversal needs a fresh source id (one document, one live entry). */
+  private async journalSourceId(tx: Prisma.TransactionClient, companyId: string, sourceType: string, runId: string): Promise<string> {
+    const used = await tx.journalEntry.findFirst({ where: { companyId, sourceType, sourceId: runId, reversalOfId: null }, select: { id: true } });
+    return used ? randomUUID() : runId;
   }
 
   /** Reverse a posted run, or a paid one (the payment entry is reversed first): the entry is reversed, loans are restored, the run goes back to calculated. */

@@ -230,13 +230,15 @@ async function main() {
   expectAccount('4101', 0, 10700);
   expectAccount('4102', 750, 0);
   expectAccount('5101', 7550, 500);
-  const sum = (field) => ['BANK', '1103', '1104', '1105', '2101', '2103', '4101', '4102', '5101'].filter(Boolean).reduce((s, c) => s + t(c)[field], 0);
+  const capitalCode = accounts.find((row) => row.id === capital)?.code;
+  expectAccount(capitalCode, 0, 500000);
+  const sum = (field) => ['BANK', '1103', '1104', '1105', '2101', '2103', '4101', '4102', '5101', capitalCode].filter(Boolean).reduce((s, c) => s + t(c)[field], 0);
   check('the ledger over these entries balances (debits equal credits)', near(sum('debit'), sum('credit'), 0.0001), `debit ${sum('debit')}, credit ${sum('credit')}`);
 
   // Subledgers: customer and supplier balances agree with the control accounts (4343 and 24916).
   const customerCard = await must('customer balance card', `/parties/customers/summary/${nile.id}`);
   const supplierCard = await must('supplier balance card', `/parties/suppliers/summary/${supplier.id}`);
-  const cardNet = (card) => Number(card?.netBalance ?? card?.balance ?? NaN);
+  const cardNet = (card) => Number(card?.totals?.netBalance ?? card?.netBalance ?? NaN);
   check('customer card equals the receivable control movement (4343)', near(cardNet(customerCard), 4343), JSON.stringify(customerCard)?.slice(0, 200));
   check('supplier card equals the payable control movement (24916)', near(cardNet(supplierCard), 24916), JSON.stringify(supplierCard)?.slice(0, 200));
 
@@ -256,7 +258,7 @@ async function main() {
   if (vat) {
     check('VAT return: output tax = 1498 - 105 = 1393 and input tax 5516 for this data',
       Number(vat.totals?.outputTax) >= 1393 - 0.0001 && Number(vat.totals?.inputTax) >= 5516 - 0.0001,
-      `output ${vat.totals?.outputTax}, input ${vat.totals?.inputTax} (other data may add to a shared database)`);
+      `output ${vat.totals?.outputTax}, input ${vat.totals?.inputTax} (other data may add to a shared database); response keys ${Object.keys(vat ?? {}).join(',')}`);
   }
 
 
