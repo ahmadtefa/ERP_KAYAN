@@ -243,7 +243,17 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
                           final showsOnAccount = onAccount != '0.0000';
                           return Padding(
                             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                            child: Wrap(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  arabic
+                                      ? 'إجماليات الحساب حتى اليوم (لا تتغير باختيار الفترة)'
+                                      : 'Account totals to date (not affected by the period chosen)',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                const SizedBox(height: 4),
+                                Wrap(
                               spacing: 18,
                               runSpacing: 6,
                               children: [
@@ -282,6 +292,8 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
                                   arabic ? 'عدد الفواتير' : 'Invoices',
                                   '${totals['invoices'] ?? 0}',
                                 ),
+                              ],
+                            ),
                               ],
                             ),
                           );
@@ -533,14 +545,14 @@ class _StatementExport extends ConsumerWidget {
 
 /// Plain wording for the document kinds and statuses a statement row carries.
 /// An unknown value is shown as the server sent it rather than hidden.
-String _statementKind(String kind, bool arabic) => switch (kind) {
+String _statementKind(String kind, bool arabic) => switch (kind.trim().toUpperCase()) {
   'SALES_INVOICE' => arabic ? 'فاتورة مبيعات' : 'Sales invoice',
   'PURCHASE_INVOICE' => arabic ? 'فاتورة مشتريات' : 'Purchase invoice',
   'CREDIT_NOTE' => arabic ? 'مرتجع مبيعات' : 'Sales return',
   'DEBIT_NOTE' => arabic ? 'مرتجع مشتريات' : 'Purchase return',
   'CASH_RECEIPT' => arabic ? 'سند قبض' : 'Receipt voucher',
   'CASH_PAYMENT' => arabic ? 'سند صرف' : 'Payment voucher',
-  _ => kind,
+  _ => kind.trim().isEmpty ? '—' : kind,
 };
 
 String _statementStatus(String status, bool arabic) => switch (status.toUpperCase()) {

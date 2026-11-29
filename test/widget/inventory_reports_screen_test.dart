@@ -155,16 +155,16 @@ void main() {
     expect(find.text('BR2'), findsOneWidget);
   });
 
-  testWidgets('the columns are the keys the server sent', (tester) async {
+  testWidgets('the columns use readable headings', (tester) async {
     await pump(tester, _ReportsApi());
-    expect(find.text('warehouseCode'), findsOneWidget);
-    expect(find.text('itemCode'), findsOneWidget);
-    expect(find.text('quantity'), findsOneWidget);
+    expect(find.text('Warehouse code'), findsOneWidget);
+    expect(find.text('Item code'), findsOneWidget);
+    expect(find.text('Quantity'), findsOneWidget);
   });
 
   testWidgets('the totals the report returns are shown', (tester) async {
     await pump(tester, _ReportsApi());
-    expect(find.textContaining('quantity: 132.5'), findsOneWidget);
+    expect(find.textContaining('Quantity: 132.5'), findsOneWidget);
     expect(find.text('2 rows'), findsOneWidget);
   });
 

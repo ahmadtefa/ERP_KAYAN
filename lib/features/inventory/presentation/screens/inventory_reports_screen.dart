@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/json/json_utils.dart';
+import '../../../../core/json/amount_format.dart';
 import '../../../../core/platform/download_request.dart';
 import '../../../../shared/widgets/download_feedback.dart';
 import '../../../../shared/widgets/records_table.dart';
@@ -305,11 +306,61 @@ class _InventoryReportsScreenState
     return [
       for (final key in row.keys)
         ColumnSpec(
-          key,
-          value: (r) => asString(r[key]),
+          _heading(key),
+          value: (r) => _shown(key, asString(r[key])),
           numeric: _looksNumeric(row, key),
         ),
     ];
+  }
+
+  static const _headings = <String, List<String>>{
+    'warehouseCode': ['كود المخزن', 'Warehouse code'],
+    'warehouseName': ['المخزن', 'Warehouse'],
+    'itemCode': ['كود الصنف', 'Item code'],
+    'itemName': ['الصنف', 'Item'],
+    'quantity': ['الكمية', 'Quantity'],
+    'qty': ['الكمية', 'Quantity'],
+    'unit': ['الوحدة', 'Unit'],
+    'unitCost': ['تكلفة الوحدة', 'Unit cost'],
+    'avgCost': ['متوسط التكلفة', 'Average cost'],
+    'value': ['القيمة', 'Value'],
+    'totalValue': ['إجمالي القيمة', 'Total value'],
+    'lotNumber': ['رقم التشغيلة', 'Lot number'],
+    'expiryDate': ['تاريخ الانتهاء', 'Expiry date'],
+    'lots': ['التشغيلات', 'Lots'],
+    'rows': ['الصفوف', 'Rows'],
+    'date': ['التاريخ', 'Date'],
+    'status': ['الحالة', 'Status'],
+  };
+
+  /// A readable heading: the known ones in the chosen language, otherwise the
+  /// server key split into words.
+  String _heading(String key) {
+    final known = _headings[key];
+    if (known != null) return known[_arabic ? 0 : 1];
+    final words = key
+        .replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m[1]} ${m[2]}')
+        .replaceAll('_', ' ')
+        .trim();
+    if (words.isEmpty) return key;
+    return words[0].toUpperCase() + words.substring(1).toLowerCase();
+  }
+
+  static final _longDecimal = RegExp(r'^-?\d+\.\d{3,}$');
+
+  /// Money keeps two decimals; quantities keep what they need but never
+  /// fewer than two, so 125.5000 reads 125.50.
+  String _shown(String key, String? raw) {
+    if (raw == null || !_longDecimal.hasMatch(raw)) return raw ?? '';
+    final lower = key.toLowerCase();
+    final isMoney = lower.contains('value') || lower.contains('cost') ||
+        lower.contains('amount') || lower.contains('price') || lower.contains('total');
+    var text = raw;
+    if (isMoney) return formatAmount(raw);
+    while (text.endsWith('0') && RegExp(r'\.\d{3,}$').hasMatch(text)) {
+      text = text.substring(0, text.length - 1);
+    }
+    return text;
   }
 
   bool _looksNumeric(Json row, String key) {
@@ -330,7 +381,7 @@ class _InventoryReportsScreenState
         children: [
           for (final entry in totals.entries)
             Chip(
-              label: Text('${entry.key}: ${asString(entry.value) ?? '—'}'),
+              label: Text('${_heading(entry.key)}: ${_shown(entry.key, asString(entry.value)) .isEmpty ? '—' : _shown(entry.key, asString(entry.value))}'),
             ),
         ],
       ),
