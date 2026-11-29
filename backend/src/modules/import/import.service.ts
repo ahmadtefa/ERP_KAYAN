@@ -651,7 +651,21 @@ export class ImportService {
             continue;
           }
         }
-        values[field.key] = field.boolean ? this.truthy(value) : value;
+        if (field.boolean) {
+          // A typo must never silently become "yes" (a stock-tracked item, an active account).
+          const flag = this.parseBoolean(value);
+          if (flag === null) {
+            errors.push({
+              row: row.rowNumber,
+              column: field.labelEn,
+              message: `عمود «${field.labelAr}»: القيمة "${value.slice(0, 40)}" غير مفهومة. اكتب نعم أو لا (أو yes / no) ثم أعد الاستيراد. / ${field.labelEn} must be yes or no, true or false, 1 or 0.`,
+            });
+            continue;
+          }
+          values[field.key] = flag;
+          continue;
+        }
+        values[field.key] = value;
       }
 
       // A column the file does not carry at all leaves no value behind, and a

@@ -46,4 +46,12 @@ describe('item tax spreadsheet safety',()=>{
     expect(report.errors).toHaveLength(2);
     expect(f.updates).not.toHaveBeenCalled();
   });
+  it('rejects a yes/no cell it cannot read instead of treating it as yes', async () => {
+    const f = fixture();
+    const report = await f.run('Code,Name (English),Name (Arabic),Tracked in stock\nI1,A,أ,yess\nI2,B,ب,لا\n', {});
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0]).toMatchObject({ row: 2, column: 'Tracked in stock' });
+    expect(report.errors[0].message).toContain('نعم أو لا');
+    expect(f.updates).not.toHaveBeenCalled();
+  });
 });
