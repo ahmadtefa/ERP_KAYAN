@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PostingService } from '../accounting/posting.service';
-import { asHttp, daysInMonth, HrError, isoDate, money, monthKey, TaxBracket } from './hr-rules';
+import { asHttp, daysInMonth, HrError, isoDate, pastOrTodayDate, money, monthKey, TaxBracket } from './hr-rules';
 import { calculateLine, loanInstalmentDue } from './payroll-rules';
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
@@ -425,7 +425,7 @@ export class PayrollService {
     try {
       const employeeId = String(input.employeeId ?? '');
       if (!uuidRe.test(employeeId)) throw new HrError('HR_EMPLOYEE_NOT_FOUND', 'Employee not found');
-      const loanDate = isoDate(input.loanDate, 'loanDate');
+      const loanDate = pastOrTodayDate(input.loanDate, 'loanDate');
       const amount = money(input.amount, 'amount');
       const instalments = Number(input.instalments);
       if (!Number.isInteger(instalments) || instalments < 1 || instalments > 120) throw new HrError('PAYROLL_LOAN_INSTALMENTS', 'The number of instalments must be a whole number from 1 to 120');

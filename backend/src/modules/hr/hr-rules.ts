@@ -30,6 +30,19 @@ export function isoDate(value: unknown, field: string): string {
   if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) {
     throw new HrError('HR_DATE_BAD', `${field} must be a real date like 2026-03-31`, { field });
   }
+  const year = Number(v.slice(0, 4));
+  if (year < 1950 || year > new Date().getUTCFullYear() + 2) {
+    throw new HrError('HR_DATE_BAD', `${field} is out of range (1950 to two years ahead)`, { field });
+  }
+  return v;
+}
+
+/// A date for something that already happened (a loan paid out, an end-of-service payout):
+/// today or earlier, with one day of slack for time zones.
+export function pastOrTodayDate(value: unknown, field: string): string {
+  const v = isoDate(value, field);
+  const limit = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  if (v > limit) throw new HrError('HR_DATE_FUTURE', `${field} cannot be in the future`, { field });
   return v;
 }
 

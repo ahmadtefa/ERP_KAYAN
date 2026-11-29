@@ -582,6 +582,10 @@ const Map<String, List<String>> wordedRefusals = {
     'أحد التواريخ المدخلة غير صحيح. اختر تاريخًا حقيقيًا بالشكل سنة-شهر-يوم ثم أعد المحاولة. لم يُحفظ شيء.',
     'One of the dates entered is not valid. Choose a real date in the form year-month-day and try again. Nothing was saved.',
   ],
+  'HR_DATE_FUTURE': [
+    'التاريخ المدخل يقع في المستقبل، ولا يجوز تسجيل سلفة أو صرف مستحقات بتاريخ لم يأتِ بعد. اختر تاريخ اليوم أو تاريخًا سابقًا ثم أعد المحاولة.',
+    'The date entered is in the future, and a loan or a payout cannot be recorded with a date that has not come yet. Choose today or an earlier date and try again.',
+  ],
   'HR_MONTH_BAD': [
     'الشهر المدخل غير صحيح. اختر الشهر بالشكل سنة-شهر مثل 2026-03 ثم أعد المحاولة. لم يُحفظ شيء.',
     'The month entered is not valid. Choose the month in the form year-month, for example 2026-03, and try again. Nothing was saved.',

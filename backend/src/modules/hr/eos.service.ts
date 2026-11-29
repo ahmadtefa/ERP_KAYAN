@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PostingService } from '../accounting/posting.service';
-import { asHttp, HrError, isoDate, money, monthKey } from './hr-rules';
+import { asHttp, HrError, isoDate, pastOrTodayDate, money, monthKey } from './hr-rules';
 import { payrollEntryDate } from './payroll.service';
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
@@ -144,7 +144,7 @@ export class EosService {
   async settle(companyId: string, userId: string, input: { employeeId?: string; amount?: string | number; payoutDate?: string; fundingAccountId?: string; note?: string }) {
     try {
       const amount = money(input.amount, 'amount');
-      const date = isoDate(input.payoutDate, 'payoutDate');
+      const date = pastOrTodayDate(input.payoutDate, 'payoutDate');
       if (!uuidRe.test(String(input.employeeId ?? ''))) throw new HrError('EOS_EMPLOYEE_REQUIRED', 'Choose the employee');
       const id = randomUUID();
       await this.prisma.$transaction(async (tx) => {
