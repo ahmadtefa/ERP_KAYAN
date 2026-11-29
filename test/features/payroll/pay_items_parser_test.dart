@@ -28,4 +28,16 @@ void main() {
     expect(b![0]['to'], '40000');
     expect(b[1]['to'], isNull);
   });
+
+  test('several thousands groups and stray spaces', () {
+    expect(parsePayItems('ALLOWANCE', 'بدل, 1,500,000')!.single['amount'], '1500000');
+    expect(parsePayItems('ALLOWANCE', 'بدل, 12,345.50, 0, 1')!.single['amount'], '12345.50');
+    // "1, 500" is two cells (amount 1, flag 500): refused, never saved as 1.
+    expect(parsePayItems('ALLOWANCE', 'بدل, 1, 500'), isNull);
+  });
+
+  test('compact brackets with three plain cells are kept as typed', () {
+    final b = parseBrackets('0,100,0');
+    expect(b![0]['to'], '100');
+  });
 }

@@ -165,6 +165,18 @@ const Map<String, List<String>> adminAssetRefusals = {
     'استُبعد هذا الأصل بطلب آخر قبل لحظات. حدّث الشاشة لترى حالته. لم يتغير شيء.',
     'This asset was disposed of by another request a moment ago. Reload the screen to see its state. Nothing changed.',
   ],
+  'ASSET_SERVICE_BEFORE_PURCHASE': [
+    'تاريخ بدء الاستخدام يسبق تاريخ الشراء، ولا يمكن تشغيل أصل قبل شرائه. اجعل تاريخ بدء الاستخدام مساويًا لتاريخ الشراء أو لاحقًا له ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The in-service date is before the purchase date, and an asset cannot be used before it is bought. Set the in-service date to the purchase date or later and try again. Nothing was saved.',
+  ],
+  'ASSET_DISPOSAL_BEFORE_SERVICE': [
+    'تاريخ الاستبعاد يسبق تاريخ بدء استخدام الأصل، ولا يمكن استبعاد أصل قبل تشغيله. اختر تاريخ استبعاد مساويًا لتاريخ بدء الاستخدام أو لاحقًا له ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The disposal date is before the date the asset entered service, and an asset cannot be disposed of before it is used. Choose a disposal date on or after the in-service date and try again. Nothing was saved.',
+  ],
+  'DEPRECIATION_RUN_NOT_FOUND': [
+    'دورة الإهلاك المطلوبة غير موجودة أو حُذفت. حدّث الشاشة واختر دورة موجودة في القائمة ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The depreciation run you asked for does not exist or was removed. Refresh the screen and choose a run from the list, then try again. Nothing was saved.',
+  ],
   'ASSET_NO_BRANCH': [
     'حسابك غير مربوط بفرع فلا يملك أصولًا أو دورات إهلاك. اطلب من المدير ربطك بفرع. لم يُحفظ شيء.',
     'Your account is not assigned to a branch, so it cannot own assets or depreciation runs. Ask the administrator to assign you to a branch. Nothing was saved.',

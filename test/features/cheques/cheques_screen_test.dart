@@ -6,7 +6,8 @@ void main() {
     expect(chequeNextActions('RECEIVED', 'HELD'), ['deposit', 'bounce', 'cancel']);
     expect(chequeNextActions('RECEIVED', 'DEPOSITED'), ['collect', 'bounce']);
     expect(chequeNextActions('RECEIVED', 'BOUNCED'), ['represent', 'cancel']);
-    expect(chequeNextActions('RECEIVED', 'COLLECTED'), isEmpty);
+    expect(chequeNextActions('RECEIVED', 'COLLECTED'), ['bounce']);
+    expect(chequeNextActions('ISSUED', 'COLLECTED'), isEmpty);
     expect(chequeNextActions('RECEIVED', 'CANCELLED'), isEmpty);
   });
 

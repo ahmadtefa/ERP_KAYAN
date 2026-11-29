@@ -197,6 +197,9 @@ export class FixedAssetsService {
       await this.assertExists('purchase invoice', companyId, dto.purchaseInvoiceId);
     }
 
+    if (this.date(dto.inServiceDate, 'inServiceDate') < this.date(dto.purchaseDate, 'purchaseDate')) {
+      throw new BadRequestException({ code: 'ASSET_SERVICE_BEFORE_PURCHASE', message: 'The in-service date cannot be before the purchase date' });
+    }
     const created = await this.prisma
       .$transaction(async (tx) => {
         const link = await this.resolvePurchaseLink(tx, companyId, {
@@ -920,6 +923,9 @@ export class FixedAssetsService {
         asset.status !== FixedAssetStatus.FULLY_DEPRECIATED
       ) {
         throw new BadRequestException({ code: 'ASSET_NOT_ACTIVE_DISPOSE', message: `Only an active asset can be disposed of (current status: ${asset.status})` });
+      }
+      if (this.date(dto.date, 'date') < asset.inServiceDate) {
+        throw new BadRequestException({ code: 'ASSET_DISPOSAL_BEFORE_SERVICE', message: 'The disposal date cannot be before the date the asset entered service' });
       }
       const claim = await tx.fixedAsset.updateMany({
         where: {

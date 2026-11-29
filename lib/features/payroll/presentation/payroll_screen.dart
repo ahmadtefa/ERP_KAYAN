@@ -47,11 +47,15 @@ List<Map<String, dynamic>>? parsePayItems(String kind, String input) {
     final parts = _splitCells(line);
     if (parts.length < 2 || parts.length > 4 || parts[0].isEmpty) return null;
     if (!_plainNumber.hasMatch(parts[1])) return null;
+    if (parts.skip(2).any((p) => p != '0' && p != '1')) return null;
     bool flagAt(int i) => parts.length <= i || parts[i] != '0';
     out.add({'kind': kind, 'nameAr': parts[0], 'amount': parts[1], 'subjectToSI': flagAt(2), 'subjectToTax': flagAt(3)});
   }
   return out;
 }
+
+/// A comma between digits that is followed by exactly three digits: 1,500 and 1,500,000.
+final _thousandsComma = RegExp(r'(?<=\d)[,،](?=\d{3}(?!\d))');
 
 final _plainNumber = RegExp(r'^\d+(\.\d{1,4})?$');
 
@@ -64,7 +68,7 @@ List<String> _splitCells(String line) {
   final name = line.substring(0, firstComma);
   final rest = line
       .substring(firstComma + 1)
-      .replaceAllMapped(RegExp(r'(\d),(\d{3})(?!\d)'), (m) => '${m[1]}${m[2]}');
+      .replaceAll(_thousandsComma, '');
   return [name.trim(), ...rest.split(RegExp('[,،]')).map((p) => p.trim())];
 }
 
@@ -74,11 +78,10 @@ List<Map<String, dynamic>>? parseBrackets(String input) {
   for (final raw in input.split('\n')) {
     final line = raw.trim();
     if (line.isEmpty) continue;
-    final parts = line
-        .replaceAllMapped(RegExp(r'(\d),(\d{3})(?!\d)'), (m) => '${m[1]}${m[2]}')
-        .split(RegExp('[,،]'))
-        .map((p) => p.trim())
-        .toList();
+    // Exactly three cells as typed wins ("0,100,0"); only otherwise is a thousands comma assumed.
+    List<String> cells(String t) => t.split(RegExp('[,،]')).map((p) => p.trim()).toList();
+    var parts = cells(line);
+    if (parts.length != 3) parts = cells(line.replaceAll(_thousandsComma, ''));
     if (parts.length != 3 || !_plainNumber.hasMatch(parts[0]) || !_plainNumber.hasMatch(parts[2])) return null;
     if (parts[1].isNotEmpty && !_plainNumber.hasMatch(parts[1])) return null;
     out.add({'from': parts[0], 'to': parts[1].isEmpty ? null : parts[1], 'ratePercent': parts[2]});

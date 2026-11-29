@@ -33,6 +33,8 @@ List<String> chequeNextActions(String direction, String status) {
     'HELD' => received ? ['deposit', 'bounce', 'cancel'] : ['collect', 'bounce', 'cancel'],
     'DEPOSITED' => ['collect', 'bounce'],
     'BOUNCED' => ['represent', 'cancel'],
+    // The bank can return a received cheque after crediting it: the server reverses the collection voucher.
+    'COLLECTED' => received ? ['bounce'] : const [],
     _ => const [],
   };
 }
