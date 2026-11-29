@@ -26,4 +26,10 @@ describe('fixed assets branch scope', () => {
     const { svc } = make({ id: 'a', branchId: 'main' });
     await expect(svc.findOne('c', 'a', ['mns'])).rejects.toThrow(NotFoundException);
   });
+  it('write endpoints refuse a foreign-branch asset and let a company-wide caller through', async () => {
+    const { svc } = make({ id: 'a', branchId: 'main' });
+    await expect(svc.assertAssetInScope('c', 'a', ['mns'])).rejects.toThrow(NotFoundException);
+    await expect(svc.assertAssetInScope('c', 'a', ['main'])).resolves.toBeUndefined();
+    await expect(svc.assertAssetInScope('c', 'a', null)).resolves.toBeUndefined();
+  });
 });

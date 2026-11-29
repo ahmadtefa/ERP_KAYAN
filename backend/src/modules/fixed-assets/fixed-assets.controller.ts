@@ -40,7 +40,8 @@ export class FixedAssetsController {
 
   @Post('depreciation-runs/:id/reverse')
   @RequirePermissions('accounting.fixedassets.depreciate')
-  reverseRun(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async reverseRun(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.service.assertRunInScope(user.companyId, id, branchReadScope(user));
     return this.service.reverseRun(user.companyId, user.userId, id);
   }
 
@@ -64,7 +65,7 @@ export class FixedAssetsController {
   @Get('purchase-lines')
   @RequirePermissions('accounting.fixedassets.read')
   purchaseLines(@CurrentUser() user: AuthUser) {
-    return this.service.purchaseLines(user.companyId);
+    return this.service.purchaseLines(user.companyId, branchReadScope(user));
   }
 
   @Get()
@@ -87,37 +88,41 @@ export class FixedAssetsController {
 
   @Patch(':id')
   @RequirePermissions('accounting.fixedassets.manage')
-  update(
+  async update(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateFixedAssetDto,
   ) {
+    await this.service.assertAssetInScope(user.companyId, id, branchReadScope(user));
     return this.service.update(user.companyId, user.userId, id, dto);
   }
 
   @Delete(':id')
   @RequirePermissions('accounting.fixedassets.manage')
-  remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  async remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    await this.service.assertAssetInScope(user.companyId, id, branchReadScope(user));
     return this.service.remove(user.companyId, user.userId, id);
   }
 
   @Post(':id/activate')
   @RequirePermissions('accounting.fixedassets.manage')
-  activate(
+  async activate(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ActivateFixedAssetDto,
   ) {
+    await this.service.assertAssetInScope(user.companyId, id, branchReadScope(user));
     return this.service.activate(user.companyId, user.userId, id, dto);
   }
 
   @Post(':id/dispose')
   @RequirePermissions('accounting.fixedassets.manage')
-  dispose(
+  async dispose(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: DisposeFixedAssetDto,
   ) {
+    await this.service.assertAssetInScope(user.companyId, id, branchReadScope(user));
     return this.service.dispose(user.companyId, user.userId, id, dto);
   }
 }

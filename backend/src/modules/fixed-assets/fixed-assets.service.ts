@@ -439,6 +439,23 @@ export class FixedAssetsService {
     return this.findOne(companyId, id);
   }
 
+  /// Write endpoints are branch-scoped like the reads: an asset of another branch does not exist for the caller.
+  async assertAssetInScope(companyId: string, id: string, branchScope: string[] | null): Promise<void> {
+    if (!branchScope) return;
+    const asset = await this.prisma.fixedAsset.findFirst({ where: { id, companyId, deletedAt: null }, select: { branchId: true } });
+    if (asset && !branchScope.includes(asset.branchId)) {
+      throw new NotFoundException({ code: 'FIXED_ASSET_NOT_FOUND', message: 'Fixed asset not found' });
+    }
+  }
+
+  async assertRunInScope(companyId: string, id: string, branchScope: string[] | null): Promise<void> {
+    if (!branchScope) return;
+    const run = await this.prisma.depreciationRun.findFirst({ where: { id, companyId }, select: { branchId: true } });
+    if (run && !branchScope.includes(run.branchId)) {
+      throw new NotFoundException({ code: 'DEPRECIATION_RUN_NOT_FOUND', message: 'Depreciation run not found' });
+    }
+  }
+
   async remove(companyId: string, userId: string, id: string) {
     const asset = await this.get(companyId, id);
     if (asset.status !== FixedAssetStatus.DRAFT) {
@@ -1061,9 +1078,9 @@ export class FixedAssetsService {
    * list the register form offers, so what can be picked is exactly
    * what the create-time guard will accept.
    */
-  async purchaseLines(companyId: string) {
+  async purchaseLines(companyId: string, branchScope: string[] | null = null) {
     const invoices = await this.prisma.purchaseInvoice.findMany({
-      where: { companyId, deletedAt: null, status: InvoiceStatus.POSTED },
+      where: { companyId, deletedAt: null, status: InvoiceStatus.POSTED, ...(branchScope ? { branchId: { in: branchScope } } : {}) },
       orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
       take: 50,
       select: {
