@@ -317,6 +317,16 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (!canEdit)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'بيانات الشركة للعرض فقط. يعدّلها المدير العام وحده.'
+                      : 'The company details are read-only. Only the super administrator can change them.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
             _LogoRow(
               key:_logoKey,
               profileSaving:_saving || !widget.canCommit,

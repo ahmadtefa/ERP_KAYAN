@@ -48,6 +48,17 @@ class SettingsScreen extends ConsumerWidget {
         apiCommit != 'unknown' &&
         appCommit != apiCommit;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    // The branch is shown by name; the internal id is never shown when the name is known.
+    final branches = ref.watch(branchesProvider).asData?.value ?? const <Map<String, dynamic>>[];
+    String branchDisplay = l10n.notAvailable;
+    for (final b in branches) {
+      if ('${b['id']}' == user?.branchId) {
+        final ar = '${b['nameAr'] ?? ''}'.trim();
+        final en = '${b['nameEn'] ?? ''}'.trim();
+        final name = isArabic ? (ar.isNotEmpty ? ar : en) : (en.isNotEmpty ? en : ar);
+        if (name.isNotEmpty) branchDisplay = name;
+      }
+    }
     final dirtyLabel = AppBuildInfo.sourceDirty == 'true'
         ? ' · ${l10n.aboutUncommittedBuild}'
         : '';
@@ -103,7 +114,7 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.location_on_outlined),
                 title: Text(l10n.branch),
-                subtitle: Text(user?.branchId ?? l10n.notAvailable),
+                subtitle: Text(branchDisplay),
               ),
             ],
           ),
