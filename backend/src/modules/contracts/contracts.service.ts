@@ -238,23 +238,32 @@ export class ContractsService {
       if (claim.preparedBy && claim.preparedBy === userId) throw new ContractError('CLAIM_SAME_PERSON', 'The person who prepared the claim cannot approve it');
       if (!branchId) throw new ContractError('CLAIM_BRANCH_REQUIRED', 'Your user is not linked to a branch, so the invoice cannot be created');
       const c = await this.contractRow(companyId, claim.contractId);
-      const inv: any = await this.invoices.create(companyId, branchId, userId, {
-        invoiceDate: claim.claimDate.toISOString().slice(0, 10),
-        customerId: c.customerId,
-        notes: `${c.code} - مستخلص رقم ${claim.claimNo}`,
-        lines: [{
-          itemId: c.serviceItemId,
-          description: `${c.titleAr} - مستخلص رقم ${claim.claimNo}`,
-          quantity: '1',
-          unitPrice: new Prisma.Decimal(claim.periodWork).toFixed(2),
-          taxRate: c.taxRatePercent == null ? '0' : String(c.taxRatePercent),
-          ...(c.costCenterId ? { costCenterId: c.costCenterId } : {}),
-        }],
-      } as any);
-      const done = await this.prisma.$executeRaw(Prisma.sql`
-        UPDATE contract_claims SET status = 'INVOICED', "salesInvoiceId" = ${inv.id}::uuid, "approvedBy" = ${userId}::uuid, "approvedAt" = now()
-        WHERE id = ${claimId}::uuid AND status = 'DRAFT'`);
-      if (done !== 1) throw new ContractError('CLAIM_NOT_DRAFT', 'This claim was already handled');
+      // The claim row is locked while its invoice is made and linked, in one transaction: two
+      // approvers at the same moment cannot both create an invoice, and a failure after the
+      // invoice leaves the claim as a draft with no stray invoice linked to it.
+      const inv: any = await this.prisma.$transaction(async (tx) => {
+        const [locked] = await tx.$queryRaw<{ status: string }[]>(Prisma.sql`
+          SELECT status FROM contract_claims WHERE id = ${claimId}::uuid FOR UPDATE`);
+        if (!locked || locked.status !== 'DRAFT') throw new ContractError('CLAIM_NOT_DRAFT', 'This claim was already handled');
+        const made: any = await this.invoices.create(companyId, branchId, userId, {
+          invoiceDate: claim.claimDate.toISOString().slice(0, 10),
+          customerId: c.customerId,
+          notes: `${c.code} - مستخلص رقم ${claim.claimNo}`,
+          lines: [{
+            itemId: c.serviceItemId,
+            description: `${c.titleAr} - مستخلص رقم ${claim.claimNo}`,
+            quantity: '1',
+            unitPrice: new Prisma.Decimal(claim.periodWork).toFixed(2),
+            taxRate: c.taxRatePercent == null ? '0' : String(c.taxRatePercent),
+            ...(c.costCenterId ? { costCenterId: c.costCenterId } : {}),
+          }],
+        } as any);
+        const done = await tx.$executeRaw(Prisma.sql`
+          UPDATE contract_claims SET status = 'INVOICED', "salesInvoiceId" = ${made.id}::uuid, "approvedBy" = ${userId}::uuid, "approvedAt" = now()
+          WHERE id = ${claimId}::uuid AND status = 'DRAFT'`);
+        if (done !== 1) throw new ContractError('CLAIM_NOT_DRAFT', 'This claim was already handled');
+        return made;
+      }, { timeout: 30000, maxWait: 10000 });
       await this.audit.record({ companyId, userId, action: 'CLAIM_APPROVE', entity: 'contract_claims', entityId: claimId, after: { salesInvoiceId: inv.id } });
       return this.get(companyId, claim.contractId);
     } catch (e) {

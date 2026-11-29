@@ -1,3 +1,4 @@
+import { companyToday } from '../../common/time/company-today';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -19,7 +20,6 @@ function rules<T>(field: string, fn: () => T): T {
   }
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const cents = (v: Prisma.Decimal | number | string) => Math.round(Number(v) * 100);
 
@@ -49,8 +49,7 @@ export class InstallmentsService {
     return rows.map((r) => ({ no: r.no, dueDate: iso(r.dueDate), amountPiasters: cents(r.amount), isDownPayment: r.isDownPayment }));
   }
 
-  private view(inv: InvRow, plan: PlanRow, rows: PlannedInstallment[]) {
-    const t = today();
+  private view(inv: InvRow, plan: PlanRow, rows: PlannedInstallment[], t: string) {
     const items = allocatePaid(rows, cents(inv.paidAmount), t).map((i) => ({
       no: i.no, dueDate: i.dueDate, isDownPayment: i.isDownPayment, amount: Number(piasters(i.amountPiasters)), paid: Number(piasters(i.paidPiasters)),
       remaining: Number(piasters(i.remainingPiasters)), status: i.status, daysLate: i.status === 'OVERDUE' ? daysLate(i.dueDate, t) : 0,
@@ -71,7 +70,7 @@ export class InstallmentsService {
     const [plan] = await this.prisma.$queryRaw<PlanRow[]>(Prisma.sql`
       SELECT id, "downPayment", "installmentCount", "intervalMonths", "firstDue" FROM installment_plans WHERE "salesInvoiceId" = ${invoiceId}::uuid`);
     if (!plan) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'This invoice has no installment plan' });
-    return this.view(inv, plan, await this.rows(plan.id));
+    return this.view(inv, plan, await this.rows(plan.id), await companyToday(this.prisma, companyId));
   }
 
   /** Creates the plan, or replaces it. Replacing is safe because payments are never recorded on installments: they follow the invoice. */
@@ -119,9 +118,10 @@ export class InstallmentsService {
         FROM installment_plans p JOIN sales_invoices i ON i.id = p."salesInvoiceId"
        WHERE p."companyId" = ${companyId}::uuid AND i.status = 'POSTED' ORDER BY p."createdAt" DESC LIMIT 1000`);
     const out = [];
+    const t = await companyToday(this.prisma, companyId);
     for (const p of plans) {
       const inv = await this.invoice(companyId, p.salesInvoiceId);
-      out.push(this.view(inv, p, await this.rows(p.id)));
+      out.push(this.view(inv, p, await this.rows(p.id), t));
     }
     return out;
   }

@@ -1,3 +1,4 @@
+import { companyToday } from '../../common/time/company-today';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -203,7 +204,7 @@ export class ChequesService {
     if (!row) throw new NotFoundException({ code: 'CHEQUE_NOT_FOUND', message: 'Cheque not found' });
     const events = await this.prisma.$queryRaw<Array<{ action: string; fromStatus: string | null; toStatus: string; note: string | null; voucherId: string | null; at: Date }>>(
       Prisma.sql`SELECT action,"fromStatus","toStatus",note,"voucherId","at" FROM cheque_events WHERE "chequeId" = ${id}::uuid ORDER BY "at" ASC`);
-    return { ...view(row, new Date().toISOString().slice(0, 10)), events: events.map((e) => ({ ...e, at: e.at.toISOString() })) };
+    return { ...view(row, await companyToday(this.prisma, companyId)), events: events.map((e) => ({ ...e, at: e.at.toISOString() })) };
   }
 
   async list(companyId: string, query: { direction?: string; status?: string; dueBefore?: string; branchScope?: string[] | null }) {
@@ -222,7 +223,7 @@ export class ChequesService {
     if (query.dueBefore) parts.push(Prisma.sql`AND q."dueDate" <= ${this.date(query.dueBefore, 'dueBefore')}::date`);
     if (query.branchScope) parts.push(Prisma.sql`AND q."branchId" = ANY(${query.branchScope}::uuid[])`);
     const rows = await this.rows(companyId, parts.length ? Prisma.join(parts, ' ') : Prisma.empty);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = await companyToday(this.prisma, companyId);
     const data = rows.map((r) => view(r, today));
     const sum = (f: (r: ReturnType<typeof view>) => boolean) =>
       data.filter(f).reduce((a, r) => a.plus(r.amount), new Prisma.Decimal(0)).toFixed(SCALE);
@@ -264,17 +265,15 @@ export class ChequesService {
     if (action === 'collect' && !bankId) {
       throw new BadRequestException({ code: 'VALIDATION', message: 'Choose the bank account the cheque is collected into', field: 'cashAccountId' });
     }
-    const when = input.date ? this.date(input.date, 'date') : new Date().toISOString().slice(0, 10);
-
-    // Claim the move first, so two people pressing the button cannot both win.
-    const claimed = await this.prisma.$executeRaw(Prisma.sql`
-      UPDATE cheques SET status = ${target}, "updatedAt" = now(), "cashAccountId" = COALESCE(${bankId}::uuid, "cashAccountId")
-       WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid AND status = ${current.status}`);
-    if (claimed !== 1) throw new ConflictException({ code: 'CHEQUE_STATE', message: 'The cheque was changed by someone else. Reload and try again.' });
+    const when = input.date ? this.date(input.date, 'date') : await companyToday(this.prisma, companyId);
 
     let voucherId: string | null = null;
     if (action === 'collect') {
-      try {
+      // The draft voucher exists before the cheque moves, and the move links it in the same
+      // statement. If the program stops anywhere after that, the cheque points at a draft
+      // voucher that can be posted from the vouchers screen: nothing is left half-recorded
+      // without a trace, and a draft touches no account.
+      {
         const created: { id: string } = await this.vouchers.create(
           companyId, branchId ?? current.branchId, userId,
           {
@@ -291,16 +290,30 @@ export class ChequesService {
           options,
         ) as never;
         voucherId = created.id;
+      }
+    }
+
+    // Claim the move, so two people pressing the button cannot both win.
+    const claimed = await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE cheques SET status = ${target}, "updatedAt" = now(), "cashAccountId" = COALESCE(${bankId}::uuid, "cashAccountId"),
+             "voucherId" = COALESCE(${voucherId}::uuid, "voucherId")
+       WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid AND status = ${current.status}`);
+    if (claimed !== 1) {
+      if (voucherId) {
+        await this.prisma.$executeRaw(Prisma.sql`UPDATE cash_vouchers SET "deletedAt" = now() WHERE id = ${voucherId}::uuid AND status = 'DRAFT'`);
+      }
+      throw new ConflictException({ code: 'CHEQUE_STATE', message: 'The cheque was changed by someone else. Reload and try again.' });
+    }
+
+    if (action === 'collect' && voucherId) {
+      try {
         await this.vouchers.post(companyId, userId, voucherId, options);
       } catch (error) {
         // Nothing was booked: put the cheque back and drop the unposted draft.
-        await this.prisma.$executeRaw(Prisma.sql`UPDATE cheques SET status = ${current.status}, "cashAccountId" = ${current.cashAccountId}::uuid, "updatedAt" = now() WHERE id = ${id}::uuid AND status = ${target}`);
-        if (voucherId) {
-          await this.prisma.$executeRaw(Prisma.sql`UPDATE cash_vouchers SET "deletedAt" = now() WHERE id = ${voucherId}::uuid AND status = 'DRAFT'`);
-        }
+        await this.prisma.$executeRaw(Prisma.sql`UPDATE cheques SET status = ${current.status}, "cashAccountId" = ${current.cashAccountId}::uuid, "voucherId" = ${current.voucherId}::uuid, "updatedAt" = now() WHERE id = ${id}::uuid AND status = ${target}`);
+        await this.prisma.$executeRaw(Prisma.sql`UPDATE cash_vouchers SET "deletedAt" = now() WHERE id = ${voucherId}::uuid AND status = 'DRAFT'`);
         throw error;
       }
-      await this.prisma.$executeRaw(Prisma.sql`UPDATE cheques SET "voucherId" = ${voucherId}::uuid WHERE id = ${id}::uuid`);
     }
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO cheque_events (id,"chequeId",action,"fromStatus","toStatus",note,"voucherId","userId")
