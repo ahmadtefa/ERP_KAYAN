@@ -56,11 +56,11 @@ check('users in dormant companies do not make the active company ready', classif
 check('negative counts are unknown', classifyDatabaseState({ companies: -1, users: 0 }), 'unknown');
 
 assert.equal(needsFirstAdministrator('empty'), true);
-assert.equal(needsFirstAdministrator('incomplete'), true);
+assert.equal(needsFirstAdministrator('incomplete'), false);
 assert.equal(needsFirstAdministrator('ready'), false);
 assert.equal(needsFirstAdministrator('recovery_required'), false);
 assert.equal(needsFirstAdministrator('unknown'), false);
-console.log('PASS  only empty and incomplete need a first administrator');
+console.log('PASS  only an empty database needs a first administrator');
 
 console.log(
   failures === 0

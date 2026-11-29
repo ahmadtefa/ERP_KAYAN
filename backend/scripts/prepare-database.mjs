@@ -280,7 +280,7 @@ async function main() {
     announce('unknown');
     return;
   }
-  if (state === 'recovery_required') {
+  if (state === 'recovery_required' || state === 'incomplete') {
     console.log('  an existing company has no active users: preserve data and use authorised recovery');
     announce(state);
     return;

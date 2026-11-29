@@ -8,4 +8,6 @@ const setupRecoveryMessageEn =
     'can sign in. Preserve the data and use the authorised recovery process.';
 
 bool setupRequiresRecovery({String? preparationState, Object? healthValue}) =>
-    preparationState == 'recovery_required' || healthValue == true;
+    preparationState == 'recovery_required' ||
+    preparationState == 'incomplete' ||
+    healthValue == true;

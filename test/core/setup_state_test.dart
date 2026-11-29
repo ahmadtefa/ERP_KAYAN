@@ -6,7 +6,8 @@ void main() {
     expect(setupRequiresRecovery(preparationState: 'recovery_required'), isTrue);
     expect(setupRequiresRecovery(healthValue: true), isTrue);
     expect(setupRequiresRecovery(preparationState: 'empty'), isFalse);
-    expect(setupRequiresRecovery(preparationState: 'incomplete'), isFalse);
+    // Users without a company: setup is closed on the server, so this is recovery too.
+    expect(setupRequiresRecovery(preparationState: 'incomplete'), isTrue);
     expect(setupRequiresRecovery(healthValue: false), isFalse);
     expect(setupRequiresRecovery(), isFalse);
   });

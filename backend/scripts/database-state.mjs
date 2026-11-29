@@ -31,8 +31,9 @@ export function classifyDatabaseState({ companies, users, activeCompanyUsers = u
   return 'ready';
 }
 
-/// The states in which the machine still needs its first administrator
-/// (or the completion of an interrupted first-run setup).
+/// Only a truly empty database needs its first administrator. Users without a
+/// company are somebody's data: the server closes setup for them (SETUP_CLOSED),
+/// so offering the setup screen would strand the user. They go to recovery.
 export function needsFirstAdministrator(state) {
-  return state === 'empty' || state === 'incomplete';
+  return state === 'empty';
 }
