@@ -1313,6 +1313,7 @@ jobs:
           if ($clusterEnc -ne 'UTF8') { throw "cluster encoding is $clusterEnc, expected UTF8" }
           if ($dbEnc -ne 'UTF8') { throw "erp_kayan encoding is $dbEnc, expected UTF8" }
           $r = Q 'erp_kayan' "CREATE TEMP TABLE t(x text); INSERT INTO t VALUES (E'\u0645\u0631\u062D\u0628\u0627'); SELECT length(x) || ':' || x FROM t;"
+          $r = (($r -split "`n") | Where-Object { $_ -match "^\d+:" } | Select-Object -Last 1)
           Write-Host "round trip: $r"
           if (-not ($r -like '5:*')) { throw "Arabic text did not round-trip (got: $r)" }
           Write-Host 'Database encoding and Arabic round trip: OK (installed Setup, synthetic runner)'
