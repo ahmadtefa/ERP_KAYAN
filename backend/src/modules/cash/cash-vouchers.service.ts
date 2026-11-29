@@ -882,6 +882,14 @@ export class CashVouchersService {
     if (voucher.status !== InvoiceStatus.POSTED || !voucher.journalEntryId) {
       throw new BadRequestException({ code: 'ONLY_POSTED_REVERSE', message: 'Only a posted voucher can be reversed' });
     }
+    // A voucher already matched to a bank statement is part of a finished reconciliation
+    // (the match is permanent), so reversing it would silently break that statement.
+    if (voucher.reconciliationId) {
+      throw new BadRequestException({
+        code: 'VOUCHER_RECONCILED_NO_REVERSE',
+        message: 'This voucher is matched in a bank reconciliation and cannot be reversed. Record a new opposite voucher instead.',
+      });
+    }
 
     const journal = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.cashVoucher.updateMany({

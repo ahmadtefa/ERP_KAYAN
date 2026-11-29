@@ -2,8 +2,8 @@
 /// happened and how to fix it, `[Arabic, English]`. The code picks the sentence.
 const Map<String, List<String>> cashRefusals = {
   'RECON_VOUCHER_TAKEN': [
-    'سند أو أكثر من المختارة مطابَق بالفعل في تسوية بنكية أخرى. أزلها من هذه التسوية أو افتح التسوية الأخرى. لم يُحفظ شيء.',
-    'One or more of the chosen vouchers is already matched in another bank reconciliation. Remove them here or open the other reconciliation. Nothing was saved.',
+    'سند أو أكثر من المختارة مطابَق بالفعل في تسوية بنكية أخرى. أزلها من اختيارك ثم احفظ، أو راجع التسوية التي طابقتها. لم يُحفظ شيء.',
+    'One or more of the chosen vouchers is already matched in another bank reconciliation. Remove them from your selection and save again, or check the reconciliation that matched them. Nothing was saved.',
   ],
   'RECON_VOUCHER_MISSING': [
     'سند أو أكثر من المختارة غير موجود في هذه الشركة. حدّث الشاشة واختر السندات من القائمة مرة أخرى. لم يُحفظ شيء.',
@@ -124,5 +124,9 @@ const Map<String, List<String>> cashRefusals = {
   'VOUCHER_PARTY_BOTH': [
     'السند لعميل أو لمورد وليس لهما معًا. احذف أحدهما ثم احفظ. لم يُحفظ شيء.',
     'A voucher is for a customer or a supplier, not both. Clear one of them and save. Nothing was saved.',
+  ],
+  'VOUCHER_RECONCILED_NO_REVERSE': [
+    'هذا السند مطابَق في تسوية بنكية ولا يمكن عكسه لأن ذلك يغيّر كشف التسوية بعد اعتماده. سجّل سندًا جديدًا بعكس القيمة لتصحيح الأثر. لم يتغير شيء.',
+    'This voucher is matched in a bank reconciliation and cannot be reversed, because that would change the reconciled statement. Record a new opposite voucher to correct the effect. Nothing changed.',
   ],
 };
