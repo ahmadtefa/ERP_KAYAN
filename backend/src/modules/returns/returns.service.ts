@@ -22,6 +22,7 @@ import { DocumentNumberService } from '../accounting/document-number.service';
 import { attributedLines } from '../accounting/cost-center-attribution';
 import { PostingService } from '../accounting/posting.service';
 import { addToLotCost, boundCoverageMissing, legacyIdentityAmbiguous, legacyIdentityError, receiptFor, receiptLotMovements, refreshLotPrimaryLocation, removeFromLotCost } from '../inventory/lot-primary-location';
+import { residualMovementValue } from './return-movement-value';
 
 const MONEY_SCALE = 4;
 
@@ -931,6 +932,7 @@ export class ReturnsService {
             // original movements are not available - goes to the shelf as
             // before, so an item that keeps no lots behaves unchanged.
             let unbatched = line.quantity;
+            const madeMovements: Array<{ id: string; totalCost: Prisma.Decimal }> = [];
             for (const row of lotRows) {
               if (unbatched.lessThanOrEqualTo(0)) break;
               const giveBack = Prisma.Decimal.min(unbatched, row.quantity);
@@ -954,7 +956,7 @@ export class ReturnsService {
                 },
               });
               const lineCost = giveBack.mul(row.unitCost).toDecimalPlaces(MONEY_SCALE);
-              await tx.stockMovement.create({
+              madeMovements.push(await tx.stockMovement.create({
                 data: {
                   companyId,
                   branchId: document.branchId,
@@ -975,18 +977,16 @@ export class ReturnsService {
                   notes: `Return of ${document.originalInvoice?.invoiceNumber ?? ''}`,
                   createdBy: userId,
                 },
-              });
+              }));
               await refreshLotPrimaryLocation(tx, companyId, lot.id, null);
               unbatched = unbatched.minus(giveBack);
             }
             // An item that keeps no lots goes back to the shelf each OUT left.
-            let shelfSplit = false;
             for (const row of consumedLeft) {
               if (row.batchId !== null || !row.storageLocationId) continue;
               if (unbatched.lessThanOrEqualTo(0)) break;
               const giveBack = Prisma.Decimal.min(unbatched, row.quantity);
-              shelfSplit = true;
-              await tx.stockMovement.create({
+              madeMovements.push(await tx.stockMovement.create({
                 data: {
                   companyId,
                   branchId: document.branchId,
@@ -1005,11 +1005,11 @@ export class ReturnsService {
                   notes: `Return of ${document.originalInvoice?.invoiceNumber ?? ''}`,
                   createdBy: userId,
                 },
-              });
+              }));
               unbatched = unbatched.minus(giveBack);
             }
             if (unbatched.greaterThan(0)) {
-              await tx.stockMovement.create({
+              madeMovements.push(await tx.stockMovement.create({
                 data: {
                   companyId,
                   branchId: document.branchId,
@@ -1019,7 +1019,14 @@ export class ReturnsService {
                   direction: StockDirection.IN,
                   quantity: unbatched,
                   unitCost,
-                  totalCost: shelfSplit ? unitCost.mul(unbatched).toDecimalPlaces(MONEY_SCALE) : returnedCost,
+                  // What is left after the lots and shelves took their share carries
+                  // only its own share of the line cost.
+                  totalCost: residualMovementValue({
+                    quantity: unbatched,
+                    lineQuantity: line.quantity,
+                    unitCost,
+                    lineCost: returnedCost,
+                  }),
                   ...({ sourceLineId: line.id } as object),
                   referenceType: 'SALES_RETURN',
                   referenceId: document.id,
@@ -1027,10 +1034,22 @@ export class ReturnsService {
                   notes: `Return of ${document.originalInvoice?.invoiceNumber ?? ''}`,
                   createdBy: userId,
                 },
-              });
+              }));
             }
             // The branch book and the shelf book move together, as everywhere else.
-            await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId, itemId: item.id, quantity: line.quantity, value: returnedCost });
+                        // The movements must add up to the cost the return gives back to the
+            // ledger. A lot-by-lot return can differ by the rounding or by the lots'
+            // own costs; the last movement takes the difference, so a reversal finds
+            // the same total (RETURN_REVERSE_COST_MISMATCH otherwise).
+            if (madeMovements.length > 0 && madeMovements.every((m) => m && m.id)) {
+              const movedTotal = madeMovements.reduce((t, m) => t.plus(new Prisma.Decimal(m.totalCost)), new Prisma.Decimal(0));
+              const gap = returnedCost.minus(movedTotal);
+              const last = madeMovements[madeMovements.length - 1];
+              if (!gap.isZero() && new Prisma.Decimal(last.totalCost).plus(gap).greaterThanOrEqualTo(0)) {
+                await tx.stockMovement.update({ where: { id: last.id }, data: { totalCost: new Prisma.Decimal(last.totalCost).plus(gap) } });
+              }
+            }
+await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId, itemId: item.id, quantity: line.quantity, value: returnedCost });
             costTotal = costTotal.plus(returnedCost);
             costParts.push({ costCenterId: matching.costCenterId, amount: returnedCost });
           }
