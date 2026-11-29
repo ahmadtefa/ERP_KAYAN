@@ -174,6 +174,14 @@ const Map<String, List<String>> codedRefusals = {
     'رمز العميل {code} مستخدم لعميل آخر. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
     'The customer code {code} is already used by another customer. Enter a different code and save. Nothing was saved.',
   ],
+  'CUSTOMER_CODE_RETIRED': [
+    'الرمز {code} كان لعميل محذوف ويبقى محجوزًا لسجلاته. اكتب رمزًا جديدًا ثم احفظ. لم يُحفظ شيء.',
+    'The code {code} belonged to a deleted customer and stays reserved for its records. Enter a new code and save. Nothing was saved.',
+  ],
+  'SUPPLIER_CODE_RETIRED': [
+    'الرمز {code} كان لمورد محذوف ويبقى محجوزًا لسجلاته. اكتب رمزًا جديدًا ثم احفظ. لم يُحفظ شيء.',
+    'The code {code} belonged to a deleted supplier and stays reserved for its records. Enter a new code and save. Nothing was saved.',
+  ],
   'SUPPLIER_CODE_TAKEN': [
     'رمز المورد {code} مستخدم لمورد آخر. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
     'The supplier code {code} is already used by another supplier. Enter a different code and save. Nothing was saved.',

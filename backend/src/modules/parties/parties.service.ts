@@ -704,6 +704,11 @@ export class PartiesService {
       where: { companyId, code },
       select: { id: true, deletedAt: true },
     });
+    // A deleted party keeps its code: the unique index holds it so old documents and the audit
+    // trail always point to one party. Reusing it would fail at save with a raw database error.
+    if (existing && existing.deletedAt) {
+      throw new ConflictException({ code: kind === 'customer' ? 'CUSTOMER_CODE_RETIRED' : 'SUPPLIER_CODE_RETIRED', message: `${kind} code ${code} belonged to a deleted ${kind}`, params: { code: code } });
+    }
     if (existing && !existing.deletedAt) {
       throw new ConflictException({ code: kind === 'customer' ? 'CUSTOMER_CODE_TAKEN' : 'SUPPLIER_CODE_TAKEN', message: `${kind} code ${code} is already used`, params: { code: code } });
     }

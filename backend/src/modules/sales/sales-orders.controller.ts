@@ -72,7 +72,7 @@ export class SalesOrdersController {
   ) {
     // A draft may be cancelled by whoever can create orders; an approved
     // order is a commitment, so cancelling it takes the approver's permission.
-    const mayCancelApproved = user.isSuperAdmin || ['sales.orders.approve', 'sales.orders.manage'].some((code) => (user.permissions ?? []).includes(code));
+    const mayCancelApproved = user.isSuperAdmin || ['sales.orders.approve'].some((code) => (user.permissions ?? []).includes(code));
     return this.service.cancel(user.companyId, user.userId, id, dto?.reason, mayCancelApproved).then((result) => this.redact(user, result));
   }
 

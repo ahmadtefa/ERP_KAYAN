@@ -1487,8 +1487,10 @@ model BackupRun {
 ///
 /// REQUIRES BUSINESS DECISION: whether numbering must be gapless (a legal
 /// requirement in some jurisdictions), and whether it restarts each fiscal
-/// year. The current implementation increments per company without gaps in
-/// normal operation, but a rolled-back transaction still consumes a number.
+/// year. The counter moves inside the document's own transaction, so a
+/// rolled-back transaction gives its number back and nothing is skipped. A
+/// number is consumed only by a document that was saved; one later cancelled
+/// or deleted keeps its number, which leaves a visible gap in the series.
 model DocumentSequence {
   companyId String @db.Uuid
   key       String @db.VarChar(40) // e.g. JOURNAL
