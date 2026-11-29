@@ -85,6 +85,10 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'قيمة المخزون في أحد السطور أكبر من الحد المسموح. اكتب كمية أو تكلفة أصغر ثم احفظ. لم يُحفظ شيء.',
     'The stock value of a line is above the allowed limit. Enter a smaller quantity or cost and save. Nothing was saved.',
   ],
+  'STOCKVOUCHER_LOT_EXPIRED': [
+    'السطر {line}: الدفعة {lot} انتهت صلاحيتها في {expiry}، ولا تُصرف البضاعة المنتهية بسند صرف. أنشئ إذن إعدام للكمية المنتهية ليعتمده شخص آخر، أو اختر دفعة سارية. لم يُرحَّل السند.',
+    'Line {line}: lot {lot} expired on {expiry}, and expired goods are not issued on a voucher. Create a write-off for the expired quantity so a second person can approve it, or choose a valid lot. The voucher was not posted.',
+  ],
   'STOCKVOUCHER_LINE_LOT_MISMATCH': [
     'الدفعة المختارة لا تخص هذا الصنف. اختر دفعة الصنف نفسه ثم احفظ. لم يُحفظ شيء.',
     'The chosen lot does not belong to this item. Choose a lot of the same item and save. Nothing was saved.',

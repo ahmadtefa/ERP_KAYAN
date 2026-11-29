@@ -1523,7 +1523,18 @@ export class StockDocumentsService {
         if (line.batchId) {
           // Evidence for an exact reversal: the lot's per-unit cost at the moment
           // this line touched it (the lot cost is not changed by these documents).
-          const lotBefore = await tx.itemBatch.findFirst({ where: { id: line.batchId, companyId }, select: { unitCost: true } });
+          const lotBefore = await tx.itemBatch.findFirst({ where: { id: line.batchId, companyId }, select: { unitCost: true, expiryDate: true, batchNumber: true } });
+          // Expired stock does not leave on an issue voucher: a sale needs a recorded expiry
+          // approval, and a voucher would otherwise be a way around it. Expired goods are
+          // written off, which is approved by a second person and recorded as a loss.
+          if (document.voucherKind === 'ISSUE' && direction === StockDirection.OUT && lotBefore?.expiryDate &&
+              lotBefore.expiryDate.toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)) {
+            throw new BadRequestException({
+              code: 'STOCKVOUCHER_LOT_EXPIRED',
+              message: `Line ${line.lineNumber}: lot ${lotBefore.batchNumber} has expired and cannot be issued on a voucher`,
+              params: { line: String(line.lineNumber), lot: lotBefore.batchNumber, expiry: lotBefore.expiryDate.toISOString().slice(0, 10) },
+            });
+          }
           if (lotBefore) {
             await tx.$executeRaw(Prisma.sql`
               UPDATE "stock_movements" SET "lotUnitCost" = ${lotBefore.unitCost}
