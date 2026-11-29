@@ -18,7 +18,7 @@ export class HrController {
   /// own figures belong to whoever may read salaries (the payslip route has its
   /// own permission). Without that permission the per-employee lines are left out.
   private hideSalaries<T extends { lines?: unknown[] }>(user: AuthUser, run: T): T {
-    if (user.isSuperAdmin || (user.permissions ?? []).includes('hr.salary.read')) return run;
+    if (user.isSuperAdmin || (user.permissions ?? []).includes('hr.salary.read') || (user.permissions ?? []).includes('*')) return run;
     return { ...run, lines: [], linesHidden: true };
   }
 

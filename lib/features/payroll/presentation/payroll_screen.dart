@@ -44,13 +44,28 @@ List<Map<String, dynamic>>? parsePayItems(String kind, String input) {
   for (final raw in input.split('\n')) {
     final line = raw.trim();
     if (line.isEmpty) continue;
-    final parts = line.split(RegExp('[,،]')).map((p) => p.trim()).toList();
+    final parts = _splitCells(line);
     if (parts.length < 2 || parts.length > 4 || parts[0].isEmpty) return null;
-    if (double.tryParse(parts[1]) == null) return null;
+    if (!_plainNumber.hasMatch(parts[1])) return null;
     bool flagAt(int i) => parts.length <= i || parts[i] != '0';
     out.add({'kind': kind, 'nameAr': parts[0], 'amount': parts[1], 'subjectToSI': flagAt(2), 'subjectToTax': flagAt(3)});
   }
   return out;
+}
+
+final _plainNumber = RegExp(r'^\d+(\.\d{1,4})?$');
+
+/// Splits a line into cells on commas, but a comma between digits that is
+/// followed by exactly three digits is a thousands separator ("1,500"), not a
+/// new cell, so "بدل, 1,500" saves 1500 and not 1.
+List<String> _splitCells(String line) {
+  final firstComma = line.indexOf(RegExp('[,،]'));
+  if (firstComma < 0) return [line.trim()];
+  final name = line.substring(0, firstComma);
+  final rest = line
+      .substring(firstComma + 1)
+      .replaceAllMapped(RegExp(r'(\d),(\d{3})(?!\d)'), (m) => '${m[1]}${m[2]}');
+  return [name.trim(), ...rest.split(RegExp('[,،]')).map((p) => p.trim())];
 }
 
 /// Turns lines like "0, 40000, 0" and "40000, , 10" into tax brackets: from, to (empty for the last), percent.
@@ -59,9 +74,13 @@ List<Map<String, dynamic>>? parseBrackets(String input) {
   for (final raw in input.split('\n')) {
     final line = raw.trim();
     if (line.isEmpty) continue;
-    final parts = line.split(RegExp('[,،]')).map((p) => p.trim()).toList();
-    if (parts.length != 3 || double.tryParse(parts[0]) == null || double.tryParse(parts[2]) == null) return null;
-    if (parts[1].isNotEmpty && double.tryParse(parts[1]) == null) return null;
+    final parts = line
+        .replaceAllMapped(RegExp(r'(\d),(\d{3})(?!\d)'), (m) => '${m[1]}${m[2]}')
+        .split(RegExp('[,،]'))
+        .map((p) => p.trim())
+        .toList();
+    if (parts.length != 3 || !_plainNumber.hasMatch(parts[0]) || !_plainNumber.hasMatch(parts[2])) return null;
+    if (parts[1].isNotEmpty && !_plainNumber.hasMatch(parts[1])) return null;
     out.add({'from': parts[0], 'to': parts[1].isEmpty ? null : parts[1], 'ratePercent': parts[2]});
   }
   return out;
@@ -966,7 +985,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
     List<FieldOption> funding;
     try {
       people = _can('hr.employee.read')
-          ? await ref.read(apiClientProvider).getList('/hr/employees')
+          ? await ref.read(apiClientProvider).getList('/hr/employees?status=LEFT')
           : await ref.read(apiClientProvider).getList('/hr/eos/balances');
       funding = await _accountOptions({'ASSET'});
     } catch (error) {
