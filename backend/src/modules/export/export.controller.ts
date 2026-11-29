@@ -328,13 +328,11 @@ export class ExportController {
     }
   }
 
-  /// A file needs the export permission when the user has it assigned anywhere
-  /// in the catalogue of their roles; otherwise the matching read permission
-  /// still opens the same file so existing accounts keep working.
-  private allowedExport(user: AuthUser, read: string, exportPermission: string): void {
+  /// Exporting a document needs the export permission. Reading it on screen does not allow taking
+  /// a file away; roles that could read were given the export permission by migration 20261129171000.
+  private allowedExport(user: AuthUser, _read: string, exportPermission: string): void {
     if (user.isSuperAdmin) return;
     if (user.permissions.includes(exportPermission)) return;
-    if (user.permissions.includes(read)) return;
     throw new ForbiddenException({ code: 'PERMISSION_MISSING', message: `Missing permission: ${exportPermission}` });
   }
 

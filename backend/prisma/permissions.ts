@@ -155,6 +155,7 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['sales.quotations.read', 'View quotations', 'عرض عروض الأسعار', 'sales'],
   ['sales.quotations.manage', 'Create and edit quotations', 'إنشاء وتعديل عروض الأسعار', 'sales'],
   ['sales.quotations.convert', 'Convert quotations to invoices', 'تحويل عروض الأسعار إلى فواتير', 'sales'],
+  ['sales.pricelists.manage', 'Manage price lists', 'إدارة قوائم الأسعار', 'sales'],
   ['sales.quotations.export', 'Print and export quotations', 'طباعة وتصدير عروض الأسعار', 'sales'],
   ['sales.returns.read', 'View sales returns', 'عرض مردودات البيع', 'sales'],
   ['sales.returns.manage', 'Create sales returns', 'إنشاء مردودات البيع', 'sales'],

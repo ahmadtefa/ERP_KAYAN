@@ -356,6 +356,7 @@ export class UsersService {
     id: string,
     password: string,
     actorIsSuperAdmin: boolean,
+    actorPermissions: string[] = [],
   ) {
     const user = await this.prisma.user.findFirst({
       where: { id, companyId, deletedAt: null },
@@ -363,6 +364,32 @@ export class UsersService {
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
     if (user.isSuperAdmin && !actorIsSuperAdmin) {
       throw new ForbiddenException({ code: 'SUPER_ADMIN_RESET_ONLY', message: 'Only a super administrator can reset a super administrator password' });
+    }
+    // Setting a password is signing in as that person. So nobody may reset the password of someone who
+    // holds a permission they do not hold themselves (a clerk cannot take over an administrator).
+    if (!actorIsSuperAdmin && actorId !== id) {
+      const [roleRows, extraRows] = await Promise.all([
+        this.prisma.userRole.findMany({
+          where: { userId: id, companyId },
+          select: { role: { select: { rolePermissions: { select: { permission: { select: { code: true } } } } } } },
+        }),
+        this.prisma.userPermission.findMany({
+          where: { userId: id, isDenied: false },
+          select: { permission: { select: { code: true } } },
+        }),
+      ]);
+      const targetCodes = new Set<string>([
+        ...roleRows.flatMap((r) => r.role.rolePermissions.map((rp) => rp.permission.code)),
+        ...extraRows.map((r) => r.permission.code),
+      ]);
+      const forbidden = [...targetCodes].filter((code) => !actorPermissions.includes(code));
+      if (forbidden.length) {
+        throw new ForbiddenException({
+          code: 'PASSWORD_RESET_TARGET_HAS_MORE',
+          message: `You cannot reset the password of a user who holds permissions you do not hold: ${forbidden.slice(0, 5).join(', ')}`,
+          params: { permissions: forbidden.slice(0, 5).join(', ') },
+        });
+      }
     }
 
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });

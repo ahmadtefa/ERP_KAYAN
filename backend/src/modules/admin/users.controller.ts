@@ -112,6 +112,7 @@ export class UsersController {
       id,
       dto.password,
       user.isSuperAdmin,
+      user.permissions,
     );
   }
 

@@ -29,6 +29,10 @@ const Map<String, List<String>> adminSecurityRefusals = {
     'كلمة مرور المدير الأعلى يعيد تعيينها مدير أعلى فقط. اطلب ذلك من مدير أعلى. لم يتغير شيء.',
     'Only a super administrator can reset a super administrator password. Ask a super administrator to do it. Nothing changed.',
   ],
+  'PASSWORD_RESET_TARGET_HAS_MORE': [
+    'لا يمكنك إعادة تعيين كلمة مرور مستخدم يملك صلاحيات لا تملكها أنت. اطلب ذلك من مستخدم يملك كل صلاحياته أو من مدير أعلى. لم يتغير شيء.',
+    'You cannot reset the password of a user who holds permissions you do not hold. Ask someone who holds all of them, or a super administrator. Nothing changed.',
+  ],
   'SUPER_ADMIN_DEACTIVATE_ONLY': [
     'حساب المدير الأعلى يوقفه مدير أعلى فقط. اطلب ذلك من مدير أعلى. لم يتغير شيء.',
     'Only a super administrator can deactivate a super administrator account. Ask a super administrator to do it. Nothing changed.',

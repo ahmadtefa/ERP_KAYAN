@@ -56,7 +56,7 @@ describe('permission escalation protections', () => {
     const service = new UsersService(prisma as any, { record: jest.fn() } as any, licensingStub);
 
     await expect(
-      service.changePassword(companyId, actorId, 'super-admin-id', 'new-test-password', false),
+      service.changePassword(companyId, actorId, 'super-admin-id', 'new-test-password', false, []),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 

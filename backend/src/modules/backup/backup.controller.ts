@@ -132,7 +132,9 @@ export class BackupController {
   /// `replace=true` is required when the company already holds data: a restore
   /// never merges, because merging two sets of books produces a third set that
   /// never existed.
+  // Replacing the books is more than taking a copy: it needs its own permission on top of admin.backup.
   @Post('restore')
+  @RequirePermissions('admin.backup', 'admin.backup.restore')
   @UseInterceptors(
     FileInterceptor('file', { limits: { fileSize: 64 * 1024 * 1024 } }),
   )
