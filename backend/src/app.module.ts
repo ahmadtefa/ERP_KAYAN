@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { IdempotencyInterceptor } from './common/idempotency/idempotency.interceptor';
+import { IdempotencyStore } from './common/idempotency/idempotency.store';
 import { PrismaModule } from './common/prisma/prisma.module';
 import { validateEnvironment } from './common/config/validate-environment';
 import { ApprovalsModule } from './common/approvals/approvals.module';
@@ -94,6 +96,8 @@ import { SearchModule } from './modules/search/search.module';
     HealthModule,
   ],
   providers: [
+    IdempotencyStore,
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
     { provide: APP_GUARD, useClass: MaintenanceAdmissionGuard },
     // Order matters. The rate limit runs before authentication, so a flood of
     // password guesses is turned away before any hashing work happens.

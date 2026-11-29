@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
+import 'package:uuid/uuid.dart';
 
 import '../config/app_config.dart';
 import '../error/failure.dart';
@@ -215,17 +218,54 @@ class ApiClient {
     Object? body,
     String? idempotencyKey,
   }) async {
-    return _write(
-      () => _dio.post<dynamic>(
-        path,
-        data: body,
-        options: Options(
-          headers: idempotencyKey == null
-              ? null
-              : {'Idempotency-Key': idempotencyKey},
+    // One key per intent. A save whose answer never arrived (timeout, dropped
+    // connection, 5xx) may still have been applied by the server; pressing the
+    // button again sends the SAME key, so the server returns the first answer
+    // instead of posting a second time. The key is forgotten once the server
+    // has answered with a success or a final refusal.
+    final exempt = _noIdempotencyPaths.any(path.contains);
+    final signature = '$path\n${_bodySignature(body)}';
+    var key = idempotencyKey;
+    if (key == null && !exempt) {
+      final pending = _pendingKeys[signature];
+      key = pending != null && DateTime.now().difference(pending.at) < _pendingKeyLife
+          ? pending.key
+          : const Uuid().v4();
+      _pendingKeys[signature] = (key: key, at: DateTime.now());
+    }
+    try {
+      final result = await _write(
+        () => _dio.post<dynamic>(
+          path,
+          data: body,
+          options: Options(
+            headers: key == null ? null : {'Idempotency-Key': key},
+          ),
         ),
-      ),
-    );
+      );
+      _pendingKeys.remove(signature);
+      return result;
+    } on Failure catch (failure) {
+      // Keep the key when the outcome is unknown or the first attempt is still
+      // running: no answer (network), a server error, 409 or 429.
+      final status = failure is ApiFailure ? failure.statusCode : null;
+      final unknown = failure is NetworkFailure ||
+          (status != null && (status >= 500 || status == 409 || status == 429));
+      if (!unknown) _pendingKeys.remove(signature);
+      rethrow;
+    }
+  }
+
+  static const _noIdempotencyPaths = <String>['/auth/', '/setup', '/backup', '/licen'];
+  static const _pendingKeyLife = Duration(minutes: 10);
+  final Map<String, ({String key, DateTime at})> _pendingKeys = {};
+
+  static String _bodySignature(Object? body) {
+    try {
+      return jsonEncode(body);
+    } on Object {
+      return '${body.runtimeType}';
+    }
   }
 
   // ---- short-lived cache of reference lists ----
