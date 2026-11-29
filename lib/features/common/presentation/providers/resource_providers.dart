@@ -15,6 +15,61 @@ abstract class JsonListController extends AsyncNotifier<List<Json>> {
 
   Map<String, dynamic> get resourceQuery => const {};
 
+  /// A list the server pages (invoices, journal entries): the first page is
+  /// loaded, then [loadMore] appends the next ones. Everything else loads whole.
+  bool get paged => false;
+
+  int get pageSize => 50;
+
+  int _page = 1;
+  int? _total;
+  bool _loadingMore = false;
+  Map<String, dynamic> _filters = const {};
+
+  /// More rows exist on the server than are on the screen.
+  bool get hasMore {
+    final shown = state.asData?.value.length ?? 0;
+    return paged && _total != null && shown < _total!;
+  }
+
+  bool get loadingMore => _loadingMore;
+
+  /// How many rows the server holds for the current filters (null until known).
+  int? get total => _total;
+
+  /// Sets server-side filters (for example a status) and reads the list again
+  /// from the first page, so a filter never applies to loaded pages only.
+  Future<void> applyFilters(Map<String, dynamic> filters) async {
+    _filters = filters;
+    await reload();
+  }
+
+  Future<void> loadMore() async {
+    if (!hasMore || _loadingMore) return;
+    final generation = _loadGeneration;
+    _loadingMore = true;
+    try {
+      final next = _page + 1;
+      final api = ref.read(apiClientProvider);
+      final rows = await api.getList(
+        resourcePath,
+        query: {...resourceQuery, ..._filters, 'page': next, 'pageSize': pageSize},
+      );
+      if (generation != _loadGeneration) return;
+      final current = state.asData?.value ?? const <Json>[];
+      final known = {for (final r in current) '${r['id']}'};
+      _page = next;
+      _total = api.lastTotalFor(resourcePath) ?? _total;
+      state = AsyncValue.data([
+        ...current,
+        for (final r in rows)
+          if (!known.contains('${r['id']}')) r,
+      ]);
+    } finally {
+      _loadingMore = false;
+    }
+  }
+
   @override
   Future<List<Json>> build() async {
     // Riverpod publishes the value returned by build independently of state
@@ -37,6 +92,16 @@ abstract class JsonListController extends AsyncNotifier<List<Json>> {
   }
 
   Future<List<Json>> _load() async {
+    if (paged) {
+      final api = ref.read(apiClientProvider);
+      final rows = await api.getList(
+        resourcePath,
+        query: {...resourceQuery, ..._filters, 'page': 1, 'pageSize': pageSize},
+      );
+      _page = 1;
+      _total = api.lastTotalFor(resourcePath);
+      return rows;
+    }
     return ref
         .read(apiClientProvider)
         .getList(resourcePath, query: resourceQuery.isEmpty ? null : resourceQuery);

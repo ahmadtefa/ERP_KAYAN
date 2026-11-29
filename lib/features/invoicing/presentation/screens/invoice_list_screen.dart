@@ -20,6 +20,8 @@ import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../../inventory/presentation/providers/stock_providers.dart';
 import '../../../accounting/presentation/screens/journal_entries_screen.dart';
 import '../invoice_status.dart';
+import '../../../../shared/widgets/load_more_bar.dart';
+import '../../../common/presentation/providers/resource_providers.dart';
 import '../providers/invoice_providers.dart';
 import 'invoice_detail_dialog.dart';
 import 'invoice_editor_screen.dart';
@@ -285,7 +287,10 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
               DropdownMenuItem(value: 'posted', child: Text(l10n.posted)),
               DropdownMenuItem(value: 'reversed', child: Text(l10n.reversed)),
             ],
-            onChanged: (value) => setState(() => _status = value ?? ''),
+            onChanged: (value) {
+              setState(() => _status = value ?? '');
+              ref.read(provider.notifier).applyFilters({'status': ?(_status.isEmpty ? null : _status)});
+            },
           ),
           const SizedBox(width: 12),
           IconButton(
@@ -319,7 +324,10 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
                 'لا توجد فواتير شراء بعد. اضغط «فاتورة شراء جديدة» لتسجيل أول فاتورة.',
                 'No purchase invoices yet. Choose "New purchase invoice" to record the first one.',
               ),
-        data: (rows) => RecordsTable(
+        data: (rows) => _withMore(
+          provider,
+          rows,
+          RecordsTable(
           rows: _filter(rows),
           onTap: _openDetail,
           columns: [
@@ -413,7 +421,29 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
             ];
           },
         ),
+        ),
       ),
+    );
+  }
+
+  /// The table, with the "show more" line under it when the server holds more rows.
+  Widget _withMore(
+    AsyncNotifierProvider<JsonListController, List<Json>> provider,
+    List<Json> rows,
+    Widget table,
+  ) {
+    final notifier = ref.read(provider.notifier);
+    if (!notifier.hasMore) return table;
+    return Column(
+      children: [
+        Expanded(child: table),
+        LoadMoreBar(
+          shown: rows.length,
+          total: notifier.total,
+          arabic: Localizations.localeOf(context).languageCode == 'ar',
+          onLoadMore: notifier.loadMore,
+        ),
+      ],
     );
   }
 

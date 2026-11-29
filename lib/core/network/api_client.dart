@@ -297,6 +297,12 @@ class ApiClient {
     }
   }
 
+  /// The row count the server reported with the latest list response of a path
+  /// (null when it did not report one). Paged lists use it to know whether more
+  /// pages exist.
+  int? lastTotalFor(String path) => _lastTotals[path];
+  final Map<String, int> _lastTotals = {};
+
   /// Reads an endpoint that returns a collection.
   ///
   /// The API answers either with `{ items: [...], total: n }` for paginated
@@ -329,6 +335,11 @@ class ApiClient {
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .toList(growable: false);
+    if (data is Map && data['total'] is num) {
+      _lastTotals[path] = (data['total'] as num).toInt();
+    } else {
+      _lastTotals.remove(path);
+    }
     if (cacheKey != null) {
       _referenceCache[cacheKey] = (at: DateTime.now(), rows: rows);
     }

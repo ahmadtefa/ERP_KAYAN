@@ -24,10 +24,16 @@ extension InvoiceKindPaths on InvoiceKind {
 
 class SalesInvoicesController extends JsonListController {
   @override
+  bool get paged => true;
+
+  @override
   String get resourcePath => '/sales/invoices';
 }
 
 class PurchaseInvoicesController extends JsonListController {
+  @override
+  bool get paged => true;
+
   @override
   String get resourcePath => '/purchases/invoices';
 }

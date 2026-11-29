@@ -25,6 +25,7 @@ import '../../../common/presentation/screens/module_scaffold.dart';
 import '../providers/chart_of_accounts_providers.dart';
 import '../providers/cost_center_providers.dart';
 import '../../../data/presentation/widgets/list_export_actions.dart';
+import '../../../../shared/widgets/load_more_bar.dart';
 import '../../../data/presentation/widgets/document_export_actions.dart';
 
 /// A date the way a reader says it: 5 يناير 2026, or 5 January 2026.
@@ -37,6 +38,9 @@ String _dateLabel(BuildContext context, String raw) {
 }
 
 class JournalEntriesController extends JsonListController {
+  @override
+  bool get paged => true;
+
   @override
   String get resourcePath => '/accounting/journal-entries';
 }
@@ -223,7 +227,9 @@ class _JournalEntriesScreenState extends ConsumerState<JournalEntriesScreen> {
           'لا توجد قيود يومية بعد. اضغط «قيد جديد» لتسجيل أول قيد.',
           'No journal entries yet. Choose "New journal entry" to record the first one.',
         ),
-        data: (rows) => RecordsTable(
+        data: (rows) => _withMore(
+          rows,
+          RecordsTable(
           rows: rows,
           columns: [
             ColumnSpec(
@@ -326,7 +332,25 @@ class _JournalEntriesScreenState extends ConsumerState<JournalEntriesScreen> {
             ];
           },
         ),
+        ),
       ),
+    );
+  }
+
+  /// The table, with the "show more" line under it when the server holds more entries.
+  Widget _withMore(List<Json> rows, Widget table) {
+    final notifier = ref.read(journalEntriesProvider.notifier);
+    if (!notifier.hasMore) return table;
+    return Column(
+      children: [
+        Expanded(child: table),
+        LoadMoreBar(
+          shown: rows.length,
+          total: notifier.total,
+          arabic: Localizations.localeOf(context).languageCode == 'ar',
+          onLoadMore: notifier.loadMore,
+        ),
+      ],
     );
   }
 }
