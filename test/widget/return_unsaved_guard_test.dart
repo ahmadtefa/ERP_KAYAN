@@ -90,7 +90,7 @@ void main() {
     final api = _ReturnApi()..failSource = true;
     final container = ProviderContainer(overrides:[apiClientProvider.overrideWithValue(api),
       currentUserProvider.overrideWithValue(const AppUser(id:'u',username:'u',fullName:'u',companyId:'c',branchId:'branch',
-        permissions:['sales.invoices.create']))]);
+        permissions:['sales.returns.manage']))]);
     addTearDown(container.dispose);
     final router = GoRouter(initialLocation:'/return',routes:[
       GoRoute(path:'/return',onExit:(_,state) => container.read(draftExitGuardProvider).canLeave(state.pageKey),
@@ -156,7 +156,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize); addTearDown(tester.view.resetDevicePixelRatio);
       final container = ProviderContainer(overrides:[
         currentUserProvider.overrideWithValue(AppUser(id:'user',username:'user',fullName:'User',companyId:'company',branchId:'branch',
-          permissions:const ['sales.invoices.create','purchases.invoices.create'])),
+          permissions:const ['sales.returns.manage','purchases.returns.manage'])),
         apiClientProvider.overrideWithValue(_ReturnApi()),
       ]);
       addTearDown(container.dispose);

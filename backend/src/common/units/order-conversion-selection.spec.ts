@@ -32,7 +32,7 @@ describe('explicit order conversion selection', () => {
       itemId: `item-${id}`, description: id, quantity: D(10), invoicedQuantity: D(0),
       unitPrice: D(3), taxRate: D(0), discountPercent: D(5), unitName: null, unitFactor: null });
     const order = { id: 'order', orderNumber: 'O-1', status: 'APPROVED',
-      customerId: 'customer', supplierId: 'supplier', lines: [line('one'), line('two')] };
+      customerId: 'customer', supplierId: 'supplier', currency: 'EGP', lines: [line('one'), line('two')] };
     const update = jest.fn(async (args: unknown) => { void args; return {}; });
     const findPrevious = jest.fn(async (): Promise<{ id: string; orderConversionHash: string; deletedAt: null; status: string } | null> => null);
     const tx = { $queryRaw: jest.fn(async () => [{ id: 'order' }]),
