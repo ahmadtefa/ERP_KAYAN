@@ -257,8 +257,8 @@ async function main() {
   const vat = await must('VAT return for the window', `/reports/vat-return?from=2025-11-01&to=2025-12-31`);
   if (vat) {
     check('VAT return: output tax = 1498 - 105 = 1393 and input tax 5516 for this data',
-      Number(vat.totals?.outputTax) >= 1393 - 0.0001 && Number(vat.totals?.inputTax) >= 5516 - 0.0001,
-      `output ${vat.totals?.outputTax}, input ${vat.totals?.inputTax} (other data may add to a shared database); response keys ${Object.keys(vat ?? {}).join(',')}`);
+      Number(vat.output?.tax ?? vat.totals?.outputTax) >= 1393 - 0.0001 && Number(vat.input?.tax ?? vat.totals?.inputTax) >= 5516 - 0.0001,
+      `output ${vat.output?.tax ?? vat.totals?.outputTax}, input ${vat.input?.tax ?? vat.totals?.inputTax} (other data may add to a shared database); response keys ${Object.keys(vat ?? {}).join(',')}`);
   }
 
 
