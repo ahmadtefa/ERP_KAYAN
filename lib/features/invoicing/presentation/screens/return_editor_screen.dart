@@ -177,6 +177,9 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
   List<Json> _eligibleInvoices(List<Json> invoices, String? branchId) =>
       invoices.where((invoice) {
         if (text(invoice, 'status').toLowerCase() != 'posted') return false;
+        // An invoice that posted returns have already taken back in full has nothing left to return.
+        final total = Decimal.tryParse(text(invoice, 'totalAmount')) ?? Decimal.zero;
+        if (total > Decimal.zero && (Decimal.tryParse(text(invoice, 'returnedAmount')) ?? Decimal.zero) >= total) return false;
         if (branchId == null) return true;
         return text(invoice, 'branchId') == branchId;
       }).toList(growable: false);
