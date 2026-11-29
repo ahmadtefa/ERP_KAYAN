@@ -1115,8 +1115,8 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
         _action('approve', t('اعتماد المستوى', 'Approve level')),
       if (status == 'PENDING_APPROVAL' && mayDecide)
         _action('return', t('إرجاع للتعديل', 'Return for amendment')),
-      if (['PENDING_APPROVAL', 'REVIEWED'].contains(status) &&
-          can('inventory.transfer.review'))
+      if ((status == 'PENDING_APPROVAL' && mayDecide) ||
+          (status == 'REVIEWED' && can('inventory.transfer.review')))
         _action('reject', t('رفض', 'Reject')),
       if (status == 'REVIEWED' && can('inventory.transfer.approve'))
         _action('approve', t('اعتماد', 'Approve')),
@@ -1240,8 +1240,11 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
     if (existingPending != null && existingPending.action != action) {
       await showAppError(
         context,
-        const ValidationFailure(
-          'Review the saved uncertain operation before another stock action.',
+        ValidationFailure(
+          t(
+            'توجد عملية غير مؤكدة محفوظة لهذا التحويل. افتح نفس الإجراء السابق وراجع بياناته قبل أي إجراء مخزني آخر. لم يتغير شيء.',
+            'An uncertain operation is saved for this transfer. Open the same earlier action and review its entries before any other stock action. Nothing changed.',
+          ),
         ),
       );
       return;

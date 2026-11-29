@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Headers, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { canReadCost } from '../../common/auth/cost-visibility';
@@ -96,8 +96,11 @@ export class StockTransfersController {
     );
   }
 
+  /// Under a configured chain, who may reject is whoever may decide the pending level (its
+  /// permission, role and the separation rule, checked by the approval service), not whoever
+  /// holds the review permission. Without a chain the historical reviewer rule stands.
   @Post(':id/reject')
-  @RequirePermissions('inventory.transfer.review')
+  @RequirePermissions('inventory.transfer.read')
   async reject(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -105,6 +108,10 @@ export class StockTransfersController {
     @Headers('idempotency-key') key: string,
   ) {
     await this.assertPair(user, id, 'approve');
+    const chain = await this.service.chainFor(user.companyId, await this.service.findOne(user.companyId, id));
+    if (chain.source === 'LEGACY' && !user.isSuperAdmin && !(user.permissions ?? []).includes('inventory.transfer.review')) {
+      throw new ForbiddenException({ code: 'STOCKXFER_REJECT_NEEDS_REVIEW', message: 'Rejecting a transfer needs the permission to review transfers' });
+    }
     return this.present(
       user,
       this.service.reject(user.companyId, user.userId, id, key, body.reason, this.actor(user)),

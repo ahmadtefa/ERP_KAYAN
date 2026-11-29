@@ -5,6 +5,10 @@ const Map<String, List<String>> transferLocationRefusals = {
     'الطلب بلا معرّف تكرار. أغلق الشاشة وافتحها من جديد ثم أعد المحاولة. لم يتغير شيء.',
     'The request has no repeat-protection identifier. Close the screen, open it again and retry. Nothing changed.',
   ],
+  'STOCKXFER_REJECT_NEEDS_REVIEW': [
+    'رفض التحويل يحتاج صلاحية مراجعة التحويلات. اطلب الصلاحية من المدير أو سلّم الرفض لمن يملكها. لم يتغير شيء.',
+    'Rejecting a transfer needs the permission to review transfers. Ask the administrator for it or hand the rejection to someone who has it. Nothing changed.',
+  ],
   'STOCKXFER_LINE_COUNT': [
     'التحويل يحتاج من سطر إلى 500 سطر. أضف سطرًا أو قسّم التحويل ثم احفظ. لم يُحفظ شيء.',
     'A transfer needs 1 to 500 lines. Add a line or split the transfer and save. Nothing was saved.',
