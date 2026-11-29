@@ -76,6 +76,8 @@ async function stock(companyId, branchId, itemId) {
 }
 
 /// Debit and credit per account code over exactly the journal entries this scenario made.
+const money = (v) => Number(v ?? 0);
+
 async function totals(entryIds, bankCode) {
   const rows = await sql(
     `SELECT a.code, SUM(l.debit)::text AS debit, SUM(l.credit)::text AS credit

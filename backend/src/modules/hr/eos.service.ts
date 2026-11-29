@@ -93,7 +93,7 @@ export class EosService {
         entry.push({ accountId: settings.provisionAccountId, credit: f4(total), description: `End-of-service provision ${month}` });
         const posted = await this.posting.post(tx, {
           companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: payrollEntryDate(month), description: `End-of-service accrual ${month}`,
-          sourceType: 'EOS_ACCRUAL', sourceId: run.id, sourceNumber: `EOS-${month}`, lines: entry,
+          sourceType: 'EOS_ACCRUAL', sourceId: id, sourceNumber: `EOS-${month}`, lines: entry,
         });
         await tx.$executeRaw(Prisma.sql`
           INSERT INTO hr_eos_accruals (id, "companyId", month, "runId", "accrualPercent", total, "journalEntryId", "postedBy")
