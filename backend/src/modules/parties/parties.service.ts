@@ -1,3 +1,4 @@
+import { strictDay } from '../reports/strict-date';
 import { fieldError, fieldErrorsOf } from '../../common/validation/field-errors';
 import {
   BadRequestException,
@@ -476,10 +477,11 @@ export class PartiesService {
     const row = await model.findFirst({ where: { id, companyId, deletedAt: null } });
     if (!row) throw new NotFoundException({ code: kind === 'customer' ? 'CUSTOMER_NOT_FOUND' : 'SUPPLIER_NOT_FOUND', message: `${kind} not found` });
 
-    const to = query.to ? new Date(`${query.to.slice(0, 10)}T23:59:59.999Z`) : new Date();
-    const from = query.from
-      ? new Date(`${query.from.slice(0, 10)}T00:00:00.000Z`)
-      : new Date(0);
+    const to = query.to ? strictDay(query.to, 'to', true) : new Date();
+    const from = query.from ? strictDay(query.from, 'from', false) : new Date(0);
+    if (from > to) {
+      throw new BadRequestException({ code: 'DATE_RANGE_REVERSED', message: '"from" must not be after "to"' });
+    }
 
     const invoiceWhere = {
       companyId,

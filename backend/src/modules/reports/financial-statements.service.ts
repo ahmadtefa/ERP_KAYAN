@@ -1,3 +1,4 @@
+import { strictDay } from './strict-date';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AccountType, Prisma } from '@prisma/client';
 
@@ -9,9 +10,9 @@ const MONEY_SCALE = 4;
 /// are "the year so far" - which is what a person opening a report expects to
 /// see.
 function rangeOf(query: { from?: string; to?: string }) {
-  const to = query.to ? new Date(`${query.to.slice(0, 10)}T23:59:59.999Z`) : new Date();
+  const to = query.to ? strictDay(query.to, 'to', true) : new Date();
   const from = query.from
-    ? new Date(`${query.from.slice(0, 10)}T00:00:00.000Z`)
+    ? strictDay(query.from, 'from', false)
     : new Date(Date.UTC(to.getUTCFullYear(), 0, 1));
   if (from > to) throw new BadRequestException({ code: 'DATE_RANGE_REVERSED', message: '"from" must not be after "to"' });
   return { from, to };
