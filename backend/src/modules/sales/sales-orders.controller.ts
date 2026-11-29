@@ -70,7 +70,10 @@ export class SalesOrdersController {
     @Param('id') id: string,
     @Body() dto: { reason?: string },
   ) {
-    return this.service.cancel(user.companyId, user.userId, id, dto?.reason).then((result) => this.redact(user, result));
+    // A draft may be cancelled by whoever can create orders; an approved
+    // order is a commitment, so cancelling it takes the approver's permission.
+    const mayCancelApproved = user.isSuperAdmin || ['sales.orders.approve', 'sales.orders.manage'].some((code) => (user.permissions ?? []).includes(code));
+    return this.service.cancel(user.companyId, user.userId, id, dto?.reason, mayCancelApproved).then((result) => this.redact(user, result));
   }
 
   @Post(':id/invoice')

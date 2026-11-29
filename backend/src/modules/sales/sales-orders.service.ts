@@ -420,7 +420,7 @@ export class SalesOrdersService {
     return approved;
   }
 
-  async cancel(companyId: string, userId: string, id: string, reason?: string) {
+  async cancel(companyId: string, userId: string, id: string, reason?: string, mayCancelApproved = true) {
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id FROM sales_orders WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid
@@ -430,6 +430,9 @@ export class SalesOrdersService {
       const order = await tx.salesOrder.findFirst({ where: { id, companyId, deletedAt: null } });
       if (!order) throw new NotFoundException({ code: 'SALES_ORDER_NOT_FOUND', message: 'Sales order not found' });
       if (order.status === OrderStatus.CANCELLED) throw new BadRequestException({ code: 'SALES_ORDER_CANCELLED', message: 'This order is already cancelled' });
+      if (order.status !== OrderStatus.DRAFT && !mayCancelApproved) {
+        throw new BadRequestException({ code: 'SALES_ORDER_CANCEL_NEEDS_APPROVER', message: 'Cancelling an approved order needs the permission to approve sales orders' });
+      }
       const activeInvoices = await tx.salesInvoice.count({
         where: { companyId, salesOrderId: id, deletedAt: null, status: { not: 'REVERSED' } },
       });

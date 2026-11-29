@@ -141,6 +141,10 @@ const Map<String, List<String>> salesRefusals = {
     'انتهت صلاحية عرض السعر فلا يمكن تسجيل قبول أو رفض عليه. أنشئ عرضًا جديدًا بتاريخ صلاحية جديد. لم يتغير شيء.',
     'This quotation has expired, so an acceptance or rejection cannot be recorded on it. Create a new quotation with a new validity date. Nothing changed.',
   ],
+  'SALES_ORDER_CANCEL_NEEDS_APPROVER': [
+    'إلغاء أمر بيع معتمد يحتاج صلاحية اعتماد أوامر البيع، ولا يكفي إنشاؤها. اطلب الإلغاء من المعتمد. لم يتغير شيء.',
+    'Cancelling an approved sales order needs the permission to approve sales orders; creating orders is not enough. Ask an approver to cancel it. Nothing changed.',
+  ],
   'QUOTE_ALREADY_STATUS': [
     'عرض السعر في هذه الحالة بالفعل. حدّث الشاشة لترى حالته. لم يتغير شيء.',
     'The quotation is already in this status. Reload the screen to see its state. Nothing changed.',
