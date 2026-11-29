@@ -11,6 +11,8 @@ import '../../../shared/widgets/records_table.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../auth/presentation/providers/auth_providers.dart';
 import '../../common/presentation/providers/resource_providers.dart';
+import '../../cash/presentation/providers/cash_providers.dart';
+import '../../cash/voucher_allocation.dart';
 import '../../common/presentation/screens/module_scaffold.dart';
 
 /// Cheques received from customers and issued to suppliers.
@@ -388,6 +390,9 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
         FieldSpec('chequeNumber', _arabic ? 'رقم الشيك' : 'Cheque number', required: true, maxLength: 64),
         FieldSpec('bankName', _arabic ? 'اسم البنك' : 'Bank name', required: true, maxLength: 160),
         FieldSpec('amount', _arabic ? 'المبلغ' : 'Amount', kind: FieldKind.decimal, required: true,
+          helper: _arabic
+              ? 'عند التحصيل يُسدَّد المبلغ من أقدم الفواتير المستحقة على الطرف أولًا.'
+              : 'When the cheque is collected, the amount settles the party\'s oldest open invoices first.',
           validator: (v) {
             final n = double.tryParse(v.trim());
             return n == null || n <= 0
@@ -410,7 +415,25 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
       ],
       onSubmit: (values) async {
         final received = text(values, 'direction') == 'RECEIVED';
+        // Like a cash voucher: the amount settles the party's oldest open invoices first. The lookup runs
+        // before the POST, so a failed lookup leaves the form editable.
+        final partyId = text(values, received ? 'customerId' : 'supplierId');
+        var allocations = const <Json>[];
+        if (partyId.isNotEmpty) {
+          final invoices = openInvoicesProvider((
+            kind: received ? 'customer' : 'supplier',
+            partyId: partyId,
+          ));
+          ref.invalidate(invoices);
+          final open = await ref.read(invoices.future);
+          allocations = planAllocations(
+            openInvoices: open,
+            amount: text(values, 'amount').trim(),
+            isReceipt: received,
+          );
+        }
         await api.post('/cheques', body: {
+          if (allocations.isNotEmpty) 'allocations': allocations,
           'direction': text(values, 'direction'),
           if (received) 'customerId': text(values, 'customerId') else 'supplierId': text(values, 'supplierId'),
           'chequeNumber': text(values, 'chequeNumber').trim(),
