@@ -474,7 +474,7 @@ export class StockTransfersService {
       for (const [index, entry] of quantities.entries()) {
         const old = current.lines.find(x => x.id === entry.line.id)!;
         const docLine = doc.lines[index] as { unitCost?: string } | undefined;
-        await tx.stockTransferLine.update({ where: { id: entry.line.id }, data: { dispatchedQuantity: old.dispatchedQuantity.add(entry.quantity), unitCost: docLine?.unitCost ?? old.unitCost } });
+        await tx.stockTransferLine.update({ where: { id: entry.line.id }, data: { dispatchedQuantity: old.dispatchedQuantity.add(entry.quantity), unitCost: docLine?.unitCost !== undefined && old.dispatchedQuantity.greaterThan(0) ? old.dispatchedQuantity.mul(old.unitCost).add(entry.quantity.mul(new Prisma.Decimal(docLine.unitCost))).div(old.dispatchedQuantity.add(entry.quantity)).toDecimalPlaces(4) : (docLine?.unitCost ?? old.unitCost) } });
         if (entry.line.sourceBatchId) {
           const sourceBatch = await tx.itemBatch.findFirst({ where: { id: entry.line.sourceBatchId } });
           const transitBatch = sourceBatch ? await tx.itemBatch.findFirst({ where: { companyId, warehouseId: transit.id, itemId: entry.line.itemId, batchNumber: sourceBatch.batchNumber, deletedAt: null } }) : null;

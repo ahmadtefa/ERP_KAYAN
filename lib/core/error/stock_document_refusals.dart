@@ -73,6 +73,10 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'كمية التحويل يجب أن تكون أكبر من صفر. صحّح الكمية ثم احفظ. لم يُحفظ شيء.',
     'The transfer quantity must be above zero. Correct the quantity and save. Nothing was saved.',
   ],
+  'STOCKDOC_COUNT_WAREHOUSE_REQUIRED': [
+    'هذا الفرع فيه أكثر من مخزن، والجرد يُقارن بمخزن واحد. اختر المخزن الذي جرى جرده ثم احفظ الجرد. لم يُحفظ شيء.',
+    'This branch has more than one warehouse, and a count is compared with one warehouse. Choose the warehouse that was counted and save the count. Nothing was saved.',
+  ],
   'STOCKDOC_COUNT_QTY_REQUIRED': [
     'سطر الجرد يحتاج الكمية التي عُدّت فعلًا. اكتبها أو احذف السطر ثم احفظ. لم يُحفظ شيء.',
     'A count line needs the quantity that was actually counted. Enter it or delete the line and save. Nothing was saved.',

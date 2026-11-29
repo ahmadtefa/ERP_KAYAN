@@ -645,6 +645,7 @@ export class StockDocumentsService {
 
       const fromWarehouseId = dto.fromWarehouseId ? String(dto.fromWarehouseId) : null;
       const toWarehouseId = dto.toWarehouseId ? String(dto.toWarehouseId) : null;
+      if (kind === StockDocumentKind.COUNT && !toWarehouseId) await this.assertCountNamesWarehouse(tx, companyId, targetBranch);
 
       const movesBetweenBranches = Boolean(dto.fromBranchId) && String(dto.fromBranchId) !== targetBranch;
       const movesBetweenWarehouses =
@@ -1137,6 +1138,7 @@ export class StockDocumentsService {
       // Where the goods are: named on the document, or the branch's default
       // for a document that names none. Resolved here so a transfer between
       // two piles cannot be half-recorded.
+      if (document.kind === StockDocumentKind.COUNT && !document.toWarehouseId) await this.assertCountNamesWarehouse(tx, companyId, document.branchId);
       const toWarehouseId = await this.warehouses.resolve(
         tx,
         companyId,
@@ -1219,8 +1221,17 @@ export class StockDocumentsService {
           // Prefer the source shelf's own average; when the ledger service is
           // not available (or the shelf holds nothing) fall back to the branch
           // average of the source, and to the draft cost when nothing is held.
+          // Goods leaving a transit warehouse are received at the cost they were
+          // sent at (the transfer line carries it). The transit shelf blends every
+          // open transfer of the item, so its average would price this receipt
+          // with somebody else's cost.
+          const transitSource = typeof (tx as unknown as { warehouse?: { findFirst?: unknown } }).warehouse?.findFirst === 'function'
+            ? await tx.warehouse.findFirst({ where: { id: fromWarehouseId as string, companyId }, select: { isTransit: true } })
+            : null;
           let unitCost: Prisma.Decimal;
-          if (typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
+          if (transitSource?.isTransit && line.unitCost.greaterThan(0)) {
+            unitCost = line.unitCost.toDecimalPlaces(MONEY_SCALE);
+          } else if (typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
             const sourceShelf = await this.ledger.position(tx, {
               companyId,
               branchId: document.fromBranchId as string,
@@ -1439,7 +1450,15 @@ export class StockDocumentsService {
           quantity = counted.minus(bookQuantity);
           // Shortfalls consume existing inventory at its locked moving-average
           // cost; a draft's arbitrary price cannot rewrite that valuation.
-          if (quantity.isNegative() || unitCost.isZero()) unitCost = averageCost;
+          if (quantity.isNegative() || unitCost.isZero()) {
+            unitCost = averageCost;
+            // The counted pile's own average, not the branch blend, prices a
+            // shortfall or a zero-cost surplus in that pile.
+            if (toWarehouseId && typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
+              const pile = await this.ledger.position(tx, { companyId, branchId: document.branchId, warehouseId: toWarehouseId, itemId: line.itemId });
+              if (pile.quantity.greaterThan(0)) unitCost = pile.unitCost.toDecimalPlaces(MONEY_SCALE);
+            }
+          }
           await tx.stockDocumentLine.update({
             where: { id: line.id },
             data: { quantity, unitCost, totalCost: unitCost.mul(quantity.abs()).toDecimalPlaces(MONEY_SCALE) },
@@ -2023,6 +2042,18 @@ export class StockDocumentsService {
   // ------------------------------------------------------------------ helpers
 
   /// The branch balance, locked for the rest of the transaction.
+  /// A count compares what was counted with the book figure of ONE warehouse.
+  /// A branch with two or more warehouses must say which one: defaulting to the
+  /// branch's default warehouse would read every item counted elsewhere as a
+  /// surplus.
+  private async assertCountNamesWarehouse(tx: Prisma.TransactionClient, companyId: string, branchId: string): Promise<void> {
+    if (typeof (tx as unknown as { warehouse?: { count?: unknown } }).warehouse?.count !== 'function') return;
+    const piles = await tx.warehouse.count({ where: { companyId, branchId, deletedAt: null, isActive: true, isTransit: false } });
+    if (piles > 1) {
+      throw new BadRequestException({ code: 'STOCKDOC_COUNT_WAREHOUSE_REQUIRED', message: 'This branch has more than one warehouse; a stock count must name the warehouse that was counted.' });
+    }
+  }
+
   private async balance(
     tx: Prisma.TransactionClient,
     companyId: string,
