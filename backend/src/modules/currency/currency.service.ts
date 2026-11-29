@@ -120,12 +120,15 @@ export class CurrencyService {
       const rateDate = validDate(input.rateDate);
       const rate = parseRate(input.rate);
       const note = input.note ? String(input.note).trim().slice(0, 200) : null;
+      const [previous] = await this.prisma.$queryRaw<Array<{ rate: Prisma.Decimal }>>(Prisma.sql`
+        SELECT rate FROM exchange_rates
+         WHERE "companyId" = ${companyId}::uuid AND "currencyCode" = ${code} AND "rateDate" = ${rateDate}::date`);
       await this.prisma.$executeRaw(Prisma.sql`
         INSERT INTO exchange_rates (id,"companyId","currencyCode","rateDate",rate,note,"createdBy")
         VALUES (${randomUUID()}::uuid, ${companyId}::uuid, ${code}, ${rateDate}::date, ${rate.toFixed(RATE_SCALE)}::numeric, ${note}, ${userId}::uuid)
         ON CONFLICT ("companyId","currencyCode","rateDate")
         DO UPDATE SET rate = EXCLUDED.rate, note = EXCLUDED.note, "createdBy" = EXCLUDED."createdBy", "createdAt" = now()`);
-      await this.audit.record({ companyId, userId, action: 'RATE_SET', entity: 'exchange_rates', entityId: `${code}:${rateDate}`, after: { rate: rate.toFixed(RATE_SCALE) } });
+      await this.audit.record({ companyId, userId, action: 'RATE_SET', entity: 'exchange_rates', entityId: `${code}:${rateDate}`, before: previous ? { rate: new Prisma.Decimal(previous.rate).toFixed(RATE_SCALE) } : undefined, after: { rate: rate.toFixed(RATE_SCALE) } });
       return { code, rateDate, rate: rate.toFixed(RATE_SCALE), note };
     } catch (error) {
       return asHttp(error);

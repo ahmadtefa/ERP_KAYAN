@@ -145,7 +145,7 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
         FieldSpec('rateDate', _arabic ? 'التاريخ' : 'Date', kind: FieldKind.date, required: true, section: _arabic ? 'سعر الصرف' : 'Exchange rate'),
         FieldSpec(
           'rate',
-          _arabic ? 'عدد الجنيهات للوحدة الواحدة' : 'Pounds for one unit',
+          _arabic ? 'عدد وحدات عملة الشركة الأساسية لكل وحدة واحدة' : 'Company base-currency units for one unit',
           kind: FieldKind.decimal,
           required: true,
           helper: _arabic ? 'اكتب السعر كما تريد استخدامه. لا يُجلب سعر تلقائيًا. سعر نفس اليوم يُستبدل.' : 'Type the rate you want to use. No rate is fetched automatically. A rate for the same day is replaced.',

@@ -485,6 +485,9 @@ export class CompanyService {
           branchId,
           tx,
         );
+      } else if (dto.kind === 'HEADQUARTERS' && branch.parentBranchId) {
+        // Becoming the headquarters ends any parent link it had.
+        parentBranchId = null;
       }
 
       const updated = await tx.branch.update({

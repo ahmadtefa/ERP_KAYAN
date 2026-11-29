@@ -26,7 +26,10 @@ export function parseRate(value: unknown): Prisma.Decimal {
   const rate = new Prisma.Decimal(text);
   if (rate.lte(0)) throw new CurrencyError('CURRENCY_RATE_BAD', 'Exchange rate must be greater than zero');
   if (rate.gte(new Prisma.Decimal('1000000000'))) throw new CurrencyError('CURRENCY_RATE_BAD', 'Exchange rate is too large');
-  return rate.toDecimalPlaces(RATE_SCALE, Prisma.Decimal.ROUND_HALF_UP);
+  const rounded = rate.toDecimalPlaces(RATE_SCALE, Prisma.Decimal.ROUND_HALF_UP);
+  // A rate too small to keep after rounding would be stored as zero.
+  if (rounded.lte(0)) throw new CurrencyError('CURRENCY_RATE_BAD', 'Exchange rate must be greater than zero');
+  return rounded;
 }
 
 /** Foreign amount times rate, half-up to 4 places. */

@@ -680,6 +680,16 @@ class _BranchesCard extends ConsumerWidget {
                             onPressed: () => _editBranch(context, ref, branch),
                           ),
                           if (canEdit) IconButton(
+                            tooltip: branch['isActive'] == false
+                                ? (Localizations.localeOf(context).languageCode == 'ar' ? 'إعادة تفعيل الفرع' : 'Reactivate branch')
+                                : (Localizations.localeOf(context).languageCode == 'ar' ? 'إيقاف الفرع' : 'Deactivate branch'),
+                            icon: Icon(
+                              branch['isActive'] == false ? Icons.play_circle_outline : Icons.pause_circle_outline,
+                              size: 20,
+                            ),
+                            onPressed: () => _toggleBranch(context, ref, branch),
+                          ),
+                          if (canEdit) IconButton(
                             tooltip: l10n.deleteBranch,
                             icon: const Icon(Icons.delete_outline, size: 20),
                             onPressed: () =>
@@ -819,6 +829,29 @@ Future<void> _editBranch(
     showMessage(context, l10n.branchSaved);
   } else {
     showMessage(context, error, error: true);
+  }
+}
+
+Future<void> _toggleBranch(
+  BuildContext context,
+  WidgetRef ref,
+  Map<String, dynamic> branch,
+) async {
+  final active = branch['isActive'] != false;
+  final error = await ref
+      .read(branchesProvider.notifier)
+      .updateBranch('${branch['id']}', {'isActive': !active});
+  if (!context.mounted) return;
+  if (error != null) {
+    showMessage(context, error, error: true);
+  } else {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    showMessage(
+      context,
+      active
+          ? (arabic ? 'أُوقف الفرع، وتبقى بياناته وحركاته محفوظة.' : 'The branch is deactivated and its data and movements are kept.')
+          : (arabic ? 'أُعيد تفعيل الفرع.' : 'The branch is active again.'),
+    );
   }
 }
 
