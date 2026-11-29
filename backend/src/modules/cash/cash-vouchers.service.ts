@@ -250,7 +250,7 @@ export class CashVouchersService {
       allocations?: AllocationInput[];
       exchangeRate?: string | number;
     },
-    options: { discloseBalance?: boolean } = {},
+    options: { discloseBalance?: boolean; branchScope?: string[] | null } = {},
   ) {
     if (!branchId) {
       throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
@@ -424,10 +424,10 @@ export class CashVouchersService {
     companyId: string,
     userId: string,
     id: string,
-    options: { discloseBalance?: boolean } = {},
+    options: { discloseBalance?: boolean; branchScope?: string[] | null } = {},
   ) {
     const voucher = await this.prisma.cashVoucher.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(options.branchScope ?? null) },
       include: {
         allocations: true,
         cashAccount: { select: { id: true, accountId: true, isActive: true, code: true } },
@@ -872,10 +872,10 @@ export class CashVouchersService {
     userId: string,
     id: string,
     reason?: string,
-    options: { discloseBalance?: boolean } = {},
+    options: { discloseBalance?: boolean; branchScope?: string[] | null } = {},
   ) {
     const voucher = await this.prisma.cashVoucher.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(options.branchScope ?? null) },
       include: { allocations: true },
     });
     if (!voucher) throw new NotFoundException({ code: 'CASH_VOUCHER_NOT_FOUND', message: 'Cash voucher not found' });

@@ -134,6 +134,7 @@ export class CashController {
   postVoucher(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.vouchers.post(user.companyId, user.userId, id, {
       discloseBalance: mayReadCashBalance(user),
+      branchScope: branchReadScope(user),
     });
   }
 
@@ -146,6 +147,7 @@ export class CashController {
   ) {
     return this.vouchers.reverse(user.companyId, user.userId, id, body?.reason, {
       discloseBalance: mayReadCashBalance(user),
+      branchScope: branchReadScope(user),
     });
   }
 
@@ -201,6 +203,7 @@ export class CashController {
   postTransfer(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.transfers.post(user.companyId, user.userId, id, {
       discloseBalance: mayReadCashBalance(user),
+      branchScope: branchReadScope(user),
     });
   }
 
@@ -209,6 +212,7 @@ export class CashController {
   reverseTransfer(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.transfers.reverse(user.companyId, user.userId, id, {
       discloseBalance: mayReadCashBalance(user),
+      branchScope: branchReadScope(user),
     });
   }
 

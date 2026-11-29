@@ -110,7 +110,7 @@ export class CashTransfersService {
       amount: string | number;
       description?: string;
     },
-    options: { discloseBalance?: boolean } = {},
+    options: { discloseBalance?: boolean; branchScope?: string[] | null } = {},
   ) {
     if (!branchId) {
       throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
@@ -206,10 +206,10 @@ export class CashTransfersService {
     companyId: string,
     userId: string,
     id: string,
-    options: { discloseBalance?: boolean } = {},
+    options: { discloseBalance?: boolean; branchScope?: string[] | null } = {},
   ) {
     const transfer = await this.prisma.cashTransfer.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(options.branchScope ?? null) },
       include: {
         fromCashAccount: { select: { accountId: true, isActive: true, code: true } },
         toCashAccount: { select: { accountId: true, isActive: true, code: true } },
@@ -278,10 +278,10 @@ export class CashTransfersService {
     companyId: string,
     userId: string,
     id: string,
-    options: { discloseBalance?: boolean } = {},
+    options: { discloseBalance?: boolean; branchScope?: string[] | null } = {},
   ) {
     const transfer = await this.prisma.cashTransfer.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(options.branchScope ?? null) },
     });
     if (!transfer) throw new NotFoundException({ code: 'TRANSFER_NOT_FOUND', message: 'Transfer not found' });
     if (transfer.status !== InvoiceStatus.POSTED || !transfer.journalEntryId) {
