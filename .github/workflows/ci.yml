@@ -589,6 +589,10 @@ jobs:
         working-directory: tools/k6
         run: |
           k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 -e BASELINE_VUS=5 -e SPIKE_VUS=30 --summary-export=/tmp/k6-spike.json spike.js
+      - name: Concurrent posting script (20 users post invoices on the same items)
+        working-directory: tools/k6
+        run: |
+          k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 -e VUS=20 -e DURATION=30s --summary-export=/tmp/k6-post.json post.js
       - name: API log when a step failed
         if: failure()
         run: tail -n 200 /tmp/kayan-k6-api.log

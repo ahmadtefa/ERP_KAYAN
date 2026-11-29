@@ -467,6 +467,7 @@ model JournalEntry {
   @@unique([companyId, entryNumber])
   @@index([companyId, entryDate])
   @@index([companyId, status])
+  @@index([companyId, branchId, entryDate])
   @@map("journal_entries")
 }
 
@@ -1038,6 +1039,7 @@ model CashVoucher {
   @@index([companyId, voucherDate])
   @@index([companyId, status])
   @@index([cashAccountId, voucherDate])
+  @@index([companyId, branchId, voucherDate])
   @@map("cash_vouchers")
 }
 
@@ -1957,6 +1959,8 @@ model SalesInvoice {
   @@unique([companyId, invoiceNumber])
   @@index([companyId, invoiceDate])
   @@index([companyId, status])
+  @@index([companyId, customerId, invoiceDate])
+  @@index([companyId, branchId, invoiceDate])
   @@map("sales_invoices")
 }
 
@@ -2118,6 +2122,8 @@ model PurchaseInvoice {
   @@unique([companyId, invoiceNumber])
   @@index([companyId, invoiceDate])
   @@index([companyId, status])
+  @@index([companyId, supplierId, invoiceDate])
+  @@index([companyId, branchId, invoiceDate])
   @@map("purchase_invoices")
 }
 

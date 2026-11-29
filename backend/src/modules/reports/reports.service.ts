@@ -281,13 +281,10 @@ export class ReportsService {
       },
       select: {
         customerId: true,
-        invoiceNumber: true,
-        invoiceDate: true,
         documentType: true,
         totalAmount: true,
         paidAmount: true,
       },
-      orderBy: { invoiceDate: 'asc' },
     });
 
     // Money a customer paid that no invoice claimed is a credit on their
