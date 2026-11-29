@@ -234,7 +234,7 @@ export class JournalEntriesService {
           totalCredit: row.totalCredit.toFixed(MONEY_SCALE) },
       }, tx);
       return row;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
     return this.toResponse(created);
   }
 
@@ -468,7 +468,7 @@ export class JournalEntriesService {
         after: { status: updated.status, ...(action === 'CANCEL' ? { reason } : {}) },
       }, tx);
       return this.toResponse(updated);
-    });
+    }, { maxWait: 10000, timeout: 30000 });
   }
 
   /** Validate the actual lines and account state after claiming the entry.
@@ -696,7 +696,7 @@ export class JournalEntriesService {
         after: { reversalId: created.id, reversalNumber: created.entryNumber },
       }, tx);
       return created;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
     return this.toResponse(reversal);
   }
 

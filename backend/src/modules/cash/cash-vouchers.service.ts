@@ -121,7 +121,7 @@ export class CashVouchersService {
         companyId, userId, action: 'CANCEL_DRAFT', entity: 'cash_vouchers', entityId: id,
         after: { voucherNumber: voucher.voucherNumber },
       }, tx);
-    });
+    }, { maxWait: 10000, timeout: 30000 });
     return { id, cancelled: true };
   }
 
@@ -398,7 +398,7 @@ export class CashVouchersService {
           INSERT INTO voucher_exchange_rates ("voucherId", rate, "rateSource") VALUES (${voucher.id}::uuid, ${fx.rate.toString()}::numeric, ${fx.source})`);
       }
       return voucher;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     await this.audit.record({
       companyId,
@@ -833,7 +833,7 @@ export class CashVouchersService {
       });
 
       return { journal };
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     await this.audit.record({
       companyId,
@@ -954,7 +954,7 @@ export class CashVouchersService {
         new Date(),
         options.discloseBalance,
       );
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     await this.audit.record({
       companyId,

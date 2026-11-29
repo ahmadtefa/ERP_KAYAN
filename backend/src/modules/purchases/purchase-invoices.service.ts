@@ -246,7 +246,7 @@ export class PurchaseInvoicesService {
   ) {
     const created = await this.prisma.$transaction((tx) =>
       this.createInTransaction(companyId, branchId, userId, dto, tx, orderUnits),
-    );
+    { maxWait: 10000, timeout: 30000 });
 
     await this.audit.record({
       companyId,
@@ -528,7 +528,7 @@ export class PurchaseInvoicesService {
           },
         },
       });
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     await this.audit.record({
       companyId,
@@ -702,7 +702,7 @@ export class PurchaseInvoicesService {
       if (claimed.count !== 1) throw new BadRequestException({ code: 'INVOICE_CHANGED_RELOAD', message: 'Invoice was posted or cancelled concurrently' });
       await this.audit.recordRequired({ companyId, userId, action: 'CANCEL_DRAFT',
         entity: 'purchase_invoices', entityId: id, after: { invoiceNumber: invoice.invoiceNumber } }, tx);
-    });
+    }, { maxWait: 10000, timeout: 30000 });
     return { id, cancelled: true };
   }
 
@@ -929,7 +929,7 @@ export class PurchaseInvoicesService {
           journalNumber: journal.entryNumber,
         },
       }, tx);
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return this.findOne(companyId, id, mayReadCost);
   }
@@ -1178,7 +1178,7 @@ export class PurchaseInvoicesService {
         companyId, userId, action: 'REVERSE', entity: 'purchase_invoices', entityId: id,
         after: { reversalJournalNumber: reversal.entryNumber },
       }, tx);
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return this.findOne(companyId, id, mayReadCost);
   }
