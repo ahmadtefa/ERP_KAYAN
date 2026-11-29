@@ -40,6 +40,8 @@ function dependencies(prisma: Record<string, any>, posting = { post: jest.fn(), 
     // warehouse-guard suites; here it stays a permissive no-op mock.
     assertWarehouseAvailable: jest.fn().mockResolvedValue(undefined),
   };
+  // The branch and shelf stock books are moved by the shared ledger; its own suites cover its rules.
+  const ledger = { post: jest.fn().mockResolvedValue(undefined) };
   const service = new ReturnsService(
     prisma as never,
     numbers as never,
@@ -47,8 +49,9 @@ function dependencies(prisma: Record<string, any>, posting = { post: jest.fn(), 
     accounts as never,
     audit as never,
     warehouses as never,
+    ledger as never,
   );
-  return { service, numbers, posting, accounts, audit, warehouses };
+  return { service, numbers, posting, accounts, audit, warehouses, ledger };
 }
 
 function summaryFields(overrides: Record<string, unknown> = {}) {
@@ -388,9 +391,11 @@ describe('ReturnsService', () => {
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
     const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-1', entryNumber: 'JE-0001' }), reverse: jest.fn() };
-    const { service } = dependencies(prisma, posting);
+    const { service, ledger } = dependencies(prisma, posting);
 
     await service.postSalesReturn(COMPANY_ID, USER_ID, RETURN_ID);
+    // The shelf book moves with the branch book (one ledger call carries the warehouse).
+    expect(ledger.post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ warehouseId: WAREHOUSE_ID }));
 
     // The lot gets its two units back and is reopened, because the sale is
     // being undone and leaving it CLOSED would lose the stock.
@@ -481,9 +486,11 @@ describe('ReturnsService', () => {
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
     const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-1', entryNumber: 'JE-0001' }), reverse: jest.fn() };
-    const { service, audit } = dependencies(prisma, posting);
+    const { service, audit, ledger } = dependencies(prisma, posting);
 
     await service.postSalesReturn(COMPANY_ID, USER_ID, RETURN_ID);
+    // The shelf book moves with the branch book (one ledger call carries the warehouse).
+    expect(ledger.post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ warehouseId: WAREHOUSE_ID }));
 
     const updates = tx.salesInvoiceLine.update.mock.calls.map((call: any[]) => call[0]);
     expect(updates[0].data).toMatchObject({
@@ -573,9 +580,11 @@ describe('ReturnsService', () => {
     };
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
     const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-2', entryNumber: 'JE-0002' }), reverse: jest.fn() };
-    const { service, audit } = dependencies(prisma, posting);
+    const { service, audit, ledger } = dependencies(prisma, posting);
 
     await service.postPurchaseReturn(COMPANY_ID, USER_ID, RETURN_ID);
+    // The shelf book moves with the branch book (one ledger call carries the warehouse).
+    expect(ledger.post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ warehouseId: WAREHOUSE_ID }));
 
     const updates = tx.purchaseInvoiceLine.update.mock.calls.map((call: any[]) => call[0]);
     expect(updates[0].data).toMatchObject({
@@ -651,9 +660,11 @@ describe('ReturnsService', () => {
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
     const posting = { post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
-    const { service } = dependencies(prisma, posting);
+    const { service, ledger } = dependencies(prisma, posting);
 
     await service.reverse(COMPANY_ID, USER_ID, 'sales', RETURN_ID);
+    // The shelf book moves with the branch book (one ledger call carries the warehouse).
+    expect(ledger.post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ warehouseId: WAREHOUSE_ID }));
 
     expect(tx.salesInvoiceLine.update.mock.calls[0]![0].data).toMatchObject({
       returnedQuantity: { decrement: D(1) },
@@ -720,7 +731,7 @@ describe('ReturnsService', () => {
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
     const posting = { post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
-    const { service } = dependencies(prisma, posting);
+    const { service, ledger } = dependencies(prisma, posting);
 
     await service.reverse(COMPANY_ID, USER_ID, 'sales', RETURN_ID);
 
@@ -732,10 +743,10 @@ describe('ReturnsService', () => {
         referenceType: 'SALES_RETURN_REVERSAL',
       }),
     });
-    expect(tx.stockBalance.update).toHaveBeenCalledWith({
-      where: expect.any(Object),
-      data: { quantity: { decrement: D(1) }, value: { decrement: D(0) } },
-    });
+    expect(ledger.post).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ warehouseId: WAREHOUSE_ID, quantity: D(-1), value: D(-0) }),
+    );
   });
 
   it('reverses purchase returns using the stored landed inventory cost and releases all accumulators', async () => {
@@ -784,9 +795,11 @@ describe('ReturnsService', () => {
     };
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
     const posting = { post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
-    const { service } = dependencies(prisma, posting);
+    const { service, ledger } = dependencies(prisma, posting);
 
     await service.reverse(COMPANY_ID, USER_ID, 'purchases', RETURN_ID);
+    // The shelf book moves with the branch book (one ledger call carries the warehouse).
+    expect(ledger.post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ warehouseId: WAREHOUSE_ID }));
 
     const update = tx.purchaseInvoiceLine.update.mock.calls[0]![0];
     expect(update.data).toMatchObject({

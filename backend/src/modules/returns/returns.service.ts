@@ -12,6 +12,7 @@ import {
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { StockLedgerService } from '../../common/warehouse/stock-ledger.service';
 import { WarehouseService } from '../../common/warehouse/warehouse.service';
 import { exactBaseQuantity, parseDocumentQuantity } from '../../common/units/unit-math';
 import { AccountMapService } from '../accounting/account-map.service';
@@ -62,6 +63,7 @@ export class ReturnsService {
     private readonly accounts: AccountMapService,
     private readonly audit: AuditService,
     private readonly warehouses: WarehouseService,
+    private readonly ledger: StockLedgerService = new StockLedgerService(),
   ) {}
 
   async findAll(
@@ -1023,26 +1025,8 @@ export class ReturnsService {
                 },
               });
             }
-            await tx.stockBalance.upsert({
-              where: {
-                companyId_branchId_itemId: {
-                  companyId,
-                  branchId: document.branchId,
-                  itemId: item.id,
-                },
-              },
-              create: {
-                companyId,
-                branchId: document.branchId,
-                itemId: item.id,
-                quantity: line.quantity,
-                value: returnedCost,
-              },
-              update: {
-                quantity: { increment: line.quantity },
-                value: { increment: returnedCost },
-              },
-            });
+            // The branch book and the shelf book move together, as everywhere else.
+            await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId, itemId: item.id, quantity: line.quantity, value: returnedCost });
             costTotal = costTotal.plus(returnedCost);
             costParts.push({ costCenterId: matching.costCenterId, amount: returnedCost });
           }
@@ -1663,19 +1647,7 @@ export class ReturnsService {
             },
           });
           if (back.lotId) await refreshLotPrimaryLocation(tx, companyId, back.lotId, null);
-          await tx.stockBalance.update({
-            where: {
-              companyId_branchId_itemId: {
-                companyId,
-                branchId: document.branchId,
-                itemId: item.id,
-              },
-            },
-            data: {
-              quantity: { decrement: line.quantity },
-              value: { decrement: returnedCost },
-            },
-          });
+          await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId, itemId: item.id, quantity: line.quantity.negated(), value: returnedCost.negated() });
         }
       }
 
@@ -1888,19 +1860,7 @@ export class ReturnsService {
               },
             });
           }
-          await tx.stockBalance.update({
-            where: {
-              companyId_branchId_itemId: {
-                companyId,
-                branchId: document.branchId,
-                itemId: line.itemId,
-              },
-            },
-            data: {
-              quantity: { decrement: line.quantity },
-              value: { decrement: line.costTotal },
-            },
-          });
+          await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId, itemId: line.itemId, quantity: new Prisma.Decimal(line.quantity).negated(), value: new Prisma.Decimal(line.costTotal).negated() });
         }
 
         await this.posting.reverse(
@@ -1996,26 +1956,7 @@ export class ReturnsService {
             },
           });
         }
-        await tx.stockBalance.upsert({
-          where: {
-            companyId_branchId_itemId: {
-              companyId,
-              branchId: document.branchId,
-              itemId: line.itemId,
-            },
-          },
-          create: {
-            companyId,
-            branchId: document.branchId,
-            itemId: line.itemId,
-            quantity: line.quantity,
-            value: totalCost,
-          },
-          update: {
-            quantity: { increment: line.quantity },
-            value: { increment: totalCost },
-          },
-        });
+        await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId, itemId: line.itemId, quantity: new Prisma.Decimal(line.quantity), value: new Prisma.Decimal(totalCost) });
       }
 
       await this.posting.reverse(
