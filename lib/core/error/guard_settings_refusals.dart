@@ -14,6 +14,10 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'هذا الإجراء للمدير الأعلى للبرنامج فقط. اطلب ذلك منه. لم يتغير شيء.',
     'Only the program administrator can do this. Ask the administrator to do it. Nothing changed.',
   ],
+  'PRICE_PERMISSION_REQUIRED_TO_EDIT': [
+    'لا تملك صلاحية رؤية الأسعار في هذه الفاتورة، لذلك لا يمكنك تعديلها حتى لا تُمسح أسعارها. اطلب من المدير صلاحية «عرض الأسعار» لدورك ثم أعد المحاولة. لم يتغير شيء.',
+    'You cannot see the prices on this invoice, so you cannot edit it without wiping them. Ask an administrator to give your role the permission to view prices and try again. Nothing changed.',
+  ],
   'PERMISSION_MISSING': [
     'لا تملك الصلاحية اللازمة لهذا الإجراء. اطلبها من المدير ثم أعد المحاولة. لم يتغير شيء.',
     'You do not have the permission this action needs. Ask an administrator for it and try again. Nothing changed.',

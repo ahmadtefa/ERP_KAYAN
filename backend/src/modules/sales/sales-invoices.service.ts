@@ -449,6 +449,10 @@ export class SalesInvoicesService {
     if (!branchId) {
       throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
     }
+    // Last writer must not win silently: the page says which version of the invoice it opened.
+    if (typeof dto.expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(dto.expectedUpdatedAt))) {
+      throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'expectedUpdatedAt is required', field: 'expectedUpdatedAt' });
+    }
 
     const invoice = await this.prisma.salesInvoice.findFirst({
       where: { id, companyId, deletedAt: null },
@@ -504,7 +508,7 @@ export class SalesInvoicesService {
         throw new BadRequestException({ code: 'INVOICE_CHANGED_RELOAD', message: 'This invoice was posted or changed by someone else. Reload it before editing.' });
       }
       // Two people editing the same draft: the second save must not silently erase the first.
-      if (dto.expectedUpdatedAt && new Date(locked[0].updatedAt).toISOString() !== new Date(dto.expectedUpdatedAt).toISOString()) {
+      if (new Date(locked[0].updatedAt).toISOString() !== new Date(dto.expectedUpdatedAt as string).toISOString()) {
         throw new ConflictException({ code: 'INVOICE_CHANGED_RELOAD', message: 'This invoice was changed by someone else after you opened it. Reload it before editing.' });
       }
 

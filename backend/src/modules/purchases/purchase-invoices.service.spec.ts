@@ -135,6 +135,7 @@ describe('PurchaseInvoicesService landed-cost charges', () => {
     const invoice = await service.create(COMPANY, BRANCH, 'user-1', {
       invoiceDate: '2026-10-18',
       supplierId: SUPPLIER,
+      expectedUpdatedAt: '2026-10-27T00:00:00.000Z',
       landedCostCharges: [
         { description: 'Sea freight', amount: '60.0000' },
         { description: 'Customs', amount: '30.0000' },
@@ -197,6 +198,7 @@ describe('PurchaseInvoicesService landed-cost charges', () => {
     const invoice = await service.updateDraft(COMPANY, BRANCH, 'user-1', '77777777-7777-4777-8777-777777777777', {
       invoiceDate: '2026-10-18',
       supplierId: SUPPLIER,
+      expectedUpdatedAt: '2026-10-27T00:00:00.000Z',
       landedCostCharges: [
         { description: 'Port freight', amount: '7.0000' },
         { description: 'Handling', amount: '3.0000' },

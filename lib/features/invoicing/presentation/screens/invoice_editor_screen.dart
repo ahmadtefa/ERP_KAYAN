@@ -1040,9 +1040,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         if (!widget.kind.isSales && _supplierReference != null)
           'supplierReference': _supplierReference,
         if (_notes != null && _notes!.isNotEmpty) 'notes': _notes,
-        if (widget.kind.isSales &&
-            widget.invoiceId != null &&
-            _loadedUpdatedAt != null)
+        if (widget.invoiceId != null && _loadedUpdatedAt != null)
           'expectedUpdatedAt': _loadedUpdatedAt,
         if (_documentDiscountKind != DiscountKind.none) ...{
           'discountType': discountTypeOf(_documentDiscountKind),

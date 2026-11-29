@@ -417,11 +417,18 @@ export class PurchaseInvoicesService {
     if (!branchId) {
       throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
     }
+    // Last writer must not win silently: the page says which version of the invoice it opened.
+    if (typeof dto.expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(dto.expectedUpdatedAt))) {
+      throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'expectedUpdatedAt is required', field: 'expectedUpdatedAt' });
+    }
     const invoice = await this.prisma.purchaseInvoice.findFirst({
       where: { id, companyId, deletedAt: null },
       include: { lines: { orderBy: { lineNumber: 'asc' } } },
     });
     if (!invoice) throw new NotFoundException({ code: 'PURCHASE_INVOICE_NOT_FOUND', message: 'Purchase invoice not found' });
+    if (invoice.updatedAt.toISOString() !== new Date(dto.expectedUpdatedAt).toISOString()) {
+      throw new ConflictException({ code: 'PURCHASE_CHANGED_RELOAD', message: 'This invoice was changed by someone else after you opened it. Reload it before editing.' });
+    }
     if (invoice.purchaseOrderId) throw new BadRequestException({ code: 'ORDER_REVIEW_REQUIRED', message: 'Order-linked draft editing requires allocation reconciliation; manual review required' });
     if (invoice.documentType !== InvoiceDocumentType.INVOICE) {
       throw new BadRequestException({ code: 'PURCHASE_RETURN_NOT_EDITABLE', message: 'Return documents cannot be edited as purchase invoices' });

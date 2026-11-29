@@ -16,7 +16,7 @@ describe('SalesInvoicesService.updateDraft', () => {
     const tx = {
       // The row lock, then the save-time balance read.
       $queryRaw: jest.fn()
-        .mockResolvedValueOnce([{ status: InvoiceStatus.DRAFT }])
+        .mockResolvedValueOnce([{ status: InvoiceStatus.DRAFT, updatedAt: new Date('2026-10-19T10:00:00.000Z') }])
         .mockResolvedValue([{ itemId: ITEM_ID, quantity: new Prisma.Decimal('100') }]),
       salesInvoice: { update: jest.fn().mockResolvedValue({}) },
       // The foreign-currency side table: an ordinary invoice only clears it.
@@ -92,6 +92,7 @@ describe('SalesInvoicesService.updateDraft', () => {
       });
 
     await service.updateDraft(COMPANY_ID, BRANCH_ID, USER_ID, INVOICE_ID, {
+      expectedUpdatedAt: '2026-10-19T10:00:00.000Z',
       invoiceDate: '2026-10-19',
       customerId: CUSTOMER_ID,
       discountType: 'AMOUNT',
@@ -139,6 +140,7 @@ describe('SalesInvoicesService.updateDraft', () => {
 
     await expect(
       service.updateDraft(COMPANY_ID, BRANCH_ID, USER_ID, INVOICE_ID, {
+      expectedUpdatedAt: '2026-10-19T10:00:00.000Z',
         invoiceDate: '2026-10-19',
         customerId: CUSTOMER_ID,
         lines: [{ quantity: '1', unitPrice: '1' }],

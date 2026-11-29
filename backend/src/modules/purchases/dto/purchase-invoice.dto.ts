@@ -66,6 +66,8 @@ export class CreatePurchaseInvoiceDto {
   @IsUUID() supplierId!: string;
   @IsOptional() @IsString() @MaxLength(60) supplierReference?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  /// The version of the invoice the page opened; required when a draft is edited.
+  @IsOptional() @IsString() @MaxLength(40) expectedUpdatedAt?: string;
 
   /// Named freight, shipping, duties, and other acquisition costs. Each charge
   /// is retained for editing and reporting; their sum is allocated across

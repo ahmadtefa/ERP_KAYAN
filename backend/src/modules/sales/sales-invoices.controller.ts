@@ -1,5 +1,5 @@
 import { branchReadScope } from '../../common/auth/branch-read-scope';
-import { Body, Controller, Delete, Get, NotFoundException, Optional, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Optional, Param, Post, Put, Query, ForbiddenException } from '@nestjs/common';
 import {
   AuthUser,
   CurrentUser,
@@ -59,6 +59,10 @@ export class SalesInvoicesController {
     @Param('id') id: string,
     @Body() dto: CreateSalesInvoiceDto,
   ) {
+    // A user who cannot see prices gets an editor with the prices hidden; saving it would overwrite them with zero.
+    if (!canReadSalePrice(user)) {
+      throw new ForbiddenException({ code: 'PRICE_PERMISSION_REQUIRED_TO_EDIT', message: 'You cannot see the prices on this invoice, so you cannot edit it. Ask the administrator for the permission "sales.price.read" (view sales prices).', params: { permission: 'sales.price.read' } });
+    }
     return this.service.updateDraft(user.companyId, user.branchId, user.userId, id, dto, canReadCost(user), { mayReadStock: user.isSuperAdmin || (user.permissions ?? []).includes('inventory.stock.read') }).then((result) => this.redact(user, result));
   }
 
