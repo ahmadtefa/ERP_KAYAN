@@ -240,6 +240,11 @@ class LocalBackend {
   static Future<LocalBackendStatus> _ensureRunning(
     String appDisplayName,
   ) async {
+    // 0. A machine set up as a client of another computer's server never
+    //    starts a server or a database of its own: a second copy of the data
+    //    on a second PC is the failure this mode exists to prevent.
+    final remote = await savedClientServer();
+    if (remote != null) return _connectToRemote(remote);
     if (_preparationInFlight != null) {
       return const LocalBackendStatus.failed(
         _preparationPendingMessage,
@@ -529,6 +534,106 @@ class LocalBackend {
       text.contains('P1000') ||
       text.contains('P1001') ||
       text.contains('ECONNREFUSED');
+
+  // ───────────────────────────────────────────────────────────── client mode
+
+  /// The file that marks this machine as a client of another computer's
+  /// server. It holds one address and nothing else.
+  static File _clientServerFile() => File(
+    '${BackendLayout.discover().dataDirectory.path}'
+    '${Platform.pathSeparator}client-server.txt',
+  );
+
+  /// Turns what a person typed ("192.168.1.20", "pc-office:3000",
+  /// "http://192.168.1.20:3000") into `http://host:port`, or null when it
+  /// cannot be an address. The port defaults to 3000.
+  static String? normalizeServerAddress(String raw) {
+    var text = raw.trim();
+    if (text.isEmpty || text.contains(RegExp(r'\s'))) return null;
+    if (!text.contains('://')) text = 'http://$text';
+    final uri = Uri.tryParse(text);
+    if (uri == null || uri.host.isEmpty) return null;
+    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+    if (uri.path.isNotEmpty && uri.path != '/') return null;
+    final port = uri.hasPort ? uri.port : 3000;
+    if (port < 1 || port > 65535) return null;
+    return '${uri.scheme}://${uri.host.contains(':') ? '[${uri.host}]' : uri.host}:$port';
+  }
+
+  /// The server address this machine is a client of, or null when it runs its
+  /// own server.
+  static Future<String?> savedClientServer() async {
+    try {
+      final file = _clientServerFile();
+      if (!await file.exists()) return null;
+      return normalizeServerAddress(await file.readAsString());
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Saves the address after checking that a KAYAN server answers there.
+  /// Returns null when saved, or a sentence for the screen when not.
+  static Future<String?> saveClientServer(String raw) async {
+    final address = normalizeServerAddress(raw);
+    if (address == null) {
+      return 'عنوان الخادم غير صحيح. اكتب رقم الجهاز الرئيسي مثل 192.168.1.20 أو 192.168.1.20:3000 ثم أعد المحاولة. / '
+          'The server address is not valid. Type the main computer address, for example 192.168.1.20 or 192.168.1.20:3000, and try again.';
+    }
+    final health = await _healthAt(address);
+    if (health == null) return _remoteUnreachable(address);
+    try {
+      final file = _clientServerFile();
+      await file.parent.create(recursive: true);
+      await file.writeAsString(address);
+    } on Object {
+      return 'تعذّر حفظ العنوان على هذا الجهاز. تأكد أن حسابك يسمح بالكتابة في مجلد البرنامج ثم أعد المحاولة. / '
+          'The address could not be saved on this computer. Make sure your account can write to the program data folder and try again.';
+    }
+    return null;
+  }
+
+  /// Returns this machine to running its own server.
+  static Future<void> clearClientServer() async {
+    try {
+      final file = _clientServerFile();
+      if (await file.exists()) await file.delete();
+    } on Object {
+      // Nothing saved, nothing to clear.
+    }
+  }
+
+  static String _remoteUnreachable(String address) =>
+      'تعذّر الاتصال بالجهاز الرئيسي على $address. تأكد أن الجهاز الرئيسي يعمل وأن البرنامج مفتوح عليه، '
+      'وأن العنوان صحيح، وأن الجهازين على نفس الشبكة وأن جدار الحماية يسمح بالمنفذ، ثم أعد المحاولة. / '
+      'Could not reach the main computer at $address. Check that the main computer is on with the program running, '
+      'that the address is correct, that both computers are on the same network and that the firewall allows the port, then try again.';
+
+  static Future<LocalBackendStatus> _connectToRemote(String address) async {
+    final health = await _healthAt(address);
+    if (health == null) return LocalBackendStatus.failed(_remoteUnreachable(address));
+    final licenceProblem = _licenceStateProblem(health);
+    if (licenceProblem != null) return LocalBackendStatus.failed(licenceProblem);
+    return LocalBackendStatus.ready('$address/api/v1');
+  }
+
+  static Future<Map<String, dynamic>?> _healthAt(String address) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final request = await client
+          .getUrl(Uri.parse('$address/api/v1/health'))
+          .timeout(const Duration(seconds: 5));
+      final response = await request.close().timeout(const Duration(seconds: 5));
+      if (response.statusCode != 200) return null;
+      final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 5));
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic> && decoded.containsKey('status') ? decoded : null;
+    } on Object {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
 
   /// True when something at this port answers the health route the way this
   /// program's own API does.

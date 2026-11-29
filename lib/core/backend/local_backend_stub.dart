@@ -77,6 +77,12 @@ class LocalBackend {
 
   static Future<void> shutdown() async {}
 
+  /// A browser build always talks to the server that delivered the page.
+  static String? normalizeServerAddress(String raw) => null;
+  static Future<String?> savedClientServer() async => null;
+  static Future<String?> saveClientServer(String raw) async => null;
+  static Future<void> clearClientServer() async {}
+
   /// Nothing to create on the web: the server that delivered this page is
   /// already somebody's running installation.
   static Future<LocalBackendStatus> createFirstAdministrator({

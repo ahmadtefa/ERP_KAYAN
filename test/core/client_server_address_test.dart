@@ -1,0 +1,21 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:erp_kayan/core/backend/local_backend.dart';
+
+void main() {
+  group('client mode server address', () {
+    test('adds http and the default port', () {
+      expect(LocalBackend.normalizeServerAddress('192.168.1.20'), 'http://192.168.1.20:3000');
+    });
+    test('keeps a typed port and scheme', () {
+      expect(LocalBackend.normalizeServerAddress(' 192.168.1.20:3100 '), 'http://192.168.1.20:3100');
+      expect(LocalBackend.normalizeServerAddress('https://erp.example.com:8443'), 'https://erp.example.com:8443');
+    });
+    test('refuses what cannot be an address', () {
+      expect(LocalBackend.normalizeServerAddress(''), isNull);
+      expect(LocalBackend.normalizeServerAddress('two words'), isNull);
+      expect(LocalBackend.normalizeServerAddress('ftp://host'), isNull);
+      expect(LocalBackend.normalizeServerAddress('host:99999'), isNull);
+      expect(LocalBackend.normalizeServerAddress('http://host/api/v1'), isNull);
+    });
+  });
+}

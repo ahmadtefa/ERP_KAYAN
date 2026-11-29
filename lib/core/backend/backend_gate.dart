@@ -136,6 +136,7 @@ class _BackendGateState extends State<BackendGate> {
         // installation. Whoever is setting the company up chooses the first
         // administrator here, and then the program continues normally.
         return _FirstAdministrator(
+          onClientModeChanged: _start,
           onCreated: _start,
           onStatus: (next) {
             setState(() => _status = next);
@@ -158,6 +159,7 @@ class _BackendGateState extends State<BackendGate> {
           logPath: status?.logPath,
           databaseProblem: status?.databaseProblem ?? false,
           onRetry: _start,
+          onClientModeChanged: _start,
         );
     }
   }
@@ -202,7 +204,10 @@ class _Waiting extends StatelessWidget {
 /// it will not invent the credentials: they are chosen here. Nothing is
 /// published, nothing is default, and no password travels inside the program.
 class _FirstAdministrator extends StatefulWidget {
-  const _FirstAdministrator({required this.onCreated, required this.onStatus});
+  const _FirstAdministrator({required this.onCreated, required this.onStatus, required this.onClientModeChanged});
+
+  /// Runs the start again after this machine was pointed at another server.
+  final Future<void> Function() onClientModeChanged;
 
   /// Runs the ordinary start again, which is what makes the program usable.
   final Future<void> Function() onCreated;
@@ -281,6 +286,8 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
                       busy: _busy,
                       error: _error,
                     ),
+                    const SizedBox(height: 16),
+                    _ClientModeButton(onChanged: widget.onClientModeChanged),
                   ],
                 ),
               ),
@@ -303,8 +310,10 @@ class _CouldNotStart extends StatelessWidget {
     required this.logPath,
     required this.databaseProblem,
     required this.onRetry,
+    required this.onClientModeChanged,
   });
 
+  final Future<void> Function() onClientModeChanged;
   final String message;
   final String? logPath;
   final bool databaseProblem;
@@ -367,12 +376,106 @@ class _CouldNotStart extends StatelessWidget {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    _ClientModeButton(onChanged: onClientModeChanged),
                   ],
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Points this computer at the main computer's server instead of starting a
+/// server and a database of its own. Used on the second, third... PC of a
+/// company that keeps its data on one central machine.
+class _ClientModeButton extends StatelessWidget {
+  const _ClientModeButton({required this.onChanged});
+
+  final Future<void> Function() onChanged;
+
+  Future<void> _open(BuildContext context) async {
+    final controller = TextEditingController();
+    String? error;
+    var busy = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('الاتصال بالجهاز الرئيسي'),
+            content: SizedBox(
+              width: 440,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'اكتب عنوان الجهاز الذي عليه البرنامج والبيانات، مثل 192.168.1.20. '
+                    'هذا الجهاز لن يشغّل خادمًا ولا قاعدة بيانات خاصة به، وسيعمل على بيانات الجهاز الرئيسي.',
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(
+                      labelText: 'عنوان الجهاز الرئيسي',
+                      hintText: '192.168.1.20:3000',
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(error!, style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setState(() {
+                          busy = true;
+                          error = null;
+                        });
+                        final problem = await LocalBackend.saveClientServer(controller.text);
+                        if (problem != null) {
+                          setState(() {
+                            busy = false;
+                            error = problem;
+                          });
+                          return;
+                        }
+                        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                        await onChanged();
+                      },
+                child: const Text('اتصال'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: TextButton.icon(
+        onPressed: () => _open(context),
+        icon: const Icon(Icons.lan_outlined),
+        label: const Text('هذا جهاز تابع: اتصل بالجهاز الرئيسي / Connect to the main computer'),
       ),
     );
   }
