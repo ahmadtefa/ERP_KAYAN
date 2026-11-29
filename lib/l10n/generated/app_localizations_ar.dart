@@ -670,7 +670,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noBalances => 'لا توجد أرصدة في هذه الفترة';
 
   @override
-  String get accountRequired => 'اختر حساب أولاً';
+  String get accountRequired => 'اختر حسابًا أولًا';
 
   @override
   String get period => 'الفترة';
@@ -1020,7 +1020,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get importData => 'رفع بيانات من ملف';
 
   @override
-  String get backupTitle => 'النسخ الاحتياطي والاسترجاع';
+  String get backupTitle => 'النسخ الاحتياطي والاستعادة';
 
   @override
   String get exportExcel => 'إكسل';
@@ -1032,7 +1032,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get print => 'طباعة';
 
   @override
-  String get chooseAccountFirst => 'اختر حساباً أولاً';
+  String get chooseAccountFirst => 'اختر حسابًا أولًا';
 
   @override
   String get startOver => 'من البداية';
@@ -1072,7 +1072,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get removeFile => 'إزالة';
 
   @override
-  String get fileAcceptHint => 'ملف ‎.xlsx‎ أو ‎.csv‎ بحجم أقصى 10 ميجا.';
+  String get fileAcceptHint => 'ملف ‎.xlsx‎ أو ‎.csv‎ بحجم أقصى 10 ميجابايت.';
 
   @override
   String get readWithoutSaving => 'اقرأه من غير ما تحفظ';
@@ -1081,7 +1081,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get whatAboutExisting => 'البيانات الموجودة بالفعل يتعمل فيها إيه؟';
 
   @override
-  String get importModeSkip => 'سيبها زي ما هي';
+  String get importModeSkip => 'اتركها كما هي';
 
   @override
   String get importModeSkipHint =>
@@ -1146,7 +1146,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get importDone => 'تم الاستيراد. تظهر هذه السجلات الآن في القوائم.';
 
   @override
-  String get takeBackup => 'خد نسخة من البيانات';
+  String get takeBackup => 'أنشئ نسخة من البيانات';
 
   @override
   String get takeBackupHint =>
@@ -1159,21 +1159,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get downloadBackup => 'تنزيل النسخة';
 
   @override
-  String get restoreBackup => 'الاسترجاع من نسخة';
+  String get restoreBackup => 'الاستعادة من نسخة';
 
   @override
   String get restoreWarning =>
-      'يستبدل الاسترجاع كل ما في الشركة بما في الملف، وتضيع أي حركة سُجّلت بعد أخذ النسخة.';
+      'تستبدل الاستعادة كل ما في الشركة بما في الملف، وتضيع أي حركة سُجّلت بعد أخذ النسخة.';
 
   @override
   String get restoreChooseFile =>
-      'اختر ملف نسخة احتياطية (‎.json‎) نزّلته من الشاشة دي.';
+      'اختر ملف نسخة احتياطية (‎.json‎) نزّلته من هذه الشاشة.';
 
   @override
   String get chooseBackupFile => 'اختر ملف النسخة';
 
   @override
-  String get inspectBackup => 'اقرأ الملف الأول';
+  String get inspectBackup => 'افحص الملف أولًا';
 
   @override
   String get inBackupFile => 'ما في الملف';
@@ -1185,7 +1185,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get backupTakenAt => 'تاريخ النسخة';
 
   @override
-  String get backupOtherCompany => 'هذا الملف لشركة أخرى ولا يمكن استرجاعه هنا.';
+  String get backupOtherCompany => 'هذا الملف لشركة أخرى ولا يمكن استعادته هنا.';
 
   @override
   String get restoreNow => 'استرجع الآن';
@@ -1198,7 +1198,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'ستُستبدل بيانات الشركة بما في الملف، ولا يمكن التراجع بعد هذه الخطوة. هل تريد المتابعة؟';
 
   @override
-  String get restoreDone => 'تم الاسترجاع';
+  String get restoreDone => 'تمت الاستعادة';
 
   @override
   String get printPdfHint => 'بيفتح صفحة نضيفة جاهزة للورق، تنفع مع أي طابعة.';
@@ -1222,7 +1222,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get exportListHint =>
-      'نزّل القائمة زي ما هي على الشاشة: إكسل أو CSV أو PDF أو ورقة للطباعة.';
+      'نزّل القائمة كما هي على الشاشة: إكسل أو CSV أو PDF أو ورقة للطباعة.';
 
   @override
   String get newAccount => 'حساب جديد';
@@ -1235,7 +1235,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String deleteAccountConfirm(Object account) {
-    return 'سيتم حذف الحساب «$account» نهائياً إن لم يكن له حركات أو حسابات فرعية. متابعة؟';
+    return 'سيتم حذف الحساب «$account» نهائيًا إن لم يكن له حركات أو حسابات فرعية. متابعة؟';
   }
 
   @override
@@ -1386,7 +1386,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String deleteBackupConfirm(Object file) {
-    return 'سيتم حذف الملف «$file» من الخادم نهائياً.';
+    return 'سيتم حذف الملف «$file» من الخادم نهائيًا.';
   }
 
   @override
@@ -1458,13 +1458,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cashAndBanks => 'الخزائن والبنوك';
 
   @override
-  String get newCashAccount => 'خزنة أو حساب بنكي جديد';
+  String get newCashAccount => 'خزينة أو حساب بنكي جديد';
 
   @override
-  String get cashAccount => 'الخزنة أو البنك';
+  String get cashAccount => 'الخزينة أو البنك';
 
   @override
-  String get cashBox => 'خزنة';
+  String get cashBox => 'خزينة';
 
   @override
   String get bank => 'بنك';
@@ -1815,7 +1815,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get stockNotVisible =>
-      'عرض الكميات يتطلب صلاحية inventory.stock.read، لذلك لا تظهر.';
+      'عرض الكميات يتطلب صلاحية عرض أرصدة المخزون، لذلك لا تظهر.';
 
   @override
   String get useItem => 'اختيار';

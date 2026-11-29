@@ -471,7 +471,7 @@ class AppErrorMessageResolver {
       if (error is ApiFailure && error.statusCode == 409 && error.code == 'CHEQUE_DUPLICATE') {
         return AppErrorText(reason: AppErrorReason.conflict, severity: AppErrorSeverity.warning,
           businessMessage: isArabic
-            ? 'رقم الشيك هذا مسجّل من قبل لنفس البنك. راجع الرقم أو ألغِ الشيك القديم أولاً.'
+            ? 'رقم الشيك هذا مسجّل من قبل لنفس البنك. راجع الرقم أو ألغِ الشيك القديم أولًا.'
             : 'That cheque number is already registered for this bank. Check the number, or cancel the old cheque first.');
       }
       if (error is ApiFailure && error.statusCode == 409 && error.code == 'CHEQUE_STATE') {
@@ -917,14 +917,14 @@ class AppErrorMessageResolver {
     'No free code left under this parent':
         'لا يوجد كود متاح تحت هذا الحساب الأب.',
     'Deactivate active subaccounts before deactivating their parent':
-        'عطّل الحسابات الفرعية النشطة أولاً قبل تعطيل الحساب الأب.',
+        'عطّل الحسابات الفرعية النشطة أولًا قبل تعطيل الحساب الأب.',
     'This account already has journal movements. Its code cannot be changed — deactivate it and create a new account instead.': 'لهذا الحساب قيود محاسبية مسجّلة، لذلك لا يمكن تغيير كوده. عطّله وأنشئ حسابًا جديدًا بدلاً منه.',
-    'This account has sub-accounts, so it is a grouping account and cannot receive postings. Remove the sub-accounts first.': 'هذا الحساب له حسابات فرعية، لذلك هو حساب تجميعي ولا يمكن الترحيل عليه. احذف الحسابات الفرعية أولاً.',
+    'This account has sub-accounts, so it is a grouping account and cannot receive postings. Remove the sub-accounts first.': 'هذا الحساب له حسابات فرعية، لذلك هو حساب تجميعي ولا يمكن الترحيل عليه. احذف الحسابات الفرعية أولًا.',
     'A grouping account cannot receive postings':
         'لا يمكن الترحيل على حساب تجميعي.',
     'This account has journal movements and cannot be deleted. Deactivate it instead so the past stays readable.': 'لهذا الحساب قيود محاسبية مسجّلة ولا يمكن حذفه. عطّله بدلاً من ذلك حتى يبقى السجل التاريخي مقروءًا.',
     'This account has sub-accounts. Move or delete them first, or deactivate this account.':
-        'لهذا الحساب حسابات فرعية. انقلها أو احذفها أولاً، أو عطّل هذا الحساب.',
+        'لهذا الحساب حسابات فرعية. انقلها أو احذفها أولًا، أو عطّل هذا الحساب.',
 
     // --- journal / posting -------------------------------------------------
     'Journal entry is not balanced':
