@@ -651,8 +651,11 @@ class _EventsCard extends StatelessWidget {
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text('${row['type'] ?? ''}'),
-                  subtitle: Text('${row['detail'] ?? ''}'),
+                  title: Text(_eventLabel(context, '${row['type'] ?? ''}')),
+                  subtitle: Localizations.localeOf(context).languageCode == 'ar' &&
+                          !RegExp(r'[\u0600-\u06FF]').hasMatch('${row['detail'] ?? ''}')
+                      ? null
+                      : Text('${row['detail'] ?? ''}'),
                   trailing: Text(
                     '${row['occurredAt'] ?? ''}'.split('T').first,
                   ),
@@ -680,4 +683,23 @@ class _BackupNote extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The history shows each kind of event in the reader's language; the server's
+/// own sentence is English, so in Arabic it is left out unless it is Arabic.
+String _eventLabel(BuildContext context, String type) {
+  final arabic = Localizations.localeOf(context).languageCode == 'ar';
+  const labels = {
+    'ACTIVATION': ['تفعيل الترخيص', 'Licence activated'],
+    'RENEWAL': ['تجديد الترخيص', 'Licence renewed'],
+    'SEATS': ['زيادة المقاعد', 'Seats increased'],
+    'TRANSFER': ['نقل الترخيص إلى جهاز آخر', 'Licence transferred'],
+    'COMPANY_ACTIVATION': ['تفعيل ترخيص شركة', 'Company licence activated'],
+    'CLOCK_WARNING': ['تحذير من ساعة الجهاز', 'Device clock warning'],
+    'CLOCK_TAMPERED': ['اكتشاف تغيير في ساعة الجهاز', 'Device clock change detected'],
+    'CLOCK_CONFIRMED': ['تأكيد ساعة الجهاز', 'Device clock confirmed'],
+    'RESTORED_FROM_WATERMARK': ['استعادة العدادات بعد استعادة نسخة', 'Counters restored after a backup restore'],
+  };
+  final pair = labels[type];
+  return pair == null ? type : pair[arabic ? 0 : 1];
 }
