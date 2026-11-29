@@ -105,7 +105,9 @@ async function ensureDatabase(admin, target) {
   // CREATE DATABASE cannot run inside a transaction, and Prisma's executeRaw
   // wraps everything it sends, so this one goes to the server on its own.
   await admin.$executeRawUnsafe(
-    `CREATE DATABASE ${quote(target.database)} OWNER ${quote(target.user)}`,
+    // Always UTF-8, whatever the Windows locale of the cluster is: Arabic text must be storable. template0 is
+    // the only template that allows choosing the encoding.
+    `CREATE DATABASE ${quote(target.database)} OWNER ${quote(target.user)} ENCODING 'UTF8' TEMPLATE template0`,
   );
   return 'created';
 }
