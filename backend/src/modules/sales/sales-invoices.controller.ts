@@ -102,7 +102,7 @@ export class SalesInvoicesController {
       mayDiscloseBalance: mayDiscloseCreditFigures(user),
       mayReadStock: user.isSuperAdmin || (user.permissions ?? []).includes('inventory.stock.read'),
       mayReadInvoice: user.isSuperAdmin || (user.permissions ?? []).includes('sales.invoices.read'),
-    }).then((result) => this.redact(user, result)).catch((error: unknown) => { throw salesPostingError(error, user.isSuperAdmin || (user.permissions ?? []).includes('accounting.accounts.read')); });
+    }, branchReadScope(user)).then((result) => this.redact(user, result)).catch((error: unknown) => { throw salesPostingError(error, user.isSuperAdmin || (user.permissions ?? []).includes('accounting.accounts.read')); });
   }
 
   /// Signs for one over-limit draft invoice. The permission is separate from

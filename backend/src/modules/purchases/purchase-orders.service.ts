@@ -317,7 +317,7 @@ export class PurchaseOrdersService {
         throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'expectedUpdatedAt is required', field: 'expectedUpdatedAt' });
       }
       if (new Date(dto.expectedUpdatedAt).getTime() !== order.updatedAt.getTime()) {
-        throw new ConflictException({ code: 'ORDER_EDIT_STALE', detail: 'The order changed since it was opened; refresh before editing' });
+        throw new ConflictException({ code: 'ORDER_EDIT_STALE', message: 'The order changed since it was opened; refresh before editing' });
       }
       if (approved) {
         const invoices = await tx.purchaseInvoice.findMany({
@@ -365,7 +365,7 @@ export class PurchaseOrdersService {
     return this.findOne(companyId, id);
   }
 
-  async approve(companyId: string, userId: string, id: string) {
+  async approve(companyId: string, userId: string, id: string, branchScope: string[] | null = null) {
     const settings = await this.settings.get(companyId);
     await this.prisma.$transaction(async (tx) => {
       // Share the order lock with conversion and cancellation. The audit is a
@@ -376,7 +376,7 @@ export class PurchaseOrdersService {
       `);
       if (locked.length !== 1) throw new NotFoundException({ code: 'PURCHASE_ORDER_NOT_FOUND', message: 'Purchase order not found' });
       const order = await tx.purchaseOrder.findFirst({
-        where: { id, companyId, deletedAt: null },
+        where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
         select: { id: true, status: true, createdBy: true, orderNumber: true },
       });
       if (!order) throw new NotFoundException({ code: 'PURCHASE_ORDER_NOT_FOUND', message: 'Purchase order not found' });
@@ -420,14 +420,14 @@ export class PurchaseOrdersService {
     return approved;
   }
 
-  async cancel(companyId: string, userId: string, id: string, reason?: string, mayCancelApproved = true) {
+  async cancel(companyId: string, userId: string, id: string, reason?: string, mayCancelApproved = true, branchScope: string[] | null = null) {
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id FROM purchase_orders WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid
           AND "deletedAt" IS NULL FOR UPDATE
       `);
       if (locked.length !== 1) throw new NotFoundException({ code: 'PURCHASE_ORDER_NOT_FOUND', message: 'Purchase order not found' });
-      const order = await tx.purchaseOrder.findFirst({ where: { id, companyId, deletedAt: null } });
+      const order = await tx.purchaseOrder.findFirst({ where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) } });
       if (!order) throw new NotFoundException({ code: 'PURCHASE_ORDER_NOT_FOUND', message: 'Purchase order not found' });
       if (order.status === OrderStatus.CANCELLED) throw new BadRequestException({ code: 'PURCHASE_ORDER_CANCELLED', message: 'This order is already cancelled' });
       if (order.status !== OrderStatus.DRAFT && !mayCancelApproved) {

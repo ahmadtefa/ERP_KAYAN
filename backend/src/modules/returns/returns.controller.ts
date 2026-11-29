@@ -57,7 +57,7 @@ export class ReturnsController {
   @Post('sales/:id/post')
   @RequirePermissions('sales.invoices.post')
   postSales(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.postSalesReturn(user.companyId, user.userId, id, canReadCost(user)).then((result) => this.redact(user, result, 'sale'));
+    return this.service.postSalesReturn(user.companyId, user.userId, id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'sale'));
   }
 
   @Post('sales/:id/reverse')
@@ -110,7 +110,7 @@ export class ReturnsController {
   @Post('purchases/:id/post')
   @RequirePermissions('purchases.invoices.post')
   postPurchase(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.postPurchaseReturn(user.companyId, user.userId, id, canReadCost(user)).then((result) => this.redact(user, result, 'purchase'));
+    return this.service.postPurchaseReturn(user.companyId, user.userId, id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'purchase'));
   }
 
   @Post('purchases/:id/reverse')

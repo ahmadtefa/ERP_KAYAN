@@ -60,7 +60,7 @@ export class PurchaseOrdersController {
   @Post(':id/approve')
   @RequirePermissions('purchases.orders.approve')
   approve(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.approve(user.companyId, user.userId, id).then((result) => this.redact(user, result));
+    return this.service.approve(user.companyId, user.userId, id, branchReadScope(user)).then((result) => this.redact(user, result));
   }
 
   @Post(':id/cancel')
@@ -73,7 +73,7 @@ export class PurchaseOrdersController {
     // A draft may be cancelled by whoever can create orders; an approved order is a
     // commitment to the supplier, so cancelling it takes the approver's permission.
     const mayCancelApproved = user.isSuperAdmin || ['purchases.orders.approve'].some((code) => (user.permissions ?? []).includes(code));
-    return this.service.cancel(user.companyId, user.userId, id, dto?.reason, mayCancelApproved).then((result) => this.redact(user, result));
+    return this.service.cancel(user.companyId, user.userId, id, dto?.reason, mayCancelApproved, branchReadScope(user)).then((result) => this.redact(user, result));
   }
 
   @Post(':id/invoice')

@@ -205,7 +205,7 @@ describe('sales invoice write responses honour cost permission', () => {
     expect(service.post).toHaveBeenLastCalledWith('c','u','i',false,{
       mayIssueExpired: false,
       reason: null,
-    }, { mayDiscloseBalance: false, mayReadStock: false, mayReadInvoice: false });
+    }, { mayDiscloseBalance: false, mayReadStock: false, mayReadInvoice: false }, ['b']);
     expect(service.reverse).toHaveBeenLastCalledWith('c','u','i',false,['b']);
     const allowed = {...principal,permissions:['sales.price.read','inventory.cost.read']};
     controller.create(allowed,dto);
@@ -217,7 +217,7 @@ describe('sales invoice write responses honour cost permission', () => {
     expect(service.post).toHaveBeenLastCalledWith('c','u','i',true,{
       mayIssueExpired: false,
       reason: null,
-    }, { mayDiscloseBalance: false, mayReadStock: false, mayReadInvoice: false });
+    }, { mayDiscloseBalance: false, mayReadStock: false, mayReadInvoice: false }, ['b']);
     expect(service.reverse).toHaveBeenLastCalledWith('c','u','i',true,['b']);
   });
 });
@@ -236,13 +236,13 @@ describe('return write responses honour cost permission on both sides', () => {
       controller.postSales(caller,'i');
       controller.reverseSales(caller,'i');
       expect(service.createSalesReturn).toHaveBeenLastCalledWith('c','b','u',body,allowed);
-      expect(service.postSalesReturn).toHaveBeenLastCalledWith('c','u','i',allowed);
+      expect(service.postSalesReturn).toHaveBeenLastCalledWith('c','u','i',allowed,['b']);
       expect(service.reverse).toHaveBeenLastCalledWith('c','u','sales','i',allowed,['b']);
       controller.createPurchase(caller,body);
       controller.postPurchase(caller,'i');
       controller.reversePurchase(caller,'i');
       expect(service.createPurchaseReturn).toHaveBeenLastCalledWith('c','b','u',body,allowed);
-      expect(service.postPurchaseReturn).toHaveBeenLastCalledWith('c','u','i',allowed);
+      expect(service.postPurchaseReturn).toHaveBeenLastCalledWith('c','u','i',allowed,['b']);
       expect(service.reverse).toHaveBeenLastCalledWith('c','u','purchases','i',allowed,['b']);
     }
   });

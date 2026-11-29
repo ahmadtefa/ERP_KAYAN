@@ -7,8 +7,8 @@ describe('cancelling a purchase order', () => {
 
   it('tells the service whether the caller may cancel an approved order', async () => {
     await controller.cancel(user(['purchases.orders.create']), 'o', {});
-    expect(service.cancel).toHaveBeenLastCalledWith('c', 'u', 'o', undefined, false);
+    expect(service.cancel).toHaveBeenLastCalledWith('c', 'u', 'o', undefined, false, []);
     await controller.cancel(user(['purchases.orders.create', 'purchases.orders.approve']), 'o', {});
-    expect(service.cancel).toHaveBeenLastCalledWith('c', 'u', 'o', undefined, true);
+    expect(service.cancel).toHaveBeenLastCalledWith('c', 'u', 'o', undefined, true, []);
   });
 });

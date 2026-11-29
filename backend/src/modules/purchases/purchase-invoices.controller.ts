@@ -68,7 +68,7 @@ export class PurchaseInvoicesController {
   @Post(':id/post')
   @RequirePermissions('purchases.invoices.post')
   post(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.post(user.companyId, user.userId, id, canReadCost(user)).then((result) => this.redact(user, result));
+    return this.service.post(user.companyId, user.userId, id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result));
   }
 
   @Post(':id/reverse')

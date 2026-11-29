@@ -224,6 +224,11 @@ class _InvoiceDetailDialogState extends ConsumerState<InvoiceDetailDialog> {
                             l10n.taxAmount,
                             formatAmount(asString(invoice['taxAmount'])),
                           ),
+                          if (!isSales && decimalOf(asString(invoice['landedCostAmount'])) > Decimal.zero)
+                            field(
+                              l10n.landedCosts,
+                              formatAmount(asString(invoice['landedCostAmount'])),
+                            ),
                           field(
                             l10n.totalAmount,
                             formatAmount(asString(invoice['totalAmount'])),

@@ -370,9 +370,13 @@ const Map<String, List<String>> moduleRefusals = {
     'هذه الفاتورة ليس لها قيد يومية لعكسه، فلا حاجة لعكسها. راجع حالتها في سجل الفواتير. لم يتغير شيء.',
     'This invoice has no journal entry to reverse, so there is nothing to undo. Check its status in the invoices list. Nothing changed.',
   ],
+  'ORDER_EDIT_STALE': [
+    'تغيّر الأمر منذ فتحته، ولو حُفظ تعديلك لضاعت التغييرات الأخيرة. أعد فتح الأمر ثم كرّر تعديلك. لم يُحفظ شيء.',
+    'The order changed since you opened it, and saving your edit would overwrite the latest changes. Reopen the order and repeat your edit. Nothing was saved.',
+  ],
   'ORDER_REVIEW_REQUIRED': [
-    'هذه الفاتورة مرتبطة بأمر بيع ولا يمكن تعديلها تلقائيًا من هنا. راجعها يدويًا مع المحاسب، أو أنشئ فاتورة جديدة من الأمر. لم يتغير شيء.',
-    'This invoice is tied to a sales order and cannot be changed automatically here. Review it by hand with an accountant, or create a new invoice from the order. Nothing changed.',
+    'هذه الفاتورة مرتبطة بأمر (بيع أو شراء) ولا يمكن تعديلها تلقائيًا من هنا. راجعها يدويًا مع المحاسب، أو ألغِ المسودة وأنشئ فاتورة جديدة من الأمر. لم يتغير شيء.',
+    'This invoice is tied to an order (sales or purchase) and cannot be changed automatically here. Review it by hand with an accountant, or cancel the draft and create a new invoice from the order. Nothing changed.',
   ],
   'INVOICE_NO_ORDER': [
     'هذه الفاتورة غير مرتبطة بأمر بيع، فلا يمكن تعديل توزيعها على أمر. عدّلها كفاتورة عادية. لم يتغير شيء.',

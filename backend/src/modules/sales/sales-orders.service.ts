@@ -317,7 +317,7 @@ export class SalesOrdersService {
         throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'expectedUpdatedAt is required', field: 'expectedUpdatedAt' });
       }
       if (new Date(dto.expectedUpdatedAt).getTime() !== order.updatedAt.getTime()) {
-        throw new ConflictException({ code: 'ORDER_EDIT_STALE', detail: 'The order changed since it was opened; refresh before editing' });
+        throw new ConflictException({ code: 'ORDER_EDIT_STALE', message: 'The order changed since it was opened; refresh before editing' });
       }
       if (approved) {
         const invoices = await tx.salesInvoice.findMany({

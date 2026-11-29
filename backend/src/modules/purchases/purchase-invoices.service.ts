@@ -276,6 +276,8 @@ export class PurchaseInvoicesService {
       throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
     }
 
+    assertInvoiceDateNotFuture(dto.invoiceDate);
+
     const supplier = await tx.supplier.findFirst({
       where: { id: dto.supplierId, companyId, deletedAt: null },
       select: { id: true, isActive: true },
@@ -471,6 +473,7 @@ export class PurchaseInvoicesService {
     const subTotal = lines.reduce((sum, line) => sum.plus(line.lineTotal), new Prisma.Decimal(0));
     const taxAmount = lines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
     const totalAmount = subTotal.plus(taxAmount).plus(landedCostAmount);
+    assertInvoiceDateNotFuture(dto.invoiceDate);
     const invoiceDate = new Date(dto.invoiceDate);
     const dueDate = dto.dueDate
       ? new Date(dto.dueDate)
@@ -716,9 +719,9 @@ export class PurchaseInvoicesService {
     return { id, cancelled: true };
   }
 
-  async post(companyId: string, userId: string, id: string, mayReadCost = true) {
+  async post(companyId: string, userId: string, id: string, mayReadCost = true, branchScope: string[] | null = null) {
     const invoice = await this.prisma.purchaseInvoice.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
       select: { status: true },
     });
     if (!invoice) throw new NotFoundException({ code: 'PURCHASE_INVOICE_NOT_FOUND', message: 'Purchase invoice not found' });
@@ -1656,5 +1659,18 @@ export class PurchaseInvoicesService {
       balanceDue: Prisma.Decimal.max(invoice.totalAmount.minus(invoice.paidAmount).minus(returned), new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
       createdAt: invoice.createdAt.toISOString(),
     };
+  }
+}
+
+/// A purchase invoice records goods already received. One day of slack keeps a
+/// user ahead of the server's clock (Cairo is ahead of UTC) from being refused.
+function assertInvoiceDateNotFuture(value: string): void {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return;
+  const limit = new Date();
+  limit.setUTCHours(0, 0, 0, 0);
+  limit.setUTCDate(limit.getUTCDate() + 1);
+  if (date > limit) {
+    throw new BadRequestException({ code: 'PURCHASE_INVOICE_DATE_FUTURE', message: 'The invoice date cannot be in the future' });
   }
 }

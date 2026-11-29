@@ -1,6 +1,10 @@
 /// Reviewed sentences for purchase invoice and purchase order refusals:
 /// what happened and how to fix it, `[Arabic, English]`.
 const Map<String, List<String>> purchaseRefusals = {
+  'PURCHASE_INVOICE_DATE_FUTURE': [
+    'تاريخ فاتورة الشراء في المستقبل، والفاتورة تسجّل بضاعة وصلت فعلًا. اختر تاريخ اليوم أو تاريخًا سابقًا. لم يُحفظ شيء.',
+    'The purchase invoice date is in the future, and an invoice records goods that have already arrived. Choose today or an earlier date. Nothing was saved.',
+  ],
   'PURCHASE_STATUS_UNKNOWN': [
     'الحالة المطلوبة للتصفية غير معروفة. اختر حالة من القائمة.',
     'The status you filtered by is not recognised. Choose a status from the list.',

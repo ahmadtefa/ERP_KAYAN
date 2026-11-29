@@ -893,6 +893,7 @@ export class SalesInvoicesService {
     mayReadCost = true,
     expiry?: { mayIssueExpired: boolean; reason?: string | null },
     creditView: { mayDiscloseBalance: boolean; mayReadStock?: boolean; mayReadInvoice?: boolean } = { mayDiscloseBalance: false },
+    branchScope: string[] | null = null,
   ) {
     const expiredApproval =
       expiry?.mayIssueExpired === true
@@ -903,7 +904,7 @@ export class SalesInvoicesService {
         : null;
 
     const invoice = await this.prisma.salesInvoice.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
       select: { status: true },
     });
     if (!invoice) throw new NotFoundException({ code: 'SALES_INVOICE_NOT_FOUND', message: 'Sales invoice not found' });

@@ -1,3 +1,4 @@
+import { branchWhere } from '../../common/auth/branch-read-scope';
 import {
   BadRequestException,
   Injectable,
@@ -690,9 +691,9 @@ export class ReturnsService {
     return true;
   }
 
-  async postSalesReturn(companyId: string, userId: string, id: string, mayReadCost = true) {
+  async postSalesReturn(companyId: string, userId: string, id: string, mayReadCost = true, branchScope: string[] | null = null) {
     const document = await this.prisma.salesInvoice.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
       include: { lines: { orderBy: { lineNumber: 'asc' } }, originalInvoice: true },
     });
     if (!document) throw new NotFoundException({ code: 'RETURN_DOCUMENT_NOT_FOUND', message: 'Return document not found' });
@@ -1407,9 +1408,9 @@ export class ReturnsService {
     return this.findOne(companyId, 'purchases', created.id, mayReadCost);
   }
 
-  async postPurchaseReturn(companyId: string, userId: string, id: string, mayReadCost = true) {
+  async postPurchaseReturn(companyId: string, userId: string, id: string, mayReadCost = true, branchScope: string[] | null = null) {
     const document = await this.prisma.purchaseInvoice.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
       include: { lines: { orderBy: { lineNumber: 'asc' } }, originalInvoice: true },
     });
     if (!document) throw new NotFoundException({ code: 'RETURN_DOCUMENT_NOT_FOUND', message: 'Return document not found' });
