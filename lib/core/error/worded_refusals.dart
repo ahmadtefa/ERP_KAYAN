@@ -755,8 +755,8 @@ const Map<String, List<String>> wordedRefusals = {
     'The cash or bank account to pay from has not been chosen. Choose the account and try again. Nothing was recorded.',
   ],
   'PAYROLL_FUNDING_INVALID': [
-    'حساب الدفع المختار لا يصلح، فيجب أن يكون حساب صندوق أو بنك نشطًا وقابلًا للترحيل. اختر حسابًا مناسبًا ثم أعد المحاولة. لم يُسجَّل شيء.',
-    'The chosen paying account cannot be used. It must be an active, postable cash or bank account. Choose a suitable account and try again. Nothing was recorded.',
+    'حساب الدفع المختار لا يصلح، فيجب أن يكون حساب أصول نشطًا وقابلًا للترحيل (حساب صندوق أو بنك عادةً). اختر حسابًا مناسبًا ثم أعد المحاولة. لم يُسجَّل شيء.',
+    'The chosen paying account cannot be used. It must be an active, postable asset account (usually a cash or bank account). Choose a suitable account and try again. Nothing was recorded.',
   ],
   'PAYROLL_LOAN_INSTALMENTS': [
     'عدد أقساط السلفة غير صحيح. اكتب رقمًا صحيحًا من 1 إلى 120 ثم أعد المحاولة. لم تُسجَّل السلفة.',

@@ -50,6 +50,22 @@ const Map<String, List<String>> codedRefusals = {
     'الرمز {code} كان لمخزن محذوف ويبقى محجوزًا لسجلاته. اكتب رمزًا جديدًا ثم احفظ. لم يُحفظ شيء.',
     'The code {code} belonged to a deleted warehouse and stays reserved for its records. Enter a new code and save. Nothing was saved.',
   ],
+  'WAREHOUSE_BRANCH_CHANGE_DEFAULT': [
+    'المخزن {code} هو المخزن الافتراضي لفرعه فلا ينقل إلى فرع آخر. اجعل مخزنًا آخر هو الافتراضي أولًا ثم انقله. لم يتغير شيء.',
+    'The warehouse {code} is the default warehouse of its branch and cannot be moved to another branch. Make another warehouse the default first, then move it. Nothing changed.',
+  ],
+  'WAREHOUSE_BRANCH_CHANGE_HAS_HISTORY': [
+    'المخزن {code} فيه رصيد أو حركات مخزون، ونقله إلى فرع آخر يغيّر نسبة سجلاته. أنشئ مخزنًا جديدًا في الفرع المطلوب وانقل إليه الرصيد بإذن تحويل. لم يتغير شيء.',
+    'The warehouse {code} has stock or stock movements, and moving it to another branch would change which branch its records belong to. Create a new warehouse in the branch you want and move the stock with a transfer. Nothing changed.',
+  ],
+  'WAREHOUSE_CODE_FORMAT': [
+    'رمز المخزن غير صالح، فيجب ألا يزيد على 20 حرفًا وألا يحوي مسافات. اكتب رمزًا قصيرًا بلا مسافات ثم احفظ. لم يُحفظ شيء.',
+    'The warehouse code is not valid. It must be at most 20 characters with no spaces. Enter a short code without spaces and save. Nothing was saved.',
+  ],
+  'WAREHOUSE_ASOF_INVALID': [
+    'تاريخ التقرير غير صالح. اكتب التاريخ بصيغة سنة-شهر-يوم ثم أعد المحاولة. لم يتغير شيء.',
+    'The report date is not valid. Enter the date as year-month-day and try again. Nothing changed.',
+  ],
   'WAREHOUSE_HAS_STOCK': [
     'المخزن {code} ما زال فيه رصيد في {count} صنفًا فلا يُوقف. انقل الرصيد إلى مخزن آخر بإذن تحويل أو أخرجه ثم أوقف المخزن. لم يتغير شيء.',
     'The warehouse {code} still holds stock in {count} items and cannot be deactivated. Move the stock to another warehouse with a transfer, or issue it, then deactivate the warehouse. Nothing changed.',

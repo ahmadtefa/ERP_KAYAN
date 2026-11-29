@@ -112,6 +112,9 @@ export class WarehouseService {
     scope: WarehouseScope = null,
   ) {
     const code = this.text(dto.code, 'code');
+    if (code.length > 20 || /\s/.test(code)) {
+      throw new BadRequestException({ code: 'WAREHOUSE_CODE_FORMAT', message: 'The warehouse code must be at most 20 characters with no spaces' });
+    }
     const enteredEn = String(dto.nameEn ?? '').trim();
     const enteredAr = String(dto.nameAr ?? '').trim();
     if (!enteredEn && !enteredAr) throw new BadRequestException({ code: 'WAREHOUSE_NAME_REQUIRED', message: 'Provide an Arabic or English warehouse name' });
@@ -189,6 +192,19 @@ export class WarehouseService {
         scope,
         await this.branch(companyId, this.text(dto.branchId, 'branchId')),
       );
+    }
+
+    if (dto.branchId !== undefined && String(dto.branchId).trim() !== before.branchId) {
+      // Moving a warehouse would re-attribute its history to another branch and
+      // could leave the old branch without its default warehouse.
+      if (before.isDefault) {
+        throw new BadRequestException({ code: 'WAREHOUSE_BRANCH_CHANGE_DEFAULT', message: 'The default warehouse of a branch cannot be moved to another branch; make another warehouse the default first', params: { code: before.code } });
+      }
+      const held = await this.prisma.warehouseStockBalance.count({ where: { companyId, warehouseId: id } });
+      const moved = held > 0 ? 1 : await this.prisma.stockMovement.count({ where: { companyId, warehouseId: id } });
+      if (held > 0 || moved > 0) {
+        throw new BadRequestException({ code: 'WAREHOUSE_BRANCH_CHANGE_HAS_HISTORY', message: 'A warehouse with stock or stock movements cannot be moved to another branch; create a new warehouse in that branch instead', params: { code: before.code } });
+      }
     }
 
     const data: Prisma.WarehouseUpdateInput = {};
@@ -344,9 +360,7 @@ export class WarehouseService {
     warehouseIds?: string[],
     mayReadCost = true,
   ) {
-    const asOf = query.asOf
-      ? new Date(`${query.asOf.slice(0, 10)}T23:59:59.999Z`)
-      : new Date();
+    const asOf = this.asOfDate(query.asOf);
     const search = (query.q ?? '').trim();
 
     const rows = await this.prisma.$queryRaw<
@@ -699,7 +713,7 @@ export class WarehouseService {
     });
     if (!warehouse) throw new NotFoundException({ code: 'WAREHOUSE_NOT_FOUND', message: 'Warehouse not found' });
 
-    const asOf = query.asOf ? new Date(`${query.asOf.slice(0, 10)}T23:59:59.999Z`) : new Date();
+    const asOf = this.asOfDate(query.asOf);
     const rows = await this.prisma.$queryRaw<
       Array<{
         itemId: string;
@@ -753,6 +767,15 @@ export class WarehouseService {
     });
     if (!branch) throw new BadRequestException({ code: 'BRANCH_MISSING', message: 'The branch does not exist in this company' });
     return branch.id;
+  }
+
+  private asOfDate(value?: string): Date {
+    if (!value) return new Date();
+    const date = new Date(`${value.slice(0, 10)}T23:59:59.999Z`);
+    if (!/^\d{4}-\d{2}-\d{2}/.test(value) || Number.isNaN(date.getTime())) {
+      throw new BadRequestException({ code: 'WAREHOUSE_ASOF_INVALID', message: 'The report date is not a valid date (use YYYY-MM-DD)' });
+    }
+    return date;
   }
 
   private text(value: unknown, field: string): string {

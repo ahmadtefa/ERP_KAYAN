@@ -167,7 +167,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
               icon: const Icon(Icons.add, size: 18),
               label: Text(_arabic ? 'موظف جديد' : 'New employee'),
             ),
-          if (view == 'loans' && _can('hr.loan.manage'))
+          if (view == 'loans' && _can('hr.loan.manage') && _can('payroll.run.pay'))
             FilledButton.icon(
               onPressed: _newLoan,
               icon: const Icon(Icons.add, size: 18),

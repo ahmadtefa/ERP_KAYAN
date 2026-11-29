@@ -342,7 +342,7 @@ export class PayrollService {
         if (!uuidRe.test(String(fundingAccountId ?? ''))) throw new HrError('PAYROLL_FUNDING_REQUIRED', 'Choose the cash or bank account the salaries are paid from');
         const [fund] = await tx.$queryRaw<{ type: string; isPostable: boolean; isActive: boolean }[]>(Prisma.sql`
           SELECT type::text AS type, "isPostable", "isActive" FROM accounts WHERE id = ${fundingAccountId}::uuid AND "companyId" = ${companyId}::uuid AND "deletedAt" IS NULL`);
-        if (!fund || fund.type !== 'ASSET' || !fund.isPostable || !fund.isActive) throw new HrError('PAYROLL_FUNDING_INVALID', 'The paying account must be an active, postable cash or bank account');
+        if (!fund || fund.type !== 'ASSET' || !fund.isPostable || !fund.isActive) throw new HrError('PAYROLL_FUNDING_INVALID', 'The paying account must be an active, postable asset account (usually cash or bank)');
         if (D(run.totalNet).gt(0)) {
           const posted = await this.posting.post(tx, {
             companyId, branchId: await this.branchFor(tx, companyId, run.branchId), userId, entryDate: new Date(), description: `Salary payment ${run.month}`,
@@ -445,7 +445,7 @@ export class PayrollService {
         const [fund] = uuidRe.test(fundingId)
           ? await tx.$queryRaw<{ type: string; isPostable: boolean; isActive: boolean }[]>(Prisma.sql`SELECT type::text AS type, "isPostable", "isActive" FROM accounts WHERE id = ${fundingId}::uuid AND "companyId" = ${companyId}::uuid AND "deletedAt" IS NULL`)
           : [];
-        if (!fund || fund.type !== 'ASSET' || !fund.isPostable || !fund.isActive) throw new HrError('PAYROLL_FUNDING_INVALID', 'The paying account must be an active, postable cash or bank account');
+        if (!fund || fund.type !== 'ASSET' || !fund.isPostable || !fund.isActive) throw new HrError('PAYROLL_FUNDING_INVALID', 'The paying account must be an active, postable asset account (usually cash or bank)');
         const posted = await this.posting.post(tx, {
           companyId, branchId: await this.branchFor(tx, companyId, branchId), userId, entryDate: new Date(`${loanDate}T12:00:00Z`), description: 'Employee loan',
           sourceType: 'EMPLOYEE_LOAN', sourceId: id, sourceNumber: `LOAN-${id.slice(0, 8).toUpperCase()}`,

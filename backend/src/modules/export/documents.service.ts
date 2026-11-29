@@ -213,6 +213,7 @@ export class DocumentsService {
       include: {
         customer: { select: { code: true, nameEn: true, nameAr: true } },
         branch: { select: { code: true, nameEn: true, nameAr: true } },
+        originalInvoice: { select: { invoiceNumber: true } },
         lines: {
           orderBy: { lineNumber: 'asc' },
           include: { item: { select: { code: true, nameEn: true, nameAr: true, unit: true } } },
@@ -224,11 +225,12 @@ export class DocumentsService {
     const partyName = lang === 'ar' ? party?.nameAr || party?.nameEn : party?.nameEn;
     return this.lineDocument({
       slug: 'sales-invoice',
-      titleEn: `Sales invoice ${invoice.invoiceNumber}`,
-      titleAr: `فاتورة بيع ${invoice.invoiceNumber}`,
+      titleEn: `${invoice.documentType === 'CREDIT_NOTE' ? 'Credit note' : 'Sales invoice'} ${invoice.invoiceNumber}`,
+      titleAr: `${invoice.documentType === 'CREDIT_NOTE' ? 'إشعار دائن (مرتجع بيع)' : 'فاتورة بيع'} ${invoice.invoiceNumber}`,
       meta: [
         { labelEn: 'Number', labelAr: 'الرقم', value: invoice.invoiceNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: invoice.invoiceDate.toISOString().slice(0, 10) },
+        ...(invoice.originalInvoice ? [{ labelEn: 'Original invoice', labelAr: 'الفاتورة الأصلية', value: invoice.originalInvoice.invoiceNumber }] : []),
         { labelEn: 'Status', labelAr: 'الحالة', value: statusText(invoice.status, lang) },
         { labelEn: 'Customer', labelAr: 'العميل', value: `${party?.code ?? ''} ${partyName ?? ''}`.trim() },
         {
@@ -276,6 +278,7 @@ export class DocumentsService {
       include: {
         supplier: { select: { code: true, nameEn: true, nameAr: true } },
         branch: { select: { code: true, nameEn: true, nameAr: true } },
+        originalInvoice: { select: { invoiceNumber: true } },
         lines: {
           orderBy: { lineNumber: 'asc' },
           include: { item: { select: { code: true, nameEn: true, nameAr: true, unit: true } } },
@@ -287,11 +290,12 @@ export class DocumentsService {
     const partyName = lang === 'ar' ? party?.nameAr || party?.nameEn : party?.nameEn;
     return this.lineDocument({
       slug: 'purchase-invoice',
-      titleEn: `Purchase invoice ${invoice.invoiceNumber}`,
-      titleAr: `فاتورة شراء ${invoice.invoiceNumber}`,
+      titleEn: `${invoice.documentType === 'DEBIT_NOTE' ? 'Debit note' : 'Purchase invoice'} ${invoice.invoiceNumber}`,
+      titleAr: `${invoice.documentType === 'DEBIT_NOTE' ? 'إشعار مدين (مرتجع شراء)' : 'فاتورة شراء'} ${invoice.invoiceNumber}`,
       meta: [
         { labelEn: 'Number', labelAr: 'الرقم', value: invoice.invoiceNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: invoice.invoiceDate.toISOString().slice(0, 10) },
+        ...(invoice.originalInvoice ? [{ labelEn: 'Original invoice', labelAr: 'الفاتورة الأصلية', value: invoice.originalInvoice.invoiceNumber }] : []),
         { labelEn: 'Status', labelAr: 'الحالة', value: statusText(invoice.status, lang) },
         { labelEn: 'Supplier', labelAr: 'المورد', value: `${party?.code ?? ''} ${partyName ?? ''}`.trim() },
         {
