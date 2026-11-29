@@ -1,3 +1,4 @@
+import { absorbRoundingIntoLastTaxedLine } from '../../common/pricing/tax-rounding';
 import { branchWhere } from '../../common/auth/branch-read-scope';
 import {
   BadRequestException,
@@ -390,8 +391,10 @@ export class ReturnsService {
       });
     }
 
-    const subTotal = prepared.reduce((sum, line) => sum.plus(line.lineTotal), new Prisma.Decimal(0));
-    const taxAmount = prepared.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
+    // Whole-piastre total (D-7); the rounding difference also sits on the last taxed line.
+    const rounded = absorbRoundingIntoLastTaxedLine(prepared);
+    const subTotal = rounded.subTotal;
+    const taxAmount = rounded.taxAmount;
 
     const created = await this.prisma.$transaction(async (tx) => {
       const invoiceNumber = await this.numbers.next(tx, companyId, 'SALES_RETURN', 'SR');
@@ -409,8 +412,8 @@ export class ReturnsService {
           originalInvoiceId: original.id,
           returnReason: dto.reason?.trim() || null,
           subTotal,
-          taxAmount: subTotal.plus(taxAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).minus(subTotal),
-          totalAmount: subTotal.plus(taxAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
+          taxAmount: taxAmount,
+          totalAmount: rounded.totalAmount,
           costOfGoods: prepared.reduce(
             (sum, line) => sum.plus(line.costTotal ?? new Prisma.Decimal(0)),
             new Prisma.Decimal(0),
@@ -1345,8 +1348,10 @@ export class ReturnsService {
       });
     }
 
-    const subTotal = prepared.reduce((sum, line) => sum.plus(line.lineTotal), new Prisma.Decimal(0));
-    const taxAmount = prepared.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
+    // Whole-piastre total (D-7); the rounding difference also sits on the last taxed line.
+    const rounded = absorbRoundingIntoLastTaxedLine(prepared);
+    const subTotal = rounded.subTotal;
+    const taxAmount = rounded.taxAmount;
     const landedCostAmount = prepared.reduce((sum, line) => sum.plus(line.landedCostAmount), new Prisma.Decimal(0));
 
     const created = await this.prisma.$transaction(async (tx) => {

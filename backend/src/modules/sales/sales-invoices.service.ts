@@ -1,3 +1,4 @@
+import { absorbRoundingIntoLastTaxedLine } from '../../common/pricing/tax-rounding';
 import { computeDueSchedule, DEFAULT_PAYMENT_TERM_METHOD, PaymentTermConfig, PaymentTermError, PaymentTermMethod } from '../parties/payment-terms';
 import { fieldError } from '../../common/validation/field-errors';
 import { branchWhere } from '../../common/auth/branch-read-scope';
@@ -1855,18 +1856,8 @@ export class SalesInvoicesService {
   }
 
   private totalsOf(lines: PreparedLine[]) {
-    const subTotal = lines.reduce(
-      (sum, l) => sum.plus(l.lineTotal),
-      new Prisma.Decimal(0),
-    );
-    const taxAmount = lines.reduce(
-      (sum, l) => sum.plus(l.taxAmount),
-      new Prisma.Decimal(0),
-    );
-    // The invoice total is a whole number of piastres, so a 2-decimal receipt settles it exactly.
-    // The sub-piastre difference goes into the tax figure, which keeps the journal balanced.
-    const totalAmount = subTotal.plus(taxAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    return { subTotal, taxAmount: totalAmount.minus(subTotal), totalAmount };
+    // Decision D-7: the total is whole piastres; the difference sits in the tax, on the last taxed line too.
+    return absorbRoundingIntoLastTaxedLine(lines);
   }
 
   private positive(value: string, field: string): Prisma.Decimal {

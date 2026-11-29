@@ -352,7 +352,8 @@ export class PriceListsService {
 
     const today = new Date();
     if (list.validFrom && today < list.validFrom) return null;
-    if (list.validTo && today > list.validTo) return null;
+    // validTo is stored as the start of its day and the last day is still usable.
+    if (list.validTo && today.getTime() >= list.validTo.getTime() + 24 * 3600 * 1000) return null;
 
     const rows = await tx.priceListItem.findMany({
       where: {
@@ -387,7 +388,7 @@ export class PriceListsService {
     });
     if (!list) throw new NotFoundException({ code: 'PRICE_LIST_NOT_FOUND', message: 'Price list not found' });
     if (!list.isActive) throw new BadRequestException({ code: 'PRICE_LIST_INACTIVE', message: `Price list ${list.code} is inactive`, params: { code: list.code } });
-    if (list.validTo && new Date() > list.validTo) {
+    if (list.validTo && Date.now() >= list.validTo.getTime() + 24 * 3600 * 1000) {
       throw new BadRequestException({ code: 'PRICE_LIST_EXPIRED', message: `Price list ${list.code} expired`, params: { code: list.code } });
     }
   }
