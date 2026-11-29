@@ -191,6 +191,7 @@ export class UsersService {
         userId: user.id,
         username,
         reason: 'USER_CREATE',
+        companyId,
         idempotencyKey: idempotencyKey ?? `user:${companyId}:${username}`,
       });
       await this.replaceRoles(tx, companyId, user.id, dto.roleIds);

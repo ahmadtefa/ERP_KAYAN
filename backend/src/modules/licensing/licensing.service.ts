@@ -126,6 +126,12 @@ export interface ReserveSeatInput {
    * authenticated user's company; it is never read from a request.
    */
   licenseId?: string | null;
+  /**
+   * The company the account belongs to. The seat is drawn from that company's
+   * licence; never from another company's. Taken from the authenticated user or
+   * the company being created, never from a request body.
+   */
+  companyId?: string | null;
 }
 
 /** Differences below ten minutes are a clock drifting, not a rolled-back date. */
@@ -1190,8 +1196,10 @@ export class LicensingService implements OnModuleInit {
 
     const row = input.licenseId
       ? await tx.licenseInstallation.findFirst({ where: { licenseId: input.licenseId } })
-      : await this.licenseRowIn(tx);
-    if (input.licenseId && !row) {
+      : input.companyId
+        ? await this.licenseRowForCompany(tx, input.companyId)
+        : await this.licenseRowIn(tx);
+    if ((input.licenseId || (input.companyId && (await this.installationCount(tx)) > 0)) && !row) {
       throw new ForbiddenException({
         detail: 'No licence is recorded for this company.',
         code: 'LICENSE_NOT_FOUND_FOR_COMPANY',
@@ -1257,6 +1265,7 @@ export class LicensingService implements OnModuleInit {
     await tx.licenseSeatUsage.create({
       data: {
         licenseId: row?.licenseId ?? null,
+        companyId: input.companyId ?? null,
         userId: input.userId,
         username: input.username,
         reason: input.reason,
@@ -1638,6 +1647,22 @@ export class LicensingService implements OnModuleInit {
     return row ?? null;
   }
 
+  /**
+   * The licence of one company. A company that has none yet takes the one
+   * licence no company has used (the first activation binds to the first
+   * company that needs it, once). If every licence already belongs to another
+   * company the answer is "none": a seat is never drawn from a neighbour's
+   * licence, and the caller refuses.
+   */
+  private async licenseRowForCompany(tx: PrismaLike, companyId: string): Promise<LicenseRow | null> {
+    const own = await tx.licenseInstallation.findFirst({ where: { companyId } });
+    if (own) return own;
+    const unlinked = await tx.licenseInstallation.findFirst({ where: { companyId: null }, orderBy: { createdAt: 'asc' } });
+    if (!unlinked) return null;
+    const bound = await tx.licenseInstallation.updateMany({ where: { id: unlinked.id, companyId: null }, data: { companyId } });
+    return bound.count === 1 ? { ...unlinked, companyId } : null;
+  }
+
   private async licenseRowIn(tx: PrismaLike): Promise<LicenseRow | null> {
     const row = await tx.licenseInstallation.findFirst({
       orderBy: { createdAt: 'asc' },
@@ -1647,6 +1672,8 @@ export class LicensingService implements OnModuleInit {
 }
 
 type LicenseRow = {
+  id?: string;
+  companyId?: string | null;
   licenseId: string;
   machineId: string;
   seatLimit: number;

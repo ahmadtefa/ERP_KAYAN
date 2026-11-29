@@ -2841,6 +2841,9 @@ model LicenseInstallation {
   id           String    @id @default(uuid()) @db.Uuid
   /// The identifier the issuing tool wrote into every key it made.
   licenseId    String    @unique
+  /// The company this licence belongs to (one licence per company). Null only
+  /// for a licence no company has used yet; set once, on first use.
+  companyId    String?   @unique @db.Uuid
   machineId    String
   /// Free text the operator typed into the issuing tool. Never the company's
   /// trade name, tax number or anything read from the books.
@@ -2895,6 +2898,8 @@ model LicenseSeatUsage {
   id             String   @id @default(uuid()) @db.Uuid
   /// Null for rows the migration wrote before a licence existed.
   licenseId      String?
+  /// The company whose account holds the seat.
+  companyId      String?  @db.Uuid
   userId         String?  @db.Uuid
   username       String
   /// SETUP_ADMIN, USER_CREATE or MIGRATION_EXISTING.

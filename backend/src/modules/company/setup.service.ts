@@ -135,6 +135,7 @@ export class SetupService {
         userId: admin.id,
         username: admin.username,
         reason: 'SETUP_ADMIN',
+        companyId: company.id,
         idempotencyKey: `setup:${company.id}:${admin.username}`,
       });
 

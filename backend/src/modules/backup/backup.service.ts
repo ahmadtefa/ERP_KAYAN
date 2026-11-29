@@ -393,6 +393,7 @@ export class BackupService {
           userId: account.id,
           username: account.username,
           reason: 'RESTORE_USER',
+          companyId,
           idempotencyKey: `user-restore:${account.id}`,
         });
       } catch (error) {

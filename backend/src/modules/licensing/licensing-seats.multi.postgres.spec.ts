@@ -178,4 +178,22 @@ const run = process.env.KAYAN_COMPANY_ISOLATION_PG === '1' || /(_specs?|_test)$/
     await expect(reserveFor("x'); DROP TABLE users; --", 'x')).rejects.toBeDefined();
     expect(await prisma.licenseSeatUsage.count({ where: { username: 'x' } })).toBe(0);
   });
+  it('seats follow the company: each licence is bound to one company, and a company with no licence of its own draws from nobody', async () => {
+    const CA = randomUUID(); const CB = randomUUID(); const CC = randomUUID(); const CNEW = randomUUID();
+    await prisma.licenseInstallation.update({ where: { licenseId: 'lic_A-0001' }, data: { companyId: CA } });
+    await prisma.licenseInstallation.update({ where: { licenseId: 'lic_B-0001' }, data: { companyId: CB } });
+    await prisma.licenseInstallation.update({ where: { licenseId: 'lic_C-0001' }, data: { companyId: CC } });
+    const cBefore = await service.seatsUsedForLicense('lic_C-0001');
+    await prisma.licenseInstallation.update({ where: { licenseId: 'lic_C-0001' }, data: { seatLimit: cBefore + 1 } });
+    const first = await reserve('c-one', { companyId: CC });
+    expect(first.reserved).toBe(true);
+    expect(await service.seatsUsedForLicense('lic_C-0001')).toBe(cBefore + 1);
+    await expect(reserve('c-two', { companyId: CC })).rejects.toMatchObject({ response: { code: 'LICENSE_SEATS_EXHAUSTED' } });
+    const rows = await prisma.licenseSeatUsage.findMany({ where: { username: 'c-one' } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ licenseId: 'lic_C-0001', companyId: CC });
+    const before = await prisma.licenseSeatUsage.count();
+    await expect(reserve('stranger', { companyId: CNEW })).rejects.toMatchObject({ response: { code: 'LICENSE_NOT_FOUND_FOR_COMPANY' } });
+    expect(await prisma.licenseSeatUsage.count()).toBe(before);
+  });
 });
