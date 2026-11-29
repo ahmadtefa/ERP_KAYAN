@@ -24,6 +24,14 @@ describe('foldVatRows', () => {
     expect(r.tax.toFixed(4)).toBe('153.0000');
     expect(r.taxableBase.toFixed(4)).toBe('1550.0000');
   });
+  it('on the purchase side the debit note (a return to the supplier) subtracts input VAT', () => {
+    const r = foldVatRows([
+      row('INVOICE', '14', '1000', '140', 2),
+      row('DEBIT_NOTE', '14', '200', '28', 1),
+    ], 'purchases');
+    expect(r.tax.toFixed(4)).toBe('112.0000');
+    expect(r.taxableBase.toFixed(4)).toBe('800.0000');
+  });
   it('is empty for no documents', () => {
     const r = foldVatRows([]);
     expect(r.rates).toEqual([]);

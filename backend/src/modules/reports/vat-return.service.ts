@@ -20,11 +20,16 @@ export interface VatRateRow {
 
 type RawRow = { documentType: string; taxRate: Prisma.Decimal; base: Prisma.Decimal; tax: Prisma.Decimal; docs: bigint | number };
 
-/** Folds raw per-type rows into per-rate rows: credit notes subtract, debit notes add. */
-export function foldVatRows(rows: RawRow[]) {
+/**
+ * Folds raw per-type rows into per-rate rows. The note that is a *return* subtracts: on the
+ * sales side that is the credit note, on the purchase side the debit note sent back to the
+ * supplier. Any other note adds.
+ */
+export function foldVatRows(rows: RawRow[], side: 'sales' | 'purchases' = 'sales') {
+  const returnType = side === 'sales' ? 'CREDIT_NOTE' : 'DEBIT_NOTE';
   const byRate = new Map<string, { base: Prisma.Decimal; tax: Prisma.Decimal; docs: number }>();
   for (const r of rows) {
-    const sign = r.documentType === 'CREDIT_NOTE' ? -1 : 1;
+    const sign = r.documentType === returnType ? -1 : 1;
     const key = new Prisma.Decimal(r.taxRate).toFixed(2);
     const cur = byRate.get(key) ?? { base: new Prisma.Decimal(0), tax: new Prisma.Decimal(0), docs: 0 };
     cur.base = cur.base.plus(new Prisma.Decimal(r.base).mul(sign));
@@ -86,8 +91,8 @@ export class VatReturnService {
       this.side('sales', companyId, from, to, query.branchId),
       this.side('purchases', companyId, from, to, query.branchId),
     ]);
-    const output = foldVatRows(sales);
-    const input = foldVatRows(purchases);
+    const output = foldVatRows(sales, 'sales');
+    const input = foldVatRows(purchases, 'purchases');
     const net = output.tax.minus(input.tax);
     // Flat rows and totals so the report table can show it like the others.
     const rows = [
