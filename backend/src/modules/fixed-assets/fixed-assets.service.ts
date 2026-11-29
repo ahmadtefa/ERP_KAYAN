@@ -823,6 +823,40 @@ export class FixedAssetsService {
     return outcome;
   }
 
+  /** Undo a depreciation run: only the latest month charged to each of its assets, and not after a disposal.
+   * The charge is reversed in the ledger, the asset lines are removed so the month can be run again,
+   * and a fully depreciated asset becomes active again. */
+  async reverseRun(companyId: string, userId: string, id: string) {
+    const run = await this.prisma.depreciationRun.findFirst({ where: { id, companyId }, include: { lines: { include: { asset: { select: { id: true, code: true, status: true } } } } } });
+    if (!run) throw new NotFoundException({ code: 'DEPRECIATION_RUN_NOT_FOUND', message: 'Depreciation run not found' });
+    if (run.reversedAt || !run.journalEntryId) {
+      throw new BadRequestException({ code: 'ALREADY_REVERSED', message: 'This depreciation run has already been reversed' });
+    }
+    for (const line of run.lines) {
+      if (line.asset.status === FixedAssetStatus.DISPOSED) {
+        throw new BadRequestException({ code: 'DEPRECIATION_ASSET_DISPOSED', message: `Asset ${line.asset.code} was disposed of after this run, so the run cannot be reversed`, params: { asset: line.asset.code } });
+      }
+      const later = await this.prisma.assetDepreciation.count({ where: { assetId: line.assetId, periodKey: { gt: run.periodKey } } });
+      if (later > 0) {
+        throw new BadRequestException({ code: 'DEPRECIATION_NOT_LATEST', message: `Asset ${line.asset.code} was depreciated for a later month, so reverse that month first`, params: { asset: line.asset.code } });
+      }
+    }
+    const reversal = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.depreciationRun.updateMany({ where: { id, companyId, reversedAt: null }, data: { reversedAt: new Date() } });
+      if (claimed.count !== 1) throw new BadRequestException({ code: 'ALREADY_REVERSED', message: 'This depreciation run has already been reversed' });
+      const entry = await this.posting.reverse(tx, companyId, userId, run.journalEntryId as string, `Reversal of depreciation ${run.periodKey} (${run.runNumber})`);
+      await tx.assetDepreciation.deleteMany({ where: { runId: id } });
+      await tx.fixedAsset.updateMany({
+        where: { id: { in: run.lines.map((l) => l.assetId) }, status: FixedAssetStatus.FULLY_DEPRECIATED },
+        data: { status: FixedAssetStatus.ACTIVE, updatedBy: userId },
+      });
+      await tx.depreciationRun.update({ where: { id }, data: { reversalEntryId: entry.id } });
+      return entry;
+    });
+    await this.audit.record({ companyId, userId, action: 'DEPRECIATION_REVERSE', entity: 'depreciation_runs', entityId: id, after: { period: run.periodKey, reversalEntryId: reversal.id } });
+    return { id, runNumber: run.runNumber, period: run.periodKey, reversed: true, reversalEntryNumber: reversal.entryNumber };
+  }
+
   async listRuns(companyId: string, query: ListDepreciationRunsDto) {
     const runs = await this.prisma.depreciationRun.findMany({
       where: {
@@ -846,6 +880,7 @@ export class FixedAssetsService {
         runDate: day(run.runDate),
         totalAmount: money(run.totalAmount),
         journalEntryId: run.journalEntryId,
+        reversed: Boolean(run.reversedAt),
         createdAt: run.createdAt.toISOString(),
         lines: run.lines.map((line) => ({
           assetId: line.assetId,

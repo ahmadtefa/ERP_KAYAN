@@ -34,6 +34,14 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'لا تُصرف مكافأة نهاية الخدمة إلا لموظف ترك العمل. سجّل تاريخ ترك العمل في ملف الموظف وغيّر حالته إلى «ترك العمل» ثم أعد المحاولة. لم يتغير شيء.',
     'End-of-service is paid only to an employee who has left. Record the leaving date on the employee file and set the status to left, then try again. Nothing changed.',
   ],
+  'DEPRECIATION_NOT_LATEST': [
+    'لا يمكن عكس هذا الإهلاك لأن الأصل {asset} أُهلك بعده عن شهر لاحق. اعكس الشهر الأحدث أولًا ثم هذا الشهر. لم يتغير شيء.',
+    'This depreciation cannot be reversed because asset {asset} was depreciated for a later month. Reverse the latest month first, then this one. Nothing changed.',
+  ],
+  'DEPRECIATION_ASSET_DISPOSED': [
+    'لا يمكن عكس هذا الإهلاك لأن الأصل {asset} استُبعد بعده. لا تُعكس مسيّرات إهلاك أصل مستبعد. لم يتغير شيء.',
+    'This depreciation cannot be reversed because asset {asset} was disposed of after it. A run that includes a disposed asset cannot be reversed. Nothing changed.',
+  ],
   'PERMISSION_MISSING': [
     'لا تملك الصلاحية اللازمة لهذا الإجراء. اطلبها من المدير ثم أعد المحاولة. لم يتغير شيء.',
     'You do not have the permission this action needs. Ask an administrator for it and try again. Nothing changed.',

@@ -38,6 +38,12 @@ export class FixedAssetsController {
     return this.service.runDepreciation(user.companyId, user.branchId, user.userId, dto);
   }
 
+  @Post('depreciation-runs/:id/reverse')
+  @RequirePermissions('accounting.fixedassets.depreciate')
+  reverseRun(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.reverseRun(user.companyId, user.userId, id);
+  }
+
   @Get('depreciation-runs')
   @UseGuards(BranchReportScopeGuard)
   @RequirePermissions('accounting.fixedassets.read')
