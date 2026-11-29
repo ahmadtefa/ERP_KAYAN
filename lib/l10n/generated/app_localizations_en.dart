@@ -1582,10 +1582,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadDemoBackup => 'Download sample backup';
 
   @override
-  String get demoLoginHint =>
-      'After restoring, sign in with admin / Admin@12345.';
-
-  @override
   String get logoInvalid =>
       'Choose a valid PNG, JPEG or WebP image at least 32 × 32 pixels.';
 

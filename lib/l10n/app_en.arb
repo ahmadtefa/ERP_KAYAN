@@ -503,7 +503,6 @@
   "demoBackupTitle": "Try the sample company",
   "demoBackupHint": "Download a realistic sample company backup, then choose it under Restore. Inspect the preview before replacing any company data.",
   "downloadDemoBackup": "Download sample backup",
-  "demoLoginHint": "After restoring, sign in with admin / Admin@12345.",
   "logoInvalid": "Choose a valid PNG, JPEG or WebP image at least 32 × 32 pixels.",
   "logoTooLarge": "The resized logo is still larger than 2 MB. Choose a simpler image.",
   "costCenters": "Cost centers",

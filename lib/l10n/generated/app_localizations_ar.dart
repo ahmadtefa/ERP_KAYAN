@@ -1574,10 +1574,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get downloadDemoBackup => 'تنزيل النسخة التجريبية';
 
   @override
-  String get demoLoginHint =>
-      'بعد الاستعادة، سجّل الدخول باسم admin وكلمة المرور Admin@12345.';
-
-  @override
   String get logoInvalid =>
       'اختر صورة PNG أو JPEG أو WebP صالحة، وبأبعاد لا تقل عن ٣٢ × ٣٢ بكسل.';
 

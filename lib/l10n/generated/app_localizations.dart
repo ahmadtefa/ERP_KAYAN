@@ -3116,12 +3116,6 @@ abstract class AppLocalizations {
   /// **'Download sample backup'**
   String get downloadDemoBackup;
 
-  /// No description provided for @demoLoginHint.
-  ///
-  /// In en, this message translates to:
-  /// **'After restoring, sign in with admin / Admin@12345.'**
-  String get demoLoginHint;
-
   /// No description provided for @logoInvalid.
   ///
   /// In en, this message translates to:
