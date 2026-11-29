@@ -249,6 +249,17 @@ describe('BudgetsService', () => {
     });
   });
 
+  it('leaves a retired budget out of the totals but still lists it', async () => {
+    const { service } = build({ existing: stored({ deletedAt: new Date('2026-02-01'), isActive: false }) });
+
+    const report = await service.report('company', { includeInactive: 'true' });
+
+    expect(report.rows).toHaveLength(1);
+    expect(report.rows[0].retired).toBe(true);
+    expect(report.totals.expense.budget).toBe('0.0000');
+    expect(report.totals.expense.actual).toBe('0.0000');
+  });
+
   it('restricts posted actuals to the selected branch', async () => {
     const { service, prisma } = build({ existing: stored() });
 
