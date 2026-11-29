@@ -230,12 +230,8 @@ describe('POST /auth/login outcomes', () => {
           expiresAt: new Date(Date.now() + 60_000),
           user: revoked.userRow,
         }),
-      findFirst: jest.fn().mockResolvedValue({
-          id: 'rt-1',
-          revokedAt: new Date(),
-          expiresAt: new Date(Date.now() + 60_000),
-          user: revoked.userRow,
-        }),
+      // No live session was minted from it (a sign-out or a revoke), so the grace window does not apply.
+      findFirst: jest.fn().mockResolvedValue(null),
         updateMany: jest.fn(),
       };
     await expect(revoked.service.refresh('revoked-token')).rejects.toMatchObject({

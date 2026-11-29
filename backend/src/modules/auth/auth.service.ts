@@ -32,6 +32,9 @@ export interface SessionUser {
   isSuperAdmin: boolean;
 }
 
+/** How long after a rotation the old refresh token is still accepted once more (lost-reply recovery). */
+export const REFRESH_GRACE_SECONDS = 30;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger('Auth');
@@ -369,8 +372,33 @@ export class AuthService {
       },
     });
 
-    if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
+    if (!stored || stored.expiresAt < new Date()) {
       throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+    // Grace window for a lost answer. A refresh that succeeded on the server
+    // but whose reply never reached the program (a bad network connection)
+    // leaves the program holding the old token, which is already rotated.
+    // Within REFRESH_GRACE_SECONDS of that rotation the same token may be
+    // presented once more, but only while the session it rotated into is still
+    // alive: a sign-out, an administrator's revoke or a password change ends
+    // the successor, and then the old token is dead as before.
+    let withinGrace = false;
+    if (stored.revokedAt) {
+      const sinceRotation = Date.now() - new Date(stored.revokedAt).getTime();
+      if (sinceRotation > REFRESH_GRACE_SECONDS * 1000 || typeof this.prisma.refreshToken.findFirst !== 'function') {
+        throw new UnauthorizedException('Invalid or expired refresh token');
+      }
+      const successor = await this.prisma.refreshToken.findFirst({
+        where: {
+          userId: stored.userId,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+          createdAt: { gte: new Date(new Date(stored.revokedAt).getTime() - 5000) },
+        },
+        select: { id: true },
+      });
+      if (!successor) throw new UnauthorizedException('Invalid or expired refresh token');
+      withinGrace = true;
     }
 
     const user = stored.user;
@@ -390,12 +418,14 @@ export class AuthService {
     // stolen token is usable at most once.
     // Compare-and-set the token's revocation state. Two simultaneous refresh
     // requests may both have read the same live token; only one may rotate it.
-    const rotation = await this.prisma.refreshToken.updateMany({
-      where: { id: stored.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    if (rotation.count !== 1) {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+    if (!withinGrace) {
+      const rotation = await this.prisma.refreshToken.updateMany({
+        where: { id: stored.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (rotation.count !== 1) {
+        throw new UnauthorizedException('Invalid or expired refresh token');
+      }
     }
     const effective = resolveEffectivePermissions(
       user.userRoles,
