@@ -45,6 +45,9 @@ export class ItemsController {
   @RequirePermissions('inventory.items.create')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateItemDto) {
     this.assertPriceWritePermissions(user, dto);
+    if (String(dto.barcode ?? '').trim() && !this.mayManageBarcodes(user)) {
+      throw new ForbiddenException({ code: 'BARCODE_PERMISSION', message: 'ليس لديك صلاحية تعديل أكواد الباركود. / Missing permission: inventory.barcodes.manage' });
+    }
     return this.service.create(
       user.companyId,
       user.userId,

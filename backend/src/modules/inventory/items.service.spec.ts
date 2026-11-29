@@ -258,3 +258,30 @@ describe('base unit preservation', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
+
+describe('item edit guards', () => {
+  it('refuses to deactivate through the edit form while stock is on hand', async () => {
+    const { service, prisma } = build();
+    prisma.item.findFirst.mockResolvedValue(item as never);
+    (prisma.stockBalance as any).findMany = jest.fn(async () => [{ quantity: new Prisma.Decimal(3) }]);
+    await expect(service.update('company-1', 'user-1', 'item-1', { isActive: false }))
+      .rejects.toMatchObject({ response: { code: 'ITEM_HAS_STOCK' } });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses a category from another company', async () => {
+    const { service, prisma } = build();
+    prisma.item.findFirst.mockResolvedValue(item as never);
+    (prisma as any).itemCategory = { findFirst: jest.fn(async () => null) };
+    await expect(service.update('company-1', 'user-1', 'item-1', { categoryId: 'other' }))
+      .rejects.toMatchObject({ response: { code: 'ITEM_CATEGORY_INVALID' } });
+  });
+
+  it('refuses changing stock tracking when stock records exist', async () => {
+    const { service, prisma } = build();
+    prisma.item.findFirst.mockResolvedValue(item as never);
+    (prisma.stockBalance.findFirst as any).mockResolvedValue({ quantity: new Prisma.Decimal(0) });
+    await expect(service.update('company-1', 'user-1', 'item-1', { isStockTracked: false }))
+      .rejects.toMatchObject({ response: { code: 'ITEM_TRACKING_LOCKED' } });
+  });
+});

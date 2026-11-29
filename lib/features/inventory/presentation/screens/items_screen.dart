@@ -876,7 +876,14 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
       // Opening stock is written in the same transaction as the item, so the
       // cached stock table must be refreshed as well.
       ref.invalidate(stockListProvider);
-      if (mounted) showMessage(context, l10n.createdSuccessfully);
+      if (mounted) {
+        showMessage(
+          context,
+          isActive
+              ? ((Localizations.localeOf(context).languageCode == 'ar') ? 'تم إيقاف الصنف.' : 'The item was deactivated.')
+              : ((Localizations.localeOf(context).languageCode == 'ar') ? 'تم تفعيل الصنف.' : 'The item was activated.'),
+        );
+      }
     } catch (error) {
       if (mounted) {
         ref.invalidate(itemsListProvider);

@@ -66,6 +66,14 @@ const Map<String, List<String>> inventoryAccessRefusals = {
     'لا يمكن إيقاف الصنف وما زال له رصيد في المخزون. انقل الرصيد خارج المخزن أو سوّه ثم أوقفه. لم يتغير شيء.',
     'The item cannot be deactivated while it still has stock. Move the stock out or adjust it, then deactivate. Nothing changed.',
   ],
+  'ITEM_TRACKING_LOCKED': [
+    'لا يمكن تغيير تتبّع المخزون لصنف له أرصدة أو حركات مخزون. أنشئ صنفًا جديدًا إن لزم ثم احفظ. لم يُحفظ شيء.',
+    'Stock tracking cannot be changed for an item that has stock records. Create a new item if needed and save. Nothing was saved.',
+  ],
+  'ITEM_CATEGORY_INVALID': [
+    'تصنيف الصنف غير موجود في هذه الشركة. اختر تصنيفًا من القائمة ثم احفظ. لم يُحفظ شيء.',
+    'The item category does not exist in this company. Choose a category from the list and save. Nothing was saved.',
+  ],
   'ITEM_PERCENT_RANGE': [
     'النسبة المئوية لا تزيد عن 100 ولا تقل عن صفر. اكتب نسبة صحيحة ثم احفظ. لم يُحفظ شيء.',
     'A percentage must be between 0 and 100. Enter a valid percentage and save. Nothing was saved.',

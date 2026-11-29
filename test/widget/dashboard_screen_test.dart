@@ -127,16 +127,17 @@ Future<void> _pump(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('only ADMIN and FINANCE_MANAGER can render statistics even if API mistakenly sends all fields', (tester) async {
+  testWidgets('statistics follow the dashboard permissions, not the role name', (tester) async {
     for (final role in ['ADMIN', 'FINANCE_MANAGER', 'GENERAL_MANAGER', 'ACCOUNTANT', 'SALES_MANAGER']) {
       final user = AppUser(id: 'role-test', username: 'fixture', fullName: 'Fixture', companyId: 'company-1',
         roles: [role], permissions: _dashboardUser.permissions);
       await _pump(tester, summary: _summary, user: user);
-      expect(find.text('Total sales'), ['ADMIN', 'FINANCE_MANAGER'].contains(role) ? findsOneWidget : findsNothing);
-      expect(find.text('Inventory value'), ['ADMIN', 'FINANCE_MANAGER'].contains(role) ? findsOneWidget : findsNothing);
+      expect(find.text('Total sales'), findsOneWidget);
+      expect(find.text('Inventory value'), findsOneWidget);
     }
-    const technicalOnly = AppUser(id: 'super', username: 'fixture', fullName: 'Fixture', companyId: 'company-1', isSuperAdmin: true);
-    await _pump(tester, summary: _summary, user: technicalOnly);
+    const noStatistics = AppUser(id: 'plain', username: 'fixture', fullName: 'Fixture', companyId: 'company-1',
+      roles: ['ADMIN'], permissions: ['dashboard.view', 'dashboard.recent']);
+    await _pump(tester, summary: _summary, user: noStatistics);
     expect(find.text('Total sales'), findsNothing);
   });
 

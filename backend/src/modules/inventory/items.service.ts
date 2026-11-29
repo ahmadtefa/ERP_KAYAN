@@ -394,6 +394,7 @@ export class ItemsService {
     }
 
     const isStockTracked = (dto.isStockTracked as boolean) ?? true;
+    if (dto.categoryId) await this.assertCategoryInCompany(companyId, String(dto.categoryId));
     const openingQuantity = this.optionalMoney(dto.openingQuantity, 'openingQuantity');
     const openingUnitCost = this.optionalMoney(dto.openingUnitCost, 'openingUnitCost');
     const wantsOpeningStock =
@@ -709,6 +710,16 @@ export class ItemsService {
       dto.barcode = barcode;
     }
 
+    const deactivating = dto.isActive === false && before.isActive;
+    if (deactivating) await this.assertNoStockOnHand(id);
+    if (dto.isStockTracked !== undefined && dto.isStockTracked !== before.isStockTracked) {
+      const moved = await this.prisma.stockBalance.findFirst({ where: { itemId: id }, select: { quantity: true } });
+      if (moved) {
+        throw new BadRequestException({ code: 'ITEM_TRACKING_LOCKED', message: 'Stock tracking cannot be changed for an item that has stock records. Create a new item instead.' });
+      }
+    }
+    if (dto.categoryId) await this.assertCategoryInCompany(companyId, String(dto.categoryId));
+
     const data: Prisma.ItemUpdateInput = { updatedBy: userId };
     for (const key of ['nameEn', 'nameAr', 'barcode', 'notes', 'isActive', 'isStockTracked'] as const) {
       if (dto[key] !== undefined) (data as any)[key] = dto[key];
@@ -758,17 +769,42 @@ export class ItemsService {
       return item;
     });
 
+    const changed = this.changedFields(before as Record<string, any>, updated as Record<string, any>);
     await this.audit.record({
       companyId,
       userId,
-      action: 'UPDATE',
+      action: deactivating ? 'DEACTIVATE' : dto.isActive === true && !before.isActive ? 'REACTIVATE' : 'UPDATE',
       entity: 'items',
       entityId: id,
-      before: { nameEn: before.nameEn, salePrice: before.salePrice.toFixed(MONEY_SCALE) },
-      after: { nameEn: updated.nameEn, salePrice: updated.salePrice.toFixed(MONEY_SCALE) },
+      before: changed.before,
+      after: changed.after,
     });
 
     return this.toResponse(updated, mayReadCost);
+  }
+
+  private changedFields(before: Record<string, any>, after: Record<string, any>) {
+    const keys = ['nameEn', 'nameAr', 'barcode', 'notes', 'isActive', 'isStockTracked', 'unit', 'salePrice', 'purchasePrice', 'reorderLevel', 'taxRate', 'categoryId', 'countryOfOrigin'];
+    const show = (v: any) => (v === null || v === undefined ? null : typeof v === 'object' && typeof v.toFixed === 'function' ? v.toFixed(MONEY_SCALE) : v);
+    const b: Record<string, unknown> = {};
+    const a: Record<string, unknown> = {};
+    for (const k of keys) {
+      if (show(before[k]) !== show(after[k])) { b[k] = show(before[k]); a[k] = show(after[k]); }
+    }
+    return { before: b, after: a };
+  }
+
+  private async assertNoStockOnHand(itemId: string): Promise<void> {
+    const balances = await this.prisma.stockBalance.findMany({ where: { itemId }, select: { quantity: true } });
+    const onHand = balances.reduce((sum, b) => sum.plus(b.quantity), new Prisma.Decimal(0));
+    if (!onHand.isZero()) {
+      throw new BadRequestException({ code: 'ITEM_HAS_STOCK', message: `This item still has ${onHand.toFixed(MONEY_SCALE)} in stock. Move it out before deactivating the item.` });
+    }
+  }
+
+  private async assertCategoryInCompany(companyId: string, categoryId: string): Promise<void> {
+    const found = await this.prisma.itemCategory.findFirst({ where: { id: categoryId, companyId }, select: { id: true } });
+    if (!found) throw new BadRequestException({ code: 'ITEM_CATEGORY_INVALID', message: 'The item category does not exist in this company' });
   }
 
   /** An item that has moved through stock is never deleted, only deactivated. */

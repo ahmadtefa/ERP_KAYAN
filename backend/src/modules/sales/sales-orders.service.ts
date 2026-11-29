@@ -1,3 +1,4 @@
+import { assertDiscountLimit } from '../../common/pricing/discount';
 import { branchWhere } from '../../common/auth/branch-read-scope';
 import {
   BadRequestException,
@@ -580,7 +581,7 @@ export class SalesOrdersService {
   ) {
     // Preserve settings initialization even though item tax no longer inherits
     // the company rate when the item's stored value is null.
-    await this.settings.get(companyId);
+    const settings = await this.settings.get(companyId);
     const lines: Array<{
       itemId: string;
       description: string;
@@ -618,6 +619,8 @@ export class SalesOrdersService {
       });
       const quantity = resolved.baseQuantity;
       const discountPercent = this.percent(raw.discountPercent, `Line ${index + 1} discountPercent`);
+      // The company's discount ceiling applies here too: an invoice made from this order does not re-check it.
+      assertDiscountLimit(discountPercent, settings.maxDiscountPercent == null ? null : new Prisma.Decimal(settings.maxDiscountPercent), `Line ${index + 1}`);
 
       let unitPrice = raw.unitPrice === undefined || raw.unitPrice === null || raw.unitPrice === ''
         ? null
