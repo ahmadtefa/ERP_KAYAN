@@ -604,15 +604,6 @@ class AppErrorMessageResolver {
           businessMessage: _networkText(error.kind),
         );
       }
-      if (error is ApiFailure && error.code == null && (error.statusCode == 502 || error.statusCode == 503 || error.statusCode == 504)) {
-        return AppErrorText(
-          reason: AppErrorReason.server,
-          severity: AppErrorSeverity.error,
-          businessMessage: isArabic
-              ? 'الخادم أو الوسيط الذي أمامه لا يستجيب الآن. انتظر دقيقة ثم أعد المحاولة، وإن استمر الأمر فأعد تشغيل البرنامج على الجهاز الرئيسي. لم يتغير شيء من بياناتك.'
-              : 'The server, or the gateway in front of it, is not responding right now. Wait a minute and try again; if it continues, restart the program on the main computer. Your data has not changed.',
-        );
-      }
       final preferred = _reasonOf(error);
       final code = _statusOf(error) ?? statusCode;
       final text = _resolveText(
