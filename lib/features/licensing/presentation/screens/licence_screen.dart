@@ -7,6 +7,7 @@ import '../../../../app/router/app_router.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../data/licence_data_source.dart';
 import '../providers/licence_providers.dart';
@@ -42,6 +43,14 @@ class _LicenceScreenState extends ConsumerState<LicenceScreen> {
     if (key.isEmpty) {
       showAppError(context, l10n.licenceKeyHint);
       return;
+    }
+    if (_operation == 'transfer') {
+      final ok = await confirmAction(
+        context,
+        title: l10n.licenceOperationTransfer,
+        message: l10n.licenceTransferConfirm,
+      );
+      if (!ok || !mounted) return;
     }
     setState(() {
       _busy = true;

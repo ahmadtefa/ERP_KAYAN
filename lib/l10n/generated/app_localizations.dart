@@ -5321,4 +5321,10 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   /// In en, this message translates to:
   /// **'The party status was updated. It now appears in or is hidden from pickers according to its new status.'**
   String get partyStatusUpdated;
+
+  /// No description provided for @licenceTransferConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'The licence will move to this device and stop working on the previous one. Make sure the previous device is no longer in use, then continue.'**
+  String get licenceTransferConfirm;
 }

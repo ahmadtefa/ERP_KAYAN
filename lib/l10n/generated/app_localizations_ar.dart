@@ -2727,4 +2727,8 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get partyStatusUpdated =>
       'تم تحديث حالة الطرف. يظهر الآن في القوائم أو يختفي منها حسب حالته الجديدة.';
+
+  @override
+  String get licenceTransferConfirm =>
+      'سيتم نقل الترخيص إلى هذا الجهاز، ولن يعمل على الجهاز السابق بعد النقل. تأكد أن الجهاز السابق لم يعد مستخدمًا ثم أكمل.';
 }

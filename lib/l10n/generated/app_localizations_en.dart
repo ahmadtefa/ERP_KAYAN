@@ -2747,4 +2747,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get partyStatusUpdated =>
       'The party status was updated. It now appears in or is hidden from pickers according to its new status.';
+
+  @override
+  String get licenceTransferConfirm =>
+      'The licence will move to this device and stop working on the previous one. Make sure the previous device is no longer in use, then continue.';
 }
