@@ -122,7 +122,9 @@ class _CostCentersScreenState extends ConsumerState<CostCentersScreen> {
         options: [
           FieldOption('none', l10n.noParent),
           for (final row in rows)
-            if (text(row, 'id') != selfId)
+            if (text(row, 'id') != selfId &&
+                (flag(row, 'isActive', fallback: true) ||
+                    (existing != null && text(existing, 'parentId') == text(row, 'id'))))
               FieldOption(
                 text(row, 'id'),
                 '${text(row, 'code')} — ${_nameOf(row)}',

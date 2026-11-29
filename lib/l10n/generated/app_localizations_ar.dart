@@ -1261,7 +1261,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get parentAccountHelper => 'الحسابات الفرعية تأخذ نفس نوع الأب';
 
   @override
-  String get noParent => 'بدون أب (حساب رئيسي)';
+  String get noParent => 'بدون أب (مركز رئيسي)';
 
   @override
   String get postableHelper =>

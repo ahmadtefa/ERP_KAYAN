@@ -875,7 +875,7 @@ const Map<String, List<String>> wordedRefusals = {
     'An opening balance needs between {minimum} and 5,000 lines. Adjust the number of lines to fall within this range, then try again.',
   ],
   'OPENING_BALANCES_POST_E033': [
-    'يوجد لهذا الفرع رصيد افتتاحي مسجل بالفعل ({documentNumber} بتاريخ {date}). إن لزم، احذف الرصيد الحالي أو اطرحه قبل ترحيل رصيد جديد، حتى لا تتضاعف بداية الدفاتر.',
+    'يوجد لهذا الفرع رصيد افتتاحي مسجل بالفعل ({documentNumber} بتاريخ {date}). إن لزم، احذف الرصيد الحالي أو اعكسه قبل ترحيل رصيد جديد، حتى لا تتضاعف بداية الدفاتر.',
     'This branch already has a posted opening balance ({documentNumber}, dated {date}). If needed, delete or reverse the existing balance before posting a new one, so the start of the books is not doubled.',
   ],
   'OPENING_BALANCES_PREPARE_LINES_E035': [

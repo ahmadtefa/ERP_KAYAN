@@ -404,7 +404,7 @@
   "nameEnglish": "الاسم بالإنجليزية",
   "parentAccount": "الحساب الأب",
   "parentAccountHelper": "الحسابات الفرعية تأخذ نفس نوع الأب",
-  "noParent": "بدون أب (حساب رئيسي)",
+  "noParent": "بدون أب (مركز رئيسي)",
   "postableHelper": "الحساب التجميعي لا يقبل قيوداً؛ الحساب النهائي هو ما تُرحَّل إليه",
   "activeAccount": "نشط",
   "rememberMe": "تذكرني",

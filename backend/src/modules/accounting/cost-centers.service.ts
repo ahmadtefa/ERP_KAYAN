@@ -154,7 +154,8 @@ export class CostCentersService {
       where: { companyId, code },
       select: { id: true, deletedAt: true },
     });
-    if (existing && !existing.deletedAt) {
+    // A deleted centre keeps its code in the database (unique per company), so its code is taken too.
+    if (existing) {
       throw new ConflictException({ code: 'COST_CENTER_CODE_TAKEN', message: `Cost center code ${code} is already used`, params: { code: code } });
     }
 
