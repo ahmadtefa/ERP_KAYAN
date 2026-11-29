@@ -98,7 +98,9 @@ export class UsersController {
     );
   }
 
+  // Setting someone else's password is the same as becoming them: its own permission, on top of managing users.
   @Post(':id/password')
+  @RequirePermissions('admin.users.manage', 'admin.users.password')
   changePassword(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,

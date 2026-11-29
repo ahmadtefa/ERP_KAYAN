@@ -101,6 +101,10 @@ const Map<String, List<String>> purchaseRefusals = {
     'اعتمد مستخدم آخر هذا الأمر قبل لحظات. حدّث الشاشة لترى حالته. لم يتغير شيء.',
     'Someone else approved this order a moment ago. Reload the screen to see its state. Nothing changed.',
   ],
+  'PURCHASE_ORDER_CANCEL_NEEDS_APPROVER': [
+    'إلغاء أمر شراء معتمد يحتاج صلاحية اعتماد أوامر الشراء، ولا يكفي إنشاؤها. اطلب الإلغاء من المعتمد. لم يتغير شيء.',
+    'Cancelling an approved purchase order needs the permission to approve purchase orders; creating orders is not enough. Ask an approver to cancel it. Nothing changed.',
+  ],
   'PURCHASE_ORDER_CANCELLED': [
     'هذا الأمر ملغى بالفعل. حدّث الشاشة لترى حالته. لم يتغير شيء.',
     'This order is already cancelled. Reload the screen to see its state. Nothing changed.',

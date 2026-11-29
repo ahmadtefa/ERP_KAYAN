@@ -94,6 +94,7 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
     permissions: [
       'contracts.read',
       'accounting.',
+      'sales.credit.approve',
       'cash.',
       'reports.',
       'dashboard.view',

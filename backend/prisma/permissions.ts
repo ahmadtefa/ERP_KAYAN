@@ -55,6 +55,7 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['inventory.transfer.cancel', 'Cancel or reverse a stock transfer by stage', 'إلغاء أو عكس التحويل حسب مرحلته', 'inventory'],
   ['inventory.transfer.report', 'View transfer, transit and discrepancy reports', 'عرض تقارير التحويلات والطريق والفروق', 'inventory'],
 
+  ['sales.credit.approve', 'Approve sales over a customer credit limit', 'الموافقة على البيع فوق حد ائتمان العميل', 'sales'],
   ['sales.invoices.read', 'View sales invoices', 'عرض فواتير البيع', 'sales'],
   ['sales.invoices.create', 'Create sales invoices', 'إنشاء فواتير البيع', 'sales'],
   ['sales.invoices.post', 'Post and reverse sales invoices', 'ترحيل وعكس فواتير البيع', 'sales'],

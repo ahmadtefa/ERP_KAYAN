@@ -806,11 +806,18 @@ export class PartiesService {
       action: 'UPDATE',
       entity: kind === 'customer' ? 'customers' : 'suppliers',
       entityId: id,
-      before: { nameEn: before.nameEn, isActive: before.isActive },
-      after: { nameEn: updated.nameEn, isActive: updated.isActive },
+      before: { nameEn: before.nameEn, isActive: before.isActive, ...this.creditFigures(kind, before) },
+      after: { nameEn: updated.nameEn, isActive: updated.isActive, ...this.creditFigures(kind, updated) },
     });
 
     return this.toResponse(updated);
+  }
+
+  /** The credit figures of a customer, so a change to the limit is traceable to whoever made it. */
+  private creditFigures(kind: PartyKind, row: unknown): Record<string, string | number | null> {
+    if (kind !== 'customer') return {};
+    const r = row as { creditLimit?: { toString(): string } | null; paymentTermDays?: number | null };
+    return { creditLimit: r.creditLimit == null ? null : r.creditLimit.toString(), paymentTermDays: r.paymentTermDays ?? null };
   }
 
   /**
