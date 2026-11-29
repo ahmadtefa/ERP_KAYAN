@@ -146,9 +146,14 @@ export class AuthService {
       this.logger.warn(`Sign-in refused for "${username}": wrong password`);
       // Increment in the database so simultaneous failed logins cannot
       // overwrite one another's counters with the same stale value.
+      // A lock that has run out starts a fresh count: without this the old count
+      // stayed at the limit and the first mistake after the lock locked again.
       const updated = await this.prisma.user.update({
         where: { id: user.id },
-        data: { failedLoginCount: { increment: 1 } },
+        data:
+          user.lockedUntil && user.lockedUntil <= new Date()
+            ? { failedLoginCount: 1, lockedUntil: null }
+            : { failedLoginCount: { increment: 1 } },
         select: { failedLoginCount: true },
       });
       if (updated.failedLoginCount >= MAX_FAILED_ATTEMPTS) {
@@ -157,6 +162,17 @@ export class AuthService {
           data: {
             lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000),
           },
+        });
+      }
+      if (updated.failedLoginCount === MAX_FAILED_ATTEMPTS) {
+        await this.audit.record({
+          companyId: user.companyId,
+          userId: user.id,
+          action: 'ACCOUNT_LOCKED',
+          entity: 'users',
+          entityId: user.id,
+          ipAddress: ip ?? null,
+          userAgent: userAgent ?? null,
         });
       }
       await this.audit.record({
@@ -293,9 +309,14 @@ export class AuthService {
       // A malformed stored hash must fail closed with the same public result.
     }
     if (!passwordMatches) {
+      // A lock that has run out starts a fresh count: without this the old count
+      // stayed at the limit and the first mistake after the lock locked again.
       const updated = await this.prisma.user.update({
         where: { id: user.id },
-        data: { failedLoginCount: { increment: 1 } },
+        data:
+          user.lockedUntil && user.lockedUntil <= new Date()
+            ? { failedLoginCount: 1, lockedUntil: null }
+            : { failedLoginCount: { increment: 1 } },
         select: { failedLoginCount: true },
       });
       if (updated.failedLoginCount >= MAX_FAILED_ATTEMPTS) {
