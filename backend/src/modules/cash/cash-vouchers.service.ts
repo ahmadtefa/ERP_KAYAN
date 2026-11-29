@@ -1145,17 +1145,17 @@ export class CashVouchersService {
         throw new BadRequestException({ code: 'VOUCHER_INVOICE_OTHER_PARTY', message: `Invoice ${invoice.invoiceNumber} does not belong to this voucher's ${purchaseSide ? 'supplier' : 'customer'}` });
       }
       if (invoice.status !== InvoiceStatus.POSTED) {
-        throw new BadRequestException({ code: 'VOUCHER_INVOICE_NOT_POSTED', message: `Sales invoice ${invoice.invoiceNumber} is not posted, so it cannot be paid` });
+        throw new BadRequestException({ code: 'VOUCHER_INVOICE_NOT_POSTED', message: `${purchaseSide ? 'Purchase' : 'Sales'} invoice ${invoice.invoiceNumber} is not posted, so it cannot be paid` });
       }
       const fxInvoice = await this.foreignDue(this.prisma as never, companyId, id, false, purchaseSide ? 'PURCHASE' : 'SALES');
       if (!fxInvoice || fxInvoice.currency !== currency) {
-        throw new BadRequestException({ code: 'VOUCHER_INVOICE_CURRENCY', message: `Sales invoice ${invoice.invoiceNumber} is not in ${currency}; this voucher moves ${currency}` });
+        throw new BadRequestException({ code: 'VOUCHER_INVOICE_CURRENCY', message: `${purchaseSide ? 'Purchase' : 'Sales'} invoice ${invoice.invoiceNumber} is not in ${currency}; this voucher moves ${currency}` });
       }
       const used = (owed.get(id) ?? new Prisma.Decimal(0)).plus(this.positive(allocation.amount, 'allocation amount'));
       owed.set(id, used);
       const due = fxInvoice.foreignTotal.minus(fxInvoice.foreignPaid);
       if (used.greaterThan(due)) {
-        throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} ${currency} left to pay; ${used.toFixed(MONEY_SCALE)} was allocated to it.`, params: { number: invoice.invoiceNumber, due: `${due.toFixed(MONEY_SCALE)} ${currency}`, allocated: `${used.toFixed(MONEY_SCALE)} ${currency}` } });
+        throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `${purchaseSide ? 'Purchase' : 'Sales'} invoice ${invoice.invoiceNumber} has only ${due.toFixed(MONEY_SCALE)} ${currency} left to pay; ${used.toFixed(MONEY_SCALE)} was allocated to it.`, params: { number: invoice.invoiceNumber, due: `${due.toFixed(MONEY_SCALE)} ${currency}`, allocated: `${used.toFixed(MONEY_SCALE)} ${currency}` } });
       }
     }
   }
