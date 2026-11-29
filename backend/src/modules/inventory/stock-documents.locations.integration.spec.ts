@@ -269,10 +269,12 @@ const vmReady =
   };
 
   it('an issue voucher is refused for an expired lot with the coded refusal and nothing leaves; an unexpired lot still issues', async () => {
+    const CC = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    await db.query(`INSERT INTO cost_centers (id, "companyId", code, "nameEn", "nameAr", type, "isActive", "updatedAt") VALUES ($1, $2, 'CC1', 'Dept', 'قسم', 'DEPARTMENT', true, now())`, [CC, COMPANY]);
     const voucher = async (key: string) => {
       const created = await documents.create(COMPANY, BRANCH, USER, {
         kind: 'adjustment', voucherKind: 'ISSUE', documentDate: '2026-11-08', toWarehouseId: WAREHOUSE, branchId: BRANCH,
-        reason: 'sample', counterpartyName: 'Customer', idempotencyKey: key,
+        reason: 'sample', counterpartyName: 'Customer', idempotencyKey: key, costCenterId: CC,
         lines: [{ itemId: ITEM, quantity: -2, batchId: await batch(), storageLocationId: SHELF }],
       } as never) as unknown as { id: string };
       return created.id;
