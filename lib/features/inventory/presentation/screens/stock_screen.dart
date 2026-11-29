@@ -118,7 +118,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                 : 'Stock by cost center',
           ),
         ),
-        const ListExportActions(list: 'stock'),
+        ListExportActions(list: 'stock', filters: {if (_query.isNotEmpty) 'q': _query}),
       ],
       trailing: SearchField(
         hint: l10n.searchItems,

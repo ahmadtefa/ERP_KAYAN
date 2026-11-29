@@ -241,7 +241,7 @@ class _InvoiceDetailDialogState extends ConsumerState<InvoiceDetailDialog> {
                             l10n.remaining,
                             formatAmount(asString(invoice['balanceDue'])),
                           ),
-                          if (isSales) ...[
+                          if (isSales && (ref.watch(currentUserProvider)?.canReadCost ?? false)) ...[
                             field(
                               l10n.costOfGoods,
                               formatAmount(asString(invoice['costOfGoods'])),
@@ -340,7 +340,8 @@ class _InvoiceDetailDialogState extends ConsumerState<InvoiceDetailDialog> {
                     ),
                     // The cost is frozen on the line when the document is
                     // posted, so profit does not move later.
-                    if (text(invoice, 'status').toLowerCase() != 'draft')
+                    if (text(invoice, 'status').toLowerCase() != 'draft' &&
+                        (ref.watch(currentUserProvider)?.canReadCost ?? false))
                       ColumnSpec(
                         l10n.costOfGoods,
                         numeric: true,

@@ -233,7 +233,10 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     return ModuleScaffold(
       title: title,
       actions: [
-        ListExportActions(list: _isCustomer ? 'customers' : 'suppliers'),
+        ListExportActions(
+          list: _isCustomer ? 'customers' : 'suppliers',
+          filters: {if (_query.isNotEmpty) 'q': _query},
+        ),
       ],
       trailing: Wrap(
         spacing: 12,

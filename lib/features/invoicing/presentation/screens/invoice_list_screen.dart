@@ -341,7 +341,7 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
               numeric: true,
               value: (r) => formatAmount(asString(r['totalAmount'])),
             ),
-            if (isSales)
+            if (isSales && (user?.canReadCost ?? false))
               ColumnSpec(
                 l10n.grossProfit,
                 numeric: true,

@@ -901,7 +901,12 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
 
     return ModuleScaffold(
       title: l10n.items,
-      actions: const [ListExportActions(list: 'items')],
+      actions: [
+        ListExportActions(
+          list: 'items',
+          filters: {if (_query.isNotEmpty) 'q': _query},
+        ),
+      ],
       // The header actions live in an AppBar, which measures them with an
       // unbounded width. A Row there reported "RenderFlex overflowed" on a
       // narrow window instead of moving the button below the search box; a
