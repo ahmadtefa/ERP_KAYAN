@@ -2719,4 +2719,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String barcodeLabelsPrintCount(Object count) {
     return 'طباعة ($count)';
   }
+
+  @override
+  String get confirmDeactivateParty =>
+      'لن يظهر هذا الطرف في قوائم الاختيار بعد الآن، وتبقى مستنداته وأرصدته كما هي، ويمكنك إعادة تنشيطه في أي وقت. هل تريد المتابعة؟';
+
+  @override
+  String get partyStatusUpdated =>
+      'تم تحديث حالة الطرف. يظهر الآن في القوائم أو يختفي منها حسب حالته الجديدة.';
 }

@@ -10,6 +10,7 @@ import '../../../../shared/barcode/barcode_scan.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
+import '../../../../core/error/app_error_text.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/records_table.dart';
@@ -905,7 +906,18 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                             saving = false;
                             failure = error is ApiFailure
                                 ? error.message
-                                : error.toString();
+                                : (AppErrorMessageResolver(
+                                        isArabic: Localizations.localeOf(
+                                              dialogContext,
+                                            ).languageCode ==
+                                            'ar',
+                                      ).resolve(error).businessMessage ??
+                                      defaultErrorMessage(
+                                        dialogContext.l10n,
+                                        AppErrorMessageResolver(
+                                          isArabic: true,
+                                        ).resolve(error).reason,
+                                      ));
                           });
                         }
                       }

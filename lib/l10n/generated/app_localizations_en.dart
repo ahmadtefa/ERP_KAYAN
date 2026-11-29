@@ -2739,4 +2739,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String barcodeLabelsPrintCount(Object count) {
     return 'Print ($count)';
   }
+
+  @override
+  String get confirmDeactivateParty =>
+      'This party will no longer appear in pickers. Its documents and balances stay unchanged, and you can reactivate it at any time. Continue?';
+
+  @override
+  String get partyStatusUpdated =>
+      'The party status was updated. It now appears in or is hidden from pickers according to its new status.';
 }

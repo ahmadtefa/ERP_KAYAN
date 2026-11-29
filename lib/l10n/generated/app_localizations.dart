@@ -5309,4 +5309,16 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
     'on GitHub with a reproducible sample app and the gen-l10n configuration '
     'that was used.',
   );
+
+  /// No description provided for @confirmDeactivateParty.
+  ///
+  /// In en, this message translates to:
+  /// **'This party will no longer appear in pickers. Its documents and balances stay unchanged, and you can reactivate it at any time. Continue?'**
+  String get confirmDeactivateParty;
+
+  /// No description provided for @partyStatusUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'The party status was updated. It now appears in or is hidden from pickers according to its new status.'**
+  String get partyStatusUpdated;
 }

@@ -189,7 +189,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
       final ok = await confirmAction(
         context,
         title: l10n.deactivate,
-        message: l10n.confirmReverse,
+        message: l10n.confirmDeactivateParty,
         confirmLabel: l10n.deactivate,
         destructive: true,
       );
@@ -210,7 +210,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
       // invisible.
       ref.invalidate(customersProvider);
       ref.invalidate(suppliersProvider);
-      if (mounted) showMessage(context, l10n.createdSuccessfully);
+      if (mounted) showMessage(context, l10n.partyStatusUpdated);
     } catch (error) {
       if (mounted) {
         // A timeout or unexpected error may follow a committed status change.
