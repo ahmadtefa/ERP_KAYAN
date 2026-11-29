@@ -151,9 +151,12 @@ export class EosService {
         const [settings] = await tx.$queryRaw<{ expenseAccountId: string; provisionAccountId: string }[]>(Prisma.sql`
           SELECT "expenseAccountId", "provisionAccountId" FROM hr_eos_settings WHERE "companyId" = ${companyId}::uuid`);
         if (!settings) throw new HrError('EOS_SETTINGS_MISSING', 'Set the accrual percent and accounts first');
-        const [emp] = await tx.$queryRaw<{ id: string; status: string }[]>(Prisma.sql`SELECT id, status FROM hr_employees WHERE id = ${String(input.employeeId)}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`);
+        const [emp] = await tx.$queryRaw<{ id: string; status: string; leaveDate: Date | null }[]>(Prisma.sql`SELECT id, status, "leaveDate" FROM hr_employees WHERE id = ${String(input.employeeId)}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`);
         if (!emp) throw new HrError('EOS_EMPLOYEE_NOT_FOUND', 'Employee not found');
         if (emp.status !== 'LEFT') throw new HrError('EOS_EMPLOYEE_NOT_LEFT', 'End-of-service is paid only to an employee who has left. Record the leaving date on the employee file first');
+        if (emp.leaveDate && date < emp.leaveDate.toISOString().slice(0, 10)) {
+          throw new HrError('EOS_PAYOUT_BEFORE_LEAVE', 'The payout date cannot be before the employee left', { payoutDate: date });
+        }
         const funding = await this.account(tx, companyId, input.fundingAccountId, 'ASSET', 'fundingAccountId');
         const balance = await this.balanceOf(tx, companyId, emp.id);
         const fromProvision = Prisma.Decimal.min(balance.lt(0) ? D(0) : balance, amount);

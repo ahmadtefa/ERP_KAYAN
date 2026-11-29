@@ -594,6 +594,10 @@ const Map<String, List<String>> wordedRefusals = {
     'لا يمكن فتح مسير رواتب لشهر لم يبدأ بعد. اختر الشهر الحالي أو شهرًا سابقًا ثم أعد المحاولة. لم يُحفظ شيء.',
     'A payroll run cannot be opened for a month that has not started yet. Choose the current month or an earlier month and try again. Nothing was saved.',
   ],
+  'EOS_PAYOUT_BEFORE_LEAVE': [
+    'تاريخ الصرف يسبق تاريخ ترك الموظف للعمل، ولا تُصرف مستحقات نهاية الخدمة قبل انتهاء الخدمة. اختر تاريخ صرف مساويًا لتاريخ ترك العمل أو لاحقًا له ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The payout date is before the employee left, and end-of-service is not paid before the service ends. Choose a payout date on or after the leaving date and try again. Nothing was saved.',
+  ],
   'HR_MONTH_BAD': [
     'الشهر المدخل غير صحيح. اختر الشهر بالشكل سنة-شهر مثل 2026-03 ثم أعد المحاولة. لم يُحفظ شيء.',
     'The month entered is not valid. Choose the month in the form year-month, for example 2026-03, and try again. Nothing was saved.',
