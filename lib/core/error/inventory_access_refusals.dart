@@ -114,6 +114,14 @@ const Map<String, List<String>> inventoryAccessRefusals = {
     'لا يعتمد من فتح الجرد فروقه بنفسه. اطلب الاعتماد من مستخدم آخر. لم يتغير شيء.',
     'The person who opened a count cannot approve its differences. Ask another user to approve. Nothing changed.',
   ],
+  'STOCKTAKE_ALREADY_OPEN': [
+    'الجرد {code} ما زال مفتوحًا على هذا المخزن، ولا يُفتح جردان لنفس الأصناف معًا. رحّل الجرد {code} أو ألغه ثم افتح الجرد الجديد. لم يُنشأ شيء.',
+    'Count {code} is still open on this warehouse, and two counts cannot cover the same stock at once. Post or cancel count {code}, then start the new one. Nothing was created.',
+  ],
+  'STOCKTAKE_OWN_COUNT_APPROVE': [
+    'لا يعتمد من أدخل كميات في هذا الجرد فروقه بنفسه. اطلب الاعتماد من مستخدم لم يشارك في العدّ. لم يتغير شيء.',
+    'The person who entered counts in this stock take cannot approve its differences. Ask a user who did not take part in the count to approve. Nothing changed.',
+  ],
   'STOCKTAKE_APPROVED_ELSEWHERE': [
     'اعتمد مستخدم آخر هذا الجرد قبل لحظات. حدّث الشاشة وراجع حالته. لم يتغير شيء.',
     'Someone else approved this count a moment ago. Refresh the screen and check its status. Nothing changed.',
