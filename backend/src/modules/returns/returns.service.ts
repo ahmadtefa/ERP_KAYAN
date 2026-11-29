@@ -263,7 +263,6 @@ export class ReturnsService {
       include: { lines: { orderBy: { lineNumber: 'asc' }, include: { item: { select: { unit: true } } } } },
     });
     if (!original) throw new BadRequestException({ code: 'RETURN_INVOICE_MISSING', message: 'The original sales invoice does not exist' });
-    await this.refuseForeignOriginal('sales_invoice_fx', companyId, originalInvoiceId);
     if (original.status !== InvoiceStatus.POSTED) {
       throw new BadRequestException({ code: 'RETURN_INVOICE_NOT_POSTED', message: 'Only a posted sales invoice can be returned' });
     }
@@ -1055,6 +1054,7 @@ export class ReturnsService {
       }
 
       postedTotalAmount = returnedSubTotal.plus(returnedTaxTotal);
+      await this.applyForeignReturn(tx, 'sales', companyId, document.id, document.originalInvoiceId as string, postedTotalAmount);
 
       const journalLines = [
         // Revenue comes back down. It lands on the sales-returns account so a
@@ -1149,18 +1149,69 @@ export class ReturnsService {
     return this.findOne(companyId, 'sales', id, mayReadCost);
   }
 
-  /// A return against a foreign-currency invoice would change the company-currency balance
-  /// without the foreign balance and the exchange difference, so it is refused until the
-  /// foreign-currency return exists. Nothing is saved.
-  private async refuseForeignOriginal(table: 'sales_invoice_fx' | 'purchase_invoice_fx', companyId: string, invoiceId: string): Promise<void> {
-    const rows = await this.prisma.$queryRaw<Array<{ invoiceId: string }>>(Prisma.sql`
-      SELECT "invoiceId" FROM ${Prisma.raw(table)} WHERE "invoiceId" = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid`);
-    if (rows.length > 0) {
-      throw new BadRequestException({ code: 'RETURN_FX_INVOICE', message: 'A return against a foreign-currency invoice is not supported yet' });
+  /// A return against a foreign-currency invoice reverses the invoice at the invoice's own
+  /// rate: the ledger is in the company currency and moves by the return's base amount, and the
+  /// foreign balance moves by that amount at the invoice rate, so no exchange difference arises.
+  /// A return that is larger than what is still unpaid (the customer or supplier has already paid
+  /// for the goods coming back) would leave a foreign credit that needs a refund voucher, which does
+  /// not exist yet, so it is refused and nothing is saved.
+  private async applyForeignReturn(
+    tx: Prisma.TransactionClient,
+    side: 'sales' | 'purchases',
+    companyId: string,
+    returnId: string,
+    invoiceId: string,
+    baseTotal: Prisma.Decimal,
+  ): Promise<void> {
+    const sales = side === 'sales';
+    const fxTable = Prisma.raw(sales ? 'sales_invoice_fx' : 'purchase_invoice_fx');
+    const invoiceTable = Prisma.raw(sales ? 'sales_invoices' : 'purchase_invoices');
+    const noteType = sales ? 'CREDIT_NOTE' : 'DEBIT_NOTE';
+    const [fx] = await tx.$queryRaw<Array<{ currency: string; rate: Prisma.Decimal; foreignTotal: Prisma.Decimal; foreignPaid: Prisma.Decimal; foreignReturned: Prisma.Decimal }>>(Prisma.sql`
+      SELECT currency, rate, "foreignTotal", "foreignPaid", "foreignReturned" FROM ${fxTable}
+       WHERE "invoiceId" = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`);
+    if (!fx) return;
+    const [inv] = await tx.$queryRaw<Array<{ totalAmount: Prisma.Decimal; paidAmount: Prisma.Decimal }>>(Prisma.sql`
+      SELECT "totalAmount", "paidAmount" FROM ${invoiceTable} WHERE id = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid`);
+    const [others] = await tx.$queryRaw<Array<{ total: Prisma.Decimal }>>(Prisma.sql`
+      SELECT COALESCE(SUM("totalAmount"), 0) AS total FROM ${invoiceTable}
+       WHERE "companyId" = ${companyId}::uuid AND "originalInvoiceId" = ${invoiceId}::uuid
+         AND "documentType" = ${noteType}::"InvoiceDocumentType" AND "status" = 'POSTED'::"InvoiceStatus"
+         AND "deletedAt" IS NULL AND id <> ${returnId}::uuid`);
+    const rate = new Prisma.Decimal(fx.rate);
+    const baseDue = new Prisma.Decimal(inv.totalAmount).minus(inv.paidAmount).minus(others?.total ?? 0);
+    const foreignDue = new Prisma.Decimal(fx.foreignTotal).minus(fx.foreignPaid).minus(fx.foreignReturned);
+    if (baseTotal.greaterThan(baseDue) || baseDue.isNegative()) {
+      throw new BadRequestException({
+        code: 'RETURN_FX_EXCEEDS_UNPAID',
+        message: 'This return is larger than what is still unpaid on the foreign-currency invoice; refund the payment with a voucher first',
+        params: { due: baseDue.toFixed(MONEY_SCALE), total: baseTotal.toFixed(MONEY_SCALE) },
+      });
     }
+    // The return that takes the last of the unpaid base balance takes the last of the foreign
+    // balance too, so a rounding leftover never strands a fraction on the invoice.
+    const foreign = baseTotal.equals(baseDue)
+      ? foreignDue
+      : Prisma.Decimal.min(foreignDue, baseTotal.div(rate).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP));
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE ${fxTable} SET "foreignReturned" = "foreignReturned" + ${foreign.toFixed(4)}::numeric
+       WHERE "invoiceId" = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid`);
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO return_fx ("returnId", "companyId", side, "invoiceId", currency, rate, "foreignAmount")
+      VALUES (${returnId}::uuid, ${companyId}::uuid, ${sales ? 'SALES' : 'PURCHASE'}, ${invoiceId}::uuid, ${fx.currency}, ${rate.toFixed(8)}::numeric, ${foreign.toFixed(4)}::numeric)`);
   }
 
-  // --------------------------------------------------------- purchase return
+  /// Puts back the foreign amount a posted return took off its invoice.
+  private async undoForeignReturn(tx: Prisma.TransactionClient, side: 'sales' | 'purchases', companyId: string, returnId: string): Promise<void> {
+    const [row] = await tx.$queryRaw<Array<{ invoiceId: string; foreignAmount: Prisma.Decimal }>>(Prisma.sql`
+      SELECT "invoiceId", "foreignAmount" FROM return_fx WHERE "returnId" = ${returnId}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`);
+    if (!row) return;
+    const fxTable = Prisma.raw(side === 'sales' ? 'sales_invoice_fx' : 'purchase_invoice_fx');
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE ${fxTable} SET "foreignReturned" = GREATEST("foreignReturned" - ${new Prisma.Decimal(row.foreignAmount).toFixed(4)}::numeric, 0)
+       WHERE "invoiceId" = ${row.invoiceId}::uuid AND "companyId" = ${companyId}::uuid`);
+    await tx.$executeRaw(Prisma.sql`DELETE FROM return_fx WHERE "returnId" = ${returnId}::uuid AND "companyId" = ${companyId}::uuid`);
+  }
 
   async createPurchaseReturn(
     companyId: string,
@@ -1184,7 +1235,6 @@ export class ReturnsService {
       include: { lines: { orderBy: { lineNumber: 'asc' }, include: { item: { select: { unit: true } } } } },
     });
     if (!original) throw new BadRequestException({ code: 'RETURN_INVOICE_MISSING', message: 'The original purchase invoice does not exist' });
-    await this.refuseForeignOriginal('purchase_invoice_fx', companyId, originalInvoiceId);
     if (original.status !== InvoiceStatus.POSTED) {
       throw new BadRequestException({ code: 'RETURN_INVOICE_NOT_POSTED', message: 'Only a posted purchase invoice can be returned' });
     }
@@ -1630,6 +1680,7 @@ export class ReturnsService {
       }
 
       postedTotalAmount = subTotal.plus(taxAmount).plus(landedCostAmount);
+      await this.applyForeignReturn(tx, 'purchases', companyId, document.id, document.originalInvoiceId as string, postedTotalAmount);
       await tx.purchaseInvoice.update({
         where: { id: document.id },
         data: { subTotal, taxAmount, landedCostAmount, totalAmount: postedTotalAmount },
@@ -1754,6 +1805,7 @@ export class ReturnsService {
         if (claimed.count !== 1) {
           throw new BadRequestException({ code: 'RETURN_CHANGED_ELSEWHERE', message: 'This return has just been changed by someone else.' });
         }
+        await this.undoForeignReturn(tx, 'sales', companyId, id);
 
         // The goods leave again, at the same cost they came back in at, and
         // the original line is freed so it can be returned properly later.
@@ -1890,6 +1942,7 @@ export class ReturnsService {
       if (claimed.count !== 1) {
         throw new BadRequestException({ code: 'RETURN_CHANGED_ELSEWHERE', message: 'This return has just been changed by someone else.' });
       }
+      await this.undoForeignReturn(tx, 'purchases', companyId, id);
 
       const warehouseId = await this.warehouses.resolveForReversal(
         tx,

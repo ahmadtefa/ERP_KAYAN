@@ -470,7 +470,8 @@ export class CashVouchersService {
           }
           // The payable leaves the books at the invoice's own rate; the last payment clears
           // exactly what is left. Gain is positive when the cash paid is less than the payable cleared.
-          const dueBase = invoice.totalAmount.minus(invoice.paidAmount);
+          const returnedBasePurchase = (await this.returnedTotals(tx as never, 'purchase_invoices', 'DEBIT_NOTE', companyId, [invoice.id])).get(invoice.id) ?? new Prisma.Decimal(0);
+          const dueBase = invoice.totalAmount.minus(invoice.paidAmount).minus(returnedBasePurchase);
           const baseSettled = allocation.amount.equals(dueForeign) ? dueBase : toBase(allocation.amount, fxInvoice.rate);
           if (baseSettled.greaterThan(dueBase)) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Purchase invoice ${invoice.invoiceNumber} has only ${dueBase.toFixed(MONEY_SCALE)} left to pay`, params: { number: invoice.invoiceNumber, due: `${dueBase.toFixed(MONEY_SCALE)}`, allocated: `${allocation.amount.toFixed(MONEY_SCALE)}` } });
@@ -512,7 +513,8 @@ export class CashVouchersService {
           }
           // The receivable leaves the books at the invoice's own rate. The last payment clears
           // exactly what is left, so rounding never strands a few piastres on the invoice.
-          const dueBase = invoice.totalAmount.minus(invoice.paidAmount);
+          const returnedBaseSales = (await this.returnedTotals(tx as never, 'sales_invoices', 'CREDIT_NOTE', companyId, [invoice.id])).get(invoice.id) ?? new Prisma.Decimal(0);
+          const dueBase = invoice.totalAmount.minus(invoice.paidAmount).minus(returnedBaseSales);
           const baseSettled = allocation.amount.equals(dueForeign) ? dueBase : toBase(allocation.amount, fxInvoice.rate);
           if (baseSettled.greaterThan(dueBase)) {
             throw new BadRequestException({ code: 'VOUCHER_INVOICE_OVERPAID', message: `Sales invoice ${invoice.invoiceNumber} has only ${dueBase.toFixed(MONEY_SCALE)} left to pay`, params: { number: invoice.invoiceNumber, due: `${dueBase.toFixed(MONEY_SCALE)}`, allocated: `${allocation.amount.toFixed(MONEY_SCALE)}` } });
@@ -575,7 +577,7 @@ export class CashVouchersService {
           // follows at the invoice's own rate, and a fully paid invoice has no foreign balance left.
           const fxInvoice = await this.foreignDue(tx as never, companyId, invoice.id, true);
           if (fxInvoice) {
-            const clears = invoice.totalAmount.minus(invoice.paidAmount).equals(allocation.amount);
+            const clears = due.equals(allocation.amount);
             const share = clears
               ? fxInvoice.foreignTotal.minus(fxInvoice.foreignPaid)
               : Prisma.Decimal.min(
@@ -629,7 +631,7 @@ export class CashVouchersService {
           // follows at the invoice's own rate.
           const fxInvoice = await this.foreignDue(tx as never, companyId, invoice.id, true, 'PURCHASE');
           if (fxInvoice) {
-            const clears = invoice.totalAmount.minus(invoice.paidAmount).equals(allocation.amount);
+            const clears = due.equals(allocation.amount);
             const left = fxInvoice.foreignTotal.minus(fxInvoice.foreignPaid);
             const share = clears
               ? left
@@ -1039,6 +1041,7 @@ export class CashVouchersService {
    * voucher is, and posting is what finally requires POSTED.
    */
   /** The foreign amount a foreign-currency invoice still owes, or null for an ordinary invoice. */
+  // foreignPaid in the result is what is no longer owed in the foreign currency: paid plus returned.
   private async foreignDue(
     q: { $queryRaw: <T>(sql: Prisma.Sql) => Promise<T> },
     companyId: string,
@@ -1049,8 +1052,8 @@ export class CashVouchersService {
     const table = Prisma.raw(kind === 'SALES' ? 'sales_invoice_fx' : 'purchase_invoice_fx');
     const rows = await q.$queryRaw<Array<{ currency: string; rate: Prisma.Decimal; foreignTotal: Prisma.Decimal; foreignPaid: Prisma.Decimal }>>(
       lock
-        ? Prisma.sql`SELECT currency, rate, "foreignTotal", "foreignPaid" FROM ${table} WHERE "invoiceId" = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`
-        : Prisma.sql`SELECT currency, rate, "foreignTotal", "foreignPaid" FROM ${table} WHERE "invoiceId" = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid`,
+        ? Prisma.sql`SELECT currency, rate, "foreignTotal", "foreignPaid" + "foreignReturned" AS "foreignPaid" FROM ${table} WHERE "invoiceId" = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`
+        : Prisma.sql`SELECT currency, rate, "foreignTotal", "foreignPaid" + "foreignReturned" AS "foreignPaid" FROM ${table} WHERE "invoiceId" = ${invoiceId}::uuid AND "companyId" = ${companyId}::uuid`,
     );
     if (!rows[0]) return null;
     return {
