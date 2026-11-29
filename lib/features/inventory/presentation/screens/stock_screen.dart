@@ -18,6 +18,7 @@ import '../providers/stock_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../../data/presentation/widgets/list_export_actions.dart';
 import 'stock_vouchers_screen.dart';
+import '../../../../core/text/search_text.dart';
 
 export '../providers/stock_providers.dart'
     show stockListProvider, StockController;
@@ -224,8 +225,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     return rows
         .where(
           (r) =>
-              text(r, 'itemCode').toLowerCase().contains(needle) ||
-              text(r, 'itemNameEn').toLowerCase().contains(needle) ||
+              text(r, 'itemCode').containsSearch(needle) ||
+              text(r, 'itemNameEn').containsSearch(needle) ||
               text(r, 'itemNameAr').contains(_query),
         )
         .toList(growable: false);

@@ -6,6 +6,7 @@ import '../../app/theme/design_tokens.dart';
 import '../../features/auth/domain/entities/app_user.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import 'operations_registry.dart';
+import '../../core/text/search_text.dart';
 
 /// The Inputs Centre (المدخلات) and the Outputs Centre (المخرجات): one card
 /// grid over the shared operations registry, so both centres stay in step.
@@ -66,10 +67,10 @@ class _OperationsCenterScreenState extends ConsumerState<OperationsCenterScreen>
   List<OpsItem> _matches(OpsItem item) {
     if (_query.isEmpty) return [item];
     final q = _query.toLowerCase();
-    final hit = item.ar.toLowerCase().contains(q) ||
-        item.en.toLowerCase().contains(q) ||
+    final hit = item.ar.containsSearch(q) ||
+        item.en.containsSearch(q) ||
         item.groupAr.contains(_query) ||
-        item.groupEn.toLowerCase().contains(q);
+        item.groupEn.containsSearch(q);
     return hit ? [item] : const [];
   }
 

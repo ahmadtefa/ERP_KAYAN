@@ -14,6 +14,7 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../widgets/batch_operation_dialog.dart';
+import '../../../../core/text/search_text.dart';
 
 /// The lots the company is holding, oldest expiry first.
 ///
@@ -306,7 +307,7 @@ class _BatchesScreenState extends ConsumerState<BatchesScreen> {
     return filtered
         .where(
           (r) =>
-              text(r, 'batchNumber').toLowerCase().contains(needle) ||
+              text(r, 'batchNumber').containsSearch(needle) ||
               _itemName(r).contains(_query),
         )
         .toList(growable: false);

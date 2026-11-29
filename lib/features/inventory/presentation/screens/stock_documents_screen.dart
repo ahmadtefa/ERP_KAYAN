@@ -22,6 +22,7 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../../operations/ops_auto_create.dart';
+import '../../../../core/text/search_text.dart';
 
 /// One line being typed into a new stock document.
 ///
@@ -2017,9 +2018,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
     return filtered
         .where(
           (row) =>
-              text(row, 'documentNumber').toLowerCase().contains(needle) ||
-              text(row, 'createdByName').toLowerCase().contains(needle) ||
-              (_movement(row) ?? '').toLowerCase().contains(needle),
+              text(row, 'documentNumber').containsSearch(needle) ||
+              text(row, 'createdByName').containsSearch(needle) ||
+              (_movement(row) ?? '').containsSearch(needle),
         )
         .toList(growable: false);
   }

@@ -5,6 +5,7 @@ import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/widgets/records_table.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../../core/text/search_text.dart';
 
 /// Shows the item balances for one warehouse.
 ///
@@ -105,8 +106,8 @@ class _WarehouseBalanceDialogState
                 final visible = needle.isEmpty
                     ? rows
                     : rows.where((row) {
-                        return text(row, 'itemCode').toLowerCase().contains(needle) ||
-                            text(row, 'itemNameEn').toLowerCase().contains(needle) ||
+                        return text(row, 'itemCode').containsSearch(needle) ||
+                            text(row, 'itemNameEn').containsSearch(needle) ||
                             text(row, 'itemNameAr').contains(_query);
                       }).toList(growable: false);
 

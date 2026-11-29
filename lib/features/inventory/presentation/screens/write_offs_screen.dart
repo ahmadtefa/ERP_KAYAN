@@ -18,6 +18,7 @@ import '../providers/stock_providers.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
+import '../../../../core/text/search_text.dart';
 
 /// Goods destroyed, spoiled, stolen or expired - a loss with its own number.
 ///
@@ -436,9 +437,9 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
     return rows
         .where(
           (row) =>
-              text(row, 'documentNumber').toLowerCase().contains(needle) ||
-              text(row, 'reason').toLowerCase().contains(needle) ||
-              _warehouseName(row).toLowerCase().contains(needle),
+              text(row, 'documentNumber').containsSearch(needle) ||
+              text(row, 'reason').containsSearch(needle) ||
+              _warehouseName(row).containsSearch(needle),
         )
         .toList(growable: false);
   }

@@ -23,6 +23,7 @@ import '../../../data/presentation/widgets/master_data_backup_actions.dart';
 import '../../presentation/widgets/party_statement_dialog.dart';
 import '../customer_terms.dart';
 import '../providers/party_providers.dart';
+import '../../../../core/text/search_text.dart';
 
 /// Which of the two party lists a screen is showing.
 enum PartyKind { customer, supplier }
@@ -342,8 +343,8 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     return rows
         .where(
           (r) =>
-              text(r, 'code').toLowerCase().contains(needle) ||
-              text(r, 'nameEn').toLowerCase().contains(needle) ||
+              text(r, 'code').containsSearch(needle) ||
+              text(r, 'nameEn').containsSearch(needle) ||
               text(r, 'nameAr').contains(_query),
         )
         .toList(growable: false);

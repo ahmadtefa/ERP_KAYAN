@@ -10,6 +10,7 @@ import '../../../shared/widgets/state_views.dart';
 import '../../auth/presentation/providers/auth_providers.dart';
 import '../../common/presentation/providers/resource_providers.dart';
 import '../../common/presentation/screens/module_scaffold.dart';
+import '../../../core/text/search_text.dart';
 
 /// Serial numbers and warranty: each physical unit, where it is, who bought it
 /// and until when it is covered. Selling assigns a unit to a posted invoice and
@@ -87,7 +88,7 @@ class _SerialsScreenState extends ConsumerState<SerialsScreen> {
   List<Json> _visible(List<Json> rows) => [
     for (final r in rows)
       if ((_status == 'ALL' || text(r, 'status') == _status) &&
-          (_query.isEmpty || text(r, 'serialNumber').toLowerCase().contains(_query.toLowerCase())))
+          (_query.isEmpty || text(r, 'serialNumber').containsSearch(_query.toLowerCase())))
         r,
   ];
 

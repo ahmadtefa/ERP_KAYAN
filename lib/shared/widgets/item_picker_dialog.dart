@@ -13,6 +13,7 @@ import '../extensions/l10n_extension.dart';
 import 'data_dialog.dart';
 import 'resizable_table.dart';
 import 'state_views.dart';
+import '../../core/text/search_text.dart';
 
 /// Picks an item, and shows what is actually in stock where it is actually
 /// tracked.
@@ -275,11 +276,11 @@ class _ItemPickerDialogState extends ConsumerState<ItemPickerDialog> {
           final name = language == 'ar' && text(row, 'nameAr').isNotEmpty
               ? text(row, 'nameAr')
               : text(row, 'nameEn');
-          return text(row, 'code').toLowerCase().contains(_query) ||
-              name.toLowerCase().contains(_query) ||
-              text(row, 'barcode').toLowerCase().contains(_query) ||
+          return text(row, 'code').containsSearch(_query) ||
+              name.containsSearch(_query) ||
+              text(row, 'barcode').containsSearch(_query) ||
               listOf(row['units']).any(
-                (unit) => text(unit, 'barcode').toLowerCase().contains(_query),
+                (unit) => text(unit, 'barcode').containsSearch(_query),
               );
         })
         .toList(growable: false);

@@ -14,6 +14,7 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../providers/cost_center_providers.dart';
 import '../../../operations/ops_auto_create.dart';
+import '../../../../core/text/search_text.dart';
 
 /// Cost centers: the answer to "whose cost is this?".
 ///
@@ -555,11 +556,11 @@ class _CostCentersScreenState extends ConsumerState<CostCentersScreen> {
           final parentCode = byId[text(row, 'parentId')] == null
               ? ''
               : text(byId[text(row, 'parentId')]!, 'code');
-          return text(row, 'code').toLowerCase().contains(needle) ||
-              text(row, 'nameEn').toLowerCase().contains(needle) ||
+          return text(row, 'code').containsSearch(needle) ||
+              text(row, 'nameEn').containsSearch(needle) ||
               text(row, 'nameAr').contains(_query) ||
-              text(row, 'responsiblePerson').toLowerCase().contains(needle) ||
-              parentCode.toLowerCase().contains(needle);
+              text(row, 'responsiblePerson').containsSearch(needle) ||
+              parentCode.containsSearch(needle);
         })
         .toList(growable: false);
   }

@@ -23,6 +23,7 @@ import '../../../auth/presentation/widgets/user_photo.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../providers/admin_providers.dart';
 import '../../../data/presentation/widgets/list_export_actions.dart';
+import '../../../../core/text/search_text.dart';
 
 /// Administration: the users, the roles, and what the audit trail recorded.
 ///
@@ -809,8 +810,8 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
     return rows
         .where(
           (r) =>
-              text(r, 'username').toLowerCase().contains(needle) ||
-              text(r, 'fullNameEn').toLowerCase().contains(needle) ||
+              text(r, 'username').containsSearch(needle) ||
+              text(r, 'fullNameEn').containsSearch(needle) ||
               text(r, 'fullNameAr').contains(_query),
         )
         .toList(growable: false);

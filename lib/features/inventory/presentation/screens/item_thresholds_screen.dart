@@ -11,6 +11,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
+import '../../../../core/text/search_text.dart';
 
 /// The minimum, reorder point and maximum of each item, per warehouse.
 ///
@@ -196,8 +197,8 @@ class _ItemThresholdsScreenState extends ConsumerState<ItemThresholdsScreen> {
     return filtered
         .where(
           (row) =>
-              _itemName(row).toLowerCase().contains(needle) ||
-              _warehouseName(row).toLowerCase().contains(needle),
+              _itemName(row).containsSearch(needle) ||
+              _warehouseName(row).containsSearch(needle),
         )
         .toList(growable: false);
   }

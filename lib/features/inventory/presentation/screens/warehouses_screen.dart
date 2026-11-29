@@ -18,6 +18,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
+import '../../../../core/text/search_text.dart';
 
 /// Where goods are kept: the warehouses of the company, one row each.
 ///
@@ -220,10 +221,10 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
     return rows
         .where(
           (r) =>
-              text(r, 'code').toLowerCase().contains(needle) ||
-              text(r, 'nameEn').toLowerCase().contains(needle) ||
+              text(r, 'code').containsSearch(needle) ||
+              text(r, 'nameEn').containsSearch(needle) ||
               text(r, 'nameAr').contains(_query) ||
-              text(r, 'address').toLowerCase().contains(needle),
+              text(r, 'address').containsSearch(needle),
         )
         .toList(growable: false);
   }

@@ -18,6 +18,7 @@ import '../../common/presentation/screens/module_scaffold.dart';
 import '../../accounting/presentation/screens/journal_entries_screen.dart'
     show journalEntriesProvider;
 import '../../dashboard/presentation/providers/dashboard_providers.dart';
+import '../../../core/text/search_text.dart';
 
 /// The fixed-asset register.
 ///
@@ -843,10 +844,10 @@ class _FixedAssetsScreenState extends ConsumerState<FixedAssetsScreen> {
                     return false;
                   }
                   if (query.isEmpty) return true;
-                  return text(row, 'code').toLowerCase().contains(query) ||
-                      text(row, 'nameEn').toLowerCase().contains(query) ||
+                  return text(row, 'code').containsSearch(query) ||
+                      text(row, 'nameEn').containsSearch(query) ||
                       text(row, 'nameAr').contains(query) ||
-                      text(row, 'location').toLowerCase().contains(query);
+                      text(row, 'location').containsSearch(query);
                 }).toList();
                 return RecordsTable(
                   rows: visible,

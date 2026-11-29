@@ -14,6 +14,7 @@ import 'confirm_dialog.dart';
 import 'app_error_dialog.dart';
 import 'field_option.dart';
 import 'searchable_select_field.dart';
+import '../../core/text/search_text.dart';
 
 export 'field_option.dart' show FieldOption;
 
@@ -721,7 +722,7 @@ class _FormSheetState extends State<_FormSheet> {
                     for (final option in field.options.where((option) {
                       final query = _multiSearch[field.key] ?? '';
                       return query.isEmpty ||
-                          option.label.toLowerCase().contains(query);
+                          option.label.containsSearch(query);
                     }))
                       FilterChip(
                         label: Text(option.label),

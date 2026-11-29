@@ -31,6 +31,7 @@ import '../../domain/item_create_refusal.dart';
 import '../widgets/barcode_labels_dialog.dart';
 import '../widgets/item_picture.dart';
 import 'stock_screen.dart' show stockListProvider;
+import '../../../../core/text/search_text.dart';
 
 class ItemsController extends JsonListController {
   @override
@@ -1082,8 +1083,8 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
     return rows
         .where(
           (r) =>
-              text(r, 'code').toLowerCase().contains(needle) ||
-              text(r, 'nameEn').toLowerCase().contains(needle) ||
+              text(r, 'code').containsSearch(needle) ||
+              text(r, 'nameEn').containsSearch(needle) ||
               text(r, 'nameAr').contains(_query),
         )
         .toList(growable: false);

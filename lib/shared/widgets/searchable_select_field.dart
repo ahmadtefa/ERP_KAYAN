@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'field_option.dart';
+import '../../core/text/search_text.dart';
 
 /// A named, searchable choice field for reference values such as company,
 /// branch, warehouse, role, and unit. It stores the selected ID but never
@@ -98,7 +99,7 @@ class _SearchableOptionsDialogState extends State<_SearchableOptionsDialog> {
     final filtered = widget.options
         .where((option) {
           final query = _query.text.trim().toLowerCase();
-          return query.isEmpty || option.label.toLowerCase().contains(query);
+          return query.isEmpty || option.label.containsSearch(query);
         })
         .toList(growable: false);
 

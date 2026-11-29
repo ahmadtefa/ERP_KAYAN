@@ -22,6 +22,7 @@ import '../providers/stock_providers.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
+import '../../../../core/text/search_text.dart';
 
 /// Counting a warehouse, and the approval that turns a difference into a loss.
 ///
@@ -603,8 +604,8 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
     return rows
         .where(
           (row) =>
-              text(row, 'code').toLowerCase().contains(needle) ||
-              _warehouseName(row).toLowerCase().contains(needle),
+              text(row, 'code').containsSearch(needle) ||
+              _warehouseName(row).containsSearch(needle),
         )
         .toList(growable: false);
   }

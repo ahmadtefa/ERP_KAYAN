@@ -8,6 +8,7 @@ import '../../data/repositories/chart_of_accounts_repository_impl.dart';
 import '../../domain/entities/account.dart';
 import '../../domain/entities/account_type.dart';
 import '../../domain/repositories/chart_of_accounts_repository.dart';
+import '../../../../core/text/search_text.dart';
 
 /// Chooses the data source for the chart of accounts.
 ///
@@ -203,10 +204,10 @@ final filteredAccountsProvider = Provider<List<Account>>((ref) {
         if (query.isEmpty) return true;
         // The search reads both names and the code, whichever language the
         // person at the keyboard is typing in.
-        return a.code.toLowerCase().contains(query) ||
-            (a.nameEn ?? '').toLowerCase().contains(query) ||
+        return a.code.containsSearch(query) ||
+            (a.nameEn ?? '').containsSearch(query) ||
             (a.nameAr ?? '').contains(query) ||
-            a.name.toLowerCase().contains(query);
+            a.name.containsSearch(query);
       })
       .toList(growable: false);
 });
