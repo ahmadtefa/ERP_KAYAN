@@ -165,6 +165,10 @@ const Map<String, List<String>> accountingRefusals = {
     'على الحساب حركات قيود، فلا يصير حسابًا تجميعيًا لأن رصيده سيختفي من القوائم. أوقف الحساب بدلًا من ذلك. لم يتغير شيء.',
     'The account already has journal movements, so it cannot become a grouping account because its balance would disappear from the statements. Deactivate it instead. Nothing changed.',
   ],
+  'ASSET_DISPOSAL_BEFORE_DEPRECIATION': [
+    'سُجّل إهلاك لهذا الأصل في شهر لاحق لتاريخ البيع أو الاستبعاد. اختر تاريخًا بعد آخر شهر مُهلَك، أو اعكس الإهلاك اللاحق أولًا. لم يُحفظ شيء.',
+    'Depreciation is already booked for this asset in a month after the disposal date. Choose a date after the last depreciated month, or reverse the later depreciation first. Nothing was saved.',
+  ],
   'ACCOUNT_GROUPING': [
     'للحساب حسابات فرعية فهو حساب تجميعي ولا تُرحَّل عليه قيود. انقل الحسابات الفرعية أولًا. لم يتغير شيء.',
     'The account has sub-accounts, so it is a grouping account and cannot receive entries. Move the sub-accounts first. Nothing changed.',

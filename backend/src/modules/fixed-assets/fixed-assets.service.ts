@@ -964,6 +964,14 @@ export class FixedAssetsService {
           throw new BadRequestException({ code: 'ASSET_DISPOSAL_DEPRECIATION_BEHIND', message: `Depreciation must be booked up to ${needKey} before disposing of this asset`, params: { period: needKey } });
         }
       }
+      // A disposal dated before a month that already carries depreciation would
+      // leave that later depreciation on an asset that was gone.
+      {
+        const booked = (await this.lastDepreciationByAsset(companyId, [id], tx)).get(id);
+        if (booked && booked >= disposalKey) {
+          throw new BadRequestException({ code: 'ASSET_DISPOSAL_BEFORE_DEPRECIATION', message: `Depreciation is already booked for ${booked}, so the disposal date cannot be earlier than the month after it`, params: { period: booked } });
+        }
+      }
       const claim = await tx.fixedAsset.updateMany({
         where: {
           id,
