@@ -560,6 +560,7 @@ export class BatchesService {
               `expiry ${existing.expiryDate.toISOString().slice(0, 10)}, which cannot be changed.` });
         }
       }
+      await tx.itemBatch.updateMany({ where: { id: existing.id, status: 'CLOSED' }, data: { status: 'OPEN' } }); // goods arriving reopen an emptied lot
       await tx.itemBatch.update({
         where: { id: existing.id },
         data: {
@@ -1259,7 +1260,16 @@ export class BatchesService {
       }
 
       const documentNumber = await this.numbers.next(tx, companyId, 'INVENTORY_WRITE_OFF', 'WO');
-      const value = quantity.mul(batch.unitCost).toDecimalPlaces(MONEY_SCALE);
+      // Priced at what this shelf averages, exactly like an issue: a write-off
+      // at the lot's own cost would take a different value from the shelf than
+      // the units it removes, and the ledger could go negative while the
+      // physical stock is zero.
+      const writeOffShelfBalance = await this.shelf(tx, companyId, warehouse, batch.itemId);
+      const atAverage = writeOffShelfBalance.quantity.greaterThanOrEqualTo(quantity)
+        ? issueAtAverage({ quantity: writeOffShelfBalance.quantity, value: writeOffShelfBalance.value }, quantity)
+        : null;
+      const value = (atAverage ? atAverage.value : quantity.mul(batch.unitCost)).toDecimalPlaces(MONEY_SCALE);
+      const writeOffUnitCost = atAverage ? atAverage.unitCost : batch.unitCost;
 
       await tx.stockMovement.create({
         data: {
@@ -1272,7 +1282,7 @@ export class BatchesService {
           movementDate: date,
           direction: StockDirection.OUT,
           quantity,
-          unitCost: batch.unitCost,
+          unitCost: writeOffUnitCost,
           totalCost: value,
           referenceType: 'STOCK_WRITE_OFF',
           referenceId: batch.id,
@@ -1477,6 +1487,7 @@ export class BatchesService {
       });
       let destinationId: string;
       if (destination) {
+        await tx.itemBatch.updateMany({ where: { id: destination.id, status: 'CLOSED' }, data: { status: 'OPEN' } }); // goods arriving reopen an emptied lot
         await tx.itemBatch.update({
           where: { id: destination.id },
           data: {

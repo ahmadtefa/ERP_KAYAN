@@ -1583,6 +1583,7 @@ export class StockDocumentsService {
                  AND "status" <> 'WRITTEN_OFF'
             `);
           } else {
+            await tx.itemBatch.updateMany({ where: { id: line.batchId, status: 'CLOSED' }, data: { status: 'OPEN' } }); // goods arriving reopen an emptied lot
             await tx.itemBatch.updateMany({
               where: { id: line.batchId, companyId },
               data: {
@@ -2175,6 +2176,7 @@ export class StockDocumentsService {
       });
       if (destination) {
         input.destinationLots?.push({ batchId: destination.id, quantity: allocation.quantity, unitCost: source.unitCost });
+        await tx.itemBatch.updateMany({ where: { id: destination.id, status: 'CLOSED' }, data: { status: 'OPEN' } }); // goods arriving reopen an emptied lot
         await tx.itemBatch.update({
           where: { id: destination.id },
           data: {

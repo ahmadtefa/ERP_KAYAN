@@ -293,7 +293,11 @@ describe('a documentary write-off', () => {
 
     await service.post(COMPANY, APPROVER, 'doc-wo');
 
-    const claim = (tx.itemBatch.updateMany.mock.calls[0] as any[])[0];
+    // The lot is reopened first if it was CLOSED, then the quantity is claimed.
+    const reopen = (tx.itemBatch.updateMany.mock.calls[0] as any[])[0];
+    expect(reopen.where.status).toBe('CLOSED');
+    expect(reopen.data.status).toBe('OPEN');
+    const claim = (tx.itemBatch.updateMany.mock.calls[1] as any[])[0];
     expect(claim.where).toMatchObject({ id: 'lot-1' });
     expect(claim.where.remainingQuantity.gte.toFixed(4)).toBe('4.0000');
     expect(claim.data.remainingQuantity.decrement.toFixed(4)).toBe('4.0000');

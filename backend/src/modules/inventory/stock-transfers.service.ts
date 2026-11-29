@@ -38,6 +38,14 @@ export class StockTransfersService {
     private readonly approvals: ApprovalsService,
   ) {}
 
+  /** Dispatch, receipt and return are posted on the day they actually happen (never before the
+   * planned date), so a late receipt is not backdated into a period that may already be closed. */
+  private postingDay(planned: Date): string {
+    const plannedStr = planned.toISOString().slice(0, 10);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    return plannedStr > todayStr ? plannedStr : todayStr;
+  }
+
   async list(companyId: string, query: { status?: string; q?: string; sourceWarehouseId?: string; destinationWarehouseId?: string } = {}) {
     const where: Prisma.StockTransferWhereInput = { companyId };
     if (query.status) where.status = query.status.toUpperCase();
@@ -460,7 +468,7 @@ export class StockTransfersService {
     const doc = await this.documents.create(companyId, transfer.sourceBranchId, userId, {
       kind: StockDocumentKind.TRANSFER, fromBranchId: transfer.sourceBranchId, toBranchId: transfer.sourceBranchId,
       fromWarehouseId: transfer.sourceWarehouseId, toWarehouseId: transit.id,
-      documentDate: transfer.transferDate.toISOString().slice(0,10), reason: `Transfer ${transfer.documentNumber} dispatch`, notes: transfer.reason,
+      documentDate: this.postingDay(transfer.transferDate), reason: `Transfer ${transfer.documentNumber} dispatch`, notes: transfer.reason,
       lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.sourceBatchId ?? undefined, unitCost: '0', notes: line.notes ?? undefined })),
     }, true, { idempotencyKey: docKey });
     await this.postIfDraft(companyId, userId, doc.id);
@@ -531,7 +539,7 @@ export class StockTransfersService {
     const doc = await this.documents.create(companyId, transfer.destinationBranchId, userId, {
       kind: StockDocumentKind.TRANSFER, fromBranchId: transfer.sourceBranchId, toBranchId: transfer.destinationBranchId,
       fromWarehouseId: transit.id, toWarehouseId: transfer.destinationWarehouseId,
-      documentDate: transfer.transferDate.toISOString().slice(0,10), reason: `Transfer ${transfer.documentNumber} receipt`, notes: transfer.reason,
+      documentDate: this.postingDay(transfer.transferDate), reason: `Transfer ${transfer.documentNumber} receipt`, notes: transfer.reason,
       lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.transitBatchId ?? undefined, unitCost: line.unitCost.toString(), notes: line.notes ?? undefined })),
     }, true, { idempotencyKey: documentKey });
     await this.postIfDraft(companyId, userId, doc.id);
@@ -605,7 +613,7 @@ export class StockTransfersService {
       const returnDoc = await this.documents.create(companyId, transfer.sourceBranchId, userId, {
         kind: StockDocumentKind.TRANSFER, fromBranchId: transfer.sourceBranchId, toBranchId: transfer.sourceBranchId,
         fromWarehouseId: transit.id, toWarehouseId: transfer.sourceWarehouseId,
-        documentDate: transfer.transferDate.toISOString().slice(0,10), reason: `Return from transfer ${transfer.documentNumber}`,
+        documentDate: this.postingDay(transfer.transferDate), reason: `Return from transfer ${transfer.documentNumber}`,
         lines: returns.map(x => ({ itemId: x.line.itemId, quantity: x.quantity.toString(), batchId: x.line.transitBatchId ?? undefined, unitCost: x.line.unitCost.toString() })),
       }, true, { idempotencyKey: `transfer:${id}:return:${createHash('sha256').update(this.key(key)).digest('hex').slice(0,24)}` });
       returnDocumentId = returnDoc.id;
@@ -615,7 +623,7 @@ export class StockTransfersService {
     if (writeOffs.length) {
       const writeOffDoc = await this.documents.create(companyId, transfer.sourceBranchId, userId, {
         kind: StockDocumentKind.WRITE_OFF, toWarehouseId: transit.id,
-        documentDate: transfer.transferDate.toISOString().slice(0,10),
+        documentDate: this.postingDay(transfer.transferDate),
         reason: `Transfer ${transfer.documentNumber} differences: ${writeOffs.map(x=>x.reason).join('; ').slice(0,180)}`,
         lines: writeOffs.map(x => ({ itemId: x.line.itemId, quantity: x.quantity.negated().toString(), batchId: x.line.transitBatchId ?? undefined, notes: x.reason })),
       }, true, { idempotencyKey: `transfer:${id}:writeoff:${createHash('sha256').update(this.key(key)).digest('hex').slice(0,24)}` });
