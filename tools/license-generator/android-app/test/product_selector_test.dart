@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_key_generator/src/generator.dart';
 import 'package:kayan_key_generator/src/keys.dart';
+import 'package:kayan_key_generator/src/register.dart';
 
 void main() {
   tearDown(() => currentProduct = LicenceProduct.kayan);
