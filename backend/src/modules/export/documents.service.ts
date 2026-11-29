@@ -373,10 +373,14 @@ export class DocumentsService {
         unit: l.unitName ?? l.item?.unit ?? '',
         quantity: (l.unitQuantity ?? l.quantity).toFixed(MONEY),
         unitPrice: l.unitPrice.toFixed(MONEY),
-        taxAmount: '0.0000',
+        // Order line totals include tax, so the line's tax is the part of the total that the rate accounts for.
+        taxAmount: l.lineTotal.mul(l.taxRate).div(l.taxRate.plus(100)).toDecimalPlaces(4).toFixed(MONEY),
         lineTotal: l.lineTotal.toFixed(MONEY),
       })),
-      totals: [{ labelEn: 'Total', labelAr: 'الإجمالي', value: order.totalAmount.toFixed(MONEY) }],
+      totals: [
+        { labelEn: 'Tax', labelAr: 'الضريبة', value: order.taxAmount.toFixed(MONEY) },
+        { labelEn: 'Total', labelAr: 'الإجمالي', value: order.totalAmount.toFixed(MONEY) },
+      ],
     });
   }
 
@@ -423,10 +427,14 @@ export class DocumentsService {
         unit: l.unitName ?? l.item?.unit ?? '',
         quantity: (l.unitQuantity ?? l.quantity).toFixed(MONEY),
         unitPrice: l.unitPrice.toFixed(MONEY),
-        taxAmount: '0.0000',
+        // Order line totals include tax, so the line's tax is the part of the total that the rate accounts for.
+        taxAmount: l.lineTotal.mul(l.taxRate).div(l.taxRate.plus(100)).toDecimalPlaces(4).toFixed(MONEY),
         lineTotal: l.lineTotal.toFixed(MONEY),
       })),
-      totals: [{ labelEn: 'Total', labelAr: 'الإجمالي', value: order.totalAmount.toFixed(MONEY) }],
+      totals: [
+        { labelEn: 'Tax', labelAr: 'الضريبة', value: order.taxAmount.toFixed(MONEY) },
+        { labelEn: 'Total', labelAr: 'الإجمالي', value: order.totalAmount.toFixed(MONEY) },
+      ],
     });
   }
 
@@ -597,12 +605,12 @@ export class DocumentsService {
         : voucher.cashAccount.nameEn;
     return {
       slug: 'cash-voucher',
-      titleEn: `${voucher.kind} ${voucher.voucherNumber}`,
+      titleEn: `${voucher.kind === 'RECEIPT' ? 'Receipt voucher' : 'Payment voucher'} ${voucher.voucherNumber}`,
       titleAr: `${voucher.kind === 'RECEIPT' ? 'سند قبض' : 'سند صرف'} ${voucher.voucherNumber}`,
       meta: [
         { labelEn: 'Number', labelAr: 'الرقم', value: voucher.voucherNumber },
         { labelEn: 'Date', labelAr: 'التاريخ', value: voucher.voucherDate.toISOString().slice(0, 10) },
-        { labelEn: 'Kind', labelAr: 'النوع', value: voucher.kind },
+        { labelEn: 'Kind', labelAr: 'النوع', value: voucher.kind === 'RECEIPT' ? (lang === 'ar' ? 'سند قبض' : 'Receipt voucher') : (lang === 'ar' ? 'سند صرف' : 'Payment voucher') },
         { labelEn: 'Status', labelAr: 'الحالة', value: statusText(voucher.status, lang) },
         { labelEn: 'Cash / bank', labelAr: 'الخزينة / البنك', value: `${voucher.cashAccount.code} ${cashName}` },
         { labelEn: 'Party', labelAr: 'الطرف', value: party },
