@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/failure.dart';
 import '../../../core/json/json_utils.dart';
 import '../../auth/presentation/providers/auth_providers.dart';
 
@@ -23,5 +24,18 @@ final reportProvider = FutureProvider.family<Json, String>((ref, path) async {
   final scoped = branch == null || branch.isEmpty || path.contains('branchId=')
       ? path
       : '$path${path.contains('?') ? '&' : '?'}branchId=${Uri.encodeQueryComponent(branch)}';
-  return ref.read(apiClientProvider).getObject(scoped);
+  final api = ref.read(apiClientProvider);
+  try {
+    return await api.getObject(scoped);
+  } on PermissionFailure catch (e) {
+    // A person with several branches must name one. Rather than show an
+    // error, open the report on their own first branch; the picker above
+    // the tabs changes it.
+    final own = ref.read(currentUserProvider)?.branchId;
+    if (e.code == 'REPORT_SELECT_BRANCH' && own != null && own.isNotEmpty) {
+      final sep = path.contains('?') ? '&' : '?';
+      return api.getObject('$path${sep}branchId=${Uri.encodeQueryComponent(own)}');
+    }
+    rethrow;
+  }
 });
