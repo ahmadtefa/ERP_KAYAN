@@ -535,7 +535,8 @@ async function scratchConnectionStringFor(database: string): Promise<string> {
 
 /// ─────────────────────────────────────────────────────── dump and restore
 
-export async function pgDumpToFile(target: string): Promise<void> {
+/// `snapshot` is a snapshot id exported by an open transaction, so the dump sees exactly the data that transaction counted.
+export async function pgDumpToFile(target: string, snapshot?: string): Promise<void> {
   if (!process.env.DATABASE_URL) {
     throw new Error('This server has no DATABASE_URL, so there is no database to dump.');
   }
@@ -554,6 +555,7 @@ export async function pgDumpToFile(target: string): Promise<void> {
       '--no-owner',
       '--no-privileges',
       '--no-password',
+      ...(snapshot ? [`--snapshot=${snapshot}`] : []),
       `--file=${target}`,
       `--dbname=${cleanDatabaseUrl(process.env.DATABASE_URL as string)}`,
     ],
@@ -622,7 +624,7 @@ export async function hasCustomMagic(path: string): Promise<boolean> {
 /// links, no hidden temporary files, bounded in number.
 export async function listUserFiles(
   root: string,
-  limits = { maxFiles: 20_000, maxTotalBytes: 4 * 1024 * 1024 * 1024 },
+  limits = { maxFiles: 200_000, maxTotalBytes: 12 * 1024 * 1024 * 1024 },
 ): Promise<Array<{ relative: string; absolute: string; bytes: number }>> {
   const found: Array<{ relative: string; absolute: string; bytes: number }> = [];
   let total = 0;

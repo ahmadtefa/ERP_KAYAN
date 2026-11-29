@@ -212,8 +212,11 @@ export class BackupScheduleService implements OnModuleInit, OnModuleDestroy {
       orderBy: { createdAt: 'desc' },
     });
     const dest = await this.destinations.get(company.id);
+    // A failed run is tried again within the hour, not after a whole day. A run is due up to half a
+    // check interval early, so the time of day does not creep later by one check every cycle.
+    const waitHours = lastRun?.status === 'FAILED' ? Math.min(intervalHours, 1) : intervalHours;
     const dueAt = lastRun
-      ? new Date(lastRun.createdAt.getTime() + intervalHours * 3600 * 1000)
+      ? new Date(lastRun.createdAt.getTime() + waitHours * 3600 * 1000 - (TICK_MINUTES * 60 * 1000) / 2)
       : new Date(0);
     if (!force) {
       const now = new Date();

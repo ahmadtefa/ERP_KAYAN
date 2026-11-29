@@ -226,7 +226,9 @@ export class CompleteBackupService {
       //    not a backup.
       const dumpPath = join(buildDir, 'database.dump');
       this.logger.log(`Dumping database "${database}" to ${dumpPath}`);
-      await pgDumpToFile(dumpPath);
+      // The counts for the manifest are taken in the same snapshot the dump reads, so a program in use
+      // while the backup runs cannot make the file disagree with its own manifest (and then fail its restore).
+      const counts = await this.dumpWithCounts(dumpPath);
       if (!(await stat(dumpPath).catch(() => null))) {
         throw new Error('pg_dump produced no file');
       }
@@ -244,7 +246,6 @@ export class CompleteBackupService {
 
       // 3. Settings: what a restore needs to know about this installation,
       //    with anything secret left out by construction.
-      const counts = await this.counts();
       const settings = {
         application: {
           name: 'KAYAN ERP',
@@ -787,6 +788,12 @@ export class CompleteBackupService {
           'Update the program before restoring it; nothing was changed.',
       );
     }
+    if (archived && local.appliedMigrations > 0 && archived.appliedMigrations < local.appliedMigrations) {
+      warnings.push(
+        `هذه النسخة أقدم من البرنامج المثبَّت (${archived.appliedMigrations} تحديثًا لقاعدة البيانات مقابل ${local.appliedMigrations}). بعد الاستعادة شغّل «إصلاح التثبيت» من برنامج الإعداد ليكمل تحديث قاعدة البيانات قبل العمل. ` +
+          `The backup is older than the installed program (${archived.appliedMigrations} database updates against ${local.appliedMigrations}). After the restore, run the installer's repair so the database update completes before you work.`,
+      );
+    }
     if (manifest.appVersion !== appVersion()) {
       warnings.push(
         `The archive was written by version ${manifest.appVersion} and this installation is ` +
@@ -833,44 +840,62 @@ export class CompleteBackupService {
 
   /// ───────────────────────────────────────────────────────────── help
 
-  private async counts(): Promise<SystemBackupManifest['counts']> {
+  /// Dumps the database and returns the row counts of the very same snapshot. A transaction that
+  /// exports its snapshot stays open while pg_dump reads it. If the snapshot cannot be set up, the
+  /// dump still runs on its own (a failed dump is never swallowed) and the counts follow it.
+  private async dumpWithCounts(dumpPath: string): Promise<SystemBackupManifest['counts']> {
+    let dumped = false;
     try {
       return await withPgClient({}, async (client) => {
-        const result = await client.query<Record<string, string>>(`
-          SELECT
-            (SELECT count(*) FROM companies) AS companies,
-            (SELECT count(*) FROM users) AS users,
-            (SELECT count(*) FROM accounts) AS accounts,
-            (SELECT count(*) FROM journal_entries) AS journal_entries,
-            (SELECT count(*) FROM items) AS items,
-            (SELECT count(*) FROM customers) AS customers,
-            (SELECT count(*) FROM suppliers) AS suppliers,
-            (SELECT count(*) FROM stock_balances) AS stock_balances
-        `);
-        const row = result.rows[0] ?? {};
-        return {
-          companies: Number(row.companies ?? 0),
-          users: Number(row.users ?? 0),
-          accounts: Number(row.accounts ?? 0),
-          journalEntries: Number(row.journal_entries ?? 0),
-          items: Number(row.items ?? 0),
-          customers: Number(row.customers ?? 0),
-          suppliers: Number(row.suppliers ?? 0),
-          stockBalances: Number(row.stock_balances ?? 0),
-        };
+        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        try {
+          const snapshot = (await client.query<{ id: string }>('SELECT pg_export_snapshot() AS id')).rows[0]?.id;
+          const counts = await this.countsOn(client);
+          dumped = true;
+          await pgDumpToFile(dumpPath, snapshot);
+          return counts;
+        } finally {
+          await client.query('ROLLBACK').catch(() => {});
+        }
       });
-    } catch {
-      return {
-        companies: 0,
-        users: 0,
-        accounts: 0,
-        journalEntries: 0,
-        items: 0,
-        customers: 0,
-        suppliers: 0,
-        stockBalances: 0,
-      };
+    } catch (error) {
+      if (dumped) throw error;
+      await pgDumpToFile(dumpPath);
+      return this.counts();
     }
+  }
+
+  private async counts(): Promise<SystemBackupManifest['counts']> {
+    try {
+      return await withPgClient({}, (client) => this.countsOn(client));
+    } catch {
+      return { companies: 0, users: 0, accounts: 0, journalEntries: 0, items: 0, customers: 0, suppliers: 0, stockBalances: 0 };
+    }
+  }
+
+  private async countsOn(client: { query: (sql: string) => Promise<{ rows: Array<Record<string, string>> }> }): Promise<SystemBackupManifest['counts']> {
+    const result = await client.query(`
+      SELECT
+        (SELECT count(*) FROM companies) AS companies,
+        (SELECT count(*) FROM users) AS users,
+        (SELECT count(*) FROM accounts) AS accounts,
+        (SELECT count(*) FROM journal_entries) AS journal_entries,
+        (SELECT count(*) FROM items) AS items,
+        (SELECT count(*) FROM customers) AS customers,
+        (SELECT count(*) FROM suppliers) AS suppliers,
+        (SELECT count(*) FROM stock_balances) AS stock_balances
+    `);
+    const row = result.rows[0] ?? {};
+    return {
+      companies: Number(row.companies ?? 0),
+      users: Number(row.users ?? 0),
+      accounts: Number(row.accounts ?? 0),
+      journalEntries: Number(row.journal_entries ?? 0),
+      items: Number(row.items ?? 0),
+      customers: Number(row.customers ?? 0),
+      suppliers: Number(row.suppliers ?? 0),
+      stockBalances: Number(row.stock_balances ?? 0),
+    };
   }
 
   /// How far the Prisma migrations have got. Recorded so a restore can refuse
