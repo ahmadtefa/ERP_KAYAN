@@ -138,8 +138,8 @@ const Map<String, List<String>> salesRefusals = {
     'The quotation has become an invoice, so its status can no longer change. Open the invoice to continue. Nothing changed.',
   ],
   'QUOTE_EXPIRED_NO_DECISION': [
-    'انتهت صلاحية عرض السعر فلا يمكن تسجيل قبول أو رفض عليه. أنشئ عرضًا جديدًا بتاريخ صلاحية جديد. لم يتغير شيء.',
-    'This quotation has expired, so an acceptance or rejection cannot be recorded on it. Create a new quotation with a new validity date. Nothing changed.',
+    'انتهت صلاحية عرض السعر فلا يمكن قبوله. أنشئ عرضًا جديدًا بتاريخ صلاحية جديد. لم يتغير شيء.',
+    'This quotation has expired, so it can no longer be accepted. Create a new quotation with a new validity date. Nothing changed.',
   ],
   'SALES_ORDER_CANCEL_NEEDS_APPROVER': [
     'إلغاء أمر بيع معتمد يحتاج صلاحية اعتماد أوامر البيع، ولا يكفي إنشاؤها. اطلب الإلغاء من المعتمد. لم يتغير شيء.',
