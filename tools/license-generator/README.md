@@ -65,3 +65,11 @@ The public key this tool prints goes into the product as `LICENSE_PUBLIC_KEY`
 (or as `public-key.pem` in the licence state folder). The same value is what
 the installer installs from `distribution/windows/public-key.pem` when a build
 is prepared for a customer.
+
+## Product selector (KAYAN and Almarwa)
+
+`--product kayan` (default) issues `KYN1` keys and reads `KYNREQ1` requests, exactly as before.
+`--product almarwa` (or `KAYAN_PRODUCT=almarwa`) issues `ALM1` keys and reads `ALMREQ1` requests.
+Both products use the same vendor keypair. The prefix is part of the signed text, so a KAYAN key
+cannot activate Almarwa and the other way round. Per-company (format 2) keys exist for KAYAN only.
+Example: `node kayan-license.mjs issue activation --licence lic_... --request ALMREQ1... --product almarwa`

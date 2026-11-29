@@ -68,15 +68,27 @@ function envPrefix(name, fallback, shape) {
   const value = process.env[name];
   if (value === undefined || value === '') return fallback;
   if (!shape.test(value) || value.startsWith('KYN')) {
-    throw new Error(`${name} must look like ${fallback === 'KYN1' ? 'ALM1' : 'ALMREQ1'} and must not start with KYN`);
+    throw new Error(`${name} must look like ${name.includes('REQUEST') ? 'ALMREQ1' : 'ALM1'} and must not start with KYN`);
   }
   return value;
 }
-const KEY_PREFIX = envPrefix('KAYAN_KEY_PREFIX', 'KYN1', /^[A-Z]{3}1$/);
+// The product to issue for: `--product kayan` (default) or `--product almarwa`, or the
+// KAYAN_PRODUCT variable. Almarwa keys start with ALM1 and requests with ALMREQ1; the same
+// vendor keypair signs both, and the prefix is inside the signed text, so a key for one product
+// never verifies as the other. An explicit KAYAN_KEY_PREFIX / KAYAN_REQUEST_PREFIX still wins.
+const PRODUCTS = { kayan: { key: 'KYN1', request: 'KYNREQ1' }, almarwa: { key: 'ALM1', request: 'ALMREQ1' } };
+function chosenProduct() {
+  const at = process.argv.indexOf('--product');
+  const name = (at > 0 ? process.argv[at + 1] : process.env.KAYAN_PRODUCT) || 'kayan';
+  if (!PRODUCTS[name]) throw new Error(`--product must be kayan or almarwa, not "${name}"`);
+  return name;
+}
+export const PRODUCT = chosenProduct();
+const KEY_PREFIX = envPrefix('KAYAN_KEY_PREFIX', PRODUCTS[PRODUCT].key, /^[A-Z]{3}1$/);
 // Format 2 (per-company) keys. A licence registered with --company issues
 // these; every other licence keeps issuing KYN1 exactly as before.
 const KEY_PREFIX_V2 = 'KYN2';
-const REQUEST_PREFIX = envPrefix('KAYAN_REQUEST_PREFIX', 'KYNREQ1', /^[A-Z]{3}REQ1$/);
+const REQUEST_PREFIX = envPrefix('KAYAN_REQUEST_PREFIX', PRODUCTS[PRODUCT].request, /^[A-Z]{3}REQ1$/);
 const REGISTER_VERSION = 1;
 const MAX_TERM_MONTHS = 1200;
 const MAX_TERM_DAYS = 366;
@@ -277,7 +289,7 @@ function parseArgs(argv) {
   const args = { _: [] };
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
-    if (token === '--home') {
+    if (token === '--home' || token === '--product') {
       index += 1;
       continue;
     }
@@ -392,6 +404,9 @@ function newKeyId() {
 /** Exactly the text the product verifies: `KYN1.<payload>`. */
 function signPayload(payload, privateKey) {
   const json = JSON.stringify(payload);
+  if (payload.v === 2 && PRODUCT !== 'kayan') {
+    refuse('Per-company (format 2) keys exist for KAYAN only. Use --product kayan for this licence.');
+  }
   const signedText = `${payload.v === 2 ? KEY_PREFIX_V2 : KEY_PREFIX}.${b64url(json)}`;
   const signature = sign(null, Buffer.from(signedText, 'utf8'), privateKey);
   return `${signedText}.${signature.toString('base64url')}`;
