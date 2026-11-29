@@ -6,6 +6,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
+import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 
 /// The four things that move a lot, exactly as the server models them.
@@ -445,16 +446,12 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
         if (rest.isNotEmpty) _fail(rest.join('\n'));
         return;
       }
-      // The server's own sentence: "insufficient balance", "lot is expired",
-      // "a grant is required". Replacing it with a generic failure would hide
-      // which of those the operator has to act on.
-      _fail(_messageFor(error));
+      // Refusals go through the reviewed templates (what happened and how to fix
+      // it, in the user's language) like every other screen; the server's raw
+      // bilingual sentence is never shown.
+      if (!mounted) return;
+      showAppError(context, error);
     }
-  }
-
-  String _messageFor(Object error) {
-    if (error is Failure) return error.message;
-    return error.toString();
   }
 
   void _fail(String message) {
