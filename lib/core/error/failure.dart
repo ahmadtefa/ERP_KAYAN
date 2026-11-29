@@ -57,8 +57,13 @@ class ApiFailure extends Failure {
 
 /// Authentication is missing, expired or rejected.
 class AuthFailure extends Failure {
-  const AuthFailure([super.message = 'Unauthorized', Object? cause])
+  const AuthFailure([super.message = 'Unauthorized', Object? cause, this.code])
     : super(cause: cause);
+
+  /// A validated machine-readable reason from the server (for example a
+  /// locked account). When it names a reviewed text, that text is shown and the
+  /// server body is not.
+  final String? code;
 }
 
 /// The session is over: the server refused the access token and the refresh

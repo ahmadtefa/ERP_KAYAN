@@ -1821,7 +1821,7 @@ export class SalesInvoicesService {
   /// reported with the place it happened.
   private discountFailure(error: unknown, subject: string): Error {
     if (error instanceof DiscountError) return error;
-    return new BadRequestException(this.discountMessage(error, subject));
+    return new BadRequestException({ code: 'DISCOUNT_NOT_APPLIED', message: this.discountMessage(error, subject) });
   }
 
   private discountMessage(error: unknown, subject: string): string {

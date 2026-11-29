@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/error/failure.dart';
+import '../../core/error/module_refusals.dart';
 import '../extensions/l10n_extension.dart';
 import '../widgets/app_error_dialog.dart';
 
@@ -13,6 +14,8 @@ String localizedError(BuildContext context, Object error) {
   return switch (error) {
     SessionExpiredFailure() => l10n.sessionExpired,
     PermissionFailure() => l10n.permissionDenied,
+    AuthFailure(:final code) when code != null && moduleRefusals.containsKey(code) =>
+      presentErrorText(context, error),
     AuthFailure() => l10n.invalidCredentials,
     NetworkFailure() => l10n.networkError,
     IncompleteSignInFailure() => l10n.signInIncomplete,

@@ -553,6 +553,13 @@ class AppErrorMessageResolver {
           );
         }
       }
+      if (error is AuthFailure && error.code != null && moduleRefusals.containsKey(error.code)) {
+        return AppErrorText(
+          reason: AppErrorReason.invalidInput,
+          severity: AppErrorSeverity.error,
+          businessMessage: moduleRefusals[error.code]![isArabic ? 0 : 1],
+        );
+      }
       if (error is PermissionFailure && error.code != null && moduleRefusals.containsKey(error.code)) {
         return AppErrorText(
           reason: AppErrorReason.permission,

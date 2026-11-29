@@ -22,4 +22,13 @@ void main() {
     expect(en.businessMessage, moduleRefusals[code]![1]);
     expect(en.businessMessage, isNot(contains('raw server text')));
   });
+
+  test('a sign-in refusal that carries a code is explained from its template, not the server text', () {
+    const failure = AuthFailure('Account temporarily locked after repeated failed sign-ins', null, 'AUTH_ACCOUNT_LOCKED');
+    final ar = const AppErrorMessageResolver(isArabic: true).resolve(failure);
+    final en = const AppErrorMessageResolver(isArabic: false).resolve(failure);
+    expect(ar.businessMessage, moduleRefusals['AUTH_ACCOUNT_LOCKED']![0]);
+    expect(en.businessMessage, moduleRefusals['AUTH_ACCOUNT_LOCKED']![1]);
+    expect(en.businessMessage, isNot(contains('Account temporarily locked after')));
+  });
 }

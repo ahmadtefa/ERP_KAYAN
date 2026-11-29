@@ -117,7 +117,7 @@ export class AuthService {
         `Sign-in refused for "${username}": locked until ${user.lockedUntil.toISOString()}`,
       );
       throw new UnauthorizedException(
-        'Account temporarily locked after repeated failed sign-ins',
+        { code: 'AUTH_ACCOUNT_LOCKED', message: 'Account temporarily locked after repeated failed sign-ins' },
       );
     }
 
@@ -232,9 +232,9 @@ export class AuthService {
     ip?: string,
     userAgent?: string,
   ): Promise<{ success: true }> {
-    const invalid = new UnauthorizedException('Invalid username or current password');
+    const invalid = new UnauthorizedException({ code: 'AUTH_CURRENT_PASSWORD_WRONG', message: 'Invalid username or current password' });
     if (newPassword !== confirmPassword) {
-      throw new BadRequestException('New password confirmation does not match');
+      throw new BadRequestException({ code: 'AUTH_PASSWORD_CONFIRM_MISMATCH', message: 'New password confirmation does not match' });
     }
 
     if (!companyCode?.trim()) {
@@ -297,7 +297,7 @@ export class AuthService {
     }
 
     if (currentPassword === newPassword) {
-      throw new BadRequestException('New password must differ from the current password');
+      throw new BadRequestException({ code: 'AUTH_PASSWORD_UNCHANGED', message: 'New password must differ from the current password' });
     }
     const passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
     await this.prisma.$transaction(async (tx) => {
@@ -383,7 +383,7 @@ export class AuthService {
         where: { userId: user.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-      throw new UnauthorizedException('Account is inactive');
+      throw new UnauthorizedException({ code: 'AUTH_ACCOUNT_INACTIVE', message: 'Account is inactive' });
     }
 
     // Rotation: the presented token is revoked and a new one issued, so a
@@ -455,7 +455,7 @@ export class AuthService {
       select: { tokenVersion: true, isActive: true, deletedAt: true },
     });
     if (!record || !record.isActive || record.deletedAt !== null || !user.sessionHash) {
-      throw new UnauthorizedException('Account or session is inactive or unavailable');
+      throw new UnauthorizedException({ code: 'AUTH_SESSION_UNAVAILABLE', message: 'Account or session is inactive or unavailable' });
     }
     const expiresIn = downloadTicketTtl();
     const ticket = await this.jwt.signAsync(

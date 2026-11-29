@@ -9,7 +9,7 @@ import { resolveEffectivePermissions } from '../../../common/rbac/effective-perm
  */
 export async function assertRestoreAuthority(prisma: PrismaService, actor: AuthUser, superAdminOnly: boolean): Promise<void> {
   if (!actor.sessionHash || !/^[a-f0-9]{64}$/.test(actor.sessionHash)) {
-    throw new UnauthorizedException('Session is unavailable; sign in again');
+    throw new UnauthorizedException({ code: 'AUTH_SESSION_UNAVAILABLE', message: 'Session is unavailable; sign in again' });
   }
   const session = await prisma.refreshToken.findFirst({
     where: {
@@ -20,7 +20,7 @@ export async function assertRestoreAuthority(prisma: PrismaService, actor: AuthU
     },
     select: { id: true },
   });
-  if (!session) throw new UnauthorizedException('Session changed while waiting to restore; sign in again');
+  if (!session) throw new UnauthorizedException({ code: 'AUTH_SESSION_UNAVAILABLE', message: 'Session changed while waiting to restore; sign in again' });
   const user = await prisma.user.findUnique({
     where: { id: actor.userId },
     select: { companyId: true, isActive: true, deletedAt: true, isSuperAdmin: true,
@@ -31,7 +31,7 @@ export async function assertRestoreAuthority(prisma: PrismaService, actor: AuthU
     },
   });
   if (!user || !user.isActive || user.deletedAt || user.companyId !== actor.companyId) {
-    throw new UnauthorizedException('Account is inactive or unavailable');
+    throw new UnauthorizedException({ code: 'AUTH_ACCOUNT_INACTIVE', message: 'Account is inactive or unavailable' });
   }
   if (user.isSuperAdmin) return;
   if (superAdminOnly || !resolveEffectivePermissions(user.userRoles, user.userPermissions, user.companyId)

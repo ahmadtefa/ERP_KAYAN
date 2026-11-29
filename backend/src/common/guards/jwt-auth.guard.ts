@@ -87,14 +87,14 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('A ticket is required for this address');
     }
     if (!fromQueryCredential && payload.typ === DOWNLOAD_TICKET_TYPE) {
-      throw new UnauthorizedException('A download ticket cannot be used as a bearer token');
+      throw new UnauthorizedException({ code: 'AUTH_TICKET_NOT_BEARER', message: 'A download ticket cannot be used as a bearer token' });
     }
 
     // Legacy access tokens without a session anchor are refreshed by the
     // client. Requiring a surviving row prevents deleted/restored users from
     // reviving previously issued access credentials with the same version.
     if (typeof payload.sessionHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.sessionHash)) {
-      throw new UnauthorizedException('Session is unavailable; sign in again');
+      throw new UnauthorizedException({ code: 'AUTH_SESSION_UNAVAILABLE', message: 'Session is unavailable; sign in again' });
     }
     // The row must still be live. Sign-out and refresh rotation revoke it by
     // setting `revokedAt`; without this condition the access token minted
@@ -109,7 +109,7 @@ export class JwtAuthGuard implements CanActivate {
       },
       select: { id: true },
     });
-    if (!session) throw new UnauthorizedException('Session is unavailable; sign in again');
+    if (!session) throw new UnauthorizedException({ code: 'AUTH_SESSION_UNAVAILABLE', message: 'Session is unavailable; sign in again' });
 
     // Authorization data is loaded from the database on every request so
     // revocations and account/branch changes take effect immediately.
@@ -187,7 +187,7 @@ export class JwtAuthGuard implements CanActivate {
       companyClosesSignIn(principal.company) ||
       principal.tokenVersion !== (payload.tokenVersion ?? 0)
     ) {
-      throw new UnauthorizedException('Account is inactive or unavailable');
+      throw new UnauthorizedException({ code: 'AUTH_ACCOUNT_INACTIVE', message: 'Account is inactive or unavailable' });
     }
 
     // The same arithmetic as sign-in: active roles, plus direct grants, minus

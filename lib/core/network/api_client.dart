@@ -356,7 +356,13 @@ class ApiClient {
             // Password change is intentionally public so it works before
             // sign-in. A wrong username/company/current password therefore
             // means invalid credentials, never an expired session.
-            return AuthFailure(message);
+            final body = e.response?.data;
+            final rawAuthCode = body is Map ? (body['errorCode'] ?? body['code']) : null;
+            return AuthFailure(
+              message,
+              null,
+              rawAuthCode is String && RegExp(r'^[A-Z0-9_]{3,64}$').hasMatch(rawAuthCode) ? rawAuthCode : null,
+            );
           }
           return SessionExpiredFailure(message);
         }

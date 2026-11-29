@@ -166,6 +166,38 @@ const Map<String, List<String>> wordedRefusals = {
     'لا يمكن لمسؤول الفرع إزالة آخر قيد للمستودعات. يجب أن يبقى قيد واحد على الأقل.',
     'A branch manager cannot remove the last warehouse restriction. At least one restriction must remain.',
   ],
+  'AUTH_ACCOUNT_LOCKED': [
+    'أُغلق تسجيل الدخول لهذا الحساب مؤقتًا بسبب محاولات خاطئة متكررة. انتظر قليلًا ثم حاول مرة أخرى، أو اطلب من المسؤول فتح الحساب.',
+    'Sign-in for this account is temporarily locked after repeated wrong attempts. Wait a little and try again, or ask the administrator to unlock the account.',
+  ],
+  'AUTH_CURRENT_PASSWORD_WRONG': [
+    'اسم المستخدم أو كلمة المرور الحالية غير صحيحة، فلم تتغير كلمة المرور. راجع ما كتبته ثم أعد المحاولة.',
+    'The username or current password is not correct, so the password was not changed. Check what you typed and try again.',
+  ],
+  'AUTH_PASSWORD_CONFIRM_MISMATCH': [
+    'تأكيد كلمة المرور الجديدة لا يطابق ما كتبته. أعد كتابة كلمة المرور الجديدة وتأكيدها بالشكل نفسه ثم أعد المحاولة.',
+    'The new password confirmation does not match what you typed. Type the new password and its confirmation the same way, then try again.',
+  ],
+  'AUTH_PASSWORD_UNCHANGED': [
+    'كلمة المرور الجديدة هي نفسها الحالية، فلم يتغير شيء. اختر كلمة مرور مختلفة ثم أعد المحاولة.',
+    'The new password is the same as the current one, so nothing changed. Choose a different password and try again.',
+  ],
+  'AUTH_ACCOUNT_INACTIVE': [
+    'هذا الحساب غير نشط أو غير متاح الآن. اطلب من المسؤول تفعيله ثم سجّل الدخول مرة أخرى.',
+    'This account is inactive or not available right now. Ask the administrator to activate it, then sign in again.',
+  ],
+  'AUTH_SESSION_UNAVAILABLE': [
+    'انتهت جلسة العمل أو لم تعد متاحة. سجّل الدخول مرة أخرى ثم أعد المحاولة.',
+    'Your session has ended or is no longer available. Sign in again and retry.',
+  ],
+  'AUTH_TICKET_NOT_BEARER': [
+    'رابط التنزيل لا يصلح لتسجيل الدخول أو لتنفيذ العمليات. افتح الرابط من الشاشة التي أنشأته أو أنشئ رابطًا جديدًا.',
+    'A download link cannot be used to sign in or run actions. Open the link from the screen that made it or create a new one.',
+  ],
+  'DISCOUNT_NOT_APPLIED': [
+    'تعذّر تطبيق الخصم على هذا المستند. راجع قيمة الخصم والكميات والأسعار ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The discount could not be applied to this document. Check the discount value, quantities and prices, then try again. Nothing was saved.',
+  ],
   'DISCOUNT_NOT_FINITE': [
     'قيمة الخصم ليست رقمًا صحيحًا. اكتب رقمًا عاديًا في خانة الخصم، ثم أعد المحاولة. لم يُحفظ شيء.',
     'The discount value is not a valid number. Enter a normal number in the discount field, then try again. Nothing was saved.',
