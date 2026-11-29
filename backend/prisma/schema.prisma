@@ -766,7 +766,7 @@ model CompanySetting {
 
   /// How many hours between scheduled backups. 0 turns the schedule off.
   /// New installations start weekly (168); existing rows keep their value.
-  backupIntervalHours Int @default(168)
+  backupIntervalHours Int @default(24)
 
   /// Largest discount a sales line may carry, in percent.
   maxDiscountPercent Decimal @default(100) @db.Decimal(9, 4)
