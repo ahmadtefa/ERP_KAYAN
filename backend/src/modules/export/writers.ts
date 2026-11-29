@@ -161,7 +161,9 @@ export async function toXlsx(
     if (column.numeric) {
       for (let rowNumber = header.number + 1; rowNumber <= sheet.rowCount; rowNumber += 1) {
         const cell = sheet.getCell(`${letter}${rowNumber}`);
-        if (typeof cell.value === 'number') cell.numFmt = MONEY_FORMAT;
+        // A line number is a counting number, not an amount: "1", never "1.00".
+        const isCounter = isCounterColumn(column);
+        if (typeof cell.value === 'number') cell.numFmt = isCounter ? '0' : MONEY_FORMAT;
       }
     }
   });
@@ -341,7 +343,7 @@ export function toPrintHtml(
         table.columns
           .map((column) => {
             const raw = textOf(row[column.key]);
-            const value = escapeHtml(column.numeric ? printNumber(raw) : raw);
+            const value = escapeHtml(column.numeric && !isCounterColumn(column) ? printNumber(raw) : raw);
             return `<td class="${column.numeric ? 'num' : ''}"${column.numeric ? ' dir="ltr"' : ''}>${value || '—'}</td>`;
           })
           .join('') +
@@ -471,6 +473,11 @@ export function toPrintHtml(
 
 /// A figure as a person reads it on paper: thousands separators and at least two decimals
 /// (never fewer, never rounded: the stored digits are kept up to four decimals).
+/// A line number counts rows; it is never shown as an amount ("1", not "1.00").
+function isCounterColumn(column: { key: string; labelEn: string }): boolean {
+  return column.key === 'lineNumber' || column.labelEn === '#';
+}
+
 export function printNumber(text: string): string {
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text.trim());
   if (!m) return text;

@@ -2285,7 +2285,7 @@ class _CostCentersTab extends ConsumerWidget {
                       context,
                       ref,
                       id: text(row, 'costCenterId'),
-                      title: '${text(row, 'code')} — ${text(row, 'nameEn')}',
+                      title: '${text(row, 'code')} — ${language == 'ar' ? text(row, 'nameAr', fallback: text(row, 'nameEn')) : text(row, 'nameEn', fallback: text(row, 'nameAr'))}',
                     ),
                   ),
                 ],
@@ -2360,7 +2360,7 @@ class _CostCentersTab extends ConsumerWidget {
                   ColumnSpec(
                     l10n.account,
                     value: (row) => '${text(row, 'accountCode')} — '
-                        '${text(row, 'accountName')}',
+                        '${Localizations.localeOf(context).languageCode == 'ar' ? text(row, 'accountNameAr', fallback: text(row, 'accountNameEn')) : text(row, 'accountNameEn', fallback: text(row, 'accountNameAr'))}',
                   ),
                   ColumnSpec(
                     l10n.description,
@@ -2373,7 +2373,11 @@ class _CostCentersTab extends ConsumerWidget {
                   ),
                   ColumnSpec(
                     l10n.status,
-                    value: (row) => text(row, 'status'),
+                    value: (row) => switch (text(row, 'status')) {
+                      'posted' => l10n.posted,
+                      'reversed' => l10n.reversed,
+                      final other => other,
+                    },
                     tone: (row) => toneForStatus(text(row, 'status')),
                   ),
                 ],
