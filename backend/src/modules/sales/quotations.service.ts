@@ -1,3 +1,4 @@
+import { dayInZone } from '../../common/time/company-today';
 import { branchWhere } from '../../common/auth/branch-read-scope';
 import { zonesOnSheet } from './quotation-background-media';
 import { QuotationBackgroundsService } from './quotation-backgrounds.service';
@@ -508,6 +509,13 @@ export class QuotationsService {
         where: { id, companyId, deletedAt: null }, include: QUOTATION_INCLUDE,
       });
       if (!quotation) throw new NotFoundException({ code: 'QUOTATION_NOT_FOUND', message: 'Quotation not found' });
+      // The sweep only expires SENT quotations. A draft (for example a revision
+      // copied from an expired offer) keeps its old validity date, so acceptance
+      // checks it here on the company's calendar day. Rejecting a lapsed offer
+      // stays allowed. Throwing rolls back the claim above.
+      if (outcome === QuotationStatus.ACCEPTED && quotation.validUntil && quotation.validUntil.toISOString().slice(0, 10) < dayInZone(null)) {
+        throw new BadRequestException({ code: 'QUOTE_EXPIRED_NO_DECISION', message: 'This quotation has expired, so a decision can no longer be recorded on it' });
+      }
       const snapshot = quotation.contentSnapshot ??
         ((await this.snapshotContent(companyId, quotation, tx)) as unknown as Prisma.InputJsonValue);
       const now = new Date();
@@ -937,8 +945,7 @@ export class QuotationsService {
   // ----------------------------------------------------------------- helpers
 
   private async expireOverdue(companyId: string) {
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
+    const today = new Date(`${dayInZone(null)}T00:00:00.000Z`);
     // Avoid a write transaction on the common path with no overdue rows.
     const overdue = await this.prisma.quotation.findMany({
       where: { companyId, status: QuotationStatus.SENT, validUntil: { lt: today }, deletedAt: null },
