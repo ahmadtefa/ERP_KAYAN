@@ -246,6 +246,19 @@ class _CashScreenState extends ConsumerState<CashScreen>
     }
     if (!mounted) return;
 
+    // A payment can also go to a customer: a cash refund of money the customer paid in advance or
+    // of a return. It settles no invoice; it is booked against the customer's account.
+    List<Json> refundCustomers = const <Json>[];
+    if (!isReceipt) {
+      try {
+        refundCustomers = await ref.read(activeCustomersProvider.future);
+      } catch (error) {
+        if (mounted) showAppError(context, error);
+        return;
+      }
+      if (!mounted) return;
+    }
+
     // For an account in a foreign currency the voucher names a counter account and, if it
     // wants a rate other than the newest one entered, the rate itself.
     var ledgerAccounts = const <Json>[];
@@ -285,6 +298,23 @@ class _CashScreenState extends ConsumerState<CashScreen>
                 FieldOption(
                   text(party, 'id'),
                   '${text(party, 'code')} — ${localizedRecordName(party, arabic: Localizations.localeOf(context).languageCode == 'ar')}',
+                ),
+            ],
+          ),
+        if (!isReceipt && refundCustomers.isNotEmpty)
+          FieldSpec(
+            'customerId',
+            arabicForm ? 'عميل (لرد نقدية له)' : 'Customer (to refund cash to)',
+            kind: FieldKind.select,
+            helper: arabicForm
+                ? 'اختر عميلًا بدل المورد عند رد نقدية للعميل. لا يُسوّى به أي فاتورة، ويُسجَّل على حساب العميل.'
+                : 'Choose a customer instead of a supplier to refund cash to the customer. It settles no invoice and is booked on the customer account.',
+            options: [
+              FieldOption('', l10n.noAllocation),
+              for (final party in refundCustomers)
+                FieldOption(
+                  text(party, 'id'),
+                  '${text(party, 'code')} — ${localizedRecordName(party, arabic: arabicForm)}',
                 ),
             ],
           ),
@@ -364,6 +394,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
           ...values,
           'kind': isReceipt ? 'RECEIPT' : 'PAYMENT',
           if (text(values, 'counterAccountId').isEmpty) 'counterAccountId': null,
+          if (text(values, 'customerId').isEmpty) 'customerId': null,
           if (text(values, 'exchangeRate').trim().isEmpty) 'exchangeRate': null,
           if (allocations.isNotEmpty) 'allocations': allocations,
         };

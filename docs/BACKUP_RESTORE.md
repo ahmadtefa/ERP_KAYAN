@@ -39,9 +39,13 @@ been built and validated for this HEAD.
 
 ## Restore status and recovery
 
-The HTTP `POST /api/v1/backup/full/restore` is deliberately blocked before
-upload parsing. The UI hides its restore actions when `fullRestoreSupported`
-is false or unavailable. `POST /api/v1/backup/full` rejects complete backup;
+A complete machine restore (database, attachments and licence together) is not
+supported: `fullBackupSupported` and `fullRestoreSupported` stay false. The HTTP
+`POST /api/v1/backup/full/restore` restores a **database-only** archive, and
+only while the restore gate passes (`databaseRestoreSupported` in
+`GET /backup/full/capabilities`, with `databaseRestoreReasons` saying why not);
+otherwise the guard refuses it before the upload is parsed. The UI hides its
+restore actions when the gate reports that it cannot run. `POST /api/v1/backup/full` rejects complete backup;
 no DB-only dump should be treated as Full Backup.
 
 The retained internal database-only engine has a scratch rehearsal and a
@@ -75,7 +79,7 @@ partial and potentially destructive operation; it is not Full Restore.
 | `POST /:name/verify` | Reads archive contents; not a complete restore rehearsal |
 | `GET /:name/download` | Downloads an archive; treat its contents as sensitive |
 | `DELETE /:name` | Deletion is protected until a verified complete replacement exists |
-| `POST /restore` | Blocked before upload parsing |
+| `POST /restore` | Database-only restore; refused before upload parsing unless `databaseRestoreSupported` is true |
 
 Scheduled DB-only attempts are recorded as failed/incomplete rather than a
 successful full backup; retention does not delete older archives. The separate
