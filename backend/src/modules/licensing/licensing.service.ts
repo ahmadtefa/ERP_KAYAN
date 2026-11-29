@@ -1206,7 +1206,11 @@ export class LicensingService implements OnModuleInit {
       });
     }
     const scope = await this.seatScope(tx, row);
-    this.assertLicenseIdentity(row?.licenseId);
+    // The protected state still names one licence (the installation's first).
+    // A seat for another company's own licence is checked against its signed
+    // database row (created only from a verified key), not against that name,
+    // until the protected state itself becomes per-company.
+    if (!(await this.isOtherCompanyLicence(tx, row))) this.assertLicenseIdentity(row?.licenseId);
     if (this.isEnforced() && row && row.machineId !== this.machineId()) {
       throw new ForbiddenException({
         detail: 'This licence belongs to a different computer. Preserve the data and request an authorised transfer.',
@@ -1316,6 +1320,13 @@ export class LicensingService implements OnModuleInit {
       multi: true,
       where: legacy ? { OR: [{ licenseId: row.licenseId }, { licenseId: null }] } : { licenseId: row.licenseId },
     };
+  }
+
+  private async isOtherCompanyLicence(db: unknown, row: LicenseRow | null): Promise<boolean> {
+    const r = row as (LicenseRow & { companyId?: string | null }) | null;
+    if (!r || !r.companyId || (await this.installationCount(db)) <= 1) return false;
+    const oldest = await (db as PrismaLike).licenseInstallation.findFirst({ orderBy: { createdAt: 'asc' } });
+    return oldest?.licenseId !== r.licenseId;
   }
 
   /** Seats used by one licence (its own rows only when the installation holds several). */
