@@ -1530,7 +1530,13 @@ export class BatchesService {
         destinationId = created.id;
       }
 
-      const value = quantity.mul(batch.unitCost).toDecimalPlaces(MONEY_SCALE);
+      // The goods leave at what the source shelf averages, like an issue, so the shelf's book and the lots
+      // it holds cannot drift apart (a lot-cost transfer could take more value than the shelf had).
+      const sourceShelfBalance = await this.shelf(tx, companyId, from, batch.itemId);
+      const value = (sourceShelfBalance.quantity.greaterThanOrEqualTo(quantity)
+        ? issueAtAverage({ quantity: sourceShelfBalance.quantity, value: sourceShelfBalance.value }, quantity).value
+        : quantity.mul(batch.unitCost)
+      ).toDecimalPlaces(MONEY_SCALE);
       for (const [warehouse, direction, batchId] of [
         [from, StockDirection.OUT, batch.id],
         [to, StockDirection.IN, destinationId],
