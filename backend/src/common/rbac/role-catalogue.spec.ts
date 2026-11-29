@@ -83,11 +83,12 @@ describe('role catalogue', () => {
     expect(storekeeper?.permissions).not.toContain('purchases.price.read');
     expect(salesClerk?.permissions).toContain('sales.price.read');
     expect(salesClerk?.permissions).not.toContain('purchases.price.read');
-    expect(purchaseClerk?.permissions).not.toContain('purchases.price.read');
+    // Purchasing staff enter supplier prices, so they must see them (an editor that hides the price would save zero).
+    expect(purchaseClerk?.permissions).toContain('purchases.price.read');
     expect(purchaseClerk?.permissions).not.toContain('inventory.cost.read');
     expect(purchaseClerk?.permissions).not.toContain('sales.price.read');
     const purchaseManager = SEEDED.find((role) => role.code === 'PURCHASING_MANAGER');
-    expect(purchaseManager?.permissions).not.toContain('purchases.price.read');
+    expect(purchaseManager?.permissions).toContain('purchases.price.read');
     expect(purchaseManager?.permissions).not.toContain('inventory.cost.read');
   });
 

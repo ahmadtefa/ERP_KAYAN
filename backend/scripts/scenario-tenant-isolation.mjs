@@ -116,6 +116,9 @@ async function main() {
   const ledger = await mustA('A: create ledger account', '/accounting/chart-of-accounts', { method: 'POST', json: { code: `1102.IS${stamp}`, nameEn: `A bank ${stamp}`, nameAr: `بنك أ ${stamp}`, type: 'ASSET', parentId: parent?.id, isPostable: true } });
   const cashBox = ledger ? await mustA('A: create cash account', '/cash/accounts', { method: 'POST', json: { code: `ISO-CA-${stamp}`, nameEn: `A box ${stamp}`, nameAr: `خزينة أ ${stamp}`, kind: 'BANK', accountId: ledger.id, currency: 'EGP' } }) : null;
   if (!customer || !supplier || !item || !ledger || !cashBox) return;
+  // A draft sale needs stock, so A first receives some: a posted purchase of five units.
+  const stockBill = await mustA('A: purchase invoice that brings stock in', '/purchases/invoices', { method: 'POST', json: { invoiceDate: today, supplierId: supplier.id, lines: [{ itemId: item.id, quantity: '5', unitPrice: '10', taxRate: '14' }] } });
+  if (stockBill) await mustA('A: post the stock purchase', `/purchases/invoices/${stockBill.id}/post`, { method: 'POST', json: {} });
   const invoice = await mustA('A: draft sales invoice', '/sales/invoices', { method: 'POST', json: { invoiceDate: today, customerId: customer.id, lines: [{ itemId: item.id, quantity: '1', unitPrice: '20', taxRate: '14' }] } });
   const bill = await mustA('A: draft purchase invoice', '/purchases/invoices', { method: 'POST', json: { invoiceDate: today, supplierId: supplier.id, lines: [{ itemId: item.id, quantity: '1', unitPrice: '10', taxRate: '14' }] } });
   const capital = chart.find((row) => row.code === '3101') ?? chart.find((row) => row.code === '3102');
@@ -175,9 +178,10 @@ async function main() {
     check("B cannot read A's user", refused(readUser.status), `status ${readUser.status}`);
     const patchUser = await asB(`/admin/users/${aUser.id}`, { method: 'PATCH', json: { fullNameEn: 'HACKED' } });
     check("B cannot change A's user", refused(patchUser.status), `status ${patchUser.status}`);
-    const reset = await asB(`/admin/users/${aUser.id}/password`, { method: 'POST', json: { newPassword: 'CI-only-Hacked-Password-12345' } });
+    const reset = await asB(`/admin/users/${aUser.id}/password`, { method: 'POST', json: { newPassword: 'Vx9#Kd2$Lm8@Qw4!Tn6' } });
     check("B cannot reset A's user password", refused(reset.status), `status ${reset.status}`);
-    const stillSignsIn = await login(USERNAME, PASSWORD);
+    const codeA = (await sql(`SELECT code FROM companies WHERE id = $1`, [companyA]))[0]?.code;
+    const stillSignsIn = await login(USERNAME, PASSWORD, codeA);
     check("A's administrator still signs in with the original password", Boolean(stillSignsIn));
   }
 
