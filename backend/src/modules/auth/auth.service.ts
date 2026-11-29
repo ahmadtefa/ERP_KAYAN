@@ -73,7 +73,8 @@ export class AuthService {
     let companyFilter: { companyId?: string } = {};
     if (code) {
       const named = await this.prisma.company.findFirst({
-        where: { code, deletedAt: null },
+        // The code is typed by people: 'kyn1' and 'KYN1' name the same company.
+        where: { code: { equals: code, mode: 'insensitive' }, deletedAt: null },
         select: { id: true },
       });
       // An unknown code gets the same generic refusal as a wrong password.
