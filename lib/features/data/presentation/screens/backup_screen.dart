@@ -389,10 +389,6 @@ class _DemoBackupSection extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(l10n.demoBackupHint, style: theme.textTheme.bodySmall),
-            const SizedBox(height: 8),
-            Text(l10n.demoLoginHint, style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
-            )),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: onDownload,
