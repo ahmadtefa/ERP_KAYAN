@@ -62,15 +62,17 @@ const vmReady =
     await doc('purchase', '2026-03-09', 'INVOICE', 'DRAFT', 9999, 14);
 
     const r = await svc.report(COMPANY, { from: '2026-03-01', to: '2026-03-31' });
-    // output: 14%: 1000+200-100 = 1100 base, 154 tax; 0%: 500 base
+    // output: 14%: 1000+200-100 = 1100 base, 154 tax; 0%: 500 base.
+    // The REVERSED invoice (9999) stays in its original month; its reversal is a negative line in the
+    // month of the reversing journal entry, and this fixture has none, so it still counts here.
     expect(r.output.rates).toEqual([
       { rate: '0.00', taxableBase: '500.0000', tax: '0.0000', documents: 1 },
-      { rate: '14.00', taxableBase: '1100.0000', tax: '154.0000', documents: 3 },
+      { rate: '14.00', taxableBase: '11099.0000', tax: '1553.8600', documents: 4 },
     ]);
-    expect(r.output.tax).toBe('154.0000');
+    expect(r.output.tax).toBe('1553.8600');
     // input: 600 - 100 = 500 base, 70 tax
     expect(r.input.rates).toEqual([{ rate: '14.00', taxableBase: '500.0000', tax: '70.0000', documents: 2 }]);
-    expect(r.net).toBe('84.0000');
+    expect(r.net).toBe('1483.8600');
     expect(r.position).toBe('PAYABLE');
   });
 
