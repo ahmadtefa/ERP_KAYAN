@@ -270,7 +270,17 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
     List<Json> items;
     try {
       warehouses = await api.getList('/inventory/warehouses');
-      items = await api.getList('/inventory/items', query: {'pageSize': 200, 'page': 1});
+      // Every page, not only the first 200: the picker is searchable, so a long catalogue
+      // must be complete in it. The loop is capped so a broken server cannot spin forever.
+      items = [];
+      for (var page = 1; page <= 50; page++) {
+        final batch = await api.getList(
+          '/inventory/items',
+          query: {'pageSize': 200, 'page': page},
+        );
+        items.addAll(batch);
+        if (batch.length < 200) break;
+      }
     } catch (error) {
       if (mounted) showMessage(context, error, error: true);
       return;

@@ -227,7 +227,7 @@ export class StorageLocationsService {
         select: { id: true },
       });
       if (duplicate) {
-        throw new ConflictException({ code: 'LOCATION_CODE_TAKEN', message: `Code ${input.code} already exists in this warehouse`, params: { code: input.code } });
+        throw new ConflictException({ code: 'LOCATION_CODE_TAKEN', message: `الكود ${input.code} مستخدم في هذا المخزن. / Code ${input.code} already exists here.`, params: { code: input.code } });
       }
     }
     if (input.parentId !== undefined && input.parentId !== existing.parentId) {
@@ -384,7 +384,7 @@ export class StorageLocationsService {
     ]);
     if (!from || !to) throw new NotFoundException({ code: 'STORAGE_LOCATION_NOT_FOUND', message: 'Storage location not found' });
     if (from.warehouseId !== to.warehouseId) {
-      throw new BadRequestException({ code: 'LOCATION_DIFFERENT_WAREHOUSES', message: 'المواقعتين في مخزنين مختلفين؛ استخدم تحويل الدفعات. / ' +
+      throw new BadRequestException({ code: 'LOCATION_DIFFERENT_WAREHOUSES', message: 'الموقعان في مخزنين مختلفين؛ استخدم تحويل الدفعات. / ' +
           'The two locations are in different warehouses; use a lot transfer.' });
     }
     if (!from.isActive || !to.isActive) {

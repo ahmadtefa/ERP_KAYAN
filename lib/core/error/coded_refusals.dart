@@ -6,6 +6,50 @@ const Map<String, List<String>> codedRefusals = {
     'رمز المخزن {code} مستخدم لمخزن آخر. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
     'The warehouse code {code} is already used by another warehouse. Enter a different code and save. Nothing was saved.',
   ],
+  'ITEM_OPENING_WAREHOUSE_FORBIDDEN': [
+    'ليس لك صلاحية استلام مخزون في أي مخزن نشط في فرعك، فلا يُحفظ الرصيد الافتتاحي. اطلب من المدير إضافة مخزن إلى صلاحياتك أو احفظ الصنف بلا رصيد. لم يُحفظ شيء.',
+    'You are not allowed to receive stock into any active warehouse of your branch, so the opening stock cannot be saved. Ask the administrator to add a warehouse to your access, or save the item without opening stock. Nothing was saved.',
+  ],
+  'STOCK_DOC_TRANSFER_LOT_REQUIRED': [
+    'للصنف دفعات في المخزن المحوَّل منه ولم تُحدَّد الدفعة المنقولة في أحد السطور. اختر الدفعة في السطر أو قسّم الكمية على دفعات ثم رحّل من جديد. لم يتغير أي رصيد وبياناتك محفوظة.',
+    'An item on the document has lots in the source warehouse but no lot was chosen on a line. Choose the lot on the line or split the quantity over lots, then post again. No balance changed and your data is kept.',
+  ],
+  'STOCK_DOC_VERSION_CHANGED': [
+    'تغيّر المستند بعد أن فتحته. أعد تحميله ثم أعد التصحيح. لم يُحفظ شيء.',
+    'The document changed after you opened it. Reload it and correct again. Nothing was saved.',
+  ],
+  'STOCK_TAKE_NOT_COUNTING': [
+    'لا يمكن إضافة موقع لأن الجرد ليس في مرحلة العد. افتح جردًا في مرحلة العد أو ابدأ جردًا جديدًا. ما أدخلته محفوظ.',
+    'A location cannot be added because the count is not open for counting. Open a count that is in the counting stage or start a new count. What you entered is kept.',
+  ],
+  'STOCK_TAKE_ITEM_NOT_IN_SESSION': [
+    'هذا الصنف ليس ضمن هذا الجرد. اختر صنفًا من الجرد أو أضفه عند فتح جرد جديد. لم يُحفظ شيء.',
+    'This item is not part of this count. Choose an item that is in the count, or include it when you open a new count. Nothing was saved.',
+  ],
+  'STOCK_TAKE_LOCATION_NOT_FOUND': [
+    'موقع التخزين غير موجود. اختر موقعًا نشطًا من مخزن الجرد. ما عددته محفوظ.',
+    'The storage location was not found. Choose an active location of the counted warehouse. What you counted is kept.',
+  ],
+  'STOCK_TAKE_LOCATION_INACTIVE': [
+    'موقع التخزين غير مفعّل. فعّله من شاشة المواقع أو اختر موقعًا نشطًا من مخزن الجرد. ما عددته محفوظ.',
+    'The storage location is inactive. Activate it in the Locations screen or choose an active location of the counted warehouse. What you counted is kept.',
+  ],
+  'STOCK_TAKE_LOCATION_WRONG_WAREHOUSE': [
+    'الموقع المختار يتبع مخزنًا آخر غير مخزن الجرد. اختر موقعًا من مخزن الجرد. ما عددته محفوظ.',
+    'The chosen location belongs to a warehouse other than the counted one. Choose a location of the counted warehouse. What you counted is kept.',
+  ],
+  'STOCK_TAKE_LOT_REQUIRED': [
+    'هذا الصنف له دفعات. اختر الدفعة التي وجدتها على الموقع ثم احفظ. لم يُحفظ شيء.',
+    'This item is lot-tracked. Choose the lot you found on the shelf and save. Nothing was saved.',
+  ],
+  'STOCK_TAKE_LOT_NOT_IN_SESSION': [
+    'هذه الدفعة ليست ضمن هذا الجرد لهذا الصنف. اختر دفعة من الجرد. لم يُحفظ شيء.',
+    'This lot is not part of this count for the item. Choose a lot that is in the count. Nothing was saved.',
+  ],
+  'STOCK_TAKE_LOCATION_ALREADY_COUNTED': [
+    'هذا الموقع موجود بالفعل في الجرد لنفس الصنف. سجّل الكمية على سطره بدل إضافته مرة ثانية. لم يُحفظ شيء.',
+    'This location is already a row of the count for the item. Enter the quantity on that row instead of adding it again. Nothing was saved.',
+  ],
   'WAREHOUSE_CODE_RETIRED': [
     'الرمز {code} كان لمخزن محذوف ويبقى محجوزًا لسجلاته. اكتب رمزًا جديدًا ثم احفظ. لم يُحفظ شيء.',
     'The code {code} belonged to a deleted warehouse and stays reserved for its records. Enter a new code and save. Nothing was saved.',
