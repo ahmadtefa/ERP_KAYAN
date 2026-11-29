@@ -41,3 +41,12 @@ describe('hr rules', () => {
     expect(maskTail(null)).toBeNull();
   });
 });
+
+describe('masked personal data written back', () => {
+  it('maskTail output is what a restricted user sees, so it can be recognised', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { maskTail } = require('./hr-rules');
+    expect(maskTail('29801011234567')).toBe('**********4567');
+    expect(maskTail('123')).toBe('****');
+  });
+});

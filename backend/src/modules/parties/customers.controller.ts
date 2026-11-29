@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   AuthUser,
   CurrentUser,
@@ -9,6 +9,7 @@ import {
   ListPartiesDto,
   UpdateCustomerDto,
 } from './dto/party.dto';
+import { branchReadScope } from '../../common/auth/branch-read-scope';
 import { PartiesService } from './parties.service';
 
 @Controller('parties/customers')
@@ -42,8 +43,14 @@ export class CustomersController {
     @Param('id') id: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('branchId') branchId?: string,
   ) {
-    return this.service.statement(user.companyId, 'customer', id, { from, to });
+    // A branch filter is allowed only inside the user's own branch scope.
+    const scope = branchReadScope(user);
+    if (branchId && scope !== null && !scope.includes(branchId)) {
+      throw new ForbiddenException({ code: 'BRANCH_OUTSIDE_ASSIGNMENT', message: 'That branch is outside your assignment. / هذا الفرع خارج الفروع المسندة إليك.' });
+    }
+    return this.service.statement(user.companyId, 'customer', id, { from, to, ...(branchId ? { branchId } : {}) });
   }
 
   @Get(':id')

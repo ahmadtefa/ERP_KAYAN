@@ -125,6 +125,16 @@ export class HrService {
       const leaveDate = status === 'ACTIVE' ? null : input.leaveDate !== undefined && input.leaveDate !== null ? isoDate(input.leaveDate, 'leaveDate') : day(cur.leaveDate);
       if (status === 'LEFT' && !leaveDate) throw new HrError('HR_LEAVE_DATE_REQUIRED', 'A leaving date is required when the employee has left');
       if (leaveDate && leaveDate < hireDate) throw new HrError('HR_LEAVE_BEFORE_HIRE', 'The leaving date cannot be before the hire date');
+      // A user without hr.salary.read only ever saw these three masked. Sending the masked text back
+      // (an unchanged form) must not overwrite the real value.
+      const keepIfMasked = (incoming: unknown, current: string | null): unknown =>
+        current && typeof incoming === 'string' && incoming === maskTail(current) ? current : incoming;
+      input = {
+        ...input,
+        ...(input.nationalId !== undefined ? { nationalId: keepIfMasked(input.nationalId, cur.nationalId) as string } : {}),
+        ...(input.siNumber !== undefined ? { siNumber: keepIfMasked(input.siNumber, cur.siNumber) as string } : {}),
+        ...(input.bankAccount !== undefined ? { bankAccount: keepIfMasked(input.bankAccount, cur.bankAccount) as string } : {}),
+      };
       const branchId = input.branchId !== undefined ? input.branchId : cur.branchId;
       const costCenterId = input.costCenterId !== undefined ? input.costCenterId : cur.costCenterId;
       await this.checkRefs(companyId, branchId, costCenterId);
