@@ -551,6 +551,12 @@ export class SalesOrdersService {
       }
       const invoice = await this.invoices.createInTransaction(companyId, branchId, userId, {
         invoiceDate: String(dto.invoiceDate ?? new Date().toISOString().slice(0, 10)),
+        // The delivery date agreed on the order is the only delivery fact this
+        // system holds: there is no delivery document yet. Carrying it lets a
+        // FROM_DELIVERY_DATE payment term count from the agreed date instead of
+        // silently falling back to the invoice date, and leaves the agreed date
+        // on the invoice that came out of the order.
+        ...(order.deliveryDate ? { deliveryDate: order.deliveryDate.toISOString().slice(0, 10) } : {}),
         customerId: order.customerId, notes: `From sales order ${order.orderNumber}`, lines: invoiceLines,
       } as never, tx, orderUnits, { stockCheck: stockView });
       await tx.salesInvoice.update({
