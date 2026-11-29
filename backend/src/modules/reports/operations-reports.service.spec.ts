@@ -109,6 +109,22 @@ describe('OperationsReportsService', () => {
     expect(report.totals.overdue).toBe('150.0000');
   });
 
+  it('lists only invoices and takes posted returns off the invoice they point at', async () => {
+    const invoice = {
+      id: 'inv-1', invoiceNumber: 'INV-1', invoiceDate: new Date('2026-02-02'), dueDate: new Date('2026-03-01'),
+      totalAmount: money(1000), paidAmount: money(0),
+      customer: { id: 'c-1', code: 'C01', nameEn: 'Acme', nameAr: 'أكمي' },
+    };
+    const findMany = jest.fn(async (args: { where: { documentType: string } }) =>
+      args.where.documentType === 'INVOICE' ? [invoice] : [{ originalInvoiceId: 'inv-1', totalAmount: money(300) }]);
+    const service = new OperationsReportsService(prismaStub({ salesInvoice: { findMany } }) as never);
+    const report = await service.outstandingInvoices('company-1', { asOf: '2026-06-01', kind: 'sales' });
+    expect(report.rows).toHaveLength(1);
+    expect(report.rows[0].returnedAmount).toBe('300.0000');
+    expect(report.rows[0].outstanding).toBe('700.0000');
+    expect(report.totals.outstanding).toBe('700.0000');
+  });
+
   it('rejects an unknown payments kind', async () => {
     const service = new OperationsReportsService(prismaStub() as never);
     await expect(

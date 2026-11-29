@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { CashVoucherKind, InvoiceStatus, Prisma } from '@prisma/client';
+import { CashVoucherKind, InvoiceDocumentType, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 
@@ -460,6 +460,7 @@ export class OperationsReportsService {
             companyId,
             deletedAt: null,
             status: InvoiceStatus.POSTED,
+            documentType: InvoiceDocumentType.INVOICE,
             invoiceDate: { lte: asOf },
             ...(query.branchId ? { branchId: query.branchId } : {}),
             ...(query.customerId ? { customerId: query.customerId } : {}),
@@ -480,6 +481,7 @@ export class OperationsReportsService {
             companyId,
             deletedAt: null,
             status: InvoiceStatus.POSTED,
+            documentType: InvoiceDocumentType.INVOICE,
             invoiceDate: { lte: asOf },
             ...(query.branchId ? { branchId: query.branchId } : {}),
             ...(query.supplierId ? { supplierId: query.supplierId } : {}),
@@ -496,9 +498,37 @@ export class OperationsReportsService {
           orderBy: [{ dueDate: 'asc' }, { invoiceDate: 'asc' }],
         });
 
+    // A posted return (credit or debit note) takes its amount off the invoice it
+    // points at. The note itself is never listed as a debt.
+    const returned = new Map<string, Prisma.Decimal>();
+    if (rows.length > 0) {
+      const ids = rows.map((row) => row.id);
+      const noteWhere = {
+        companyId,
+        deletedAt: null,
+        status: InvoiceStatus.POSTED,
+        invoiceDate: { lte: asOf },
+        originalInvoiceId: { in: ids },
+      };
+      const notes: Array<{ originalInvoiceId: string | null; totalAmount: Prisma.Decimal }> = sales
+        ? await this.prisma.salesInvoice.findMany({
+            where: { ...noteWhere, documentType: InvoiceDocumentType.CREDIT_NOTE },
+            select: { originalInvoiceId: true, totalAmount: true },
+          })
+        : await this.prisma.purchaseInvoice.findMany({
+            where: { ...noteWhere, documentType: InvoiceDocumentType.DEBIT_NOTE },
+            select: { originalInvoiceId: true, totalAmount: true },
+          });
+      for (const note of notes) {
+        if (!note.originalInvoiceId) continue;
+        returned.set(note.originalInvoiceId, (returned.get(note.originalInvoiceId) ?? new Prisma.Decimal(0)).plus(note.totalAmount));
+      }
+    }
+
     const open = rows
       .map((row) => {
-        const outstanding = row.totalAmount.minus(row.paidAmount);
+        const returnedAmount = returned.get(row.id) ?? new Prisma.Decimal(0);
+        const outstanding = row.totalAmount.minus(row.paidAmount).minus(returnedAmount);
         const overdue =
           row.dueDate != null && row.dueDate.getTime() < asOf.getTime();
         return {
@@ -509,6 +539,7 @@ export class OperationsReportsService {
           party: 'customer' in row ? row.customer : (row as { supplier: unknown }).supplier,
           totalAmount: row.totalAmount.toFixed(MONEY_SCALE),
           paidAmount: row.paidAmount.toFixed(MONEY_SCALE),
+          returnedAmount: returnedAmount.toFixed(MONEY_SCALE),
           outstanding: outstanding.toFixed(MONEY_SCALE),
           daysOverdue:
             overdue && row.dueDate
