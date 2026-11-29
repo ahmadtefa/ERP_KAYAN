@@ -43,7 +43,9 @@ export async function readXlsx(buffer: Buffer): Promise<Sheet> {
   if (!sheet) throw new ImportFormatError('The workbook has no sheets.', 'IMPORT_NO_SHEETS');
 
   const grid: string[][] = [];
+  const numbers: number[] = [];
   sheet.eachRow({ includeEmpty: false }, (row) => {
+    numbers.push(row.number);
     const cells: string[] = [];
     const width = row.cellCount;
     for (let index = 1; index <= width; index += 1) {
@@ -52,21 +54,54 @@ export async function readXlsx(buffer: Buffer): Promise<Sheet> {
     grid.push(cells);
   });
 
-  return gridToSheet(grid);
+  // Error messages quote the row number Excel shows, so blank rows in between do not shift it.
+  return gridToSheet(grid, numbers);
 }
 
 export function readCsv(buffer: Buffer): Sheet {
   // A byte-order mark is common in files exported from Excel; it would
   // otherwise glue itself to the first header and break matching.
-  const content = buffer.toString('utf8').replace(/^\uFEFF/, '');
+  const content = decodeCsv(buffer).replace(/^\uFEFF/, '');
   const grid = parseCsv(content);
   return gridToSheet(grid);
+}
+
+/// UTF-8 when the bytes are valid UTF-8. Arabic CSV saved by older Excel is Windows-1256, which
+/// is not valid UTF-8 and would otherwise turn every name into garbage: it is decoded as such.
+function decodeCsv(buffer: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    try {
+      return new TextDecoder('windows-1256').decode(buffer);
+    } catch {
+      throw new ImportFormatError(
+        'الملف ليس بترميز UTF-8 ولا Windows-1256، فلا يمكن قراءة الحروف العربية. احفظه من إكسل بصيغة «CSV UTF-8» أو بصيغة xlsx ثم ارفعه من جديد. The file encoding is not UTF-8 or Windows-1256, so Arabic text cannot be read. Save it from Excel as "CSV UTF-8" or as .xlsx and upload it again.',
+        'IMPORT_ENCODING',
+      );
+    }
+  }
+}
+
+/// Arabic-Indic and Persian digits to Latin, so a code typed on an Arabic keyboard matches.
+export function toLatinDigits(text: string): string {
+  return text
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
+/// A computed cell such as =0.1+0.2 arrives as 0.30000000000000004; four decimals is the scale kept.
+function numberText(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  const rounded = Number(value.toFixed(4));
+  return String(rounded);
 }
 
 function cellText(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return value.trim();
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (typeof value === 'number') return numberText(value);
+  if (typeof value === 'boolean') return String(value);
   if (value instanceof Date) return value.toISOString().slice(0, 10);
 
   // Excel cells can be rich text, a formula result, or a hyperlink.
@@ -80,7 +115,7 @@ function cellText(value: unknown): string {
   if (typeof cell.text === 'string') return cell.text.trim();
   if (cell.richText) return cell.richText.map((part) => part.text).join('').trim();
   if (cell.result !== undefined && cell.result !== null) {
-    return String(cell.result).trim();
+    return typeof cell.result === 'number' ? numberText(cell.result) : String(cell.result).trim();
   }
   return '';
 }
@@ -94,7 +129,7 @@ export function normaliseHeader(value: string): string {
     .trim();
 }
 
-function gridToSheet(grid: string[][]): Sheet {
+function gridToSheet(grid: string[][], numbers?: number[]): Sheet {
   const headerRowIndex = grid.findIndex((row) =>
     row.some((cell) => cell.trim() !== ''),
   );
@@ -112,9 +147,11 @@ function gridToSheet(grid: string[][]): Sheet {
     const values: Record<string, string> = {};
     headers.forEach((header, columnIndex) => {
       if (!header) return;
-      values[normaliseHeader(header)] = (cells[columnIndex] ?? '').trim();
+      const cell = (cells[columnIndex] ?? '').trim();
+      // A cell made only of digits typed with Arabic numerals reads as the same number.
+      values[normaliseHeader(header)] = /^[\u0660-\u0669\u06F0-\u06F9\u066B\u066C.,\-+\s]+$/.test(cell) ? toLatinDigits(cell).replace(/\u066B/g, '.').replace(/\u066C/g, '') : cell;
     });
-    rows.push({ rowNumber: index + 1, values });
+    rows.push({ rowNumber: numbers?.[index] ?? index + 1, values });
   }
 
   return { headers, rows, unknownColumns: [] };

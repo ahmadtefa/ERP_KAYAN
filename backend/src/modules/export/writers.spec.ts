@@ -167,3 +167,17 @@ describe('printed page figures and totals', () => {
     expect(html).toContain('2026-06-02 00:30 (Cairo)');
   });
 });
+
+describe('CSV cells that would run as formulas', () => {
+  it('prefixes a quote, and leaves plain negative numbers alone', () => {
+    const { toCsv } = require('./writers');
+    const csv = toCsv({
+      slug: 't', titleEn: 'T', titleAr: 'ت', meta: [],
+      columns: [{ key: 'a', labelEn: 'A', labelAr: 'أ' }, { key: 'n', labelEn: 'N', labelAr: 'ن', numeric: true }],
+      rows: [{ a: '=HYPERLINK("x")', n: '-150.5' }, { a: '@cmd', n: '3' }],
+      totals: [], notes: [],
+    }, 'en', 'Co', []).toString('utf8');
+    expect(csv).toContain(`"'=HYPERLINK(""x"")",-150.5`);
+    expect(csv).toContain(`'@cmd,3`);
+  });
+});

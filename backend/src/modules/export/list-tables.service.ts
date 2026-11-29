@@ -92,6 +92,16 @@ export class ListTablesService {
     }));
   }
 
+  /// Exporting a list needs the export permission of its area on top of reading it.
+  static exportPermissionFor(read: string): string {
+    if (read.startsWith('parties.')) return 'parties.export';
+    if (read.startsWith('inventory.')) return 'inventory.export';
+    if (read.startsWith('sales.')) return 'sales.invoices.export';
+    if (read.startsWith('purchases.')) return 'purchases.invoices.export';
+    if (read.startsWith('cash.')) return 'cash.vouchers.export';
+    return 'reports.export';
+  }
+
   known(slug: string): ListSpec {
     const spec = SPECS.find((entry) => entry.slug === slug);
     if (!spec) {

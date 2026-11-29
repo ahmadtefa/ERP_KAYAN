@@ -17,6 +17,7 @@ import {
   readCsv,
   readXlsx,
   Sheet,
+  toLatinDigits,
 } from './tabular';
 
 export type ImportKind =
@@ -594,6 +595,7 @@ export class ImportService {
     // Existing records, so a file can be re-uploaded without inventing
     // duplicates.
     const existing = await this.existingCodes(kind, companyId);
+    const retired = await this.retiredCodes(kind, companyId);
 
     const seenInFile = new Set<string>();
     const writes: Array<(tx: Prisma.TransactionClient) => Promise<void>> = [];
@@ -608,7 +610,7 @@ export class ImportService {
         // A column the importer does not know is reported once, above.
         if (!field) continue;
 
-        const value = raw.trim();
+        const value = field.key === 'code' ? toLatinDigits(raw.trim()) : raw.trim();
         if (field.key === 'code') rowCode = value;
 
         if (!value) {
@@ -635,6 +637,14 @@ export class ImportService {
           continue;
         }
 
+        if (kind === 'items' && field.decimal && /^-/.test(value) && !/^-0+(\.0+)?$/.test(value)) {
+          errors.push({
+            row: row.rowNumber,
+            column: field.labelEn,
+            message: `عمود «${field.labelAr}»: القيمة ${value} سالبة، والسعر أو الكمية لا يكون أقل من صفر. اكتب رقمًا من صفر فأكثر ثم أعد الرفع. ${field.labelEn} cannot be negative (${value}). Enter zero or a positive number and upload again.`,
+          });
+          continue;
+        }
         if (field.decimal && !/^-?\d{1,15}(\.\d{1,6})?$/.test(value)) {
           errors.push({
             row: row.rowNumber,
@@ -665,7 +675,8 @@ export class ImportService {
           values[field.key] = flag;
           continue;
         }
-        values[field.key] = value;
+        // Excel keeps a phone typed as a number without its leading zero: an Egyptian mobile of ten digits starting with 1 gets it back.
+        values[field.key] = field.key === 'phone' && /^1\d{9}$/.test(value) ? `0${value}` : value;
       }
 
       // A column the file does not carry at all leaves no value behind, and a
@@ -703,6 +714,15 @@ export class ImportService {
         continue;
       }
 
+      if (!exists && retired.has(rowCode)) {
+        errors.push({
+          row: row.rowNumber,
+          column: 'Code',
+          message: `الكود «${rowCode}» كان مستخدمًا لسجل محذوف، ولا يمكن إعادة استخدامه. اكتب كودًا جديدًا ثم أعد الرفع. Code "${rowCode}" belonged to a deleted record and cannot be reused. Enter a new code and upload again.`,
+        });
+        continue;
+      }
+
       if (!exists && !values.nameen && !values.namear) {
         errors.push({
           row: row.rowNumber,
@@ -735,9 +755,10 @@ export class ImportService {
     // The whole file lands or none of it does. A half-imported list is worse
     // than a failed one, because nobody can tell where it stopped.
     if (!options.dryRun && errors.length === 0 && writes.length > 0) {
+      // A big file takes longer than the default five seconds; it is still one transaction, so it lands whole or not at all.
       await this.prisma.$transaction(async (tx) => {
         for (const write of writes) await write(tx);
-      });
+      }, { timeout: 10 * 60_000, maxWait: 30_000 });
 
       await this.audit.record({
         companyId,
@@ -1492,6 +1513,18 @@ export class ImportService {
   }
 
   // ───────────────────────────────────────────────────── the writers
+
+  /// Codes of deleted records. The database keeps them unique, so a file that reuses one would fail at the commit.
+  private async retiredCodes(kind: ImportKind, companyId: string): Promise<Set<string>> {
+    const where = { companyId, deletedAt: { not: null } };
+    const rows =
+      kind === 'customers'
+        ? await this.prisma.customer.findMany({ where, select: { code: true } })
+        : kind === 'suppliers'
+          ? await this.prisma.supplier.findMany({ where, select: { code: true } })
+          : await this.prisma.item.findMany({ where, select: { code: true } });
+    return new Set(rows.map((row) => row.code));
+  }
 
   private async existingCodes(
     kind: ImportKind,

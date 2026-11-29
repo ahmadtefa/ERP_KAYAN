@@ -287,7 +287,9 @@ export function toCsv(
 function csvRow(values: string[]): string {
   return values
     .map((value) => {
-      const text = value ?? '';
+      // A cell that starts with = + - @ (or a tab/CR) would run as a formula when the file is opened in Excel; a leading quote keeps it text. A plain negative number stays a number.
+      let text = value ?? '';
+      if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
       return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     })
     .join(',');

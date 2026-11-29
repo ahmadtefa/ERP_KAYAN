@@ -167,6 +167,7 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['purchases.returns.read', 'View purchase returns', 'عرض مردودات الشراء', 'purchases'],
   ['purchases.returns.manage', 'Create purchase returns', 'إنشاء مردودات الشراء', 'purchases'],
   ['purchases.print', 'Print purchase documents', 'طباعة مستندات الشراء', 'purchases'],
+  ['parties.export', 'Export customer and supplier lists', 'تصدير قوائم العملاء والموردين', 'parties'],
   ['cash.vouchers.export', 'Export receipts and payments', 'تصدير سندات القبض والصرف', 'cash'],
   ['cash.reports.read', 'View cash and bank reports', 'عرض تقارير الخزينة والبنوك', 'cash'],
   ['inventory.warehouses.read', 'View warehouses', 'عرض المخازن', 'inventory'],

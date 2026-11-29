@@ -218,7 +218,7 @@ export class ExportController {
     @Res() response: Response,
   ): Promise<void> {
     const spec = this.lists.known(list);
-    this.allowed(user, spec.permission);
+    this.allowedExport(user, spec.permission, ListTablesService.exportPermissionFor(spec.permission));
 
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
     // Same redaction as the list's PDF/print routes, so an xlsx/csv download
@@ -262,7 +262,7 @@ export class ExportController {
     @Res() response: Response,
   ): Promise<void> {
     const spec = this.lists.known(list);
-    this.allowed(user, spec.permission);
+    this.allowedExport(user, spec.permission, ListTablesService.exportPermissionFor(spec.permission));
 
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
     const table = applyPriceVisibility(await this.lists.build(list, user.companyId, query), this.visibility(user, query));
@@ -287,7 +287,7 @@ export class ExportController {
     @Res() response: Response,
   ): Promise<void> {
     const spec = this.lists.known(list);
-    this.allowed(user, spec.permission);
+    this.allowedExport(user, spec.permission, ListTablesService.exportPermissionFor(spec.permission));
 
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
     const table = applyPriceVisibility(await this.lists.build(list, user.companyId, query), this.visibility(user, query));
