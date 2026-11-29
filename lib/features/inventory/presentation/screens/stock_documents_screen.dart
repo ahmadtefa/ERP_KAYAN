@@ -1384,6 +1384,13 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                       : 'The destination must differ from the source store.';
                 }
               }
+              if (kind == 'COUNT' && toWarehouseId == null && warehouses.length > 1) {
+                // The count is compared with one warehouse's book figure; the
+                // server refuses a count that does not name it.
+                found['toWarehouse'] = _arabic
+                    ? 'اختر المخزن الذي جرى جرده. الجرد يُقارن بمخزن واحد.'
+                    : 'Choose the warehouse that was counted. A count is compared with one warehouse.';
+              }
               for (var i = 0; i < lines.length; i++) {
                 final reason = _quantityError(kind, lines[i].quantity.text);
                 if (reason != null) found['line.$i'] = reason;

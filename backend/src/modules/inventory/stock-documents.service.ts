@@ -1229,8 +1229,9 @@ export class StockDocumentsService {
             ? await tx.warehouse.findFirst({ where: { id: fromWarehouseId as string, companyId }, select: { isTransit: true } })
             : null;
           let unitCost: Prisma.Decimal;
-          if (transitSource?.isTransit && line.unitCost.greaterThan(0)) {
-            unitCost = line.unitCost.toDecimalPlaces(MONEY_SCALE);
+          const receiptCost = StockDocumentsService.transitReceiptCost(Boolean(transitSource?.isTransit), line.unitCost);
+          if (receiptCost) {
+            unitCost = receiptCost;
           } else if (typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
             const sourceShelf = await this.ledger.position(tx, {
               companyId,
@@ -2042,6 +2043,13 @@ export class StockDocumentsService {
   // ------------------------------------------------------------------ helpers
 
   /// The branch balance, locked for the rest of the transaction.
+  /// The cost a receipt out of a transit warehouse carries: the cost the goods
+  /// were sent at, or null when the source is not a transit warehouse (or the
+  /// line has no cost) and the source shelf's own average applies.
+  static transitReceiptCost(sourceIsTransit: boolean, lineCost: Prisma.Decimal): Prisma.Decimal | null {
+    return sourceIsTransit && lineCost.greaterThan(0) ? lineCost.toDecimalPlaces(MONEY_SCALE) : null;
+  }
+
   /// A count compares what was counted with the book figure of ONE warehouse.
   /// A branch with two or more warehouses must say which one: defaulting to the
   /// branch's default warehouse would read every item counted elsewhere as a

@@ -26,7 +26,7 @@ export function setup() {
 
 export default function (data) {
   const today = new Date().toISOString().slice(0, 10);
-  const lines = data.items.map((itemId) => ({ itemId, quantity: 1, unitPrice: 10 }));
+  const lines = data.items.map((itemId) => ({ itemId, quantity: '1', unitPrice: '10' }));
   const created = post(data.token, '/sales/invoices', {
     invoiceDate: today,
     customerId: data.customers[(__VU + __ITER) % data.customers.length],
