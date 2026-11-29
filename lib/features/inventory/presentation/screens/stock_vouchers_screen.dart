@@ -47,12 +47,18 @@ String _actionName(BuildContext c, String action) => switch (action.toUpperCase(
   'CANCEL' => _label(c, 'إلغاء', 'Cancelled'),
   _ => action,
 };
-/// Date and time as "2026-11-29 14:05" instead of the raw timestamp.
+/// Date and time as "2026-11-29 14:05" in the user's own time zone. A plain
+/// date (no time part) is shown as it is, and an unparseable value is shown unchanged.
 String _when(String raw) {
-  if (raw.length >= 16 && raw[10] == 'T') return '${raw.substring(0, 10)} ${raw.substring(11, 16)}';
-  return raw.length >= 10 ? raw.substring(0, 10) : raw;
+  if (raw.length <= 10) return raw;
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) return raw;
+  final t = parsed.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
-
+/// A "when" that may be missing: the dash is kept outside the formatter.
+String _whenOrDash(String? raw) => raw == null || raw.isEmpty ? '—' : _when(raw);
 /// A short heading that groups the fields under it, so a long form reads in two parts.
 Widget _sectionHeading(BuildContext context, String title) => Align(
   alignment: AlignmentDirectional.centerStart,
@@ -311,7 +317,7 @@ class _StockVouchersScreenState extends ConsumerState<StockVouchersScreen> {
                                       '${text(row, 'documentNumber')} • ${_kindName(context, text(row, 'voucherKind'))}',
                                     ),
                                     subtitle: Text(
-                                      '${_when(text(row, 'documentDate'))} • ${_statusName(context, text(row, 'status'))} • ${text(row, 'counterpartyName')}',
+                                      '${text(row, 'documentDate').split('T').first} • ${_statusName(context, text(row, 'status'))} • ${text(row, 'counterpartyName')}',
                                     ),
                                     onTap: () => _detail(text(row, 'id')),
                                   ),
@@ -538,7 +544,7 @@ class _StockVoucherDetailScreenState
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  '${_label(context, 'التاريخ', 'Date')}: ${_when(text(doc, 'documentDate'))}',
+                  '${_label(context, 'التاريخ', 'Date')}: ${text(doc, 'documentDate').split('T').first}',
                 ),
                 Text(
                   '${_label(context, 'الجهة', 'Counterparty')}: ${text(doc, 'counterpartyName')}',
@@ -556,13 +562,13 @@ class _StockVoucherDetailScreenState
                   '${_label(context, 'ملاحظات', 'Notes')}: ${text(doc, 'notes', fallback: '—')}',
                 ),
                 Text(
-                  '${_label(context, 'القيد المحاسبي', 'Journal entry')}: ${asString(doc['journalEntryId']) == null ? _label(context, 'لم يُرحَّل بعد', 'Not posted yet') : _label(context, 'تم إنشاؤه عند الترحيل', 'Created when posted')}',
+                  '${_label(context, 'القيد المحاسبي', 'Journal entry')}: ${asString(doc['journalEntryId']) != null ? _label(context, 'تم إنشاؤه عند الترحيل', 'Created when posted') : (status == 'cancelled' || status == 'canceled') ? '—' : _label(context, 'لم يُرحَّل بعد', 'Not posted yet')}',
                 ),
                 Text(
-                  '${_label(context, 'المراجعة', 'Reviewed')}: ${_when(text(doc, 'reviewedAt', fallback: '—'))}',
+                  '${_label(context, 'المراجعة', 'Reviewed')}: ${_whenOrDash(asString(doc['reviewedAt']))}',
                 ),
                 Text(
-                  '${_label(context, 'الاعتماد', 'Approved')}: ${_when(text(doc, 'approvedAt', fallback: '—'))}',
+                  '${_label(context, 'الاعتماد', 'Approved')}: ${_whenOrDash(asString(doc['approvedAt']))}',
                 ),
                 for (final line in listOf(doc['lines']))
                   ListTile(
@@ -721,7 +727,10 @@ class _VoucherHistoryState extends ConsumerState<_VoucherHistory> {
                   ListTile(
                     title: Text(_actionName(context, text(event, 'action'))),
                     subtitle: Text(
-                      _when(text(event, 'createdAt')),
+                      [
+                        _when(text(event, 'createdAt')),
+                        if (text(event, 'username').isNotEmpty) text(event, 'username'),
+                      ].join(' • '),
                     ),
                   ),
               ],
