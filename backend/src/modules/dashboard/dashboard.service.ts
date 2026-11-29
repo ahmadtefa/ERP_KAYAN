@@ -238,7 +238,7 @@ export class DashboardService {
       Array<{ value: Prisma.Decimal; items: bigint; negative: bigint }>
     >(Prisma.sql`
       SELECT COALESCE(SUM(value), 0) AS value,
-             COUNT(*) FILTER (WHERE quantity > 0) AS items,
+             COUNT(DISTINCT "itemId") FILTER (WHERE quantity > 0) AS items,
              COUNT(*) FILTER (WHERE quantity < 0) AS negative
         FROM stock_balances
        WHERE "companyId" = ${companyId}::uuid
