@@ -103,6 +103,10 @@ interface SettingRow {
 /// be the last: a row says what happened, how loud it is, which document it
 /// belongs to and which permission is needed to see it. The screens never ask
 /// "is this a stock alert?" - they ask for the list.
+/// The most alerts one list or badge reads. Both use the same window so the badge never counts
+/// an alert the list cannot show.
+const CENTRE_WINDOW = 2000;
+
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -143,6 +147,9 @@ export class NotificationsService {
       // CRITICAL before WARNING before INFO, then the newest. The rank is a
       // number because sorting the word alphabetically puts WARNING last.
       orderBy: [{ severityRank: 'desc' }, { createdAt: 'desc' }],
+      // The centre shows the loudest and newest alerts; an unbounded read on every refresh would
+      // grow with the history. Older alerts remain in the database and in the audit trail.
+      take: CENTRE_WINDOW,
     });
 
     // Reading and dismissal are personal, so the read filter and the page are
@@ -180,6 +187,8 @@ export class NotificationsService {
         ...this.visibleTo(user),
       },
       select: { id: true, status: true, readAt: true },
+      orderBy: [{ severityRank: 'desc' }, { createdAt: 'desc' }],
+      take: CENTRE_WINDOW,
     });
     const mine = await this.myStates(user.userId, rows.map((row) => row.id));
     const unread = rows.filter(
