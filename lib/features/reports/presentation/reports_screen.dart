@@ -371,10 +371,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
 
   bool _mayReadReport(AppUser? user, String slug) {
     if (user == null) return false;
-    if (slug == 'budgets' &&
-        !user.roles.any((role) => const {'GENERAL_MANAGER', 'FINANCE_MANAGER'}.contains(role.trim().toUpperCase()))) {
-      return false;
-    }
     final permission = switch (slug) {
       'cost-centers' => 'accounting.costcenters.read',
       'budgets' => 'accounting.budgets.read',
