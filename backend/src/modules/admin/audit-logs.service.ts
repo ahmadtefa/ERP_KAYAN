@@ -14,7 +14,31 @@ import { ListAuditLogsDto } from './dto/audit-log.dto';
 export class AuditLogsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /// The UTC instant at which the given calendar day starts in the given time zone.
+  private zonedDayStart(day: string, timeZone: string): Date {
+    const [y, m, d] = day.split('-').map(Number);
+    const guess = Date.UTC(y, m - 1, d);
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', second: 'numeric',
+    }).formatToParts(new Date(guess));
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+    const asLocal = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+    return new Date(guess - (asLocal - guess));
+  }
+
+  private async companyZone(companyId: string): Promise<string> {
+    try {
+      const row = await this.prisma.company.findFirst({ where: { id: companyId }, select: { timezone: true } });
+      return row?.timezone || 'Africa/Cairo';
+    } catch {
+      return 'Africa/Cairo';
+    }
+  }
+
   async list(companyId: string, query: ListAuditLogsDto) {
+    const zone = await this.companyZone(companyId);
+    const dayOnly = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 50;
 
@@ -27,12 +51,12 @@ export class AuditLogsService {
       ...(query.from || query.to
         ? {
             createdAt: {
-              ...(query.from ? { gte: new Date(query.from) } : {}),
-              // A bare date means "through that day", not its first instant.
+              ...(query.from ? { gte: dayOnly(query.from) ? this.zonedDayStart(query.from, zone) : new Date(query.from) } : {}),
+              // A bare date means "through that whole day" in the company's time zone.
               ...(query.to
                 ? {
-                    lte: /^\d{4}-\d{2}-\d{2}$/.test(query.to)
-                      ? new Date(`${query.to}T23:59:59.999Z`)
+                    lt: dayOnly(query.to)
+                      ? new Date(this.zonedDayStart(query.to, zone).getTime() + 24 * 3600 * 1000)
                       : new Date(query.to),
                   }
                 : {}),
