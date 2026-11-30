@@ -1202,7 +1202,7 @@ jobs:
             if ($denied -ne 401) { Stop-Process -Id $p.Id -Force; throw "$f accepted a call without the token ($denied)" }
             Stop-Process -Id $p.Id -Force
             Remove-Item Env:KAYAN_LICENSE_HOME
-            Write-Host "$f: page served, token enforced"
+            Write-Host "${f}: page served, token enforced"
             foreach ($file in Get-ChildItem -Recurse -File $folder) {
               if ($file.Extension -in '.pem', '.key') { throw "unexpected key file $($file.Name)" }
             }
