@@ -919,7 +919,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                         AppErrorMessageResolver(
                                           isArabic: true,
                                         ).resolve(error).reason,
-                                      );
+                                      ));
                           });
                         }
                       }
