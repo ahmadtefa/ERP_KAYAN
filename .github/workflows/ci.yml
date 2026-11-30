@@ -1163,7 +1163,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KAYAN-Key-Generator-build-check
-          path: dist/key-generator/BUILD-INFO.txt
+          path: |
+            dist/key-generator/KAYAN-Key-Generator.exe
+            dist/key-generator/KAYAN-Key-Generator-Server.exe
+            dist/key-generator/BUILD-INFO.txt
           if-no-files-found: error
           retention-days: 14
 
