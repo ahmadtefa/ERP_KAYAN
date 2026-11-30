@@ -781,6 +781,43 @@ for (const [action, entity, entityId, createdAt] of auditSources) {
 // a profile picture (1x1 image) for the administrator
 ext.userProfilePhoto = [{ userId: admin.id, companyId, data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', mime: 'image/png', updatedAt: now }];
 
+// ------------------------------------------------- settings and small modules
+ext.notificationSetting = ['LOW_STOCK', 'NEAR_EXPIRY', 'TRANSFER_PENDING', 'COUNT_DIFFERENCE'].map((type, i) => ({
+  id: uuid(130), companyId, type, isEnabled: true, severity: i === 0 ? 'WARNING' : null, roles: null, warehouseIds: null,
+  expiryDays: type === 'NEAR_EXPIRY' ? [30, 60, 90] : null, repeatAfterHours: 24, updatedAt: now, updatedBy: admin.id,
+}));
+ext.printPriceSetting = ['SALES_INVOICE', 'PURCHASE_INVOICE', 'STOCK_TRANSFER', 'QUOTATION'].map((documentType) => ({
+  id: uuid(131), companyId, documentType, showSalePrice: true, showCost: documentType === 'STOCK_TRANSFER', showPurchasePrice: documentType !== 'QUOTATION',
+  updatedAt: now, updatedBy: admin.id,
+}));
+ext.userWarehouseAccess = [];
+for (const u of T.user) {
+  for (const w of warehouses) {
+    const full = u.username === 'admin';
+    ext.userWarehouseAccess.push({
+      id: uuid(132), companyId, userId: u.id, warehouseId: w.id, canView: true, canReceive: full, canIssue: full, canTransfer: full,
+      canCount: full, canApprove: full, canSeeCost: full, createdAt: now, createdBy: admin.id, updatedAt: now, updatedBy: admin.id,
+    });
+  }
+}
+ext.priceListItem = [];
+for (const pl of T.priceList) {
+  items.slice(0, Math.min(items.length, 200)).forEach((it, i) => {
+    const base = Number(it.salePrice ?? it.price ?? 0) || 100;
+    ext.priceListItem.push({
+      id: uuid(133), priceListId: pl.id, itemId: it.id, unit: '', minQuantity: '0.0000', price: (base * (1 + (i % 5) / 100)).toFixed(4),
+      discountPercent: '0.0000', createdAt: now, updatedAt: now,
+    });
+  });
+}
+ext.budget = [];
+for (const cc of T.costCenter) {
+  ext.budget.push({
+    id: uuid(134), companyId, costCenterId: cc.id, accountId: acct(EIGHT ? '05010101' : '5101'), periodStart: '2026-01-01T00:00:00.000Z', periodEnd: '2026-12-31T00:00:00.000Z',
+    amount: '500000.0000', currency: 'EGP', notes: 'Synthetic yearly budget', isActive: true, createdAt: now, updatedAt: now, createdBy: admin.id, updatedBy: admin.id, deletedAt: null,
+  });
+}
+
 // -------------------------------------------------------------- balances
 const stockBalances = new Map();
 const warehouseStockBalances = [];
