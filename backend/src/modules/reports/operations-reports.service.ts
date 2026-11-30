@@ -86,14 +86,18 @@ export class OperationsReportsService {
     });
 
     const totals = rows.reduce(
-      (acc, row) => ({
-        subTotal: acc.subTotal.plus(row.subTotal),
-        discount: acc.discount.plus(row.discountAmount),
-        tax: acc.tax.plus(row.taxAmount),
-        total: acc.total.plus(row.totalAmount),
-        paid: acc.paid.plus(row.paidAmount),
-        costOfGoods: acc.costOfGoods.plus(row.costOfGoods),
-      }),
+      // A credit note takes sales back, so it is subtracted in the totals (net sales).
+      (acc, row) => {
+        const sg = row.documentType === InvoiceDocumentType.CREDIT_NOTE ? -1 : 1;
+        return {
+          subTotal: acc.subTotal.plus(row.subTotal.times(sg)),
+          discount: acc.discount.plus(row.discountAmount.times(sg)),
+          tax: acc.tax.plus(row.taxAmount.times(sg)),
+          total: acc.total.plus(row.totalAmount.times(sg)),
+          paid: acc.paid.plus(row.paidAmount.times(sg)),
+          costOfGoods: acc.costOfGoods.plus(row.costOfGoods.times(sg)),
+        };
+      },
       {
         subTotal: new Prisma.Decimal(0),
         discount: new Prisma.Decimal(0),
@@ -121,7 +125,9 @@ export class OperationsReportsService {
         // figures above remain available to any reports reader.
         costOfGoods: mayReadCost ? row.costOfGoods.toFixed(MONEY_SCALE) : null,
         grossProfit: mayReadCost
-          ? row.totalAmount.minus(row.costOfGoods).toFixed(MONEY_SCALE)
+          // profit is on sales without VAT; a credit note shows its profit as a negative figure
+          ? row.totalAmount.minus(row.taxAmount).minus(row.costOfGoods)
+              .times(row.documentType === InvoiceDocumentType.CREDIT_NOTE ? -1 : 1).toFixed(MONEY_SCALE)
           : null,
       })),
       totals: {
@@ -134,7 +140,7 @@ export class OperationsReportsService {
         outstanding: totals.total.minus(totals.paid).toFixed(MONEY_SCALE),
         costOfGoods: mayReadCost ? totals.costOfGoods.toFixed(MONEY_SCALE) : null,
         grossProfit: mayReadCost
-          ? totals.total.minus(totals.costOfGoods).toFixed(MONEY_SCALE)
+          ? totals.total.minus(totals.tax).minus(totals.costOfGoods).toFixed(MONEY_SCALE)
           : null,
       },
     };

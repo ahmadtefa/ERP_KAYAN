@@ -182,7 +182,7 @@ describe('cost redaction - operations sales report', () => {
 
     const allowed = await service.sales('c1', {}, WITH_COST);
     expect(allowed.rows[0].costOfGoods).toBe('60.0000');
-    expect(allowed.totals.grossProfit).toBe('54.0000');
+    expect(allowed.totals.grossProfit).toBe('40.0000'); // 114 - 14 VAT - 60 cost
   });
 });
 
