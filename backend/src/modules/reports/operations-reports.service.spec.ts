@@ -47,7 +47,8 @@ describe('OperationsReportsService', () => {
 
     expect(report.rows).toHaveLength(1);
     expect(report.rows[0].outstanding).toBe('64.0000');
-    expect(report.rows[0].grossProfit).toBe('54.0000');
+    // Gross profit is net of VAT: 100.00 sub-total less 60.00 cost (was pinned VAT-inclusive at 54).
+    expect(report.rows[0].grossProfit).toBe('40.0000');
     expect(report.totals.documents).toBe(1);
     expect(report.totals.total).toBe('114.0000');
     expect(report.totals.outstanding).toBe('64.0000');
