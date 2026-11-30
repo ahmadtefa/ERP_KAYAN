@@ -112,6 +112,10 @@ class AppErrorMessageResolver {
       'الموقع المختار ليس في مخزن المستند. اختر موقعًا من نفس المخزن. بياناتك محفوظة.',
       'The chosen location is not in the document warehouse. Pick a location of that warehouse. Your data is kept.',
     ],
+    'STOCK_DOC_LOCATION_NOT_LEAF': [
+      'الموقع المختار يحتوي مواقع أصغر منه، ولا تُوضع البضاعة إلا في الموقع الأدنى. اختر أحد المواقع التي بداخله. بياناتك محفوظة.',
+      'The chosen location has smaller locations inside it, and goods can only be put on the lowest level. Choose one of the locations inside it. Your data is kept.',
+    ],
     'STOCK_DOC_LOCATION_REQUIRED': [
       'الصنف مخزَّن على أكثر من موقع. اختر الموقع الذي يخرج منه الصنف في هذا السطر ثم رحّل مرة أخرى. بياناتك محفوظة ولم يتغير أي رصيد.',
       'The item is stored on several locations. Choose the location this line takes from, then post again. Your data is kept and no balance changed.',

@@ -390,6 +390,12 @@ export class StorageLocationsService {
     if (!from.isActive || !to.isActive) {
       throw new BadRequestException({ code: 'LOCATION_BOTH_ACTIVE', message: 'Both locations must be active' });
     }
+    {
+      const below = await this.prisma.storageLocation.count({ where: { companyId, parentId: to.id, deletedAt: null } });
+      if (below > 0) {
+        throw new BadRequestException({ code: 'STOCK_DOC_LOCATION_NOT_LEAF', message: 'الموقع المختار يحتوي مواقع أصغر منه، ولا تُوضع البضاعة إلا في الموقع الأدنى. اختر أحد المواقع التي بداخله وبياناتك محفوظة. / The chosen location has smaller locations inside it, and goods can only be put on the lowest level. Choose one of the locations inside it. Your data is kept.' });
+      }
+    }
     if (scope !== null && !scope.includes(from.branchId)) {
       throw new ForbiddenException({ code: 'LOCATION_OTHER_BRANCH', message: 'This location belongs to another branch' });
     }
@@ -657,6 +663,12 @@ export class StorageLocationsService {
       throw new BadRequestException({ code: 'LOCATION_NOT_IN_WAREHOUSE', message: 'الموقع ليس في هذا المخزن. / The location is not in that warehouse.' });
     }
     if (!to.isActive) throw new BadRequestException({ code: 'LOCATION_MUST_BE_ACTIVE', message: 'The location must be active' });
+    {
+      const below = await this.prisma.storageLocation.count({ where: { companyId, parentId: to.id, deletedAt: null } });
+      if (below > 0) {
+        throw new BadRequestException({ code: 'STOCK_DOC_LOCATION_NOT_LEAF', message: 'الموقع المختار يحتوي مواقع أصغر منه، ولا تُوضع البضاعة إلا في الموقع الأدنى. اختر أحد المواقع التي بداخله وبياناتك محفوظة. / The chosen location has smaller locations inside it, and goods can only be put on the lowest level. Choose one of the locations inside it. Your data is kept.' });
+      }
+    }
     if (scope !== null && !scope.includes(to.branchId)) {
       throw new ForbiddenException({ code: 'LOCATION_OTHER_BRANCH', message: 'This location belongs to another branch' });
     }

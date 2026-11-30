@@ -603,6 +603,11 @@ export class StockDocumentsService {
               errors: { lineNumber: String(index + 1) },
             });
           }
+          // Goods may only be put onto a bottom-level location (a bin or shelf
+          // with nothing below it), never onto a zone or aisle that holds others.
+          if (voucherKind === 'RECEIPT' || (kind === StockDocumentKind.ADJUSTMENT && !(Number(raw.quantity) < 0))) {
+            await this.assertLeafLocation(locationModel, companyId, location.id, index + 1);
+          }
           storageLocationId = location.id;
         }
         let toStorageLocationId: string | null = null;
@@ -622,6 +627,7 @@ export class StockDocumentsService {
               errors: { lineNumber: String(index + 1) },
             });
           }
+          await this.assertLeafLocation(locationModel, companyId, target.id, index + 1);
           toStorageLocationId = target.id;
         }
 
@@ -2551,6 +2557,25 @@ export class StockDocumentsService {
     return this.findOne(companyId, id, mayReadCost);
   }
 
+  private async assertLeafLocation(
+    model: { count?: (args: unknown) => Promise<number> },
+    companyId: string,
+    locationId: string,
+    lineNumber: number,
+  ): Promise<void> {
+    if (typeof model.count !== 'function') return;
+    const below = await model.count({ where: { companyId, parentId: locationId, deletedAt: null } });
+    if (below > 0) {
+      throw new BadRequestException({
+        code: 'STOCK_DOC_LOCATION_NOT_LEAF',
+        message:
+          `السطر ${lineNumber}: الموقع المختار يحتوي مواقع أصغر منه، ولا تُوضع البضاعة إلا في الموقع الأدنى. اختر أحد المواقع التي بداخله وبياناتك محفوظة. / ` +
+          `Line ${lineNumber}: the chosen location has smaller locations inside it, and goods can only be put on the lowest level. Choose one of the locations inside it. Your data is kept.`,
+        errors: { lineNumber: String(lineNumber) },
+      });
+    }
+  }
+
   /// A write-off or a transfer out takes from a named shelf. Located stock
   /// may not leave without one; a named shelf must hold the quantity. An item
   /// with no located stock keeps the old behaviour.
@@ -2569,7 +2594,13 @@ export class StockDocumentsService {
     },
   ) {
     if (input.direction !== StockDirection.OUT || !input.warehouseId) return;
-    if (input.referenceType !== 'STOCK_WRITE_OFF' && input.referenceType !== 'STOCK_TRANSFER_OUT') return;
+    const isAdjustment = input.referenceType === 'STOCK_ADJUSTMENT';
+    if (input.referenceType !== 'STOCK_WRITE_OFF' && input.referenceType !== 'STOCK_TRANSFER_OUT' && !isAdjustment) return;
+    // An adjustment or issue voucher may not drain a named location below zero.
+    // Without a named location it keeps the old behaviour: the voucher screen
+    // has no location picker, so demanding one would block every issue of
+    // located stock.
+    if (isAdjustment && !input.storageLocationId) return;
     const rows = await tx.$queryRaw<Array<{ id: string; code: string; quantity: Prisma.Decimal }>>(Prisma.sql`
       SELECT l."id" AS "id", l."code" AS "code",
              SUM(CASE WHEN m."direction" = 'IN' THEN m."quantity" ELSE -m."quantity" END) AS "quantity"
