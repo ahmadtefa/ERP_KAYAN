@@ -437,7 +437,6 @@ export function toPrintHtml(
     tfoot tr { break-inside: avoid; }
     .print-foot { display: block; position: fixed; bottom: 0; inset-inline: 0; }
   }
-  .brand-foot { font-size: 10px; color: #999; text-align: center; margin-top: 8px; }
   .print-foot { display: none; font-size: 10px; color: #888; margin-top: 10px; }
 </style>
 </head>
@@ -467,7 +466,6 @@ export function toPrintHtml(
     </table>
     ${notes ? `<div class="notes"><ul>${notes}</ul></div>` : ''}
     <div class="stamp">${rtl ? 'أُنشئ في' : 'Generated'} ${stamp}</div>
-    <div class="brand-foot">المروه</div>
     <div class="print-foot">${escapeHtml(companyName)} — ${escapeHtml(title)} — ${stamp}</div>
   </div>
   ${options.autoPrint ? '<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),300));</script>' : ''}

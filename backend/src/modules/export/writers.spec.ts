@@ -133,12 +133,6 @@ describe('export writers', () => {
       expect(html).toContain('Trial balance');
       expect(html).not.toContain('ميزان المراجعة');
     });
-
-    it('prints the company name at the top and a small program name at the foot', () => {
-      const html = toPrintHtml(table, 'ar', 'شركة العميل');
-      expect(html).toContain('شركة العميل');
-      expect(html).toContain('<div class="brand-foot">المروه</div>');
-    });
   });
 });
 
