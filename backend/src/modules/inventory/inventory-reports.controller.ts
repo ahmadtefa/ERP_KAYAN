@@ -195,6 +195,13 @@ export class InventoryReportsController {
     throw new BadRequestException({ code: 'REPORT_SELECT_BRANCH', message: 'Select one of your assigned branches to run this report.' });
   }
 
+  /// The older report routes must honour the same per-report permission as
+  /// the newer ones, otherwise the per-report permission means nothing.
+  private assertReportPermission(user: AuthUser, slug: string): void {
+    if (user.isSuperAdmin || user.permissions.includes(`inventory.reports.${slug}.read`)) return;
+    throw new ForbiddenException({ code: 'INVENTORY_REPORT_PERMISSION', message: `Missing permission: inventory.reports.${slug}.read` });
+  }
+
   private mayManageBarcodes(user: AuthUser): boolean {
     return user.isSuperAdmin || user.permissions.includes('inventory.barcodes.manage');
   }
@@ -205,6 +212,7 @@ export class InventoryReportsController {
     @CurrentUser() user: AuthUser,
     @Query() query: { branchId?: string; categoryId?: string; warehouseId?: string; warehouseIds?: string | string[] },
   ) {
+    this.assertReportPermission(user, 'valuation-by-warehouse');
     const access = resolveInventoryReportAccess(user, query);
     const scopedBranchId = this.reportBranch(user, query.branchId);
     return this.service.valuation(
@@ -235,6 +243,7 @@ export class InventoryReportsController {
     @CurrentUser() user: AuthUser,
     @Query() query: { days?: string; branchId?: string; warehouseId?: string; warehouseIds?: string | string[] },
   ) {
+    this.assertReportPermission(user, 'slow-moving');
     const access = resolveInventoryReportAccess(user, query);
     const scopedBranchId = this.reportBranch(user, query.branchId);
     return this.service.slowMoving(
@@ -250,6 +259,7 @@ export class InventoryReportsController {
     @CurrentUser() user: AuthUser,
     @Query() query: { branchId?: string; warehouseId?: string; warehouseIds?: string | string[] },
   ) {
+    this.assertReportPermission(user, 'below-minimum');
     const access = resolveInventoryReportAccess(user, query);
     const scopedBranchId = this.reportBranch(user, query.branchId);
     return this.service.reorder(

@@ -33,7 +33,7 @@ function user(
     branchId,
     branchIds,
     isSuperAdmin: false,
-    permissions: ["inventory.stock.read"],
+    permissions: ["inventory.stock.read", "inventory.reports.valuation-by-warehouse.read", "inventory.reports.slow-moving.read", "inventory.reports.below-minimum.read"],
     warehouseAccess,
   };
 }
