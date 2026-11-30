@@ -201,7 +201,7 @@ const vmReady=process.execArgv.includes('--experimental-vm-modules')||(process.e
   });
 
   it('rejects cross-company warehouses and refuses idempotency-key payload changes',async()=>{
-    await expect(service.create(COMPANY,USER_A,{sourceWarehouseId:FROM,destinationWarehouseId:OTHER_WAREHOUSE,transferDate:'2026-11-21',reason:'No cross-company stock',idempotencyKey:'bad-001',lines:[{itemId:ITEM,quantity:1}]})).rejects.toThrow();
+    await expect(service.create(COMPANY,USER_A,{sourceWarehouseId:FROM,destinationWarehouseId:OTHER_WAREHOUSE,transferDate:'2026-11-21',reason:'No cross-company stock',idempotencyKey:'cross-company-001',lines:[{itemId:ITEM,quantity:1}]})).rejects.toThrow();
     const input={sourceWarehouseId:FROM,destinationWarehouseId:TO,transferDate:'2026-11-21',reason:'Counted stock',idempotencyKey:'same-001',lines:[{itemId:ITEM,quantity:1}]};
     await service.create(COMPANY,USER_A,input);
     await expect(service.create(COMPANY,USER_A,{...input,lines:[{itemId:ITEM,quantity:2}]})).rejects.toThrow('different transfer request');
