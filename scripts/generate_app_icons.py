@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate KAYAN ERP platform icons from the repository's approved 1.png logo.
+"""Generate the platform icons (web, Android, Windows exe/Setup) from the Almarwa emblem.
 
 Requires Pillow: python -m pip install Pillow
 Run before building the web app or desktop installers.
@@ -17,7 +17,9 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "1.png"
+# The platform icons are the «المروه» emblem (the customer-facing brand). 1.png is the KAYAN
+# lockup used internally and must not become the program icon.
+SOURCE = ROOT / "assets" / "branding" / "almarwa-emblem.png"
 CANVAS = (245, 247, 250, 255)
 
 
@@ -88,7 +90,7 @@ def _symbol_box(image: Image.Image) -> tuple[int, int, int, int] | None:
 
 def square(size: int) -> Image.Image:
     image = _load()
-    box = _symbol_box(image)
+    box = None  # the emblem is already a mark only; never crop it
     artwork = image.crop(box) if box is not None else image
     # Preserve the full mark on a clean square canvas rather than cropping
     # into it. A little breathing room keeps the mark clear of the edges
@@ -137,7 +139,7 @@ def main() -> None:
         sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
     )
 
-    print("Generated KAYAN ERP web, Android, and Windows icons from 1.png.")
+    print("Generated KAYAN ERP web, Android, and Windows icons from the Almarwa emblem.")
 
 
 if __name__ == "__main__":
