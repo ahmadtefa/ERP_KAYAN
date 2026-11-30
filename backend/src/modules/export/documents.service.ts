@@ -109,6 +109,13 @@ function onAccountRow(total: Prisma.Decimal, allocated: Prisma.Decimal[], lang: 
   return [{ document: lang === 'ar' ? 'على الحساب (غير مخصص لفاتورة)' : 'On account (not allocated to an invoice)', amount: rest.toFixed(MONEY) }];
 }
 
+/** A review or approval time as the company clock shows it (Cairo), not raw UTC. */
+function stamp(value: Date | null | undefined): string {
+  if (!value) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(value);
+  return parts.replace(',', '');
+}
+
 @Injectable()
 export class DocumentsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -184,8 +191,8 @@ export class DocumentsService {
         {labelEn:'Counterparty',labelAr:'الجهة',value:doc.counterpartyName ?? ''},
         {labelEn:'Reason',labelAr:'السبب',value:doc.reason ?? ''},
         {labelEn:'Cost center',labelAr:'مركز التكلفة',value:name(doc.costCenter)},
-        {labelEn:'Reviewed',labelAr:'المراجعة',value:doc.reviewedAt?.toISOString() ?? ''},
-        {labelEn:'Approved',labelAr:'الاعتماد',value:doc.approvedAt?.toISOString() ?? ''},
+        {labelEn:'Reviewed',labelAr:'المراجعة',value:stamp(doc.reviewedAt)},
+        {labelEn:'Approved',labelAr:'الاعتماد',value:stamp(doc.approvedAt)},
       ],
       columns:[
         {key:'lineNumber',labelEn:'#',labelAr:'م'},
@@ -193,11 +200,15 @@ export class DocumentsService {
         {key:'itemName',labelEn:'Item',labelAr:'الصنف'},
         {key:'unit',labelEn:'Unit',labelAr:'الوحدة'},
         {key:'quantity',labelEn:'Quantity',labelAr:'الكمية',numeric:true},
+        {key:'baseQuantity',labelEn:'Quantity in base unit',labelAr:'الكمية بالوحدة الأساسية',numeric:true},
         {key:'unitCost',labelEn:'Base unit cost',labelAr:'تكلفة الوحدة الأساسية',numeric:true},
+        {key:'total',labelEn:'Line value',labelAr:'قيمة السطر',numeric:true},
       ],
       rows:doc.lines.map(line => ({lineNumber:line.lineNumber,itemCode:line.item.code,itemName:name(line.item),
         unit:line.unitName ?? line.item.unit,quantity:(line.unitQuantity ?? line.quantity).toFixed(MONEY),
-        unitCost:line.unitCost.toFixed(MONEY)})),
+        // The cost is per BASE unit, so the line value is shown against the base quantity: 3 cartons of 10 at 7.50 is 225.00, not 22.50.
+        baseQuantity:line.quantity.abs().toFixed(MONEY),unitCost:line.unitCost.toFixed(MONEY),
+        total:line.quantity.abs().mul(line.unitCost).toFixed(MONEY)})),
       totals:[], notes:doc.notes ? [{en:doc.notes,ar:doc.notes}] : [],
     };
   }
