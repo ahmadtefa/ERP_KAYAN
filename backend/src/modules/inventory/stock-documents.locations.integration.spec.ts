@@ -303,12 +303,18 @@ const vmReady =
     expect(Number((await wh(WAREHOUSE)).v)).toBeCloseTo(Number(before.v) - 24, 4);
   });
 
-  it('write-off with no shelf is refused while the lot is on shelves, names them, writes nothing', async () => {
+  it('write-off with no shelf is taken from the shelves that hold the lot (no dead end after approval), shelf books stay equal to the goods', async () => {
+    const shelfBefore = { a: await shelf(SHELF), b: await shelf(SHELF_B) };
+    const lotBefore = Number((await lot(WAREHOUSE)).r);
     const id = await writeOff({ batchId: await batch() });
     const err = await failure(documents.post(COMPANY, APPROVER, id));
-    expect(err?.code).toBe('STOCK_DOC_LOCATION_REQUIRED');
-    expect(String(err?.message)).toContain('A-01: 6.0000');
-    expect((await lot(WAREHOUSE)).r).toBe('10.0000');
+    expect(err).toBeNull();
+    const quantity = Math.abs(Number((await one(db, `SELECT quantity::text q FROM stock_document_lines WHERE "documentId"=$1`, [id])).q));
+    const shelfAfter = { a: await shelf(SHELF), b: await shelf(SHELF_B) };
+    expect(shelfBefore.a + shelfBefore.b - shelfAfter.a - shelfAfter.b).toBeCloseTo(quantity, 4);
+    expect(Number((await lot(WAREHOUSE)).r)).toBeCloseTo(lotBefore - quantity, 4);
+    expect(shelfAfter.a).toBeGreaterThanOrEqual(0);
+    expect(shelfAfter.b).toBeGreaterThanOrEqual(0);
   });
 
   it('write-off of more than the shelf holds is refused with the shelf named', async () => {

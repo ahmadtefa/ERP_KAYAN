@@ -2264,6 +2264,8 @@ export class StockDocumentsService {
       storageLocationId?: string | null;
       /** The document line this movement belongs to: the durable key reversal uses. */
       sourceLineId?: string | null;
+      /** Set by move() itself for the slices of a write-off it has already split across shelves. */
+      shelvesSplit?: boolean;
     },
   ) {
     const balance = await this.balance(tx, input.companyId, input.branchId, input.itemId);
@@ -2278,6 +2280,47 @@ export class StockDocumentsService {
     ) {
       throw new BadRequestException({ code: 'STOCKDOC_SHORT_STOCK', message: `Not enough stock: ${onHand.toFixed(MONEY_SCALE)} on hand, ` +
           `${input.quantity.toFixed(MONEY_SCALE)} requested in ${input.referenceNumber}.` });
+    }
+
+    // A write-off names no shelf (the screen has no shelf picker). Stock that
+    // sits on shelves is taken from them, largest balance first, so the shelf
+    // books keep matching the goods instead of the posting being refused.
+    if (
+      input.referenceType === 'STOCK_WRITE_OFF' && input.direction === StockDirection.OUT &&
+      input.warehouseId && !input.storageLocationId && !input.shelvesSplit
+    ) {
+      const shelves = await tx.$queryRaw<Array<{ id: string; quantity: Prisma.Decimal }>>(Prisma.sql`
+        SELECT m."storageLocationId" AS "id",
+               SUM(CASE WHEN m."direction" = 'IN' THEN m."quantity" ELSE -m."quantity" END) AS "quantity"
+          FROM "stock_movements" m
+         WHERE m."companyId" = ${input.companyId}::uuid
+           AND m."warehouseId" = ${input.warehouseId}::uuid
+           AND m."itemId" = ${input.itemId}::uuid
+           AND m."storageLocationId" IS NOT NULL
+           ${input.batchId ? Prisma.sql`AND m."batchId" = ${input.batchId}::uuid` : Prisma.empty}
+         GROUP BY m."storageLocationId"
+        HAVING SUM(CASE WHEN m."direction" = 'IN' THEN m."quantity" ELSE -m."quantity" END) > 0
+         ORDER BY 2 DESC, 1
+      `);
+      if (shelves.length > 0) {
+        let left = input.quantity;
+        let costLeft = input.totalCost;
+        for (const shelf of shelves) {
+          if (left.lessThanOrEqualTo(0)) break;
+          const take = Prisma.Decimal.min(left, new Prisma.Decimal(shelf.quantity));
+          const last = take.equals(left);
+          const cost = last ? costLeft : input.totalCost.mul(take).div(input.quantity).toDecimalPlaces(4);
+          await this.move(tx, { ...input, quantity: take, totalCost: cost, storageLocationId: shelf.id, shelvesSplit: true,
+            enteredUnit: null, enteredQuantity: null, unitFactor: null });
+          left = left.minus(take);
+          costLeft = costLeft.minus(cost);
+        }
+        if (left.greaterThan(0)) {
+          await this.move(tx, { ...input, quantity: left, totalCost: costLeft, shelvesSplit: true,
+            enteredUnit: null, enteredQuantity: null, unitFactor: null });
+        }
+        return;
+      }
     }
 
     await this.assertSourceLocation(tx, input);
