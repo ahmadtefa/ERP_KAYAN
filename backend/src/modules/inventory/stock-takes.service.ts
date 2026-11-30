@@ -39,6 +39,14 @@ export class StockTakesService {
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
+  /// The audit row is written in the same transaction as the count it records,
+  /// so a failed audit write rolls the count back instead of losing the trace.
+  private async auditInTx(input: Parameters<AuditService['record']>[0], tx: Prisma.TransactionClient): Promise<void> {
+    const audit = this.audit as unknown as { recordRequired?: (i: unknown, t: unknown) => Promise<void>; record: (i: unknown) => Promise<void> };
+    if (typeof audit.recordRequired === 'function') return audit.recordRequired(input, tx);
+    return audit.record(input);
+  }
+
   async list(
     companyId: string,
     query: { status?: string; warehouseId?: string; page?: number; pageSize?: number } = {},
@@ -609,10 +617,10 @@ export class StockTakesService {
           ...({ storageLocationId: shelf.id } as object),
         },
       });
-    });
-    await this.audit.record({
-      companyId, userId, action: 'COUNT', entity: 'stock_take_sessions', entityId: session.id,
-      after: { addedLocation: dto.storageLocationId, itemId: dto.itemId },
+      await this.auditInTx({
+        companyId, userId, action: 'COUNT', entity: 'stock_take_sessions', entityId: session.id,
+        after: { addedLocation: dto.storageLocationId, itemId: dto.itemId },
+      }, tx);
     });
     return this.findOne(companyId, session.id, scope);
   }
@@ -743,15 +751,14 @@ export class StockTakesService {
           data: { status: 'REVIEW' },
         });
       }
-    });
-
-    await this.audit.record({
-      companyId,
-      userId,
-      action: 'COUNT',
-      entity: 'stock_take_sessions',
-      entityId: session.id,
-      after: { lines: dto.lines.length, finished: Boolean(dto.finish) },
+      await this.auditInTx({
+        companyId,
+        userId,
+        action: 'COUNT',
+        entity: 'stock_take_sessions',
+        entityId: session.id,
+        after: { lines: dto.lines.length, finished: Boolean(dto.finish) },
+      }, tx);
     });
     if (dto.finish) await this.announce(companyId, session.id, 'SUBMIT', userId);
 

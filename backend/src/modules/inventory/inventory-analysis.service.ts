@@ -110,7 +110,8 @@ export class InventoryAnalysisService {
     if (!filter.itemId) throw new BadRequestException({ code: 'ITEM_CARD_NEEDS_ITEM', message: 'The item card needs an item.' });
     const from = this.date(filter.from) ?? new Date('2000-01-01T00:00:00.000Z');
     const to = this.date(filter.to) ?? new Date();
-    const rows = await this.prisma.stockMovement.findMany({
+    const limit = Math.min(filter.limit ?? 1000, 5000);
+    const fetched = await this.prisma.stockMovement.findMany({
       where: {
         companyId,
         itemId: filter.itemId,
@@ -119,9 +120,13 @@ export class InventoryAnalysisService {
         ...(scope !== null ? { branchId: { in: scope } } : {}),
       },
       orderBy: [{ movementDate: 'asc' }, { createdAt: 'asc' }],
-      take: Math.min(filter.limit ?? 1000, 5000),
+      take: limit + 1,
       include: { warehouse: { select: { code: true } }, batch: { select: { batchNumber: true } } },
     });
+    // One extra row tells us the card was cut. A cut card must say so: its last
+    // running balance is the balance after the last SHOWN row, not the closing.
+    const truncated = fetched.length > limit;
+    const rows = truncated ? fetched.slice(0, limit) : fetched;
 
     // The opening balance is everything before the first day of the window,
     // so the running card starts where the period starts rather than at zero.
@@ -173,6 +178,8 @@ export class InventoryAnalysisService {
       },
       rows: lines,
       rowCount: lines.length,
+      truncated,
+      ...(truncated ? { truncatedNote: 'Only the first ' + limit + ' movements are shown. Narrow the date range or the warehouse to see the rest; the closing figure is the balance after the last movement shown.' } : {}),
     };
   }
 
