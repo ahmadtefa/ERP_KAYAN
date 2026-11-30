@@ -141,3 +141,16 @@ test('a company key is single use, signed for the machine that holds the licence
   assert.throws(() => api.issueKey({ type: 'company', licenceId: licence.licenseId, machineId: 'KM-OTHER-SYNTHETIC' }), /different machine/i);
   assert.equal(api.state().licences.find((l) => l.licenseId === licence.licenseId).companySlots, 2);
 });
+
+test('a company key can adopt a licence id read from the customer screen, and only for COMPANY', () => {
+  const api = generator.guiApi();
+  const id = 'lic_0123456789abcdef';
+  assert.throws(() => api.issueKey({ type: 'company', licenceId: id, machineId: 'KM-SYNTHETIC-DEVICE' }), /no licence/i);
+  assert.throws(() => api.issueKey({ type: 'renewal', licenceId: id, adopt: true, term: '1y' }), /no licence/i);
+  assert.throws(() => api.issueKey({ type: 'company', licenceId: 'lic_bad', adopt: true, machineId: 'KM-SYNTHETIC-DEVICE' }), /no licence/i);
+  const result = api.issueKey({ type: 'company', licenceId: id, adopt: true, machineId: 'KM-SYNTHETIC-DEVICE' });
+  const checked = api.verifyKey(result.key);
+  assert.equal(checked.valid, true);
+  assert.equal(checked.payload.licenseId, id);
+  assert.equal(checked.payload.type, 'COMPANY');
+});

@@ -716,7 +716,21 @@ function issueKey(input) {
   }
   const { privateKey, publicKey } = requireKeys();
   const register = loadRegister(privateKey);
-  const licence = requireLicence(register, input.licenceId);
+  let licence = register.licences[input.licenceId];
+  if (!licence && type === 'COMPANY' && input.adopt && /^lic_[0-9a-f]{16}$/.test(String(input.licenceId ?? ''))) {
+    // The licence id was read from the customer's licence screen but is not in this register
+    // (activated from another key folder). A company key only needs the id and the machine,
+    // so the id is recorded here as an adopted entry (no seats, no term of its own).
+    if (!input.dryRun) {
+      register.licences[input.licenceId] = {
+        licenseId: input.licenceId, ref: 'adopted from the customer licence screen', seats: 0, seatsUsed: 0,
+        term: null, machineId: null, startsAt: null, expiresAt: null, status: 'adopted',
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      };
+    }
+    licence = register.licences[input.licenceId] ?? { licenseId: input.licenceId, seats: 0, seatsUsed: 0, machineId: null };
+  }
+  if (!licence) licence = requireLicence(register, input.licenceId);
   const issuedAt = new Date().toISOString();
   const base = {
     v: 1,
@@ -947,6 +961,7 @@ function commandIssue(args) {
     cap: args.cap,
     used: args.used,
     note: args.note,
+    adopt: Boolean(args.adopt),
     dryRun: Boolean(args['dry-run']),
   });
 
@@ -1225,7 +1240,8 @@ function commandHelp() {
   issue seats      --licence L (--increase N | --cap N)
   issue transfer   --licence L (--machine KM-NEW | --request KYNREQ1...)
                    [--used N]
-  issue company    --licence L (--machine KM-... | --request KYNREQ1...) [--note "اسم الشركة"]
+  issue company    --licence L (--machine KM-... | --request KYNREQ1...) [--note "اسم الشركة"] [--adopt]
+                   --adopt: use a lic_... id copied from the customer screen that is not in this register
                    one key = one more company on that installation
   issue ... --dry-run                 show the payload without signing it
   show-request KYNREQ1...             read the code the customer sent
@@ -1350,6 +1366,7 @@ function guiApi() {
         cap: body?.cap,
         used: body?.used,
         note: body?.note,
+        adopt: Boolean(body?.adopt),
         dryRun: Boolean(body?.dryRun),
       });
       if (body?.dryRun) return { preview: result.preview };

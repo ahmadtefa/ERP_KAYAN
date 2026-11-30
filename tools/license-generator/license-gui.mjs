@@ -130,6 +130,7 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
       <div>
         <label>الترخيص — licence</label>
         <select id="licence"></select>
+        <input id="licence-manual" placeholder="أو اكتب رقم الترخيص من شاشة العميل (للشركة الإضافية فقط) — or type the licence id from the customer screen (COMPANY only): lic_…" dir="ltr">
       </div>
     </div>
 
@@ -425,7 +426,8 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
   function issueBody(dryRun) {
     var body = {
       type: $('type').value,
-      licenceId: $('licence').value,
+      licenceId: ($('type').value === 'COMPANY' && $('licence-manual').value.trim()) ? $('licence-manual').value.trim() : $('licence').value,
+      adopt: $('type').value === 'COMPANY' && !!$('licence-manual').value.trim(),
       machineId: $('machine').value.trim() || null,
       request: $('request').value.trim() || null,
       note: $('note').value.trim() || null,
