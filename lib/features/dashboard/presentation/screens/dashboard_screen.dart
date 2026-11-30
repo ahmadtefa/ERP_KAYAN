@@ -173,6 +173,27 @@ class _NotificationsPanel extends ConsumerWidget {
               padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
               child: Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
             )
+          else if (feed.hasError && rows.isEmpty)
+            // Not reading the alerts is not the same as having none.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      arabic
+                          ? 'تعذّر تحميل التنبيهات، فلا يمكن الجزم بعدم وجود ما يحتاج إلى انتباهك. تحقّق من الاتصال بالخادم ثم أعد المحاولة.'
+                          : 'The alerts could not be loaded, so it is not known whether anything needs your attention. Check the connection to the server and try again.',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => ref.invalidate(notificationFeedProvider),
+                    child: Text(arabic ? 'إعادة المحاولة' : 'Retry'),
+                  ),
+                ],
+              ),
+            )
           else if (rows.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),

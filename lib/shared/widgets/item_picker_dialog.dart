@@ -189,6 +189,10 @@ class _ItemPickerDialogState extends ConsumerState<ItemPickerDialog> {
                               )) {
                                 return '—';
                               }
+                              // A failed or unfinished stock request is "unknown",
+                              // never zero: showing 0.0000 would tell a cashier
+                              // that stock they cannot see is not there.
+                              if (!snapshot.hasData) return '—';
                               return stock[text(row, 'id')] ?? '0.0000';
                             },
                           ),

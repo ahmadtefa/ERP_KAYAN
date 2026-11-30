@@ -838,14 +838,17 @@ class _NotificationBellState extends ConsumerState<NotificationBell> {
   @override
   Widget build(BuildContext context) {
     final foreground = widget.foreground;
-    final count = ref.watch(notificationCountProvider).asData?.value ?? 0;
+    final countAsync = ref.watch(notificationCountProvider);
+    final count = countAsync.asData?.value ?? 0;
+    // A failed read is "unknown", not zero: show a mark instead of hiding the badge.
+    final unknown = countAsync.hasError && !countAsync.hasValue;
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     return IconButton(
       tooltip: arabic ? 'التنبيهات' : 'Notifications',
       onPressed: () => context.go(AppRoutes.notifications),
       icon: Badge(
-        isLabelVisible: count > 0,
-        label: Text(count > 99 ? '٩٩+' : '$count'),
+        isLabelVisible: count > 0 || unknown,
+        label: Text(unknown ? '!' : (count > 99 ? '٩٩+' : '$count')),
         child: Icon(
           Icons.notifications_none_rounded,
           size: 19,
