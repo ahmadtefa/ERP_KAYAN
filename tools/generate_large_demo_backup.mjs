@@ -34,6 +34,9 @@ const arg = (name, fallback) => {
 };
 const ITEM_COUNT = Number(arg('items', 3000));
 const DAYS = Number(arg('days', 330));
+// A file for one particular installation: every company id in it is that installation's company id,
+// so even a build that does not re-stamp company ids on restore accepts it.
+const TARGET_COMPANY_ID = arg('company-id', '');
 const OUT = arg('out', join(root, 'backend', 'dist-demo', 'almarwa-large-data-kayan.json'));
 const PASSWORD = 'Admin@12345';
 
@@ -852,7 +855,12 @@ const file = {
   counts, tables, rawTables,
 };
 mkdirSync(dirname(OUT), { recursive: true });
-writeFileSync(OUT, JSON.stringify(file), 'utf8');
+let json = JSON.stringify(file);
+if (TARGET_COMPANY_ID) {
+  if (!/^[0-9a-f-]{36}$/i.test(TARGET_COMPANY_ID)) throw new Error('--company-id must be a UUID');
+  json = json.split(companyId).join(TARGET_COMPANY_ID);
+}
+writeFileSync(OUT, json, 'utf8');
 console.log(`wrote ${OUT}`);
 console.log(JSON.stringify(counts));
 console.log(`stock value ${(stockValue / 100).toFixed(2)} EGP, movements ${movements.length}`);
