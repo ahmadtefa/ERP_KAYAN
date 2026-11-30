@@ -611,7 +611,9 @@ export class InventoryAnalysisService {
     const documents = await this.prisma.stockDocument.findMany({
       where: {
         companyId,
-        kind: kind as never,
+        // Count sessions post their variance as an ADJUSTMENT document linked to the session
+        // (stockTakeSessionId); nothing writes kind COUNT, so reading COUNT showed an empty report.
+        ...(kind === 'COUNT' ? { kind: 'ADJUSTMENT' as never, stockTakeSessionId: { not: null } } : { kind: kind as never }),
         deletedAt: null,
         ...(scope !== null ? { branchId: { in: scope } } : {}),
         ...(filter.warehouseIds ? {
