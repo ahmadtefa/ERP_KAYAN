@@ -789,6 +789,8 @@ class _StockVoucherCreateScreenState
   final _lines = <_VoucherLine>[_VoucherLine()];
   String? _warehouse, _center, _scope;
   int? _editVersion;
+  bool get _mayEnterCost =>
+      ref.read(currentUserProvider)?.can('inventory.cost.read') ?? false;
   bool get _editing => widget.initialDocument != null;
   bool get _useDedicatedVoucherPermission =>
       ref.read(currentUserProvider)?.can('inventory.stock.voucher.create') == true;
@@ -1319,7 +1321,8 @@ class _StockVoucherCreateScreenState
             'quantity': widget.kind == 'ISSUE'
                 ? '-${line.quantity.text.trim()}'
                 : line.quantity.text.trim(),
-            if (widget.kind == 'RECEIPT') 'unitCost': line.cost.text.trim(),
+            if (widget.kind == 'RECEIPT' && _mayEnterCost)
+              'unitCost': line.cost.text.trim(),
           },
       ],
     };
@@ -1885,7 +1888,7 @@ class _StockVoucherCreateScreenState
                                             ),
                                           ),
                                         ),
-                                      if (widget.kind == 'RECEIPT')
+                                      if (widget.kind == 'RECEIPT' && _mayEnterCost)
                                         TextFormField(
                                           controller: line.cost,
                                           onChanged: (_) =>

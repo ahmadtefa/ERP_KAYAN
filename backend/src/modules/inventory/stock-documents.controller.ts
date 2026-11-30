@@ -73,14 +73,21 @@ export class StockDocumentsController {
       assertWarehouseAccess(user, body.toWarehouseId as string, 'issue');
     }
     const voucherKind = String(body.voucherKind ?? '').toUpperCase();
+    let mayPriceReceipt = canReadCost(user);
     if (voucherKind === 'RECEIPT' || voucherKind === 'ISSUE') {
       assertWarehouseAccess(
         user,
         body.toWarehouseId as string,
         voucherKind === 'RECEIPT' ? 'receive' : 'issue',
       );
+      // Receiving does not need the cost grant: a keeper without it receives by
+      // quantity and the service prices the lines from the item.
       if (voucherKind === 'RECEIPT') {
-        assertWarehouseAccess(user, body.toWarehouseId as string, 'cost');
+        try {
+          assertWarehouseAccess(user, body.toWarehouseId as string, 'cost');
+        } catch {
+          mayPriceReceipt = false;
+        }
       }
     }
     // A transfer leaves one shelf and arrives at another, so it is checked on
@@ -101,7 +108,7 @@ export class StockDocumentsController {
     if (idempotencyKey?.trim() && body.idempotencyKey === undefined) {
       body.idempotencyKey = idempotencyKey.trim();
     }
-    return this.service.create(user.companyId, user.branchId, user.userId, body as never, canReadCost(user));
+    return this.service.create(user.companyId, user.branchId, user.userId, body as never, mayPriceReceipt);
   }
 
   /// Storekeepers may prepare voucher documents without receiving the broader

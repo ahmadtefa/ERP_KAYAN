@@ -350,12 +350,10 @@ export class StockDocumentsService {
       : null;
     const voucherKind = dto.voucherKind === undefined ? null : String(dto.voucherKind).toUpperCase();
     if (voucherKind !== null && !['RECEIPT', 'ISSUE'].includes(voucherKind)) throw new BadRequestException({ code: 'STOCKVOUCHER_KIND_UNKNOWN', message: 'Unknown stock voucher kind' });
-    // A receipt records inventory valuation. The controller also checks the
-    // warehouse cost grant, but enforce the service contract so internal and
-    // background callers cannot submit a cost without cost-read authority.
-    if (voucherKind === 'RECEIPT' && !mayReadCost) {
-      throw new ForbiddenException({ code: 'STOCKVOUCHER_COST_PERMISSION', message: 'inventory.cost.read permission is required to record receipt unit costs' });
-    }
+    // A storekeeper without the cost permission may still receive goods by
+    // quantity. Their lines are priced from the item's own purchase price (0
+    // when none is set); anyone with the cost permission can correct the cost
+    // on the draft before it is posted. A cost they send anyway is ignored.
     if (voucherKind && (!branchId || branchId !== targetBranch)) throw new BadRequestException({ code: 'STOCKVOUCHER_OTHER_BRANCH', message: 'Stock voucher must belong to the signed-in branch' });
     if (voucherKind && !identity) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_INVALID', message: 'idempotencyKey is required for stock vouchers' });
 
@@ -454,7 +452,7 @@ export class StockDocumentsService {
       for (const [index, raw] of dto.lines.entries()) {
         const item = await itemModel.findFirst({
           where: { id: raw.itemId, companyId, deletedAt: null },
-          select: { id: true, isStockTracked: true, code: true, unit: true, units: true },
+          select: { id: true, isStockTracked: true, code: true, unit: true, units: true, purchasePrice: true },
         });
         if (!item) throw new BadRequestException({ code: 'LINE_ITEM_MISSING', message: `Line ${index + 1}: the item does not exist` });
         if (!item.isStockTracked) {
@@ -470,11 +468,13 @@ export class StockDocumentsService {
           raw.countedQuantity === undefined
             ? null
             : parseDocumentQuantity(raw.countedQuantity, `Line ${index + 1} counted quantity`);
-        if (voucherKind === 'RECEIPT' && (raw.unitCost === undefined || raw.unitCost === null || raw.unitCost === '')) {
+        const keeperReceipt = voucherKind === 'RECEIPT' && !mayReadCost;
+        if (voucherKind === 'RECEIPT' && !keeperReceipt && (raw.unitCost === undefined || raw.unitCost === null || raw.unitCost === '')) {
           throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_UNIT_COST_REQUIRED', message: `Line ${index + 1}: receipt unit cost is required` });
         }
-        const unitCost =
-          raw.unitCost === undefined
+        const unitCost = keeperReceipt
+          ? new Prisma.Decimal((item as { purchasePrice?: Prisma.Decimal | string | number | null }).purchasePrice ?? 0)
+          : raw.unitCost === undefined
             ? new Prisma.Decimal(0)
             : this.decimal(raw.unitCost, `Line ${index + 1} unit cost`);
 
@@ -810,7 +810,7 @@ export class StockDocumentsService {
         if (raw.id && (!old || used.has(raw.id))) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_ID_INVALID', message: `Line ${index + 1}: invalid or duplicate line id` });
         if (raw.id) used.add(raw.id);
         if (raw.unitId) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_UNIT_NAME_REQUIRED', message: `Line ${index + 1}: use unitName when editing a voucher` });
-        const item = await tx.item.findFirst({ where: { id: raw.itemId, companyId, deletedAt: null }, select: { id: true, isStockTracked: true, code: true, unit: true, units: true } });
+        const item = await tx.item.findFirst({ where: { id: raw.itemId, companyId, deletedAt: null }, select: { id: true, isStockTracked: true, code: true, unit: true, units: true, purchasePrice: true } });
         if (!item || !item.isStockTracked) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_ITEM_MISSING', message: `Line ${index + 1}: the stock item does not exist` });
         const entered = parseDocumentQuantity(raw.quantity, `Line ${index + 1} quantity`);
         if ((document.voucherKind === 'RECEIPT' && !entered.isPositive()) ||
@@ -841,7 +841,8 @@ export class StockDocumentsService {
         const sameSavedItem = old !== undefined && old.itemId === item.id;
         const preserveHiddenCost = !mayReadCost && sameSavedItem &&
           (document.voucherKind === 'ISSUE' || costMissing);
-        if (document.voucherKind === 'RECEIPT' && costMissing && !preserveHiddenCost) {
+        const keeperNewLine = document.voucherKind === 'RECEIPT' && !mayReadCost && costMissing && !preserveHiddenCost;
+        if (document.voucherKind === 'RECEIPT' && costMissing && !preserveHiddenCost && !keeperNewLine) {
           throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_UNIT_COST_REQUIRED', message: `Line ${index + 1}: receipt unit cost is required` });
         }
         // Editors without purchase-price visibility can still update quantities
@@ -849,6 +850,8 @@ export class StockDocumentsService {
         // receipt line still needs an explicitly supplied cost.
         const unitCost = preserveHiddenCost
           ? old.unitCost
+          : keeperNewLine
+            ? new Prisma.Decimal((item as { purchasePrice?: Prisma.Decimal | string | number | null }).purchasePrice ?? 0)
           : raw.unitCost === undefined || raw.unitCost === null || raw.unitCost === ''
             ? new Prisma.Decimal(0)
             : this.decimal(raw.unitCost, `Line ${index + 1} unit cost`);

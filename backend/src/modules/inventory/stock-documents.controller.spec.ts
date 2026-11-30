@@ -92,29 +92,40 @@ describe('stock document warehouse access', () => {
     expect(result).toMatchObject({ id: 'doc-visible' });
   });
 
-  it('requires warehouse cost visibility to create a receipt voucher', () => {
+  it('lets a keeper without the warehouse cost grant receive by quantity, priced by the server', () => {
+    service.create.mockClear();
+    controller.create(
+      user({
+        permissions: ['inventory.stock.adjust', 'inventory.cost.read'],
+        warehouseAccess: [
+          {
+            warehouseId: 'warehouse-visible',
+            canView: true,
+            canReceive: true,
+            canIssue: false,
+            canTransfer: false,
+            canCount: false,
+            canApprove: false,
+            canSeeCost: false,
+          },
+        ],
+      }),
+      { kind: 'ADJUSTMENT', voucherKind: 'RECEIPT', toWarehouseId: 'warehouse-visible' },
+    );
+    expect(service.create).toHaveBeenCalledTimes(1);
+    expect(service.create.mock.calls[0][4]).toBe(false);
+  });
+
+  it('still refuses a receipt on a warehouse the user may not receive into', () => {
+    service.create.mockClear();
     expect(() =>
       controller.create(
         user({
-          permissions: ['inventory.stock.adjust', 'inventory.cost.read'],
           warehouseAccess: [
-            {
-              warehouseId: 'warehouse-visible',
-              canView: true,
-              canReceive: true,
-              canIssue: false,
-              canTransfer: false,
-              canCount: false,
-              canApprove: false,
-              canSeeCost: false,
-            },
+            { warehouseId: 'warehouse-visible', canView: true, canReceive: false, canIssue: false, canTransfer: false, canCount: false, canApprove: false, canSeeCost: true },
           ],
         }),
-        {
-          kind: 'ADJUSTMENT',
-          voucherKind: 'RECEIPT',
-          toWarehouseId: 'warehouse-visible',
-        },
+        { kind: 'ADJUSTMENT', voucherKind: 'RECEIPT', toWarehouseId: 'warehouse-visible' },
       ),
     ).toThrow(ForbiddenException);
     expect(service.create).not.toHaveBeenCalled();
