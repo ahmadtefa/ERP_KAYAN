@@ -1375,6 +1375,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
             }
 
             Future<void> submit() async {
+              if (saving) return;
               final found = <String, String>{};
               if (lines.isEmpty) {
                 found['lines'] = _arabic
