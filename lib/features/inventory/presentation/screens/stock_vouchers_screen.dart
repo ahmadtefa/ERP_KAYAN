@@ -1846,7 +1846,7 @@ class _StockVoucherCreateScreenState
                                         controller: line.quantity,
                                         onChanged: (_) =>
                                             _edited('$at.quantity'),
-                                        keyboardType: TextInputType.number,
+                                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                         decoration: InputDecoration(
                                           labelText: line.unitName == null
                                               ? _label(
@@ -1893,7 +1893,7 @@ class _StockVoucherCreateScreenState
                                           controller: line.cost,
                                           onChanged: (_) =>
                                               _edited('$at.unitCost'),
-                                          keyboardType: TextInputType.number,
+                                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                           decoration: InputDecoration(
                                             labelText: _label(
                                               context,
