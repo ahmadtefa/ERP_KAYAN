@@ -546,7 +546,10 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
     return actions;
   }
 
+  bool _acting = false;
+
   Future<void> _approve(Json row) async {
+    if (_acting) return;
     final confirmed = await confirmAction(
       context,
       title: _arabic ? 'اعتماد الجرد' : 'Approve the count',
@@ -561,6 +564,7 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
   }
 
   Future<void> _post(Json row) async {
+    if (_acting) return;
     final confirmed = await confirmAction(
       context,
       title: _arabic ? 'ترحيل الجرد' : 'Post the count',
@@ -586,12 +590,15 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
   }
 
   Future<void> _send(String path) async {
+    if (_acting) return;
+    _acting = true;
     try {
       await ref.read(apiClientProvider).post(path);
       if (mounted) showMessage(context, _arabic ? 'تم' : 'Done');
     } catch (error) {
       if (mounted) showMessage(context, error, error: true);
     } finally {
+      _acting = false;
       if (mounted) {
         await _refreshAfterAction(path.endsWith('/post') ? 'post' : 'approve');
       }
