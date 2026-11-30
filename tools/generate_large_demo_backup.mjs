@@ -942,6 +942,51 @@ ext.quotationColumnTemplate = [{
   createdAt: now, updatedAt: now, createdBy: admin.id, updatedBy: admin.id, deletedAt: null,
 }];
 
+// ------------------------------------------------ raw tables: currencies, reps, withholding, cheques
+rawExt.currencies = [['EGP', 'جنيه مصري', 'Egyptian pound', 'ج.م'], ['USD', 'دولار أمريكي', 'US dollar', '$'], ['EUR', 'يورو', 'Euro', '€']].map(([code, nameAr, nameEn, symbol]) => ({
+  id: uuid(142), companyId, code, nameAr, nameEn, symbol, isActive: true, createdBy: admin.id, createdAt: now, updatedAt: now,
+}));
+rawExt.exchange_rates = [];
+for (const [code, base] of [['USD', 49.5], ['EUR', 53.2]]) {
+  for (let m = 0; m < 4; m++) {
+    const d = new Date(Date.UTC(2026, 7 + m, 1));
+    if (d > endDate) break;
+    rawExt.exchange_rates.push({ id: uuid(143), companyId, currencyCode: code, rateDate: dayOf(d), rate: (base + m * 0.35).toFixed(8), note: 'سعر تجريبي', createdBy: admin.id, createdAt: iso(d) });
+  }
+}
+rawExt.sales_reps = [['Mahmoud Adel', 'محمود عادل', '1.5'], ['Hany Samir', 'هاني سمير', '2.0'], ['Mona Fathy', 'منى فتحي', '1.0']].map(([nameEn, nameAr, ratePercent]) => ({
+  id: uuid(144), companyId, nameEn, nameAr, ratePercent, active: true, createdAt: now, updatedAt: now,
+}));
+rawExt.withholding_rates = [
+  { id: uuid(145), companyId, code: 'WHT-PAY-1', nameAr: 'خصم من المنبع على الموردين 1%', nameEn: 'Withholding on suppliers 1%', direction: 'PAYABLE', ratePercent: '1.0000', accountId: acct(AC.ap === '02010101' ? '02010201' : '2101'), isActive: true, createdBy: admin.id, createdAt: now, updatedAt: now },
+  { id: uuid(145), companyId, code: 'WHT-REC-1', nameAr: 'خصم من المنبع على العملاء 1%', nameEn: 'Withholding on customers 1%', direction: 'RECEIVABLE', ratePercent: '1.0000', accountId: ACC.vatIn, isActive: true, createdBy: admin.id, createdAt: now, updatedAt: now },
+];
+rawExt.cheques = []; rawExt.cheque_events = [];
+{
+  const banks = ['البنك الأهلي المصري', 'بنك مصر', 'البنك التجاري الدولي'];
+  const statuses = ['HELD', 'HELD', 'DEPOSITED', 'HELD', 'BOUNCED', 'HELD', 'CANCELLED', 'HELD', 'HELD', 'DEPOSITED', 'HELD', 'HELD'];
+  statuses.forEach((status, i) => {
+    const received = i < 8;
+    const issue = new Date(openingDate.getTime() + (40 + i * 17) * 86400000);
+    const due = new Date(issue.getTime() + 30 * 86400000);
+    const id = uuid(146);
+    const customer = customers[(i * 11) % customers.length], supplier = suppliers[(i * 5) % suppliers.length];
+    rawExt.cheques.push({
+      id, companyId, branchId: branches[0].id, direction: received ? 'RECEIVED' : 'ISSUED', chequeNumber: `CHQ-${pad(100200 + i, 6)}`, bankName: banks[i % 3],
+      partyName: received ? (customer.nameAr ?? customer.nameEn) : (supplier.nameAr ?? supplier.nameEn), customerId: received ? customer.id : null, supplierId: received ? null : supplier.id,
+      cashAccountId: cashAccounts[1].id, amount: money(1500000 + i * 250000), currency: 'EGP', issueDate: dayOf(issue), dueDate: dayOf(due), status, allocations: null, voucherId: null,
+      notes: null, createdBy: admin.id, createdAt: iso(issue), updatedAt: iso(issue),
+    });
+    rawExt.cheque_events.push({ id: uuid(147), chequeId: id, action: 'REGISTER', fromStatus: null, toStatus: 'HELD', note: null, voucherId: null, userId: admin.id, at: iso(issue) });
+    if (status !== 'HELD') {
+      const action = { DEPOSITED: 'DEPOSIT', BOUNCED: 'BOUNCE', CANCELLED: 'CANCEL' }[status];
+      const from = status === 'BOUNCED' ? 'DEPOSITED' : 'HELD';
+      if (status === 'BOUNCED') rawExt.cheque_events.push({ id: uuid(147), chequeId: id, action: 'DEPOSIT', fromStatus: 'HELD', toStatus: 'DEPOSITED', note: null, voucherId: null, userId: admin.id, at: iso(due) });
+      rawExt.cheque_events.push({ id: uuid(147), chequeId: id, action, fromStatus: from, toStatus: status, note: null, voucherId: null, userId: admin.id, at: iso(new Date(due.getTime() + 86400000)) });
+    }
+  });
+}
+
 // -------------------------------------------------------------- balances
 const stockBalances = new Map();
 const warehouseStockBalances = [];
