@@ -193,10 +193,10 @@ describe('sales invoice write responses honour cost permission', () => {
     const controller = new SalesInvoicesController(service as never);
     const principal = {userId:'u',companyId:'c',branchId:'b',username:'test',isSuperAdmin:false,permissions:['sales.price.read']};
     const dto = {lines:[]} as never;
-    controller.create(principal,dto);
-    controller.updateDraft(principal,'i',dto);
-    controller.post(principal,'i');
-    controller.reverse(principal,'i');
+    await controller.create(principal,dto);
+    await controller.updateDraft(principal,'i',dto);
+    await controller.post(principal,'i');
+    await controller.reverse(principal,'i');
     expect(service.create).toHaveBeenLastCalledWith('c','b','u',dto,undefined,false,{mayReadStock:false});
     expect(service.updateDraft).toHaveBeenLastCalledWith('c','b','u','i',dto,false,{mayReadStock:false});
     // Posting now also carries what the caller is allowed to do about expired
@@ -208,10 +208,10 @@ describe('sales invoice write responses honour cost permission', () => {
     }, { mayDiscloseBalance: false, mayReadStock: false, mayReadInvoice: false }, ['b']);
     expect(service.reverse).toHaveBeenLastCalledWith('c','u','i',false,['b']);
     const allowed = {...principal,permissions:['sales.price.read','inventory.cost.read']};
-    controller.create(allowed,dto);
-    controller.updateDraft(allowed,'i',dto);
-    controller.post(allowed,'i');
-    controller.reverse(allowed,'i');
+    await controller.create(allowed,dto);
+    await controller.updateDraft(allowed,'i',dto);
+    await controller.post(allowed,'i');
+    await controller.reverse(allowed,'i');
     expect(service.create).toHaveBeenLastCalledWith('c','b','u',dto,undefined,true,{mayReadStock:false});
     expect(service.updateDraft).toHaveBeenLastCalledWith('c','b','u','i',dto,true,{mayReadStock:false});
     expect(service.post).toHaveBeenLastCalledWith('c','u','i',true,{
@@ -232,15 +232,15 @@ describe('return write responses honour cost permission on both sides', () => {
     const body = {originalInvoiceId:'i'};
     for (const allowed of [false,true]) {
       const caller = {...principal,permissions:allowed ? ['sales.price.read','inventory.cost.read'] : ['sales.price.read']};
-      controller.createSales(caller,body);
-      controller.postSales(caller,'i');
-      controller.reverseSales(caller,'i');
+      await controller.createSales(caller,body);
+      await controller.postSales(caller,'i');
+      await controller.reverseSales(caller,'i');
       expect(service.createSalesReturn).toHaveBeenLastCalledWith('c','b','u',body,allowed);
       expect(service.postSalesReturn).toHaveBeenLastCalledWith('c','u','i',allowed,['b']);
       expect(service.reverse).toHaveBeenLastCalledWith('c','u','sales','i',allowed,['b']);
-      controller.createPurchase(caller,body);
-      controller.postPurchase(caller,'i');
-      controller.reversePurchase(caller,'i');
+      await controller.createPurchase(caller,body);
+      await controller.postPurchase(caller,'i');
+      await controller.reversePurchase(caller,'i');
       expect(service.createPurchaseReturn).toHaveBeenLastCalledWith('c','b','u',body,allowed);
       expect(service.postPurchaseReturn).toHaveBeenLastCalledWith('c','u','i',allowed,['b']);
       expect(service.reverse).toHaveBeenLastCalledWith('c','u','purchases','i',allowed,['b']);

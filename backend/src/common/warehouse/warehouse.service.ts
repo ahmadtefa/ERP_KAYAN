@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { grantsOf } from './warehouse-access';
+import { assertWarehouseAccess, grantsOf, WarehouseAccessUser, WarehouseAction } from './warehouse-access';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { composeQuantity, trimZeros } from '../units/unit-math';
@@ -543,6 +543,53 @@ export class WarehouseService {
    * somehow has none, because refusing to post a sale over a missing master
    * record would be the wrong answer.
    */
+  /// Sales and purchase documents move stock too, so a person restricted to
+  /// some warehouses may not post them against another one. The stock screens
+  /// already refuse; this closes the same door for invoices and returns.
+  /// A document naming no warehouse uses the branch default, so that is the
+  /// shelf checked. Service-only documents (no item lines) are not stock.
+  async assertDocumentAccess(
+    user: WarehouseAccessUser | null | undefined,
+    side: 'sales' | 'purchases',
+    companyId: string,
+    id: string,
+    phase: 'post' | 'reverse',
+  ): Promise<void> {
+    if (!grantsOf(user)) return;
+    const select = { branchId: true, warehouseId: true, documentType: true, lines: { select: { itemId: true } } } as const;
+    const doc =
+      side === 'sales'
+        ? await this.prisma.salesInvoice.findFirst({ where: { id, companyId, deletedAt: null }, select })
+        : await this.prisma.purchaseInvoice.findFirst({ where: { id, companyId, deletedAt: null }, select });
+    if (!doc) return; // the service answers "not found" with its own message
+    const action = documentStockAction(side, String(doc.documentType), phase);
+    await this.assertAccessForNewDocument(user, companyId, doc.branchId, doc.warehouseId, action, doc.lines.some((l) => !!l.itemId));
+  }
+
+  /// For a document being created or edited: the warehouse it names (or the
+  /// branch default) must allow the stock movement the document will make.
+  async assertAccessForNewDocument(
+    user: WarehouseAccessUser | null | undefined,
+    companyId: string,
+    branchId: string | null | undefined,
+    warehouseId: string | null | undefined,
+    action: WarehouseAction,
+    hasItemLines = true,
+  ): Promise<void> {
+    if (!grantsOf(user) || !hasItemLines) return;
+    let target = warehouseId ?? null;
+    if (!target && !branchId) return;
+    if (!target) {
+      const fallback = await this.prisma.warehouse.findFirst({
+        where: { companyId, branchId: branchId!, deletedAt: null },
+        orderBy: [{ isDefault: 'desc' }, { code: 'asc' }],
+        select: { id: true },
+      });
+      target = fallback?.id ?? null;
+    }
+    assertWarehouseAccess(user, target, action);
+  }
+
   async resolve(
     tx: Prisma.TransactionClient,
     companyId: string,
@@ -862,4 +909,13 @@ export function visibleWarehouseIds(user: {
   const grants = grantsOf(user as Parameters<typeof grantsOf>[0]);
   if (grants === null) return undefined;
   return grants.filter((grant) => grant.canView).map((grant) => grant.warehouseId);
+}
+
+/// Which shelf permission a posting or reversal needs: goods leave on a sale
+/// and on a purchase return, and arrive on a purchase and a sales return.
+export function documentStockAction(side: 'sales' | 'purchases', documentType: string, phase: 'post' | 'reverse'): WarehouseAction {
+  const credit = documentType === 'CREDIT_NOTE' || documentType === 'DEBIT_NOTE';
+  const goodsLeave = side === 'sales' ? !credit : credit;
+  const leavesNow = phase === 'post' ? goodsLeave : !goodsLeave;
+  return leavesNow ? 'issue' : 'receive';
 }

@@ -1,3 +1,4 @@
+import { WarehouseService } from '../../common/warehouse/warehouse.service';
 import { branchReadScope } from '../../common/auth/branch-read-scope';
 import { Body, Controller, Delete, Get, NotFoundException, Optional, Param, Post, Put, Query, ForbiddenException } from '@nestjs/common';
 import {
@@ -22,6 +23,7 @@ export class SalesInvoicesController {
   constructor(
     private readonly service: SalesInvoicesService,
     @Optional() private readonly credit?: CustomerCreditService,
+    @Optional() private readonly warehouses?: WarehouseService,
   ) {}
 
   private redact(user: AuthUser, response: unknown) {
@@ -48,17 +50,19 @@ export class SalesInvoicesController {
 
   @Post()
   @RequirePermissions('sales.invoices.create')
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreateSalesInvoiceDto) {
+  async create(@CurrentUser() user: AuthUser, @Body() dto: CreateSalesInvoiceDto) {
+    await this.warehouses?.assertAccessForNewDocument(user, user.companyId, user.branchId, dto.warehouseId, 'issue', Boolean(dto.lines?.some((l: { itemId?: string }) => l.itemId)));
     return this.service.create(user.companyId, user.branchId, user.userId, dto, undefined, canReadCost(user), { mayReadStock: user.isSuperAdmin || (user.permissions ?? []).includes('inventory.stock.read') }).then((result) => this.redact(user, result));
   }
 
   @Put(':id')
   @RequirePermissions('sales.invoices.create')
-  updateDraft(
+  async updateDraft(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: CreateSalesInvoiceDto,
   ) {
+    await this.warehouses?.assertAccessForNewDocument(user, user.companyId, user.branchId, dto.warehouseId, 'issue', Boolean(dto.lines?.some((l: { itemId?: string }) => l.itemId)));
     // A user who cannot see prices gets an editor with the prices hidden; saving it would overwrite them with zero.
     if (!canReadSalePrice(user)) {
       throw new ForbiddenException({ code: 'PRICE_PERMISSION_REQUIRED_TO_EDIT', message: 'You cannot see the prices on this invoice, so you cannot edit it. Ask the administrator for the permission "sales.price.read" (view sales prices).', params: { permission: 'sales.price.read' } });
@@ -86,11 +90,12 @@ export class SalesInvoicesController {
   /// route does nothing on its own.
   @Post(':id/post')
   @RequirePermissions('sales.invoices.post')
-  post(
+  async post(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() body?: { expiredIssueReason?: string } | undefined,
   ) {
+    await this.warehouses?.assertDocumentAccess(user, 'sales', user.companyId, id, 'post');
     const mayIssueExpired =
       user.isSuperAdmin ||
       (user.permissions ?? []).includes('inventory.batches.expired.issue');
@@ -125,7 +130,8 @@ export class SalesInvoicesController {
 
   @Post(':id/reverse')
   @RequirePermissions('sales.invoices.post')
-  reverse(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async reverse(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.warehouses?.assertDocumentAccess(user, 'sales', user.companyId, id, 'reverse');
     return this.service.reverse(user.companyId, user.userId, id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result));
   }
 }

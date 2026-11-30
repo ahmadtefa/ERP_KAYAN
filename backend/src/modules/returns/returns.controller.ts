@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
+import { WarehouseService } from '../../common/warehouse/warehouse.service';
+import { Body, Controller, Delete, Get, Optional, Param, Post, Query } from '@nestjs/common';
 import { branchReadScope } from '../../common/auth/branch-read-scope';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -13,7 +14,7 @@ import { ReturnsService } from './returns.service';
 /// list.
 @Controller('returns')
 export class ReturnsController {
-  constructor(private readonly service: ReturnsService) {}
+  constructor(private readonly service: ReturnsService, @Optional() private readonly warehouses?: WarehouseService) {}
 
   private redact(user: AuthUser, response: unknown, side: 'sale' | 'purchase') {
     return redactPriceFields(response, { sale: canReadSalePrice(user), purchase: canReadPurchasePrice(user), cost: canReadCost(user) }, side);
@@ -56,13 +57,15 @@ export class ReturnsController {
 
   @Post('sales/:id/post')
   @RequirePermissions('sales.invoices.post')
-  postSales(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async postSales(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.warehouses?.assertDocumentAccess(user, 'sales', user.companyId, id, 'post');
     return this.service.postSalesReturn(user.companyId, user.userId, id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'sale'));
   }
 
   @Post('sales/:id/reverse')
   @RequirePermissions('sales.invoices.post')
-  reverseSales(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async reverseSales(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.warehouses?.assertDocumentAccess(user, 'sales', user.companyId, id, 'reverse');
     return this.service.reverse(user.companyId, user.userId, 'sales', id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'sale'));
   }
 
@@ -109,13 +112,15 @@ export class ReturnsController {
 
   @Post('purchases/:id/post')
   @RequirePermissions('purchases.invoices.post')
-  postPurchase(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async postPurchase(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.warehouses?.assertDocumentAccess(user, 'purchases', user.companyId, id, 'post');
     return this.service.postPurchaseReturn(user.companyId, user.userId, id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'purchase'));
   }
 
   @Post('purchases/:id/reverse')
   @RequirePermissions('purchases.invoices.post')
-  reversePurchase(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async reversePurchase(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.warehouses?.assertDocumentAccess(user, 'purchases', user.companyId, id, 'reverse');
     return this.service.reverse(user.companyId, user.userId, 'purchases', id, canReadCost(user), branchReadScope(user)).then((result) => this.redact(user, result, 'purchase'));
   }
 }
