@@ -13,6 +13,7 @@ import '../../features/settings/presentation/providers/locale_provider.dart';
 import '../../features/settings/presentation/providers/appearance_provider.dart';
 import '../../shared/extensions/l10n_extension.dart';
 import '../../shared/widgets/app_error_dialog.dart';
+import '../../shared/widgets/authorized_company_logo.dart';
 import '../../shared/widgets/brand_emblem.dart';
 import '../router/draft_exit_guard.dart';
 import '../router/app_router.dart';
@@ -969,15 +970,22 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-class _SidebarBrand extends StatelessWidget {
+class _SidebarBrand extends ConsumerWidget {
   const _SidebarBrand({required this.extended, this.onToggleCollapse});
 
   final bool extended;
   final VoidCallback? onToggleCollapse;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    // The customer's own company logo sits at the top of the sidebar once it is
+    // set in the company settings; until then (or if it cannot be read) the
+    // program emblem stays. The program emblem keeps the login screen, the About
+    // screen and the installer.
+    final companyLogoUrl =
+        ref.watch(companyBrandingProvider).asData?.value?['logoUrl'] as String?;
+    const emblem = BrandEmblem(forceLight: true);
     final logo = Container(
       width: 34,
       height: 34,
@@ -990,7 +998,13 @@ class _SidebarBrand extends StatelessWidget {
           BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 3)),
         ],
       ),
-      child: const BrandEmblem(forceLight: true),
+      child: (companyLogoUrl == null || companyLogoUrl.isEmpty)
+          ? emblem
+          : AuthorizedCompanyLogo(
+              key: const ValueKey('sidebar-company-logo'),
+              url: companyLogoUrl,
+              fallback: emblem,
+            ),
     );
     if (!extended) {
       return Padding(
