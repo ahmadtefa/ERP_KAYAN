@@ -18,6 +18,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { CompanyService } from '../company/company.service';
 import { ExportQueryDto } from './dto/export-query.dto';
 import { ListTablesService } from './list-tables.service';
+import { assertWarehouseUnrestricted } from './warehouse-export-guard';
 import {
   EXPORTABLE_REPORTS,
   ExportableReport,
@@ -224,7 +225,7 @@ export class ExportController {
     // Same redaction as the list's PDF/print routes, so an xlsx/csv download
     // cannot carry a cost column the caller's role was never granted.
     const table = applyPriceVisibility(
-      await this.lists.build(list, user.companyId, query),
+      await this.buildList(user, list, query),
       this.visibility(user, query),
     );
     const header = await this.companyHeader(user.companyId, lang);
@@ -265,7 +266,7 @@ export class ExportController {
     this.allowedExport(user, spec.permission, ListTablesService.exportPermissionFor(spec.permission));
 
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
-    const table = applyPriceVisibility(await this.lists.build(list, user.companyId, query), this.visibility(user, query));
+    const table = applyPriceVisibility(await this.buildList(user, list, query), this.visibility(user, query));
     const header = await this.companyHeader(user.companyId, lang);
 
     const html = toPrintHtml(table, lang, header.name, {
@@ -290,7 +291,7 @@ export class ExportController {
     this.allowedExport(user, spec.permission, ListTablesService.exportPermissionFor(spec.permission));
 
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
-    const table = applyPriceVisibility(await this.lists.build(list, user.companyId, query), this.visibility(user, query));
+    const table = applyPriceVisibility(await this.buildList(user, list, query), this.visibility(user, query));
     const header = await this.companyHeader(user.companyId, lang);
 
     const html = toPrintHtml(table, lang, header.name, {
@@ -301,6 +302,12 @@ export class ExportController {
     response.type('text/html; charset=utf-8');
     response.setHeader('Cache-Control', 'no-store');
     response.send(html);
+  }
+
+  /// One entry for every list route: warehouse-restricted accounts do not get branch totals.
+  private buildList(user: AuthUser, list: string, query: ExportQueryDto & Record<string, string>) {
+    if (!user.isSuperAdmin) assertWarehouseUnrestricted(user, list);
+    return this.lists.build(list, user.companyId, query);
   }
 
   /// A user's selected/assigned branches constrain single-document exports too;

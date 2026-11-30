@@ -42,6 +42,10 @@ const Map<String, List<String>> inventoryAccessRefusals = {
     'اختر فرعًا من فروعك المخصصة لتشغيل هذا التقرير. لم يتغير شيء.',
     'Choose one of your assigned branches to run this report. Nothing changed.',
   ],
+  'EXPORT_STOCK_WAREHOUSE_RESTRICTED': [
+    'ملف المخزون يعرض إجمالي الفرع، ولا يتاح لحساب مقيّد بمخازن محددة. اطلب الملف من مدير المخازن أو استخدم عرض أرصدة مخازنك على الشاشة. لم يتغير شيء.',
+    'The stock file shows branch totals and is unavailable with restricted warehouse access. Ask a warehouse manager for the file or use your warehouse balances on screen. Nothing changed.',
+  ],
   'REPORT_NOT_NARROWABLE': [
     'تعذّر حصر هذا التقرير بأمان في نطاق صلاحياتك. اختر فرعًا أو مخزنًا محددًا من مخازنك ثم أعد التشغيل. لم يتغير شيء.',
     'This report cannot be safely narrowed to your assigned scope. Choose one specific branch or warehouse of yours and run it again. Nothing changed.',
