@@ -34,6 +34,8 @@ class CountedLineDto {
   /// existing client keeps behaving exactly as it did.
   @IsOptional() @IsString() @MaxLength(40) unitName?: string;
   @IsOptional() @IsString() notes?: string;
+  /// Set when the counter confirms a recount: the line already holds another counter's different figure.
+  @IsOptional() @IsBoolean() confirmOverwrite?: boolean;
 }
 
 class RecordStockTakeDto {

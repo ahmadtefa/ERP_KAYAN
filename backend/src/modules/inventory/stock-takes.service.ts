@@ -643,6 +643,7 @@ export class StockTakesService {
         /// counting sent.
         unitName?: string;
         notes?: string;
+        confirmOverwrite?: boolean;
       }>;
       finish?: boolean;
     },
@@ -678,6 +679,8 @@ export class StockTakesService {
             id: true,
             systemQuantity: true,
             unitCost: true,
+            countedQuantity: true,
+            countedBy: true,
             item: {
               select: {
                 unit: true,
@@ -726,6 +729,20 @@ export class StockTakesService {
         const counted = resolved.baseQuantity.toDecimalPlaces(MONEY_SCALE);
         if (counted.isNegative()) {
           throw new BadRequestException({ code: 'STOCK_TAKES_RECORD_E150', message: 'A counted quantity cannot be negative.' });
+        }
+        // Another counter already recorded a different figure for this line: overwriting it silently
+        // would erase their count. The second counter must confirm it is a recount.
+        if (
+          line.countedQuantity !== null && line.countedQuantity !== undefined &&
+          line.countedBy && line.countedBy !== userId &&
+          !new Prisma.Decimal(line.countedQuantity).equals(counted) &&
+          entry.confirmOverwrite !== true
+        ) {
+          throw new ConflictException({
+            code: 'STOCKTAKE_LINE_RECOUNT_NEEDED',
+            message: 'Another counter already recorded a different figure for this line. Confirm the recount to replace it. / سجّل عدّاد آخر رقمًا مختلفًا لهذا البند، أكّد إعادة العدّ لاستبداله.',
+            params: { previous: new Prisma.Decimal(line.countedQuantity).toFixed(MONEY_SCALE), line: line.id },
+          });
         }
         const variance = counted.minus(line.systemQuantity);
         await tx.stockTakeLine.update({

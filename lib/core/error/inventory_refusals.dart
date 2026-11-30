@@ -1,6 +1,10 @@
 /// Reviewed sentences for barcode label, batch, unit and stock-movement
 /// refusals: what happened and how to fix it, `[Arabic, English]`.
 const Map<String, List<String>> inventoryRefusals = {
+  'STOCKTAKE_LINE_RECOUNT_NEEDED': [
+    'سجّل عدّاد آخر رقمًا مختلفًا لهذا البند ({previous})، ولا يُستبدل إلا بتأكيد إعادة العدّ. أكّد إعادة العدّ في نافذة الجرد أو اترك رقمه كما هو. لم يُحفظ شيء.',
+    'Another counter already recorded a different figure for this line ({previous}), and it is only replaced when you confirm a recount. Confirm the recount in the count window or leave their figure as it is. Nothing was saved.',
+  ],
   'LABEL_BARCODE_CHARS': [
     'الباركود فيه حرف لا يمكن طباعته على الملصق (خارج حروف Code 128 المسموحة). استخدم أرقامًا وحروفًا إنجليزية ورموزًا عادية فقط. لم يُطبع شيء.',
     'The barcode has a character that cannot be printed on a label (outside the allowed Code 128 characters). Use digits, English letters and ordinary symbols only. Nothing was printed.',

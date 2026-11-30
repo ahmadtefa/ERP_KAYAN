@@ -1076,6 +1076,8 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
     );
   }
 
+  bool _recountAsked = false;
+
   Future<void> _act(String suffix, {Object? body, String? success}) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -1097,6 +1099,32 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
         if (success != null) showMessage(context, success);
       }
     } catch (error) {
+      if (mounted && suffix == 'count' && error is ApiFailure && error.code == 'STOCKTAKE_LINE_RECOUNT_NEEDED' && body is Map<String, dynamic> && !_recountAsked) {
+        // Another counter already recorded a different figure: replacing it needs an explicit yes.
+        final confirmed = await confirmAction(
+          context,
+          title: _t('إعادة عدّ بند معدود', 'Recount a counted line'),
+          message: _t(
+            'سجّل عدّاد آخر رقمًا مختلفًا لأحد البنود. إن تابعت فسيُستبدل رقمه برقمك. هل هذه إعادة عدّ؟',
+            'Another counter recorded a different figure on a line. Continuing replaces their figure with yours. Is this a recount?',
+          ),
+          confirmLabel: _t('نعم، إعادة عدّ', 'Yes, recount'),
+        );
+        if (confirmed && mounted) {
+          _recountAsked = true;
+          final lines = [
+            for (final l in (body['lines'] as List))
+              {...(l as Map<String, dynamic>), 'confirmOverwrite': true},
+          ];
+          setState(() => _busy = false);
+          try {
+            await _act(suffix, body: {...body, 'lines': lines}, success: success);
+          } finally {
+            _recountAsked = false;
+          }
+          return;
+        }
+      }
       if (mounted) {
         if (suffix == 'post') await widget.onChanged(suffix);
         if (mounted) {
