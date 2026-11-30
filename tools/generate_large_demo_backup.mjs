@@ -850,6 +850,98 @@ for (const cc of T.costCenter) {
   });
 }
 
+// ---------------------------------------- cash transfers, sales orders, fixed assets
+const SEQ = { TR: 0, SO: 0, FA: 0, DEP: 0 };
+ext.cashTransfer = [];
+for (let i = 0; i < 6; i++) {
+  const date = new Date(openingDate.getTime() + (20 + i * 35) * 86400000);
+  if (date > endDate) break;
+  const from = cashAccounts[0], to = cashAccounts[1 + (i % 2)];
+  const amount = 500000 + i * 150000; // cents
+  const entry = journal(date, `Cash transfer TR-${pad(i + 1, 6)}`, [
+    { account: glOf(to), debit: amount, credit: 0 },
+    { account: glOf(from), debit: 0, credit: amount },
+  ]);
+  SEQ.TR += 1;
+  ext.cashTransfer.push({
+    id: uuid(135), companyId, branchId: branches[0].id, transferNumber: `TR-${pad(i + 1, 6)}`, transferDate: dayOf(date),
+    fromCashAccountId: from.id, toCashAccountId: to.id, amount: money(amount), currency: 'EGP', description: 'تحويل من الخزينة إلى البنك',
+    status: 'POSTED', journalEntryId: entry.id, postedAt: iso(date), postedBy: admin.id, createdAt: iso(date), updatedAt: iso(date), createdBy: admin.id, deletedAt: null,
+  });
+}
+ext.salesOrder = []; ext.salesOrderLine = [];
+for (let i = 0; i < 6; i++) {
+  const date = new Date(openingDate.getTime() + (30 + i * 28) * 86400000);
+  if (date > endDate) break;
+  const customer = customers[i * 7 % customers.length];
+  const status = ['DRAFT', 'APPROVED', 'APPROVED', 'APPROVED', 'DRAFT', 'APPROVED'][i];
+  const orderId = uuid(136);
+  let sub = 0, tax = 0;
+  const lines = [0, 1, 2].map((k) => {
+    const it = items[(i * 13 + k * 5) % items.length];
+    const q = int(2, 12), price = centsOf(it.salePrice);
+    const net = q * price, t = Math.round(net * 0.14);
+    sub += net; tax += t;
+    return { it, q, price, net };
+  });
+  SEQ.SO += 1;
+  ext.salesOrder.push({
+    id: orderId, companyId, branchId: branches[0].id, customerId: customer.id, orderNumber: `SO-${pad(i + 1, 6)}`, orderDate: dayOf(date),
+    deliveryDate: dayOf(new Date(date.getTime() + 7 * 86400000)), status, currency: 'EGP', subTotal: money(sub), taxAmount: money(tax),
+    totalAmount: money(sub + tax), notes: 'أمر بيع تجريبي', approvedAt: status === 'APPROVED' ? iso(date) : null, approvedBy: status === 'APPROVED' ? admin.id : null,
+    createdAt: iso(date), updatedAt: iso(date), createdBy: admin.id, updatedBy: admin.id, deletedAt: null,
+  });
+  lines.forEach((l, k) => ext.salesOrderLine.push({
+    id: uuid(137), orderId, lineNumber: k + 1, itemId: l.it.id, description: l.it.nameAr ?? l.it.nameEn, quantity: qty(l.q), invoicedQuantity: '0.0000',
+    unitPrice: money(l.price), discountPercent: '0.0000', taxRate: '14.0000', lineTotal: money(l.net), notes: null, unitName: null, unitFactor: null, unitQuantity: null,
+  }));
+}
+ext.fixedAsset = []; ext.depreciationRun = []; ext.assetDepreciation = [];
+{
+  const A_ASSET = acct(EIGHT ? '01020101' : '1201'), A_ACC = acct(EIGHT ? '01020201' : '1203'), A_EXP = acct(EIGHT ? '05020104' : '5105');
+  const defs = [['FA-000001', 'Delivery van', 'سيارة توصيل', 'Vehicles', 48000000, 6000000, 60], ['FA-000002', 'Shelving units', 'أرفف تخزين', 'Furniture', 12000000, 0, 120],
+    ['FA-000003', 'Barcode printer', 'طابعة باركود', 'Equipment', 3600000, 300000, 36]];
+  const acquired = new Date(openingDate.getTime() + 15 * 86400000);
+  const assets = defs.map(([code, en, ar, category, cost, salvage, life]) => {
+    const entry = journal(acquired, `Acquisition ${code}`, [
+      { account: A_ASSET, debit: cost, credit: 0 }, { account: ACC.capital, debit: 0, credit: cost },
+    ]);
+    SEQ.FA += 1;
+    const row = {
+      id: uuid(138), companyId, branchId: branches[0].id, code, nameEn: en, nameAr: ar, description: null, category, purchaseDate: dayOf(acquired), inServiceDate: dayOf(acquired),
+      supplierId: null, purchaseInvoiceId: null, purchaseInvoiceLineId: null, purchaseQuantity: null, cost: money(cost), salvageValue: money(salvage), usefulLifeMonths: life,
+      method: 'STRAIGHT_LINE', assetAccountId: A_ASSET, accumulatedAccountId: A_ACC, expenseAccountId: A_EXP, costCenterId: null, location: 'المخزن الرئيسي', status: 'ACTIVE',
+      acquisitionJournalEntryId: entry.id, disposalDate: null, disposalProceeds: null, disposalJournalEntryId: null,
+      createdAt: iso(acquired), updatedAt: iso(acquired), createdBy: admin.id, updatedBy: admin.id, deletedAt: null,
+    };
+    ext.fixedAsset.push(row);
+    return { row, monthly: Math.floor((cost - salvage) / life), acc: 0 };
+  });
+  for (let m = 0; m < 3; m++) {
+    const runDate = new Date(Date.UTC(2026, m + 1, 0));
+    if (runDate > endDate) break;
+    const periodKey = `${runDate.getUTCFullYear()}-${pad(runDate.getUTCMonth() + 1, 2)}`;
+    const total = assets.reduce((t, a) => t + a.monthly, 0);
+    const runEntry = journal(runDate, `Depreciation ${periodKey}`, [
+      { account: A_EXP, debit: total, credit: 0 }, { account: A_ACC, debit: 0, credit: total },
+    ]);
+    SEQ.DEP += 1;
+    const runId = uuid(139);
+    ext.depreciationRun.push({
+      id: runId, companyId, branchId: branches[0].id, runNumber: `DEP-${pad(m + 1, 6)}`, periodKey, runDate: dayOf(runDate), totalAmount: money(total),
+      journalEntryId: runEntry.id, reversedAt: null, reversalEntryId: null, createdAt: iso(runDate), createdBy: admin.id,
+    });
+    for (const a of assets) {
+      a.acc += a.monthly;
+      ext.assetDepreciation.push({ id: uuid(140), companyId, runId, assetId: a.row.id, periodKey, amount: money(a.monthly), accumulatedAfter: money(a.acc), journalEntryId: runEntry.id, createdAt: iso(runDate) });
+    }
+  }
+}
+ext.quotationColumnTemplate = [{
+  id: uuid(141), companyId, name: 'الأعمدة الافتراضية', columns: ['description', 'quantity', 'unit', 'unitPrice', 'total'], isDefault: true, isActive: true,
+  createdAt: now, updatedAt: now, createdBy: admin.id, updatedBy: admin.id, deletedAt: null,
+}];
+
 // -------------------------------------------------------------- balances
 const stockBalances = new Map();
 const warehouseStockBalances = [];
@@ -936,6 +1028,10 @@ const tables = {
     { companyId, key: 'SALES_QUOTATION', prefix: 'QT', nextValue: (seqs.QT ?? 0) + 1, updatedAt: now },
     { companyId, key: 'STOCK_TAKE', prefix: 'STK', nextValue: (seqs.STK ?? 0) + 1, updatedAt: now },
     { companyId, key: 'purchase_order', prefix: 'PO', nextValue: (seqs.PO ?? 0) + 1, updatedAt: now },
+    { companyId, key: 'CASH_TRANSFER', prefix: 'TR', nextValue: SEQ.TR + 1, updatedAt: now },
+    { companyId, key: 'sales_order', prefix: 'SO', nextValue: SEQ.SO + 1, updatedAt: now },
+    { companyId, key: 'FIXED_ASSET', prefix: 'FA', nextValue: SEQ.FA + 1, updatedAt: now },
+    { companyId, key: 'DEPRECIATION_RUN', prefix: 'DEP', nextValue: SEQ.DEP + 1, updatedAt: now },
   ],
   ...ext,
 };
