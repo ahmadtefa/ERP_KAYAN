@@ -305,6 +305,13 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
   /// Raises a write-off draft: one item, a quantity that leaves stock, and the
   /// reason an approver and an auditor will read. It is only a draft: somebody
   /// else approves it and it is posted afterwards, as the list explains.
+  ///
+  /// Two steps: the first form fixes the warehouse and the item, then the
+  /// shelves that actually hold the item are read, so the second form can name
+  /// the shelf and lot the goods leave from. The server refuses to post a
+  /// write-off over located stock when no shelf is named, and a storekeeper
+  /// cannot repair the draft afterwards, so the choice happens here, before
+  /// the draft exists.
   Future<void> _create() async {
     final api = ref.read(apiClientProvider);
     List<Json> warehouses;
@@ -350,17 +357,18 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
       );
       return;
     }
-    final saved = await showFormSheet(
+    // Step one: the warehouse and the item, so the shelves holding this item
+    // in this warehouse can be read before the quantity form opens.
+    final picked = await showFormSheet(
       context,
       title: _arabic ? 'إعدام جديد' : 'New write-off',
-      submitLabel: _arabic ? 'حفظ كمسودة' : 'Save as draft',
+      submitLabel: _arabic ? 'التالي' : 'Next',
       fields: [
         FieldSpec(
           'warehouseId',
           _arabic ? 'المخزن' : 'Warehouse',
           kind: FieldKind.select,
           required: true,
-          section: _arabic ? 'الصنف والكمية' : 'Item and quantity',
           options: warehouseOptions,
         ),
         FieldSpec(
@@ -371,11 +379,73 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
           searchable: true,
           options: itemOptions,
         ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    final warehouseId = text(picked, 'warehouseId');
+    final itemId = text(picked, 'itemId');
+    // The shelves and lots this item sits on in the chosen warehouse, with the
+    // quantity on each.
+    Json stock;
+    try {
+      stock = await api.getObject(
+        '/inventory/locations/item/$itemId',
+        query: {'warehouseId': warehouseId},
+      );
+    } catch (error) {
+      if (mounted) showMessage(context, error, error: true);
+      return;
+    }
+    if (!mounted) return;
+    final warehouseRows = (stock['warehouses'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .where((row) => text(row, 'warehouseId') == warehouseId)
+        .toList();
+    final locations = warehouseRows.isEmpty
+        ? const <Json>[]
+        : (warehouseRows.first['locations'] as List? ?? const [])
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList();
+    // One option per shelf-and-lot pair that holds stock, so what leaves is
+    // exactly what the picker says: this shelf, this lot, this many units.
+    final shelfOptions = <FieldOption>[];
+    final shelfTargets = <String, (String, String?)>{};
+    for (final location in locations) {
+      final locationId = text(location, 'locationId');
+      final code = text(location, 'code');
+      final label = code.isEmpty ? name(location) : '$code - ${name(location)}';
+      final lots = (location['lots'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .where((row) => (double.tryParse('${row['quantity']}') ?? 0) > 0);
+      for (final lot in lots) {
+        final batchId = lot['batchId']?.toString();
+        final batchNumber = lot['batchNumber']?.toString() ?? '';
+        final value = batchId == null ? locationId : '$locationId|$batchId';
+        shelfTargets[value] = (locationId, batchId);
+        shelfOptions.add(
+          FieldOption(
+            value,
+            batchNumber.isEmpty
+                ? '$label (${lot['quantity']})'
+                : '$label · ${_arabic ? 'دفعة' : 'lot'} $batchNumber (${lot['quantity']})',
+          ),
+        );
+      }
+    }
+    final saved = await showFormSheet(
+      context,
+      title: _arabic ? 'إعدام جديد' : 'New write-off',
+      submitLabel: _arabic ? 'حفظ كمسودة' : 'Save as draft',
+      fields: [
         FieldSpec(
           'quantity',
           _arabic ? 'الكمية المعدومة' : 'Quantity to write off',
           kind: FieldKind.decimal,
           required: true,
+          section: _arabic ? 'الصنف والكمية' : 'Item and quantity',
           validator: (value) {
             final n = double.tryParse(value.trim());
             if (n == null || n <= 0) {
@@ -389,6 +459,17 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
               ? 'اكتب الكمية موجبة؛ تخرج من المخزن عند الترحيل.'
               : 'Enter a positive quantity; it leaves stock when posted.',
         ),
+        if (shelfOptions.isNotEmpty)
+          FieldSpec(
+            'shelf',
+            _arabic ? 'الموقع والدفعة' : 'Location and lot',
+            kind: FieldKind.select,
+            required: true,
+            options: shelfOptions,
+            helper: _arabic
+                ? 'الصنف موزع على مواقع في هذا المخزن؛ اختر الموقع (والدفعة) الذي تخرج منه الكمية.'
+                : 'The item sits on locations in this warehouse; choose the location (and lot) the quantity leaves from.',
+          ),
         FieldSpec(
           'reason',
           _arabic ? 'السبب' : 'Reason',
@@ -404,14 +485,22 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
       ],
       onSubmit: (values) async {
         final quantity = text(values, 'quantity').trim();
+        final target = shelfTargets[text(values, 'shelf')];
+        final line = <String, dynamic>{
+          'itemId': itemId,
+          'quantity': '-$quantity',
+        };
+        if (target != null) {
+          line['storageLocationId'] = target.$1;
+          final batchId = target.$2;
+          if (batchId != null) line['batchId'] = batchId;
+        }
         final body = <String, dynamic>{
           'kind': 'WRITE_OFF',
           'documentDate': DateTime.now().toIso8601String().substring(0, 10),
-          'toWarehouseId': text(values, 'warehouseId'),
+          'toWarehouseId': warehouseId,
           'reason': text(values, 'reason').trim(),
-          'lines': [
-            {'itemId': text(values, 'itemId'), 'quantity': '-$quantity'},
-          ],
+          'lines': [line],
         };
         // The same body keeps the same key, so a retry after an uncertain
         // answer cannot raise a second loss; a changed body gets a new key.

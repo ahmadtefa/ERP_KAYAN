@@ -15,17 +15,67 @@ import 'test_harness.dart';
 /// total quantity that `findAll` adds. Note the lowercase kind and status:
 /// the service lowercases them before sending.
 class _WriteOffsApi extends ApiClient {
-  _WriteOffsApi({this.failList = false, this.signedBySelf = false})
-    : super(
-        AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
-        FakeTokenStore(),
-      );
+  _WriteOffsApi({
+    this.failList = false,
+    this.signedBySelf = false,
+    this.withShelf = false,
+  }) : super(
+         AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
+         FakeTokenStore(),
+       );
 
   bool failList;
   final bool signedBySelf;
+  // When true, the item sits on shelf A-01 as lot LOT-1, so the create form
+  // must ask which shelf and lot the goods leave from.
+  final bool withShelf;
   final posts = <String>[];
   final bodies = <Object?>[];
   final queries = <Map<String, dynamic>?>[];
+
+  @override
+  Future<Map<String, dynamic>> getObject(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    if (path.startsWith('/inventory/locations/item/')) {
+      return {
+        'itemId': 'it-1',
+        'itemCode': 'P100',
+        'unit': 'piece',
+        'warehouses': [
+          if (withShelf)
+            {
+              'warehouseId': 'wh-1',
+              'warehouseCode': 'MAIN',
+              'warehouseNameEn': 'Main store',
+              'warehouseNameAr': 'المخزن الرئيسي',
+              'canAllocate': true,
+              'total': '9.0000',
+              'locations': [
+                {
+                  'locationId': 'loc-1',
+                  'code': 'A-01',
+                  'kind': 'SHELF',
+                  'nameEn': 'Shelf A1',
+                  'nameAr': 'الرف أ١',
+                  'quantity': '9.0000',
+                  'lots': [
+                    {
+                      'batchId': 'lot-1',
+                      'batchNumber': 'LOT-1',
+                      'quantity': '9.0000',
+                    },
+                  ],
+                },
+              ],
+              'unlocated': {'quantity': '0.0000', 'lots': <Object>[]},
+            },
+        ],
+      };
+    }
+    return <String, dynamic>{};
+  }
 
   @override
   Future<List<Map<String, dynamic>>> getList(
@@ -245,6 +295,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('P100 - Solar panel').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Quantity to write off'),
       '4',
@@ -264,6 +316,68 @@ void main() {
     expect((body['lines'] as List).single, {'itemId': 'it-1', 'quantity': '-4'});
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'stock on a shelf makes the form name the shelf and lot it leaves from',
+    (tester) async {
+      final api = _WriteOffsApi(withShelf: true);
+      await pump(
+        tester,
+        api,
+        permissions: const [
+          'inventory.stock.read',
+          'inventory.writeoff.create',
+        ],
+      );
+      await tester.tap(find.text('New write-off').first);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Warehouse'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MAIN - Main store').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SearchableSelectField));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('P100 - Solar panel').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      // The shelf field is required: the server refuses to post a write-off
+      // over located stock when the line names no shelf.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Quantity to write off'),
+        '4',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Reason'),
+        'Broken in transit',
+      );
+      await tester.tap(find.text('Save as draft'));
+      await tester.pumpAndSettle();
+      expect(api.posts, isEmpty);
+      await tester.tap(
+        find.widgetWithText(
+          DropdownButtonFormField<String>,
+          'Location and lot',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A-01 - Shelf A1 · lot LOT-1 (9.0000)').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save as draft'));
+      await tester.pumpAndSettle();
+      expect(api.posts, ['/inventory/stock-documents']);
+      final body = api.bodies.single! as Map;
+      expect((body['lines'] as List).single, {
+        'itemId': 'it-1',
+        'quantity': '-4',
+        'storageLocationId': 'loc-1',
+        'batchId': 'lot-1',
+      });
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('without the adjust grant there is no New write-off button', (
     tester,
