@@ -183,7 +183,7 @@ export class InventoryAnalysisService {
         ...(filter.itemId ? { itemId: filter.itemId } : {}),
         ...(filter.warehouseIds ? { warehouseId: { in: filter.warehouseIds } } : filter.warehouseId ? { warehouseId: filter.warehouseId } : {}),
         ...(scope !== null ? { branchId: { in: scope } } : {}),
-        ...this.rangeWhere(filter),
+        ...this.rangeWhere(filter, 'movementDate'),
       },
       orderBy: [{ movementDate: 'desc' }, { createdAt: 'desc' }],
       take: Math.min(filter.limit ?? 500, 2000),
@@ -614,7 +614,7 @@ export class InventoryAnalysisService {
             ? { fromWarehouseId: filter.warehouseId, toWarehouseId: filter.warehouseId }
             : kind === 'COUNT' ? { toWarehouseId: filter.warehouseId } : { fromWarehouseId: filter.warehouseId }),
         } : {}),
-        ...this.rangeWhere(filter),
+        ...this.rangeWhere(filter, 'documentDate'),
       },
       orderBy: { documentDate: 'desc' },
       take: 2000,
@@ -723,7 +723,7 @@ export class InventoryAnalysisService {
         JOIN "journal_entries" je ON je."id" = jl."journalEntryId"
         JOIN "accounts" a ON a."id" = jl."accountId"
        WHERE je."companyId" = ${companyId}::uuid
-         AND je."status" <> 'DRAFT'
+         AND je."status" IN ('POSTED', 'REVERSED')
          AND a."code" = ${roleCodeSql('inventory', companyId)}
        GROUP BY je."branchId"
     `);
@@ -767,7 +767,7 @@ export class InventoryAnalysisService {
             'items',
           ],
         },
-        ...this.rangeWhere(filter),
+        ...this.rangeWhere(filter, 'createdAt'),
       },
       orderBy: { createdAt: 'desc' },
       take: Math.min(filter.limit ?? 500, 2000),
@@ -789,7 +789,9 @@ export class InventoryAnalysisService {
 
   // ─────────────────────────────────────────────────────────────── helpers
 
-  private rangeWhere(filter: ReportFilter) {
+  /// The date a report is about is the business date of the row, not the day
+  /// it was typed in: a movement entered late still belongs to its own day.
+  private rangeWhere(filter: ReportFilter, field: 'createdAt' | 'movementDate' | 'documentDate') {
     const from = this.date(filter.from);
     const to = this.date(filter.to);
     const range: { gte?: Date; lte?: Date } = {};
@@ -799,7 +801,7 @@ export class InventoryAnalysisService {
       end.setUTCHours(23, 59, 59, 999);
       range.lte = end;
     }
-    return Object.keys(range).length > 0 ? { createdAt: range } : {};
+    return Object.keys(range).length > 0 ? { [field]: range } : {};
   }
 
   private date(value?: string): Date | null {
