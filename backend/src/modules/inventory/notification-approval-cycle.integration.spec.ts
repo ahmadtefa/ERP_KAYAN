@@ -194,7 +194,7 @@ const vmReady =
     expect(await sees(U.other)).toEqual([]);
     // Approval clears the task at once and tells the person who opened the count.
     await prisma.$executeRawUnsafe(`UPDATE stock_take_sessions SET "createdBy"='${REQUESTER}' WHERE id='${STK}'`);
-    const takes = new StockTakesService(prisma as never, undefined as never, undefined as never, undefined as never, undefined as never, { record: async () => undefined } as never, notif);
+    const takes = new StockTakesService(prisma as never, undefined as never, undefined as never, undefined as never, undefined as never, { record: async () => undefined } as never, { get: async () => ({ segregationOfDuties: true }) } as never, notif);
     await takes.approve(COMPANY, MANAGER, STK);
     expect(await sees(U.countApprover)).toEqual([]);
     expect(await sees(nu(REQUESTER, [], ['STOREKEEPER']))).toEqual(['DOCUMENT_APPROVED']);
@@ -234,7 +234,10 @@ const vmReady =
     await ins(W2, 'WRITE_OFF', 'WO-2', '', '');
     const approver = nu(CHIEF, ['inventory.stock.approve'], ['WAREHOUSE_MANAGER']);
     const woApprover = nu(MANAGER, ['inventory.writeoff.approve'], ['WAREHOUSE_MANAGER']);
-    const docs: any = new StockDocumentsService(prisma as never, undefined as never, undefined as never, undefined as never, { record: async () => undefined } as never, { get: async () => ({ segregationOfDuties: false }) } as never, undefined as never, undefined as never, undefined as never, notif);
+    // Segregation of duties on: the author of a write-off cannot approve it.
+    // With the setting off (a one-person company) the same call is allowed -
+    // that half lives in stock-documents.write-off.spec.ts.
+    const docs: any = new StockDocumentsService(prisma as never, undefined as never, undefined as never, undefined as never, { record: async () => undefined } as never, { get: async () => ({ segregationOfDuties: true }) } as never, undefined as never, undefined as never, undefined as never, notif);
     const swallow = (e: Error) => { if (!/findOne|undefined|Cannot read/.test(String(e.stack))) throw e; };
     // Approval before review is refused and raises nothing.
     await expect(docs.transitionVoucher(COMPANY, BRANCH_A, MANAGER, V2, 'APPROVE')).rejects.toThrow(/reviewed before approval/);

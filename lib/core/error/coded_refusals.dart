@@ -143,8 +143,8 @@ const Map<String, List<String>> codedRefusals = {
     'The period {code} is closed, so the reversal cannot be dated {day}. Reverse the entry again and choose a reversal date inside an open period, because a closed period cannot be reopened in the program. Nothing was reversed.',
   ],
   'OPENING_ITEM_HAS_STOCK': [
-    'الصنف {code} له رصيد افتتاحي مسجَّل عند إنشائه. احذف ذلك الرصيد أو اترك الصنف خارج هذا المستند. لم يُحفظ شيء.',
-    'The item {code} already has opening stock recorded when it was created. Remove that opening stock or leave the item out of this document. Nothing was saved.',
+    'الصنف {code} له رصيد افتتاحي أُدخل من نموذج الصنف عند إنشائه، ولا يجوز إدخاله مرة ثانية في مستند الأرصدة الافتتاحية. اختر طريقة واحدة: اترك هذا الصنف خارج المستند ليبقى رصيده كما أُدخل، أو احذف رصيده من الصنف ثم أدخله هنا مع بقية الأصناف. لم يُحفظ شيء.',
+    'The item {code} already has opening stock entered on its own form when it was created, so it cannot be entered again in the opening-balance document. Choose one way: leave this item out of the document so its stock stays as entered, or remove its stock from the item and enter it here with the other items. Nothing was saved.',
   ],
   'OPENING_ACCOUNT_GROUPING': [
     'السطر {line}: الحساب {code} تجميعي ولا يحمل رصيدًا. اختر حسابًا فرعيًا لهذا السطر. لم يُحفظ شيء.',

@@ -25,6 +25,33 @@ final stockTransfersProvider =
       StockTransfersController.new,
     );
 
+/// The Arabic or English name of a transfer status; a status the screen does not know is shown as is.
+String _transferStatusLabel(bool ar, String s) {
+  String t(String a, String e) => ar ? a : e;
+  return switch (s) {
+    'DRAFT' => t('مسودة', 'Draft'),
+    'REVIEWED' => t('قيد المراجعة', 'Reviewed'),
+    'PENDING_APPROVAL' => t('بانتظار الاعتماد', 'Pending approval'),
+    'APPROVED' => t('معتمد', 'Approved'),
+    'DISPATCHING' => t('جارٍ التسليم', 'Dispatching'),
+    'RECEIVING' => t('جارٍ الاستلام', 'Receiving'),
+    'SETTLING' => t('جارٍ التسوية', 'Settling'),
+    'PARTIALLY_DISPATCHED' => t('تسليم جزئي', 'Partially dispatched'),
+    'DISPATCHED' => t('تم التسليم', 'Dispatched'),
+    'PARTIALLY_RECEIVED' => t('استلام جزئي', 'Partially received'),
+    'RECEIVED' => t('تم الاستلام', 'Received'),
+    'SETTLEMENT_PENDING' => t(
+      'إعدام بانتظار الاعتماد',
+      'Write-off approval pending',
+    ),
+    'SETTLED' => t('تمت التسوية', 'Settled'),
+    'CLOSED' => t('مغلق', 'Closed'),
+    'REJECTED' => t('مرفوض', 'Rejected'),
+    'CANCELLED' => t('ملغى', 'Cancelled'),
+    _ => s,
+  };
+}
+
 class StockTransfersController extends AsyncNotifier<List<Json>> {
   @override
   Future<List<Json>> build() =>
@@ -173,28 +200,7 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                 .contains(_query),
       )
       .toList();
-  String _status(String s) => switch (s) {
-    'DRAFT' => t('مسودة', 'Draft'),
-    'REVIEWED' => t('قيد المراجعة', 'Reviewed'),
-    'PENDING_APPROVAL' => t('بانتظار الاعتماد', 'Pending approval'),
-    'APPROVED' => t('معتمد', 'Approved'),
-    'DISPATCHING' => t('جارٍ التسليم', 'Dispatching'),
-    'RECEIVING' => t('جارٍ الاستلام', 'Receiving'),
-    'SETTLING' => t('جارٍ التسوية', 'Settling'),
-    'PARTIALLY_DISPATCHED' => t('تسليم جزئي', 'Partially dispatched'),
-    'DISPATCHED' => t('تم التسليم', 'Dispatched'),
-    'PARTIALLY_RECEIVED' => t('استلام جزئي', 'Partially received'),
-    'RECEIVED' => t('تم الاستلام', 'Received'),
-    'SETTLEMENT_PENDING' => t(
-      'إعدام بانتظار الاعتماد',
-      'Write-off approval pending',
-    ),
-    'SETTLED' => t('تمت التسوية', 'Settled'),
-    'CLOSED' => t('مغلق', 'Closed'),
-    'REJECTED' => t('مرفوض', 'Rejected'),
-    'CANCELLED' => t('ملغى', 'Cancelled'),
-    _ => s,
-  };
+  String _status(String s) => _transferStatusLabel(ar, s);
   Future<void> _create() async {
     try {
       final api = ref.read(apiClientProvider);
@@ -1014,7 +1020,7 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
                         'An uncertain operation is saved. Open the same action to review its entries. Submission is blocked until the transfer record confirms the result. Refresh or ask the administrator to review.',
                       ),
                     ),
-                  Text('${text(row!, 'reason')} · $status'),
+                  Text('${text(row!, 'reason')} · ${_transferStatusLabel(ar, status)}'),
                   const SizedBox(height: 10),
                   _approvalPath(),
                   Flexible(

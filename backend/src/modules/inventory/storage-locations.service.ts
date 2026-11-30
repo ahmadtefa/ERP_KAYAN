@@ -1,3 +1,4 @@
+import { companyTodayDate } from '../../common/time/company-today';
 import {
   BadRequestException,
   ConflictException,
@@ -451,7 +452,7 @@ export class StorageLocationsService {
         : onHandValue.div(onHand).toDecimalPlaces(MONEY_SCALE);
       const totalCost = unitCost.mul(quantity).toDecimalPlaces(MONEY_SCALE);
       const value = totalCost;
-      const today = new Date();
+      const today = companyTodayDate();
 
       for (const [location, direction] of [
         [from, StockDirection.OUT],
@@ -726,7 +727,7 @@ export class StorageLocationsService {
         ? new Prisma.Decimal(0)
         : new Prisma.Decimal(bal[0]!.value).div(onHand).toDecimalPlaces(MONEY_SCALE);
       const totalCost = unitCost.mul(quantity).toDecimalPlaces(MONEY_SCALE);
-      const today = new Date();
+      const today = companyTodayDate();
       for (const direction of [StockDirection.OUT, StockDirection.IN]) {
         await tx.stockMovement.create({
           data: {
@@ -902,7 +903,7 @@ export class StorageLocationsService {
           data: {
             companyId, branchId: from.branchId, warehouseId: from.warehouseId, itemId: item.id, batchId,
             storageLocationId: direction === StockDirection.IN ? null : from.id,
-            movementDate: new Date(), direction, quantity, unitCost, totalCost,
+            movementDate: companyTodayDate(), direction, quantity, unitCost, totalCost,
             referenceType: direction === StockDirection.IN ? 'LOCATION_RECONCILE_IN' : 'LOCATION_RECONCILE_OUT',
             referenceId: from.id, referenceNumber: null, notes: input.reason.trim(), createdBy: userId,
           },

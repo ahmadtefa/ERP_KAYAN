@@ -1,3 +1,4 @@
+import { companyTodayDate } from '../../common/time/company-today';
 import { absorbRoundingIntoLastTaxedLine } from '../../common/pricing/tax-rounding';
 import { computeDueSchedule, DEFAULT_PAYMENT_TERM_METHOD, PaymentTermConfig, PaymentTermError, PaymentTermMethod } from '../parties/payment-terms';
 import { fieldError } from '../../common/validation/field-errors';
@@ -1462,7 +1463,7 @@ export class SalesInvoicesService {
               itemId: line.itemId,
               batchId: row.batchId,
               storageLocationId: row.storageLocationId,
-              movementDate: new Date(),
+              movementDate: companyTodayDate(),
               direction: StockDirection.IN,
               quantity: row.quantity,
               unitCost: row.unitCost,
@@ -1485,7 +1486,7 @@ export class SalesInvoicesService {
           await tx.stockMovement.create({
             data: {
               companyId, branchId: invoice.branchId, warehouseId, itemId: line.itemId,
-              storageLocationId: row.storageLocationId, movementDate: new Date(),
+              storageLocationId: row.storageLocationId, movementDate: companyTodayDate(),
               direction: StockDirection.IN, quantity: row.quantity, unitCost: row.unitCost, totalCost: row.totalCost,
               referenceType: 'SALES_INVOICE_REVERSAL', referenceId: invoice.id,
               referenceNumber: invoice.invoiceNumber, notes: `Reversal of ${invoice.invoiceNumber}`, createdBy: userId,
@@ -1500,7 +1501,7 @@ export class SalesInvoicesService {
               branchId: invoice.branchId,
               warehouseId,
               itemId: line.itemId,
-              movementDate: new Date(),
+              movementDate: companyTodayDate(),
               direction: StockDirection.IN,
               quantity: backfill,
               unitCost: line.unitCost,

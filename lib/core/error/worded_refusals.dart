@@ -911,8 +911,8 @@ const Map<String, List<String>> wordedRefusals = {
     'There is not enough stock in the available lots: {shortfall} short. Reduce the quantity or add stock; if some lots have expired, issuing them needs permission. Nothing was saved.',
   ],
   'ITEMS_CREATE_E129': [
-    'يوجد لهذا الفرع رصيد افتتاحي بالفعل ({documentNumber}). أضف الصنف إليه بدلًا من إدخال رصيد افتتاحي هنا.',
-    'This branch already has an opening balance ({documentNumber}). Add the item there instead of entering opening stock here.',
+    'يوجد لهذا الفرع مستند أرصدة افتتاحية بالفعل ({documentNumber})، ولا يجوز إدخال رصيد افتتاحي من نموذج الصنف بعده. أنشئ الصنف بلا رصيد افتتاحي، ثم أضفه إلى مستند الأرصدة الافتتاحية أو سجّل رصيده بإذن إضافة. لم يُحفظ شيء.',
+    'This branch already has an opening-balance document ({documentNumber}), so opening stock cannot be entered on the item form after it. Create the item without opening stock, then add it to the opening-balance document or record its stock with a receipt voucher. Nothing was saved.',
   ],
   'STOCK_DOCUMENTS_CREATE_E132': [
     'لا تملك صلاحية تنفيذ هذا الإجراء. اطلب من مدير النظام منح الصلاحية لدورك من شاشة الأدوار والصلاحيات. لم يتغير شيء.',

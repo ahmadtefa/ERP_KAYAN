@@ -15,9 +15,10 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { StockLedgerService } from '../../common/warehouse/stock-ledger.service';
 import { WarehouseScope, WarehouseService } from '../../common/warehouse/warehouse.service';
 import { resolveUnitSelection } from '../../common/units/unit-math';
-import { companyTodayDate } from '../../common/time/company-today';
+import { companyTodayDate, dayInZone } from '../../common/time/company-today';
 import { DocumentNumberService } from '../accounting/document-number.service';
 import { StockDocumentsService } from './stock-documents.service';
+import { CompanySettingsService } from '../../common/settings/company-settings.module';
 
 const MONEY_SCALE = 4;
 
@@ -37,6 +38,7 @@ export class StockTakesService {
     private readonly numbers: DocumentNumberService,
     private readonly documents: StockDocumentsService,
     private readonly audit: AuditService,
+    private readonly settings: CompanySettingsService,
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
@@ -588,13 +590,27 @@ export class StockTakesService {
       if (hasLots && !batchId) {
         throw new BadRequestException({ code: 'STOCK_TAKE_LOT_REQUIRED', message: 'هذا الصنف له دفعات: حدّد الدفعة التي وجدتها على الموقع. / This item is lot-tracked: choose the lot you found on the shelf.' });
       }
-      if (!hasLots && batchId) {
+      // The count sheet lists only lots the book says still hold stock, so a
+      // lot recorded empty never gets a row - and goods found from exactly
+      // such a lot would have nowhere to be counted. Accept any real lot of
+      // this item in this warehouse and open its row on a frozen figure of
+      // zero; only a lot that does not exist here is refused.
+      const lot = batchId
+        ? await tx.itemBatch.findFirst({
+            where: {
+              id: batchId,
+              companyId,
+              itemId: dto.itemId,
+              deletedAt: null,
+              ...(session.warehouseId ? { warehouseId: session.warehouseId } : {}),
+            },
+            select: { id: true, unitCost: true },
+          })
+        : null;
+      if (batchId && !lot) {
         throw new BadRequestException({ code: 'STOCK_TAKE_LOT_NOT_IN_SESSION', message: 'هذه الدفعة ليست ضمن هذا الجرد لهذا الصنف. / This lot is not part of this count for the item.' });
       }
       const sameLot = siblings.filter((l) => (l.batchId ?? null) === batchId);
-      if (hasLots && sameLot.length === 0) {
-        throw new BadRequestException({ code: 'STOCK_TAKE_LOT_NOT_IN_SESSION', message: 'هذه الدفعة ليست ضمن هذا الجرد لهذا الصنف. / This lot is not part of this count for the item.' });
-      }
       if (sameLot.some((l) => l.storageLocationId === shelf.id)) {
         throw new ConflictException({
           code: 'STOCK_TAKE_LOCATION_ALREADY_COUNTED',
@@ -607,6 +623,7 @@ export class StockTakesService {
       const unitCost =
         sameLot.find((l) => l.storageLocationId === null)?.unitCost ??
         sameLot.map((l) => l.unitCost).find((c) => c.greaterThan(0)) ??
+        lot?.unitCost ??
         new Prisma.Decimal(0);
       await tx.stockTakeLine.create({
         data: {
@@ -855,12 +872,17 @@ export class StockTakesService {
     if (session.status !== 'REVIEW') {
       throw new BadRequestException({ code: 'STOCKTAKE_APPROVE_STAGE', message: `A count can be approved only after every line is counted and submitted for review (status: ${session.status}).` });
     }
-    if (session.createdBy && session.createdBy === userId) {
-      throw new BadRequestException({ code: 'STOCKTAKE_OWN_APPROVE', message: 'The person who opened a count cannot approve its differences.' });
-    }
-    const ownCounts = await this.prisma.stockTakeLine.count({ where: { sessionId: session.id, countedBy: userId } });
-    if (ownCounts > 0) {
-      throw new BadRequestException({ code: 'STOCKTAKE_OWN_COUNT_APPROVE', message: 'The person who entered counts in this stock take cannot approve its differences.' });
+    // Segregation of duties is a company setting: a one-person company turns
+    // it off, and then the opener or the counter may approve their own count.
+    // With the setting on, the checks below refuse exactly that.
+    if ((await this.settings.get(companyId)).segregationOfDuties) {
+      if (session.createdBy && session.createdBy === userId) {
+        throw new BadRequestException({ code: 'STOCKTAKE_OWN_APPROVE', message: 'The person who opened a count cannot approve its differences.' });
+      }
+      const ownCounts = await this.prisma.stockTakeLine.count({ where: { sessionId: session.id, countedBy: userId } });
+      if (ownCounts > 0) {
+        throw new BadRequestException({ code: 'STOCKTAKE_OWN_COUNT_APPROVE', message: 'The person who entered counts in this stock take cannot approve its differences.' });
+      }
     }
 
     const claimed = await this.prisma.stockTakeSession.updateMany({
@@ -905,10 +927,16 @@ export class StockTakesService {
 
     const variances = session.lines.filter((line) => !line.varianceQuantity.isZero());
     if (variances.length === 0) {
-      await this.prisma.stockTakeSession.update({
-        where: { id: session.id },
+      // Same claim as the adjustment path below: a conditional update is the
+      // whole concurrency story, so a second click is told the truth instead
+      // of silently re-posting a session someone else just posted.
+      const claimedEmpty = await this.prisma.stockTakeSession.updateMany({
+        where: { id: session.id, companyId, status: 'APPROVED' },
         data: { status: 'POSTED', postedAt: new Date(), postedBy: userId },
       });
+      if (claimedEmpty.count !== 1) {
+        throw new ConflictException({ code: 'STOCKTAKE_POSTED_ELSEWHERE', message: 'This count was posted by someone else a moment ago.' });
+      }
       return this.findOne(companyId, session.id, scope);
     }
 
@@ -937,7 +965,7 @@ export class StockTakesService {
         where: { companyId, branchId: session.branchId, idempotencyKey, deletedAt: null },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
-      const snapshotDay = (session.frozenAt ?? session.createdAt).toISOString().slice(0, 10);
+      const snapshotDay = dayInZone(null, session.frozenAt ?? session.createdAt);
       let countDocumentDate = snapshotDay;
       const periods = (this.prisma as unknown as { fiscalPeriod?: { findFirst?: unknown } }).fiscalPeriod;
       if (!existing && typeof periods?.findFirst === 'function') {

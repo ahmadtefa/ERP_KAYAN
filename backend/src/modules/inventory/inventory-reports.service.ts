@@ -878,7 +878,8 @@ export class InventoryReportsService {
           category: item.category?.code ?? null, categoryNameEn: item.category?.nameEn ?? null,
           onHand: onHand.toFixed(MONEY_SCALE), unavailable: held.toFixed(MONEY_SCALE), value, reorderLevel: item.reorderLevel.toFixed(MONEY_SCALE),
           shortfall: shortfall.greaterThan(0) ? shortfall.toFixed(MONEY_SCALE) : '0.0000',
-          averageCost: onHand.isZero() ? new Prisma.Decimal(0) : value.div(onHand),
+          // The value belongs to the whole balance, so it is divided by the whole balance, not by what is left after the unusable lots are taken out.
+          averageCost: onHandTotal.isZero() ? new Prisma.Decimal(0) : value.div(onHandTotal),
           estimatedOrderCost: shortfall.greaterThan(0) && item.purchasePrice !== null ? shortfall.mul(item.purchasePrice) : null,
           warehouses: item.warehouseBalances.map((row) => ({ warehouseCode: row.warehouse.code, quantity: row.quantity.toFixed(MONEY_SCALE) })),
         };
@@ -936,7 +937,8 @@ export class InventoryReportsService {
           value,
           reorderLevel: item.reorderLevel.toFixed(MONEY_SCALE),
           shortfall: shortfall.greaterThan(0) ? shortfall.toFixed(MONEY_SCALE) : '0.0000',
-          averageCost: onHand.isZero() ? new Prisma.Decimal(0) : value.div(onHand),
+          // The value belongs to the whole balance, so it is divided by the whole balance, not by what is left after the unusable lots are taken out.
+          averageCost: onHandTotal.isZero() ? new Prisma.Decimal(0) : value.div(onHandTotal),
           // Null means the catalogue has no purchase-price suggestion; do not
           // invent a zero estimate or mislabel it as an actual inventory cost.
           estimatedOrderCost: shortfall.greaterThan(0) && item.purchasePrice !== null
@@ -1005,7 +1007,12 @@ export class InventoryReportsService {
     const documents = await this.prisma.stockDocument.findMany({
       where: {
         companyId,
-        kind: StockDocumentKind.COUNT,
+        // A count session posts its variance as an ADJUSTMENT linked to the session; a hand-made
+        // count document is kind COUNT. Both are counts, and the on-screen variance report reads both.
+        OR: [
+          { kind: StockDocumentKind.COUNT },
+          { kind: StockDocumentKind.ADJUSTMENT, stockTakeSessionId: { not: null } },
+        ],
         deletedAt: null,
         ...(filters.branchId ? { branchId: filters.branchId } : {}),
         // A count of one warehouse names it as the destination, the same way
@@ -1024,6 +1031,14 @@ export class InventoryReportsService {
         },
       },
     });
+
+    // A session's document does not store what was counted; the session's own lines do.
+    const sessionIds = [...new Set(documents.map((d) => (d as { stockTakeSessionId?: string | null }).stockTakeSessionId).filter((v): v is string => !!v))];
+    const sessionLines = sessionIds.length === 0 ? [] : await this.prisma.stockTakeLine.findMany({
+      where: { sessionId: { in: sessionIds } },
+      select: { sessionId: true, itemId: true, batchId: true, storageLocationId: true, countedQuantity: true },
+    });
+    const countedBySession = new Map(sessionLines.map((l) => [`${l.sessionId}|${l.itemId}|${l.batchId ?? ''}|${l.storageLocationId ?? ''}`, l.countedQuantity]));
 
     const rows: Array<{
       documentId: string;
@@ -1052,7 +1067,11 @@ export class InventoryReportsService {
         // figure, so it *is* the variance; `countedQuantity` is what a person
         // wrote down when the count was entered.
         const variance = line.quantity;
-        const counted = line.countedQuantity ?? variance;
+        const sessionId = (document as { stockTakeSessionId?: string | null }).stockTakeSessionId;
+        const fromSession = sessionId
+          ? countedBySession.get(`${sessionId}|${line.itemId}|${(line as { batchId?: string | null }).batchId ?? ''}|${(line as { storageLocationId?: string | null }).storageLocationId ?? ''}`)
+          : undefined;
+        const counted = line.countedQuantity ?? fromSession ?? variance;
         const system = counted.minus(variance);
         rows.push({
           documentId: document.id,

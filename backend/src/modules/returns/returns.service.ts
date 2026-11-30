@@ -1,3 +1,4 @@
+import { companyTodayDate } from '../../common/time/company-today';
 import { absorbRoundingIntoLastTaxedLine } from '../../common/pricing/tax-rounding';
 import { branchWhere } from '../../common/auth/branch-read-scope';
 import {
@@ -679,7 +680,7 @@ export class ReturnsService {
           batchId: m.batchId,
           storageLocationId: m.storageLocationId,
           ...({ sourceLineId: lineId } as object),
-          movementDate: new Date(),
+          movementDate: companyTodayDate(),
           direction: takingAway ? StockDirection.OUT : StockDirection.IN,
           quantity: qty,
           unitCost,
@@ -1877,7 +1878,7 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
                 branchId: document.branchId,
                 warehouseId,
                 itemId: line.itemId,
-                movementDate: new Date(),
+                movementDate: companyTodayDate(),
                 direction: StockDirection.OUT,
                 quantity: line.quantity,
                 unitCost: line.unitCost,
@@ -1973,7 +1974,7 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
               branchId: document.branchId,
               warehouseId,
               itemId: line.itemId,
-              movementDate: new Date(),
+              movementDate: companyTodayDate(),
               direction: StockDirection.IN,
               quantity: line.quantity,
               unitCost,

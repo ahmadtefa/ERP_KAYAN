@@ -26,6 +26,14 @@ export interface ReportFilter {
 /// per-warehouse balance - so a figure on the item card and the same figure on
 /// the valuation report are the same number, not two calculations that happen
 /// to agree today.
+/// The branch a user asked for, limited to the branches they may see. Asking for a branch outside
+/// their reach returns nothing; it never widens to every branch they can see.
+function branchWhere(requested: string | undefined, scope: string[] | null): { branchId?: string | { in: string[] } } {
+  if (scope === null) return requested ? { branchId: requested } : {};
+  if (requested) return scope.includes(requested) ? { branchId: requested } : { branchId: { in: [] } };
+  return { branchId: { in: scope } };
+}
+
 @Injectable()
 export class InventoryAnalysisService {
   constructor(private readonly prisma: PrismaService) {}
@@ -270,8 +278,7 @@ export class InventoryAnalysisService {
         where: {
           companyId,
           warehouseId: { in: warehouses },
-          ...(filter.branchId ? { branchId: filter.branchId } : {}),
-          ...(scope !== null ? { branchId: { in: scope } } : {}),
+          ...branchWhere(filter.branchId, scope),
           ...(filter.itemId ? { itemId: filter.itemId } : {}),
           quantity: { not: 0 },
         },
@@ -301,9 +308,8 @@ export class InventoryAnalysisService {
     const rows = await this.prisma.stockBalance.findMany({
       where: {
         companyId,
-        ...(filter.branchId ? { branchId: filter.branchId } : {}),
+        ...branchWhere(filter.branchId, scope),
         ...(filter.itemId ? { itemId: filter.itemId } : {}),
-        ...(scope !== null ? { branchId: { in: scope } } : {}),
         quantity: { not: 0 },
       },
       take: 5000,
@@ -395,10 +401,33 @@ export class InventoryAnalysisService {
     const at = new Map(
       balances.map((row) => [`${row.warehouseId}:${row.itemId}`, new Prisma.Decimal(row.quantity)]),
     );
+    // Quantity in lots that cannot be sold or issued (quarantine, written off, closed, expired) is still in the
+    // balance table but is not available, exactly as the reorder report already treats it.
+    const unusable = new Map<string, Prisma.Decimal>();
+    const db = this.prisma as unknown as { $queryRaw?: unknown };
+    if (typeof db.$queryRaw === 'function' && settings.length > 0) {
+      const held = await this.prisma.$queryRaw<Array<{ warehouseId: string; itemId: string; quantity: Prisma.Decimal }>>(Prisma.sql`
+        SELECT b."warehouseId", b."itemId", SUM(b."remainingQuantity") AS quantity
+          FROM "item_batches" b
+         WHERE b."companyId" = ${companyId}::uuid
+           AND b."remainingQuantity" > 0
+           AND (b."status" IN ('QUARANTINE', 'WRITTEN_OFF', 'CLOSED', 'EXPIRED')
+                OR (b."expiryDate" IS NOT NULL AND b."expiryDate" < (now() AT TIME ZONE 'Africa/Cairo')::date))
+           AND b."warehouseId" IN (${Prisma.join([...new Set(settings.map((row) => row.warehouseId))].map((id) => Prisma.sql`${id}::uuid`))})
+         GROUP BY b."warehouseId", b."itemId"
+      `);
+      for (const row of held ?? []) {
+        if (row?.warehouseId && row.itemId && row.quantity !== undefined) unusable.set(`${row.warehouseId}:${row.itemId}`, new Prisma.Decimal(row.quantity));
+      }
+    }
     type Row = { setting: (typeof settings)[number]; onHand: Prisma.Decimal };
     const rows = settings
       .map<Row>((setting) => {
-        const onHand = at.get(`${setting.warehouseId}:${setting.itemId}`) ?? new Prisma.Decimal(0);
+        const key = `${setting.warehouseId}:${setting.itemId}`;
+        const onHand = Prisma.Decimal.max(
+          (at.get(key) ?? new Prisma.Decimal(0)).minus(unusable.get(key) ?? new Prisma.Decimal(0)),
+          new Prisma.Decimal(0),
+        );
         return { setting, onHand };
       })
       .filter(({ setting, onHand }: Row) =>
@@ -431,8 +460,10 @@ export class InventoryAnalysisService {
     };
   }
 
-  /// Stock that has not moved for `days`. Dead stock is the same question with
-  /// a longer window, so it is the same query with a bigger number.
+  /// Stock that has not moved for `days`. Slow moving means nothing left the
+  /// shelf in the window (issues only - the same definition the printable
+  /// slow-moving report uses, so the two reports with the same name agree);
+  /// dead stock means nothing moved at all, not even a receipt.
   private async idle(
     companyId: string,
     filter: ReportFilter,
@@ -457,7 +488,8 @@ export class InventoryAnalysisService {
              (SELECT MAX(m."movementDate") FROM "stock_movements" m
                WHERE m."companyId" = b."companyId"
                  AND m."warehouseId" = b."warehouseId"
-                 AND m."itemId" = b."itemId") AS "lastMovement"
+                 AND m."itemId" = b."itemId"
+                 ${dead ? Prisma.empty : Prisma.sql`AND m."direction" = 'OUT'`}) AS "lastMovement"
         FROM "warehouse_stock_balances" b
         JOIN "warehouses" w ON w."id" = b."warehouseId"
         JOIN "items" i ON i."id" = b."itemId"
@@ -471,6 +503,7 @@ export class InventoryAnalysisService {
               AND m2."warehouseId" = b."warehouseId"
               AND m2."itemId" = b."itemId"
               AND m2."movementDate" >= ${cutoff.toISOString().slice(0, 10)}::date
+              ${dead ? Prisma.empty : Prisma.sql`AND m2."direction" = 'OUT'`}
          )
        ORDER BY b."value" DESC
        LIMIT 2000
@@ -619,7 +652,9 @@ export class InventoryAnalysisService {
         companyId,
         // Count sessions post their variance as an ADJUSTMENT document linked to the session
         // (stockTakeSessionId); nothing writes kind COUNT, so reading COUNT showed an empty report.
-        ...(kind === 'COUNT' ? { kind: 'ADJUSTMENT' as never, stockTakeSessionId: { not: null } } : { kind: kind as never }),
+        ...(kind === 'COUNT'
+          ? { OR: [{ kind: 'COUNT' as never }, { kind: 'ADJUSTMENT' as never, stockTakeSessionId: { not: null } }] }
+          : { kind: kind as never }),
         deletedAt: null,
         ...(scope !== null ? { branchId: { in: scope } } : {}),
         ...(filter.warehouseIds ? {

@@ -1,3 +1,4 @@
+import { companyTodayDate } from '../../common/time/company-today';
 import {
   BadRequestException,
   ForbiddenException,
@@ -711,7 +712,7 @@ export class OpeningBalancesService {
             warehouseId,
             itemId: line.itemId,
             ...({ storageLocationId: openShelf } as object),
-            movementDate: reversalDate ?? new Date(),
+            movementDate: reversalDate ?? companyTodayDate(),
             direction: StockDirection.OUT,
             quantity: line.quantity,
             unitCost: line.unitCost,

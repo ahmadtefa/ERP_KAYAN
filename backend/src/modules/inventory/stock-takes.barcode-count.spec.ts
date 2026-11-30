@@ -182,6 +182,7 @@ function serviceFor(db: PGlite) {
     {} as never,
     {} as never,
     { record: async () => undefined } as never,
+    { get: async () => ({ segregationOfDuties: true }) } as never,
   );
   // `record` answers with the session it just wrote; reading it back needs the
   // whole projection, which this file does not exercise.

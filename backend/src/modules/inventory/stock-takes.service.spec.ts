@@ -284,6 +284,7 @@ describe('stock takes', () => {
       numbers as never,
       documents as never,
       audit as never,
+      { get: async () => ({ segregationOfDuties: true }) } as never,
     );
 
     return { service, state, tx, prisma, documents, numbers, audit, itemId };

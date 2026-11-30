@@ -521,6 +521,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                             ),
                             TextFormField(
                               initialValue: i == 0 ? amount1 : amount2,
+                              inputFormatters: const [WesternDigitsFormatter()],
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               onChanged: (value) {
                                 if (i == 0) {
                                   amount1 = value;
@@ -906,9 +908,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                         if (dialogContext.mounted) {
                           update(() {
                             saving = false;
-                            failure = error is ApiFailure
-                                ? error.message
-                                : (AppErrorMessageResolver(
+                            failure = (AppErrorMessageResolver(
                                         isArabic: Localizations.localeOf(
                                               dialogContext,
                                             ).languageCode ==
@@ -919,7 +919,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                         AppErrorMessageResolver(
                                           isArabic: true,
                                         ).resolve(error).reason,
-                                      ));
+                                      );
                           });
                         }
                       }

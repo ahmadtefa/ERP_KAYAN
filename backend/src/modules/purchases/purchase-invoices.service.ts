@@ -1,3 +1,4 @@
+import { companyTodayDate } from '../../common/time/company-today';
 import { absorbRoundingIntoLastTaxedLine } from '../../common/pricing/tax-rounding';
 import { documentInBase, resolveInvoiceFx, saveInvoiceFx } from '../sales/sales-invoice-fx';
 import { branchWhere } from '../../common/auth/branch-read-scope';
@@ -1154,7 +1155,7 @@ export class PurchaseInvoicesService {
             warehouseId,
             batchId: reverseLotId,
             storageLocationId: line.storageLocationId ?? null,
-            movementDate: new Date(),
+            movementDate: companyTodayDate(),
             direction: StockDirection.OUT,
             quantity: line.quantity,
             unitCost: inventoryCostTotal.div(line.quantity).toDecimalPlaces(MONEY_SCALE),

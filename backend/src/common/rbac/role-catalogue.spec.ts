@@ -75,6 +75,12 @@ describe('role catalogue', () => {
     expect(storekeeper?.permissions).toContain('inventory.stock.read');
   });
 
+  it('lets a warehouse manager read, but not manage, cost centres so stock can be issued', () => {
+    const warehouseManager = SEEDED.find((role) => role.code === 'WAREHOUSE_MANAGER');
+    expect(warehouseManager?.permissions).toContain('accounting.costcenters.read');
+    expect(warehouseManager?.permissions).not.toContain('accounting.costcenters.manage');
+  });
+
   it('separates selling and purchase price access from inventory-only warehouse work', () => {
     const storekeeper = SEEDED.find((role) => role.code === 'STOREKEEPER');
     const salesClerk = SEEDED.find((role) => role.code === 'SALES_CLERK');

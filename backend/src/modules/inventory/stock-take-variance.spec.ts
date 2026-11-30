@@ -43,9 +43,10 @@ describe('the stock-take variance report', () => {
     ],
   };
 
-  function service(mayReadCostRow = document) {
+  function service(mayReadCostRow: unknown = document, sessionLines: unknown[] = []) {
     const prisma = {
       stockDocument: { findMany: jest.fn().mockResolvedValue([mayReadCostRow]) },
+      stockTakeLine: { findMany: jest.fn().mockResolvedValue(sessionLines) },
     };
     const settings = { get: jest.fn() };
     const audit = { record: jest.fn() };
@@ -119,12 +120,56 @@ describe('the stock-take variance report', () => {
     const where = prisma.stockDocument.findMany.mock.calls[0][0].where;
     expect(where).toMatchObject({
       companyId: 'company-1',
-      kind: 'COUNT',
       deletedAt: null,
       branchId: 'branch-1',
       toWarehouseId: 'wh-1',
     });
+    // A hand-made count document is kind COUNT; a count session posts its
+    // variance as an ADJUSTMENT linked to the session. Both are counts.
+    expect(where.OR).toEqual([
+      { kind: 'COUNT' },
+      { kind: 'ADJUSTMENT', stockTakeSessionId: { not: null } },
+    ]);
     expect(where.documentDate.gte).toEqual(new Date('2026-11-01'));
     expect(where.documentDate.lte).toEqual(new Date('2026-11-30'));
+  });
+
+  it('reads what was counted from the session lines of a posted count', async () => {
+    // A session's ADJUSTMENT document stores the variance movement, not what
+    // the counter wrote; the counted figure lives on the session's own lines.
+    const sessionDocument = {
+      ...document,
+      id: 'doc-2',
+      documentNumber: 'ADJ-2026-0042',
+      stockTakeSessionId: 'sess-1',
+      lines: [
+        {
+          quantity: decimal('-21.0000'),
+          countedQuantity: null,
+          unitCost: decimal('10.0000'),
+          unitName: null,
+          unitFactor: null,
+          unitQuantity: null,
+          notes: null,
+          itemId: 'item-1',
+          batchId: 'lot-1',
+          storageLocationId: null,
+          item: { code: 'SKU-1', nameEn: 'Network cable', nameAr: 'كابل', unit: 'قطعة' },
+        },
+      ],
+    };
+    const { report, prisma } = service(sessionDocument, [
+      { sessionId: 'sess-1', itemId: 'item-1', batchId: 'lot-1', storageLocationId: null, countedQuantity: decimal('48.0000') },
+    ]);
+    const result = await report.stockTakeVariance('company-1', {}, true);
+    expect(prisma.stockTakeLine.findMany).toHaveBeenCalledWith({
+      where: { sessionId: { in: ['sess-1'] } },
+      select: { sessionId: true, itemId: true, batchId: true, storageLocationId: true, countedQuantity: true },
+    });
+    expect(result.rows[0]).toMatchObject({
+      countedQuantity: '48.0000',
+      systemQuantity: '69.0000',
+      varianceQuantity: '-21.0000',
+    });
   });
 });

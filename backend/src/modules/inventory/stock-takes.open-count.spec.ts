@@ -1,17 +1,19 @@
 import { StockTakesService } from './stock-takes.service';
 
-function build(open: Array<{ id: string; code: string; scope: string }>, sharedItems = 0, ownCounts = 0, session: Record<string, unknown> = {}) {
+function build(open: Array<{ id: string; code: string; scope: string }>, sharedItems = 0, ownCounts = 0, session: Record<string, unknown> = {}, segregationOfDuties = true) {
   const prisma = {
     warehouse: { findFirst: jest.fn(async () => ({ id: 'w1', branchId: 'b1' })) },
     item: { findMany: jest.fn(async () => [{ id: 'i1' }]) },
     stockTakeSession: {
       findMany: jest.fn(async () => open),
       findFirst: jest.fn(async () => ({ id: 's1', status: 'REVIEW', code: 'STK-1', createdBy: 'opener', ...session })),
+      updateMany: jest.fn(async () => ({ count: 1 })),
     },
     stockTakeLine: { count: jest.fn(async (args: { where: { countedBy?: string } }) => (args.where.countedBy ? ownCounts : sharedItems)) },
     $transaction: jest.fn(),
   };
-  const service = new StockTakesService(prisma as never, {} as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never);
+  const settings = { get: jest.fn(async () => ({ segregationOfDuties })) };
+  const service = new StockTakesService(prisma as never, {} as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, settings as never);
   return { service, prisma };
 }
 
@@ -36,5 +38,18 @@ describe('one open count per stock, and no self-approval by the counter', () => 
     const { service, prisma } = build([], 0, 3);
     await expect(service.approve('c1', 'counter', 's1')).rejects.toMatchObject({ response: { code: 'STOCKTAKE_OWN_COUNT_APPROVE' } });
     expect(prisma.stockTakeLine.count).toHaveBeenCalledWith({ where: { sessionId: 's1', countedBy: 'counter' } });
+  });
+
+  it('lets the counter approve their own count when segregation of duties is off', async () => {
+    // A one-person company turns the setting off; otherwise the warehouse
+    // would stay frozen until the count is cancelled.
+    const { service, prisma } = build([], 0, 3, { createdBy: 'counter' }, false);
+    jest.spyOn(service, 'findOne').mockResolvedValue({ id: 's1' } as never);
+    await expect(service.approve('c1', 'counter', 's1')).resolves.toMatchObject({ id: 's1' });
+    expect(prisma.stockTakeLine.count).not.toHaveBeenCalled();
+    expect(prisma.stockTakeSession.updateMany).toHaveBeenCalledWith({
+      where: { id: 's1', companyId: 'c1', status: 'REVIEW' },
+      data: expect.objectContaining({ status: 'APPROVED', approvedBy: 'counter' }),
+    });
   });
 });

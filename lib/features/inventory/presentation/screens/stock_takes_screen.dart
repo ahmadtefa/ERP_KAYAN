@@ -38,6 +38,20 @@ final stockTakesProvider =
       StockTakesController.new,
     );
 
+/// The Arabic or English name of a stock-take status; an unknown status is shown as is.
+String stockTakeStatusLabel(bool arabic, String status) {
+  return switch (status.toUpperCase()) {
+    'DRAFT' => arabic ? 'مسودة' : 'Draft',
+    'COUNTING' => arabic ? 'جارٍ العد' : 'Counting',
+    'REVIEW' => arabic ? 'قيد المراجعة' : 'In review',
+    'APPROVED' => arabic ? 'معتمد' : 'Approved',
+    'POSTED' => arabic ? 'مُرحَّل' : 'Posted',
+    'CANCELLED' => arabic ? 'ملغى' : 'Cancelled',
+    _ => status,
+  };
+}
+
+
 class StockTakesController extends JsonListController {
   @override
   String get resourcePath => '/inventory/stock-takes';
@@ -62,18 +76,18 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
 
   bool get _arabic => Localizations.localeOf(context).languageCode == 'ar';
 
-  String _statusLabel(String status) {
-    final arabic = _arabic;
-    return switch (status.toUpperCase()) {
-      'DRAFT' => arabic ? 'مسودة' : 'Draft',
-      'COUNTING' => arabic ? 'جارٍ العد' : 'Counting',
-      'REVIEW' => arabic ? 'قيد المراجعة' : 'In review',
-      'APPROVED' => arabic ? 'معتمد' : 'Approved',
-      'POSTED' => arabic ? 'مُرحَّل' : 'Posted',
-      'CANCELLED' => arabic ? 'ملغى' : 'Cancelled',
-      _ => status,
-    };
+  /// The day a session was opened in the user's own time zone. A plain date is shown as it is.
+  String _openedDate(String? raw) {
+    if (raw == null || raw.isEmpty) return '—';
+    if (raw.length <= 10) return raw;
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return raw.split('T').first;
+    final t = parsed.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${t.year}-${two(t.month)}-${two(t.day)}';
   }
+
+  String _statusLabel(String status) => stockTakeStatusLabel(_arabic, status);
 
   AppTone _statusTone(String status) {
     return switch (status.toUpperCase()) {
@@ -158,7 +172,7 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
             ),
             ColumnSpec(
               _arabic ? 'تاريخ الفتح' : 'Opened',
-              value: (r) => asString(r['createdAt'])?.split('T').first ?? '—',
+              value: (r) => _openedDate(asString(r['createdAt'])),
             ),
             ColumnSpec(
               l10n.status,
@@ -688,7 +702,7 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
     if (unit == null || factor == null || quantity == null) return '';
     if (factor == Decimal.one || quantity <= Decimal.zero) return '';
     final base = plainQuantity(quantity * factor);
-    final baseUnit = text(line, 'unit', fallback: 'unit');
+    final baseUnit = text(line, 'unit', fallback: _t('وحدة', 'unit'));
     return '= $base $baseUnit';
   }
 
@@ -1322,7 +1336,7 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                 ),
                 Chip(
                   label: Text(
-                    "${_t('الحالة', 'Status')}: ${text(_session, 'status')}",
+                    "${_t('الحالة', 'Status')}: ${stockTakeStatusLabel(_ar, text(_session, 'status'))}",
                   ),
                 ),
                 Chip(label: Text("${_t('البنود', 'Lines')}: ${lines.length}")),

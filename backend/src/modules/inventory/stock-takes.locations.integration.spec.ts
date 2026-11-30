@@ -109,7 +109,7 @@ function servicesWith(db: PGlite) {
     { get: async () => ({ allowNegativeStock: false }) } as never,
     warehouses, new CostCentersService(prisma as never, audit as never), new StockLedgerService(),
   );
-  const takes = new StockTakesService(prisma as never, warehouses, new StockLedgerService(), numbers as never, documents, audit as never);
+  const takes = new StockTakesService(prisma as never, warehouses, new StockLedgerService(), numbers as never, documents, audit as never, { get: async () => ({ segregationOfDuties: true }) } as never);
   return { batches, takes };
 }
 

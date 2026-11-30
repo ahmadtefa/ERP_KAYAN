@@ -840,6 +840,10 @@ class _StockVoucherCreateScreenState
     ]);
     _moreItems = options[0].length == 200;
     _moreCenters = options[2].length == 100;
+    // One cost centre to choose from: there is nothing to decide, so it is chosen.
+    if (widget.kind == 'ISSUE' && _center == null && options[2].length == 1) {
+      _center = asString(options[2].first['id']);
+    }
     return options;
   }
 

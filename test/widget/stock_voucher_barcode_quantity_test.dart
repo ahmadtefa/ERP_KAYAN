@@ -118,11 +118,8 @@ void main() {
     await tester.tap(find.text('WH • Main').last);
     await tester.pumpAndSettle();
     if (needsCenter) {
-      await tester.ensureVisible(find.text('Cost center (required)'));
-      await tester.tap(find.text('Cost center (required)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('CC • Cost center').last);
-      await tester.pumpAndSettle();
+      // One active cost centre: the issue form preselects it.
+      expect(find.text('CC • Cost center'), findsWidgets);
     }
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Counterparty'),

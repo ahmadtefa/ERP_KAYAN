@@ -169,6 +169,13 @@ export class StockLedgerService {
   private async assertNotFrozenByCount(tx: Prisma.TransactionClient, posting: LedgerPosting): Promise<void> {
     const sessions = (tx as unknown as { stockTakeSession?: Prisma.TransactionClient['stockTakeSession'] }).stockTakeSession;
     if (!sessions) return;
+    if (posting.warehouseId) {
+      // Share the count-opening lock: a stock take holds the exclusive half of
+      // this key while it freezes its snapshot, so a movement that started
+      // before the session existed waits here, then sees the frozen session
+      // below and is refused instead of slipping between snapshot and commit.
+      await (tx as { $executeRaw: Prisma.TransactionClient['$executeRaw'] }).$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`stocktake-open:${posting.warehouseId}`}, 0))`;
+    }
     const counting = await sessions.findFirst({
       where: {
         companyId: posting.companyId,

@@ -408,14 +408,16 @@ void main() {
           screen(const StockVoucherCreateScreen(kind: 'ISSUE')),
         );
         await tester.pumpAndSettle();
+        // The company's only active cost centre is preselected on an issue,
+        // so the picker opens already set and keeps its value.
+        expect(
+          find.text(arabic ? 'CC • مركز تجريبي' : 'CC • Test center'),
+          findsWidgets,
+        );
         for (final option in [
           (
             arabic ? 'المخزن' : 'Warehouse',
             arabic ? 'WH • مخزن تجريبي' : 'WH • Test warehouse',
-          ),
-          (
-            arabic ? 'مركز التكلفة (مطلوب)' : 'Cost center (required)',
-            arabic ? 'CC • مركز تجريبي' : 'CC • Test center',
           ),
           (
             arabic ? 'الصنف' : 'Item',
@@ -621,10 +623,8 @@ void main() {
         await tester.tap(find.text('WH • Warehouse').last);
         await tester.pumpAndSettle();
         if (kind == 'ISSUE') {
-          await tester.tap(find.text('Cost center (required)'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('CC • Synthetic center').last);
-          await tester.pumpAndSettle();
+          // One active cost centre: it is preselected, nothing to pick.
+          expect(find.text('CC • Synthetic center'), findsWidgets);
         }
         await tester.enterText(
           find.widgetWithText(TextFormField, 'Counterparty'),

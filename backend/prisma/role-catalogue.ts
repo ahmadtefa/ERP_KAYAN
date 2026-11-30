@@ -344,6 +344,8 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
       'dashboard.view',
       'dashboard.stock',
       'notifications.manage',
+      // Read only: an issue voucher needs a cost centre, and the screen lists them.
+      'accounting.costcenters.read',
     ],
     seeded: true,
   },

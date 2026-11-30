@@ -164,6 +164,46 @@ describe('the warehouse reports', () => {
     expect(report.rows[1].shortage).toBe('20.0000');
   });
 
+  it('counts only what can be sold: quarantined or expired lots do not lift an item above its minimum', async () => {
+    const { service, prisma } = makeService([
+      // The unusable-lot query: 5 of the 12 on the book sit in a quarantined lot.
+      [{ warehouseId: 'w-1', itemId: 'i-1', quantity: D('5') }],
+    ]);
+    prisma.itemWarehouseSetting.findMany.mockResolvedValue([
+      {
+        warehouseId: 'w-1',
+        itemId: 'i-1',
+        minQuantity: D('10'),
+        reorderQuantity: D('25'),
+        maxQuantity: D('0'),
+        warehouse: { code: 'WH-A' },
+        item: { code: 'SKU-1', nameEn: 'Cable', nameAr: 'كابل', unit: 'piece' },
+      },
+    ]);
+    prisma.warehouseStockBalance.findMany.mockResolvedValue([
+      { warehouseId: 'w-1', itemId: 'i-1', quantity: D('12') },
+    ]);
+
+    const report: any = await service.run('below-minimum', COMPANY, {});
+
+    // 12 on the book but only 7 available: the item is below its minimum and
+    // the shortage is measured from what can actually be sold.
+    expect(report.rows).toHaveLength(1);
+    expect(report.rows[0]).toMatchObject({ onHand: '7.0000', minimum: '10.0000', shortage: '18.0000' });
+  });
+
+  it('measures slow moving by what left the shelf, dead stock by any movement', async () => {
+    // Two reports share one name with the printable report, so they must share
+    // one definition: slow moving watches issues, dead stock watches everything.
+    const { service, prisma } = makeService([[], []]);
+    await service.run('slow-moving', COMPANY, {});
+    await service.run('dead-stock', COMPANY, {});
+    const slowSql = (prisma.$queryRaw.mock.calls[0][0].strings as string[]).join('?');
+    const deadSql = (prisma.$queryRaw.mock.calls[1][0].strings as string[]).join('?');
+    expect(slowSql).toContain('OUT');
+    expect(deadSql).not.toContain('OUT');
+  });
+
   it('reports stock above a maximum only when it is strictly above it', async () => {
     const { service, prisma } = makeService();
     prisma.itemWarehouseSetting.findMany.mockResolvedValue([
