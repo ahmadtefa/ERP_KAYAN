@@ -90,7 +90,8 @@ describe("inventory analysis warehouse query scope", () => {
     expect(prisma.stockDocument.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          fromWarehouseId: { in: [warehouses[0]] },
+          // a write-off keeps its warehouse in toWarehouse; the filter reads both columns
+          OR: [{ fromWarehouseId: { in: [warehouses[0]] } }, { toWarehouseId: { in: [warehouses[0]] } }],
         }),
       }),
     );
