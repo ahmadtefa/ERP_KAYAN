@@ -93,7 +93,7 @@ const REGISTER_VERSION = 1;
 const MAX_TERM_MONTHS = 1200;
 const MAX_TERM_DAYS = 366;
 
-const TYPES = ['ACTIVATION', 'RENEWAL', 'SEATS', 'TRANSFER'];
+const TYPES = ['ACTIVATION', 'RENEWAL', 'SEATS', 'TRANSFER', 'COMPANY'];
 const MACHINE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/;
 const ID = /^[0-9a-zA-Z][0-9a-zA-Z._:-]{7,63}$/;
 
@@ -712,7 +712,7 @@ function resolveMachine(machineValue, requestCode) {
 function issueKey(input) {
   const type = String(input.type ?? '').toUpperCase();
   if (!TYPES.includes(type)) {
-    refuse('issue needs a type: activation, renewal, seats, or transfer.');
+    refuse('issue needs a type: activation, renewal, seats, transfer, or company.');
   }
   const { privateKey, publicKey } = requireKeys();
   const register = loadRegister(privateKey);
@@ -820,6 +820,21 @@ function issueKey(input) {
       note: note({ note: input.note }),
     };
     if (!input.dryRun) licence.seats = next;
+  } else if (type === 'COMPANY') {
+    // One more company on this installation. Single use, bound to this machine and this licence.
+    const machineId = resolveMachine(input.machineId, input.request);
+    if (licence.machineId && licence.machineId !== machineId) {
+      refuse('This licence is recorded on a different machine. Issue the company key for the machine that holds the licence (or transfer the licence first).');
+    }
+    payload = {
+      ...base,
+      machineId,
+      term: null,
+      seats: null,
+      state: null,
+      note: note({ note: input.note }),
+    };
+    if (!input.dryRun) licence.companySlots = (licence.companySlots ?? 0) + 1;
   } else {
     // TRANSFER: the register's numbers are what travels. They must be
     // corrected from the customer's licence screen if it disagrees.
@@ -863,7 +878,7 @@ function issueKey(input) {
     }
   }
 
-  if (licence.companyRef) {
+  if (licence.companyRef && type !== 'COMPANY') {
     // Per-company licence: format 2 payload bound to the company reference.
     payload = {
       ...payload,
@@ -919,7 +934,7 @@ function previewOf(payload) {
 function commandIssue(args) {
   const type = String(args._[1] ?? '').toUpperCase();
   if (!TYPES.includes(type)) {
-    refuse('issue needs a type: activation, renewal, seats, or transfer.');
+    refuse('issue needs a type: activation, renewal, seats, transfer, or company.');
   }
   const { key, payload, licence } = issueKey({
     type,
@@ -1210,6 +1225,8 @@ function commandHelp() {
   issue seats      --licence L (--increase N | --cap N)
   issue transfer   --licence L (--machine KM-NEW | --request KYNREQ1...)
                    [--used N]
+  issue company    --licence L (--machine KM-... | --request KYNREQ1...) [--note "اسم الشركة"]
+                   one key = one more company on that installation
   issue ... --dry-run                 show the payload without signing it
   show-request KYNREQ1...             read the code the customer sent
   list [--licence L]                  the register of issued keys

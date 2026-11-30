@@ -141,6 +141,7 @@ class LicenceDataSource {
       'renewal' => 'renew',
       'seats' => 'seats',
       'transfer' => 'transfer',
+      'company' => 'company',
       _ => 'activate',
     };
     return _client.post('$_path/$route', body: {'key': key});

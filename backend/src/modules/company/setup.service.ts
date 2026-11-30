@@ -160,6 +160,17 @@ export class SetupService {
     return rows[0]?.enabled === true;
   }
 
+  /// Each company beyond the first needs one signed company key (licence type COMPANY), issued by
+  /// the vendor's licence tool for this computer. Keys are single use, so the keys applied here
+  /// are the number of extra companies this installation may hold.
+  private async assertCompanySlot(q: { licenseKeyRecord: { count: (a: unknown) => Promise<number> }; company: { count: (a: unknown) => Promise<number> } } = this.prisma as never): Promise<void> {
+    const slots = await q.licenseKeyRecord.count({ where: { type: 'COMPANY' } });
+    const active = await q.company.count({ where: { deletedAt: null } });
+    if (active >= 1 + slots) {
+      throw new ConflictException({ code: 'COMPANY_KEY_REQUIRED', message: 'Adding a company needs a company key from the supplier. Apply it on the licence screen first.' });
+    }
+  }
+
   /// Adds a company to a running installation. Only the program administrator may call it
   /// (the controller guards that) and only while the multi-company switch is on. The new
   /// company's first administrator belongs to that company alone: never a program administrator.
@@ -167,6 +178,7 @@ export class SetupService {
     if (!(await this.multiCompanyEnabled())) {
       throw new ConflictException({ code: 'COMPANY_CREATE_DISABLED', message: 'This installation is not licensed for more than one company.' });
     }
+    await this.assertCompanySlot();
     let logo: { data: Uint8Array<ArrayBuffer>; mime: string } | null = null;
     if (dto.logoBase64) {
       logo = await normalizeLogo(Buffer.from(dto.logoBase64, 'base64'), dto.logoMime ?? 'image/png');
@@ -178,6 +190,7 @@ export class SetupService {
       if (!(await this.multiCompanyEnabled(tx as never))) {
         throw new ConflictException({ code: 'COMPANY_CREATE_DISABLED', message: 'This installation is not licensed for more than one company.' });
       }
+      await this.assertCompanySlot(tx as never);
       const clash = await tx.company.findFirst({ where: { code: { equals: dto.companyCode, mode: 'insensitive' } }, select: { id: true } });
       if (clash) {
         throw new ConflictException({ code: 'COMPANY_CODE_TAKEN', message: 'A company with this code already exists.' });

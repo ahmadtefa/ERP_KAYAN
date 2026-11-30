@@ -171,6 +171,14 @@ describe('key types are exclusive', () => {
     ).toThrow(/carry the licence state/i);
   });
 
+  it('reads a company key and refuses one that names no machine or changes the term or seats', () => {
+    const company = { type: 'COMPANY' as const, term: null, seats: null };
+    expect(readPayload({ ...base(), ...company }).type).toBe('COMPANY');
+    expect(() => readPayload({ ...base(), ...company, machineId: null })).toThrow(/must name a machine/i);
+    expect(() => readPayload({ ...base(), ...company, term: { kind: 'MONTHS', months: 1 } })).toThrow(/cannot change the term or the seats/i);
+    expect(() => readPayload({ ...base(), ...company, seats: { mode: 'INCREASE', value: 1 } })).toThrow(/cannot change the term or the seats/i);
+  });
+
   it('refuses an unknown type and an unknown version', () => {
     expect(() => readPayload({ ...base(), type: 'MASTER' })).toThrow(/type is unknown/i);
     expect(() => readPayload({ ...base(), v: 2 })).toThrow(/format 2/i);

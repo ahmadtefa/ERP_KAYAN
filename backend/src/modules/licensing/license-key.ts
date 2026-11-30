@@ -31,13 +31,16 @@ export type LicenseKeyType =
   | 'ACTIVATION'
   | 'RENEWAL'
   | 'SEATS'
-  | 'TRANSFER';
+  | 'TRANSFER'
+  /** One more company on this installation (multi-company). Additive: older builds refuse it as an unknown type. */
+  | 'COMPANY';
 
 export const LICENSE_KEY_TYPES: readonly LicenseKeyType[] = [
   'ACTIVATION',
   'RENEWAL',
   'SEATS',
   'TRANSFER',
+  'COMPANY',
 ];
 
 export type LicenseTerm =
@@ -356,6 +359,14 @@ export function readPayload(raw: unknown): LicensePayload {
         'A seats key cannot change the licence term; issue a separate renewal key',
         'BAD_FIELD',
       );
+    }
+  }
+  if (type === 'COMPANY') {
+    if (!machineId) {
+      throw new LicenseKeyError('A company key must name a machine', 'BAD_FIELD');
+    }
+    if (term || (seats && seats.mode !== 'PRESERVE')) {
+      throw new LicenseKeyError('A company key cannot change the term or the seats', 'BAD_FIELD');
     }
   }
   if (type === 'TRANSFER') {

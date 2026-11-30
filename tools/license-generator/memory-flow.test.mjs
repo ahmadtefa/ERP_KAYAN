@@ -124,3 +124,20 @@ test('register: a newer activation supersedes the older unused one only for the 
   api.issueKey({ type: 'activation', licenceId: a.licenseId, machineId: 'KM-SYNTHETIC-DEVICE' });
   assert.equal(status(idOf(second.key)), 'used');
 });
+
+test('a company key is single use, signed for the machine that holds the licence, and counts one more company', () => {
+  const api = generator.guiApi();
+  const licence = api.createLicence({ ref: 'synthetic-multi', seats: 3, term: '1y' }).licence;
+  api.issueKey({ type: 'activation', licenceId: licence.licenseId, machineId: 'KM-SYNTHETIC-DEVICE' });
+  const one = api.issueKey({ type: 'company', licenceId: licence.licenseId, machineId: 'KM-SYNTHETIC-DEVICE', note: 'Synthetic Second Co' });
+  const two = api.issueKey({ type: 'company', licenceId: licence.licenseId, machineId: 'KM-SYNTHETIC-DEVICE' });
+  assert.ok(one.key.startsWith('KYN1.'));
+  const checked = api.verifyKey(one.key);
+  assert.equal(checked.valid, true);
+  assert.equal(checked.payload.type, 'COMPANY');
+  assert.equal(checked.payload.machineId, 'KM-SYNTHETIC-DEVICE');
+  assert.equal(checked.payload.term, null);
+  assert.notEqual(api.verifyKey(one.key).payload.keyId, api.verifyKey(two.key).payload.keyId);
+  assert.throws(() => api.issueKey({ type: 'company', licenceId: licence.licenseId, machineId: 'KM-OTHER-SYNTHETIC' }), /different machine/i);
+  assert.equal(api.state().licences.find((l) => l.licenseId === licence.licenseId).companySlots, 2);
+});

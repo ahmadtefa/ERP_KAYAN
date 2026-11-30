@@ -418,7 +418,7 @@ describe('a request code from the customer', () => {
 describe('what the operator may not do', () => {
   it('refuses an operation that is not one of the four', () => {
     const licence = newLicence();
-    expect(runFails('issue', 'upgrade', '--licence', licence)).toMatch(/activation, renewal, seats, or transfer/);
+    expect(runFails('issue', 'upgrade', '--licence', licence)).toMatch(/activation, renewal, seats, transfer, or company/);
   });
 
   it('refuses a seat limit of zero instead of silently meaning unlimited', () => {

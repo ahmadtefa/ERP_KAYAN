@@ -724,6 +724,11 @@ export class LicensingService implements OnModuleInit {
     return this.applyKey(key, 'SEATS', actor);
   }
 
+  /// One more company slot. Each key is single use, signed for this machine and this licence.
+  addCompany(key: string, actor: LicenseActor = {}): Promise<LicenseStatus> {
+    return this.applyKey(key, 'COMPANY', actor);
+  }
+
   transfer(key: string, actor: LicenseActor = {}): Promise<LicenseStatus> {
     return this.applyKey(key, 'TRANSFER', actor);
   }
@@ -792,7 +797,7 @@ export class LicensingService implements OnModuleInit {
       });
     }
 
-    if (payload.type === 'ACTIVATION' || payload.type === 'TRANSFER') {
+    if (payload.type === 'ACTIVATION' || payload.type === 'TRANSFER' || payload.type === 'COMPANY') {
       if (payload.machineId !== this.machineId()) {
         throw new ForbiddenException({
           detail:
@@ -827,7 +832,7 @@ export class LicensingService implements OnModuleInit {
     // there. A transfer is the opposite: it arrives on a machine that has no
     // licence precisely because the licence is being moved onto it.
     if (
-      (payload.type === 'RENEWAL' || payload.type === 'SEATS') &&
+      (payload.type === 'RENEWAL' || payload.type === 'SEATS' || payload.type === 'COMPANY') &&
       !existing
     ) {
       throw new ForbiddenException({
@@ -881,6 +886,9 @@ export class LicensingService implements OnModuleInit {
           break;
         case 'TRANSFER':
           outcome = await this.applyTransfer(tx, payload, used, existing);
+          break;
+        case 'COMPANY':
+          outcome = await this.applyCompany(tx, existing!, used);
           break;
         default:
           throw new ForbiddenException({
@@ -1057,6 +1065,21 @@ export class LicensingService implements OnModuleInit {
       seatLimit: existing.seatLimit,
       seatsUsed: await this.seatsUsedInTx(tx, existing.seatLimit),
       perpetual: isPerpetual(expiresAt),
+    };
+  }
+
+  /// A company key changes no term and no seats. Its effect is the key record itself (one more
+  /// company slot, counted by setup) and the installation switch that lets a second company exist.
+  private async applyCompany(tx: PrismaLike, existing: LicenseRow, used: number): Promise<AppliedOutcome> {
+    await tx.$executeRawUnsafe(
+      `INSERT INTO installation_flags (key, enabled, "updatedAt") VALUES ('multi_company', true, now())
+       ON CONFLICT (key) DO UPDATE SET enabled = true, "updatedAt" = now()`,
+    );
+    return {
+      expiresAt: existing.expiresAt,
+      seatLimit: existing.seatLimit,
+      seatsUsed: used,
+      perpetual: isPerpetual(existing.expiresAt),
     };
   }
 
@@ -1737,6 +1760,8 @@ function describeType(type: LicensePayload['type']): string {
       return 'seat increase';
     case 'TRANSFER':
       return 'licence transfer';
+    case 'COMPANY':
+      return 'additional company';
   }
 }
 

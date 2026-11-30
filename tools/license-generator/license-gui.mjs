@@ -124,6 +124,7 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
           <option value="RENEWAL">RENEWAL — تجديد</option>
           <option value="SEATS">SEATS — زيادة/سقف مستخدمين</option>
           <option value="TRANSFER">TRANSFER — نقل إلى جهاز آخر</option>
+          <option value="COMPANY">COMPANY — شركة إضافية على نفس الجهاز</option>
         </select>
       </div>
       <div>
@@ -328,14 +329,14 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
   function syncType() {
     var type = $('type').value;
     $('machinewrap').classList.toggle('hidden', type === 'RENEWAL' || type === 'SEATS');
-    $('termwrap').classList.toggle('hidden', type === 'SEATS' || type === 'TRANSFER');
+    $('termwrap').classList.toggle('hidden', type === 'SEATS' || type === 'TRANSFER' || type === 'COMPANY');
     $('seatswrap').classList.toggle('hidden', type !== 'ACTIVATION');
     $('seatadjust').classList.toggle('hidden', type !== 'SEATS');
     $('usedwrap').classList.toggle('hidden', type !== 'TRANSFER');
-    $('reqlabel').textContent = type === 'ACTIVATION' || type === 'TRANSFER'
+    $('reqlabel').textContent = type === 'ACTIVATION' || type === 'TRANSFER' || type === 'COMPANY'
       ? 'كود الطلب من شاشة العميل (اختياري) — request code KYNREQ1.…'
       : 'كود الطلب غير مطلوب لهذه العملية — not needed for this operation';
-    $('request').disabled = !(type === 'ACTIVATION' || type === 'TRANSFER');
+    $('request').disabled = !(type === 'ACTIVATION' || type === 'TRANSFER' || type === 'COMPANY');
   }
 
   function renderState(payload) {
@@ -432,7 +433,7 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
     };
     var type = body.type;
     if (type === 'ACTIVATION') body.seats = Number($('seats').value);
-    if (type !== 'SEATS' && type !== 'TRANSFER') body.term = $('term-months').value.trim() ? $('term-months').value.trim() + 'm' : $('term').value;
+    if (type !== 'SEATS' && type !== 'TRANSFER' && type !== 'COMPANY') body.term = $('term-months').value.trim() ? $('term-months').value.trim() + 'm' : $('term').value;
     if (type === 'SEATS') {
       var capText = $('cap').value.trim();
       if (capText) body.cap = Number(capText); else body.increase = Number($('increase').value);

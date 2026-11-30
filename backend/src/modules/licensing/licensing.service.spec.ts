@@ -532,6 +532,27 @@ describe('seat increases', () => {
     }
   });
 
+  it('a company key turns the multi-company switch on, is spent once, and needs the right machine', async () => {
+    const h = harness();
+    try {
+      await activation(h);
+      const company = (keyId: string, machineId: string | null = MACHINE) =>
+        h.key({ type: 'COMPANY', keyId, machineId, term: null, seats: null });
+      await expectCode(h.service.addCompany(company('key_company-other', OTHER_MACHINE)), 'LICENSE_KEY_WRONG_MACHINE');
+      expect(h.db.clockLog.some((q: string) => q.includes('multi_company'))).toBe(false);
+      const before = (await h.service.status()).seats.limit;
+      const key = company('key_company-1');
+      await h.service.addCompany(key);
+      expect(h.db.clockLog.some((q: string) => q.includes("'multi_company', true"))).toBe(true);
+      expect((await h.service.status()).seats.limit).toBe(before);
+      await expectCode(h.service.addCompany(key), 'LICENSE_KEY_ALREADY_USED');
+      // the wrong screen refuses it
+      await expectCode(h.service.addSeats(company('key_company-2')), 'LICENSE_KEY_WRONG_TYPE');
+    } finally {
+      h.dispose();
+    }
+  });
+
   it('does not apply twice when the same key is entered again', async () => {
     const h = harness();
     try {

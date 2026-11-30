@@ -19,6 +19,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../providers/company_providers.dart';
+import '../widgets/add_company_card.dart';
 import '../widgets/edition_card.dart';
 
 /// Company profile, logo and units — the records every report and document
@@ -124,6 +125,8 @@ class _CompanySettingsScreenState extends ConsumerState<CompanySettingsScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const _BranchesCard(),
+                    const SizedBox(height: AppSpacing.xxl),
+                    const AddCompanyCard(),
                     const SizedBox(height: AppSpacing.xxl),
                     Text(
                       Localizations.localeOf(context).languageCode == 'ar'

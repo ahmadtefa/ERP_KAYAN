@@ -82,6 +82,10 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'هذا التثبيت غير مرخّص لأكثر من شركة واحدة، فلا يمكن إضافة شركة الآن. فعّل ترخيص الشركات المتعددة من المورّد ثم أعد المحاولة. لم تُضف شركة.',
     'This installation is not licensed for more than one company, so a company cannot be added now. Get the multi-company licence from the vendor and try again. No company was added.',
   ],
+  'COMPANY_KEY_REQUIRED': [
+    'إضافة شركة جديدة تتطلب مفتاح شركة من المورّد لهذا الجهاز. أدخل المفتاح في شاشة الترخيص ثم أعد المحاولة. لم تُضف شركة.',
+    'Adding a company needs a company key from the vendor for this computer. Enter the key on the licence screen and try again. No company was added.',
+  ],
   'COMPANY_CODE_TAKEN': [
     'رمز الشركة مستخدم لشركة أخرى بالفعل. اكتب رمزًا مختلفًا للشركة الجديدة. لم تُضف شركة.',
     'This company code is already used by another company. Enter a different code for the new company. No company was added.',

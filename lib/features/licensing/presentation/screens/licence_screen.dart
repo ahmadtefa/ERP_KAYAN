@@ -524,6 +524,7 @@ class _ApplyCard extends StatelessWidget {
                   ('renewal', l10n.licenceOperationRenewal),
                   ('seats', l10n.licenceOperationSeats),
                   ('transfer', l10n.licenceOperationTransfer),
+                  ('company', Localizations.localeOf(context).languageCode == 'ar' ? 'مفتاح شركة إضافية' : 'Extra company key'),
                 ])
                   ChoiceChip(
                     label: Text(entry.$2),
@@ -703,6 +704,7 @@ String _eventLabel(BuildContext context, String type) {
     'RENEWAL': ['تجديد الترخيص', 'Licence renewed'],
     'SEATS': ['زيادة المقاعد', 'Seats increased'],
     'TRANSFER': ['نقل الترخيص إلى جهاز آخر', 'Licence transferred'],
+    'COMPANY': ['إضافة شركة بمفتاح شركة', 'Company key applied'],
     'COMPANY_ACTIVATION': ['تفعيل ترخيص شركة', 'Company licence activated'],
     'CLOCK_WARNING': ['تحذير من ساعة الجهاز', 'Device clock warning'],
     'CLOCK_TAMPERED': ['اكتشاف تغيير في ساعة الجهاز', 'Device clock change detected'],

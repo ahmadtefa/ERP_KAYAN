@@ -37,6 +37,7 @@ const dto = (code: string, admin: string) => ({
   });
   afterAll(async () => {
     await run(`DELETE FROM installation_flags`);
+    await run(`DELETE FROM license_keys WHERE "keyId" = 'key_company-test'`);
     await prisma.$disconnect();
   });
 
@@ -46,8 +47,16 @@ const dto = (code: string, admin: string) => ({
     expect(await q(`SELECT 1 FROM companies`)).toHaveLength(1);
   });
 
+  it('is refused with the switch on but no company key applied', async () => {
+    await run(`INSERT INTO installation_flags (key, enabled) VALUES ('multi_company', true)`);
+    await expect(service.createCompany(dto('TWO', 'boss'), { userId: ACTOR, companyId: C1 })).rejects.toMatchObject({ response: { code: 'COMPANY_KEY_REQUIRED' } });
+    expect(await q(`SELECT 1 FROM companies`)).toHaveLength(1);
+    await run(`DELETE FROM installation_flags`);
+  });
+
   it('creates a second company with its own administrator, who is not a program administrator', async () => {
     await run(`INSERT INTO installation_flags (key, enabled) VALUES ('multi_company', true)`);
+    await run(`INSERT INTO license_keys (id, "keyId", "licenseId", type, "payloadJson", "appliedAt") VALUES (gen_random_uuid(),'key_company-test','lic_test','COMPANY','{}',now())`);
     const made = await service.createCompany(dto('TWO', 'root'), { userId: ACTOR, companyId: C1 });
     expect(made.companyCode).toBe('TWO');
     const [admin] = await q(`SELECT "companyId", "isSuperAdmin", username FROM users WHERE username = 'root' AND "companyId" = $1::uuid`, [made.companyId]);
@@ -62,6 +71,10 @@ const dto = (code: string, admin: string) => ({
   it('refuses a code that is already taken, whatever its case, and leaves nothing behind', async () => {
     await expect(service.createCompany(dto('two', 'other'), { userId: ACTOR, companyId: C1 })).rejects.toMatchObject({ response: { code: 'COMPANY_CODE_TAKEN' } });
     expect(await q(`SELECT 1 FROM companies`)).toHaveLength(2);
+  });
+
+  it('a third company needs a second company key', async () => {
+    await expect(service.createCompany(dto('THREE', 'x3'), { userId: ACTOR, companyId: C1 })).rejects.toMatchObject({ response: { code: 'COMPANY_KEY_REQUIRED' } });
   });
 
   it('turning the switch off again stops the next company', async () => {

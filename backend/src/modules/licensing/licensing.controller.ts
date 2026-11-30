@@ -75,6 +75,16 @@ export class LicensingController {
     return this.licensing.addSeats(dto.key, this.actor(user, request));
   }
 
+  @Post('company')
+  async company(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: LicenseKeyDto,
+    @Req() request: Request,
+  ) {
+    this.superAdmin(user);
+    return this.licensing.addCompany(dto.key, this.actor(user, request));
+  }
+
   @Post('transfer')
   async transfer(
     @CurrentUser() user: AuthUser,
