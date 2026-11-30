@@ -81,7 +81,7 @@ const vmReady =
   });
   afterEach(async () => { await prisma.$disconnect(); });
 
-  const open = (k = 'c1') => service.create(COMPANY, REQUESTER, { sourceWarehouseId: FROM, destinationWarehouseId: TO, transferDate: '2026-11-23', reason: 'r', idempotencyKey: k, lines: [{ itemId: ITEM, quantity: '10' }] });
+  const open = (k = 'cycle-key-1') => service.create(COMPANY, REQUESTER, { sourceWarehouseId: FROM, destinationWarehouseId: TO, transferDate: '2026-11-23', reason: 'r', idempotencyKey: k, lines: [{ itemId: ITEM, quantity: '10' }] });
   const twoLevels = (p1: string, p2: string) => approvals.createPolicy(actor(REQUESTER, ['admin.approvals.manage'], ['ADMIN']), { operation: 'STOCK_TRANSFER', nameEn: 'x', nameAr: 'x', levels: [
     { nameEn: 'L1', nameAr: 'م', permission: p1, roleCode: 'WAREHOUSE_MANAGER' },
     { nameEn: 'L2', nameAr: 'ع', permission: p2, roleCode: 'GENERAL_MANAGER' }] } as never);
