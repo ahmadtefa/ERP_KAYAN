@@ -109,6 +109,15 @@ describe('IdempotencyInterceptor', () => {
     expect(store.rows.size).toBe(sizeBefore);
   });
 
+  it('rejects a key with a slash and accepts the keys the transfer screen builds for every action', () => {
+    const handle = (key: string) => new IdempotencyInterceptor(null as never).handle(ctx({ key }).context, { handle: () => of(1) }, new MemoryStore());
+    expect(() => handle('settle/approve-1796007881026000')).toThrow();
+    for (const action of ['dispatch', 'receive', 'settle', 'settle/approve', 'reject', 'return', 'cancel']) {
+      const key = `${action.replaceAll('/', '-')}-1796007881026000`;
+      expect(() => handle(key)).not.toThrow();
+    }
+  });
+
   it('rejects a malformed key', () => {
     expect(() => new IdempotencyInterceptor(null as never).handle(ctx({ key: 'a b' }).context, { handle: () => of(1) }, new MemoryStore())).toThrow();
   });

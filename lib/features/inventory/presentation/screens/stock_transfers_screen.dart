@@ -1252,7 +1252,10 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
     final savedOperations = ref.read(_uncertainTransferOperations);
     final pending = savedOperations[recoveryScope];
     Future<void> send(List<Json> selected) async {
-      final requestKey = '$action-${DateTime.now().microsecondsSinceEpoch}';
+      // The server accepts only letters, digits, '-' and '_' in a key; an action
+      // such as settle/approve contains '/', so it is written with '-' here.
+      final requestKey =
+          '${action.replaceAll('/', '-')}-${DateTime.now().microsecondsSinceEpoch}';
       final operation = _UncertainTransferOperation(
         action,
         requestKey,
@@ -1272,9 +1275,15 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
         );
         await persistOperation(null);
         savedOperations.remove(recoveryScope);
-      } catch (_) {
+      } catch (error) {
         // Multi-stage actions can reject after a reservation, decision or stock
-        // movement has committed. HTTP 4xx alone is not no-effect evidence.
+        // movement has committed. HTTP 4xx alone is not no-effect evidence,
+        // except a refused key: that is rejected before any handler runs, so
+        // nothing was saved and the saved record must not lock the transfer.
+        if (error is ApiFailure && error.code == 'IDEMPOTENCY_KEY_INVALID') {
+          await persistOperation(null);
+          savedOperations.remove(recoveryScope);
+        }
         rethrow;
       }
     }
