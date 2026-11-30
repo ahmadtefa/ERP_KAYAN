@@ -15,6 +15,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { StockLedgerService } from '../../common/warehouse/stock-ledger.service';
 import { WarehouseScope, WarehouseService } from '../../common/warehouse/warehouse.service';
 import { resolveUnitSelection } from '../../common/units/unit-math';
+import { companyTodayDate } from '../../common/time/company-today';
 import { DocumentNumberService } from '../accounting/document-number.service';
 import { StockDocumentsService } from './stock-documents.service';
 
@@ -919,6 +920,16 @@ export class StockTakesService {
         where: { companyId, branchId: session.branchId, idempotencyKey, deletedAt: null },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
+      const snapshotDay = (session.frozenAt ?? session.createdAt).toISOString().slice(0, 10);
+      let countDocumentDate = snapshotDay;
+      const periods = (this.prisma as unknown as { fiscalPeriod?: { findFirst?: unknown } }).fiscalPeriod;
+      if (!existing && typeof periods?.findFirst === 'function') {
+        const closed = await this.prisma.fiscalPeriod.findFirst({
+          where: { companyId, status: 'CLOSED', startDate: { lte: new Date(`${snapshotDay}T00:00:00.000Z`) }, endDate: { gte: new Date(`${snapshotDay}T00:00:00.000Z`) } },
+          select: { id: true },
+        });
+        if (closed) countDocumentDate = companyTodayDate().toISOString().slice(0, 10);
+      }
       let document: { id: string };
       if (existing) {
         const sameLines = existing.lines.length === lines.length && existing.lines.every((saved, index) => {
@@ -948,9 +959,11 @@ export class StockTakesService {
             kind: StockDocumentKind.ADJUSTMENT,
             branchId: session.branchId,
             toWarehouseId: session.warehouseId ?? undefined,
-            // Freeze the date to the count's snapshot, not the retry's day.
-            documentDate: (session.frozenAt ?? session.createdAt).toISOString().slice(0, 10),
-            reason: `Stock-take ${session.code}`,
+            // Freeze the date to the count's snapshot, not the retry's day. If that day now sits in a
+            // CLOSED period the document could never post, so the adjustment is dated today (company
+            // day) and the reason says which day the count was taken.
+            documentDate: countDocumentDate,
+            reason: countDocumentDate === snapshotDay ? `Stock-take ${session.code}` : `Stock-take ${session.code} (counted ${snapshotDay}, posted ${countDocumentDate} because that period is closed)`,
             notes: session.notes ?? undefined,
             lines,
           },
