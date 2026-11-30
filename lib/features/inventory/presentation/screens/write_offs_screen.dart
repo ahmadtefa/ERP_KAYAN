@@ -385,6 +385,9 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
           body: body,
           idempotencyKey: _lastKey,
         );
+        // The answer is certain now: the next identical write-off is a new
+        // one and must get its own key, not be swallowed as a repeat.
+        _lastBody = '';
       },
     );
     if (saved != null && mounted) {
