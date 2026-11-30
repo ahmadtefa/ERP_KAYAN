@@ -20,6 +20,7 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
   final _admin = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+  bool _open = false;
   String? _error;
   String? _done;
 
@@ -100,6 +101,16 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
               'تحتاج كل شركة إضافية إلى مفتاح شركة مستقل من المورّد. أدخل المفتاح في شاشة الترخيص أولًا.',
             )),
             const SizedBox(height: 12),
+            if (!_open)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton(
+                  key: const Key('openAddCompany'),
+                  onPressed: () => setState(() => _open = true),
+                  child: Text(tr('Add a company...', 'إضافة شركة...')),
+                ),
+              )
+            else ...[
             field(_code, tr('Company code (used at sign-in)', 'رمز الشركة (يُستخدم عند تسجيل الدخول)')),
             field(_nameAr, tr('Name (Arabic)', 'الاسم بالعربية')),
             field(_nameEn, tr('Name (English)', 'الاسم بالإنجليزية')),
@@ -115,6 +126,7 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
                 child: Text(tr('Add company', 'إضافة الشركة')),
               ),
             ),
+            ],
           ],
         ),
       ),

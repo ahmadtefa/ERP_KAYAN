@@ -69,7 +69,13 @@ const dto = (code: string, admin: string) => ({
   });
 
   it('refuses a code that is already taken, whatever its case, and leaves nothing behind', async () => {
-    await expect(service.createCompany(dto('two', 'other'), { userId: ACTOR, companyId: C1 })).rejects.toMatchObject({ response: { code: 'COMPANY_CODE_TAKEN' } });
+    // A spare company key, so the slot check passes and the code check is what refuses.
+    await run(`INSERT INTO license_keys (id, "keyId", "licenseId", type, "payloadJson", "appliedAt") VALUES (gen_random_uuid(),'key_company-spare','lic_test','COMPANY','{}',now())`);
+    try {
+      await expect(service.createCompany(dto('two', 'other'), { userId: ACTOR, companyId: C1 })).rejects.toMatchObject({ response: { code: 'COMPANY_CODE_TAKEN' } });
+    } finally {
+      await run(`DELETE FROM license_keys WHERE "keyId" = 'key_company-spare'`);
+    }
     expect(await q(`SELECT 1 FROM companies`)).toHaveLength(2);
   });
 
