@@ -102,6 +102,10 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'لا تتغير طريقة تقييم المخزون ما دام في المخزن رصيد، حتى لا تختلف الأرقام قبل التغيير وبعده. صفّر الرصيد أو اتركها كما هي. لم يُحفظ شيء.',
     'The valuation method cannot change while there is stock on hand, so figures before and after do not disagree. Clear the stock or leave it as it is. Nothing was saved.',
   ],
+  'STOCK_VALUE_NEGATIVE': [
+    'هذه الحركة تجعل قيمة مخزون الصنف سالبة مع بقاء كمية، وهذا يفسد متوسط التكلفة. راجع تكلفة الحركة أو أعد إدخال المستند الأصلي بتكلفته الصحيحة ثم أعد المحاولة. لم يتغير شيء.',
+    'This movement would leave the item with a negative stock value while quantity remains, which corrupts the average cost. Check the movement cost or re-enter the original document at its correct cost, then try again. Nothing changed.',
+  ],
   'STOCK_SHORT_IN_WAREHOUSE': [
     'الكمية المتاحة في المخزن المختار أقل من المطلوبة. اكتب كمية أقل أو استلم الرصيد أولًا. لم يتغير شيء.',
     'The selected warehouse holds less than the quantity asked for. Enter a smaller quantity or receive the stock first. Nothing changed.',

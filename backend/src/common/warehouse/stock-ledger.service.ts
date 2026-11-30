@@ -289,6 +289,11 @@ export class StockLedgerService {
       throw new BadRequestException({ code: 'STOCK_SHORT_IN_WAREHOUSE', message: `Not enough stock in the selected warehouse: ${before.quantity.toFixed(MONEY_SCALE)} available, ` +
           `${quantity.abs().toFixed(MONEY_SCALE)} requested.` });
     }
+    // Quantity left but value below zero (a reversal or a return posted at a cost above
+    // what remains) corrupts the average: the next issue would book negative cost of goods.
+    if (after.quantity.greaterThan(0) && after.value.lessThan(new Prisma.Decimal('-0.01'))) {
+      throw new BadRequestException({ code: 'STOCK_VALUE_NEGATIVE', message: 'This movement would leave the item with a negative stock value while quantity remains. Check the movement cost and try again. / هذه الحركة تجعل قيمة المخزون سالبة.' });
+    }
     // An emptied shelf is worth nothing: a rounded average must not leave a
     // fils of valuation floating on a shelf that holds no stock.
     const shelfValue = after.quantity.isZero() ? new Prisma.Decimal(0) : after.value;
