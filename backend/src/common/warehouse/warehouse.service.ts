@@ -272,6 +272,22 @@ export class WarehouseService {
     if (held > 0) {
       throw new BadRequestException({ code: 'WAREHOUSE_HAS_STOCK', message: 'The warehouse still holds stock; move it out before deactivating', params: { code, count: held } });
     }
+    // Unposted documents and open counts name this warehouse: switching it off would strand them
+    // (the approver could no longer post them). Post or cancel them first.
+    const db = this.prisma as unknown as { stockDocument?: { count?: unknown }; stockTakeSession?: { count?: unknown } };
+    const drafts = typeof db.stockDocument?.count === 'function'
+      ? await this.prisma.stockDocument.count({
+          where: { companyId, deletedAt: null, status: 'DRAFT', OR: [{ fromWarehouseId: id }, { toWarehouseId: id }] },
+        })
+      : 0;
+    const counts = typeof db.stockTakeSession?.count === 'function'
+      ? await this.prisma.stockTakeSession.count({
+          where: { companyId, warehouseId: id, status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] } },
+        })
+      : 0;
+    if (drafts + counts > 0) {
+      throw new BadRequestException({ code: 'WAREHOUSE_HAS_OPEN_DOCUMENTS', message: 'The warehouse has unposted stock documents or an open stock count; post or cancel them before deactivating. / للمخزن مستندات غير مرحّلة أو جرد مفتوح، رحّلها أو ألغها قبل الإيقاف.', params: { code, count: drafts + counts } });
+    }
   }
 
   async deactivate(

@@ -74,6 +74,10 @@ const Map<String, List<String>> codedRefusals = {
     'مخازن هذه الوحدة ما زال فيها رصيد في {count} بندًا فلا توقف. انقل الرصيد بإذن تحويل أو أخرجه ثم أوقف الوحدة. لم يتغير شيء.',
     'The warehouses of this unit still hold stock in {count} items and the unit cannot be deactivated. Move the stock with a transfer, or issue it, then deactivate the unit. Nothing changed.',
   ],
+  'WAREHOUSE_HAS_OPEN_DOCUMENTS': [
+    'المخزن {code} عليه {count} مستند غير مرحّل أو جرد مفتوح فلا يُوقف. رحّل هذه المستندات أو ألغها وأنهِ الجرد ثم أوقف المخزن. لم يتغير شيء.',
+    'The warehouse {code} has {count} unposted documents or an open stock count and cannot be deactivated. Post or cancel them and finish the count, then deactivate the warehouse. Nothing changed.',
+  ],
   'WAREHOUSE_HAS_STOCK': [
     'المخزن {code} ما زال فيه رصيد في {count} صنفًا فلا يُوقف. انقل الرصيد إلى مخزن آخر بإذن تحويل أو أخرجه ثم أوقف المخزن. لم يتغير شيء.',
     'The warehouse {code} still holds stock in {count} items and cannot be deactivated. Move the stock to another warehouse with a transfer, or issue it, then deactivate the warehouse. Nothing changed.',
