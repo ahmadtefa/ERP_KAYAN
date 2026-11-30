@@ -146,7 +146,7 @@ export class StockTransfersService {
           unitFactor: line.unitFactor, unitQuantity: line.enteredQuantity, notes: line.notes })) },
       } });
       await tx.stockTransferAction.create({ data: { companyId, transferId: transfer.id, requestKey: `CREATE:${key}`, requestHash: hash, action: 'CREATE', resultVersion: 0 } });
-      await this.auditInTx({ companyId, userId, action: 'CREATE', entity: 'stock_transfers', entityId: result, after: { documentNumber: transfer.documentNumber } }, tx);
+      await this.auditInTx({ companyId, userId, action: 'CREATE', entity: 'stock_transfers', entityId: transfer.id, after: { documentNumber: transfer.documentNumber } }, tx);
       return transfer.id;
     }, { timeout: 30000 });
     const created = await this.findOne(companyId, result);
