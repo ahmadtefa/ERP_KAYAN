@@ -133,21 +133,21 @@ export function planRawTables(meta: RawTableMeta): RawPlanResult {
 
 export async function loadRawTableMeta(client: Sql): Promise<RawTableMeta> {
   const tables = await client.$queryRawUnsafe<Array<{ name: string }>>(
-    `SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
+    `SELECT table_name::text AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'`,
   );
   const withCompany = await client.$queryRawUnsafe<Array<{ name: string }>>(
-    `SELECT c.table_name AS name FROM information_schema.columns c
+    `SELECT c.table_name::text AS name FROM information_schema.columns c
        JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-      WHERE c.table_schema = 'public' AND c.column_name = 'companyId'`,
+      WHERE c.table_schema = current_schema() AND c.column_name = 'companyId'`,
   );
   const fks = await client.$queryRawUnsafe<Array<{ child: string; col: string; parent: string }>>(
-    `SELECT cl.relname AS child, a.attname AS col, pl.relname AS parent
+    `SELECT cl.relname::text AS child, a.attname::text AS col, pl.relname::text AS parent
        FROM pg_constraint c
        JOIN pg_class cl ON cl.oid = c.conrelid
        JOIN pg_class pl ON pl.oid = c.confrelid
        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
       WHERE c.contype = 'f' AND array_length(c.conkey, 1) = 1
-        AND c.connamespace = 'public'::regnamespace`,
+        AND c.connamespace = current_schema()::regnamespace`,
   );
   const modelled = new Set(
     Prisma.dmmf.datamodel.models.map((model) => model.dbName ?? model.name),

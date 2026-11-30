@@ -9,6 +9,7 @@ import {
 } from '../../common/approvals/approvals.service';
 import { ApprovalChain } from '../../common/approvals/approval-chain';
 import { StockDocumentsService } from './stock-documents.service';
+import { resolveUnitSelection } from '../../common/units/unit-math';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   DOCUMENT_APPROVED,
@@ -119,14 +120,24 @@ export class StockTransfersService {
       const normalized = [] as Array<{ itemId: string; quantity: Prisma.Decimal; enteredQuantity: Prisma.Decimal; unitFactor: Prisma.Decimal; batchId: string | null; unitName: string; notes: string | null }>;
       for (const [idx, line] of input.lines.entries()) {
         const quantity = this.positive(line.quantity, `Line ${idx + 1} quantity`);
-        const item = await tx.item.findFirst({ where: { id: line.itemId, companyId, deletedAt: null, isActive: true }, include: { units: { select: { id: true, unit: true, factor: true, isActive: true } } } });
+        const item = await tx.item.findFirst({ where: { id: line.itemId, companyId, deletedAt: null, isActive: true }, include: { units: true } });
         if (!item?.isStockTracked) throw new BadRequestException({ code: 'STOCKXFER_LINE_NOT_TRACKED', message: `Line ${idx + 1}: item is not a stock-tracked item` });
-        const selectedUnit = item.units.find(u => line.unitId ? u.id === line.unitId : u.unit === (line.unitName?.trim() || item.unit));
-        if (!selectedUnit && (line.unitId || (line.unitName?.trim() && line.unitName.trim() !== item.unit))) throw new BadRequestException({ code: 'STOCKXFER_LINE_UNIT_MISSING', message: `Line ${idx + 1}: selected unit does not exist for this item` });
-        if (selectedUnit && !selectedUnit.isActive) throw new BadRequestException({ code: 'STOCKXFER_LINE_UNIT_INACTIVE', message: `Line ${idx + 1}: selected unit is not active for this item` });
-        const unitFactor = selectedUnit ? new Prisma.Decimal(selectedUnit.factor) : new Prisma.Decimal(1);
-        const baseQuantity = quantity.mul(unitFactor);
-        if (!baseQuantity.equals(baseQuantity.toDecimalPlaces(4))) throw new BadRequestException({ code: 'STOCKXFER_LINE_QTY_INEXACT', message: `Line ${idx + 1}: quantity does not convert exactly to base units` });
+        // The shared unit rule: unknown or inactive unit, a unit not allowed for
+        // stock documents, a fraction of a whole-units-only unit, and a quantity
+        // that does not convert exactly are all refused here, as on every other
+        // stock document.
+        const resolved = resolveUnitSelection({
+          lineLabel: `Line ${idx + 1}`,
+          requestedUnitId: line.unitId,
+          requestedUnitName: line.unitName,
+          enteredQuantity: quantity,
+          baseUnitName: item.unit,
+          units: item.units as never,
+          purpose: 'stock',
+        });
+        const unitFactor = resolved.snapshot.unitFactor ?? new Prisma.Decimal(1);
+        const baseQuantity = resolved.baseQuantity;
+        const selectedUnit = { unit: resolved.snapshot.unitName ?? item.unit };
         let batchId: string | null = null;
         if (line.batchId) {
           const batch = await tx.itemBatch.findFirst({ where: { id: line.batchId, companyId, itemId: item.id, warehouseId: source.id, deletedAt: null, remainingQuantity: { gte: baseQuantity } } });
