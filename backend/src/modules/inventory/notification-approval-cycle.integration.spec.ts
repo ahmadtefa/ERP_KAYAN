@@ -90,9 +90,9 @@ const vmReady =
     const t = await open();
     let u = users();
     expect(await sees(u.whMgr)).toContain('STOCK_TRANSFER_REVIEW_REQUIRED');
-    await service.submit(COMPANY, MANAGER, t.id, 's1');
+    await service.submit(COMPANY, MANAGER, t.id, 'cycle-s1-key');
     expect(await sees(u.whMgr)).toEqual(['STOCK_TRANSFER_APPROVAL_REQUIRED']);
-    await service.approve(COMPANY, CHIEF, t.id, 'a1', actor(CHIEF, ['inventory.transfer.approve'], ['GENERAL_MANAGER']));
+    await service.approve(COMPANY, CHIEF, t.id, 'cycle-a1-key', actor(CHIEF, ['inventory.transfer.approve'], ['GENERAL_MANAGER']));
     expect(await sees(u.gm)).not.toContain('STOCK_TRANSFER_APPROVAL_REQUIRED');
     expect(await sees(u.requester)).toEqual(['DOCUMENT_APPROVED']);
     expect(await sees(u.colleague)).toEqual([]);
@@ -105,13 +105,13 @@ const vmReady =
     const U = { ...users(), gm: nu(CHIEF, ['inventory.transfer.approve.final'], ['GENERAL_MANAGER']) };
     const t = await open();
     expect(await sees(U.whMgr)).toContain('STOCK_TRANSFER_REVIEW_REQUIRED');
-    await service.submit(COMPANY, REQUESTER, t.id, 's1');
+    await service.submit(COMPANY, REQUESTER, t.id, 'cycle-s1-key');
     expect(await sees(U.whMgr)).toEqual(['STOCK_TRANSFER_LEVEL_PENDING']);
     expect(await sees(U.gm)).toEqual([]);
-    await service.approve(COMPANY, MANAGER, t.id, 'a1', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
+    await service.approve(COMPANY, MANAGER, t.id, 'cycle-a1-key', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
     expect(await sees(U.gm)).toEqual(['STOCK_TRANSFER_LEVEL_PENDING']);
     expect(await sees(U.whMgr)).toEqual([]);
-    await service.approve(COMPANY, CHIEF, t.id, 'a2', actor(CHIEF, ['inventory.transfer.approve.final'], ['GENERAL_MANAGER']));
+    await service.approve(COMPANY, CHIEF, t.id, 'cycle-a2-key', actor(CHIEF, ['inventory.transfer.approve.final'], ['GENERAL_MANAGER']));
     expect(await sees(U.gm)).not.toContain('STOCK_TRANSFER_LEVEL_PENDING');
     expect(await sees(U.requester)).toEqual(['DOCUMENT_APPROVED']);
   });
@@ -120,10 +120,10 @@ const vmReady =
     await twoLevels('inventory.transfer.approve', 'inventory.transfer.approve');
     const U = users();
     const t = await open();
-    await service.submit(COMPANY, REQUESTER, t.id, 's1');
+    await service.submit(COMPANY, REQUESTER, t.id, 'cycle-s1-key');
     expect(await sees(U.whMgr)).toEqual(['STOCK_TRANSFER_LEVEL_PENDING']);
     expect(await sees(U.gm)).toEqual([]);
-    await service.approve(COMPANY, MANAGER, t.id, 'a1', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
+    await service.approve(COMPANY, MANAGER, t.id, 'cycle-a1-key', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
     expect(await sees(U.whMgr)).toEqual([]);
     expect(await sees(U.gm)).toEqual(['STOCK_TRANSFER_LEVEL_PENDING']);
   });
@@ -132,19 +132,19 @@ const vmReady =
     await twoLevels('inventory.transfer.approve', 'inventory.transfer.approve');
     const U = users();
     const t = await open();
-    await service.submit(COMPANY, REQUESTER, t.id, 's1');
-    await service.returnForAmendment(COMPANY, MANAGER, t.id, 'r1', 'fix qty', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
+    await service.submit(COMPANY, REQUESTER, t.id, 'cycle-s1-key');
+    await service.returnForAmendment(COMPANY, MANAGER, t.id, 'cycle-r1-key', 'fix qty', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
     expect(await sees(U.whMgr)).toEqual([]);
     expect(await sees(U.gm)).toEqual([]);
     expect(await sees(U.requester)).toEqual(['STOCK_TRANSFER_RETURNED']);
     expect(await sees(U.colleague)).toEqual([]);
-    await service.submit(COMPANY, REQUESTER, t.id, 's2');
+    await service.submit(COMPANY, REQUESTER, t.id, 'cycle-s2-key');
     expect(await sees(U.requester)).toEqual([]);
     expect(await sees(U.whMgr)).toEqual(['STOCK_TRANSFER_LEVEL_PENDING']);
     // The resubmitted request starts again at level 1 and can be approved to the end.
-    await service.approve(COMPANY, MANAGER, t.id, 'a3', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
+    await service.approve(COMPANY, MANAGER, t.id, 'cycle-a3-key', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
     expect(await sees(U.gm)).toEqual(['STOCK_TRANSFER_LEVEL_PENDING']);
-    await service.approve(COMPANY, CHIEF, t.id, 'a4', actor(CHIEF, ['inventory.transfer.approve'], ['GENERAL_MANAGER']));
+    await service.approve(COMPANY, CHIEF, t.id, 'cycle-a4-key', actor(CHIEF, ['inventory.transfer.approve'], ['GENERAL_MANAGER']));
     expect(await sees(U.requester)).toEqual(['DOCUMENT_APPROVED']);
   });
 
@@ -152,8 +152,8 @@ const vmReady =
     await twoLevels('inventory.transfer.approve', 'inventory.transfer.approve');
     const U = users();
     const t = await open();
-    await service.submit(COMPANY, REQUESTER, t.id, 's1');
-    await service.reject(COMPANY, MANAGER, t.id, 'rj', 'no budget', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
+    await service.submit(COMPANY, REQUESTER, t.id, 'cycle-s1-key');
+    await service.reject(COMPANY, MANAGER, t.id, 'cycle-rj-key', 'no budget', actor(MANAGER, ['inventory.transfer.approve'], ['WAREHOUSE_MANAGER']));
     expect(await sees(U.whMgr)).toEqual([]);
     expect(await sees(U.gm)).toEqual([]);
     const mine: any = await notif.list(U.requester, { status: 'OPEN' });
