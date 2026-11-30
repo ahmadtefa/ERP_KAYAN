@@ -185,7 +185,7 @@ export class InventoryAnalysisService {
   }
 
   private async itemMovement(companyId: string, filter: ReportFilter, scope: WarehouseScope) {
-    const rows = await this.prisma.stockMovement.findMany({
+    const fetched = await this.prisma.stockMovement.findMany({
       where: {
         companyId,
         ...(filter.itemId ? { itemId: filter.itemId } : {}),
@@ -194,14 +194,20 @@ export class InventoryAnalysisService {
         ...this.rangeWhere(filter, 'movementDate'),
       },
       orderBy: [{ movementDate: 'desc' }, { createdAt: 'desc' }],
-      take: Math.min(filter.limit ?? 500, 2000),
+      take: Math.min(filter.limit ?? 500, 2000) + 1,
       include: {
         item: { select: { code: true, nameEn: true, nameAr: true } },
         warehouse: { select: { code: true } },
       },
     });
+    // One extra row tells us the list was cut, so the report can say so.
+    const cap = Math.min(filter.limit ?? 500, 2000);
+    const truncated = fetched.length > cap;
+    const rows = truncated ? fetched.slice(0, cap) : fetched;
     return {
       slug: 'item-movement',
+      truncated,
+      ...(truncated ? { truncatedNote: 'Only the latest ' + cap + ' movements are shown. Narrow the date range, the item or the warehouse to see the rest. / تظهر آخر ' + cap + ' حركة فقط، ضيّق الفترة أو الصنف أو المخزن لعرض الباقي.' } : {}),
       rows: rows.map((row) => ({
         date: row.movementDate,
         itemCode: row.item.code,
