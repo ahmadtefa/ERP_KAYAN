@@ -802,6 +802,16 @@ export class InventoryAnalysisService {
     const from = this.date(filter.from);
     const to = this.date(filter.to);
     const range: { gte?: Date; lte?: Date } = {};
+    // A timestamp column (the audit log) is cut at the company's local midnight,
+    // not UTC midnight, or a record made after midnight in Cairo falls on the wrong day.
+    if (field === 'createdAt') {
+      if (from) range.gte = new Date(from.getTime() - cairoOffsetMs(from));
+      if (to) {
+        const nextDay = new Date(to.getTime() + 24 * 3600 * 1000);
+        range.lte = new Date(nextDay.getTime() - cairoOffsetMs(nextDay) - 1);
+      }
+      return Object.keys(range).length > 0 ? { [field]: range } : {};
+    }
     if (from) range.gte = from;
     if (to) {
       const end = new Date(to);
@@ -820,4 +830,16 @@ export class InventoryAnalysisService {
   private sum(values: Prisma.Decimal[]): Prisma.Decimal {
     return values.reduce((total, value) => total.plus(value), new Prisma.Decimal(0));
   }
+}
+
+/// Offset of Africa/Cairo from UTC at the given instant, in milliseconds (2h
+/// in winter, 3h while Egypt observes summer time).
+function cairoOffsetMs(at: Date): number {
+  const part = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', timeZoneName: 'longOffset' })
+    .formatToParts(at)
+    .find((p) => p.type === 'timeZoneName')?.value;
+  const match = /GMT([+-])(\d{2}):(\d{2})/.exec(part ?? '');
+  if (!match) return 2 * 3600 * 1000;
+  const sign = match[1] === '-' ? -1 : 1;
+  return sign * (Number(match[2]) * 3600 + Number(match[3]) * 60) * 1000;
 }

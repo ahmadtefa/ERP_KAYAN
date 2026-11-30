@@ -54,6 +54,9 @@ export type ListSlug = (typeof LIST_SLUGS)[number];
 /// ignores the rest, so one query string works across the whole program.
 export interface ListQuery {
   lang?: string;
+  /// Set by the controller for an account limited to some warehouses: only movements of these
+  /// warehouses are listed, and the totals are theirs, not the branch's. Never read from the URL.
+  warehouseIds?: string[];
   /// Free text, matched the way the list's own search box matches it.
   q?: string;
   /// Customers and suppliers.
@@ -200,6 +203,7 @@ export class ListTablesService {
         companyId,
         itemId: query.itemId,
         ...(query.branchId ? { branchId: query.branchId } : {}),
+        ...(query.warehouseIds ? { warehouseId: { in: query.warehouseIds } } : {}),
       },
       orderBy: [{ movementDate: 'asc' }, { createdAt: 'asc' }],
       include: { warehouse: { select: { code: true, nameEn: true, nameAr: true } } },
@@ -227,14 +231,14 @@ export class ListTablesService {
       };
     });
 
-    const onHand = balances.reduce(
-      (sum, row) => sum.plus(row.quantity),
-      new Prisma.Decimal(0),
-    );
-    const stockValue = balances.reduce(
-      (sum, row) => sum.plus(row.value),
-      new Prisma.Decimal(0),
-    );
+    // A warehouse-limited account gets its own warehouses' totals; the branch
+    // balance would include shelves it was never granted.
+    const onHand = query.warehouseIds
+      ? runningQty
+      : balances.reduce((sum, row) => sum.plus(row.quantity), new Prisma.Decimal(0));
+    const stockValue = query.warehouseIds
+      ? runningValue
+      : balances.reduce((sum, row) => sum.plus(row.value), new Prisma.Decimal(0));
 
     return this.table({
       slug: 'stock-ledger',

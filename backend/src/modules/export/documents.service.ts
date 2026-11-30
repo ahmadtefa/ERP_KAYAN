@@ -1,3 +1,4 @@
+import { assertWarehouseAccess, WarehouseAccessUser } from '../../common/warehouse/warehouse-access';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -125,6 +126,7 @@ export class DocumentsService {
     id: string,
     lang: 'ar' | 'en',
     branchScope: string[] | null = null,
+    warehouseUser: WarehouseAccessUser | null = null,
   ): Promise<ReportTable> {
     switch (kind) {
       case 'sales-invoice':
@@ -140,7 +142,7 @@ export class DocumentsService {
       case 'cash-voucher':
         return this.cashVoucher(companyId, id, lang, branchScope);
       case 'stock-voucher':
-        return this.stockVoucher(companyId, id, lang, branchScope);
+        return this.stockVoucher(companyId, id, lang, branchScope, warehouseUser);
       case 'journal-entry':
         return this.journalEntry(companyId, id, lang, branchScope);
     }
@@ -151,6 +153,7 @@ export class DocumentsService {
     id: string,
     lang: 'ar' | 'en',
     branchScope: string[] | null,
+    warehouseUser: WarehouseAccessUser | null = null,
   ): Promise<ReportTable> {
     const doc = await this.prisma.stockDocument.findFirst({
       where: {
@@ -164,6 +167,8 @@ export class DocumentsService {
         lines:{orderBy:{lineNumber:'asc'},include:{item:true}} },
     });
     if (!doc) throw new NotFoundException({ code: 'STOCK_VOUCHER_NOT_FOUND', message: 'Stock voucher not found' });
+    // A person limited to some warehouses may print only vouchers of those.
+    assertWarehouseAccess(warehouseUser, doc.toWarehouseId ?? doc.fromWarehouseId, 'view');
     const name = (row:{nameAr:string;nameEn:string} | null) =>
       row ? (lang === 'ar' ? row.nameAr || row.nameEn : row.nameEn || row.nameAr) : '';
     return {

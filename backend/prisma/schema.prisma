@@ -2496,6 +2496,16 @@ model ItemUnit {
   isDefaultSale Boolean  @default(false)
   isDefaultPurchase Boolean @default(false)
 
+  /// A short label for printed columns; the unit name is used when empty.
+  abbreviation String?
+  /// Whole quantities only when false (a carton that is never sold by the half).
+  allowFraction Boolean @default(true)
+  /// Where the unit may be chosen. Both default to true, as every unit did
+  /// before these flags existed.
+  usedInSales     Boolean @default(true)
+  usedInPurchases Boolean @default(true)
+  sortOrder       Int     @default(0)
+
   /// A unit used on a saved document is never hard-deleted: it is deactivated
   /// instead, so old documents still name a unit that exists. New documents
   /// reject an inactive unit.

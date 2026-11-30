@@ -13,4 +13,12 @@ describe('inventory analysis date range', () => {
     expect(Object.keys(service.rangeWhere({ from: '2026-03-01' }, 'documentDate'))).toEqual(['documentDate']);
     expect(service.rangeWhere({}, 'documentDate')).toEqual({});
   });
+
+  it('cuts the audit log at Cairo midnight, not UTC midnight', () => {
+    const winter = service.rangeWhere({ from: '2026-01-10', to: '2026-01-10' }, 'createdAt').createdAt;
+    expect(winter.gte?.toISOString()).toBe('2026-01-09T22:00:00.000Z');
+    expect(winter.lte?.toISOString()).toBe('2026-01-10T21:59:59.999Z');
+    const summer = service.rangeWhere({ from: '2026-07-10', to: '2026-07-10' }, 'createdAt').createdAt;
+    expect(summer.gte?.toISOString()).toBe('2026-07-09T21:00:00.000Z');
+  });
 });

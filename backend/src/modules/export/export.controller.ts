@@ -19,6 +19,7 @@ import { CompanyService } from '../company/company.service';
 import { ExportQueryDto } from './dto/export-query.dto';
 import { ListTablesService } from './list-tables.service';
 import { assertWarehouseUnrestricted } from './warehouse-export-guard';
+import { warehouseIdsFor } from '../../common/warehouse/warehouse-access';
 import {
   EXPORTABLE_REPORTS,
   ExportableReport,
@@ -130,7 +131,7 @@ export class ExportController {
     // Spreadsheet downloads must obey the same server-side redaction as the
     // PDF/print routes: a hand-crafted download link cannot restore costs.
     const table = applyPriceVisibility(
-      await this.documents.build(spec.kind, user.companyId, id, lang, this.branchScope(user)),
+      await this.documents.build(spec.kind, user.companyId, id, lang, this.branchScope(user), user),
       this.visibility(user, query),
     );
     const header = await this.companyHeader(user.companyId, lang);
@@ -160,7 +161,7 @@ export class ExportController {
     this.allowedExport(user, spec.readPermission, spec.exportPermission);
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
     const table = applyPriceVisibility(
-      await this.documents.build(spec.kind, user.companyId, id, lang, this.branchScope(user)),
+      await this.documents.build(spec.kind, user.companyId, id, lang, this.branchScope(user), user),
       this.visibility(user, query),
     );
     const header = await this.companyHeader(user.companyId, lang);
@@ -185,7 +186,7 @@ export class ExportController {
     this.allowed(user, spec.readPermission);
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
     const table = applyPriceVisibility(
-      await this.documents.build(spec.kind, user.companyId, id, lang, this.branchScope(user)),
+      await this.documents.build(spec.kind, user.companyId, id, lang, this.branchScope(user), user),
       this.visibility(user, query),
     );
     const header = await this.companyHeader(user.companyId, lang);
@@ -306,8 +307,14 @@ export class ExportController {
 
   /// One entry for every list route: warehouse-restricted accounts do not get branch totals.
   private buildList(user: AuthUser, list: string, query: ExportQueryDto & Record<string, string>) {
+    // The item ledger can be narrowed to the person's own warehouses, so they get their file.
+    // Branch-total lists stay refused for them (see warehouse-export-guard).
+    const own = user.isSuperAdmin ? null : warehouseIdsFor(user);
+    if (list === 'stock-ledger' && own !== null) {
+      return this.lists.build(list, user.companyId, { ...query, warehouseIds: own });
+    }
     if (!user.isSuperAdmin) assertWarehouseUnrestricted(user, list);
-    return this.lists.build(list, user.companyId, query);
+    return this.lists.build(list, user.companyId, { ...query, warehouseIds: undefined });
   }
 
   /// A user's selected/assigned branches constrain single-document exports too;

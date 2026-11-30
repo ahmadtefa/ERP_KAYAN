@@ -62,6 +62,9 @@ export class SalesInvoicesController {
     @Param('id') id: string,
     @Body() dto: CreateSalesInvoiceDto,
   ) {
+    // The draft already sits in a warehouse; editing it must be allowed there too,
+    // even when the edit omits the warehouse.
+    await this.warehouses?.assertDocumentAccess(user, 'sales', user.companyId, id, 'post');
     await this.warehouses?.assertAccessForNewDocument(user, user.companyId, user.branchId, dto.warehouseId, 'issue', Boolean(dto.lines?.some((l: { itemId?: string }) => l.itemId)));
     // A user who cannot see prices gets an editor with the prices hidden; saving it would overwrite them with zero.
     if (!canReadSalePrice(user)) {

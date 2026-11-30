@@ -164,7 +164,7 @@ export class StockLedgerService {
   /// While a stock count is COUNTING the counted item is frozen: stock leaving it would be counted twice (once by
   /// the shelf walk and again as a variance against the frozen figure), and stock arriving would show up as a
   /// false surplus. Issues, transfers and receipts of a counted item are refused until the count is finished or
-  /// cancelled (owner decision relayed by main, 30 Nov 2026).
+  /// cancelled (design decision by ERP practice, relayed by main 30 Nov 2026; not a decision recorded from the user).
   private async assertNotFrozenByCount(tx: Prisma.TransactionClient, posting: LedgerPosting): Promise<void> {
     const sessions = (tx as unknown as { stockTakeSession?: Prisma.TransactionClient['stockTakeSession'] }).stockTakeSession;
     if (!sessions) return;

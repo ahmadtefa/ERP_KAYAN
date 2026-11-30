@@ -265,7 +265,7 @@ export class ReturnsService {
     const originalInvoiceId = this.requiredId(dto.originalInvoiceId, 'originalInvoiceId');
     const original = await this.prisma.salesInvoice.findFirst({
       where: { id: originalInvoiceId, companyId, deletedAt: null },
-      include: { lines: { orderBy: { lineNumber: 'asc' }, include: { item: { select: { unit: true } } } } },
+      include: { lines: { orderBy: { lineNumber: 'asc' }, include: { item: { select: { unit: true, units: { select: { unit: true, allowFraction: true } } } } } } },
     });
     if (!original) throw new BadRequestException({ code: 'RETURN_INVOICE_MISSING', message: 'The original sales invoice does not exist' });
     if (original.status !== InvoiceStatus.POSTED) {
@@ -1242,7 +1242,7 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
     const originalInvoiceId = this.requiredId(dto.originalInvoiceId, 'originalInvoiceId');
     const original = await this.prisma.purchaseInvoice.findFirst({
       where: { id: originalInvoiceId, companyId, deletedAt: null },
-      include: { lines: { orderBy: { lineNumber: 'asc' }, include: { item: { select: { unit: true } } } } },
+      include: { lines: { orderBy: { lineNumber: 'asc' }, include: { item: { select: { unit: true, units: { select: { unit: true, allowFraction: true } } } } } } },
     });
     if (!original) throw new BadRequestException({ code: 'RETURN_INVOICE_MISSING', message: 'The original purchase invoice does not exist' });
     if (original.status !== InvoiceStatus.POSTED) {
@@ -2152,7 +2152,7 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
     originalLine: {
       unitName?: string | null;
       unitFactor?: Prisma.Decimal | null;
-      item?: { unit: string } | null;
+      item?: { unit: string; units?: Array<{ unit: string; allowFraction?: boolean | null }> } | null;
     },
     raw: ReturnLineInput,
   ): {
@@ -2184,6 +2184,14 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
       if (asked !== stored) {
         throw new BadRequestException({ code: 'RETURN_UNIT_MISMATCH', message: `${field}: a return must use the original document's unit (${originalLine.unitName})` });
       }
+    }
+
+    // A unit that only exists whole cannot be returned by the half either.
+    const unitRow = (originalLine.item?.units ?? []).find(
+      (row) => row.unit.trim().toLowerCase() === String(originalLine.unitName ?? '').trim().toLowerCase(),
+    );
+    if (unitRow?.allowFraction === false && !entered.isInteger()) {
+      throw new BadRequestException({ code: 'UNIT_LINE_PROBLEM', message: `${field}: unit "${unitRow.unit}" allows whole quantities only; enter a whole number` });
     }
 
     const factor = new Prisma.Decimal(originalLine.unitFactor as Prisma.Decimal);
