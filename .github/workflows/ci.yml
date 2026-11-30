@@ -1275,6 +1275,30 @@ jobs:
           "path=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
+      - name: Keep the built Setup (one file) and its identity for hand-over
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path build\handover | Out-Null
+          Copy-Item -LiteralPath '${{ steps.installer.outputs.path }}' -Destination build\handover\KAYAN-ERP-Setup.exe
+          [ordered]@{ sourceCommit = $env:GITHUB_SHA; sha256 = '${{ steps.installer.outputs.sha256 }}'; bytes = (Get-Item build\handover\KAYAN-ERP-Setup.exe).Length } | ConvertTo-Json | Set-Content -LiteralPath build\identity.json -Encoding utf8
+
+      - name: Upload the Setup (only the one file)
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-setup-${{ github.sha }}
+          path: build/handover/KAYAN-ERP-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload the Setup identity
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-setup-identity-${{ github.sha }}
+          path: build/identity.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Install the Setup silently
         shell: powershell
         run: |
