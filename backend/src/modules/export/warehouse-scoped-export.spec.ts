@@ -28,4 +28,21 @@ describe('warehouse-limited accounts and exports', () => {
     expect(findMany.mock.calls[0][0].where.warehouseId).toEqual({ in: ['w1'] });
     expect(JSON.stringify(table)).not.toContain('999');
   });
+
+  it('prints the stock card for the chosen period: opening balance from earlier movements, closing balance of the period', async () => {
+    const mv = (q: string, dir: 'IN' | 'OUT', day: string) => ({ direction: dir, quantity: new Prisma.Decimal(q), totalCost: new Prisma.Decimal(q), unitCost: new Prisma.Decimal(1), movementDate: new Date(day),
+      createdAt: new Date(day), referenceType: 'X', referenceNumber: 'R', warehouse: { code: 'W1', nameEn: 'W1', nameAr: 'W1' }, batch: null });
+    const findMany = jest.fn()
+      .mockResolvedValueOnce([mv('10', 'IN', '2026-01-05'), mv('3', 'OUT', '2026-01-20')])
+      .mockResolvedValueOnce([mv('2', 'IN', '2026-02-10')]);
+    const prisma = { item: { findFirst: jest.fn().mockResolvedValue({ code: 'I', nameEn: 'I', nameAr: 'I', unit: 'pc' }) },
+      stockBalance: { findMany: jest.fn().mockResolvedValue([{ quantity: new Prisma.Decimal('999'), value: new Prisma.Decimal('999') }]) },
+      stockMovement: { findMany } };
+    const table = await new ListTablesService(prisma as never).stockLedger('c', { itemId: 'i', from: '2026-02-01', to: '2026-02-28' });
+    const text = JSON.stringify(table);
+    expect(findMany.mock.calls[0][0].where.movementDate).toEqual({ lt: new Date('2026-02-01T00:00:00.000Z') });
+    expect(text).toContain('7.0000');
+    expect(text).toContain('9.0000');
+    expect(text).not.toContain('999');
+  });
 });

@@ -481,7 +481,11 @@ class _LedgerDialogState extends ConsumerState<_LedgerDialog> {
     final language = Localizations.localeOf(context).languageCode;
     final canReadCost = ref.watch(currentUserProvider)?.canReadCost ?? false;
     final links = ref.read(reportLinkProvider);
-    final filters = {'itemId': widget.itemId};
+    final filters = {
+      'itemId': widget.itemId,
+      if (_from != null) 'from': _day(_from!),
+      if (_to != null) 'to': _day(_to!),
+    };
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),

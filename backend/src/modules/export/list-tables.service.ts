@@ -197,20 +197,40 @@ export class ListTablesService {
         ...(query.branchId ? { branchId: query.branchId } : {}),
       },
     });
+    const dayOf = (value?: string) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? new Date(`${value.slice(0, 10)}T00:00:00.000Z`) : null);
+    const fromDay = dayOf(query.from);
+    const toDay = dayOf(query.to);
+    const scopeWhere = {
+      companyId,
+      itemId: query.itemId,
+      ...(query.branchId ? { branchId: query.branchId } : {}),
+      ...(query.warehouseIds ? { warehouseId: { in: query.warehouseIds } } : {}),
+    };
+    // The card follows the period chosen on screen: movements inside it, starting from the
+    // balance the earlier movements left (the opening line), and the closing balance of the period.
+    let runningQty = new Prisma.Decimal(0);
+    let runningValue = new Prisma.Decimal(0);
+    if (fromDay) {
+      const before = await this.prisma.stockMovement.findMany({
+        where: { ...scopeWhere, movementDate: { lt: fromDay } },
+        select: { direction: true, quantity: true, totalCost: true },
+      });
+      for (const m of before) {
+        runningQty = m.direction === 'IN' ? runningQty.plus(m.quantity) : runningQty.minus(m.quantity);
+        runningValue = m.direction === 'IN' ? runningValue.plus(m.totalCost) : runningValue.minus(m.totalCost);
+      }
+    }
+    const openingQty = runningQty;
     const movements = await this.prisma.stockMovement.findMany({
       take: LIST_ROW_CAP + 1,
       where: {
-        companyId,
-        itemId: query.itemId,
-        ...(query.branchId ? { branchId: query.branchId } : {}),
-        ...(query.warehouseIds ? { warehouseId: { in: query.warehouseIds } } : {}),
+        ...scopeWhere,
+        ...(fromDay || toDay ? { movementDate: { ...(fromDay ? { gte: fromDay } : {}), ...(toDay ? { lte: toDay } : {}) } } : {}),
       },
       orderBy: [{ movementDate: 'asc' }, { createdAt: 'asc' }],
       include: { warehouse: { select: { code: true, nameEn: true, nameAr: true } } },
     });
 
-    let runningQty = new Prisma.Decimal(0);
-    let runningValue = new Prisma.Decimal(0);
     const rows = movements.map((movement) => {
       const signedQty =
         movement.direction === 'IN' ? movement.quantity : movement.quantity.negated();
@@ -233,10 +253,11 @@ export class ListTablesService {
 
     // A warehouse-limited account gets its own warehouses' totals; the branch
     // balance would include shelves it was never granted.
-    const onHand = query.warehouseIds
+    const periodChosen = Boolean(fromDay || toDay);
+    const onHand = query.warehouseIds || periodChosen
       ? runningQty
       : balances.reduce((sum, row) => sum.plus(row.quantity), new Prisma.Decimal(0));
-    const stockValue = query.warehouseIds
+    const stockValue = query.warehouseIds || periodChosen
       ? runningValue
       : balances.reduce((sum, row) => sum.plus(row.value), new Prisma.Decimal(0));
 
@@ -248,7 +269,10 @@ export class ListTablesService {
         { labelEn: 'Item code', labelAr: 'كود الصنف', value: item.code },
         { labelEn: 'Item', labelAr: 'الصنف', value: item.nameEn },
         { labelEn: 'Unit', labelAr: 'الوحدة', value: item.unit },
-        { labelEn: 'On hand', labelAr: 'الرصيد', value: onHand.toFixed(4) },
+        ...(fromDay
+          ? [{ labelEn: 'Opening balance', labelAr: 'الرصيد الافتتاحي', value: openingQty.toFixed(4) }]
+          : []),
+        { labelEn: periodChosen ? 'Balance at end of period' : 'On hand', labelAr: periodChosen ? 'الرصيد في نهاية الفترة' : 'الرصيد', value: onHand.toFixed(4) },
         { labelEn: 'Stock value', labelAr: 'قيمة المخزون', value: stockValue.toFixed(4) },
         this.count(rows.length),
       ],
