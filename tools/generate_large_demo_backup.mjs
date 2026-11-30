@@ -240,6 +240,8 @@ function journal(date, description, lines) {
 // Opening stock at the end of FY2025: up to three warehouses per item, lots for lot-controlled items.
 const openingDate = new Date('2025-12-31T00:00:00.000Z');
 let openingValue = 0;
+const openingByWh = new Map();
+const addOpening = (w, v) => openingByWh.set(w.id, (openingByWh.get(w.id) ?? 0) + v);
 items.forEach((item, index) => {
   const places = [stockWarehouses[0], stockWarehouses[int(1, stockWarehouses.length - 1)], stockWarehouses[int(1, stockWarehouses.length - 1)]];
   for (const warehouse of [...new Set(places)]) {
@@ -263,17 +265,24 @@ items.forEach((item, index) => {
         batchByKey.get(k).push(batch);
         movement({ warehouse, item, date: openingDate, direction: 'IN', quantity: q, unitCost: item._cost, refType: 'OPENING', refId: null, refNumber: null, batch, notes: 'Opening stock' });
         openingValue += q * item._cost;
+        addOpening(warehouse, q * item._cost);
       }
     } else {
       movement({ warehouse, item, date: openingDate, direction: 'IN', quantity: total, unitCost: item._cost, refType: 'OPENING', refId: null, refNumber: null, notes: 'Opening stock' });
       openingValue += total * item._cost;
+      addOpening(warehouse, total * item._cost);
     }
   }
 });
-journal(openingDate, 'Opening stock brought forward from FY2025', [
-  { account: ACC.inventory, debit: openingValue, credit: 0, description: 'Opening stock' },
-  { account: ACC.capital, debit: 0, credit: openingValue, description: 'Opening stock against capital' },
-]);
+const openingJournals = new Map();
+for (const w of stockWarehouses) {
+  const v = openingByWh.get(w.id) ?? 0;
+  if (v === 0) continue;
+  openingJournals.set(w.id, journal(openingDate, `Opening stock brought forward from FY2025, ${w.code}`, [
+    { account: ACC.inventory, debit: v, credit: 0, description: 'Opening stock' },
+    { account: ACC.capital, debit: 0, credit: v, description: 'Opening stock against capital' },
+  ]));
+}
 
 const start = new Date('2026-01-02T00:00:00.000Z');
 for (let d = 0; d < DAYS; d += 1) {
@@ -404,6 +413,345 @@ for (let d = 0; d < DAYS; d += 1) {
   }
 }
 
+// ------------------------------------------------ every other module gets data
+// Synthetic rows shaped like the ones the program itself writes, so no screen opens empty.
+const std = (date) => ({ createdAt: iso(date), updatedAt: iso(date), createdBy: admin.id, updatedBy: admin.id, deletedAt: null });
+const ext = {};
+const rawExt = {};
+const seqs = {};
+const nextSeq = (k) => { seqs[k] = (seqs[k] ?? 0) + 1; return seqs[k]; };
+const endDate = new Date(NOW.getTime() - 86400000);
+const cap = (d) => (d > endDate ? endDate : d);
+const mainWh = stockWarehouses[0];
+const nonLot = items.filter((i) => !i._lot);
+
+// storage locations: a zone and racks in each stock warehouse
+ext.storageLocation = [];
+const locations = [];
+for (const w of stockWarehouses) {
+  const zone = { id: uuid(91), companyId, branchId: w.branchId, warehouseId: w.id, parentId: null, kind: 'ZONE', code: `${w.code}-Z1`, nameEn: 'Zone A', nameAr: 'المنطقة أ', isActive: true, ...std(NOW) };
+  ext.storageLocation.push(zone);
+  for (let r = 1; r <= 4; r += 1) {
+    const rack = { id: uuid(91), companyId, branchId: w.branchId, warehouseId: w.id, parentId: zone.id, kind: 'RACK', code: `${w.code}-R${r}`, nameEn: `Rack ${r}`, nameAr: `رف رقم ${r}`, isActive: true, ...std(NOW) };
+    ext.storageLocation.push(rack);
+    locations.push(rack);
+  }
+}
+
+// reorder levels
+ext.itemWarehouseSetting = [];
+for (const item of items.slice(0, 400)) {
+  for (const w of [stockWarehouses[0], stockWarehouses[1]]) {
+    const min = int(10, 40);
+    ext.itemWarehouseSetting.push({ id: uuid(92), companyId, warehouseId: w.id, itemId: item.id, minQuantity: qty(min), reorderQuantity: qty(min * 2), maxQuantity: qty(min * 6), createdAt: now, updatedAt: now });
+  }
+}
+
+// cash and bank accounts, capital paid in, receipts and payments
+const cashDefs = [
+  ['BOX1', 'CASH', 'Main cash box', 'الخزينة الرئيسية', '1101', null],
+  ['CIB', 'BANK', 'Commercial bank current account', 'البنك التجاري - حساب جار', '1102', 'البنك التجاري'],
+  ['QNB', 'BANK', 'Qatar National Bank current account', 'بنك قطر الوطني - حساب جار', '1103', 'بنك قطر الوطني'],
+];
+const cashAccounts = cashDefs.map(([code, kind, en, ar, gl, bank], i) => ({
+  id: uuid(93), companyId, branchId: null, code, nameEn: en, nameAr: ar, kind, currency: 'EGP', accountId: acct(gl),
+  bankName: bank, bankAccountNumber: bank ? `0100${pad(i + 1, 8)}` : null, iban: null, swiftCode: null, notes: null, isActive: true, ...std(openingDate),
+}));
+ext.cashAccount = cashAccounts;
+const glOf = (c) => c.accountId;
+const paidIn = journal(openingDate, 'Capital paid in cash and bank', [
+  { account: glOf(cashAccounts[0]), debit: 50000000, credit: 0 },
+  { account: glOf(cashAccounts[1]), debit: 3000000000, credit: 0 },
+  { account: glOf(cashAccounts[2]), debit: 3000000000, credit: 0 },
+  { account: ACC.capital, debit: 0, credit: 6050000000 },
+]);
+ext.cashVoucher = [];
+ext.cashVoucherAllocation = [];
+const centsOf = (str) => Math.round(Number(str) * 100);
+salesInvoices.forEach((inv, i) => {
+  if (i % 3 !== 0) return;
+  const date = cap(new Date(new Date(inv.invoiceDate).getTime() + int(1, 12) * 86400000));
+  const cash = cashAccounts[i % 2 === 0 ? 0 : 1 + (i % 4 === 1 ? 0 : 1)];
+  const amount = centsOf(inv.totalAmount);
+  const n = nextSeq('RC');
+  const voucherId = uuid(94);
+  const entry = journal(date, `Receipt RC-${pad(n, 6)}`, [
+    { account: glOf(cash), debit: amount, credit: 0 },
+    { account: ACC.ar, debit: 0, credit: amount },
+  ]);
+  ext.cashVoucher.push({ id: voucherId, companyId, branchId: inv.branchId, voucherNumber: `RC-${pad(n, 6)}`, voucherDate: dayOf(date), kind: 'RECEIPT', cashAccountId: cash.id, amount: money(amount), currency: 'EGP', customerId: inv.customerId, supplierId: null, counterAccountId: null, costCenterId: null, description: `تحصيل فاتورة مبيعات ${inv.invoiceNumber}`, reference: null, status: 'POSTED', journalEntryId: entry.id, postedAt: iso(date), postedBy: admin.id, reconciledAt: null, reconciliationId: null, ...std(date) });
+  ext.cashVoucherAllocation.push({ id: uuid(95), voucherId, salesInvoiceId: inv.id, purchaseInvoiceId: null, amount: money(amount) });
+  inv.paidAmount = money(amount);
+});
+purchaseInvoices.forEach((inv, i) => {
+  if (i % 3 !== 1) return;
+  const date = cap(new Date(new Date(inv.invoiceDate).getTime() + int(2, 20) * 86400000));
+  const cash = cashAccounts[1 + (i % 2)];
+  const amount = centsOf(inv.totalAmount);
+  const n = nextSeq('PV');
+  const voucherId = uuid(94);
+  const entry = journal(date, `Payment PV-${pad(n, 6)}`, [
+    { account: ACC.ap, debit: amount, credit: 0 },
+    { account: glOf(cash), debit: 0, credit: amount },
+  ]);
+  ext.cashVoucher.push({ id: voucherId, companyId, branchId: inv.branchId, voucherNumber: `PV-${pad(n, 6)}`, voucherDate: dayOf(date), kind: 'PAYMENT', cashAccountId: cash.id, amount: money(amount), currency: 'EGP', customerId: null, supplierId: inv.supplierId, counterAccountId: null, costCenterId: null, description: `سداد فاتورة مشتريات ${inv.invoiceNumber}`, reference: null, status: 'POSTED', journalEntryId: entry.id, postedAt: iso(date), postedBy: admin.id, reconciledAt: null, reconciliationId: null, ...std(date) });
+  ext.cashVoucherAllocation.push({ id: uuid(95), voucherId, salesInvoiceId: null, purchaseInvoiceId: inv.id, amount: money(amount) });
+  inv.paidAmount = money(amount);
+});
+
+// opening balance documents, one per warehouse, linked to that warehouse's opening journal
+ext.openingBalance = [];
+ext.openingBalanceLine = [];
+for (const w of stockWarehouses) {
+  const j = openingJournals.get(w.id);
+  if (!j) continue;
+  const n = nextSeq('OB');
+  const obId = uuid(96);
+  let line = 0;
+  let total = 0;
+  for (const m of movements.filter((x) => x.referenceType === 'OPENING' && x.warehouseId === w.id)) {
+    line += 1;
+    total += centsOf(m.totalCost);
+    ext.openingBalanceLine.push({ id: uuid(97), openingBalanceId: obId, accountId: ACC.inventory, customerId: null, supplierId: null, itemId: m.itemId, storageLocationId: null, debit: m.totalCost, credit: '0', quantity: m.quantity, unitCost: m.unitCost, description: null, lineNumber: line });
+  }
+  line += 1;
+  ext.openingBalanceLine.push({ id: uuid(97), openingBalanceId: obId, accountId: ACC.capital, customerId: null, supplierId: null, itemId: null, storageLocationId: null, debit: '0', credit: money(total), quantity: null, unitCost: null, description: 'Opening stock against capital', lineNumber: line });
+  ext.openingBalance.push({ id: obId, companyId, branchId: w.branchId, warehouseId: w.id, documentNumber: `OB-${pad(n, 6)}`, importFingerprint: null, asOfDate: dayOf(openingDate), description: `أرصدة افتتاحية - ${w.nameAr}`, status: 'POSTED', totalDebit: money(total), totalCredit: money(total), journalEntryId: j.id, postedAt: iso(openingDate), postedBy: admin.id, ...std(openingDate) });
+}
+
+// stock transfers with their approval chain, actions, documents and movements
+const wm = stockWarehouses.filter((w) => w.code !== 'WH-RET');
+ext.stockTransfer = []; ext.stockTransferLine = []; ext.stockTransferAction = [];
+ext.stockDocument = []; ext.stockDocumentLine = []; ext.stockDocumentCreationRequest = [];
+ext.approvalDecision = [];
+const policy = { id: uuid(98), companyId, operation: 'STOCK_TRANSFER', nameEn: 'All stock transfers', nameAr: 'كل التحويلات المخزنية', priority: 100, isActive: true, branchId: null, sourceWarehouseId: null, destinationWarehouseId: null, minimumAmount: null, minimumQuantity: null, alwaysRequire: true, createdAt: now, updatedAt: now, createdBy: admin.id, updatedBy: admin.id };
+ext.approvalPolicy = [policy];
+ext.approvalLevel = [
+  { id: uuid(98), policyId: policy.id, level: 1, nameEn: 'Warehouse manager review', nameAr: 'مراجعة مدير المخازن', permission: 'inventory.transfer.review', roleCode: 'ADMIN', optional: false },
+  { id: uuid(98), policyId: policy.id, level: 2, nameEn: 'Final approval', nameAr: 'الاعتماد النهائي', permission: 'inventory.transfer.approve', roleCode: 'ADMIN', optional: false },
+];
+const transferStatuses = ['CLOSED', 'CLOSED', 'RECEIVED', 'RECEIVED', 'DISPATCHED', 'APPROVED', 'PENDING_APPROVAL', 'DRAFT', 'REJECTED'];
+for (let t = 0; t < 45; t += 1) {
+  const status = transferStatuses[t % transferStatuses.length];
+  const date = new Date(NOW.getTime() - (60 - t) * 86400000);
+  const src = pick(wm);
+  let dst = pick(wm);
+  while (dst.id === src.id) dst = pick(wm);
+  const transferId = uuid(99);
+  const n = nextSeq('ST');
+  const number = `TR-${dayOf(date).slice(0, 10).replace(/-/g, '')}-${pad(n, 4)}`;
+  const moves = !['DRAFT', 'PENDING_APPROVAL', 'REJECTED', 'APPROVED'].includes(status);
+  const chosen = [];
+  for (let a = 0; a < 40 && chosen.length < int(1, 4); a += 1) {
+    const item = pick(nonLot);
+    const have = stock.get(key(src.id, item.id));
+    if (!have || have.qty < 20 || chosen.some((c) => c.item === item)) continue;
+    chosen.push({ item, q: int(3, Math.min(15, have.qty - 5)) });
+  }
+  if (chosen.length === 0) continue;
+  const approvedAt = status === 'DRAFT' ? null : new Date(date.getTime() + 3600000);
+  ext.stockTransfer.push({
+    id: transferId, companyId, sourceBranchId: src.branchId, destinationBranchId: dst.branchId, sourceWarehouseId: src.id, destinationWarehouseId: dst.id,
+    documentNumber: number, transferDate: dayOf(date), reason: 'موازنة المخزون بين المخازن', notes: null, status, version: 1, idempotencyKey: uuid(100), costCenterId: null,
+    reviewedBy: null, reviewedAt: null, approvedBy: ['APPROVED', 'DISPATCHED', 'RECEIVED', 'CLOSED'].includes(status) ? admin.id : null, approvedAt: ['APPROVED', 'DISPATCHED', 'RECEIVED', 'CLOSED'].includes(status) ? iso(approvedAt) : null,
+    rejectedBy: status === 'REJECTED' ? admin.id : null, rejectedAt: status === 'REJECTED' ? iso(approvedAt) : null, rejectionReason: status === 'REJECTED' ? 'الكمية المطلوبة غير مبررة' : null,
+    submittedBy: status === 'DRAFT' ? null : admin.id, submittedAt: status === 'DRAFT' ? null : iso(date), returnedBy: null, returnedAt: null, returnReason: null,
+    settlementDocumentId: null, settlementRequestedBy: null, settlementApprovedBy: null, settlementApprovedAt: null,
+    dispatchedBy: moves ? admin.id : null, dispatchedAt: moves ? iso(approvedAt) : null, closedBy: status === 'CLOSED' ? admin.id : null, closedAt: status === 'CLOSED' ? iso(approvedAt) : null,
+    cancelledBy: null, cancelledAt: null, createdAt: iso(date), updatedAt: iso(approvedAt ?? date), createdBy: admin.id, updatedBy: admin.id,
+  });
+  const action = (name, stockDocumentId = null) => ext.stockTransferAction.push({ id: uuid(101), companyId, transferId, requestKey: `${name}:${transferId}`, requestHash: transferId.replace(/-/g, '') + '00000000', action: name, stockDocumentId, resultVersion: 0, createdAt: iso(date) });
+  action('CREATE');
+  if (status !== 'DRAFT') action('PENDING_APPROVAL');
+  if (['APPROVED', 'DISPATCHED', 'RECEIVED', 'CLOSED'].includes(status)) {
+    action('APPROVED');
+    for (const lv of [1, 2]) ext.approvalDecision.push({ id: uuid(102), companyId, policyId: policy.id, entityType: 'StockTransfer', entityId: transferId, level: lv, cycle: 1, decision: 'APPROVE', reason: null, actorId: admin.id, actorRoleCode: 'ADMIN', requestKey: null, requestHash: null, completesChain: lv === 2, createdAt: iso(approvedAt) });
+  }
+  if (status === 'REJECTED') {
+    action('REJECTED');
+    ext.approvalDecision.push({ id: uuid(102), companyId, policyId: policy.id, entityType: 'StockTransfer', entityId: transferId, level: 1, cycle: 1, decision: 'REJECT', reason: 'الكمية المطلوبة غير مبررة', actorId: admin.id, actorRoleCode: 'ADMIN', requestKey: null, requestHash: null, completesChain: null, createdAt: iso(approvedAt) });
+  }
+  let docId = null;
+  if (moves) {
+    docId = uuid(103);
+    const dn = nextSeq('SD');
+    const docNumber = `ST-${pad(dn, 6)}`;
+    ext.stockDocument.push({ id: docId, companyId, branchId: src.branchId, kind: 'TRANSFER', documentNumber: docNumber, documentDate: dayOf(date), fromBranchId: src.branchId, toBranchId: dst.branchId, fromWarehouseId: src.id, toWarehouseId: dst.id, status: 'POSTED', editVersion: 0, voucherKind: null, counterpartyName: null, reviewedAt: null, reviewedBy: null, approvedAt: iso(approvedAt), approvedBy: admin.id, reason: `Transfer ${number} dispatch`, notes: 'موازنة المخزون بين المخازن', idempotencyKey: `transfer:${transferId}`, attachmentName: null, attachmentPath: null, stockTakeSessionId: null, costCenterId: null, stockTransferLineId: null, journalEntryId: null, postedAt: iso(approvedAt), postedBy: admin.id, ...std(approvedAt) });
+    ext.stockDocumentCreationRequest.push({ companyId, branchId: src.branchId, requestKey: `transfer:${transferId}`, requestHash: transferId.replace(/-/g, '') + '11111111', documentId: docId, createdAt: iso(approvedAt) });
+    action('DISPATCH', docId);
+    if (['RECEIVED', 'CLOSED'].includes(status)) action('RECEIVE');
+    if (status === 'CLOSED') action('CLOSED');
+  }
+  chosen.forEach((c, i) => {
+    const unitCost = Math.round(stock.get(key(src.id, c.item.id)).value / stock.get(key(src.id, c.item.id)).qty);
+    const done = ['RECEIVED', 'CLOSED'].includes(status);
+    ext.stockTransferLine.push({ id: uuid(104), transferId, itemId: c.item.id, lineNumber: i + 1, requestedQuantity: qty(c.q), dispatchedQuantity: moves ? qty(c.q) : '0', receivedQuantity: done ? qty(c.q) : '0', returnedQuantity: '0', writtenOffQuantity: '0', reportedShortage: '0', reportedDamage: '0', unitCost: moves ? money(unitCost) : '0', unitName: 'قطعة', unitFactor: '1', unitQuantity: qty(c.q), sourceBatchId: null, transitBatchId: null, notes: null, differenceReason: null });
+    if (moves) {
+      ext.stockDocumentLine.push({ id: uuid(105), documentId: docId, itemId: c.item.id, quantity: qty(c.q), unitCost: money(unitCost), totalCost: money(unitCost * c.q), countedQuantity: null, notes: null, lineNumber: i + 1, unitName: null, unitFactor: null, unitQuantity: null, batchId: null, storageLocationId: null, toStorageLocationId: null });
+      movement({ warehouse: src, item: c.item, date, direction: 'OUT', quantity: c.q, unitCost, refType: 'STOCK_TRANSFER', refId: transferId, refNumber: number, notes: 'Transfer out' });
+      movement({ warehouse: dst, item: c.item, date, direction: 'IN', quantity: c.q, unitCost, refType: 'STOCK_TRANSFER', refId: transferId, refNumber: number, notes: 'Transfer in' });
+    }
+  });
+}
+
+// stock counts: one posted (with an adjustment document and journal), one under review, one cancelled
+ext.stockTakeSession = []; ext.stockTakeLine = [];
+const sessionDefs = [['POSTED', 'FULL'], ['REVIEW', 'PARTIAL'], ['CANCELLED', 'PARTIAL']];
+sessionDefs.forEach(([status, scope], si) => {
+  const w = stockWarehouses[si];
+  const date = new Date(NOW.getTime() - (20 - si * 5) * 86400000);
+  const n = nextSeq('STK');
+  const sessionId = uuid(106);
+  const picks = [];
+  for (let a = 0; a < 200 && picks.length < 12; a += 1) {
+    const item = pick(nonLot);
+    const have = stock.get(key(w.id, item.id));
+    if (!have || have.qty < 10 || picks.some((p) => p.item === item)) continue;
+    picks.push({ item, have: { ...have } });
+  }
+  const lines = picks.map((p, i) => {
+    const unitCost = Math.round(p.have.value / p.have.qty);
+    const counted = status === 'CANCELLED' ? null : p.have.qty + (i % 3 === 0 ? -int(1, 3) : i % 3 === 1 ? int(1, 2) : 0);
+    return { ...p, unitCost, counted, variance: counted === null ? 0 : counted - p.have.qty };
+  });
+  let docId = null;
+  let entryId = null;
+  if (status === 'POSTED') {
+    docId = uuid(103);
+    const dn = nextSeq('SD');
+    let net = 0;
+    ext.stockDocument.push({ id: docId, companyId, branchId: w.branchId, kind: 'COUNT', documentNumber: `ST-${pad(dn, 6)}`, documentDate: dayOf(date), fromBranchId: null, toBranchId: null, fromWarehouseId: w.id, toWarehouseId: null, status: 'POSTED', editVersion: 0, voucherKind: null, counterpartyName: null, reviewedAt: null, reviewedBy: null, approvedAt: iso(date), approvedBy: admin.id, reason: `Count adjustment STK-${pad(n, 6)}`, notes: null, idempotencyKey: `count:${sessionId}`, attachmentName: null, attachmentPath: null, stockTakeSessionId: sessionId, costCenterId: null, stockTransferLineId: null, journalEntryId: null, postedAt: iso(date), postedBy: admin.id, ...std(date) });
+    ext.stockDocumentCreationRequest.push({ companyId, branchId: w.branchId, requestKey: `count:${sessionId}`, requestHash: sessionId.replace(/-/g, '') + '22222222', documentId: docId, createdAt: iso(date) });
+    let ln = 0;
+    for (const l of lines) {
+      if (l.variance === 0) continue;
+      ln += 1;
+      const value = Math.abs(l.variance) * l.unitCost;
+      net += (l.variance > 0 ? 1 : -1) * value;
+      ext.stockDocumentLine.push({ id: uuid(105), documentId: docId, itemId: l.item.id, quantity: qty(Math.abs(l.variance)), unitCost: money(l.unitCost), totalCost: money(value), countedQuantity: qty(l.counted), notes: null, lineNumber: ln, unitName: null, unitFactor: null, unitQuantity: null, batchId: null, storageLocationId: null, toStorageLocationId: null });
+      movement({ warehouse: w, item: l.item, date, direction: l.variance > 0 ? 'IN' : 'OUT', quantity: Math.abs(l.variance), unitCost: l.unitCost, refType: 'STOCK_COUNT', refId: docId, refNumber: `STK-${pad(n, 6)}`, notes: 'Count adjustment' });
+    }
+    if (net !== 0) {
+      const e = journal(date, `Count adjustment STK-${pad(n, 6)}`, net > 0
+        ? [{ account: ACC.inventory, debit: net, credit: 0 }, { account: acct('5301'), debit: 0, credit: net }]
+        : [{ account: acct('5301'), debit: -net, credit: 0 }, { account: ACC.inventory, debit: 0, credit: -net }]);
+      entryId = e.id;
+      ext.stockDocument[ext.stockDocument.length - 1].journalEntryId = entryId;
+    }
+  }
+  ext.stockTakeSession.push({ id: sessionId, companyId, branchId: w.branchId, warehouseId: w.id, code: `STK-${pad(n, 6)}`, scope, status, frozenAt: iso(date), notes: null, documentId: docId, journalEntryId: entryId, approvedAt: status === 'POSTED' ? iso(date) : null, approvedBy: status === 'POSTED' ? admin.id : null, postedAt: status === 'POSTED' ? iso(date) : null, postedBy: status === 'POSTED' ? admin.id : null, cancelledAt: status === 'CANCELLED' ? iso(date) : null, cancelledBy: status === 'CANCELLED' ? admin.id : null, createdAt: iso(date), updatedAt: iso(date), createRequestKey: `count-${sessionId}`, createRequestHash: sessionId.replace(/-/g, '') + '33333333' });
+  lines.forEach((l, i) => ext.stockTakeLine.push({ id: uuid(107), sessionId, itemId: l.item.id, batchId: null, storageLocationId: locations.find((x) => x.warehouseId === w.id)?.id ?? null, systemQuantity: qty(l.have.qty), countedQuantity: l.counted === null ? null : qty(l.counted), unitCost: money(l.unitCost), varianceQuantity: qty(l.variance), varianceValue: money(l.variance * l.unitCost), countedAt: l.counted === null ? null : iso(date), countedBy: l.counted === null ? null : admin.id, notes: null }));
+});
+
+// purchase orders and their creation requests
+ext.purchaseOrder = []; ext.purchaseOrderLine = []; ext.orderCreationRequest = [];
+for (let o = 0; o < 8; o += 1) {
+  const date = new Date(NOW.getTime() - (40 - o * 4) * 86400000);
+  const supplier = pick(suppliers);
+  const status = ['DRAFT', 'APPROVED', 'FULFILLED', 'FULFILLED'][o % 4];
+  const orderId = uuid(108);
+  const n = nextSeq('PO');
+  let sub = 0;
+  const count = int(2, 4);
+  for (let l = 0; l < count; l += 1) {
+    const item = pick(items);
+    const q = int(12, 96);
+    const total = q * item._cost;
+    sub += total;
+    ext.purchaseOrderLine.push({ id: uuid(109), orderId, lineNumber: l + 1, itemId: item.id, description: item.nameAr, quantity: qty(q), invoicedQuantity: status === 'FULFILLED' ? qty(q) : '0', unitPrice: money(item._cost), discountPercent: '0', taxRate: '14', lineTotal: money(total), notes: null, unitName: null, unitFactor: null, unitQuantity: null });
+  }
+  const tax = Math.round(sub * 0.14);
+  ext.purchaseOrder.push({ id: orderId, companyId, branchId: branches[0].id, supplierId: supplier.id, orderNumber: `PO-${pad(n, 6)}`, orderDate: dayOf(date), expectedDate: dayOf(new Date(date.getTime() + 10 * 86400000)), status, currency: 'EGP', subTotal: money(sub), taxAmount: money(tax), totalAmount: money(sub + tax), notes: null, approvedAt: status === 'DRAFT' ? null : iso(date), approvedBy: status === 'DRAFT' ? null : admin.id, ...std(date) });
+  ext.orderCreationRequest.push({ id: uuid(110), companyId, branchId: branches[0].id, kind: 'purchase', requestKey: uuid(111), requestHash: orderId.replace(/-/g, '') + '44444444', orderId, createdAt: iso(date) });
+}
+
+// quotations: terms, tables, lines and history
+ext.quotationTermTemplate = [
+  { id: uuid(112), companyId, title: 'الشروط العامة', body: '1- هذا العرض ساري لمدة سبعة أيام من تاريخه.\n2- الأسعار بالجنيه المصري وتشمل ضريبة القيمة المضافة.\n3- التسليم خلال عشرة أيام عمل من تاريخ التأكيد.', sortOrder: 0, isActive: true, createdAt: now, updatedAt: now, deletedAt: null },
+  { id: uuid(112), companyId, title: 'شروط الدفع', body: 'دفعة مقدمة ٥٠٪ عند التأكيد والباقي عند التسليم.', sortOrder: 1, isActive: true, createdAt: now, updatedAt: now, deletedAt: null },
+];
+const quoteColumns = [
+  { key: 'description', width: 4, labelAr: 'الوصف', labelEn: 'Description', numeric: false, visible: true },
+  { key: 'unit', width: 1, labelAr: 'الوحدة', labelEn: 'Unit', numeric: false, visible: true },
+  { key: 'quantity', width: 1, labelAr: 'الكمية', labelEn: 'Qty', numeric: true, visible: true },
+  { key: 'unitPrice', width: 2, labelAr: 'سعر الوحدة', labelEn: 'Unit price', numeric: true, visible: true },
+  { key: 'lineTotal', width: 2, labelAr: 'الإجمالي', labelEn: 'Total', numeric: true, visible: true },
+];
+ext.quotation = []; ext.quotationTable = []; ext.quotationLine = []; ext.quotationEvent = [];
+const quoteStatuses = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'CONVERTED'];
+quoteStatuses.forEach((status, qi) => {
+  const date = new Date(NOW.getTime() - (50 - qi * 7) * 86400000);
+  const qid = uuid(113);
+  const n = nextSeq('QT');
+  const customer = pick(customers);
+  let sub = 0;
+  const tid = uuid(114);
+  for (let l = 0; l < 3; l += 1) {
+    const item = pick(items);
+    const q = int(10, 80);
+    const total = q * item._price;
+    sub += total;
+    ext.quotationLine.push({ id: uuid(115), tableId: tid, lineNumber: l + 1, itemId: item.id, description: item.nameAr, countryOfOrigin: 'مصر', unit: item.unit, quantity: qty(q), unitPrice: money(item._price), lineTotal: money(total), customValues: {} });
+  }
+  ext.quotationTable.push({ id: tid, quotationId: qid, title: 'الأصناف الأساسية', sortOrder: 1, columns: quoteColumns, discountType: null, discountPercent: '0', discountAmount: '0', subTotal: money(sub), discountTotal: '0', netTotal: money(sub) });
+  const tax = Math.round(sub * 0.14);
+  const at = (days) => iso(new Date(date.getTime() + days * 86400000));
+  ext.quotation.push({ id: qid, companyId, branchId: branches[0].id, quotationNumber: `QT-${pad(n, 6)}`, quotationDate: dayOf(date), validUntil: dayOf(new Date(date.getTime() + 7 * 86400000)), customerId: customer.id, status, currency: 'EGP', version: 1, revisionOfId: null, notes: null, terms: ext.quotationTermTemplate[0].body, subject: 'عرض سعر مواد غذائية ومنظفات', columns: quoteColumns, discountType: null, discountPercent: '0', discountAmount: '0', taxRate: '14', taxAmount: money(tax), subTotal: money(sub), discountTotal: '0', totalAmount: money(sub + tax), design: {}, managerName: 'مدير المبيعات', responsibleName: 'مسؤول المبيعات', responsiblePhone: '01000000000', showTaxId: true, contentSnapshot: null, snapshotAt: null, convertedInvoiceId: null, convertedAt: null, issuedAt: status === 'DRAFT' ? null : at(0), sentAt: status === 'DRAFT' ? null : at(0), acceptedAt: ['ACCEPTED', 'CONVERTED'].includes(status) ? at(2) : null, rejectedAt: status === 'REJECTED' ? at(2) : null, expiredAt: status === 'EXPIRED' ? at(8) : null, ...std(date) });
+  const ev = (type, from, to, d) => ext.quotationEvent.push({ id: uuid(116), quotationId: qid, type, fromStatus: from, toStatus: to, note: null, userId: admin.id, createdAt: at(d) });
+  ev('CREATED', null, 'DRAFT', 0);
+  if (status !== 'DRAFT') ev('SENT', 'DRAFT', 'SENT', 0);
+  if (['ACCEPTED', 'CONVERTED'].includes(status)) ev('ACCEPTED', 'SENT', 'ACCEPTED', 2);
+  if (status === 'REJECTED') ev('REJECTED', 'SENT', 'REJECTED', 2);
+  if (status === 'EXPIRED') ev('EXPIRED', 'SENT', 'EXPIRED', 8);
+});
+
+// the raw tables that hold data in a real company
+rawExt.quotation_design_templates = [
+  { id: uuid(117), name: 'نموذج مختصر', design: { hideFooter: true, hideHeader: false }, isActive: true, companyId, createdAt: now, createdBy: admin.id, deletedAt: null, updatedAt: now, updatedBy: admin.id },
+  { id: uuid(117), name: 'نموذج كامل', design: {}, isActive: true, companyId, createdAt: now, createdBy: admin.id, deletedAt: null, updatedAt: now, updatedBy: admin.id },
+];
+{
+  const over = salesInvoices.filter((i) => centsOf(i.totalAmount) > 0).slice(0, 3);
+  rawExt.sales_invoice_credit_approvals = over.map((inv) => ({ id: uuid(118), reason: 'عميل قديم وسداد منتظم', companyId, invoiceId: inv.id, approvedAt: inv.postedAt.replace('Z', ''), approvedBy: admin.id, customerId: inv.customerId, paidAmount: '0.0000', creditLimit: '30000.0000', totalAmount: `${inv.totalAmount}00`, invoiceUpdatedAt: inv.updatedAt.replace('Z', ''), projectedBalance: `${inv.totalAmount}00` }));
+}
+
+// notifications: raised from the data above, some read, some closed
+ext.notification = [];
+const notifDefs = [
+  ['STOCK_BELOW_MINIMUM', 'WARNING', 2, 'Stock below minimum', 'مخزون أقل من الحد الأدنى', '/inventory/stock', 'inventory.stock.view'],
+  ['STOCK_ABOVE_MAXIMUM', 'INFO', 1, 'Stock above maximum', 'مخزون أعلى من الحد الأقصى', '/inventory/stock', 'inventory.stock.view'],
+  ['INVOICE_OVERDUE', 'WARNING', 2, 'Invoice overdue', 'فاتورة متأخرة السداد', '/sales/invoices', 'sales.invoice.view'],
+  ['PAYABLE_DUE', 'INFO', 1, 'Supplier payment due', 'مستحق سداد لمورد', '/purchases/invoices', 'purchases.invoice.view'],
+  ['STOCK_TRANSFER_REVIEW_REQUIRED', 'WARNING', 2, 'Transfer awaiting review', 'طلب تحويل بانتظار المراجعة', '/inventory/stock-transfers', 'inventory.transfer.review'],
+  ['STOCK_TRANSFER_RECEIPT_REQUIRED', 'WARNING', 2, 'Transfer awaiting receipt', 'تحويل بانتظار الاستلام', '/inventory/stock-transfers', 'inventory.transfer.receive'],
+  ['ADMIN_ALERT', 'CRITICAL', 3, 'Backup is older than expected', 'النسخة الاحتياطية أقدم من المتوقع', '/data', null],
+];
+for (let i = 0; i < 240; i += 1) {
+  const d = notifDefs[i % notifDefs.length];
+  const date = new Date(NOW.getTime() - int(0, 60) * 86400000 - int(0, 80000) * 1000);
+  const ref = d[0].startsWith('STOCK_TRANSFER') && ext.stockTransfer.length ? pick(ext.stockTransfer) : null;
+  const w = pick(stockWarehouses);
+  const closed = i % 3 !== 0;
+  ext.notification.push({ id: uuid(119), companyId, branchId: w.branchId, warehouseId: w.id, type: d[0], severity: d[1], severityRank: d[2], status: closed ? 'CLOSED' : 'OPEN', audienceRoles: [], lastRaisedAt: iso(date), raisedCount: 1, titleEn: d[3], titleAr: d[4], bodyEn: `${d[3]}: ${w.nameEn}.`, bodyAr: `${d[4]}: ${w.nameAr}.`, entityType: ref ? 'StockTransfer' : null, entityId: ref ? ref.id : null, entityRef: ref ? ref.documentNumber : null, actionPath: d[5], permission: d[6], recipientUserId: null, dedupeKey: `${d[0]}:${i}`, dueAt: null, createdAt: iso(date), readAt: i % 2 === 0 ? iso(new Date(date.getTime() + 600000)) : null, archivedAt: null });
+}
+
+// audit trail for what was created above
+ext.auditLog = [];
+const auditSources = [
+  ...ext.stockTransfer.map((x) => ['stock_transfer.create', 'stock_transfers', x.id, x.createdAt]),
+  ...ext.quotation.map((x) => ['quotation.create', 'quotations', x.id, x.createdAt]),
+  ...ext.purchaseOrder.map((x) => ['purchase_order.create', 'purchase_orders', x.id, x.createdAt]),
+  ...ext.stockTakeSession.map((x) => ['stock_take.create', 'stock_take_sessions', x.id, x.createdAt]),
+  ...salesInvoices.slice(0, 120).map((x) => ['sales_invoice.post', 'sales_invoices', x.id, x.postedAt]),
+  ...purchaseInvoices.slice(0, 60).map((x) => ['purchase_invoice.post', 'purchase_invoices', x.id, x.postedAt]),
+];
+for (const [action, entity, entityId, createdAt] of auditSources) {
+  ext.auditLog.push({ id: uuid(120), companyId, userId: admin.id, action, entity, entityId, beforeJson: {}, afterJson: { status: 'POSTED' }, ipAddress: null, userAgent: null, createdAt });
+}
+
+// a profile picture (1x1 image) for the administrator
+ext.userProfilePhoto = [{ userId: admin.id, companyId, data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', mime: 'image/png', updatedAt: now }];
+
 // -------------------------------------------------------------- balances
 const stockBalances = new Map();
 const warehouseStockBalances = [];
@@ -441,6 +789,17 @@ const hash = await argon2.hash(PASSWORD);
 const users = T.user.map((u) => ({ ...u, passwordHash: hash, failedLoginCount: 0 }));
 if (!(await argon2.verify(users[0].passwordHash, PASSWORD))) throw new Error('password hash does not verify');
 
+const RAW_TABLE_NAMES = [
+  'cheques', 'contracts', 'currencies', 'exchange_rates', 'hr_employees', 'hr_eos_settings', 'installment_plans', 'payroll_accounts',
+  'payroll_settings', 'purchase_invoice_fx', 'quotation_backgrounds', 'quotation_design_templates', 'quotations_legacy', 'return_fx',
+  'sales_invoice_credit_approvals', 'sales_invoice_fx', 'sales_invoice_term_approvals', 'sales_reps', 'serial_units',
+  'stock_voucher_edit_requests', 'voucher_allocation_fx', 'voucher_exchange_rates', 'withholding_rates', 'cheque_events',
+  'commission_payouts', 'contract_claims', 'contract_retention_releases', 'contract_variations', 'hr_attendance_summaries',
+  'hr_employee_loans', 'hr_eos_payouts', 'hr_salary_structures', 'installments', 'payroll_runs', 'quotation_lines_legacy',
+  'serial_events', 'voucher_withholdings', 'commission_entries', 'hr_eos_accruals', 'hr_loan_deductions', 'hr_salary_structure_items',
+  'payroll_run_lines', 'hr_eos_accrual_lines',
+];
+
 const tables = {
   branch: T.branch, role: T.role, rolePermission: T.rolePermission, user: users, userPermission: T.userPermission,
   userRole: T.userRole, userBranch: T.userBranch, fiscalPeriod: T.fiscalPeriod, account: T.account, costCenter: T.costCenter,
@@ -455,8 +814,20 @@ const tables = {
     { companyId, key: 'PURCHASE_INVOICE', prefix: 'PINV', nextValue: purchaseSeq + 1, updatedAt: now },
     { companyId, key: 'SALES_RETURN', prefix: 'SRET', nextValue: 1, updatedAt: now },
     { companyId, key: 'PURCHASE_RETURN', prefix: 'PRET', nextValue: 1, updatedAt: now },
+    { companyId, key: 'OPENING_BALANCE', prefix: 'OB', nextValue: (seqs.OB ?? 0) + 1, updatedAt: now },
+    { companyId, key: 'RECEIPT_VOUCHER', prefix: 'RC', nextValue: (seqs.RC ?? 0) + 1, updatedAt: now },
+    { companyId, key: 'PAYMENT_VOUCHER', prefix: 'PV', nextValue: (seqs.PV ?? 0) + 1, updatedAt: now },
+    { companyId, key: 'STOCK_TRANSFER', prefix: 'ST', nextValue: (seqs.SD ?? 0) + 1, updatedAt: now },
+    { companyId, key: 'SALES_QUOTATION', prefix: 'QT', nextValue: (seqs.QT ?? 0) + 1, updatedAt: now },
+    { companyId, key: 'STOCK_TAKE', prefix: 'STK', nextValue: (seqs.STK ?? 0) + 1, updatedAt: now },
+    { companyId, key: 'purchase_order', prefix: 'PO', nextValue: (seqs.PO ?? 0) + 1, updatedAt: now },
   ],
+  ...ext,
 };
+// Tables the program keeps outside its model list. A real backup names every one of them
+// (empty ones as []), and a restore over live data refuses a file that leaves one out.
+const rawTables = {};
+for (const name of RAW_TABLE_NAMES) rawTables[name] = rawExt[name] ?? [];
 // A restore over a company that already holds data refuses a file that lacks a table
 // the company currently fills (BACKUP_MISSING_TABLES), because it would lose that data.
 // A real backup lists every table, empty ones as []. Do the same: every table the
@@ -467,7 +838,7 @@ for (const [, model] of tablesBlock.slice(0, tablesBlock.indexOf('];')).matchAll
   if (!(model in tables)) tables[model] = [];
 }
 const counts = {};
-for (const [name, rows] of Object.entries(tables)) if (rows.length > 0) counts[name] = rows.length;
+for (const [name, rows] of Object.entries({ ...tables, ...rawTables })) if (rows.length > 0) counts[name] = rows.length;
 
 const file = {
   format: 'kayan-backup', version: 1, createdAt: now, companyId, companyCode: 'DEMO',
@@ -478,7 +849,7 @@ const file = {
     timezone: 'Africa/Cairo', logoBase64: null, logoMime: null,
   },
   notes: 'Synthetic test data. No real company information.',
-  counts, tables,
+  counts, tables, rawTables,
 };
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify(file), 'utf8');

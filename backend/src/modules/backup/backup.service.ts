@@ -880,8 +880,10 @@ export class BackupService {
         }
 
         for (const entry of rawPlan?.plan ?? []) {
-          const rows = file.rawTables?.[entry.table] ?? [];
-          if (rows.length === 0) continue;
+          const sourceRows = file.rawTables?.[entry.table] ?? [];
+          if (sourceRows.length === 0) continue;
+          // A file matched by company code can carry another company id; its rows belong to this company now.
+          const rows = sourceRows.map((row) => ('companyId' in row ? { ...row, companyId: requesterCompanyId } : row));
           written[entry.table] = await insertRawRows(tx as never, entry.table, rows);
         }
 
@@ -1244,7 +1246,7 @@ export class BackupService {
     // database correct). Dates arrive as text and have to become dates again.
     let prepared = rows.map((row) => {
       const clean: Record<string, unknown> = { ...row };
-      if (spec.scope === 'company') clean.companyId = companyId;
+      if (spec.scope === 'company' || (spec.model === 'userProfilePhoto' && 'companyId' in clean)) clean.companyId = companyId;
       // New cost fields default to the historical line value when a v1
       // purchase backup predates explicit landed-cost storage.
       if (spec.model === 'purchaseInvoice') {
