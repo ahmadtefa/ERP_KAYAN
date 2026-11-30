@@ -65,10 +65,36 @@ const base = JSON.parse(readFileSync(join(root, 'demo-data', 'kayan-company-back
 const T = base.tables;
 const companyId = base.companyId;
 const admin = T.user.find((u) => u.username === 'admin');
-const acct = (code) => T.account.find((a) => a.code === code).id;
+// The chart is the program's own eight digit starter chart (2/4/6/8 digits, entries only on
+// the 8-digit accounts), plus one more bank account for the second bank. `--chart legacy`
+// keeps the old four digit chart of the base file for tests of the legacy paths.
+const CHART = arg('chart', 'eight');
+const EIGHT = CHART !== 'legacy';
+if (EIGHT) {
+  const starterSource = readFileSync(join(root, 'backend', 'prisma', 'starter-chart.ts'), 'utf8');
+  const TYPES = { A: 'ASSET', L: 'LIABILITY', E: 'EQUITY', R: 'REVENUE', X: 'EXPENSE' };
+  const defs = [...starterSource.matchAll(/^\s*([gp])\('(\d+)', '([^']*)', '([^']*)', ([ALERX])\),/gm)]
+    .map(([, kind, code, en, ar, type]) => ({ code, en, ar, type: TYPES[type], postable: kind === 'p' }));
+  defs.push({ code: '01010103', en: 'Bank — second current account', ar: 'البنك - الحساب الجاري الثاني', type: 'ASSET', postable: true });
+  const ids = new Map(defs.map((d) => [d.code, `00000000-0000-4000-8000-${pad(0xa000 + defs.indexOf(d), 12)}`]));
+  T.account = defs.map((d) => ({
+    id: ids.get(d.code), companyId, code: d.code, nameEn: d.en, nameAr: d.ar, type: d.type,
+    parentId: d.code.length > 2 ? ids.get(d.code.slice(0, -2)) ?? null : null, isPostable: d.postable, isActive: true,
+    currency: 'EGP', createdAt: '2026-10-12T19:22:54.781Z', updatedAt: '2026-10-12T19:22:54.781Z', createdBy: null, updatedBy: null, deletedAt: null,
+  }));
+  for (const a of T.account) if (a.code.length > 2 && !a.parentId) throw new Error(`chart: parent of ${a.code} is missing`);
+}
+const acct = (code) => {
+  const found = T.account.find((a) => a.code === code);
+  if (!found) throw new Error(`account ${code} is not in the chart`);
+  return found.id;
+};
+const AC = EIGHT
+  ? { cash: '01010101', bank1: '01010102', bank2: '01010103', ar: '01010201', inventory: '01010301', vatIn: '01010401', ap: '02010101', vatOut: '02010301', capital: '03010101', sales: '04010101', cogs: '05010101', variance: '05010102' }
+  : { cash: '1101', bank1: '1102', bank2: '1103', ar: '1104', inventory: '1105', vatIn: '1106', ap: '2101', vatOut: '2102', capital: '3101', sales: '4101', cogs: '5101', variance: '5301' };
 const ACC = {
-  ar: acct('1104'), inventory: acct('1105'), vatIn: acct('1106'), ap: acct('2101'), vatOut: acct('2102'),
-  capital: acct('3101'), salesWholesale: acct('4101'), cogs: acct('5101'),
+  ar: acct(AC.ar), inventory: acct(AC.inventory), vatIn: acct(AC.vatIn), ap: acct(AC.ap), vatOut: acct(AC.vatOut),
+  capital: acct(AC.capital), salesWholesale: acct(AC.sales), cogs: acct(AC.cogs),
 };
 const NOW = new Date('2026-11-28T10:00:00.000Z');
 const now = iso(NOW);
@@ -452,9 +478,9 @@ for (const item of items.slice(0, 400)) {
 
 // cash and bank accounts, capital paid in, receipts and payments
 const cashDefs = [
-  ['BOX1', 'CASH', 'Main cash box', 'الخزينة الرئيسية', '1101', null],
-  ['CIB', 'BANK', 'Commercial bank current account', 'البنك التجاري - حساب جار', '1102', 'البنك التجاري'],
-  ['QNB', 'BANK', 'Qatar National Bank current account', 'بنك قطر الوطني - حساب جار', '1103', 'بنك قطر الوطني'],
+  ['BOX1', 'CASH', 'Main cash box', 'الخزينة الرئيسية', AC.cash, null],
+  ['CIB', 'BANK', 'Commercial bank current account', 'البنك التجاري - حساب جار', AC.bank1, 'البنك التجاري'],
+  ['QNB', 'BANK', 'Qatar National Bank current account', 'بنك قطر الوطني - حساب جار', AC.bank2, 'بنك قطر الوطني'],
 ];
 const cashAccounts = cashDefs.map(([code, kind, en, ar, gl, bank], i) => ({
   id: uuid(93), companyId, branchId: null, code, nameEn: en, nameAr: ar, kind, currency: 'EGP', accountId: acct(gl),
@@ -636,8 +662,8 @@ sessionDefs.forEach(([status, scope], si) => {
     }
     if (net !== 0) {
       const e = journal(date, `Count adjustment STK-${pad(n, 6)}`, net > 0
-        ? [{ account: ACC.inventory, debit: net, credit: 0 }, { account: acct('5301'), debit: 0, credit: net }]
-        : [{ account: acct('5301'), debit: -net, credit: 0 }, { account: ACC.inventory, debit: 0, credit: -net }]);
+        ? [{ account: ACC.inventory, debit: net, credit: 0 }, { account: acct(AC.variance), debit: 0, credit: net }]
+        : [{ account: acct(AC.variance), debit: -net, credit: 0 }, { account: ACC.inventory, debit: 0, credit: -net }]);
       entryId = e.id;
       ext.stockDocument[ext.stockDocument.length - 1].journalEntryId = entryId;
     }
@@ -787,6 +813,23 @@ if (inventoryNet !== stockValue) throw new Error(`inventory account ${inventoryN
 
 for (const item of items) { delete item._cost; delete item._lot; delete item._price; }
 
+// Self-check of the chart: the 2/4/6/8 rule, and entries only on 8-digit accounts.
+if (EIGHT) {
+  const byId = new Map(T.account.map((a) => [a.id, a]));
+  for (const a of T.account) {
+    if (!/^[0-9]+$/.test(a.code) || a.code.length % 2 !== 0 || a.code.length > 8) throw new Error(`account code ${a.code}: must be 2, 4, 6 or 8 digits`);
+    const parent = a.parentId ? byId.get(a.parentId) : null;
+    if (a.code.length > 2 && (!parent || parent.code !== a.code.slice(0, -2))) throw new Error(`account ${a.code}: parent must be ${a.code.slice(0, -2)}`);
+    if (a.code.length === 2 && a.parentId) throw new Error(`account ${a.code}: top level has no parent`);
+    if (a.isPostable !== (a.code.length === 8)) throw new Error(`account ${a.code}: only 8-digit accounts take entries`);
+  }
+  for (const l of journalLines) {
+    const a = byId.get(l.accountId);
+    if (!a || a.code.length !== 8) throw new Error(`journal line posts to ${a ? a.code : 'an unknown account'}, not an 8-digit account`);
+  }
+  for (const c of ext.cashAccount) if (byId.get(c.accountId)?.code.length !== 8) throw new Error('cash account is not linked to an 8-digit account');
+}
+
 // ------------------------------------------------------ assemble the file
 const hash = await argon2.hash(PASSWORD);
 const users = T.user.map((u) => ({ ...u, passwordHash: hash, failedLoginCount: 0 }));
@@ -850,6 +893,7 @@ const file = {
     nameEn: 'Al Marwa', nameAr: 'المروه', taxId: null, commercialRegistration: null, addressEn: 'Minya, Egypt',
     addressAr: 'المنيا، مصر', phone: '+20 86 000 0000', email: null, address: 'Minya, Egypt', currency: 'EGP',
     timezone: 'Africa/Cairo', logoBase64: null, logoMime: null,
+    accountCodeScheme: EIGHT ? 'EIGHT_DIGIT' : 'LEGACY',
   },
   notes: 'Synthetic test data. No real company information.',
   counts, tables, rawTables,
