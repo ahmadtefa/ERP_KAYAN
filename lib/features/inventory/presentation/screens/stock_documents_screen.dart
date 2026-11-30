@@ -23,6 +23,7 @@ import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../../operations/ops_auto_create.dart';
 import '../../../../core/text/search_text.dart';
+import '../../../../core/text/western_digits.dart';
 
 /// One line being typed into a new stock document.
 ///
@@ -1913,6 +1914,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                     setDialogState(() {});
                                                   }
                                                 },
+                                                inputFormatters: const [WesternDigitsFormatter()],
                                                 keyboardType:
                                                     const TextInputType.numberWithOptions(
                                                       decimal: true,

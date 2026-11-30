@@ -21,6 +21,7 @@ import '../../accounting/presentation/screens/journal_entries_screen.dart';
 import 'order_retry_store.dart';
 import 'order_create_screen.dart';
 import 'order_edit_screen.dart';
+import '../../../core/text/western_digits.dart';
 
 /// A date the way a reader says it: 5 يناير 2026, or 5 January 2026.
 String _orderDate(String raw, {required bool arabic}) {
@@ -426,7 +427,8 @@ class _OrderSelectionDialogState extends State<OrderSelectionDialog> {
         })),
         Expanded(child: Text(_ar ? text(line, 'itemNameAr', fallback: text(line, 'itemCode')) : text(line, 'itemNameEn', fallback: text(line, 'itemCode')))),
         SizedBox(width: 140, child: TextField(controller: quantities[text(line, 'id')],
-          enabled: selected.contains(text(line, 'id')), keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          enabled: selected.contains(text(line, 'id')), inputFormatters: const [WesternDigitsFormatter()],
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(labelText: tr('الكمية الأساسية', 'Base quantity')))),
       ]),
     ]))),

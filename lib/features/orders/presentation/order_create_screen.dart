@@ -13,6 +13,7 @@ import '../../common/presentation/screens/module_scaffold.dart';
 import '../../invoicing/presentation/providers/invoice_providers.dart';
 import '../../../shared/barcode/barcode_scan.dart' show lineUnitsOf;
 import 'order_retry_store.dart';
+import '../../../core/text/western_digits.dart';
 
 class _OrderLine {
   String? itemId;
@@ -321,13 +322,17 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
         decoration: InputDecoration(labelText: tr('الوحدة (الافتراضية إن تُركت فارغة)', 'Unit (default if blank)')),
         items: [for (final unit in units) DropdownMenuItem(value: text(unit, 'unit'), child: Text(text(unit, 'unit')))],
         onChanged: (value) { setState(() => line.unitName = value); _edited('$at.unitName'); }),
-      TextFormField(controller: line.quantity, onChanged: (_) => _edited('$at.quantity'), keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      TextFormField(controller: line.quantity, onChanged: (_) => _edited('$at.quantity'), inputFormatters: const [WesternDigitsFormatter()],
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(labelText: tr('الكمية', 'Quantity')), validator: (v) => _number(v, required: true, positive: true) ?? _srv('$at.quantity')),
-      TextFormField(controller: line.price, onChanged: (_) => _edited('$at.unitPrice'), keyboardType: TextInputType.number,
+      TextFormField(controller: line.price, onChanged: (_) => _edited('$at.unitPrice'), inputFormatters: const [WesternDigitsFormatter()],
+      keyboardType: TextInputType.number,
         decoration: InputDecoration(labelText: tr('السعر (فارغ لاستخدام السعر الافتراضي)', 'Price (blank uses default)')), validator: (v) => _number(v) ?? _srv('$at.unitPrice')),
-      TextFormField(controller: line.discount, onChanged: (_) => _edited('$at.discountPercent'), keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      TextFormField(controller: line.discount, onChanged: (_) => _edited('$at.discountPercent'), inputFormatters: const [WesternDigitsFormatter()],
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(labelText: tr('الخصم %', 'Discount %')), validator: (v) => _number(v, percent: true) ?? _srv('$at.discountPercent')),
-      TextFormField(controller: line.tax, onChanged: (_) => _edited('$at.taxRate'), keyboardType: TextInputType.number,
+      TextFormField(controller: line.tax, onChanged: (_) => _edited('$at.taxRate'), inputFormatters: const [WesternDigitsFormatter()],
+      keyboardType: TextInputType.number,
         decoration: InputDecoration(labelText: tr('الضريبة % (الفارغ صفر)', 'Tax % (blank is zero)')), validator: (v) => _number(v, percent: true) ?? _srv('$at.taxRate')),
       if (_lines.length > 1) Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
         onPressed: () { setState(() => _lines.remove(line)); WidgetsBinding.instance.addPostFrameCallback((_) => line.dispose()); _changed(); }, child: Text(tr('حذف الصنف', 'Remove item')))),

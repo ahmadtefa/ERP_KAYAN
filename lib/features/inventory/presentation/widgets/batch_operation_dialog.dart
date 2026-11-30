@@ -8,6 +8,7 @@ import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../../core/text/western_digits.dart';
 
 /// The four things that move a lot, exactly as the server models them.
 ///
@@ -634,6 +635,7 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                     decoration: InputDecoration(
                       labelText: _label('الكمية', 'Quantity'),
                     ),
+                    inputFormatters: const [WesternDigitsFormatter()],
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
@@ -650,6 +652,7 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                       decoration: InputDecoration(
                         labelText: _label('تكلفة الوحدة', 'Unit cost'),
                       ),
+                      inputFormatters: const [WesternDigitsFormatter()],
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
@@ -885,6 +888,7 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                       text(row, 'id'),
                       () => TextEditingController(),
                     ),
+                    inputFormatters: const [WesternDigitsFormatter()],
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),

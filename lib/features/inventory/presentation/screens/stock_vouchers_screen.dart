@@ -17,6 +17,7 @@ import '../../../../shared/barcode/barcode_scan.dart' show lineUnitsOf;
 import '../../../data/presentation/widgets/document_export_actions.dart';
 import '../providers/stock_providers.dart';
 import '../../../accounting/presentation/screens/journal_entries_screen.dart';
+import '../../../../core/text/western_digits.dart';
 
 const _base = '/inventory/stock-documents';
 String _label(BuildContext context, String ar, String en) =>
@@ -1846,6 +1847,7 @@ class _StockVoucherCreateScreenState
                                         controller: line.quantity,
                                         onChanged: (_) =>
                                             _edited('$at.quantity'),
+                                        inputFormatters: const [WesternDigitsFormatter()],
                                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                         decoration: InputDecoration(
                                           labelText: line.unitName == null
@@ -1893,6 +1895,7 @@ class _StockVoucherCreateScreenState
                                           controller: line.cost,
                                           onChanged: (_) =>
                                               _edited('$at.unitCost'),
+                                          inputFormatters: const [WesternDigitsFormatter()],
                                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                           decoration: InputDecoration(
                                             labelText: _label(

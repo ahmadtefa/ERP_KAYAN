@@ -11,6 +11,7 @@ import '../../auth/presentation/providers/auth_providers.dart';
 import '../../common/presentation/screens/module_scaffold.dart';
 import '../../invoicing/presentation/providers/invoice_providers.dart';
 import 'order_retry_store.dart';
+import '../../../core/text/western_digits.dart';
 
 class _EditableLine {
   _EditableLine(Json line) : id = text(line, 'id'),
@@ -220,16 +221,20 @@ class _OrderEditScreenState extends ConsumerState<OrderEditScreen> {
             for (final line in _lines) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
               Text('${line.name} • ${line.unit}'),
               if (widget.amendApproved) Text('${tr('المخصص بالوحدة الأساسية', 'Allocated in base units')}: ${line.allocated ?? '—'}'),
-              TextFormField(controller: line.quantity, onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.quantity'), keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              TextFormField(controller: line.quantity, onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.quantity'), inputFormatters: const [WesternDigitsFormatter()],
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: tr('الكمية', 'Quantity')), validator: (v) => _number(v, positive: true) ?? _srv('lines.${_lines.indexOf(line)}.quantity')),
               TextFormField(controller: line.price, enabled: !widget.amendApproved || (line.allocated != null && line.allocated == Decimal.zero),
-                onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.unitPrice'), keyboardType: TextInputType.number,
+                onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.unitPrice'), inputFormatters: const [WesternDigitsFormatter()],
+                keyboardType: TextInputType.number,
                 decoration: InputDecoration(labelText: tr('السعر', 'Price')), validator: (v) => _number(v) ?? _srv('lines.${_lines.indexOf(line)}.unitPrice')),
               TextFormField(controller: line.discount, enabled: !widget.amendApproved || (line.allocated != null && line.allocated == Decimal.zero),
-                onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.discountPercent'), keyboardType: TextInputType.number,
+                onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.discountPercent'), inputFormatters: const [WesternDigitsFormatter()],
+                keyboardType: TextInputType.number,
                 decoration: InputDecoration(labelText: tr('الخصم %', 'Discount %')), validator: (v) => _number(v, percent: true) ?? _srv('lines.${_lines.indexOf(line)}.discountPercent')),
               TextFormField(controller: line.tax, enabled: !widget.amendApproved || (line.allocated != null && line.allocated == Decimal.zero),
-                onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.taxRate'), keyboardType: TextInputType.number,
+                onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.taxRate'), inputFormatters: const [WesternDigitsFormatter()],
+                keyboardType: TextInputType.number,
                 decoration: InputDecoration(labelText: tr('الضريبة %', 'Tax %')), validator: (v) => _number(v, percent: true, allowEmpty: true) ?? _srv('lines.${_lines.indexOf(line)}.taxRate')),
             ]))),
             FilledButton(onPressed: disabled || _stale || _lines.isEmpty || text(widget.order, 'updatedAt').isEmpty ? null : _save,

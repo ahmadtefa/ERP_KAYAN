@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../app/router/draft_exit_guard.dart';
 import '../../app/theme/design_tokens.dart';
 import '../../core/json/json_utils.dart';
+import '../../core/text/western_digits.dart';
 import '../../core/error/failure.dart';
 import '../extensions/l10n_extension.dart';
 import 'confirm_dialog.dart';
@@ -817,7 +818,7 @@ class _FormSheetState extends State<_FormSheet> {
             enableIMEPersonalizedLearning: !field.obscure,
             maxLines: field.kind == FieldKind.multiline ? field.maxLines : 1,
             inputFormatters: field.kind == FieldKind.decimal || field.kind == FieldKind.integer
-                ? const [_WesternDigitsFormatter()]
+                ? const [WesternDigitsFormatter()]
                 : null,
             keyboardType: switch (field.kind) {
               FieldKind.decimal => const TextInputType.numberWithOptions(
@@ -836,31 +837,5 @@ class _FormSheetState extends State<_FormSheet> {
           ),
         );
     }
-  }
-}
-
-/// Egyptian keyboards type Arabic-Indic digits (٠-٩) and the Arabic decimal mark (٫).
-/// Amounts and counts travel to the server as Western digits, so the text is converted
-/// as it is typed instead of being refused as "invalid number".
-class _WesternDigitsFormatter extends TextInputFormatter {
-  const _WesternDigitsFormatter();
-
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    final buffer = StringBuffer();
-    for (final unit in newValue.text.runes) {
-      if (unit >= 0x0660 && unit <= 0x0669) {
-        buffer.writeCharCode(0x30 + unit - 0x0660);
-      } else if (unit >= 0x06F0 && unit <= 0x06F9) {
-        buffer.writeCharCode(0x30 + unit - 0x06F0);
-      } else if (unit == 0x066B) {
-        buffer.write('.');
-      } else {
-        buffer.writeCharCode(unit);
-      }
-    }
-    final text = buffer.toString();
-    if (text == newValue.text) return newValue;
-    return newValue.copyWith(text: text);
   }
 }

@@ -18,6 +18,7 @@ import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/barcode/barcode_scan.dart';
+import '../../../../core/text/western_digits.dart';
 
 final stockTransfersProvider =
     AsyncNotifierProvider<StockTransfersController, List<Json>>(
@@ -520,6 +521,7 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
                       child: TextField(
                         controller: line.quantity,
                         onChanged: (_) => _clear('lines.$index.quantity'),
+                        inputFormatters: const [WesternDigitsFormatter()],
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
@@ -1557,6 +1559,7 @@ class _QuantityDialogState extends State<_QuantityDialog>
                   child: TextField(
                     controller: controllers[index],
                     enabled: !sending && !uncertain,
+                    inputFormatters: const [WesternDigitsFormatter()],
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
@@ -1765,6 +1768,7 @@ class _SettlementDialogState extends State<_SettlementDialog>
     child: TextField(
       controller: controller,
       enabled: !sending && !uncertain,
+      inputFormatters: const [WesternDigitsFormatter()],
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: const InputDecoration(isDense: true),
     ),

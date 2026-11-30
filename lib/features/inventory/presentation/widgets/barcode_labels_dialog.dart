@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/download_feedback.dart';
 import '../../../data/presentation/providers/data_providers.dart';
+import '../../../../core/text/western_digits.dart';
 
 /// One row in the barcode label job: a unit with its own barcode and how many
 /// stickers to print for it.
@@ -120,6 +121,7 @@ class _BarcodeLabelsDialogState extends ConsumerState<BarcodeLabelsDialog> {
                               child: TextFormField(
                                 initialValue: '${unit.copies}',
                                 enabled: unit.selected,
+                                inputFormatters: const [WesternDigitsFormatter()],
                                 keyboardType: TextInputType.number,
                                 decoration: InputDecoration(
                                   labelText: l10n.barcodeLabelsCopies,

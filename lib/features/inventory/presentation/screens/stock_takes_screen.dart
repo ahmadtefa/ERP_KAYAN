@@ -23,6 +23,7 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../../../core/text/search_text.dart';
+import '../../../../core/text/western_digits.dart';
 
 /// Counting a warehouse, and the approval that turns a difference into a loss.
 ///
@@ -1397,6 +1398,7 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                                         _counts[id] ??
                                         text(line, 'countedQuantity'),
                                     enabled: editable && !_busy,
+                                    inputFormatters: const [WesternDigitsFormatter()],
                                     keyboardType:
                                         const TextInputType.numberWithOptions(
                                           decimal: true,
