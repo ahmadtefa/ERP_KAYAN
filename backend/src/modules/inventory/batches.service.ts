@@ -570,12 +570,22 @@ export class BatchesService {
               `expiry ${existing.expiryDate.toISOString().slice(0, 10)}, which cannot be changed.` });
         }
       }
+      // A lot recorded without dates learns them from the first receipt that
+      // carries them; a date already written is still protected by the lock
+      // above, so nothing is ever silently changed or dropped.
+      const learntDates = {
+        ...(!existing.productionDate && lot.productionDate ? { productionDate: dayOnly(lot.productionDate) } : {}),
+        ...(!existing.expiryDate && lot.expiryDate ? { expiryDate: dayOnly(lot.expiryDate) } : {}),
+      };
+      const expiryOnRecord = existing.expiryDate ?? (lot.expiryDate ? dayOnly(lot.expiryDate) : null);
+      const expiredOnArrival = expiryOnRecord !== null && expiryOnRecord.getTime() < companyTodayDate().getTime();
       await tx.itemBatch.updateMany({ where: { id: existing.id, status: 'CLOSED' }, data: { status: 'OPEN' } }); // goods arriving reopen an emptied lot
       await tx.itemBatch.update({
         where: { id: existing.id },
         data: {
           receivedQuantity: { increment: lot.quantity },
           remainingQuantity: { increment: lot.quantity },
+          ...learntDates,
           // The lot keeps the average of what it actually cost.
           unitCost: movingAverage(
             {
@@ -587,7 +597,10 @@ export class BatchesService {
             { quantity: lot.quantity, value: lot.quantity.mul(lot.unitCost) },
           ).unitCost.toDecimalPlaces(MONEY_SCALE),
           updatedBy: lot.userId,
-          status: 'OPEN',
+          // Goods that arrive already expired are flagged at the door, so the
+          // shelf, the reports and the next picker all see it - and a return
+          // to the supplier still works from an expired lot.
+          status: expiredOnArrival ? 'EXPIRED' : 'OPEN',
         },
       });
       return { batchId: existing.id, batchNumber };
@@ -606,7 +619,9 @@ export class BatchesService {
         receivedQuantity: lot.quantity,
         remainingQuantity: lot.quantity,
         unitCost: lot.unitCost,
-        status: 'OPEN',
+        // Already expired at the door: flagged from the first moment, so it
+        // never reads as good stock on the shelf or in a report.
+        status: lot.expiryDate && dayOnly(lot.expiryDate).getTime() < companyTodayDate().getTime() ? 'EXPIRED' : 'OPEN',
         storageLocationId: lot.storageLocationId ?? null,
         sourceType: lot.sourceType ?? 'STOCK_RECEIPT',
         sourceId: lot.sourceId ?? null,
