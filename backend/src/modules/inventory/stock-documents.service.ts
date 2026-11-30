@@ -423,7 +423,7 @@ export class StockDocumentsService {
       // Only the documents whose posting touches a profit-and-loss account can
       // carry a centre. A transfer moves stock between two places the company
       // already owns, so attributing it would turn cost into a promise.
-      const costCenterId = dto.costCenterId ? String(dto.costCenterId).trim() : null;
+      let costCenterId = dto.costCenterId ? String(dto.costCenterId).trim() : null;
       if (costCenterId) {
         if (kind === StockDocumentKind.TRANSFER) {
           throw new BadRequestException({ code: 'STOCKDOC_TRANSFER_NO_COST_CENTER', message: 'A stock transfer cannot carry a cost center: it is not a cost.' });
@@ -647,6 +647,7 @@ export class StockDocumentsService {
       }
 
       // Issue vouchers require an explicit beneficiary.
+      if (voucherKind === 'ISSUE' && !costCenterId) costCenterId = await this.soleCostCenter(tx, companyId, date);
       if (voucherKind === 'ISSUE' && !costCenterId) {
         throw new BadRequestException({ code: 'COST_CENTER_REQUIRED_ISSUE', message: 'A cost center is required when issuing stock from a warehouse.' });
       }
@@ -802,7 +803,7 @@ export class StockDocumentsService {
       this.refuseFutureVoucherDate(date);
       const warehouse = await tx.warehouse.findFirst({ where: { id: dto.toWarehouseId, companyId, branchId, deletedAt: null, isActive: true }, select: { id: true } });
       if (!warehouse) throw new BadRequestException({ code: 'VOUCHER_WAREHOUSE_INVALID', message: 'The voucher warehouse does not belong to this branch or is inactive' });
-      const costCenterId = dto.costCenterId ? String(dto.costCenterId).trim() : null;
+      let costCenterId = dto.costCenterId ? String(dto.costCenterId).trim() : null;
       if (costCenterId) {
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(costCenterId)) throw new BadRequestException({ code: 'STOCKDOC_COST_CENTER_INVALID', message: 'costCenterId must be a UUID' });
         await this.costCenters.assertPostable(tx, companyId, [costCenterId], date);
@@ -866,6 +867,7 @@ export class StockDocumentsService {
         if (raw.notes != null && typeof raw.notes !== 'string') throw new BadRequestException({ code: 'STOCKVOUCHER_NOTES_INVALID', message: `Line ${index + 1}: notes must be text` });
         lines.push({ id: old?.id ?? randomUUID(), itemId: item.id, lineNumber: index + 1, quantity, unitCost, unitName, unitFactor, unitQuantity, notes: raw.notes ?? null });
       }
+      if (document.voucherKind === 'ISSUE' && !costCenterId) costCenterId = await this.soleCostCenter(tx, companyId, date);
       if (document.voucherKind === 'ISSUE' && !costCenterId) {
         throw new BadRequestException({ code: 'COST_CENTER_REQUIRED_ISSUE', message: 'A cost center is required when issuing stock from a warehouse.' });
       }
@@ -2622,6 +2624,21 @@ export class StockDocumentsService {
   /// A write-off or a transfer out takes from a named shelf. Located stock
   /// may not leave without one; a named shelf must hold the quantity. An item
   /// with no located stock keeps the old behaviour.
+  /// When the company has exactly one cost centre that can take postings today, an issue voucher that names none
+  /// uses it: a one-person warehouse should not be blocked by a field with only one possible answer. With zero or
+  /// several candidates nothing is guessed.
+  private async soleCostCenter(tx: Prisma.TransactionClient, companyId: string, day: Date): Promise<string | null> {
+    const rows = await tx.costCenter.findMany({
+      where: {
+        companyId, deletedAt: null, isActive: true,
+        AND: [{ OR: [{ startDate: null }, { startDate: { lte: day } }] }, { OR: [{ endDate: null }, { endDate: { gte: day } }] }],
+      },
+      select: { id: true },
+      take: 2,
+    });
+    return rows.length === 1 ? rows[0].id : null;
+  }
+
   private async assertSourceLocation(
     tx: Prisma.TransactionClient,
     input: {
