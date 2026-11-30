@@ -8,16 +8,16 @@ the public half and can verify, never sign.
 ## نافذة المشغّل / The operator window
 
 ```
-KAYAN-Key-Generator.exe            (double-click; opens the local window)
+KAYAN-Key-Generator.exe            (double-click; opens the page in the browser)
 node kayan-license.mjs             (same, from a source checkout)
 ```
 
-`KAYAN-Key-Generator.exe` is a native Windows Forms window hosting the local UI
-inside WebView2; it does not open the default browser or show a CMD window. The
-bundled `KAYAN-Key-Generator-Server.exe` runs the local API hidden beside it.
-Keep both executables together. Windows needs the Microsoft Edge WebView2 Runtime
-(which is present on most current Windows 10/11 installations). The native-window
-smoke test runs in the Windows CI workflow. The CLI and `gui --no-browser` remain
+`KAYAN-Key-Generator.exe` is one file. It starts the local page and opens it in the
+default browser; a small console window stays open while you work (close it to stop).
+No other file, install or runtime is needed. Pick the folder that matches the PC:
+`key-generator` (64-bit), `key-generator-x86` (32-bit), `key-generator-arm64` (ARM).
+Error 193 means the wrong one for that PC. If the file sits on a removable, network or
+cloud-synced drive and does not start, copy it to the local disk first. The CLI and `gui --no-browser` remain
 available for development and diagnostics, and every licensing command below
 still works unchanged.
 

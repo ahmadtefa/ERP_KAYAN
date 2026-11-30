@@ -1158,7 +1158,7 @@ jobs:
             Pop-Location
           }
           # the 32-bit service runs on this 64-bit runner, so it can be checked here
-          $v32 = & 'dist\key-generator-x86\KAYAN-Key-Generator-Server.exe' version
+          $v32 = & 'dist\key-generator-x86\KAYAN-Key-Generator.exe' version
           Write-Host "x86 server version line: $v32"
           if ($v32 -notmatch '^kayan-license \d') { throw 'the 32-bit service did not report its version' }
           foreach ($f in 'x86', 'arm64') {
@@ -1167,35 +1167,56 @@ jobs:
             $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
             Write-Host ("{0}: PE machine 0x{1:X4}" -f $f, $machine)
           }
-      - name: Check the package without any key
+      - name: Check the package without any key (start the page, x64 and x86)
         shell: pwsh
         run: |
-          $folder = 'dist\key-generator'
-          foreach ($name in 'KAYAN-Key-Generator.exe', 'KAYAN-Key-Generator-Server.exe', 'BUILD-INFO.txt') {
-            if (-not (Test-Path -LiteralPath (Join-Path $folder $name))) { throw "missing $name" }
+          foreach ($f in 'key-generator', 'key-generator-x86') {
+            $folder = "dist\$f"
+            foreach ($name in 'KAYAN-Key-Generator.exe', 'BUILD-INFO.txt') {
+              if (-not (Test-Path -LiteralPath (Join-Path $folder $name))) { throw "missing $name in $f" }
+            }
+            $exe = (Resolve-Path (Join-Path $folder 'KAYAN-Key-Generator.exe')).Path
+            $version = & $exe version
+            Write-Host "$f version line: $version"
+            if ($version -notmatch '^kayan-license \d') { throw "$f did not report its version" }
+            $help = (& $exe help) -join "`n"
+            if ($help -notmatch 'verify') { throw "$f did not print its help" }
+            # start the operator page on a free port with an empty throwaway key folder and call it with its token
+            $home1 = Join-Path $env:RUNNER_TEMP "kg-home-$f"
+            New-Item -ItemType Directory -Force -Path $home1 | Out-Null
+            $out = Join-Path $env:RUNNER_TEMP "kg-out-$f.txt"
+            $env:KAYAN_LICENSE_HOME = $home1
+            $p = Start-Process -FilePath $exe -ArgumentList 'gui', '--no-browser' -RedirectStandardOutput $out -PassThru -WindowStyle Hidden
+            $url = $null
+            for ($i = 0; $i -lt 40 -and -not $url; $i++) {
+              Start-Sleep -Milliseconds 500
+              if (Test-Path $out) { $m = Select-String -Path $out -Pattern 'KAYAN-GUI-URL=(\S+)' | Select-Object -First 1; if ($m) { $url = $m.Matches[0].Groups[1].Value } }
+            }
+            if (-not $url) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw "$f did not start its page" }
+            $base, $token = $url -split '#', 2
+            $page = Invoke-WebRequest -UseBasicParsing -Uri $base
+            if ($page.StatusCode -ne 200 -or $page.Content.Length -lt 1000) { Stop-Process -Id $p.Id -Force; throw "$f page did not load" }
+            $state = Invoke-WebRequest -UseBasicParsing -Uri ($base.TrimEnd('/') + '/api/state') -Headers @{ 'x-kayan-token' = $token }
+            if ($state.StatusCode -ne 200) { Stop-Process -Id $p.Id -Force; throw "$f state call failed" }
+            $denied = try { (Invoke-WebRequest -UseBasicParsing -Uri ($base.TrimEnd('/') + '/api/state')).StatusCode } catch { $_.Exception.Response.StatusCode.value__ }
+            if ($denied -ne 401) { Stop-Process -Id $p.Id -Force; throw "$f accepted a call without the token ($denied)" }
+            Stop-Process -Id $p.Id -Force
+            Remove-Item Env:KAYAN_LICENSE_HOME
+            Write-Host "$f: page served, token enforced"
+            foreach ($file in Get-ChildItem -Recurse -File $folder) {
+              if ($file.Extension -in '.pem', '.key') { throw "unexpected key file $($file.Name)" }
+            }
           }
-          $server = Join-Path $folder 'KAYAN-Key-Generator-Server.exe'
-          $version = & $server version
-          Write-Host "server version line: $version"
-          if ($version -notmatch '^kayan-license \d') { throw 'the bundled service did not report its version' }
-          $help = (& $server help) -join "`n"
-          if ($help -notmatch 'verify') { throw 'the bundled service did not print its help' }
-          foreach ($file in Get-ChildItem -Recurse -File $folder) {
-            if ($file.Extension -in '.pem', '.key') { throw "unexpected key file $($file.Name)" }
-          }
-          Get-ChildItem $folder | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) | Write-Host }
+          Get-ChildItem dist -Recurse -File | ForEach-Object { "{0}  {1:N1} MB" -f $_.FullName.Substring($_.FullName.IndexOf('dist')), ($_.Length / 1MB) | Write-Host }
       - name: Keep the build information
         uses: actions/upload-artifact@v4
         with:
           name: KAYAN-Key-Generator-build-check
           path: |
             dist/key-generator/KAYAN-Key-Generator.exe
-            dist/key-generator/KAYAN-Key-Generator-Server.exe
             dist/key-generator/BUILD-INFO.txt
             dist/key-generator-x86/KAYAN-Key-Generator.exe
-            dist/key-generator-x86/KAYAN-Key-Generator-Server.exe
             dist/key-generator-arm64/KAYAN-Key-Generator.exe
-            dist/key-generator-arm64/KAYAN-Key-Generator-Server.exe
           if-no-files-found: error
           retention-days: 14
 

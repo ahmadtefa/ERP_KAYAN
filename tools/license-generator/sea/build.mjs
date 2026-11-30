@@ -51,7 +51,8 @@ const target = `${platform}-${arch}`;
 const RID = { x64: 'win-x64', ia32: 'win-x86', x86: 'win-x86', arm64: 'win-arm64' }[arch] ?? 'win-x64';
 const outDir = resolve(arg('out', join(TOOL, 'dist')));
 const name = platform === 'win32' ? 'KAYAN-Key-Generator.exe' : 'kayan-key-generator';
-const runtimeName = platform === 'win32' ? 'KAYAN-Key-Generator-Server.exe' : name;
+// One file per build: the executable is the runtime, it serves the operator page and opens it in the default browser.
+const runtimeName = name;
 
 function run(command, args, options = {}) {
   execFileSync(command, args, { stdio: 'inherit', cwd: HERE, ...options });
@@ -155,33 +156,6 @@ run(process.execPath, [
   FUSE,
 ]);
 
-// ── 5. build the native Windows operator window ─────────────────────────────
-if (platform === 'win32') {
-  const project = join(TOOL, 'windows', 'KayanKeyGenerator.csproj');
-  const publishDir = join(work, 'windows-publish');
-  rmSync(publishDir, { recursive: true, force: true });
-  log('publishing the native WinForms/WebView2 operator window (self-contained .NET)');
-  run('dotnet', [
-    'publish', project,
-    '--configuration', 'Release',
-    '--runtime', RID,
-    '--self-contained', 'true',
-    '-p:PublishSingleFile=true',
-    '-p:IncludeNativeLibrariesForSelfExtract=true',
-    '-p:DebugType=None',
-    '-p:DebugSymbols=false',
-    '--output', publishDir,
-  ], { cwd: ROOT });
-  for (const entry of (await import('node:fs')).readdirSync(publishDir, { withFileTypes: true })) {
-    if (entry.isFile()) {
-      copyFileSync(join(publishDir, entry.name), join(outDir, entry.name));
-    }
-  }
-  if (!existsSync(join(outDir, name))) {
-    throw new Error(`Native Windows window was not published: ${join(outDir, name)}`);
-  }
-}
-
 // ── 6. keep the provenance beside the binary ──────────────────────────────────
 const header = readFileSync(bundle, 'utf8');
 if (header.includes('BEGIN PRIVATE KEY')) {
@@ -196,8 +170,7 @@ writeFileSync(
   `KAYAN Key Generator — build information
 built at      : ${new Date().toISOString()}
 target        : ${target}
-entry point   : ${name} (native Windows window on win32)
-local service  : ${runtimeName} (bundled Node runtime)
+entry point   : ${name} (one file: opens the operator page in the default browser)
 node runtime   : ${nodeVersion} (bundled; no Node install needed)
 built from    : ${ROOT}
 tool version  : ${JSON.parse(readFileSync(join(TOOL, 'package.json'), 'utf8')).version}
@@ -213,8 +186,7 @@ if (platform !== 'win32') {
   execFileSync('chmod', ['+x', output]);
 }
 
-const deliverable = join(outDir, name);
+const deliverable = output;
 const size = Math.round(statSync(deliverable).size / 1048576);
 log(`done: ${deliverable} (${size} MB)`);
-if (platform === 'win32') log(`local service: ${join(outDir, runtimeName)}`);
 log('no signing key is embedded; the operator supplies the key folder.');

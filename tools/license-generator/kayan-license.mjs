@@ -1409,7 +1409,10 @@ async function commandGui(args) {
       });
     },
   });
-  // The window is the process: it stays up until the operator closes it with
+  console.log('');
+  console.log('KAYAN key generator is open in your browser. Keep this window open while you work; close it to stop.');
+  console.log('مولّد مفاتيح KAYAN مفتوح في المتصفح. اترك هذه النافذة مفتوحة أثناء العمل، وأغلقها للإيقاف.');
+  // The page is served by this process: it stays up until the operator closes it with
   // Ctrl+C or the console window.
   return new Promise(() => {});
 }
