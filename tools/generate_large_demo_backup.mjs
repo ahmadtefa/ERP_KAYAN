@@ -781,6 +781,38 @@ for (const [action, entity, entityId, createdAt] of auditSources) {
 // a profile picture (1x1 image) for the administrator
 ext.userProfilePhoto = [{ userId: admin.id, companyId, data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', mime: 'image/png', updatedAt: now }];
 
+// ------------------------------------------------- the program's full role catalogue
+// tools/role-catalogue.snapshot.json is the list from backend/prisma/role-catalogue.ts (every
+// seeded role with its permission codes), so the demo company offers the same roles a real
+// company has. Users that held the three old demo roles move to the matching catalogue role.
+{
+  const snap = JSON.parse(readFileSync(join(root, 'tools', 'role-catalogue.snapshot.json'), 'utf8'));
+  const permissionIds = new Map();
+  for (const r of T.rolePermission) permissionIds.set(r.permissionCode, r.permissionId);
+  let n = 0;
+  for (const code of snap.codes) if (!permissionIds.has(code)) permissionIds.set(code, `00000000-0000-4000-8000-${pad(0xb000 + n++, 12)}`);
+  const oldByCode = Object.fromEntries(T.role.map((r) => [r.code, r.id]));
+  const moved = { ADMIN: 'ADMIN', ACCOUNTANT: 'ACCOUNTANT', SALES: 'SALES_MANAGER' };
+  const roles = [];
+  const rolePermissions = [];
+  const idByCode = {};
+  snap.roles.forEach((def, i) => {
+    const id = `00000000-0000-4000-8000-${pad(0xc000 + i, 12)}`;
+    idByCode[def.code] = id;
+    roles.push({
+      id, companyId, code: def.code, nameEn: def.nameEn, nameAr: def.nameAr, isSystem: true, descriptionEn: def.descriptionEn,
+      descriptionAr: def.descriptionAr, category: def.category, isActive: true, createdAt: '2026-10-12T19:22:54.577Z',
+      updatedAt: '2026-10-12T19:22:54.577Z', deletedAt: null,
+    });
+    for (const code of def.permissions) rolePermissions.push({ roleId: id, permissionId: permissionIds.get(code), permissionCode: code });
+  });
+  const remap = {};
+  for (const [oldCode, newCode] of Object.entries(moved)) remap[oldByCode[oldCode]] = idByCode[newCode];
+  T.userRole = T.userRole.map((ur) => ({ ...ur, roleId: remap[ur.roleId] ?? ur.roleId }));
+  T.role = roles;
+  T.rolePermission = rolePermissions;
+}
+
 // ------------------------------------------------- settings and small modules
 ext.notificationSetting = ['LOW_STOCK', 'NEAR_EXPIRY', 'TRANSFER_PENDING', 'COUNT_DIFFERENCE'].map((type, i) => ({
   id: uuid(130), companyId, type, isEnabled: true, severity: i === 0 ? 'WARNING' : null, roles: null, warehouseIds: null,

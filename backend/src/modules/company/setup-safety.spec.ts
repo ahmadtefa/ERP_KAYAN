@@ -26,6 +26,7 @@ function fixture(dormant: any[] = [], activeInside = 0) {
       findMany: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockResolvedValue({ id: 'admin', username: dto.adminUsername }),
     },
+    permission: { findMany: jest.fn().mockResolvedValue([]) },
     userRole: { create: jest.fn().mockResolvedValue({}) },
     userBranch: { create: jest.fn().mockResolvedValue({}) },
   };

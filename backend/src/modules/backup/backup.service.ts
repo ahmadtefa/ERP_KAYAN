@@ -25,6 +25,7 @@ import { LicensingService } from '../licensing/licensing.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
 import { reconcileRestoredAccess } from './restore-access';
+import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
 import { eightDigitViolationDetail } from '../accounting/account-code-scheme';
 import { countRawRows, deleteRawRows, discoverRawPlan, insertRawRows, readRawRows, type RawPlanResult } from './backup-raw-tables';
 import {
@@ -962,6 +963,9 @@ export class BackupService {
         // full-backup screens. Reconcile access with the *current* program
         // before anyone signs in to the restored data.
         const access = await reconcileRestoredAccess(tx, requesterCompanyId);
+        // A file from an older version (or a demo file) may carry few roles: add the
+        // ready job roles the program ships with, so the new-user screen offers them.
+        await addMissingCatalogueRoles(tx, requesterCompanyId);
 
         // Accounts the file brought back that never held a seat take one now,
         // in this transaction: a file with more accounts than the licence

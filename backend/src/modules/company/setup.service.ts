@@ -1,3 +1,4 @@
+import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
 import {
   ConflictException,
   Injectable,
@@ -280,6 +281,7 @@ export class SetupService {
       // identical installations.
       await this.seedPermissions(tx);
       const roles = await this.seedRoles(tx, company.id);
+      await addMissingCatalogueRoles(tx, company.id);
 
       // The first administrator of this company.
       const admin = await tx.user.create({
