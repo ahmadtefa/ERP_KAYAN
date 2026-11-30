@@ -231,3 +231,12 @@ describe('unit prices and display fallbacks', () => {
     expect(displayUnitName(line, 'علبة')).toBe('كرتونة');
   });
 });
+
+describe('allowFraction is enforced', () => {
+  it('refuses a fractional quantity of a whole-units-only unit and accepts a whole one', () => {
+    const units = [{ id: 'u1', unit: 'Carton', factor: '12', isActive: true, allowFraction: false }];
+    const run = (q: string) => resolveUnitSelection({ lineLabel: 'Line 1', requestedUnitId: 'u1', enteredQuantity: new Prisma.Decimal(q), baseUnitName: 'Bottle', units });
+    expect(() => run('2.5')).toThrow(/whole/);
+    expect(run('2').baseQuantity.toString()).toBe('24');
+  });
+});

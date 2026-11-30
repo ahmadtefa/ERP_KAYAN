@@ -41,7 +41,7 @@ String _group(String digits, String? locale) {
 }
 
 /// Trims the four trailing zeros the API sends, so `150.0000` reads `150`.
-String formatQuantity(String? raw, {int decimals = 2}) {
+String formatQuantity(String? raw, {int decimals = 4}) {
   if (raw == null || raw.isEmpty) return '';
   final negative = raw.startsWith('-');
   final digits = negative ? raw.substring(1) : raw;

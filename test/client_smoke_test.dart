@@ -56,6 +56,9 @@ void main() {
     expect(formatQuantity('10.0000'), '10');
     expect(formatQuantity('2.5000'), '2.5');
     expect(formatQuantity('0.2500'), '0.25');
+    // The server keeps four decimals, so the screen must not cut 0.125 to 0.12.
+    expect(formatQuantity('0.1250'), '0.125');
+    expect(formatQuantity('1.0625'), '1.0625');
   });
 
   test('amounts are never routed through a double', () {

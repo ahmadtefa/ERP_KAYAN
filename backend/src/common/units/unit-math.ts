@@ -212,6 +212,12 @@ export function resolveUnitSelection(input: {
     if (problem) throw new BadRequestException({ code: 'UNIT_LINE_PROBLEM', message: `${lineLabel}: ${problem}` });
   }
 
+  // A unit marked "whole units only" cannot be sold, bought or counted by the
+  // half: 2.5 cartons of a carton that only exists whole is a typing mistake.
+  if (row.allowFraction === false && !enteredQuantity.isInteger()) {
+    throw new BadRequestException({ code: 'UNIT_LINE_PROBLEM', message: `${lineLabel}: unit "${row.unit}" allows whole quantities only; enter a whole number` });
+  }
+
   const factor = parseFactor(row.factor, `${lineLabel} unit factor`);
   const baseQuantity = exactBaseQuantity(enteredQuantity, factor);
   if (baseQuantity.isZero() && !input.allowZeroBaseQuantity) {
