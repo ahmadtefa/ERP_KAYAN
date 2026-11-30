@@ -220,7 +220,7 @@ class _OrderEditScreenState extends ConsumerState<OrderEditScreen> {
             for (final line in _lines) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
               Text('${line.name} • ${line.unit}'),
               if (widget.amendApproved) Text('${tr('المخصص بالوحدة الأساسية', 'Allocated in base units')}: ${line.allocated ?? '—'}'),
-              TextFormField(controller: line.quantity, onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.quantity'), keyboardType: TextInputType.number,
+              TextFormField(controller: line.quantity, onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.quantity'), keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: tr('الكمية', 'Quantity')), validator: (v) => _number(v, positive: true) ?? _srv('lines.${_lines.indexOf(line)}.quantity')),
               TextFormField(controller: line.price, enabled: !widget.amendApproved || (line.allocated != null && line.allocated == Decimal.zero),
                 onChanged: (_) => _edited('lines.${_lines.indexOf(line)}.unitPrice'), keyboardType: TextInputType.number,
