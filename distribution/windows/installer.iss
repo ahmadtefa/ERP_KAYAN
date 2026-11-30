@@ -310,7 +310,7 @@ begin
   if FileExists(ExpandConstant('{app}\database-control.ps1')) then begin
     OldControl := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\database-control.ps1') + '" -Action stop';
     if not RunPowerShell(OldControl, ResultCode) then begin
-      Result := 'Could not run the existing KAYAN database stop script. Close KAYAN ERP and retry.';
+      Result := 'Could not run the existing database stop script. Close المروه and retry.';
       exit;
     end;
     if ResultCode <> 0 then begin
@@ -364,7 +364,7 @@ var
 begin
   Result := False;
   if MsgBox(
-    'Delete KAYAN ERP and ALL of your company data?' + #13#10#13#10 +
+    'Delete المروه and ALL of your company data?' + #13#10#13#10 +
     'This permanently deletes:' + #13#10 +
     '  - the KAYAN database and its PostgreSQL data folder' + #13#10 +
     '  - attachments, images and documents' + #13#10 +
@@ -373,7 +373,7 @@ begin
     '  - the program, shortcuts, the Windows service and its registry keys' + #13#10#13#10 +
     'This cannot be undone. There is no copy left on this computer.',
     mbError, MB_YESNO) <> IDYES then begin
-    MsgBox('Nothing was deleted. KAYAN ERP is still installed.', mbInformation, MB_OK);
+    MsgBox('Nothing was deleted. المروه is still installed.', mbInformation, MB_OK);
     Exit;
   end;
   { A second, differently worded confirmation: one click must never destroy a
@@ -383,7 +383,7 @@ begin
     'Choose Yes only if you have a backup somewhere else, or you accept that ' +
     'every company record on this computer is lost for good.',
     mbConfirmation, MB_YESNO) <> IDYES then begin
-    MsgBox('Nothing was deleted. KAYAN ERP is still installed.', mbInformation, MB_OK);
+    MsgBox('Nothing was deleted. المروه is still installed.', mbInformation, MB_OK);
     Exit;
   end;
 
@@ -420,7 +420,7 @@ begin
     suppressed answer is IDYES, the same as the default button, and it takes the
     keep-data branch: a silent uninstall still never deletes company data. }
   Choice := SuppressibleMsgBox(
-    'Remove KAYAN ERP from this computer?' + #13#10#13#10 +
+    'Remove المروه from this computer?' + #13#10#13#10 +
     'Yes  - Remove the program only. Your company data, database, attachments and backups are kept.' + #13#10 +
     'No   - Cancel and change nothing.' + #13#10#13#10 +
     'To also delete all company data permanently, use "Remove everything (delete all data)" from the Start menu.',
@@ -441,19 +441,19 @@ begin
     Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install-runtime.ps1') + '" -UserSettingsPath "' + ExpandConstant('{userappdata}\KAYAN-ERP\kayan.env') + '" -CompanyMode ' + SelectedCompanyMode;
     if not RunPowerShell(Args, ResultCode) then begin
       RuntimeFailed := True;
-      RaiseException('Could not start the local database setup, so KAYAN ERP was not prepared. The program files are installed; fix the cause and run "Repair KAYAN ERP" from the Start menu. Diagnostics: ' +
+      RaiseException('Could not start the local database setup, so المروه was not prepared. The program files are installed; fix the cause and run "إصلاح المروه" from the Start menu. Diagnostics: ' +
         ExpandConstant('{commonappdata}\KAYAN-ERP\logs\installer.log'));
     end else if ResultCode <> 0 then begin
       RuntimeFailed := True;
-      RaiseException('The local database step did not finish, so KAYAN ERP was not opened. ' +
+      RaiseException('The local database step did not finish, so المروه was not opened. ' +
         'No company data was deleted: a database already on this computer is still there, and a new company is only switched to after it has been checked. ' +
         ReadRuntimeResult + ' Full diagnostics: ' + ExpandConstant('{commonappdata}\KAYAN-ERP\logs\installer.log') +
-        ' - fix the cause, then run "Repair KAYAN ERP" from the Start menu.');
+        ' - fix the cause, then run "إصلاح المروه" from the Start menu.');
     end else if not RuntimeConfirmed then begin
       RuntimeFailed := True;
-      RaiseException('The local database step reported no error but never reached its last check, so KAYAN ERP is not treated as installed. ' +
+      RaiseException('The local database step reported no error but never reached its last check, so المروه is not treated as installed. ' +
         ReadRuntimeResult + ' Full diagnostics: ' + ExpandConstant('{commonappdata}\KAYAN-ERP\logs\installer.log') +
-        ' - run "Repair KAYAN ERP" from the Start menu.');
+        ' - run "إصلاح المروه" from the Start menu.');
     end;
   end;
 end;
