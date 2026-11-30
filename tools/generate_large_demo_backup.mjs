@@ -1012,6 +1012,60 @@ rawExt.payroll_settings = [{
   }
 });
 
+// ---------------------------- contracts, installments, serial numbers, bank reconciliation
+rawExt.contracts = []; rawExt.contract_variations = []; rawExt.contract_claims = []; rawExt.contract_retention_releases = [];
+[['CTR-0001', 'عقد توريد وتركيب أرفف لمخزن العميل', 800000, 100000, 5], ['CTR-0002', 'عقد صيانة سنوي لمعدات التخزين', 240000, 0, 0], ['CTR-0003', 'عقد تجهيز مخزن جديد', 1500000, 300000, 10]].forEach(([code, titleAr, value, advance, retention], i) => {
+  const id = uuid(153);
+  const start = dayOf(new Date(openingDate.getTime() + (20 + i * 25) * 86400000));
+  rawExt.contracts.push({
+    id, companyId, code, titleAr, customerId: customers[(i * 17) % customers.length].id, serviceItemId: items[0].id, costCenterId: null, contractValue: value.toFixed(4), advanceAmount: advance.toFixed(4),
+    retentionPercent: retention.toFixed(4), taxRatePercent: '14.0000', startDate: start, status: 'OPEN', createdBy: admin.id, createdAt: now,
+  });
+  rawExt.contract_variations.push({ id: uuid(154), contractId: id, variationDate: start, amount: (value * 0.05).toFixed(4), note: 'أعمال إضافية', createdBy: admin.id, createdAt: now });
+  if (i !== 1) {
+    const work = value * 0.3;
+    rawExt.contract_claims.push({
+      id: uuid(155), contractId: id, claimNo: 1, claimDate: start, cumulativeWork: work.toFixed(4), previousWork: '0.0000', periodWork: work.toFixed(4),
+      advanceRecovery: (advance * 0.3).toFixed(4), retention: (work * retention / 100).toFixed(4), status: 'APPROVED', note: 'المستخلص الأول', salesInvoiceId: null,
+      preparedBy: admin.id, approvedBy: admin.id, approvedAt: now, createdAt: now,
+    });
+  }
+  if (i === 2) rawExt.contract_retention_releases.push({ id: uuid(156), contractId: id, releaseDate: start, amount: '1000.0000', note: 'الإفراج الجزئي عن الضمان', createdBy: admin.id, createdAt: now });
+});
+rawExt.installment_plans = []; rawExt.installments = [];
+salesInvoices.filter((inv) => inv.paidAmount === '0').slice(5, 8).forEach((inv, i) => {
+  const planId = uuid(157);
+  const total = centsOf(inv.totalAmount), down = Math.floor(total / 5), count = 4;
+  const first = new Date(new Date(inv.invoiceDate).getTime() + 30 * 86400000);
+  rawExt.installment_plans.push({ id: planId, companyId, salesInvoiceId: inv.id, downPayment: money(down), installmentCount: count, intervalMonths: 1, firstDue: dayOf(first), createdBy: admin.id, createdAt: now, updatedAt: now });
+  const rest = total - down, each = Math.floor(rest / count);
+  rawExt.installments.push({ id: uuid(158), planId, no: 1, dueDate: inv.invoiceDate, amount: money(down), isDownPayment: true });
+  for (let k = 0; k < count; k++) {
+    const due = new Date(first.getTime()); due.setUTCMonth(due.getUTCMonth() + k);
+    rawExt.installments.push({ id: uuid(158), planId, no: k + 2, dueDate: dayOf(due), amount: money(k === count - 1 ? rest - each * (count - 1) : each), isDownPayment: false });
+  }
+});
+rawExt.serial_units = []; rawExt.serial_events = [];
+{
+  const sold = salesInvoices.slice(0, 4);
+  for (let k = 0; k < 24; k++) {
+    const item = items[k % 2], wh = stockWarehouses[0], id = uuid(159);
+    const isSold = k < 4;
+    const inv = isSold ? sold[k] : null;
+    rawExt.serial_units.push({
+      id, companyId, itemId: item.id, serialNumber: `SN-${pad(100000 + k, 7)}`, warehouseId: isSold ? null : wh.id, status: isSold ? 'SOLD' : 'IN_STOCK', warrantyMonths: 12,
+      salesInvoiceId: inv ? inv.id : null, customerId: inv ? inv.customerId : null, soldOn: inv ? inv.invoiceDate : null, warrantyEndsOn: inv ? dayOf(new Date(new Date(inv.invoiceDate).getTime() + 365 * 86400000)) : null,
+      reference: null, createdBy: admin.id, createdAt: now, updatedAt: now,
+    });
+    rawExt.serial_events.push({ id: uuid(160), serialId: id, action: 'RECEIVE', fromStatus: null, toStatus: 'IN_STOCK', salesInvoiceId: null, note: null, userId: admin.id, at: now });
+    if (isSold) rawExt.serial_events.push({ id: uuid(160), serialId: id, action: 'SELL', fromStatus: 'IN_STOCK', toStatus: 'SOLD', salesInvoiceId: inv.id, note: null, userId: admin.id, at: now });
+  }
+}
+ext.bankReconciliation = [{
+  id: uuid(161), companyId, cashAccountId: cashAccounts[1].id, statementDate: dayOf(new Date(openingDate.getTime() + 60 * 86400000)), periodFrom: dayOf(new Date(openingDate.getTime() + 30 * 86400000)),
+  periodTo: dayOf(new Date(openingDate.getTime() + 60 * 86400000)), statementBalance: '0.0000', bookBalance: '0.0000', difference: '0.0000', status: 'DRAFT', notes: 'مسودة تسوية تجريبية', createdAt: now, createdBy: admin.id,
+}];
+
 // -------------------------------------------------------------- balances
 const stockBalances = new Map();
 const warehouseStockBalances = [];
