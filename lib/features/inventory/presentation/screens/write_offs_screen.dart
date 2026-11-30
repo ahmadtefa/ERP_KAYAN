@@ -243,10 +243,46 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
       );
     }
 
+    // A draft that was recorded by mistake can be dropped by its author or an approver.
+    if (status == 'draft' && (raisedByMe || canApprove)) {
+      actions.add(
+        IconButton(
+          tooltip: _arabic ? 'حذف المسودة' : 'Discard draft',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () => _discard(row),
+        ),
+      );
+    }
+
     return actions;
   }
 
   bool _acting = false;
+
+  Future<void> _discard(Json row) async {
+    if (_acting) return;
+    final confirmed = await confirmAction(
+      context,
+      title: _arabic ? 'حذف مسودة الإعدام' : 'Discard the draft',
+      message: _arabic
+          ? 'ستُحذف مسودة «${text(row, 'documentNumber')}» ولا تتحرك الأرصدة. يبقى رقمها مستخدمًا في السجل.'
+          : 'Draft "${text(row, 'documentNumber')}" will be discarded and no stock moves. Its number stays used in the audit trail.',
+      confirmLabel: _arabic ? 'حذف' : 'Discard',
+    );
+    if (!confirmed || !mounted) return;
+    _acting = true;
+    try {
+      await ref
+          .read(apiClientProvider)
+          .delete('/inventory/stock-documents/${text(row, 'id')}/draft');
+      if (mounted) showMessage(context, _arabic ? 'تم' : 'Done');
+    } catch (error) {
+      if (mounted) showMessage(context, error, error: true);
+    } finally {
+      _acting = false;
+      if (mounted) await ref.read(writeOffsProvider.notifier).refreshQuietly();
+    }
+  }
 
   Future<void> _approve(Json row) async {
     if (_acting) return;
