@@ -168,7 +168,11 @@ export class StockDocumentsController {
   }
 
   @Post('vouchers/:id/reverse')
-  @RequirePermissions('inventory.stock.voucher.post')
+  // Reversal undoes an approved, posted document, so it sits with whoever can
+  // review vouchers - not with the post key a storekeeper holds (main's go on
+  // review 400, 1 Dec 2026). A single-admin company is unaffected: the admin
+  // and warehouse-manager roles carry inventory.stock.review.
+  @RequirePermissions('inventory.stock.review')
   async reverseVoucherForStorekeeper(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const document = await this.assertDocumentAccess(user, id, 'reverse');
     if (!document.voucherKind) throw new BadRequestException({ code: 'VOUCHER_NOT_WAREHOUSE', message: 'This is not a warehouse voucher' });

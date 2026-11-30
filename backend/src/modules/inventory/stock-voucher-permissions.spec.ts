@@ -72,15 +72,26 @@ describe('stock voucher workflow HTTP permissions', () => {
       expect(service.create).toHaveBeenCalledWith('company','branch','user',
         {voucherKind:'ISSUE',kind:'ADJUSTMENT'},false);
 
-      for (const action of ['post','reverse'] as const) {
-        const method = service[action];
-        method.mockClear();
-        const call = (permissions:string) => fetch(`http://127.0.0.1:${port}/inventory/stock-documents/vouchers/doc/${action}`,
+      {
+        service.post.mockClear();
+        const call = (permissions:string) => fetch(`http://127.0.0.1:${port}/inventory/stock-documents/vouchers/doc/post`,
           {method:'POST',headers:{'x-permissions':permissions,'content-type':'application/json'},body:'{}'});
         expect((await call('inventory.stock.read')).status).toBe(403);
-        expect(method).not.toHaveBeenCalled();
+        expect(service.post).not.toHaveBeenCalled();
         expect((await call('inventory.stock.voucher.post')).status).toBe(201);
-        expect(method).toHaveBeenCalled();
+        expect(service.post).toHaveBeenCalled();
+      }
+      {
+        // Reversal undoes an approved, posted document: it needs the review
+        // privilege, not the post key a storekeeper holds.
+        service.reverse.mockClear();
+        const call = (permissions:string) => fetch(`http://127.0.0.1:${port}/inventory/stock-documents/vouchers/doc/reverse`,
+          {method:'POST',headers:{'x-permissions':permissions,'content-type':'application/json'},body:'{}'});
+        expect((await call('inventory.stock.read')).status).toBe(403);
+        expect((await call('inventory.stock.voucher.post')).status).toBe(403);
+        expect(service.reverse).not.toHaveBeenCalled();
+        expect((await call('inventory.stock.review')).status).toBe(201);
+        expect(service.reverse).toHaveBeenCalled();
       }
     } finally { await app.close(); }
   });

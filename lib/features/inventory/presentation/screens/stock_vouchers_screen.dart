@@ -645,8 +645,10 @@ class _StockVoucherDetailScreenState
                             : () => _action('post', version, text(doc, 'voucherKind')),
                         child: Text(_label(context, 'ترحيل', 'Post')),
                       ),
+                    // Reversing a posted voucher is an approver-level act on
+                    // the server now, so the button follows the same keys.
                     if (status == 'posted' &&
-                        (can('inventory.stock.voucher.post') ||
+                        (can('inventory.stock.review') ||
                             can('inventory.stock.adjust')))
                       OutlinedButton(
                         onPressed: _busy || _confirming

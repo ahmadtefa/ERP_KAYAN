@@ -8,6 +8,7 @@ import {
   ApprovalsService,
 } from '../../common/approvals/approvals.service';
 import { ApprovalChain } from '../../common/approvals/approval-chain';
+import { CompanySettingsService } from '../../common/settings/company-settings.module';
 import { StockDocumentsService } from './stock-documents.service';
 import { resolveUnitSelection } from '../../common/units/unit-math';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -37,7 +38,18 @@ export class StockTransfersService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly approvals: ApprovalsService,
+    private readonly settings?: CompanySettingsService,
   ) {}
+
+  /// Segregation of duties is a company setting, and the default (legacy)
+  /// transfer chain honours it exactly the way vouchers, write-offs and count
+  /// approvals do: with the setting off a one-person company submits, reviews
+  /// and approves its own transfer; with it on, the three acts need different
+  /// people. A configured approval chain always decides for itself.
+  private async segregates(companyId: string): Promise<boolean> {
+    if (!this.settings) return true;
+    return (await this.settings.get(companyId)).segregationOfDuties;
+  }
 
   /** Dispatch, receipt and return are posted on the day they actually happen (never before the
    * planned date), so a late receipt is not backdated into a period that may already be closed. */
@@ -173,7 +185,7 @@ export class StockTransfersService {
     const row = await this.findOne(companyId, id);
     const chain = await this.chainFor(companyId, row);
     if (chain.source === 'LEGACY') {
-      if (row.createdBy === userId) {
+      if (row.createdBy === userId && (await this.segregates(companyId))) {
         throw new BadRequestException({ code: 'STOCKXFER_OWN_REVIEW', message: 'The requester cannot review their own transfer' });
       }
       return this.transition(companyId, userId, id, key, ['DRAFT'], 'REVIEWED', {
@@ -210,8 +222,10 @@ export class StockTransfersService {
     const row = await this.findOne(companyId, id);
     const chain = await this.chainFor(companyId, row);
     if (chain.source === 'LEGACY') {
-      if (row.createdBy === userId) throw new BadRequestException({ code: 'STOCKXFER_OWN_APPROVE', message: 'The requester cannot approve their own transfer' });
-      if (row.reviewedBy === userId) throw new BadRequestException({ code: 'STOCKXFER_REVIEWER_APPROVE', message: 'The reviewer cannot also approve the transfer' });
+      if (await this.segregates(companyId)) {
+        if (row.createdBy === userId) throw new BadRequestException({ code: 'STOCKXFER_OWN_APPROVE', message: 'The requester cannot approve their own transfer' });
+        if (row.reviewedBy === userId) throw new BadRequestException({ code: 'STOCKXFER_REVIEWER_APPROVE', message: 'The reviewer cannot also approve the transfer' });
+      }
       return this.transition(companyId, userId, id, key, ['REVIEWED'], 'APPROVED', {
         approvedBy: userId,
         approvedAt: new Date(),
@@ -635,7 +649,11 @@ export class StockTransfersService {
         fromWarehouseId: transit.id, toWarehouseId: transfer.sourceWarehouseId,
         documentDate: this.postingDay(transfer.transferDate), reason: `Return from transfer ${transfer.documentNumber}`,
         lines: returns.map(x => ({ itemId: x.line.itemId, quantity: x.quantity.toString(), batchId: x.line.transitBatchId ?? undefined, unitCost: x.line.unitCost.toString() })),
-      }, true, { idempotencyKey: `transfer:${id}:return:${createHash('sha256').update(this.key(key)).digest('hex').slice(0,24)}` });
+      // The document key follows the reservation's key, not the key of this
+      // attempt: a retry after a dropped connection carries a fresh key but
+      // recovers the reservation above, and must find the document the first
+      // attempt posted - not post a second return for the same goods.
+      }, true, { idempotencyKey: `transfer:${id}:return:${createHash('sha256').update(requestKey).digest('hex').slice(0,24)}` });
       returnDocumentId = returnDoc.id;
       await this.postIfDraft(companyId, userId, returnDoc.id);
     }
@@ -646,7 +664,7 @@ export class StockTransfersService {
         documentDate: this.postingDay(transfer.transferDate),
         reason: `Transfer ${transfer.documentNumber} differences: ${writeOffs.map(x=>x.reason).join('; ').slice(0,180)}`,
         lines: writeOffs.map(x => ({ itemId: x.line.itemId, quantity: x.quantity.negated().toString(), batchId: x.line.transitBatchId ?? undefined, notes: x.reason })),
-      }, true, { idempotencyKey: `transfer:${id}:writeoff:${createHash('sha256').update(this.key(key)).digest('hex').slice(0,24)}` });
+      }, true, { idempotencyKey: `transfer:${id}:writeoff:${createHash('sha256').update(requestKey).digest('hex').slice(0,24)}` });
       settlementDocumentId = writeOffDoc.id;
     }
     await this.prisma.$transaction(async tx => {
@@ -688,9 +706,12 @@ export class StockTransfersService {
       }
     }
     if (transfer.status !== 'SETTLEMENT_PENDING' || !transfer.settlementDocumentId) throw new ConflictException({ code: 'STOCKXFER_NO_PENDING_WRITEOFF', message: 'There is no pending transfer write-off to approve' });
-    if (transfer.settlementRequestedBy === userId) throw new BadRequestException({ code: 'STOCKXFER_OWN_WRITEOFF', message: 'The person reporting a transfer difference cannot approve its write-off' });
+    // Segregation of duties again: with the setting off a one-person company
+    // approves the write-off it reported; with it on, someone else must.
+    if (transfer.settlementRequestedBy === userId && (await this.segregates(companyId))) throw new BadRequestException({ code: 'STOCKXFER_OWN_WRITEOFF', message: 'The person reporting a transfer difference cannot approve its write-off' });
     const document = await this.documents.findOne(companyId, transfer.settlementDocumentId, true) as { status?: string; approvedAt?: string | null };
-    if (document.status !== 'POSTED') {
+    // The document DTO lowercases its status; a posted settlement needs no second post.
+    if (document.status !== 'posted') {
       if (!document.approvedAt) await this.documents.approve(companyId, userId, transfer.settlementDocumentId, true);
       await this.documents.post(companyId, userId, transfer.settlementDocumentId, true);
     }
@@ -859,11 +880,11 @@ export class StockTransfersService {
     const actionHash = this.hash({ id, action: 'CANCEL' });
     const existing = await this.prisma.stockTransferAction.findFirst({ where: { companyId, transferId: id, requestKey: actionKey } });
     if (existing) { if (existing.requestHash !== actionHash) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED_CANCEL', message: 'Idempotency key was reused for a different cancellation' }); return row; }
-    if (['DRAFT', 'REVIEWED', 'REJECTED'].includes(row.status)) {
+    if (['DRAFT', 'REVIEWED', 'REJECTED', 'APPROVED'].includes(row.status)) {
       return this.transition(companyId, userId, id, safeKey, [row.status], 'CANCELLED', { cancelledBy: userId, cancelledAt: new Date() });
     }
     if (row.status === 'SETTLEMENT_PENDING') throw new ConflictException({ code: 'STOCKXFER_CANCEL_PENDING_WRITEOFF', message: 'Approve or reconcile the pending write-off before cancellation' });
-    if (['DISPATCHED', 'PARTIALLY_DISPATCHED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'SETTLED'].includes(row.status)) {
+    if (['DISPATCHED', 'PARTIALLY_DISPATCHED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'SETTLED', 'DISPATCHING', 'RECEIVING', 'SETTLING'].includes(row.status)) {
       const actions = await this.prisma.stockTransferAction.findMany({
         where: { companyId, transferId: id, action: { in: ['RECEIVE', 'DISPATCH', 'RETURN', 'SETTLE'] } },
         orderBy: { createdAt: 'desc' },
@@ -876,8 +897,11 @@ export class StockTransfersService {
         const reversed = await this.prisma.stockTransferAction.findFirst({ where: { transferId: id, requestKey: reverseKey } });
         if (reversed) continue;
         const document = await this.documents.findOne(companyId, action.stockDocumentId, true) as { status?: string };
-        if (document.status === 'POSTED') await this.documents.reverse(companyId, userId, action.stockDocumentId, true);
-        else if (document.status !== 'REVERSED') throw new ConflictException({ code: 'STOCKXFER_MOVEMENT_NOT_REVERSIBLE', message: 'A transfer movement is not in a reversible posted state' });
+        // The document DTO lowercases its status. A posted movement is reversed;
+        // an unposted draft of an interrupted attempt is simply discarded.
+        if (document.status === 'posted') await this.documents.reverse(companyId, userId, action.stockDocumentId, true);
+        else if (document.status === 'draft') await this.documents.discardDraft(companyId, userId, action.stockDocumentId);
+        else if (document.status !== 'reversed') throw new ConflictException({ code: 'STOCKXFER_MOVEMENT_NOT_REVERSIBLE', message: 'A transfer movement is not in a reversible posted state' });
         await this.prisma.stockTransferAction.create({ data: { companyId, transferId: id, requestKey: reverseKey, requestHash: this.hash({ documentId: action.stockDocumentId }), action: 'REVERSAL', stockDocumentId: action.stockDocumentId, resultVersion: row.version } });
       }
       await this.prisma.$transaction(async tx => {
@@ -1156,7 +1180,10 @@ export class StockTransfersService {
 
   private async postIfDraft(companyId: string, userId: string, id: string) {
     const doc = await this.documents.findOne(companyId, id, true);
-    if ((doc as { status?: string }).status === 'POSTED') return doc;
+    // The document DTO lowercases its status; an earlier attempt that already
+    // posted must be found here, or its retry posts a second time and fails,
+    // leaving the transfer stuck mid-stage.
+    if ((doc as { status?: string }).status === 'posted') return doc;
     return this.documents.post(companyId, userId, id, true);
   }
   private stageQuantities(lines: Array<{ id: string; itemId: string; requestedQuantity: Prisma.Decimal; dispatchedQuantity: Prisma.Decimal; receivedQuantity: Prisma.Decimal; returnedQuantity: Prisma.Decimal; writtenOffQuantity: Prisma.Decimal; sourceBatchId: string | null; transitBatchId: string | null; unitName: string | null; unitCost: Prisma.Decimal; notes: string | null }>, input: StageLineInput[] | undefined, stage: 'dispatch'|'receive') {
