@@ -646,6 +646,54 @@ export class StockDocumentsService {
         });
       }
 
+      // Goods that leave without naming a lot still leave a lot. A write-off or issue line with no lot is split
+      // over the warehouse lots, earliest expiry first, so the lot cards, the expiry report and the shelf agree
+      // (and a reversal can put each piece back into its own lot). An issue voucher skips expired lots.
+      // Whatever the lots cannot cover stays on a line with no lot, as before.
+      if ((kind === StockDocumentKind.WRITE_OFF || voucherKind === 'ISSUE') && dto.toWarehouseId && typeof (batchModel as { findMany?: unknown }).findMany === 'function') {
+        const today = companyTodayDate();
+        const expanded: typeof lines = [];
+        const taken = new Map<string, Prisma.Decimal>();
+        for (const line of lines) {
+          if (line.batchId || !line.quantity.isNegative()) { expanded.push(line); continue; }
+          const lots = await batchModel.findMany({
+            where: {
+              companyId, itemId: line.itemId, warehouseId: String(dto.toWarehouseId), deletedAt: null,
+              remainingQuantity: { gt: 0 }, status: { notIn: ['CLOSED', 'WRITTEN_OFF'] },
+              ...(voucherKind === 'ISSUE' ? { OR: [{ expiryDate: null }, { expiryDate: { gte: today } }] } : {}),
+            },
+            orderBy: [{ expiryDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
+            select: { id: true, remainingQuantity: true },
+          });
+          let need = line.quantity.abs();
+          const pieces: Array<{ batchId: string; quantity: Prisma.Decimal }> = [];
+          for (const lot of lots) {
+            if (need.lessThanOrEqualTo(0)) break;
+            const free = lot.remainingQuantity.minus(taken.get(lot.id) ?? 0);
+            if (free.lessThanOrEqualTo(0)) continue;
+            const take = Prisma.Decimal.min(need, free);
+            pieces.push({ batchId: lot.id, quantity: take });
+            taken.set(lot.id, (taken.get(lot.id) ?? new Prisma.Decimal(0)).plus(take));
+            need = need.minus(take);
+          }
+          if (pieces.length === 0) { expanded.push(line); continue; }
+          const whole = pieces.length === 1 && need.lessThanOrEqualTo(0);
+          for (const piece of pieces) {
+            expanded.push({
+              ...line,
+              batchId: piece.batchId,
+              quantity: piece.quantity.negated(),
+              ...(whole || !line.unitFactor || line.unitFactor.isZero()
+                ? (whole ? {} : { unitName: null, unitFactor: null, unitQuantity: null })
+                : { unitQuantity: piece.quantity.div(line.unitFactor).negated() }),
+            });
+          }
+          if (need.greaterThan(0)) expanded.push({ ...line, quantity: need.negated(), unitName: null, unitFactor: null, unitQuantity: null });
+        }
+        lines.length = 0;
+        lines.push(...expanded);
+      }
+
       // Issue vouchers require an explicit beneficiary.
       if (voucherKind === 'ISSUE' && !costCenterId) costCenterId = await this.soleCostCenter(tx, companyId, date);
       if (voucherKind === 'ISSUE' && !costCenterId) {
