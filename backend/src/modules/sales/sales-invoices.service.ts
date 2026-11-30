@@ -1376,6 +1376,9 @@ export class SalesInvoicesService {
       //
       // If the invoice left a lot, there is nothing to reopen: an item that
       // keeps no lots is put back on the shelf book the way it always was.
+      // The issue movements are read per ITEM, so an item that appears on two
+      // lines must have them given back once, not once per line.
+      const givenBack = new Set<string>();
       for (const line of invoice.lines) {
         if (!line.itemId) continue;
         const item = await tx.item.findFirst({
@@ -1400,10 +1403,10 @@ export class SalesInvoicesService {
           select: { batchId: true, storageLocationId: true, quantity: true, unitCost: true, totalCost: true },
         });
 
-        const lotRows = consumed.filter((row) => row.batchId !== null);
-        const unbatchedQuantity = consumed
-          .filter((row) => row.batchId === null)
-          .reduce((sum, row) => sum.plus(row.quantity), new Prisma.Decimal(0));
+        const firstLineOfItem = !givenBack.has(line.itemId);
+        givenBack.add(line.itemId);
+        const lotRows = firstLineOfItem ? consumed.filter((row) => row.batchId !== null) : [];
+        const unbatchedRows = firstLineOfItem ? consumed.filter((row) => row.batchId === null) : [];
         const lotQuantity = lotRows.reduce(
           (sum, row) => sum.plus(row.quantity),
           new Prisma.Decimal(0),
@@ -1475,7 +1478,21 @@ export class SalesInvoicesService {
 
         // Whatever was not taken from a named lot goes back on the branch book
         // with no lot attached, which is exactly how it left.
-        const backfill = lotRows.length > 0 ? new Prisma.Decimal(0) : line.quantity;
+        // Rows that left a shelf without a lot go back to that same shelf (once
+        // per item); an old invoice with no recorded movements falls back to the
+        // line quantity on the branch book.
+        for (const row of unbatchedRows) {
+          await tx.stockMovement.create({
+            data: {
+              companyId, branchId: invoice.branchId, warehouseId, itemId: line.itemId,
+              storageLocationId: row.storageLocationId, movementDate: new Date(),
+              direction: StockDirection.IN, quantity: row.quantity, unitCost: row.unitCost, totalCost: row.totalCost,
+              referenceType: 'SALES_INVOICE_REVERSAL', referenceId: invoice.id,
+              referenceNumber: invoice.invoiceNumber, notes: `Reversal of ${invoice.invoiceNumber}`, createdBy: userId,
+            },
+          });
+        }
+        const backfill = consumed.length > 0 ? new Prisma.Decimal(0) : line.quantity;
         if (backfill.greaterThan(0)) {
           await tx.stockMovement.create({
             data: {
