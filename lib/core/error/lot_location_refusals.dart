@@ -13,6 +13,10 @@ const Map<String, List<String>> lotLocationRefusals = {
     'هذه الدفعة مسجلة بتاريخ صلاحية آخر ولا يمكن تغييره. استخدم التاريخ المسجل أو أنشئ دفعة جديدة. لم يُحفظ شيء.',
     'This lot is already recorded with a different expiry date that cannot be changed. Use the recorded date or create a new lot. Nothing was saved.',
   ],
+  'LOT_NOT_RECEIVABLE': [
+    'الدفعة {lot} محجوزة (حجر) أو مُعدَمة فلا تستقبل بضاعة جديدة. اكتب رقم دفعة جديدًا ثم احفظ. لم يُحفظ شيء.',
+    'The lot {lot} is in quarantine or written off, so it cannot receive new goods. Enter a new lot number and save. Nothing was saved.',
+  ],
   'LOT_ISSUE_QTY': [
     'الكمية المصروفة يجب أن تكون أكبر من صفر. اكتب كمية صحيحة ثم احفظ. لم يتغير شيء.',
     'The issued quantity must be greater than zero. Enter a valid quantity and save. Nothing changed.',

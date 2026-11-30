@@ -613,11 +613,20 @@ export class WarehouseService {
     }
 
     const fallback = await tx.warehouse.findFirst({
-      where: { companyId, branchId, deletedAt: null },
+      where: { companyId, branchId, deletedAt: null, isActive: true },
       orderBy: [{ isDefault: 'desc' }, { code: 'asc' }],
       select: { id: true },
     });
     if (fallback) return fallback.id;
+    // Warehouses exist but every one is switched off: do not drop goods into one of them.
+    const inactive = await tx.warehouse.findFirst({
+      where: { companyId, branchId, deletedAt: null },
+      orderBy: [{ isDefault: 'desc' }, { code: 'asc' }],
+      select: { code: true },
+    });
+    if (inactive) {
+      throw new BadRequestException({ code: 'WAREHOUSE_DOC_INACTIVE', message: `Warehouse ${inactive.code} is inactive`, params: { code: inactive.code } });
+    }
 
     // A branch with nowhere to put goods cannot be allowed to stop a posting.
     // The customer's delivery has already happened; refusing the invoice over

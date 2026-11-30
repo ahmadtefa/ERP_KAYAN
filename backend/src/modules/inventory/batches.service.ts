@@ -551,6 +551,15 @@ export class BatchesService {
       : null;
 
     if (existing) {
+      // A held or destroyed lot must not take new goods: the receipt would either release a quarantine silently
+      // or put stock into a lot no issue can pick from.
+      if (existing.status === 'WRITTEN_OFF' || existing.status === 'QUARANTINE') {
+        throw new ConflictException({
+          code: 'LOT_NOT_RECEIVABLE',
+          message: `Lot ${batchNumber} is ${existing.status === 'QUARANTINE' ? 'in quarantine' : 'written off'} and cannot receive goods. Use a new lot number.`,
+          params: { lot: batchNumber },
+        });
+      }
       if (lot.expiryDate && existing.expiryDate) {
         const before = dayOnly(existing.expiryDate).getTime();
         const after = dayOnly(lot.expiryDate).getTime();
