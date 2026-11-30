@@ -101,7 +101,17 @@ writeFileSync(
   ),
 );
 log('preparing the single-executable blob');
-run(process.execPath, ['--experimental-sea-config', config], { cwd: work });
+// The blob is made by the runtime it goes into when that runtime can run here (a 32-bit blob made by
+// the 64-bit node crashed at start); a runtime that cannot run on this machine (ARM64) uses the host's.
+const blobMaker = arg('base-node') && process.platform === 'win32' && arg('base-node') !== process.execPath ? arg('base-node') : process.execPath;
+try {
+  run(blobMaker, ['--experimental-sea-config', config], { cwd: work });
+  log(`blob made by ${blobMaker}`);
+} catch (error) {
+  if (blobMaker === process.execPath) throw error;
+  log(`${blobMaker} cannot run on this machine; the blob is made by the host runtime`);
+  run(process.execPath, ['--experimental-sea-config', config], { cwd: work });
+}
 
 // ── 3. the base runtime ────────────────────────────────────────────────────
 let baseNode = arg('base-node');
