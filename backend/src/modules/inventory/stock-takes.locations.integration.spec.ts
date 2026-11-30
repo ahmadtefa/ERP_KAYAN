@@ -197,11 +197,11 @@ const vmReady =
     expect((await one(db,`SELECT "remainingQuantity"::text r FROM item_batches WHERE "batchNumber"='L1'`)).r).toBe('15.0000');
     expect((await one(db,`SELECT "varianceQuantity"::text q FROM stock_take_lines WHERE "sessionId"=$1 AND "storageLocationId"=$2`,[st.id,SHELF])).q).toBe('2.0000');
   });
-  it('a later issue does not rewrite the frozen variance or absolute shelf count',async()=>{
+  it('an issue after the count snapshot is refused (count freeze) and the frozen variance and shelf count stay as counted',async()=>{
     const st=await finishCount(5);
-    await batches.writeOff(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchId:(await one(db,`SELECT id FROM item_batches WHERE "batchNumber"='L1'`)).id,quantity:2,storageLocationId:SHELF,reason:'after snapshot'} as never);
+    await expect(batches.writeOff(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchId:(await one(db,`SELECT id FROM item_batches WHERE "batchNumber"='L1'`)).id,quantity:2,storageLocationId:SHELF,reason:'after snapshot'} as never)).rejects.toThrow(/being counted/);
     await takes.post(COMPANY,USER,st.id);
-    expect(await shelf(SHELF)).toBe(3);expect(await shelf(SHELF_B)).toBe(4);
+    expect(await shelf(SHELF)).toBe(5);expect(await shelf(SHELF_B)).toBe(4);
     expect((await one(db,`SELECT "systemQuantity"::text s,"varianceQuantity"::text v FROM stock_take_lines WHERE "sessionId"=$1 AND "storageLocationId"=$2`,[st.id,SHELF]))).toMatchObject({s:'6.0000',v:'-1.0000'});
   });
   it.each([5,8])('inactive counted shelf with count %s',async(countA)=>{

@@ -330,7 +330,7 @@ const vmReady =
       // The chief tries to close "level 2" first. They hold the general-manager
       // role, but the chain is still at level 1.
       await expect(
-        service.approve(COMPANY, CHIEF, transfer.id, 'skip', chief(), null, 2),
+        service.approve(COMPANY, CHIEF, transfer.id, 'skip-level-2', chief(), null, 2),
       ).rejects.toThrow(/level 1 is/);
     });
 
