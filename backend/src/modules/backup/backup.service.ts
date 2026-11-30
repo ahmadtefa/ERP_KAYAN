@@ -25,6 +25,7 @@ import { LicensingService } from '../licensing/licensing.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
 import { reconcileRestoredAccess } from './restore-access';
+import { eightDigitViolationDetail } from '../accounting/account-code-scheme';
 import { countRawRows, deleteRawRows, discoverRawPlan, insertRawRows, readRawRows, type RawPlanResult } from './backup-raw-tables';
 import {
   LEGACY_LOGO_MIME,
@@ -63,6 +64,8 @@ export interface BackupFile {
     timezone: string;
     logoBase64: string | null;
     logoMime: string | null;
+    /// How account codes are written in this company. Older files omit it.
+    accountCodeScheme?: 'LEGACY' | 'EIGHT_DIGIT';
   };
   counts: Record<string, number>;
   tables: Record<string, Array<Record<string, unknown>>>;
@@ -324,6 +327,27 @@ export const OMITTED: Record<string, string> = {
   backupRun: 'backup history describes files on this installation, not portable company business data',
 };
 
+/// The account-code scheme a restore leaves the company with. A file that says
+/// EIGHT_DIGIT sets it only when its whole chart obeys the 2/4/6/8 rule (the same
+/// rule the explicit switch enforces), so a mislabelled file can never lock the
+/// company out of posting. A file that says LEGACY sets LEGACY. A file that says
+/// nothing leaves the company as it is.
+export function restoredCodeScheme(
+  scheme: 'LEGACY' | 'EIGHT_DIGIT' | undefined,
+  accounts: Array<Record<string, unknown>>,
+): { accountCodeScheme?: 'LEGACY' | 'EIGHT_DIGIT' } {
+  if (scheme === 'LEGACY') return { accountCodeScheme: 'LEGACY' };
+  if (scheme !== 'EIGHT_DIGIT') return {};
+  const codeById = new Map(accounts.map((a) => [String(a.id), String(a.code ?? '')]));
+  for (const a of accounts) {
+    if (a.deletedAt) continue;
+    const parentCode = a.parentId ? codeById.get(String(a.parentId)) ?? null : null;
+    if (a.parentId && parentCode === null) return {};
+    if (eightDigitViolationDetail({ code: String(a.code ?? ''), parentCode, isPostable: a.isPostable === true })) return {};
+  }
+  return accounts.length > 0 ? { accountCodeScheme: 'EIGHT_DIGIT' } : {};
+}
+
 @Injectable()
 export class BackupService {
   private readonly logger = new Logger('BackupService');
@@ -474,6 +498,7 @@ export class BackupService {
         timezone: company.timezone,
         logoBase64: logo ? Buffer.from(logo.data).toString('base64') : null,
         logoMime: logo?.mime ?? null,
+        accountCodeScheme: company.accountCodeScheme === 'EIGHT_DIGIT' ? 'EIGHT_DIGIT' : 'LEGACY',
       },
       counts,
       tables,
@@ -924,6 +949,7 @@ export class BackupService {
               logoData: logo?.data ?? null,
               logoMime: logo?.mime ?? null,
               logoPath: null,
+              ...restoredCodeScheme(profile.accountCodeScheme, file.tables.account ?? []),
             },
           });
         }
@@ -1102,6 +1128,10 @@ export class BackupService {
         if (value !== null && typeof value !== 'string') {
           throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: `The backup company profile field "${field}" is invalid.` });
         }
+      }
+
+      if (profile.accountCodeScheme !== undefined && profile.accountCodeScheme !== 'LEGACY' && profile.accountCodeScheme !== 'EIGHT_DIGIT') {
+        throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: 'The backup company profile has an unknown account code scheme.' });
       }
 
       if (profile.logoBase64 !== null) {
