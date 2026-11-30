@@ -97,6 +97,7 @@ describe('stock takes', () => {
 
     const tx = {
       $queryRaw: jest.fn(async () => []),
+      $executeRaw: jest.fn(async () => 1),
       storageLocation: { findMany: jest.fn(async () => []) },
       stockTakeSession: {
         create: jest.fn(async ({ data }: { data: Session }) => {

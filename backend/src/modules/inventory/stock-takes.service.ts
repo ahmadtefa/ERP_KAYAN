@@ -292,27 +292,6 @@ export class StockTakesService {
     // and both post their differences. A full count excludes every other open
     // count on the warehouse; two partial counts may run together only on
     // different items.
-    const open = await this.prisma.stockTakeSession.findMany({
-      where: { companyId, warehouseId: warehouse.id, status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] } },
-      select: { id: true, code: true, scope: true },
-    });
-    for (const other of open) {
-      let clash = !partial || other.scope === 'FULL';
-      if (!clash) {
-        const shared = await this.prisma.stockTakeLine.count({
-          where: { sessionId: other.id, itemId: { in: [...new Set(itemIds)] } },
-        });
-        clash = shared > 0;
-      }
-      if (clash) {
-        throw new BadRequestException({
-          code: 'STOCKTAKE_ALREADY_OPEN',
-          message: `Count ${other.code} is still open on this warehouse. Post or cancel it before starting another count of the same stock.`,
-          params: { code: other.code },
-        });
-      }
-    }
-
     // The session is created inside the transaction and read back after it
     // commits. Reading it from inside - which this used to do - asks a
     // connection that cannot yet see the row, so the create answered "session
@@ -320,6 +299,30 @@ export class StockTakesService {
     let sessionId: { id: string; code: string };
     try {
     sessionId = await this.prisma.$transaction(async (tx) => {
+      // Serialise count openings per warehouse: without this lock two requests
+      // can both see "nothing open" and each open a count of the same stock.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`stocktake-open:${warehouse.id}`}, 0))`;
+      const open = await tx.stockTakeSession.findMany({
+        where: { companyId, warehouseId: warehouse.id, status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] } },
+        select: { id: true, code: true, scope: true },
+      });
+      for (const other of open) {
+        let clash = !partial || other.scope === 'FULL';
+        if (!clash) {
+          const shared = await tx.stockTakeLine.count({
+            where: { sessionId: other.id, itemId: { in: [...new Set(itemIds)] } },
+          });
+          clash = shared > 0;
+        }
+        if (clash) {
+          throw new BadRequestException({
+            code: 'STOCKTAKE_ALREADY_OPEN',
+            message: `Count ${other.code} is still open on this warehouse. Post or cancel it before starting another count of the same stock.`,
+            params: { code: other.code },
+          });
+        }
+      }
+
       const code = await this.numbers.next(tx, companyId, 'STOCK_TAKE', 'STK');
       const session = await tx.stockTakeSession.create({
         data: {
