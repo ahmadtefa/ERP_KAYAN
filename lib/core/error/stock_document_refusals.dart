@@ -105,6 +105,14 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'الصنف في السطر {line} بلا سعر شراء، وصلاحياتك لا تتيح إدخال التكلفة، فكان الاستلام سيُقيَّد بقيمة صفر. اطلب من المحاسب تحديد سعر الشراء في بطاقة الصنف أو إدخال الاستلام بنفسه ثم أعد المحاولة. لم يُحفظ شيء.',
     'The item on line {line} has no purchase price and your permissions do not allow entering a cost, so the receipt would be valued at zero. Ask an accountant to set the purchase price on the item card or to enter the receipt, then try again. Nothing was saved.',
   ],
+  'STOCKDOC_DISCARD_NOT_DRAFT': [
+    'لا يمكن حذف هذا المستند لأنه رُحّل أو حُذف من قبل. إن كان مرحّلًا فاعكسه بدل حذفه. لم يتغير شيء.',
+    'This document cannot be discarded because it was already posted or discarded. If it is posted, reverse it instead. Nothing changed.',
+  ],
+  'STOCKDOC_DISCARD_FORBIDDEN': [
+    'لا يحذف المسودة إلا من أنشأها أو من يملك صلاحية الاعتماد. اطلب منه حذفها. لم يتغير شيء.',
+    'Only the person who recorded the draft, or an approver, can discard it. Ask them to discard it. Nothing changed.',
+  ],
   'STOCKVOUCHER_LINE_LOT_MISMATCH': [
     'الدفعة المختارة لا تخص هذا الصنف أو ليست في مخزن المستند. اختر دفعة الصنف نفسه من المخزن المحدد ثم احفظ. لم يُحفظ شيء.',
     'The chosen lot does not belong to this item or is not in the document warehouse. Choose a lot of the same item from the selected warehouse and save. Nothing was saved.',

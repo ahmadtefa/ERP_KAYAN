@@ -1059,6 +1059,31 @@ export class StockDocumentsService {
   /// The claim is a conditional update, not a read-then-write: two people
   /// pressing approve at the same moment produce exactly one approval, and the
   /// loser is told so instead of silently overwriting the first name.
+  /// Drops an unposted draft (a wrong voucher, a duplicate) so it does not stay forever in the lists.
+  /// Only a DRAFT can go; its number stays used and the audit row names who dropped it.
+  async discardDraft(companyId: string, userId: string, id: string) {
+    const document = await this.prisma.stockDocument.findFirst({
+      where: { id, companyId, deletedAt: null },
+      select: { id: true, status: true, documentNumber: true, createdBy: true },
+    });
+    if (!document) throw new NotFoundException({ code: 'STOCK_DOCUMENT_NOT_FOUND', message: 'Stock document not found' });
+    if (document.status !== InvoiceStatus.DRAFT) {
+      throw new BadRequestException({ code: 'STOCKDOC_DISCARD_NOT_DRAFT', message: 'Only an unposted draft can be discarded; a posted document is reversed instead. / يُحذف المستند غير المرحّل فقط، أما المرحّل فيُعكس.' });
+    }
+    const claimed = await this.prisma.stockDocument.updateMany({
+      where: { id: document.id, companyId, status: InvoiceStatus.DRAFT, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
+    if (claimed.count !== 1) {
+      throw new BadRequestException({ code: 'STOCKDOC_DISCARD_NOT_DRAFT', message: 'This document was posted or discarded a moment ago. / تغيّر المستند قبل لحظات.' });
+    }
+    await this.audit.record({
+      companyId, userId, action: 'DELETE', entity: 'stock_documents', entityId: document.id,
+      after: { documentNumber: document.documentNumber, discardedBy: userId, createdBy: document.createdBy },
+    });
+    return { id: document.id, discarded: true };
+  }
+
   async approve(companyId: string, userId: string, id: string, mayReadCost = true) {
     const document = await this.prisma.stockDocument.findFirst({
       where: { id, companyId, deletedAt: null },
