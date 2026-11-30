@@ -1,17 +1,17 @@
-; This script must be invoked by the build script with an explicit build kind.
+﻿; This script must be invoked by the build script with an explicit build kind.
 ; This is a labelling/accidental-bypass guard, not a security boundary against
 ; someone deliberately invoking ISCC with arbitrary defines and staged files.
 #ifndef KayanBuildKind
   #error "Use build-installer.ps1 with an explicit validated build kind."
 #endif
 #if KayanBuildKind == "product"
-  #define AppName "KAYAN ERP"
+  #define AppName "المروه"
   #define SetupBase "KAYAN-ERP-Setup"
 #elif KayanBuildKind == "test-signed"
-  #define AppName "KAYAN ERP - TEST ONLY"
+  #define AppName "المروه - TEST ONLY"
   #define SetupBase "KAYAN-ERP-TEST-ONLY-Setup"
 #elif KayanBuildKind == "evaluation"
-  #define AppName "KAYAN ERP - EVALUATION ONLY"
+  #define AppName "المروه - EVALUATION ONLY"
   #define SetupBase "KAYAN-ERP-EVALUATION-ONLY-Setup"
 #else
   #error "Unknown KAYAN build kind."
@@ -31,9 +31,9 @@
 AppId={#AppId}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=KAYAN
+AppPublisher=المروه
 DefaultDirName={autopf}\KAYAN ERP
-DefaultGroupName=KAYAN ERP
+DefaultGroupName=المروه
 ; The destination is not offered. The uninstaller removes what it installed,
 ; but a user who picked an unrelated folder - C:\Tools, or a folder that
 ; already holds other software - would have that folder's contents removed
@@ -63,7 +63,7 @@ SetupLogging=yes
 CloseApplications=yes
 RestartApplications=no
 Uninstallable=yes
-UninstallDisplayName=KAYAN ERP
+UninstallDisplayName={#AppName}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -114,20 +114,20 @@ Source: "{#SourceDir}\public-key.pem"; Flags: dontcopy noencryption
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{group}\KAYAN ERP"; Filename: "{app}\erp_kayan.exe"; WorkingDir: "{app}"
+Name: "{group}\المروه"; Filename: "{app}\erp_kayan.exe"; WorkingDir: "{app}"
 ; Two ways to leave this computer, and they are separate menu entries so the
 ; destructive one cannot be reached by mis-clicking the ordinary uninstall.
-Name: "{group}\Uninstall KAYAN ERP (keep company data)"; Filename: "{uninstallexe}"
-Name: "{group}\Remove everything (delete all data)"; Filename: "{uninstallexe}"; Parameters: "/REMOVEEVERYTHING"
-Name: "{group}\Repair KAYAN ERP"; Filename: "{app}\RepairTool.exe"; WorkingDir: "{app}"
-Name: "{group}\Repair KAYAN ERP (command line)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\repair-runtime.ps1"""; WorkingDir: "{app}"
-Name: "{group}\Start PostgreSQL"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\database-control.ps1"" -Action start"; WorkingDir: "{app}"
-Name: "{group}\Stop PostgreSQL"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\database-control.ps1"" -Action stop"; WorkingDir: "{app}"
-Name: "{group}\Restart PostgreSQL"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\database-control.ps1"" -Action restart"; WorkingDir: "{app}"
-Name: "{autodesktop}\KAYAN ERP"; Filename: "{app}\erp_kayan.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\إزالة المروه (مع الاحتفاظ ببيانات الشركة)"; Filename: "{uninstallexe}"
+Name: "{group}\إزالة كل شيء (حذف كل البيانات)"; Filename: "{uninstallexe}"; Parameters: "/REMOVEEVERYTHING"
+Name: "{group}\إصلاح المروه"; Filename: "{app}\RepairTool.exe"; WorkingDir: "{app}"
+Name: "{group}\إصلاح المروه (سطر الأوامر)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\repair-runtime.ps1"""; WorkingDir: "{app}"
+Name: "{group}\تشغيل قاعدة البيانات"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\database-control.ps1"" -Action start"; WorkingDir: "{app}"
+Name: "{group}\إيقاف قاعدة البيانات"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\database-control.ps1"" -Action stop"; WorkingDir: "{app}"
+Name: "{group}\إعادة تشغيل قاعدة البيانات"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\database-control.ps1"" -Action restart"; WorkingDir: "{app}"
+Name: "{autodesktop}\المروه"; Filename: "{app}\erp_kayan.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\erp_kayan.exe"; Description: "Launch KAYAN ERP"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "{app}\erp_kayan.exe"; Description: "تشغيل المروه"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallDelete]
 Type: dirifempty; Name: "{app}"

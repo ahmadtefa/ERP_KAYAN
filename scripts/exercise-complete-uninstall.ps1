@@ -66,7 +66,7 @@ function Get-InstallRoot {
     'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
   )) {
     $candidates += @(Get-ItemProperty -Path $key -ErrorAction SilentlyContinue |
-      Where-Object { $_.DisplayName -eq $productMarkerText -or $_.DisplayName -like 'KAYAN ERP*' } |
+      Where-Object { $_.DisplayName -eq $productMarkerText -or $_.DisplayName -like 'KAYAN ERP*' -or $_.DisplayName -like 'المروه*' } |
       Select-Object -ExpandProperty InstallLocation -ErrorAction SilentlyContinue)
   }
   foreach ($candidate in ($candidates | Where-Object { $_ })) {
@@ -111,7 +111,7 @@ $before = [ordered]@{
   pgVersion       = Test-Path -LiteralPath (Join-Path $pgData 'PG_VERSION')
   userConfig      = Test-Path -LiteralPath $userConfig
   service         = [bool](Get-Service -Name $serviceName -ErrorAction SilentlyContinue)
-  startMenu       = Test-Path -LiteralPath (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KAYAN ERP')
+  startMenu       = [bool]((Test-Path -LiteralPath (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KAYAN ERP')) -or (Test-Path -LiteralPath (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\المروه')))
   firewallRules   = @(Get-NetFirewallRule -DisplayName '*KAYAN*' -ErrorAction SilentlyContinue).Count
 }
 foreach ($name in $before.Keys) {
@@ -228,7 +228,7 @@ $after = [ordered]@{
   userConfig    = Test-Path -LiteralPath $userConfig
   service       = [bool](Get-Service -Name $serviceName -ErrorAction SilentlyContinue)
   serviceReg    = [bool](Get-CimInstance Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue)
-  startMenu     = Test-Path -LiteralPath (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KAYAN ERP')
+  startMenu     = [bool]((Test-Path -LiteralPath (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KAYAN ERP')) -or (Test-Path -LiteralPath (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\المروه')))
   uninstallKey  = [bool](@(
     'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{D1B6074C-12D1-4B4A-9F2C-650A53F15D91}_is1',
     'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{D1B6074C-12D1-4B4A-9F2C-650A53F15D91}_is1'
