@@ -819,6 +819,29 @@ export class InventoryReportsService {
     };
   }
 
+  /// Quantity per item that sits in lots which cannot be sold or issued (quarantine, written off,
+  /// closed, or past expiry). It is still in the balance tables, but a reorder decision must not
+  /// count it as available.
+  private async unusableByItem(companyId: string, warehouseIds?: string[], branchId?: string): Promise<Map<string, Prisma.Decimal>> {
+    const out = new Map<string, Prisma.Decimal>();
+    const db = this.prisma as unknown as { $queryRaw?: unknown };
+    if (typeof db.$queryRaw !== 'function') return out;
+    const rows = await this.prisma.$queryRaw<Array<{ itemId: string; quantity: Prisma.Decimal }>>(Prisma.sql`
+      SELECT b."itemId", SUM(b."remainingQuantity") AS quantity
+        FROM "item_batches" b
+        JOIN "warehouses" w ON w."id" = b."warehouseId"
+       WHERE b."companyId" = ${companyId}::uuid
+         AND b."remainingQuantity" > 0
+         AND (b."status" IN ('QUARANTINE', 'WRITTEN_OFF', 'CLOSED', 'EXPIRED')
+              OR (b."expiryDate" IS NOT NULL AND b."expiryDate" < (now() AT TIME ZONE 'Africa/Cairo')::date))
+         ${warehouseIds ? Prisma.sql`AND b."warehouseId" IN (${Prisma.join(warehouseIds.map((id) => Prisma.sql`${id}::uuid`))})` : Prisma.empty}
+         ${branchId ? Prisma.sql`AND w."branchId" = ${branchId}::uuid` : Prisma.empty}
+       GROUP BY b."itemId"
+    `);
+    for (const row of rows ?? []) { if (row?.itemId && row.quantity !== undefined) out.set(row.itemId, new Prisma.Decimal(row.quantity)); }
+    return out;
+  }
+
   /// What needs ordering: on hand at or below the reorder level.
   async reorder(
     companyId: string,
@@ -826,6 +849,7 @@ export class InventoryReportsService {
     mayReadCost = true,
     mayReadPurchasePrice = true,
   ) {
+    const unusable = await this.unusableByItem(companyId, filters.warehouseIds, filters.branchId);
     if (filters.warehouseIds) {
       const items = await this.prisma.item.findMany({
         where: { companyId, deletedAt: null, isActive: true, isStockTracked: true },
@@ -839,13 +863,16 @@ export class InventoryReportsService {
         },
       });
       const rows = items.map((item) => {
-        const onHand = item.warehouseBalances.reduce((sum, row) => sum.plus(row.quantity), new Prisma.Decimal(0));
+        const held = unusable.get(item.id) ?? new Prisma.Decimal(0);
+        const onHandTotal = item.warehouseBalances.reduce((sum, row) => sum.plus(row.quantity), new Prisma.Decimal(0));
+        // Available = balance minus what sits in quarantined, written-off or expired lots.
+        const onHand = Prisma.Decimal.max(onHandTotal.minus(held), new Prisma.Decimal(0));
         const value = item.warehouseBalances.reduce((sum, row) => sum.plus(row.value), new Prisma.Decimal(0));
         const shortfall = item.reorderLevel.minus(onHand);
         return {
           itemId: item.id, itemCode: item.code, itemNameEn: item.nameEn, itemNameAr: item.nameAr, unit: item.unit,
           category: item.category?.code ?? null, categoryNameEn: item.category?.nameEn ?? null,
-          onHand: onHand.toFixed(MONEY_SCALE), value, reorderLevel: item.reorderLevel.toFixed(MONEY_SCALE),
+          onHand: onHand.toFixed(MONEY_SCALE), unavailable: held.toFixed(MONEY_SCALE), value, reorderLevel: item.reorderLevel.toFixed(MONEY_SCALE),
           shortfall: shortfall.greaterThan(0) ? shortfall.toFixed(MONEY_SCALE) : '0.0000',
           averageCost: onHand.isZero() ? new Prisma.Decimal(0) : value.div(onHand),
           estimatedOrderCost: shortfall.greaterThan(0) && item.purchasePrice !== null ? shortfall.mul(item.purchasePrice) : null,
@@ -877,12 +904,15 @@ export class InventoryReportsService {
       },
     });
 
+    const unusableBranch = await this.unusableByItem(companyId, undefined, filters.branchId);
     const rows = items
       .map((item) => {
-        const onHand = item.stockBalances.reduce(
+        const held = unusableBranch.get(item.id) ?? new Prisma.Decimal(0);
+        const onHandTotal = item.stockBalances.reduce(
           (sum, balance) => sum.plus(balance.quantity),
           new Prisma.Decimal(0),
         );
+        const onHand = Prisma.Decimal.max(onHandTotal.minus(held), new Prisma.Decimal(0));
         const value = item.stockBalances.reduce(
           (sum, balance) => sum.plus(balance.value),
           new Prisma.Decimal(0),
@@ -897,6 +927,7 @@ export class InventoryReportsService {
           category: item.category?.code ?? null,
           categoryNameEn: item.category?.nameEn ?? null,
           onHand: onHand.toFixed(MONEY_SCALE),
+          unavailable: held.toFixed(MONEY_SCALE),
           // Cost figures stay Decimal until the redaction step at the end.
           value,
           reorderLevel: item.reorderLevel.toFixed(MONEY_SCALE),
