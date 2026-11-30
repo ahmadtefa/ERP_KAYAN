@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/app/app_scope_restart.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/result/result.dart';
@@ -128,11 +129,17 @@ class AuthController extends AsyncNotifier<AppUser?> {
     return result;
   }
 
+  /// Recreates the provider scope once the signed-out state is shown, so the
+  /// customer, supplier and item lists and every other cached screen of the
+  /// previous person are gone before anyone else signs in on this device.
+  void _dropCachedData() => Future<void>.microtask(restartAppScope);
+
   Future<void> signOut() async {
     state = const AsyncValue.loading();
     await ref.read(authRepositoryProvider).signOut();
     ref.read(volatileSessionProvider.notifier).update(false);
     state = const AsyncValue.data(null);
+    _dropCachedData();
   }
 
   /// The session was ended by the server: the access token expired and the
@@ -142,6 +149,7 @@ class AuthController extends AsyncNotifier<AppUser?> {
     if (state.value == null && !state.isLoading) return;
     ref.read(volatileSessionProvider.notifier).update(false);
     state = const AsyncValue.data(null);
+    _dropCachedData();
   }
 }
 
