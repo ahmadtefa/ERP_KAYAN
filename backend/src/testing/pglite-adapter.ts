@@ -721,6 +721,12 @@ export function pglitePrisma(db: PgliteLike) {
         const rows = await (client.storageLocation as any).findMany({ ...args, take: 1 });
         return rows[0] ?? null;
       },
+      count: async (args: Row = {}) => {
+        const params: unknown[] = [];
+        const where = whereToSql('storage_locations', args.where as Row, params);
+        const rows = await q(`SELECT COUNT(*)::int AS n FROM "storage_locations"${where}`, params);
+        return Number((rows[0] as Row)?.n ?? 0);
+      },
     },
 
     stockMovement: {
