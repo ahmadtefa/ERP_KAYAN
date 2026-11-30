@@ -637,7 +637,12 @@ class DataService {
       data: FormData.fromMap({
         'file': MultipartFile.fromBytes(file.bytes, filename: file.name),
       }),
-      options: Options(contentType: 'multipart/form-data'),
+      // A 40 MB file on a slow PC: reading and checking it is not a 30 second job.
+      options: Options(
+        contentType: 'multipart/form-data',
+        sendTimeout: const Duration(minutes: 30),
+        receiveTimeout: const Duration(minutes: 30),
+      ),
     );
     return Map<String, dynamic>.from(response.data ?? const {});
   }
@@ -653,7 +658,13 @@ class DataService {
         'file': MultipartFile.fromBytes(file.bytes, filename: file.name),
       }),
       queryParameters: {'replace': replace},
-      options: Options(contentType: 'multipart/form-data'),
+      // The restore runs as one database transaction on the PC itself; a large
+      // file takes minutes, and the screen must wait for the real answer.
+      options: Options(
+        contentType: 'multipart/form-data',
+        sendTimeout: const Duration(minutes: 30),
+        receiveTimeout: const Duration(minutes: 60),
+      ),
     );
     return Map<String, dynamic>.from(response.data ?? const {});
   }
