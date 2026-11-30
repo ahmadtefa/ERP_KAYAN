@@ -783,6 +783,40 @@ export class StorageLocationsService {
   /// value in the warehouse and branch books do not change, no journal entry
   /// or document is created. A person must name the shelf and the reason; the
   /// server only checks the books really are in that state.
+  /// Lots against the warehouse balance, per lot-tracked item. Lots holding MORE than the warehouse
+  /// balance mean a writer moved a lot without the ledger (error); the warehouse holding more than its
+  /// lots is stock not assigned to any lot (reported separately, normal for goods received without a lot).
+  async lotsVersusBalance(companyId: string, scope: WarehouseScope, warehouseIds?: string[], warehouseId?: string) {
+    const rows = await this.prisma.$queryRaw<Array<{ warehouseId: string; itemId: string; code: string; lots: Prisma.Decimal; balance: Prisma.Decimal }>>(Prisma.sql`
+      SELECT b."warehouseId", b."itemId", i."code",
+             SUM(b."remainingQuantity") AS lots,
+             COALESCE((SELECT w."quantity" FROM "warehouse_stock_balances" w
+                        WHERE w."companyId" = b."companyId" AND w."warehouseId" = b."warehouseId" AND w."itemId" = b."itemId"), 0) AS balance
+        FROM "item_batches" b
+        JOIN "items" i ON i."id" = b."itemId"
+       WHERE b."companyId" = ${companyId}::uuid
+         ${warehouseId ? Prisma.sql`AND b."warehouseId" = ${warehouseId}::uuid` : Prisma.empty}
+       GROUP BY b."warehouseId", b."itemId", i."code", b."companyId"
+    `);
+    const visible = rows.filter((row) => warehouseIds === undefined || warehouseIds.includes(row.warehouseId));
+    void scope;
+    const items = visible.map((row) => {
+      const lots = new Prisma.Decimal(row.lots);
+      const balance = new Prisma.Decimal(row.balance);
+      const difference = balance.minus(lots);
+      return {
+        warehouseId: row.warehouseId,
+        itemId: row.itemId,
+        itemCode: row.code,
+        lotsQuantity: lots.toFixed(4),
+        warehouseQuantity: balance.toFixed(4),
+        difference: difference.toFixed(4),
+        status: difference.isZero() ? 'OK' : difference.isNegative() ? 'LOTS_EXCEED_BALANCE' : 'UNLOTTED_STOCK',
+      };
+    });
+    return { items: items.filter((row) => row.status !== 'OK'), checked: items.length };
+  }
+
   async reconcileUnlocated(
     companyId: string,
     userId: string,

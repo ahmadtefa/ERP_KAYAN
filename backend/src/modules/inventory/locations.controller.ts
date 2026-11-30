@@ -120,6 +120,18 @@ export class StorageLocationsController {
     );
   }
 
+  @Get('lots-vs-balance')
+  @RequirePermissions('inventory.warehouses.read')
+  lotsVersusBalance(@CurrentUser() user: AuthUser, @Query() query: { warehouseId?: string }) {
+    if (query.warehouseId) assertWarehouseAccess(user, query.warehouseId, 'view');
+    return this.service.lotsVersusBalance(
+      user.companyId,
+      warehouseScopeOf(user),
+      grantsOf(user)?.filter((grant) => grant.canView).map((grant) => grant.warehouseId),
+      query.warehouseId,
+    );
+  }
+
   @Post('assign-unlocated')
   @RequirePermissions('inventory.stock.adjust')
   assignUnlocated(@CurrentUser() user: AuthUser, @Body() dto: AssignUnlocatedDto) {
