@@ -27,8 +27,8 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'This entry was created by a document such as an invoice or a voucher, so it cannot be reversed on its own. Reverse the document itself from its screen and the entry is reversed with it. Nothing changed.',
   ],
   'STOCK_FROZEN_BY_COUNT': [
-    'هذا الصنف قيد الجرد في الجرد {code}، فلا يمكن إخراج كمية منه الآن حتى لا تُحسب مرتين. أنهِ الجرد أو ألغه ثم أعد المحاولة. لم يتغير شيء.',
-    'This item is being counted in stock count {code}, so stock cannot leave it now or it would be counted twice. Finish or cancel the count and try again. Nothing changed.',
+    'هذا الصنف قيد الجرد في الجرد {code}، فلا يمكن إدخال كمية إليه أو إخراجها منه الآن حتى لا تُحسب الكمية مرتين أو تظهر زيادة غير حقيقية. أنهِ الجرد أو ألغه ثم أعد المحاولة. لم يتغير شيء.',
+    'This item is being counted in stock count {code}, so stock cannot be added to it or taken from it now, or the quantity would be counted twice or show a false surplus. Finish or cancel the count and try again. Nothing changed.',
   ],
   'EOS_EMPLOYEE_NOT_LEFT': [
     'لا تُصرف مكافأة نهاية الخدمة إلا لموظف ترك العمل. سجّل تاريخ ترك العمل في ملف الموظف وغيّر حالته إلى «ترك العمل» ثم أعد المحاولة. لم يتغير شيء.',
