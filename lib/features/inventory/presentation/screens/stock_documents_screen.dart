@@ -1316,6 +1316,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                   code,
                   arabic: _arabic,
                   onFailure: (message) async {
+                    barcode.clear();
                     if (dialogContext.mounted) {
                       await showAppPlainError(dialogContext, message);
                     }

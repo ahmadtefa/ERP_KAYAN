@@ -769,6 +769,7 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
           '/inventory/items/by-barcode/${Uri.encodeComponent(value)}',
         ),
       );
+      var counted = false;
       final match = await scanner.scan(
         code,
         arabic: _ar,
@@ -819,15 +820,19 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
             _scanFactors[text(target, 'id')] = match.factor;
             _counts[text(target, 'id')] = plainQuantity(nextCount);
             _lastScannedLineId = text(target, 'id');
+            counted = true;
             _barcode.clear();
           });
         },
         onFailure: (message) async {
           if (!mounted) return;
+          _barcode.clear();
           await showAppPlainError(context, message);
         },
       );
-      if (match == null) return;
+      // The duplicate-scan window arms only when a count actually changed; a refused or backed-out scan
+      // must not make the next real scan vanish.
+      if (match == null || !counted) return;
       _lastScanCode = code;
       _lastScanAt = DateTime.now();
     } finally {

@@ -644,7 +644,11 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
       await scanner.scan(
         raw,
         arabic: ar,
-        onFailure: (message) => showAppPlainError(context, message),
+        onFailure: (message) async {
+          // The failed code must not stay in the field: the next scan would be appended to it.
+          if (mounted) _barcode.clear();
+          await showAppPlainError(context, message);
+        },
         onMatch: (match) async {
           if (!mounted) return;
           setState(() {

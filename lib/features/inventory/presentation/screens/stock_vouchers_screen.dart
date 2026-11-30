@@ -968,6 +968,7 @@ class _StockVoucherCreateScreenState
       // company and not one of its units. The generic "record not found" the
       // error resolver produces would leave the operator unsure whether the
       // scanner read the label at all, so say what was scanned and what to do.
+      line.barcode.clear();
       if (mounted) {
         final missing = _barcodeFailureMessage(error, code);
         // A message this screen composed itself is shown as written; the

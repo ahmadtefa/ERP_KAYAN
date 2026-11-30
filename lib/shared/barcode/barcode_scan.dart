@@ -416,6 +416,15 @@ class BarcodeScanner {
           unknown ??
           (error is FormatException
               ? invalidBarcodeDataMessage(code, arabic: arabic)
+              : error is PermissionFailure ||
+                    (error is ApiFailure && error.statusCode == 403)
+              ? arabic
+                    ? 'ليست لديك صلاحية قراءة الأصناف، فلا يمكن البحث بالباركود $code. اطلب من المسؤول منح الصلاحية.'
+                    : 'You do not have permission to read items, so the barcode $code cannot be looked up. Ask an administrator to grant it.'
+              : error is NetworkFailure
+              ? arabic
+                    ? 'تعذر الاتصال بالخادم، فلم يُبحث عن الباركود $code. تحقق من الشبكة ثم امسح الملصق مرة أخرى.'
+                    : 'The server could not be reached, so the barcode $code was not looked up. Check the network and scan the label again.'
               : unreadableBarcodeMessage(code, arabic: arabic));
       await onFailure(message);
       return null;

@@ -445,6 +445,30 @@ void main() {
     });
   });
 
+  group('what the operator is told when the lookup itself fails', () {
+    Future<String> messageFor(Object error) async {
+      late String shown;
+      await BarcodeScanner(lookup: (_) async => throw error).scan(
+        '123',
+        arabic: false,
+        onMatch: (_) async {},
+        onFailure: (message) async => shown = message,
+      );
+      return shown;
+    }
+
+    test('a refused permission is not reported as an unread label', () async {
+      final message = await messageFor(const ApiFailure('Forbidden', statusCode: 403));
+      expect(message, contains('permission'));
+      expect(message, isNot(contains('did not return a usable item')));
+    });
+
+    test('a network failure says the server could not be reached', () async {
+      final message = await messageFor(const NetworkFailure());
+      expect(message, contains('could not be reached'));
+    });
+  });
+
   group('one physical press is one scan', () {
     test('the same code inside the window is a repeat', () {
       final at = DateTime(2026, 11, 6, 12);
