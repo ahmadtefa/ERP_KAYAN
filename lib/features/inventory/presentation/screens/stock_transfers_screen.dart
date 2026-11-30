@@ -1590,6 +1590,17 @@ class _QuantityDialogState extends State<_QuantityDialog>
             ? null
             : () {
                 final result = <Json>[];
+                // A figure that cannot be read must stop the action, never be dropped as zero.
+                if (controllers.any((c) => c.text.trim().isNotEmpty && double.tryParse(c.text.trim()) == null)) {
+                  showMessage(
+                    context,
+                    widget.ar
+                        ? 'في الكميات رقم غير مقروء. صحّحه ثم أعد المحاولة.'
+                        : 'A quantity could not be read. Correct it and try again.',
+                    error: true,
+                  );
+                  return;
+                }
                 for (var index = 0; index < widget.lines.length; index++) {
                   final quantity =
                       double.tryParse(controllers[index].text) ?? 0;
@@ -1740,6 +1751,18 @@ class _SettlementDialogState extends State<_SettlementDialog>
             ? null
             : () {
                 final result = <Json>[];
+                bool unreadable(TextEditingController c) =>
+                    c.text.trim().isNotEmpty && double.tryParse(c.text.trim()) == null;
+                if ([...returns, ...shortages, ...damages].any(unreadable)) {
+                  showMessage(
+                    context,
+                    widget.ar
+                        ? 'في الكميات رقم غير مقروء. صحّحه ثم أعد المحاولة.'
+                        : 'A quantity could not be read. Correct it and try again.',
+                    error: true,
+                  );
+                  return;
+                }
                 for (var index = 0; index < widget.lines.length; index++) {
                   final returned = double.tryParse(returns[index].text) ?? 0;
                   final shortage = double.tryParse(shortages[index].text) ?? 0;
