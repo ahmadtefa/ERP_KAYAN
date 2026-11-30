@@ -209,6 +209,25 @@ describe('SetupService seedRoles', () => {
     });
   });
 
+  it('creates one general cost centre so the first stock issue is not refused', async () => {
+    const upsert = jest.fn().mockResolvedValue({});
+    const service = new SetupService({} as any, {} as any, licensingStub);
+
+    await (service as any).seedDefaultCostCenter({ costCenter: { upsert } }, 'company-1');
+
+    expect(upsert).toHaveBeenCalledWith({
+      where: { companyId_code: { companyId: 'company-1', code: 'GENERAL' } },
+      update: {},
+      create: {
+        companyId: 'company-1',
+        code: 'GENERAL',
+        nameEn: 'General',
+        nameAr: 'عام',
+        type: 'ADMINISTRATIVE_UNIT',
+      },
+    });
+  });
+
   it('grants accountants their working permissions and read-only invoice access', async () => {
     const permissions = [
       { id: 'accounting-read', code: 'accounting.accounts.read', module: 'accounting' },

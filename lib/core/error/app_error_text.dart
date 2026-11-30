@@ -81,12 +81,12 @@ class AppErrorMessageResolver {
   /// what is wrong and how to fix it, and that the data is kept.
   static const _stockDocReasons = <String, List<String>>{
     'WRITE_OFF_SELF_APPROVAL': [
-      'لا يمكنك اعتماد مستند إعدام أنشأته أنت. يجب أن يعتمده شخص آخر لديه صلاحية الاعتماد. المستند محفوظ كما هو.',
-      'You cannot approve a write-off you created yourself. Another person with approval permission must approve it. The document is unchanged.',
+      'لا يمكنك اعتماد مستند إعدام أنشأته أنت لأن الفصل بين المهام مفعّل. اطلب من شخص آخر لديه صلاحية الاعتماد أن يعتمده، أو أوقف الفصل بين المهام من إعدادات الشركة. المستند محفوظ كما هو.',
+      'You cannot approve a write-off you created yourself while segregation of duties is on. Ask another person with approval permission to approve it, or turn segregation of duties off in the company settings. The document is unchanged.',
     ],
     'WRITE_OFF_SELF_POST': [
-      'لا يمكنك ترحيل مستند إعدام أنشأته أنت. يجب أن يرحّله شخص آخر لديه صلاحية الترحيل. المستند محفوظ كما هو.',
-      'You cannot post a write-off you created yourself. Another person with posting permission must post it. The document is unchanged.',
+      'لا يمكنك ترحيل مستند إعدام أنشأته أنت لأن الفصل بين المهام مفعّل. اطلب من شخص آخر لديه صلاحية الترحيل أن يرحّله، أو أوقف الفصل بين المهام من إعدادات الشركة. المستند محفوظ كما هو.',
+      'You cannot post a write-off you created yourself while segregation of duties is on. Ask another person with posting permission to post it, or turn segregation of duties off in the company settings. The document is unchanged.',
     ],
     'WRITE_OFF_NOT_APPROVED': [
       'لا يمكن ترحيل مستند الإعدام قبل اعتماده. يجب أن يعتمده أولًا شخص آخر غير من أنشأه، ثم يُرحَّل. المستند محفوظ كما هو.',

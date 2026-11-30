@@ -320,6 +320,7 @@ export class SetupService {
       });
 
       await this.seedFiscalPeriod(tx, company.id);
+      await this.seedDefaultCostCenter(tx, company.id);
 
       if (input.seedChartOfAccounts !== false) {
         await this.seedChartOfAccounts(tx, company.id);
@@ -405,6 +406,27 @@ export class SetupService {
     }
 
     return { admin: adminRole.id, accountant: accountantRole.id };
+  }
+
+  /// One general cost centre, so a warehouse keeper can issue stock on the first
+  /// day. An issue voucher needs a cost centre, and the only automatic choice is
+  /// the sole active centre; a company that starts with none is stopped at the
+  /// first issue. Accounting can rename it, add more, or deactivate it.
+  private async seedDefaultCostCenter(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+  ): Promise<void> {
+    await tx.costCenter.upsert({
+      where: { companyId_code: { companyId, code: 'GENERAL' } },
+      update: {},
+      create: {
+        companyId,
+        code: 'GENERAL',
+        nameEn: 'General',
+        nameAr: 'عام',
+        type: 'ADMINISTRATIVE_UNIT',
+      },
+    });
   }
 
   /// The same default fiscal year the development seed installs.

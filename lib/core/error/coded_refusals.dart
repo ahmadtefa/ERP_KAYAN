@@ -230,6 +230,10 @@ const Map<String, List<String>> codedRefusals = {
     'الباركود {barcode} مستخدم في الصنف {code}. اكتب باركودًا مختلفًا أو أزله من الصنف الآخر أولًا. لم يُحفظ شيء.',
     'The barcode {barcode} is already used by the item {code}. Enter a different barcode or remove it from the other item first. Nothing was saved.',
   ],
+  'BARCODE_DUPLICATE_ON_SCAN': [
+    'الباركود {barcode} مسجل على أكثر من صنف أو وحدة، فلا يمكن تحديد الصنف المقصود. افتح شاشة الأصناف وغيّر الباركود المكرر حتى يصبح لكل صنف ولكل وحدة باركود مختلف، ثم أعد المسح. لم يتغير شيء.',
+    'The barcode {barcode} is on more than one item or unit, so the intended item cannot be told. Open the items screen and change the repeated barcode so each item and unit has its own. Then scan again. Nothing was changed.',
+  ],
   'BARCODE_TAKEN_UNIT': [
     'الباركود {barcode} مستخدم في الوحدة {unit} من الصنف {code}. اكتب باركودًا مختلفًا أو أزله من تلك الوحدة أولًا. لم يُحفظ شيء.',
     'The barcode {barcode} is already used by the unit {unit} of the item {code}. Enter a different barcode or remove it from that unit first. Nothing was saved.',

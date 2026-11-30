@@ -1107,10 +1107,10 @@ export class StockDocumentsService {
     if (document.status !== InvoiceStatus.DRAFT) {
       throw new BadRequestException({ code: 'WRITEOFF_APPROVE_NOT_DRAFT', message: 'Only a draft write-off can be approved' });
     }
-    if (document.createdBy && document.createdBy === userId) {
+    if (document.createdBy && document.createdBy === userId && (await this.settings.get(companyId)).segregationOfDuties) {
       throw new BadRequestException({
         code: 'WRITE_OFF_SELF_APPROVAL',
-        message: 'The person who recorded a write-off cannot approve it. / لا يجوز أن يعتمد المستخدم المستند الذي أنشأه.',
+        message: 'The person who recorded a write-off cannot approve it while segregation of duties is on. / لا يجوز أن يعتمد المستخدم مستند الإعدام الذي أنشأه لأن الفصل بين المهام مفعّل. اطلب من شخص آخر الاعتماد أو أوقف الفصل بين المهام من إعدادات الشركة.',
       });
     }
 
@@ -1171,10 +1171,11 @@ export class StockDocumentsService {
     // Recording, approving and posting a loss are not the job of one person:
     // the person who recorded it may not post it either.
     if (initialDocument.kind === StockDocumentKind.WRITE_OFF &&
-        initialDocument.createdBy && initialDocument.createdBy === userId) {
+        initialDocument.createdBy && initialDocument.createdBy === userId &&
+        (await this.settings.get(companyId)).segregationOfDuties) {
       throw new BadRequestException({
         code: 'WRITE_OFF_SELF_POST',
-        message: 'The person who recorded a write-off cannot post it. / لا يجوز أن يرحّل المستخدم مستند الإعدام الذي أنشأه.',
+        message: 'The person who recorded a write-off cannot post it while segregation of duties is on. / لا يجوز أن يرحّل المستخدم مستند الإعدام الذي أنشأه لأن الفصل بين المهام مفعّل. اطلب من شخص آخر الترحيل أو أوقف الفصل بين المهام من إعدادات الشركة.',
       });
     }
     if (initialDocument.kind === StockDocumentKind.TRANSFER &&

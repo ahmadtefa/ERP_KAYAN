@@ -41,6 +41,7 @@ function fixture(dormant: any[] = [], activeInside = 0) {
   jest.spyOn(service as any, 'seedPermissions').mockResolvedValue(undefined);
   jest.spyOn(service as any, 'seedRoles').mockResolvedValue({ admin: 'role', accountant: 'accountant' });
   jest.spyOn(service as any, 'seedFiscalPeriod').mockResolvedValue(undefined);
+  jest.spyOn(service as any, 'seedDefaultCostCenter').mockResolvedValue(undefined);
   return { service, prisma, tx, audit, licensing, get committed() { return committed; } };
 }
 

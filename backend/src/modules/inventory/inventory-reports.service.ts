@@ -608,8 +608,9 @@ export class InventoryReportsService {
 
     // The ledger's own balance for the inventory account, so the report can
     // say whether the two agree instead of assuming it.
-    const ledgerRows = filters.warehouseIds ? [] : await this.prisma.$queryRaw<Array<{ net: Prisma.Decimal }>>(Prisma.sql`
-      SELECT COALESCE(SUM(l.debit - l.credit), 0) AS net
+    const ledgerRows = filters.warehouseIds ? [] : await this.prisma.$queryRaw<Array<{ net: Prisma.Decimal; accounts?: number | bigint }>>(Prisma.sql`
+      SELECT COALESCE(SUM(l.debit - l.credit), 0) AS net,
+             (SELECT COUNT(*) FROM accounts x WHERE x."companyId" = ${companyId}::uuid AND x.code = ${roleCodeSql('inventory', companyId)}) AS accounts
         FROM journal_lines l
         JOIN journal_entries e ON e.id = l."journalEntryId"
         JOIN accounts a ON a.id = l."accountId"
@@ -619,6 +620,9 @@ export class InventoryReportsService {
          AND (${filters.branchId ?? null}::uuid IS NULL OR e."branchId" = ${filters.branchId ?? null}::uuid)
     `);
     const ledgerValue = new Prisma.Decimal(ledgerRows[0]?.net ?? 0);
+    // No inventory account in the chart: there is nothing to compare with. Show no
+    // comparison rather than a ledger of 0 and a difference equal to all the stock.
+    const noInventoryAccount = ledgerRows[0]?.accounts !== undefined && Number(ledgerRows[0].accounts) === 0;
 
     return {
       valuationMethod: settings.inventoryValuation,
@@ -631,8 +635,8 @@ export class InventoryReportsService {
         value: mayReadCost ? totalValue.toFixed(MONEY_SCALE) : null,
         // The ledger comparison is itself a cost reconciliation: withhold the
         // whole block from callers who may not read costs.
-        ledgerValue: mayReadCost && !filters.warehouseIds ? ledgerValue.toFixed(MONEY_SCALE) : null,
-        difference: mayReadCost && !filters.warehouseIds
+        ledgerValue: mayReadCost && !filters.warehouseIds && !noInventoryAccount ? ledgerValue.toFixed(MONEY_SCALE) : null,
+        difference: mayReadCost && !filters.warehouseIds && !noInventoryAccount
           ? totalValue.minus(ledgerValue).toFixed(MONEY_SCALE)
           : null,
       },

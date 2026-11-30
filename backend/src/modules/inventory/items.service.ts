@@ -20,6 +20,18 @@ import { isValidEan13, randomInternalBarcode } from './barcode';
 const MONEY_SCALE = 4;
 const RATE_SCALE = 4;
 
+/// The exact code first, then the same digits with leading zeros added or removed.
+export function barcodeCandidates(code: string): string[] {
+  const list = [code];
+  if (/^\d+$/.test(code)) {
+    const stripped = code.replace(/^0+/, '') || '0';
+    for (const value of [stripped, ...[8, 12, 13, 14].map((n) => stripped.padStart(n, '0'))]) {
+      if (value !== code && !list.includes(value)) list.push(value);
+    }
+  }
+  return list;
+}
+
 @Injectable()
 export class ItemsService {
   constructor(
@@ -78,6 +90,36 @@ export class ItemsService {
     return this.toResponse(item, mayReadCost);
   }
 
+  private findItemByBarcode(companyId: string, barcode: string) {
+    return this.prisma.item.findFirst({
+      where: { companyId, barcode, deletedAt: null },
+      include: { units: { orderBy: { factor: 'asc' } } },
+    });
+  }
+
+  private findUnitByBarcode(companyId: string, barcode: string) {
+    return this.prisma.itemUnit.findFirst({
+      where: { barcode, item: { companyId, deletedAt: null } },
+      include: { item: { include: { units: { orderBy: { factor: 'asc' } } } } },
+    });
+  }
+
+  /// Old or imported data can carry one code on two items (or an item and a unit).
+  /// A scan must never pick one of them silently: stop and say which code to fix.
+  private async assertBarcodeIsUnique(companyId: string, barcode: string) {
+    const items = typeof this.prisma.item.count === 'function'
+      ? await this.prisma.item.count({ where: { companyId, barcode, deletedAt: null } }) : 0;
+    const units = typeof (this.prisma.itemUnit as { count?: unknown }).count === 'function'
+      ? await (this.prisma.itemUnit as unknown as { count: (a: unknown) => Promise<number> }).count({ where: { barcode, item: { companyId, deletedAt: null } } }) : 0;
+    if (items + units > 1) {
+      throw new ConflictException({
+        code: 'BARCODE_DUPLICATE_ON_SCAN',
+        message: `The barcode ${barcode} is on more than one item or unit. Open the items and give each a different barcode.`,
+        params: { barcode },
+      });
+    }
+  }
+
   /// What a scanned code means.
   ///
   /// A barcode can belong to the item itself or to one of its units, and the
@@ -89,10 +131,16 @@ export class ItemsService {
     const barcode = String(code ?? '').trim();
     if (!barcode) throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'barcode is required', field: 'barcode' });
 
-    const item = await this.prisma.item.findFirst({
-      where: { companyId, barcode, deletedAt: null },
-      include: { units: { orderBy: { factor: 'asc' } } },
-    });
+    // A printed label can lose or gain leading zeros on the way (a 12-digit UPC
+    // is the same product as the 13-digit EAN that starts with 0). The exact text
+    // is always tried first; the zero variants only run when it finds nothing.
+    let item = null as Awaited<ReturnType<typeof this.findItemByBarcode>>;
+    let matchedCode = barcode;
+    for (const candidate of barcodeCandidates(barcode)) {
+      item = await this.findItemByBarcode(companyId, candidate);
+      if (item) { matchedCode = candidate; break; }
+    }
+    if (item) await this.assertBarcodeIsUnique(companyId, matchedCode);
     if (item) {
       return {
         matched: 'item' as const,
@@ -109,10 +157,12 @@ export class ItemsService {
       };
     }
 
-    const unit = await this.prisma.itemUnit.findFirst({
-      where: { barcode, item: { companyId, deletedAt: null } },
-      include: { item: { include: { units: { orderBy: { factor: 'asc' } } } } },
-    });
+    let unit = null as Awaited<ReturnType<typeof this.findUnitByBarcode>>;
+    for (const candidate of barcodeCandidates(barcode)) {
+      unit = await this.findUnitByBarcode(companyId, candidate);
+      if (unit) { matchedCode = candidate; break; }
+    }
+    if (unit) await this.assertBarcodeIsUnique(companyId, matchedCode);
     if (!unit) {
       throw new NotFoundException({ code: 'ITEMS_FIND_BY_BARCODE_E124', message: `No item or unit carries the barcode ${barcode}` });
     }

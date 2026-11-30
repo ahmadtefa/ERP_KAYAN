@@ -18,6 +18,8 @@ const APPROVER = 'user-manager';
 /// is not the person who wrote it, and a journal that puts the loss on 5107 -
 /// the inventory-difference account - so the money can be argued about without
 /// touching the stock figure. These tests hold those three promises.
+let SEGREGATION = true;
+
 describe('a documentary write-off', () => {
   function makeService() {
     const document: Record<string, any> = {
@@ -98,7 +100,7 @@ describe('a documentary write-off', () => {
       resolve: jest.fn(async () => ({ inventory: 'acc-inventory', inventoryDifference: 'acc-difference-5107' })),
     };
     const audit = { record: jest.fn(async () => undefined) };
-    const settings = { get: jest.fn(async () => ({ allowNegativeStock: false })) };
+    const settings = { get: jest.fn(async () => ({ allowNegativeStock: false, segregationOfDuties: SEGREGATION })) };
     const warehouses = {
       resolve: jest.fn(async () => WAREHOUSE),
       assertWarehouseAvailable: jest.fn(async () => undefined),
@@ -201,6 +203,21 @@ describe('a documentary write-off', () => {
     const { service } = makeService();
 
     await expect(service.approve(COMPANY, AUTHOR, 'doc-wo')).rejects.toMatchObject({ response: { code: 'WRITE_OFF_SELF_APPROVAL' } });
+  });
+
+  it('lets one person record, approve and post a loss when segregation of duties is off', async () => {
+    SEGREGATION = false;
+    try {
+      const approve = makeService();
+      await expect(approve.service.approve(COMPANY, AUTHOR, 'doc-wo')).resolves.toBeDefined();
+      const post = makeService();
+      post.document.approvedAt = new Date();
+      post.document.approvedBy = AUTHOR;
+      await post.service.post(COMPANY, AUTHOR, 'doc-wo');
+      expect(post.prisma.stockDocument.findFirst).toHaveBeenCalled();
+    } finally {
+      SEGREGATION = true;
+    }
   });
 
   it('approves once and reports the second approval as already done', async () => {

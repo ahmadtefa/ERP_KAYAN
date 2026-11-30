@@ -2,7 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { fakeLedger } from '../../testing/stock-ledger.fake';
 import { Prisma } from '@prisma/client';
 
-import { ItemsService } from './items.service';
+import { ItemsService, barcodeCandidates } from './items.service';
 
 const baseItem = {
   id: 'item-1',
@@ -42,7 +42,7 @@ function build() {
       update: jest.fn(),
       create: jest.fn(),
     },
-    itemUnit: { findFirst: jest.fn().mockResolvedValue(null) },
+    itemUnit: { findFirst: jest.fn().mockResolvedValue(null), count: jest.fn().mockResolvedValue(0) },
     $transaction: jest.fn(),
   };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
@@ -140,6 +140,29 @@ describe('ItemsService barcode lookup', () => {
     expect((result.item as { purchasePrice: unknown }).purchasePrice).toBeNull();
     // The selling price is a different figure and stays.
     expect(result.salePrice).toBe('10.0000');
+  });
+
+  it('finds an item whose label lost or gained a leading zero', async () => {
+    const { service, prisma } = build();
+    prisma.item.findFirst.mockImplementation(async (args: { where: { barcode: string } }) =>
+      args.where.barcode === '0036000291452' ? { ...baseItem, barcode: '0036000291452' } : null);
+    prisma.item.count.mockResolvedValue(1);
+
+    const result = await service.findByBarcode('company-1', '036000291452');
+
+    expect(result.matched).toBe('item');
+    expect(barcodeCandidates('abc123')).toEqual(['abc123']);
+    expect(barcodeCandidates('0012')).toContain('12');
+  });
+
+  it('refuses to guess when one code sits on two items', async () => {
+    const { service, prisma } = build();
+    prisma.item.findFirst.mockResolvedValue(baseItem);
+    prisma.item.count.mockResolvedValue(2);
+
+    await expect(service.findByBarcode('company-1', '2000000000423')).rejects.toMatchObject({
+      response: { code: 'BARCODE_DUPLICATE_ON_SCAN' },
+    });
   });
 
   it('requires a code', async () => {
