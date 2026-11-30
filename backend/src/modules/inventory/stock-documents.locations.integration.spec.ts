@@ -317,6 +317,15 @@ const vmReady =
     expect(shelfAfter.b).toBeGreaterThanOrEqual(0);
   });
 
+  it('write-off that names no lot is booked against the warehouse lot, so the lot card and the shelf agree (388/391)', async () => {
+    const id = await writeOff({});
+    const line = await one(db, `SELECT "batchId" b FROM stock_document_lines WHERE "documentId"=$1`, [id]);
+    expect(line.b).toBe(await batch());
+    await documents.post(COMPANY, APPROVER, id);
+    expect((await lot(WAREHOUSE)).r).toBe('8.0000');
+    expect(await shelf(SHELF) + await shelf(SHELF_B)).toBe(8);
+  });
+
   it('write-off of more than the shelf holds is refused with the shelf named', async () => {
     const id = await writeOff({ batchId: await batch(), storageLocationId: SHELF_B, quantity: -5 });
     const err = await failure(documents.post(COMPANY, APPROVER, id));
