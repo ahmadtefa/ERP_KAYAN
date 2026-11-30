@@ -998,7 +998,8 @@ async function main() {
   );
 
   // ── 10. the closed year is closed — to entries and to depreciation ─────
-  const lateEntry = await must('draft an entry dated inside the closed year', '/accounting/journal-entries', {
+  // A closed period refuses the entry as soon as it is drafted, not only when posted.
+  await mustRefuse('an entry dated inside the closed year is refused', '/accounting/journal-entries', {
     method: 'POST',
     json: {
       entryDate: '2024-05-01',
@@ -1009,15 +1010,6 @@ async function main() {
       ],
     },
   });
-  if (lateEntry) {
-    await api(`/accounting/journal-entries/${lateEntry.id}/submit`, { method: 'POST' });
-    await api(`/accounting/journal-entries/${lateEntry.id}/approve`, { method: 'POST' });
-    await mustRefuse(
-      'posting into the closed year is refused',
-      `/accounting/journal-entries/${lateEntry.id}/post`,
-      { method: 'POST' },
-    );
-  }
   const lateAsset = await must('register an asset bought inside the closed year', '/fixed-assets', {
     method: 'POST',
     json: {
@@ -1142,7 +1134,7 @@ async function main() {
       code: `FA-P-${stamp}`,
       nameEn: `Lifecycle press ${stamp}`,
       nameAr: `مكبس دورة الحياة ${stamp}`,
-      purchaseDate: '2025-01-02',
+      purchaseDate: '2024-01-01',
       inServiceDate: '2024-01-01',
       cost: '1200',
       salvageValue: '0',
