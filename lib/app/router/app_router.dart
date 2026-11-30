@@ -53,6 +53,7 @@ import '../../features/operations/operations_registry.dart';
 import '../../features/reports/presentation/reports_screen.dart';
 import '../../features/settings/presentation/screens/company_settings_screen.dart';
 import '../../features/settings/presentation/screens/approval_policies_screen.dart';
+import '../../features/settings/presentation/providers/edition_provider.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../shell/erp_shell.dart';
 
@@ -60,6 +61,9 @@ import '../shell/erp_shell.dart';
 class AuthRouterNotifier extends ChangeNotifier {
   AuthRouterNotifier(Ref ref) {
     ref.listen(authControllerProvider, (_, _) => notifyListeners());
+    // The edition arrives after sign-in; a warehouse-only company is moved off
+    // the screens it does not use as soon as it is known.
+    ref.listen(editionModeProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -148,6 +152,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final onLogin = location == AppRoutes.login;
 
       if (!isSignedIn) return onLogin ? null : AppRoutes.login;
+      final edition = ref.read(editionModeProvider).value;
+      if (edition == EditionMode.warehouseOnly) {
+        if (onLogin || !isWarehouseOnlyPath(location)) return warehouseOnlyHome;
+      }
       if (onLogin) return AppRoutes.dashboard;
       // A quotation editor opened from a saved or shared address needs the same
       // permission as the button that normally opens it; without it the person

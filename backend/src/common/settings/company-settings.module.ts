@@ -1,10 +1,11 @@
-import { BadRequestException, Global, Injectable, Module } from '@nestjs/common';
+import { BadRequestException, Global, Injectable, Module, Optional } from '@nestjs/common';
 import { fieldError } from '../validation/field-errors';
 import { Prisma } from '@prisma/client';
 
 import { AuditService } from '../audit/audit.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
+import { EDITION_MODES, EditionModeService, type EditionMode } from './edition-mode';
 
 /// Which valuation method this installation uses. One method per installation,
 /// stored as a setting rather than assumed, because a report that values stock
@@ -26,6 +27,7 @@ export interface CompanySettings {
   managerName: string | null;
   salesManagerName: string | null;
   salesManagerPhone: string | null;
+  editionMode: EditionMode;
 }
 
 /// The company's own policies, in one place.
@@ -38,6 +40,7 @@ export class CompanySettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly edition?: EditionModeService,
   ) {}
 
   /// Reads the settings, creating the row with its defaults the first time.
@@ -123,6 +126,15 @@ export class CompanySettingsService {
         }
         data.inventoryValuation = method;
       }
+      if (dto.editionMode !== undefined) {
+        const mode = String(dto.editionMode).toUpperCase();
+        if (!EDITION_MODES.includes(mode as EditionMode)) {
+          throw fieldError('editionMode', 'القيمة يجب أن تكون النسخة الكاملة أو نسخة المخازن فقط');
+        }
+        // Reversible and touches no data: it only decides which routes answer.
+        // It is audited like every other change in this table.
+        data.editionMode = mode;
+      }
       if (dto.backupRetentionCount !== undefined) {
         data.backupRetentionCount = this.count(dto.backupRetentionCount, 'backupRetentionCount', 0, 3650);
       }
@@ -147,7 +159,10 @@ export class CompanySettingsService {
       }, tx);
 
       return this.toResponse(updated);
-    }, { isolationLevel: 'Serializable' });
+    }, { isolationLevel: 'Serializable' }).then((result) => {
+      this.edition?.forget(companyId);
+      return result;
+    });
   }
 
   private flag(value: unknown, field: string): boolean {
@@ -208,6 +223,7 @@ export class CompanySettingsService {
     managerName: string | null;
     salesManagerName: string | null;
     salesManagerPhone: string | null;
+    editionMode?: string | null;
   }): CompanySettings & { companyId: string } {
     return {
       companyId: row.companyId,
@@ -224,6 +240,7 @@ export class CompanySettingsService {
       managerName: row.managerName,
       salesManagerName: row.salesManagerName,
       salesManagerPhone: row.salesManagerPhone,
+      editionMode: row.editionMode === 'WAREHOUSE_ONLY' ? 'WAREHOUSE_ONLY' : 'FULL',
     };
   }
 }
@@ -231,7 +248,7 @@ export class CompanySettingsService {
 @Global()
 @Module({
   imports: [PrismaModule],
-  providers: [CompanySettingsService],
-  exports: [CompanySettingsService],
+  providers: [CompanySettingsService, EditionModeService],
+  exports: [CompanySettingsService, EditionModeService],
 })
 export class CompanySettingsModule {}

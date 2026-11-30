@@ -1,3 +1,4 @@
+import { EditionGuard } from './common/settings/edition-mode';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -118,6 +119,8 @@ import { SearchModule } from './modules/search/search.module';
     // Last: an expired or suspended licence stops business routes, while the
     // licence screen, sign-in and the backup routes stay open (see the guard).
     { provide: APP_GUARD, useClass: LicenseGuard },
+    // Warehouse-only companies: every route outside the warehouse is refused.
+    { provide: APP_GUARD, useClass: EditionGuard },
   ],
 })
 export class AppModule {}

@@ -8,6 +8,7 @@ import '../../features/auth/presentation/widgets/user_photo.dart';
 import '../../features/licensing/presentation/widgets/licence_gate.dart';
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
 import '../../features/search/presentation/search_dialog.dart';
+import '../../features/settings/presentation/providers/edition_provider.dart';
 import '../../features/settings/presentation/providers/locale_provider.dart';
 import '../../features/settings/presentation/providers/appearance_provider.dart';
 import '../../shared/extensions/l10n_extension.dart';
@@ -840,8 +841,12 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     // never actually seen in this state; showing everything keeps the previous
     // behaviour instead of flashing an empty rail.
     if (user == null) return items;
+    // A warehouse-only company sees only the screens the server keeps open.
+    final warehouseOnly =
+        ref.watch(editionModeProvider).value == EditionMode.warehouseOnly;
     return items
         .where((item) => item.allows(user.can))
+        .where((item) => !warehouseOnly || isWarehouseOnlyPath(item.path))
         .toList(growable: false);
   }
 }
@@ -1521,6 +1526,7 @@ class _TopBar extends ConsumerWidget {
           ),
           // The two operations centres sit between the brand and Home: two
           // clicks from anywhere to any real entry form or report.
+          if (ref.watch(editionModeProvider).value != EditionMode.warehouseOnly) ...[
           _OpsCenterButton(
             key: const ValueKey('topbar-operations-inputs'),
             icon: Icons.input_rounded,
@@ -1542,19 +1548,26 @@ class _TopBar extends ConsumerWidget {
             path: AppRoutes.operationsOutputs,
             showLabel: !compact,
           ),
+          ],
           IconButton(
             key: const ValueKey('erp-home-shortcut'),
             tooltip: Localizations.localeOf(context).languageCode == 'ar' ? 'الرئيسية' : 'Home',
             icon: const Icon(Icons.home_outlined, size: 20),
-            onPressed: () => context.go(AppRoutes.dashboard),
+            onPressed: () => context.go(
+              ref.read(editionModeProvider).value == EditionMode.warehouseOnly
+                  ? warehouseOnlyHome
+                  : AppRoutes.dashboard,
+            ),
           ),
           // The badge that makes the centre reachable from anywhere: without
           // it an alert only existed for somebody who went looking for one.
           // Shown only to a person the server would let read it.
           if (ref.watch(currentUserProvider)?.can('notifications.read') ?? false)
             const NotificationBell(key: ValueKey('topbar-notification-bell')),
-          if (!compact) _SearchTrigger(expanded: isExtended),
-          if (!compact) SizedBox(width: compact ? 0 : AppSpacing.xs),
+          if (!compact && ref.watch(editionModeProvider).value != EditionMode.warehouseOnly) ...[
+            _SearchTrigger(expanded: isExtended),
+            SizedBox(width: AppSpacing.xs),
+          ],
           if (!compact) const _LanguageMenu(),
           SizedBox(width: compact ? 0 : AppSpacing.xs),
           Builder(builder: (context) {

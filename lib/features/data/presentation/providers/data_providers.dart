@@ -885,7 +885,28 @@ String describeApiError(Object error, {bool isArabic = false}) {
   final status = error is DioException ? error.response?.statusCode : null;
   if (error is DioException) {
     final detail = _detailOf(error.response?.data);
-    if (detail != null) return _safeMessage(ApiFailure(detail, statusCode: status), status, isArabic);
+    if (detail != null) {
+      final body = error.response?.data;
+      final raw = body is Map ? (body['errorCode'] ?? body['code']) : null;
+      final code = raw is String && RegExp(r'^[A-Z0-9_]{3,64}$').hasMatch(raw)
+          ? raw
+          : null;
+      // The code travels with the sentence, so a reviewed Arabic template is
+      // found for it. When there is none, the code and the HTTP status are
+      // printed so that a screenshot of the screen is enough to find the cause.
+      final message = _safeMessage(
+        ApiFailure(detail, statusCode: status, code: code),
+        status,
+        isArabic,
+      );
+      final label = isArabic ? 'رمز المساعدة' : 'Support code';
+      if (message.contains(label) || status == 401 || status == 403) return message;
+      final reference = [
+        if (code != null) code,
+        if (status != null) 'HTTP $status',
+      ].join(' / ');
+      return reference.isEmpty ? message : '$message\n$label: $reference';
+    }
     switch (error.type) {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.receiveTimeout:

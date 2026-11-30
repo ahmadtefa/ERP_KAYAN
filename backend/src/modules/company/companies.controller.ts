@@ -1,4 +1,4 @@
-import {
+import { Optional,
   BadRequestException,
   Body,
   Controller,
@@ -19,6 +19,7 @@ import type { Response } from 'express';
 
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser, AuthUser } from '../../common/decorators/current-user.decorator';
+import { EditionModeService } from '../../common/settings/edition-mode';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { AuditedSuperAdminGuard } from '../../common/guards/audited-super-admin.guard';
 import { InitialSetupDto, UpdateCompanyProfileDto } from './dto/company.dto';
@@ -42,7 +43,11 @@ interface UploadedLogo {
 /// and the same.
 @Controller('companies')
 export class CompaniesController {
-  constructor(private readonly companies: CompanyService, private readonly setup: SetupService) {}
+  constructor(
+    private readonly companies: CompanyService,
+    private readonly setup: SetupService,
+    @Optional() private readonly edition?: EditionModeService,
+  ) {}
 
   /// Add a company. Program administrator only; refused while the installation is single-company.
   @Post()
@@ -63,6 +68,13 @@ export class CompaniesController {
   @Get('branding')
   branding() {
     return this.companies.publicBranding();
+  }
+
+  /// Which edition this company runs. Open to every signed-in user: the app
+  /// needs it to decide which menus to show, and it carries no business data.
+  @Get('my-edition')
+  async myEdition(@CurrentUser() user: AuthUser) {
+    return { editionMode: (await this.edition?.modeOf(user.companyId)) ?? "FULL" };
   }
 
   @Get('my-branding')

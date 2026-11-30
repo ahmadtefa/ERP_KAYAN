@@ -19,6 +19,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../providers/company_providers.dart';
+import '../widgets/edition_card.dart';
 
 /// Company profile, logo and units — the records every report and document
 /// is headed by. Profile and logo edits require super admin on the server.
@@ -123,6 +124,15 @@ class _CompanySettingsScreenState extends ConsumerState<CompanySettingsScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const _BranchesCard(),
+                    const SizedBox(height: AppSpacing.xxl),
+                    Text(
+                      Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'نسخة البرنامج'
+                          : 'Program edition',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    const EditionCard(),
                   ],
                 ),
               ),

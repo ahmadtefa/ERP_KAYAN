@@ -254,4 +254,8 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'تاريخ الجهاز تراجع عن آخر استخدام مسجّل فتوقف العمل. أعد ضبط التاريخ الصحيح، وإن استمر ذلك فتواصل مع المورّد.',
     'The computer date went back past the last recorded use, so work stopped. Set the correct date, and contact the supplier if it continues.',
   ],
+  'EDITION_MODULE_DISABLED': [
+    'هذه الشاشة ليست ضمن «نسخة المخازن فقط» المفعّلة لهذه الشركة، ولذلك أغلقها الخادم. يستطيع المدير العام إعادة النسخة الكاملة من إعدادات الشركة. لم يتغير شيء.',
+    'This screen is not part of the warehouse-only edition set for this company, so the server closed it. The super administrator can switch back to the full edition in the company settings. Nothing changed.',
+  ],
 };
