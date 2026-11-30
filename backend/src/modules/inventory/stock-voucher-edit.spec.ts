@@ -16,6 +16,7 @@ function harness() {
     $executeRaw:jest.fn(),stockDocument:{findUniqueOrThrow:jest.fn().mockResolvedValue(original),update:jest.fn(async (_arg:unknown) => { void _arg; })},
     stockDocumentLine:{deleteMany:jest.fn(),createMany:jest.fn(async (_arg:{data:Array<{id?:string;quantity:Prisma.Decimal;unitCost:Prisma.Decimal;unitFactor:Prisma.Decimal | null}>}) => { void _arg; })},
     warehouse:{findFirst:jest.fn().mockResolvedValue({id:'warehouse'})},
+    costCenter:{findMany:jest.fn().mockResolvedValue([])},
     item:{findFirst:jest.fn().mockResolvedValue({id:'item',isStockTracked:true,unit:'piece',units:[{unit:'box',factor:D('5'),isActive:false}]})}};
   const prisma = {$transaction:jest.fn(async (fn:(arg:typeof tx)=>Promise<void>) => fn(tx))};
   const audit = {recordRequired:jest.fn()};
@@ -31,6 +32,20 @@ describe('stock voucher draft edit', () => {
     expect(line.id).toBe('line'); expect(line.quantity.toString()).toBe('6'); expect(line.unitFactor?.toString()).toBe('2');
     expect((h.tx.stockDocument.update.mock.calls[0][0] as {data:unknown}).data).toEqual(expect.objectContaining({reviewedAt:null,approvedAt:null,editVersion:3}));
     expect(h.tx.$executeRaw).toHaveBeenCalledTimes(1); expect(h.audit.recordRequired).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the lot and shelf chosen on the draft when the line is edited without naming them', async () => {
+    const h = harness();
+    Object.assign(h.original.lines[0], { batchId: 'lot-1', storageLocationId: 'shelf-1' });
+    await h.service.updateVoucher('company','branch','user','doc',input(),true);
+    const line = h.tx.stockDocumentLine.createMany.mock.calls[0][0].data[0] as unknown as {batchId:string|null;storageLocationId:string|null};
+    expect(line.batchId).toBe('lot-1'); expect(line.storageLocationId).toBe('shelf-1');
+  });
+  it('drops the saved lot and shelf when the voucher moves to another warehouse', async () => {
+    const h = harness();
+    Object.assign(h.original.lines[0], { batchId: 'lot-1', storageLocationId: 'shelf-1' });
+    await h.service.updateVoucher('company','branch','user','doc',{...input(),toWarehouseId:'other'},true);
+    const line = h.tx.stockDocumentLine.createMany.mock.calls[0][0].data[0] as unknown as {batchId:string|null;storageLocationId:string|null};
+    expect(line.batchId).toBeNull(); expect(line.storageLocationId).toBeNull();
   });
   it('refuses stale edits before modifying lines', async () => {
     const h = harness();

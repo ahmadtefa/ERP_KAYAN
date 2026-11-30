@@ -141,6 +141,14 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'صنف أحد السطور غير موجود. اختر الصنف من القائمة ثم احفظ. لم يُحفظ شيء.',
     'The item of a line does not exist. Choose the item from the list and save. Nothing was saved.',
   ],
+  'STOCKVOUCHER_LINE_LOT_INVALID': [
+    'الدفعة المختارة في السطر {line} لا تخص هذا الصنف في هذا المخزن. اختر دفعة من دفعات الصنف في المخزن ثم احفظ. لم يُحفظ شيء.',
+    'The lot chosen on the line does not belong to this item in this warehouse. Choose one of the item lots in the warehouse and save. Nothing was saved.',
+  ],
+  'STOCKVOUCHER_LINE_LOCATION_INVALID': [
+    'الرف المختار في السطر {line} لا يتبع هذا المخزن. اختر رفًا من رفوف المخزن ثم احفظ. لم يُحفظ شيء.',
+    'The shelf chosen on the line does not belong to this warehouse. Choose a shelf of the warehouse and save. Nothing was saved.',
+  ],
   'STOCKVOUCHER_LINE_QTY_INVALID': [
     'كمية أحد السطور غير صالحة. اكتب رقمًا صحيحًا ثم احفظ. لم يُحفظ شيء.',
     'The quantity of a line is not valid. Enter a valid number and save. Nothing was saved.',

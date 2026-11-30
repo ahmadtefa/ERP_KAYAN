@@ -811,7 +811,7 @@ export class StockDocumentsService {
       const existing = new Map(document.lines.map(line => [line.id, line]));
       const used = new Set<string>();
       const lines: Array<{ id?: string; itemId: string; lineNumber: number; quantity: Prisma.Decimal; unitCost: Prisma.Decimal;
-        unitName: string | null; unitFactor: Prisma.Decimal | null; unitQuantity: Prisma.Decimal | null; notes: string | null }> = [];
+        unitName: string | null; unitFactor: Prisma.Decimal | null; unitQuantity: Prisma.Decimal | null; notes: string | null; batchId: string | null; storageLocationId: string | null }> = [];
       for (const [index, raw] of dto.lines.entries()) {
         if (!raw || typeof raw.itemId !== 'string') throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_ITEM_REQUIRED', message: `Line ${index + 1}: item is required` });
         const old = raw.id ? existing.get(raw.id) : undefined;
@@ -865,7 +865,24 @@ export class StockDocumentsService {
             : this.decimal(raw.unitCost, `Line ${index + 1} unit cost`);
         if (unitCost.isNegative() || quantity.abs().mul(unitCost).greaterThanOrEqualTo('1e15')) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_VALUE_INVALID', message: `Line ${index + 1}: invalid stock value` });
         if (raw.notes != null && typeof raw.notes !== 'string') throw new BadRequestException({ code: 'STOCKVOUCHER_NOTES_INVALID', message: `Line ${index + 1}: notes must be text` });
-        lines.push({ id: old?.id ?? randomUUID(), itemId: item.id, lineNumber: index + 1, quantity, unitCost, unitName, unitFactor, unitQuantity, notes: raw.notes ?? null });
+        // The lot and shelf chosen on the draft must survive an edit. A value sent with the line is checked against
+        // this warehouse; with none sent, the saved one is kept while the item and warehouse are unchanged.
+        const keepSaved = old !== undefined && old.itemId === item.id && document.toWarehouseId === dto.toWarehouseId;
+        let batchId: string | null = keepSaved ? (old.batchId ?? null) : null;
+        let storageLocationId: string | null = keepSaved ? (old.storageLocationId ?? null) : null;
+        if (raw.batchId !== undefined) {
+          batchId = raw.batchId ? String(raw.batchId) : null;
+          if (batchId && !(await tx.itemBatch.findFirst({ where: { id: batchId, companyId, itemId: item.id, warehouseId: dto.toWarehouseId, deletedAt: null }, select: { id: true } }))) {
+            throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_LOT_INVALID', message: `Line ${index + 1}: the lot does not belong to this item and warehouse`, params: { line: String(index + 1) } });
+          }
+        }
+        if (raw.storageLocationId !== undefined) {
+          storageLocationId = raw.storageLocationId ? String(raw.storageLocationId) : null;
+          if (storageLocationId && !(await tx.storageLocation.findFirst({ where: { id: storageLocationId, companyId, warehouseId: dto.toWarehouseId }, select: { id: true } }))) {
+            throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_LOCATION_INVALID', message: `Line ${index + 1}: the shelf does not belong to this warehouse`, params: { line: String(index + 1) } });
+          }
+        }
+        lines.push({ id: old?.id ?? randomUUID(), itemId: item.id, lineNumber: index + 1, quantity, unitCost, unitName, unitFactor, unitQuantity, notes: raw.notes ?? null, batchId, storageLocationId });
       }
       if (document.voucherKind === 'ISSUE' && !costCenterId) costCenterId = await this.soleCostCenter(tx, companyId, date);
       if (document.voucherKind === 'ISSUE' && !costCenterId) {
