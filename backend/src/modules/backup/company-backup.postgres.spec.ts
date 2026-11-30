@@ -16,6 +16,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { AuditPurgeService } from '../../common/audit/audit-purge.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { BackupFile, BackupService } from './backup.service';
+import { discoverRawPlan } from './backup-raw-tables';
 
 const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
 (run ? describe : describe.skip)('company JSON backup on isolated PostgreSQL', () => {
@@ -57,6 +58,7 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
 
   afterAll(async () => {
     if (!prisma) return;
+    await prisma.$executeRawUnsafe(`DELETE FROM sales_reps WHERE "companyId" IN ('${companyId}'::uuid, '${otherCompanyId}'::uuid)`);
     await prisma.$transaction(async (tx) => {
       await purge.openGuard(tx);
       try {
@@ -73,6 +75,30 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     if (originalBackupDir === undefined) delete process.env.KAYAN_BACKUP_DIR;
     else process.env.KAYAN_BACKUP_DIR = originalBackupDir;
     if (backupDir) await rm(backupDir, { recursive: true, force: true });
+  });
+
+  it('knows every hand-made table: none is left out unless it is installation level', async () => {
+    const { plan, skipped } = await discoverRawPlan(prisma as never);
+    const names = plan.map((entry) => entry.table);
+    for (const table of ['serial_units', 'serial_events', 'cheques', 'installments', 'hr_employees', 'sales_reps', 'currencies']) {
+      expect(names).toContain(table);
+    }
+    expect(skipped).toEqual([]);
+  });
+
+  it('backs up and restores a hand-made table, with its numbers intact', async () => {
+    const repId = randomUUID();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO sales_reps (id, "companyId", "nameEn", "nameAr", "ratePercent") VALUES ($1::uuid, $2::uuid, 'Rep backup test', 'مندوب', 12.5)`,
+      repId, companyId,
+    );
+    const snapshot = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
+    expect(snapshot.rawTables?.sales_reps?.map((row) => row.id)).toContain(repId);
+    await prisma.$executeRawUnsafe(`UPDATE sales_reps SET "ratePercent" = 1 WHERE id = $1::uuid`, repId);
+    await service.restore(snapshot, companyId, { replace: true });
+    const rows = await prisma.$queryRawUnsafe<Array<{ ratePercent: string }>>(`SELECT "ratePercent"::text AS "ratePercent" FROM sales_reps WHERE id = $1::uuid`, repId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].ratePercent).toBe('12.5000');
   });
 
   it('refuses a company restore when a previous system restore needs recovery', async () => {

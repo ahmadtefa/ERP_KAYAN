@@ -551,7 +551,8 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
 
       expect(prismaMock.$transaction).toHaveBeenCalled();
       expect(txMock.cashAccount.deleteMany).not.toHaveBeenCalled();
-      expect(txMock.$queryRawUnsafe).not.toHaveBeenCalled();
+      // Only the read-only table discovery may have run, never the guard or a delete.
+      expect(txMock.$queryRawUnsafe.mock.calls.filter((call: any[]) => !/information_schema|pg_constraint/.test(String(call[0])))).toHaveLength(0);
     });
 
     test('deletes cash and banking dependants before deleting their ledger accounts', async () => {
@@ -882,7 +883,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       jest.mocked(safety.writeSafetyBackup).mockRejectedValueOnce(new Error('backup storage unavailable'));
       await expect(service.restore(minimalBackup(), COMPANY_ID, { replace: true })).rejects.toThrow('backup storage unavailable');
       expect(txMock.customer.deleteMany).not.toHaveBeenCalled();
-      expect(txMock.$queryRawUnsafe).not.toHaveBeenCalled();
+      expect(txMock.$queryRawUnsafe.mock.calls.filter((call: any[]) => !/information_schema|pg_constraint/.test(String(call[0])))).toHaveLength(0);
     });
 
     test('rejects a database insert count mismatch rather than reporting rows as restored', async () => {

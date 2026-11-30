@@ -25,6 +25,7 @@ import { LicensingService } from '../licensing/licensing.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
 import { reconcileRestoredAccess } from './restore-access';
+import { countRawRows, deleteRawRows, discoverRawPlan, insertRawRows, readRawRows, type RawPlanResult } from './backup-raw-tables';
 import {
   LEGACY_LOGO_MIME,
   LOGO_MAX_BYTES,
@@ -65,6 +66,9 @@ export interface BackupFile {
   };
   counts: Record<string, number>;
   tables: Record<string, Array<Record<string, unknown>>>;
+  /// Tables made by hand-written SQL migrations (cheques, instalments, HR,
+  /// payroll, contracts, serial numbers, ...). Older files do not have them.
+  rawTables?: Record<string, Array<Record<string, unknown>>>;
 }
 
 /// Who asked for the restore and what they agreed to. The identity travels
@@ -438,6 +442,17 @@ export class BackupService {
       if (rows.length > 0) counts[spec.model] = rows.length;
     }
 
+    const rawTables: Record<string, Array<Record<string, unknown>>> = {};
+    const rawPlan = await this.rawPlanFor(client);
+    for (const entry of rawPlan?.plan ?? []) {
+      const rows = await readRawRows(client as never, entry, companyId);
+      rawTables[entry.table] = rows;
+      if (rows.length > 0) counts[entry.table] = rows.length;
+    }
+    if (rawPlan && rawPlan.skipped.length > 0) {
+      this.logger.warn(`Tables not tied to a company and left out of the company backup: ${rawPlan.skipped.join(', ')}`);
+    }
+
     return {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
@@ -462,7 +477,15 @@ export class BackupService {
       },
       counts,
       tables,
+      rawTables,
     };
+  }
+
+  /// The raw-SQL tables of this database. A client without raw access (a
+  /// test double) has none; a real client always does.
+  private async rawPlanFor(client: RestoreClient): Promise<RawPlanResult | null> {
+    if (typeof (client as unknown as { $queryRawUnsafe?: unknown }).$queryRawUnsafe !== 'function') return null;
+    return discoverRawPlan(client as never);
   }
 
   /// The sample backup is shipped as a discoverable download, but never
@@ -765,13 +788,20 @@ export class BackupService {
         const existing = await this.countExisting(requesterCompanyId, tx);
         hasData = Object.values(existing).some((count) => count > 0);
         const missingTablesWithLiveData = Object.entries(existing)
-          .filter(([model, count]) => count > 0 && !Array.isArray(file.tables[model]))
+          .filter(([model, count]) => count > 0 && !Array.isArray(file.tables[model]) && !Array.isArray(file.rawTables?.[model]))
           .map(([model]) => model);
         if (missingTablesWithLiveData.length > 0) {
           throw new BadRequestException({ code: 'BACKUP_MISSING_TABLES', message: `This backup is missing tables that currently contain company data: ${missingTablesWithLiveData.join(', ')}. Create a new company backup with the current version before replacing data. Nothing was changed.` });
         }
         if (hasData && !options.replace) {
           throw new BadRequestException({ code: 'BACKUP_WOULD_REPLACE', message: `This company already holds data (${describe(existing)}). Confirm that you want to replace it to restore over it.` });
+        }
+        const rawPlan = await this.rawPlanFor(tx);
+        const knownRaw = new Set((rawPlan?.plan ?? []).map((entry) => entry.table));
+        for (const [name, rows] of Object.entries(file.rawTables ?? {})) {
+          if (rows.length > 0 && !knownRaw.has(name)) {
+            throw new BadRequestException({ code: 'BACKUP_TABLE_UNSUPPORTED', message: `The backup contains data for unsupported table "${name}". Use a matching program version; nothing was changed.` });
+          }
         }
         safetyBackup = await this.writeSafetyBackup(requesterCompanyId, tx);
 
@@ -810,6 +840,12 @@ export class BackupService {
             },
           };
 
+          // Hand-made tables point at items, customers and invoices, so they go
+          // first (children before parents) and come back last.
+          for (const entry of [...(rawPlan?.plan ?? [])].reverse()) {
+            await deleteRawRows(tx as never, entry, requesterCompanyId);
+          }
+
           for (const spec of [...TABLES].reverse()) {
             if (spec.model === 'auditLog') {
               // Without the record for now: it names the administrator, and
@@ -841,6 +877,12 @@ export class BackupService {
             actorUserId: actor?.id ?? null,
             actorIsSuperAdmin: actor?.isSuperAdmin === true,
           });
+        }
+
+        for (const entry of rawPlan?.plan ?? []) {
+          const rows = file.rawTables?.[entry.table] ?? [];
+          if (rows.length === 0) continue;
+          written[entry.table] = await insertRawRows(tx as never, entry.table, rows);
         }
 
         for (const period of file.tables.fiscalPeriod ?? []) {
@@ -993,6 +1035,16 @@ export class BackupService {
     if (!file.tables || typeof file.tables !== 'object' || Array.isArray(file.tables)) {
       throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: 'The backup file has no tables in it.' });
     }
+    if (file.rawTables !== undefined) {
+      if (!file.rawTables || typeof file.rawTables !== 'object' || Array.isArray(file.rawTables)) {
+        throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: 'The backup tables list is invalid; nothing was changed.' });
+      }
+      for (const [name, rows] of Object.entries(file.rawTables)) {
+        if (!/^[a-z_][a-z0-9_]*$/.test(name) || !Array.isArray(rows) || rows.some((row) => !isRow(row))) {
+          throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: `The backup table "${name}" must contain a list of rows; nothing was changed.` });
+        }
+      }
+    }
     const supportedTables = new Set(TABLES.map((spec) => spec.model));
     for (const [name, rows] of Object.entries(file.tables)) {
       if (!Array.isArray(rows)) {
@@ -1017,7 +1069,8 @@ export class BackupService {
       }
       for (const [name, count] of Object.entries(file.counts)) {
         if (!Number.isSafeInteger(count) || count < 0 ||
-            !Array.isArray(file.tables[name]) || file.tables[name].length !== count) {
+            !(Array.isArray(file.tables[name]) ? file.tables[name] : file.rawTables?.[name])
+              || (file.tables[name] ?? file.rawTables?.[name])?.length !== count) {
           throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: `The backup row count for "${name}" does not match its data; nothing was changed.` });
         }
       }
@@ -1095,6 +1148,11 @@ export class BackupService {
     for (const spec of TABLES) {
       const rows = await this.readTable(client, spec, companyId);
       if (rows.length > 0) counts[spec.model] = rows.length;
+    }
+    const rawPlan = await this.rawPlanFor(client);
+    for (const entry of rawPlan?.plan ?? []) {
+      const n = await countRawRows(client as never, entry, companyId);
+      if (n > 0) counts[entry.table] = n;
     }
     return counts;
   }
