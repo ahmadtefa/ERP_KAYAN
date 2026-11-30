@@ -47,6 +47,8 @@ function arg(name, fallback = null) {
 const platform = arg('platform', process.platform);
 const arch = arg('arch', process.arch);
 const target = `${platform}-${arch}`;
+// .NET runtime id of the native window: Windows on 64-bit Intel/AMD, 32-bit, or ARM (error 193 on a PC means the exe was built for another one).
+const RID = { x64: 'win-x64', ia32: 'win-x86', x86: 'win-x86', arm64: 'win-arm64' }[arch] ?? 'win-x64';
 const outDir = resolve(arg('out', join(TOOL, 'dist')));
 const name = platform === 'win32' ? 'KAYAN-Key-Generator.exe' : 'kayan-key-generator';
 const runtimeName = platform === 'win32' ? 'KAYAN-Key-Generator-Server.exe' : name;
@@ -152,7 +154,7 @@ if (platform === 'win32') {
   run('dotnet', [
     'publish', project,
     '--configuration', 'Release',
-    '--runtime', 'win-x64',
+    '--runtime', RID,
     '--self-contained', 'true',
     '-p:PublishSingleFile=true',
     '-p:IncludeNativeLibrariesForSelfExtract=true',

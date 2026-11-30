@@ -1142,6 +1142,31 @@ jobs:
       - name: Package KAYAN-Key-Generator.exe
         working-directory: tools/license-generator/sea
         run: node build.mjs --target win32-x64 --out "$env:GITHUB_WORKSPACE\dist\key-generator"
+      - name: Package the 32-bit and ARM versions (for PCs where the 64-bit one gives error 193)
+        shell: pwsh
+        run: |
+          $v = (node --version).Trim()
+          foreach ($pair in @(@('x86', 'ia32'), @('arm64', 'arm64'))) {
+            $zipName = "node-$v-win-$($pair[0])"
+            Invoke-WebRequest -Uri "https://nodejs.org/dist/$v/${zipName}.zip" -OutFile "$env:RUNNER_TEMP\${zipName}.zip"
+            Expand-Archive -LiteralPath "$env:RUNNER_TEMP\${zipName}.zip" -DestinationPath "$env:RUNNER_TEMP\node-$($pair[0])" -Force
+            $base = "$env:RUNNER_TEMP\node-$($pair[0])\$zipName\node.exe"
+            if (-not (Test-Path -LiteralPath $base)) { throw "runtime $base not found" }
+            Push-Location tools/license-generator/sea
+            node build.mjs --target win32-$($pair[1]) --arch $($pair[1]) --base-node $base --out "$env:GITHUB_WORKSPACE\dist\key-generator-$($pair[0])"
+            if ($LASTEXITCODE -ne 0) { throw "build $($pair[0]) failed" }
+            Pop-Location
+          }
+          # the 32-bit service runs on this 64-bit runner, so it can be checked here
+          $v32 = & 'dist\key-generator-x86\KAYAN-Key-Generator-Server.exe' version
+          Write-Host "x86 server version line: $v32"
+          if ($v32 -notmatch '^kayan-license \d') { throw 'the 32-bit service did not report its version' }
+          foreach ($f in 'x86', 'arm64') {
+            $bytes = [System.IO.File]::ReadAllBytes("dist\key-generator-$f\KAYAN-Key-Generator.exe")
+            $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+            $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+            Write-Host ("{0}: PE machine 0x{1:X4}" -f $f, $machine)
+          }
       - name: Check the package without any key
         shell: pwsh
         run: |
@@ -1167,6 +1192,10 @@ jobs:
             dist/key-generator/KAYAN-Key-Generator.exe
             dist/key-generator/KAYAN-Key-Generator-Server.exe
             dist/key-generator/BUILD-INFO.txt
+            dist/key-generator-x86/KAYAN-Key-Generator.exe
+            dist/key-generator-x86/KAYAN-Key-Generator-Server.exe
+            dist/key-generator-arm64/KAYAN-Key-Generator.exe
+            dist/key-generator-arm64/KAYAN-Key-Generator-Server.exe
           if-no-files-found: error
           retention-days: 14
 
