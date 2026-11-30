@@ -17,6 +17,7 @@
  *
  * Login: admin, accountant, sales. Password: Admin@12345
  */
+import { deflateSync } from 'node:zlib';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -76,6 +77,16 @@ if (EIGHT) {
   const defs = [...starterSource.matchAll(/^\s*([gp])\('(\d+)', '([^']*)', '([^']*)', ([ALERX])\),/gm)]
     .map(([, kind, code, en, ar, type]) => ({ code, en, ar, type: TYPES[type], postable: kind === 'p' }));
   defs.push({ code: '01010103', en: 'Bank — second current account', ar: 'البنك - الحساب الجاري الثاني', type: 'ASSET', postable: true });
+  // Accounts a company adds for payroll, end of service, employee loans and commissions.
+  defs.push({ code: '010105', en: 'Other receivables', ar: 'مدينون آخرون', type: 'ASSET', postable: false },
+    { code: '01010501', en: 'Employee loans', ar: 'سلف العاملين', type: 'ASSET', postable: true },
+    { code: '02010203', en: 'Social insurance payable', ar: 'تأمينات اجتماعية مستحقة', type: 'LIABILITY', postable: true },
+    { code: '02010204', en: 'Payroll tax payable', ar: 'ضريبة كسب العمل مستحقة', type: 'LIABILITY', postable: true },
+    { code: '02010205', en: 'Other payroll deductions payable', ar: 'استقطاعات رواتب أخرى مستحقة', type: 'LIABILITY', postable: true },
+    { code: '02010206', en: 'End-of-service provision', ar: 'مخصص مكافأة نهاية الخدمة', type: 'LIABILITY', postable: true },
+    { code: '05020115', en: 'Employer social insurance', ar: 'حصة صاحب العمل في التأمينات', type: 'EXPENSE', postable: true },
+    { code: '05020116', en: 'End-of-service expense', ar: 'مصروف مكافأة نهاية الخدمة', type: 'EXPENSE', postable: true },
+    { code: '05020117', en: 'Sales commissions', ar: 'عمولات المبيعات', type: 'EXPENSE', postable: true });
   const ids = new Map(defs.map((d) => [d.code, `00000000-0000-4000-8000-${pad(0xa000 + defs.indexOf(d), 12)}`]));
   T.account = defs.map((d) => ({
     id: ids.get(d.code), companyId, code: d.code, nameEn: d.en, nameAr: d.ar, type: d.type,
@@ -993,7 +1004,7 @@ rawExt.cheques = []; rawExt.cheque_events = [];
 rawExt.hr_employees = []; rawExt.hr_salary_structures = []; rawExt.hr_salary_structure_items = []; rawExt.hr_attendance_summaries = [];
 rawExt.payroll_settings = [{
   id: uuid(148), companyId, effectiveFrom: '2026-01-01', siEmployeeRate: '11.0000', siEmployerRate: '18.7500', siCeiling: '16700.0000',
-  taxBrackets: [{ from: 0, to: 40000, rate: 0 }, { from: 40000, to: 55000, rate: 10 }, { from: 55000, to: null, rate: 15 }], personalExemption: '20000.0000',
+  taxBrackets: [{ from: 0, to: 40000, ratePercent: 0 }, { from: 40000, to: 55000, ratePercent: 10 }, { from: 55000, to: null, ratePercent: 15 }], personalExemption: '20000.0000',
   overtimeFactor: '1.50', monthDivisor: 30, confirmedBy: null, confirmedAt: null, createdBy: admin.id, createdAt: now,
 }];
 [['Ahmed Samy', 'أحمد سامي', 'أمين مخزن', 9000], ['Khaled Nabil', 'خالد نبيل', 'عامل مخزن', 6500], ['Sara Hassan', 'سارة حسن', 'محاسبة', 12000],
@@ -1097,6 +1108,199 @@ const inventoryNet = journalLines
 if (inventoryNet !== stockValue) throw new Error(`inventory account ${inventoryNet} differs from stock value ${stockValue}`);
 
 for (const item of items) { delete item._cost; delete item._lot; delete item._price; }
+
+
+// ------------------------------------------------ payroll runs, loans, end of service, commissions
+// Needs the eight-digit chart (the extra accounts above). Payroll settings become CONFIRMED here
+// because a posted run must rest on confirmed settings; the rates are synthetic.
+rawExt.payroll_accounts = []; rawExt.payroll_runs = []; rawExt.payroll_run_lines = []; rawExt.hr_employee_loans = []; rawExt.hr_loan_deductions = [];
+rawExt.hr_eos_settings = []; rawExt.hr_eos_accruals = []; rawExt.hr_eos_accrual_lines = []; rawExt.hr_eos_payouts = [];
+rawExt.commission_entries = []; rawExt.commission_payouts = [];
+if (EIGHT) {
+  const ps = rawExt.payroll_settings[0];
+  ps.confirmedBy = admin.id; ps.confirmedAt = now;
+  const A = { exp: acct('05020101'), er: acct('05020115'), si: acct('02010203'), tax: acct('02010204'), loan: acct('01010501'), pay: acct('02010202'), ded: acct('02010205'), prov: acct('02010206'), eosExp: acct('05020116'), comm: acct('05020117') };
+  rawExt.payroll_accounts.push({ companyId, salariesExpenseId: A.exp, employerSiExpenseId: A.er, siPayableId: A.si, taxPayableId: A.tax, loansReceivableId: A.loan, salariesPayableId: A.pay, deductionsPayableId: A.ded, updatedBy: admin.id, updatedAt: now });
+  rawExt.hr_eos_settings.push({ companyId, accrualPercent: '8.3300', expenseAccountId: A.eosExp, provisionAccountId: A.prov, updatedBy: admin.id, updatedAt: now });
+  const c = (v) => Math.round(v * 100);
+  const r2c = (x) => Math.round(x * 100) / 100;
+  const tax4 = (annual) => { let t = 0; for (const b of ps.taxBrackets) { if (annual <= b.from) break; t += (Math.min(annual, b.to ?? annual) - b.from) * b.ratePercent / 100; } return t; };
+  const loan = { id: uuid(170), employee: rawExt.hr_employees[0], amount: 6000, n: 6 };
+  const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0, 12)); };
+  const loanDate = new Date('2026-01-15T10:00:00.000Z');
+  const loanEntry = journal(loanDate, 'سلفة موظف', [{ account: A.loan, debit: c(loan.amount), credit: 0 }, { account: acct(AC.cash), debit: 0, credit: c(loan.amount) }]);
+  let remaining = loan.amount;
+  const eosTotals = [];
+  ['2026-01', '2026-02', '2026-03'].forEach((month, mi) => {
+    const runId = uuid(171), status = mi < 2 ? 'PAID' : 'POSTED';
+    const lines = [];
+    rawExt.hr_employees.forEach((emp, ei) => {
+      const st = rawExt.hr_salary_structures.find((x) => x.employeeId === emp.id);
+      const items = rawExt.hr_salary_structure_items.filter((x) => x.structureId === st.id);
+      const att = rawExt.hr_attendance_summaries.find((x) => x.employeeId === emp.id && x.month === month);
+      const basic = Number(st.basic), allow = items.filter((i) => i.kind === 'ALLOWANCE'), ded = items.filter((i) => i.kind === 'DEDUCTION');
+      const sumA = (f) => allow.filter(f).reduce((a, i) => a + Number(i.amount), 0);
+      const allowances = r2c(sumA(() => true));
+      const daily = (basic + sumA((i) => i.subjectToSI)) / ps.monthDivisor;
+      const absence = r2c(daily * Number(att.absenceDays));
+      const overtime = r2c(basic / ps.monthDivisor / 8 * Number(att.overtimeHours) * Number(ps.overtimeFactor));
+      const penalty = 0;
+      const gross = r2c(basic + allowances + overtime - absence - penalty);
+      const siBase = Math.min(r2c(basic + sumA((i) => i.subjectToSI)), Number(ps.siCeiling));
+      const eSI = r2c(siBase * Number(ps.siEmployeeRate) / 100), erSI = r2c(siBase * Number(ps.siEmployerRate) / 100);
+      const monthlyBase = basic + r2c(sumA((i) => i.subjectToTax)) + overtime - absence - penalty;
+      const tax = r2c(tax4(Math.max(monthlyBase * 12 - Number(ps.personalExemption), 0)) / 12);
+      const deductions = r2c(ded.reduce((a, i) => a + Number(i.amount), 0));
+      const inst = ei === 0 && mi >= 1 ? loan.amount / loan.n : 0;
+      const net = r2c(gross - eSI - tax - deductions - inst);
+      if (net < 0) throw new Error('payroll: negative net');
+      const f = (v) => v.toFixed(4);
+      lines.push({ id: uuid(172), runId, employeeId: emp.id, costCenterId: null, basic: f(basic), allowances: f(allowances), overtime: f(overtime), absenceDeduction: f(absence), penalty: f(penalty), gross: f(gross), employeeSI: f(eSI), employerSI: f(erSI), tax: f(tax), deductions: f(deductions), loanInstalment: f(inst), net: f(net), proration: '1.000000' });
+    });
+    const sum = (k) => lines.reduce((a, l) => a + c(Number(l[k])), 0);
+    const date = monthEnd(month);
+    const entry = journal(date, `Payroll ${month}`, [
+      { account: A.exp, debit: sum('gross'), credit: 0, description: `Salaries ${month}` }, { account: A.er, debit: sum('employerSI'), credit: 0, description: `Employer insurance ${month}` },
+      { account: A.si, debit: 0, credit: sum('employeeSI') + sum('employerSI') }, { account: A.tax, debit: 0, credit: sum('tax') },
+      { account: A.loan, debit: 0, credit: sum('loanInstalment') }, { account: A.ded, debit: 0, credit: sum('deductions') }, { account: A.pay, debit: 0, credit: sum('net') },
+    ].filter((l) => l.debit || l.credit));
+    let payEntry = null;
+    if (status === 'PAID') payEntry = journal(new Date(date.getTime() + 3 * 86400000), `Salary payment ${month}`, [{ account: A.pay, debit: sum('net'), credit: 0 }, { account: acct(AC.bank1), debit: 0, credit: sum('net') }]);
+    for (const e of [entry, payEntry].filter(Boolean)) {
+      const je = journalEntries.find((x) => x.id === e.id);
+      je.sourceType = e === entry ? 'PAYROLL_RUN' : 'PAYROLL_PAYMENT'; je.sourceId = runId; je.sourceNumber = e === entry ? `PAY-${month}` : `PAYOUT-${month}`;
+    }
+    rawExt.payroll_runs.push({ id: runId, companyId, branchId: null, month, status, settingsId: ps.id, preparedBy: admin.id, approvedBy: admin.id, approvedAt: iso(date), postedBy: admin.id, postedAt: iso(date), journalEntryId: entry.id,
+      paidBy: payEntry ? admin.id : null, paidAt: payEntry ? iso(date) : null, paymentJournalEntryId: payEntry ? payEntry.id : null, totalGross: (sum('gross') / 100).toFixed(4), totalNet: (sum('net') / 100).toFixed(4), createdAt: iso(date), updatedAt: iso(date) });
+    rawExt.payroll_run_lines.push(...lines);
+    if (mi >= 1) { remaining -= loan.amount / loan.n; rawExt.hr_loan_deductions.push({ id: uuid(173), loanId: loan.id, runId, amount: (loan.amount / loan.n).toFixed(4), applied: true }); }
+    // end of service accrual on the basic pay of the month
+    const accrualId = uuid(174);
+    const rows = lines.map((l) => ({ employeeId: l.employeeId, basic: l.basic, amount: Math.round(Number(l.basic) * 8.33) / 100 }));
+    const total = rows.reduce((a, r) => a + c(r.amount), 0);
+    const eosEntry = journal(date, `End-of-service accrual ${month}`, [{ account: A.eosExp, debit: total, credit: 0 }, { account: A.prov, debit: 0, credit: total }]);
+    const je = journalEntries.find((x) => x.id === eosEntry.id); je.sourceType = 'EOS_ACCRUAL'; je.sourceId = accrualId; je.sourceNumber = `EOS-${month}`;
+    rawExt.hr_eos_accruals.push({ id: accrualId, companyId, month, runId, accrualPercent: '8.3300', total: (total / 100).toFixed(4), status: 'POSTED', journalEntryId: eosEntry.id, postedBy: admin.id, createdAt: iso(date) });
+    rows.forEach((r) => rawExt.hr_eos_accrual_lines.push({ accrualId, employeeId: r.employeeId, basic: r.basic, amount: r.amount.toFixed(4) }));
+    eosTotals.push(total);
+  });
+  rawExt.hr_employee_loans.push({ id: loan.id, companyId, employeeId: loan.employee.id, loanDate: dayOf(loanDate), amount: loan.amount.toFixed(4), instalments: loan.n, firstDeductionMonth: '2026-02', status: 'OPEN', journalEntryId: loanEntry.id,
+    remainingBalance: remaining.toFixed(4), note: 'سلفة على المرتب', createdBy: admin.id, createdAt: iso(loanDate) });
+  // an end-of-service payout, small, from the provision
+  {
+    const emp = rawExt.hr_employees[5], amt = 1500, d = new Date('2026-03-31T10:00:00.000Z');
+    const e = journal(d, 'End-of-service paid from provision', [{ account: A.prov, debit: c(amt), credit: 0 }, { account: acct(AC.cash), debit: 0, credit: c(amt) }]);
+    const payId = uuid(175);
+    const je = journalEntries.find((x) => x.id === e.id); je.sourceType = 'EOS_PAYOUT'; je.sourceId = payId;
+    rawExt.hr_eos_payouts.push({ id: payId, companyId, employeeId: emp.id, payoutDate: dayOf(d), amount: amt.toFixed(4), fromProvision: amt.toFixed(4), extraExpense: '0.0000', fundingAccountId: acct(AC.cash), status: 'POSTED', note: 'دفعة على الحساب', journalEntryId: e.id, postedBy: admin.id, createdAt: iso(d) });
+  }
+  // commissions: one entry per invoice for the first 90 invoices; entries up to June are paid out per rep
+  const reps = rawExt.sales_reps;
+  const picked = salesInvoices.slice(0, 90);
+  const cutoff = '2026-07-01';
+  const payouts = new Map();
+  picked.forEach((inv, i) => {
+    const rep = reps[i % reps.length];
+    const basis = c(Number(inv.totalAmount)) - c(Number(inv.taxAmount));
+    const amount = Math.round(basis * Number(rep.ratePercent) / 100);
+    const paid = inv.invoiceDate.slice(0, 10) < cutoff;
+    let payoutId = null;
+    if (paid) {
+      if (!payouts.has(rep.id)) payouts.set(rep.id, { id: uuid(176), rep, amount: 0, count: 0 });
+      const p = payouts.get(rep.id); p.amount += amount; p.count += 1; payoutId = p.id;
+    }
+    rawExt.commission_entries.push({ id: uuid(177), companyId, repId: rep.id, salesInvoiceId: inv.id, kind: 'SALE', documentDate: inv.invoiceDate, basis: (basis / 100).toFixed(4), ratePercent: Number(rep.ratePercent).toFixed(4), amount: (amount / 100).toFixed(4), status: paid ? 'PAID' : 'ACCRUED', payoutId, createdBy: admin.id, createdAt: inv.createdAt });
+  });
+  for (const p of payouts.values()) {
+    const d = new Date('2026-07-05T10:00:00.000Z');
+    const e = journal(d, 'Sales commission payout', [{ account: A.comm, debit: p.amount, credit: 0 }, { account: acct(AC.bank1), debit: 0, credit: p.amount }]);
+    const je = journalEntries.find((x) => x.id === e.id); je.sourceType = 'COMMISSION_PAYOUT'; je.sourceId = p.id; je.sourceNumber = `COMM-${p.id.slice(0, 8).toUpperCase()}`;
+    rawExt.commission_payouts.push({ id: p.id, companyId, repId: p.rep.id, fromDate: dayOf(new Date('2026-01-01')), toDate: dayOf(new Date('2026-06-30')), amount: (p.amount / 100).toFixed(4), entryCount: p.count, note: 'صرف عمولة النصف الأول', paidBy: admin.id, paidAt: iso(d), journalEntryId: e.id });
+  }
+}
+
+
+// ------------------------------------------------ withholding on vouchers, foreign currency documents, and the rest
+{
+  const wr = rawExt.withholding_rates;
+  const recRate = wr.find((r) => r.direction === 'RECEIVABLE'), payRate = wr.find((r) => r.direction === 'PAYABLE');
+  const linesOf = (jid) => journalLines.filter((l) => l.journalEntryId === jid);
+  rawExt.voucher_withholdings = [];
+  const wv = [];
+  const receipts = ext.cashVoucher.filter((v) => v.kind === 'RECEIPT' && v.customerId).slice(0, 4);
+  const payments = ext.cashVoucher.filter((v) => v.kind === 'PAYMENT' && v.supplierId).slice(0, 3);
+  for (const v of [...receipts, ...payments]) {
+    const rate = v.kind === 'RECEIPT' ? recRate : payRate;
+    const base = centsOf(v.amount), w = Math.round(base / 100);
+    if (w <= 0 || w >= base) continue;
+    const ls = linesOf(v.journalEntryId);
+    const cashLine = v.kind === 'RECEIPT' ? ls.find((l) => centsOf(l.debit) === base && l.accountId !== ACC.ar) : ls.find((l) => centsOf(l.credit) === base && l.accountId !== ACC.ap);
+    if (!cashLine) continue;
+    if (v.kind === 'RECEIPT') { cashLine.debit = money(base - w); journalLines.push({ id: uuid(52), journalEntryId: v.journalEntryId, lineNumber: ls.length + 1, accountId: rate.accountId, debit: money(w), credit: money(0), description: 'ضريبة خصم من المنبع', costCenterId: null }); }
+    else { cashLine.credit = money(base - w); journalLines.push({ id: uuid(52), journalEntryId: v.journalEntryId, lineNumber: ls.length + 1, accountId: rate.accountId, debit: money(0), credit: money(w), description: 'ضريبة خصم من المنبع', costCenterId: null }); }
+    wv.push(v.id);
+    rawExt.voucher_withholdings.push({ id: uuid(178), companyId, voucherId: v.id, rateId: rate.id, direction: rate.direction, ratePercent: '1.0000', base: (base / 100).toFixed(4), amount: (w / 100).toFixed(4), accountId: rate.accountId, createdBy: admin.id, createdAt: v.postedAt });
+  }
+  // foreign currency documents: USD sales, EUR purchases, priced at the table rate of the month
+  const f4 = (n) => n.toFixed(4);
+  rawExt.sales_invoice_fx = []; rawExt.voucher_exchange_rates = []; rawExt.voucher_allocation_fx = []; rawExt.purchase_invoice_fx = [];
+  const usd = 49.85, eur = 53.4;
+  const salesPick = [...salesInvoices.filter((i) => i.paidAmount === '0').slice(20, 24), ...salesInvoices.filter((i) => i.paidAmount !== '0').slice(30, 33)];
+  for (const inv of salesPick) {
+    const sub = Number(inv.subTotal), tax = Number(inv.taxAmount), tot = Number(inv.totalAmount), paid = Number(inv.paidAmount);
+    rawExt.sales_invoice_fx.push({ invoiceId: inv.id, companyId, currency: 'USD', rate: usd.toFixed(8), rateSource: 'TYPED', foreignSubTotal: f4(sub / usd), foreignTaxAmount: f4(tax / usd), foreignTotal: f4(tot / usd), createdAt: inv.createdAt, foreignPaid: f4(paid / usd), foreignReturned: '0.0000' });
+    if (paid > 0) {
+      const alloc = ext.cashVoucherAllocation.find((a) => a.salesInvoiceId === inv.id);
+      if (alloc) {
+        rawExt.voucher_exchange_rates.push({ voucherId: alloc.voucherId, rate: usd.toFixed(8), rateSource: 'TYPED', createdAt: inv.createdAt });
+        rawExt.voucher_allocation_fx.push({ allocationId: alloc.id, baseSettled: f4(paid), foreignSettled: f4(paid / usd), exchangeDifference: '0.0000' });
+      }
+    }
+  }
+  for (const inv of purchaseInvoices.filter((i) => i.paidAmount === '0').slice(10, 13)) {
+    const sub = Number(inv.subTotal), tax = Number(inv.taxAmount), tot = Number(inv.totalAmount);
+    rawExt.purchase_invoice_fx.push({ invoiceId: inv.id, companyId, currency: 'EUR', rate: eur.toFixed(8), rateSource: 'TABLE', foreignSubTotal: f4(sub / eur), foreignTaxAmount: f4(tax / eur), foreignTotal: f4(tot / eur), foreignPaid: '0.0000', createdAt: inv.createdAt, foreignReturned: '0.0000' });
+  }
+  // payment term approvals for four unpaid invoices
+  rawExt.sales_invoice_term_approvals = salesInvoices.filter((i) => i.paidAmount === '0').slice(40, 44).map((inv) => ({
+    id: uuid(179), companyId, invoiceId: inv.id, customerId: inv.customerId, invoiceUpdatedAt: inv.updatedAt.replace('Z', ''), overdueAmount: `${inv.totalAmount}00`, reason: 'موافقة استثنائية: العميل منتظم في السداد', approvedBy: admin.id, approvedAt: inv.postedAt.replace('Z', ''),
+  }));
+  // remembered stock voucher edit requests
+  rawExt.stock_voucher_edit_requests = ext.stockDocument.slice(0, 6).map((d, i) => ({
+    companyId, branchId: d.branchId, requestKey: `demo-edit-${pad(i + 1, 4)}`, requestHash: (`${i + 1}`.repeat(64)).slice(0, 64), documentId: d.id, resultVersion: 1, createdAt: d.createdAt ?? now,
+  }));
+  // cost allocation of the first expense lines across the cost centres
+  ext.journalLineAllocation = [];
+  const ccs = T.costCenter;
+  if (ccs.length >= 2) {
+    const expenseIds = new Set(T.account.filter((a) => a.type === 'EXPENSE').map((a) => a.id));
+    journalLines.filter((l) => expenseIds.has(l.accountId) && centsOf(l.debit) > 1000).slice(0, 12).forEach((l) => {
+      const d = centsOf(l.debit), a = Math.floor(d / 2);
+      ext.journalLineAllocation.push({ id: uuid(180), journalLineId: l.id, costCenterId: ccs[0].id, amount: money(a), createdAt: now });
+      ext.journalLineAllocation.push({ id: uuid(180), journalLineId: l.id, costCenterId: ccs[1].id, amount: money(d - a), createdAt: now });
+    });
+  }
+  // item pictures (64x64 PNG, one colour per item) and the cost history of every receipt
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcT[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const out = Buffer.alloc(12 + data.length); out.writeUInt32BE(data.length, 0); out.write(type, 4, 'ascii'); data.copy(out, 8); out.writeUInt32BE(crc(out.subarray(4, 8 + data.length)), 8 + data.length); return out; };
+  const png = (r, g, b) => {
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(64, 0); ihdr.writeUInt32BE(64, 4); ihdr[8] = 8; ihdr[9] = 2;
+    const raw = Buffer.alloc(64 * (1 + 64 * 3));
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const o = y * 193 + 1 + x * 3; const edge = x < 4 || y < 4 || x > 59 || y > 59; raw[o] = edge ? 255 : r; raw[o + 1] = edge ? 255 : g; raw[o + 2] = edge ? 255 : b; }
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  };
+  ext.itemImage = items.map((it, i) => ({ itemId: it.id, companyId, data: png(40 + (i * 53) % 180, 70 + (i * 29) % 150, 90 + (i * 17) % 140).toString('base64'), mime: 'image/png', width: 64, height: 64, updatedAt: now }));
+  const run = new Map();
+  ext.itemCostHistory = [];
+  [...movements].sort((a, b) => (a.movementDate < b.movementDate ? -1 : a.movementDate > b.movementDate ? 1 : 0)).forEach((m) => {
+    const k = key(m.warehouseId, m.itemId), st = run.get(k) ?? { q: 0, v: 0 };
+    const q = Number(m.quantity), v = centsOf(m.totalCost);
+    if (m.direction === 'IN') { st.q += q; st.v += v; } else { const avg = st.q > 0 ? st.v / st.q : 0; st.q -= q; st.v -= Math.round(avg * q); }
+    run.set(k, st);
+    if (m.direction === 'IN' && m.referenceId) ext.itemCostHistory.push({ id: uuid(181), companyId, branchId: m.branchId, warehouseId: m.warehouseId, itemId: m.itemId, occurredAt: m.movementDate, quantityIn: m.quantity, valueIn: (v / 100).toFixed(4), quantityAfter: st.q.toFixed(4), valueAfter: (st.v / 100).toFixed(4), unitCostAfter: (st.q > 0 ? st.v / 100 / st.q : 0).toFixed(6), sourceType: m.referenceType.slice(0, 32), sourceId: m.referenceId, createdAt: m.createdAt, createdBy: admin.id });
+  });
+}
 
 // Self-check of the chart: the 2/4/6/8 rule, and entries only on 8-digit accounts.
 if (EIGHT) {
