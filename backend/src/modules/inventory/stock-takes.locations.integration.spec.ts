@@ -149,7 +149,8 @@ const vmReady =
   it('patch54 own-key creation replay changed intent and safe read are exact',async()=>{
     const body={warehouseId:WAREHOUSE,scope:'PARTIAL' as const,itemIds:[ITEM],notes:'shelf check'};
     const first=await takes.start(COMPANY,USER,body,null,'own-create');
-    await batches.receive(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchNumber:'L2',quantity:2,unitCost:2});
+    // A receipt into a counted item is refused while the count is open (design decision by ERP practice, relayed by main), so the replay cannot see moved stock.
+    await expect(batches.receive(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchNumber:'L2',quantity:2,unitCost:2})).rejects.toMatchObject({response:{code:'STOCK_FROZEN_BY_COUNT'}});
     const again=await takes.start(COMPANY,USER,{...body,notes:' shelf check ',itemIds:[ITEM,ITEM]},null,'own-create');
     expect(again.id).toBe(first.id);expect(again.lines).toEqual(first.lines);
     await expect(takes.start(COMPANY,USER,{...body,notes:'changed'},null,'own-create')).rejects.toThrow('different count');
