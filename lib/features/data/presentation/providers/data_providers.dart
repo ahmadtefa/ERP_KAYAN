@@ -902,7 +902,7 @@ String describeApiError(Object error, {bool isArabic = false}) {
       final label = isArabic ? 'رمز المساعدة' : 'Support code';
       if (message.contains(label) || status == 401 || status == 403) return message;
       final reference = [
-        if (code != null) code,
+        ?code,
         if (status != null) 'HTTP $status',
       ].join(' / ');
       return reference.isEmpty ? message : '$message\n$label: $reference';
