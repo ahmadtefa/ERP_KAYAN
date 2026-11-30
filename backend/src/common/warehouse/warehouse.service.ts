@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { assertWarehouseAccess, grantsOf, WarehouseAccessUser, WarehouseAction } from './warehouse-access';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { dayInZone } from '../time/company-today';
 import { composeQuantity, trimZeros } from '../units/unit-math';
 
 const MONEY_SCALE = 4;
@@ -817,7 +818,8 @@ export class WarehouseService {
   }
 
   private asOfDate(value?: string): Date {
-    if (!value) return new Date();
+    // No date given: today as the company clock shows it (Cairo), not the UTC day.
+    if (!value) return new Date(`${dayInZone(null)}T23:59:59.999Z`);
     const date = new Date(`${value.slice(0, 10)}T23:59:59.999Z`);
     if (!/^\d{4}-\d{2}-\d{2}/.test(value) || Number.isNaN(date.getTime())) {
       throw new BadRequestException({ code: 'WAREHOUSE_ASOF_INVALID', message: 'The report date is not a valid date (use YYYY-MM-DD)' });
