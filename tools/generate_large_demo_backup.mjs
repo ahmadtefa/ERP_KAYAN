@@ -987,6 +987,31 @@ rawExt.cheques = []; rawExt.cheque_events = [];
   });
 }
 
+// ------------------------------------------------ HR: employees, salary structures, attendance
+// Payroll rates below are SYNTHETIC placeholders and are left unconfirmed (confirmedAt null),
+// so the program asks the owner to enter and confirm the real rates before any payroll run.
+rawExt.hr_employees = []; rawExt.hr_salary_structures = []; rawExt.hr_salary_structure_items = []; rawExt.hr_attendance_summaries = [];
+rawExt.payroll_settings = [{
+  id: uuid(148), companyId, effectiveFrom: '2026-01-01', siEmployeeRate: '11.0000', siEmployerRate: '18.7500', siCeiling: '16700.0000',
+  taxBrackets: [{ from: 0, to: 40000, rate: 0 }, { from: 40000, to: 55000, rate: 10 }, { from: 55000, to: null, rate: 15 }], personalExemption: '20000.0000',
+  overtimeFactor: '1.50', monthDivisor: 30, confirmedBy: null, confirmedAt: null, createdBy: admin.id, createdAt: now,
+}];
+[['Ahmed Samy', 'أحمد سامي', 'أمين مخزن', 9000], ['Khaled Nabil', 'خالد نبيل', 'عامل مخزن', 6500], ['Sara Hassan', 'سارة حسن', 'محاسبة', 12000],
+ ['Omar Fouad', 'عمر فؤاد', 'مندوب مبيعات', 8000], ['Nadia Ibrahim', 'نادية إبراهيم', 'مسؤول مشتريات', 11000], ['Yasser Gamal', 'ياسر جمال', 'سائق', 7000]].forEach(([nameEn, nameAr, jobTitle, basic], i) => {
+  const id = uuid(149);
+  rawExt.hr_employees.push({
+    id, companyId, code: `EMP-${pad(i + 1, 4)}`, nameAr, nameEn, nationalId: null, siNumber: null, hireDate: '2025-03-01', leaveDate: null, status: 'ACTIVE',
+    branchId: branches[i % branches.length].id, costCenterId: null, jobTitle, bankAccount: null, createdBy: admin.id, createdAt: now, updatedAt: now,
+  });
+  const structureId = uuid(150);
+  rawExt.hr_salary_structures.push({ id: structureId, companyId, employeeId: id, effectiveFrom: '2026-01-01', basic: basic.toFixed(4), coveredBySI: true, coveredByTax: true, createdBy: admin.id, createdAt: now });
+  rawExt.hr_salary_structure_items.push({ id: uuid(151), structureId, kind: 'ALLOWANCE', nameAr: 'بدل انتقال', amount: '500.0000', subjectToSI: false, subjectToTax: true });
+  if (i % 2 === 0) rawExt.hr_salary_structure_items.push({ id: uuid(151), structureId, kind: 'DEDUCTION', nameAr: 'تأمين طبي', amount: '150.0000', subjectToSI: false, subjectToTax: false });
+  for (const month of ['2026-01', '2026-02', '2026-03']) {
+    rawExt.hr_attendance_summaries.push({ id: uuid(152), companyId, employeeId: id, month, workingDays: '26.00', absenceDays: String(i % 3), overtimeHours: String(i * 2), penaltyAmount: '0.0000', createdBy: admin.id, updatedAt: now });
+  }
+});
+
 // -------------------------------------------------------------- balances
 const stockBalances = new Map();
 const warehouseStockBalances = [];
