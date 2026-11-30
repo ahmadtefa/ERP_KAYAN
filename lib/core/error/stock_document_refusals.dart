@@ -101,6 +101,10 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'السطر {line}: الدفعة {lot} انتهت صلاحيتها في {expiry}، ولا تُصرف البضاعة المنتهية بسند صرف. أنشئ إذن إعدام للكمية المنتهية ليعتمده شخص آخر، أو اختر دفعة سارية. لم يُرحَّل السند.',
     'Line {line}: lot {lot} expired on {expiry}, and expired goods are not issued on a voucher. Create a write-off for the expired quantity so a second person can approve it, or choose a valid lot. The voucher was not posted.',
   ],
+  'STOCKVOUCHER_KEEPER_RECEIPT_NO_PRICE': [
+    'الصنف في السطر {line} بلا سعر شراء، وصلاحياتك لا تتيح إدخال التكلفة، فكان الاستلام سيُقيَّد بقيمة صفر. اطلب من المحاسب تحديد سعر الشراء في بطاقة الصنف أو إدخال الاستلام بنفسه ثم أعد المحاولة. لم يُحفظ شيء.',
+    'The item on line {line} has no purchase price and your permissions do not allow entering a cost, so the receipt would be valued at zero. Ask an accountant to set the purchase price on the item card or to enter the receipt, then try again. Nothing was saved.',
+  ],
   'STOCKVOUCHER_LINE_LOT_MISMATCH': [
     'الدفعة المختارة لا تخص هذا الصنف أو ليست في مخزن المستند. اختر دفعة الصنف نفسه من المخزن المحدد ثم احفظ. لم يُحفظ شيء.',
     'The chosen lot does not belong to this item or is not in the document warehouse. Choose a lot of the same item from the selected warehouse and save. Nothing was saved.',

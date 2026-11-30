@@ -473,6 +473,11 @@ export class StockDocumentsService {
         if (voucherKind === 'RECEIPT' && !keeperReceipt && (raw.unitCost === undefined || raw.unitCost === null || raw.unitCost === '')) {
           throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_UNIT_COST_REQUIRED', message: `Line ${index + 1}: receipt unit cost is required` });
         }
+        if (keeperReceipt && (item as { purchasePrice?: unknown }).purchasePrice === null) {
+          // A keeper cannot see or type costs. With no catalogue price the receipt would enter stock
+          // and the books at zero without anyone noticing.
+          throw new BadRequestException({ code: 'STOCKVOUCHER_KEEPER_RECEIPT_NO_PRICE', message: `Line ${index + 1}: the item has no purchase price, so a receipt without cost permission would be valued at zero. Ask an accountant to set the purchase price or enter the receipt. / الصنف بلا سعر شراء فيُقيَّد الاستلام بقيمة صفر. اطلب من المحاسب تحديد سعر الشراء أو إدخال الاستلام.`, params: { line: String(index + 1) } });
+        }
         const unitCost = keeperReceipt
           ? new Prisma.Decimal((item as { purchasePrice?: Prisma.Decimal | string | number | null }).purchasePrice ?? 0)
           : raw.unitCost === undefined
