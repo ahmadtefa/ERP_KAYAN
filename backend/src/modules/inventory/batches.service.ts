@@ -1,4 +1,5 @@
 import { refreshLotPrimaryLocation } from './lot-primary-location';
+import { companyTodayDate } from '../../common/time/company-today';
 import {
   BadRequestException,
   ConflictException,
@@ -206,7 +207,7 @@ export class BatchesService {
     if (query.status) where.status = query.status.toUpperCase();
     if (!query.includeEmpty) where.remainingQuantity = { gt: 0 };
     if (query.expiringInDays !== undefined) {
-      const today = dayOnly(new Date());
+      const today = companyTodayDate();
       where.expiryDate = {
         not: null,
         lte: new Date(today.getTime() + query.expiringInDays * 86_400_000),
@@ -421,7 +422,7 @@ export class BatchesService {
       movements,
       references,
       customers,
-      band: expiryBand(lot.expiryDate, new Date()),
+      band: expiryBand(lot.expiryDate, companyTodayDate()),
     };
   }
 
@@ -462,7 +463,7 @@ export class BatchesService {
       await this.requireLocation(companyId, warehouse.id, input.storageLocationId);
     }
 
-    const date = input.documentDate ? dayOnly(input.documentDate) : dayOnly(new Date());
+    const date = input.documentDate ? dayOnly(input.documentDate) : companyTodayDate();
 
     return this.prisma.$transaction(async (tx) => {
       const { batchId, batchNumber } = await this.recordLotInTx(tx, {
@@ -795,7 +796,7 @@ export class BatchesService {
   ) {
     const { warehouse, item } = resolved;
     const policy = batchPolicyOf(item);
-    const today = new Date();
+    const today = companyTodayDate();
     if (warehouse) await this.lockItemStock(tx, warehouse.id, item.id);
     if (warehouse && !input.storageLocationId) {
       await this.assertNoLocatedStock(tx, companyId, warehouse.id, item);
@@ -1209,7 +1210,7 @@ export class BatchesService {
     }
     let writeOffShelf: string | null = null;
 
-    const date = input.documentDate ? dayOnly(input.documentDate) : dayOnly(new Date());
+    const date = input.documentDate ? dayOnly(input.documentDate) : companyTodayDate();
 
     return this.prisma.$transaction(async (tx) => {
       // Source availability is read and acted on under one lock per item and
@@ -1413,7 +1414,7 @@ export class BatchesService {
           `The lot holds ${batch.remainingQuantity.toFixed(MONEY_SCALE)}.` });
     }
 
-    const date = input.documentDate ? dayOnly(input.documentDate) : dayOnly(new Date());
+    const date = input.documentDate ? dayOnly(input.documentDate) : companyTodayDate();
 
     return this.prisma.$transaction(async (tx) => {
       // Both warehouses' item locks, in one fixed order, before anything is read.
@@ -1626,7 +1627,7 @@ export class BatchesService {
     scope: WarehouseScope = null,
     warehouseIds?: string[],
   ) {
-    const asOf = query.asOf ? dayOnly(query.asOf) : dayOnly(new Date());
+    const asOf = query.asOf ? dayOnly(query.asOf) : companyTodayDate();
     const days = query.days ? normalizeExpiryDays(String(query.days).split(',')) : [7, 30, 60, 90];
     const horizon = Math.max(...days, 0);
     const where: Prisma.ItemBatchWhereInput = {
@@ -1757,7 +1758,7 @@ export class BatchesService {
     scope: WarehouseScope = null,
     warehouseIds?: string[],
   ) {
-    const asOf = query.asOf ? dayOnly(query.asOf) : dayOnly(new Date());
+    const asOf = query.asOf ? dayOnly(query.asOf) : companyTodayDate();
     const days = query.days ? normalizeExpiryDays(String(query.days).split(',')) : [7, 30, 60, 90];
     const horizon = Math.max(...days, 0);
 

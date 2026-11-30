@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { companyTodayDate } from '../../common/time/company-today';
 import { InvoiceStatus, Prisma, StockDirection, StockDocumentKind } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { STOCK_VOUCHER_PENDING_APPROVAL, WRITEOFF_PENDING_APPROVAL, dedupeKey } from '../notifications/notification-kinds';
@@ -1557,7 +1558,7 @@ export class StockDocumentsService {
           // approval, and a voucher would otherwise be a way around it. Expired goods are
           // written off, which is approved by a second person and recorded as a loss.
           if (document.voucherKind === 'ISSUE' && direction === StockDirection.OUT && lotBefore?.expiryDate &&
-              lotBefore.expiryDate.toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)) {
+              lotBefore.expiryDate.toISOString().slice(0, 10) < companyTodayDate().toISOString().slice(0, 10)) {
             throw new BadRequestException({
               code: 'STOCKVOUCHER_LOT_EXPIRED',
               message: `Line ${line.lineNumber}: lot ${lotBefore.batchNumber} has expired and cannot be issued on a voucher`,

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { companyTodayDate } from '../../common/time/company-today';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -917,7 +918,7 @@ export class NotificationsService {
   /// thresholds per warehouse. Everything it decides is a row in the centre;
   /// nothing it decides changes stock, which is why it is safe to run it as
   /// often as the settings allow.
-  async scanStock(companyId: string, today: Date = new Date()) {
+  async scanStock(companyId: string, today: Date = companyTodayDate()) {
     const settingRows = await this.prisma.notificationSetting.findMany({
       where: { companyId },
     });
@@ -1242,7 +1243,7 @@ export class NotificationsService {
   /// notification rows themselves, and every row it writes is deduped by
   /// `(companyId, dedupeKey)`. Running it twice in a minute is a second reading
   /// of the same facts, not a second alarm.
-  async scanBusiness(companyId: string, today: Date = new Date()) {
+  async scanBusiness(companyId: string, today: Date = companyTodayDate()) {
     const settingRows = await this.prisma.notificationSetting.findMany({ where: { companyId } });
     const settings = new Map<string, SettingRow>(
       settingRows.map((row) => [String(row.type), row as unknown as SettingRow]),

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { companyTodayDate } from '../../common/time/company-today';
 import { Prisma } from '@prisma/client';
 
 import { roleCodeSql } from '../accounting/account-map.service';
@@ -532,8 +533,7 @@ export class InventoryAnalysisService {
     valueOnly = false,
   ) {
     const days = Math.max(filter.days ?? 90, 1);
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
+    const today = companyTodayDate();
     const horizon = new Date(today.getTime() + days * 86_400_000);
     const lots = await this.prisma.itemBatch.findMany({
       where: {

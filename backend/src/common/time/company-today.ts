@@ -17,3 +17,8 @@ export async function companyToday(prisma: Reader, companyId: string): Promise<s
   );
   return dayInZone(rows?.[0]?.timezone);
 }
+
+/** Today's company day as a Date at 00:00 UTC of that calendar day (the shape stock dates are stored in). */
+export function companyTodayDate(zone: string | null | undefined = null, at: Date = new Date()): Date {
+  return new Date(`${dayInZone(zone, at)}T00:00:00.000Z`);
+}
