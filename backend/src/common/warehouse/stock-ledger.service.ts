@@ -161,17 +161,18 @@ export class StockLedgerService {
     return this.applyShelf(tx, posting, quantity, value, allowNegative);
   }
 
-  /// While a stock count is COUNTING the counted item is frozen: stock leaving it would be counted twice (once by
+  /// While a stock count is open (COUNTING, REVIEW or APPROVED, not yet POSTED or cancelled) the counted item is frozen: stock leaving it would be counted twice (once by
   /// the shelf walk and again as a variance against the frozen figure), and stock arriving would show up as a
-  /// false surplus. Issues, transfers and receipts of a counted item are refused until the count is finished or
-  /// cancelled (design decision by ERP practice, relayed by main 30 Nov 2026; not a decision recorded from the user).
+  /// false surplus. Issues, transfers and receipts of a counted item are refused until the count is posted or
+  /// cancelled (design decision by ERP practice, relayed by main 30 Nov 2026). The count's own adjustment posts
+  /// after the session is marked POSTED, so it is not blocked by itself.
   private async assertNotFrozenByCount(tx: Prisma.TransactionClient, posting: LedgerPosting): Promise<void> {
     const sessions = (tx as unknown as { stockTakeSession?: Prisma.TransactionClient['stockTakeSession'] }).stockTakeSession;
     if (!sessions) return;
     const counting = await sessions.findFirst({
       where: {
         companyId: posting.companyId,
-        status: 'COUNTING',
+        status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] },
         OR: [{ warehouseId: posting.warehouseId as string }, { warehouseId: null, branchId: posting.branchId }],
         AND: [{ OR: [{ scope: 'FULL' }, { lines: { some: { itemId: posting.itemId } } }] }],
       },
@@ -180,7 +181,7 @@ export class StockLedgerService {
     if (counting) {
       throw new BadRequestException({
         code: 'STOCK_FROZEN_BY_COUNT',
-        message: `This item is being counted in stock count ${counting.code}, so stock cannot move in or out of it now. Finish or cancel the count first.`,
+        message: `This item is being counted in stock count ${counting.code}, so stock cannot move in or out of it now. Post or cancel the count first.`,
         params: { code: counting.code },
       });
     }
