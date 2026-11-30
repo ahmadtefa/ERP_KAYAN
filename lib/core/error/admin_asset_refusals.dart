@@ -137,6 +137,10 @@ const Map<String, List<String>> adminAssetRefusals = {
     'سطر الشراء المربوط ليس فيه صنف مخزني يُصرف. اختر سطرًا فيه صنف مخزني. لم يتغير شيء.',
     'The linked purchase line has no stocked item to issue. Choose a line with a stocked item. Nothing changed.',
   ],
+  'ASSET_LOT_ITEM': [
+    'لا يمكن تحويل صنف يتتبع بدفعات إلى أصل ثابت مباشرة من المخزون، لأن الدفعة لن تُخفَّض. أصدر الكمية من المخزون أولاً بمستند صرف أو إعدام يحدد الدفعة، ثم أعد تفعيل الأصل. لم يتغير شيء.',
+    'A lot-controlled item cannot be turned into a fixed asset straight from stock, because its lot would not be reduced. First issue the quantity with an issue or write-off document that names the lot, then activate the asset again. Nothing was changed.',
+  ],
   'ASSET_STOCK_SHORT': [
     'رصيد المخزون لا يكفي لرسملة الأصل من المخزن. أدخل البضاعة أو قلّل الكمية. لم يتغير شيء.',
     'There is not enough stock to capitalise the asset from stock. Bring the stock in or lower the quantity. Nothing changed.',

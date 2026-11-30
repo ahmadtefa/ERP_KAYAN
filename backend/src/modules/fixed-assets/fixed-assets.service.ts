@@ -17,6 +17,7 @@ import {
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { WarehouseService } from '../../common/warehouse/warehouse.service';
+import { StockLedgerService } from '../../common/warehouse/stock-ledger.service';
 import { AccountMapService } from '../accounting/account-map.service';
 import { DocumentNumberService } from '../accounting/document-number.service';
 import { PostingLine, PostingService } from '../accounting/posting.service';
@@ -66,6 +67,7 @@ export class FixedAssetsService {
     private readonly accountMap: AccountMapService,
     private readonly audit: AuditService,
     private readonly warehouses: WarehouseService,
+    private readonly ledger: StockLedgerService = new StockLedgerService(),
   ) {}
 
   /**
@@ -563,6 +565,16 @@ export class FixedAssetsService {
         if (!line?.itemId) {
           throw new BadRequestException({ code: 'ASSET_NO_STOCK_ITEM', message: 'The linked purchase line has no stocked item to issue' });
         }
+        const lotItem = await tx.item.findFirst({
+          where: { id: line.itemId, companyId },
+          select: { requiresBatch: true },
+        });
+        if (lotItem?.requiresBatch) {
+          // The movement below names no lot, so the lot's remaining quantity would stay wrong.
+          throw new BadRequestException({ code: 'ASSET_LOT_ITEM',
+            message: 'لا يمكن تحويل صنف يتتبع بدفعات إلى أصل ثابت مباشرة من المخزون لأن الدفعة لن تُخفَّض. أصدر الكمية من المخزون أولا بمستند إعدام أو صرف يحدد الدفعة، ثم أعد التفعيل. / ' +
+              'A lot-controlled item cannot be capitalised straight from stock because its lot would not be reduced. Issue the quantity first with a document that names the lot, then activate again.' });
+        }
         const warehouseId = await this.warehouses.resolve(
           tx,
           companyId,
@@ -605,18 +617,15 @@ export class FixedAssetsService {
             createdBy: userId,
           },
         });
-        await tx.stockBalance.update({
-          where: {
-            companyId_branchId_itemId: {
-              companyId,
-              branchId: asset.branchId,
-              itemId: line.itemId,
-            },
-          },
-          data: {
-            quantity: { decrement: quantity },
-            value: { decrement: asset.cost },
-          },
+        // Both books move through the one ledger service, so the warehouse
+        // balance and the branch roll-up stay equal to the movements.
+        await this.ledger.post(tx, {
+          companyId,
+          branchId: asset.branchId,
+          warehouseId,
+          itemId: line.itemId,
+          quantity: quantity.negated(),
+          value: asset.cost.negated(),
         });
       }
       return posted;
