@@ -1163,6 +1163,9 @@ export class StockTransfersService {
     const remaining = (line: typeof lines[number]) => stage === 'dispatch'
       ? line.requestedQuantity.sub(line.dispatchedQuantity)
       : line.dispatchedQuantity.sub(line.receivedQuantity).sub(line.returnedQuantity).sub(line.writtenOffQuantity);
+    // No list at all means "the whole remaining quantity". An EMPTY list is a client that lost its lines (for
+    // example a digit it could not read), so it is refused instead of moving everything.
+    if (Array.isArray(input) && input.length === 0) throw new BadRequestException({ code: 'STOCKXFER_NOTHING_AVAILABLE', message: 'No quantities were sent for this action' });
     const source = input?.length ? input : lines.filter(x => remaining(x).gt(0)).map(x => ({ lineId: x.id, quantity: remaining(x).toString() }));
     if (!source.length) throw new BadRequestException({ code: 'STOCKXFER_NOTHING_AVAILABLE', message: 'No quantities are available for this action' });
     const seen = new Set<string>();
