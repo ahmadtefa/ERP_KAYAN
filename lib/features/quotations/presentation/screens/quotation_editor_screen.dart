@@ -1940,12 +1940,24 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                 onPressed: () {
                                   final raw = template['design'];
                                   if (raw is Map) {
-                                    setState(
-                                      () => _design =
+                                    setState(() {
+                                      final applied =
                                           QuotationDocumentDesign.fromJson(
                                             Map<String, dynamic>.from(raw),
-                                          ),
-                                    );
+                                          );
+                                      // A template that names no letterhead must not
+                                      // wipe the background already chosen for this quotation.
+                                      _design =
+                                          applied.backgroundId == null &&
+                                              _design.backgroundId != null
+                                          ? applied.withLetterhead(
+                                              backgroundId: _design.backgroundId,
+                                              backgroundName: _design.backgroundName,
+                                              backgroundStretch:
+                                                  _design.backgroundStretch,
+                                            )
+                                          : applied;
+                                    });
                                     Navigator.of(dialogContext).pop();
                                     showMessage(
                                       context,
