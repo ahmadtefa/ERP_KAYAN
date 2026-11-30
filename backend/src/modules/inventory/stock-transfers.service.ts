@@ -46,6 +46,15 @@ export class StockTransfersService {
     return plannedStr > todayStr ? plannedStr : todayStr;
   }
 
+  /// The audit row is written in the same transaction as the change it records,
+  /// so a lost or failed audit write rolls the change back instead of leaving
+  /// stock that moved with no trace.
+  private async auditInTx(input: Parameters<AuditService['record']>[0], tx: Prisma.TransactionClient): Promise<void> {
+    const audit = this.audit as unknown as { recordRequired?: (i: unknown, t: unknown) => Promise<void>; record: (i: unknown) => Promise<void> };
+    if (typeof audit.recordRequired === 'function') return audit.recordRequired(input, tx);
+    return audit.record(input);
+  }
+
   async list(companyId: string, query: { status?: string; q?: string; sourceWarehouseId?: string; destinationWarehouseId?: string } = {}) {
     const where: Prisma.StockTransferWhereInput = { companyId };
     if (query.status) where.status = query.status.toUpperCase();
@@ -137,10 +146,10 @@ export class StockTransfersService {
           unitFactor: line.unitFactor, unitQuantity: line.enteredQuantity, notes: line.notes })) },
       } });
       await tx.stockTransferAction.create({ data: { companyId, transferId: transfer.id, requestKey: `CREATE:${key}`, requestHash: hash, action: 'CREATE', resultVersion: 0 } });
+      await this.auditInTx({ companyId, userId, action: 'CREATE', entity: 'stock_transfers', entityId: result, after: { documentNumber: transfer.documentNumber } }, tx);
       return transfer.id;
     }, { timeout: 30000 });
     const created = await this.findOne(companyId, result);
-    await this.audit.record({ companyId, userId, action: 'CREATE', entity: 'stock_transfers', entityId: result, after: { documentNumber: created.documentNumber } });
     await this.notifyNextStages(created);
     return created;
   }
@@ -493,8 +502,8 @@ export class StockTransfersService {
       const fullyDispatched = latestLines.every(x => x.dispatchedQuantity.gte(x.requestedQuantity));
       await tx.stockTransfer.update({ where: { id }, data: { status: fullyDispatched ? 'DISPATCHED' : 'PARTIALLY_DISPATCHED', version: { increment: 1 } } });
       await tx.stockTransferAction.update({ where: { id: currentAction.id }, data: { stockDocumentId: doc.id, resultVersion: current.version + 2 } });
+      await this.auditInTx({ companyId, userId, action: 'DISPATCH', entity: 'stock_transfers', entityId: id, after: { stockDocumentId: doc.id } }, tx);
     });
-    await this.audit.record({ companyId, userId, action: 'DISPATCH', entity: 'stock_transfers', entityId: id, after: { stockDocumentId: doc.id } });
     const dispatched = await this.findOne(companyId, id);
     await this.notifyNextStages(dispatched);
     return dispatched;
@@ -555,8 +564,8 @@ export class StockTransfersService {
       const allReceived = linesNow.every(x => x.dispatchedQuantity.gte(x.requestedQuantity) && x.receivedQuantity.add(x.returnedQuantity).add(x.writtenOffQuantity).gte(x.dispatchedQuantity));
       await tx.stockTransfer.update({ where: { id }, data: { status: allReceived ? 'RECEIVED' : 'PARTIALLY_RECEIVED', version: { increment: 1 } } });
       await tx.stockTransferAction.update({ where: { id: currentAction.id }, data: { stockDocumentId: doc.id, resultVersion: current.version + 2 } });
+      await this.auditInTx({ companyId, userId, action: 'RECEIVE', entity: 'stock_transfers', entityId: id, after: { stockDocumentId: doc.id } }, tx);
     });
-    await this.audit.record({ companyId, userId, action: 'RECEIVE', entity: 'stock_transfers', entityId: id, after: { stockDocumentId: doc.id } });
     const received = await this.findOne(companyId, id);
     await this.notifyNextStages(received);
     return received;
@@ -645,8 +654,8 @@ export class StockTransfersService {
       await tx.stockTransferAction.update({ where: { id: previous.id }, data: { stockDocumentId: settlementDocumentId, resultVersion: currentTransfer.version + 1 } });
       // Durable completion proof, committed with the state change: later status changes can never be mistaken for it.
       await tx.stockTransferAction.create({ data: { companyId, transferId: id, requestKey: `SETTLED:${requestKey.slice(requestKey.indexOf(':') + 1)}`, requestHash, action: 'SETTLE_DONE', stockDocumentId: settlementDocumentId, resultVersion: currentTransfer.version + 1 } });
+      await this.auditInTx({ companyId, userId, action: 'SETTLE', entity: 'stock_transfers', entityId: id, after: { settlementDocumentId, returns: returns.map(x=>[x.line.id,x.quantity.toString()]), writeOffs: writeOffs.map(x=>[x.line.id,x.quantity.toString()]) } }, tx);
     });
-    await this.audit.record({ companyId, userId, action: 'SETTLE', entity: 'stock_transfers', entityId: id, after: { settlementDocumentId, returns: returns.map(x=>[x.line.id,x.quantity.toString()]), writeOffs: writeOffs.map(x=>[x.line.id,x.quantity.toString()]) } });
     const settled = await this.findOne(companyId, id);
     await this.notifyNextStages(settled);
     return settled;
@@ -705,8 +714,8 @@ export class StockTransfersService {
       const unresolved = finalLines.some(line => line.dispatchedQuantity.lt(line.requestedQuantity) || line.dispatchedQuantity.gt(line.receivedQuantity.add(line.returnedQuantity).add(line.writtenOffQuantity)));
       await tx.stockTransfer.update({ where: { id }, data: { status: unresolved ? 'PARTIALLY_RECEIVED' : 'SETTLED', settlementApprovedBy: userId, settlementApprovedAt: new Date(), version: { increment: 1 } } });
       if (settlementKey) await tx.stockTransferAction.create({ data: { companyId, transferId: id, requestKey: settlementKey, requestHash: settlementHash, action: 'SETTLEMENT_APPROVED', stockDocumentId: transfer.settlementDocumentId, resultVersion: current.version + 1 } });
+      await this.auditInTx({ companyId, userId, action: 'APPROVE_TRANSFER_SETTLEMENT', entity: 'stock_transfers', entityId: id, after: { stockDocumentId: transfer.settlementDocumentId } }, tx);
     });
-    await this.audit.record({ companyId, userId, action: 'APPROVE_TRANSFER_SETTLEMENT', entity: 'stock_transfers', entityId: id, after: { stockDocumentId: transfer.settlementDocumentId } });
     const approved = await this.findOne(companyId, id);
     await this.notifyNextStages(approved);
     return approved;
@@ -867,8 +876,8 @@ export class StockTransfersService {
         if (current.status !== 'CANCELLED') await tx.stockTransfer.update({ where: { id }, data: { status: 'CANCELLED', cancelledBy: userId, cancelledAt: new Date(), version: { increment: 1 } } });
         const old = await tx.stockTransferAction.findFirst({ where: { transferId: id, requestKey: actionKey } });
         if (!old) await tx.stockTransferAction.create({ data: { companyId, transferId: id, requestKey: actionKey, requestHash: actionHash, action: 'CANCEL', resultVersion: current.version + 1 } });
+        await this.auditInTx({ companyId, userId, action: 'CANCEL_AND_REVERSE', entity: 'stock_transfers', entityId: id }, tx);
       });
-      await this.audit.record({ companyId, userId, action: 'CANCEL_AND_REVERSE', entity: 'stock_transfers', entityId: id });
       const cancelled = await this.findOne(companyId, id);
       await this.notifyNextStages(cancelled);
       return cancelled;
@@ -907,8 +916,8 @@ export class StockTransfersService {
       const updated = await tx.stockTransfer.updateMany({ where: { id, companyId, status: row.status, version: row.version }, data: { status, version: { increment: 1 }, ...extra } as never });
       if (updated.count !== 1) throw new ConflictException({ code: 'TRANSFER_CHANGED_RELOAD', message: 'Transfer changed; reload and retry' });
       await tx.stockTransferAction.create({ data: { companyId, transferId: id, requestKey, requestHash: hash, action: status, resultVersion: row.version + 1 } });
+      await this.auditInTx({ companyId, userId, action: status, entity: 'stock_transfers', entityId: id }, tx);
     });
-    await this.audit.record({ companyId, userId, action: status, entity: 'stock_transfers', entityId: id });
     const updated = await this.findOne(companyId, id);
     await this.notifyNextStages(updated);
     return updated;
