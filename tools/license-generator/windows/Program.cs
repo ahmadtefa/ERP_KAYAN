@@ -139,6 +139,57 @@ internal sealed class GeneratorWindow : Form
         if (!File.Exists(serverPath))
             throw new FileNotFoundException("The bundled local licence service is missing.", serverPath);
 
+        try
+        {
+            LaunchServer(serverPath, AppContext.BaseDirectory);
+        }
+        catch (System.ComponentModel.Win32Exception first)
+        {
+            // Windows refused to start the service from the folder the person extracted it to
+            // (error 193 and similar: a removable, network, virtual or cloud-synced drive, or a
+            // scanner holding the file). Run a copy from the local profile folder instead, which
+            // is an ordinary local disk, and say what the machine is if that fails too.
+            string local;
+            try
+            {
+                local = CopyServerToLocalProfile(serverPath);
+                LaunchServer(local, Path.GetDirectoryName(local)!);
+            }
+            catch (Exception second)
+            {
+                var drive = "unknown";
+                try { drive = new DriveInfo(Path.GetPathRoot(serverPath)!).DriveType + " " + new DriveInfo(Path.GetPathRoot(serverPath)!).DriveFormat; } catch { }
+                throw new InvalidOperationException(
+                    "The local licence service could not be started. Windows says: " + first.Message
+                    + " | second try from the local profile folder: " + second.Message
+                    + " | Windows " + Environment.OSVersion.Version + ", OS architecture "
+                    + System.Runtime.InteropServices.RuntimeInformation.OSArchitecture + ", program architecture "
+                    + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture + ", drive " + drive
+                    + ", service file size " + new FileInfo(serverPath).Length);
+            }
+        }
+    }
+
+    private static string CopyServerToLocalProfile(string source)
+    {
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "KAYAN", "KeyGenerator", "bin");
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, "KAYAN-Key-Generator-Server.exe");
+        var info = new FileInfo(source);
+        if (!File.Exists(target) || new FileInfo(target).Length != info.Length
+            || File.GetLastWriteTimeUtc(target) != info.LastWriteTimeUtc)
+        {
+            File.Copy(source, target, true);
+            File.SetLastWriteTimeUtc(target, info.LastWriteTimeUtc);
+        }
+        return target;
+    }
+
+    private void LaunchServer(string serverPath, string workingDirectory)
+    {
+        _url = null;
         var start = new ProcessStartInfo(serverPath)
         {
             UseShellExecute = false,
@@ -146,7 +197,7 @@ internal sealed class GeneratorWindow : Form
             WindowStyle = ProcessWindowStyle.Hidden,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            WorkingDirectory = AppContext.BaseDirectory
+            WorkingDirectory = workingDirectory
         };
         start.ArgumentList.Add("gui");
         start.ArgumentList.Add("--no-browser");

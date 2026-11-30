@@ -48,6 +48,8 @@ class FullBackupSection extends ConsumerStatefulWidget {
 }
 
 class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
+  bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
+
   Map<String, dynamic>? _capabilities;
   List<Map<String, dynamic>> _files = const [];
   Map<String, dynamic>? _systemCapabilities;
@@ -130,7 +132,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       _systemFiles = systemFiles;
       _restoreStatus = restoreStatus;
       _loading = false;
-      _failure = loadError == null ? null : describeApiError(loadError);
+      _failure = loadError == null ? null : describeApiError(loadError, isArabic: _ar);
     });
   }
 
@@ -176,7 +178,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       // A timeout can happen after the server has finished, but a new file
       // may also be another user's concurrent backup. Refresh the list without
       // claiming that any file belongs to this request or is restorable.
-      final message = describeApiError(error);
+      final message = describeApiError(error, isArabic: _ar);
       await _load();
       if (!mounted) return;
       setState(() {
@@ -228,7 +230,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       if (!mounted) return;
       // Same rule as the database archive: a file that appeared while the
       // request was failing is not proof that this request made it.
-      final message = describeApiError(error);
+      final message = describeApiError(error, isArabic: _ar);
       await _load();
       if (!mounted) return;
       setState(() {
@@ -301,7 +303,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
         'This backup cannot be deleted right now: either a restore is running, or this is the protective copy an earlier interrupted restore still needs. Resolve the recovery first.',
       );
     }
-    return describeApiError(error);
+    return describeApiError(error, isArabic: _ar);
   }
 
   /// The reason deletion is not offered at all, when the server protects its
@@ -359,7 +361,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       }
     } catch (error) {
       if (!mounted) return;
-      setState(() => _failure = describeApiError(error));
+      setState(() => _failure = describeApiError(error, isArabic: _ar));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -405,7 +407,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       setState(
         () => _failure = blocked
             ? _deleteBlockedMessage(error)
-            : describeApiError(error),
+            : describeApiError(error, isArabic: _ar),
       );
     }
   }
@@ -599,7 +601,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
             'Required action: address the reasons above (for example configure the restore-admin account via KAYAN_RESTORE_ADMIN_DATABASE_URL or grant CREATEDB), then try again. Technical details are in the expandable list.',
       );
     }
-    return describeApiError(error);
+    return describeApiError(error, isArabic: _ar);
   }
 
   void _startStatusPolling() {
@@ -690,7 +692,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       await _load();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _failure = describeApiError(error));
+      setState(() => _failure = describeApiError(error, isArabic: _ar));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -702,7 +704,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       picked = await pickFile(extensions: ['.kayanbackup', '.dump', '.json']);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _failure = describeApiError(error));
+      setState(() => _failure = describeApiError(error, isArabic: _ar));
       return;
     }
     if (picked == null) return;
@@ -772,7 +774,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       }
     } catch (error) {
       if (!mounted) return;
-      setState(() => _failure = describeApiError(error));
+      setState(() => _failure = describeApiError(error, isArabic: _ar));
       return;
     } finally {
       if (mounted) setState(() => _busy = false);

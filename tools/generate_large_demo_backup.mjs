@@ -457,6 +457,15 @@ const tables = {
     { companyId, key: 'PURCHASE_RETURN', prefix: 'PRET', nextValue: 1, updatedAt: now },
   ],
 };
+// A restore over a company that already holds data refuses a file that lacks a table
+// the company currently fills (BACKUP_MISSING_TABLES), because it would lose that data.
+// A real backup lists every table, empty ones as []. Do the same: every table the
+// program backs up that this generator does not fill is written as an empty list.
+const serviceSource = readFileSync(new URL('../backend/src/modules/backup/backup.service.ts', import.meta.url), 'utf8');
+const tablesBlock = serviceSource.slice(serviceSource.indexOf('const TABLES'));
+for (const [, model] of tablesBlock.slice(0, tablesBlock.indexOf('];')).matchAll(/model: '([A-Za-z]+)'/g)) {
+  if (!(model in tables)) tables[model] = [];
+}
 const counts = {};
 for (const [name, rows] of Object.entries(tables)) if (rows.length > 0) counts[name] = rows.length;
 

@@ -74,6 +74,8 @@ class BackupScreen extends ConsumerStatefulWidget {
 }
 
 class _BackupScreenState extends ConsumerState<BackupScreen> {
+  bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
+
   PickedFile? _file;
   Map<String, dynamic>? _preview;
   Map<String, dynamic>? _restored;
@@ -163,7 +165,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       picked = await pickFile(extensions: ['.json']);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _failure = describeApiError(error));
+      setState(() => _failure = describeApiError(error, isArabic: _ar));
       return;
     }
     if (picked == null) return;
@@ -209,7 +211,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       });
     } catch (error) {
       setState(() {
-        _failure = describeApiError(error);
+        _failure = describeApiError(error, isArabic: _ar);
         _busy = false;
       });
     }
@@ -279,7 +281,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       }
     } catch (error) {
       setState(() {
-        _failure = describeApiError(error);
+        _failure = describeApiError(error, isArabic: _ar);
         _busy = false;
       });
     }
@@ -316,7 +318,7 @@ class _TakingCopy extends StatelessWidget {
             summary.when(
               loading: () => const LinearProgressIndicator(),
               error: (error, _) => Text(
-                describeApiError(error),
+                describeApiError(error, isArabic: Localizations.localeOf(context).languageCode == 'ar'),
                 style: TextStyle(color: theme.colorScheme.error),
               ),
               data: (data) {

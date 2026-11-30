@@ -881,26 +881,30 @@ final fullBackupServiceProvider = Provider<FullBackupService>(
 ///
 /// Preserve the transport status and do not render an arbitrary response body.
 /// Known business rules may be translated; unknown internals stay hidden.
-String describeApiError(Object error) {
+String describeApiError(Object error, {bool isArabic = false}) {
   final status = error is DioException ? error.response?.statusCode : null;
   if (error is DioException) {
     final detail = _detailOf(error.response?.data);
-    if (detail != null) return _safeMessage(ApiFailure(detail, statusCode: status), status);
+    if (detail != null) return _safeMessage(ApiFailure(detail, statusCode: status), status, isArabic);
     switch (error.type) {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.sendTimeout:
-        return 'The server took too long to answer. Try again.';
+        return isArabic
+            ? 'استغرق الخادم وقتًا أطول من المتوقع للرد. انتظر قليلًا ثم أعد المحاولة.'
+            : 'The server took too long to answer. Try again.';
       case DioExceptionType.connectionError:
-        return 'The server could not be reached. Check that it is running.';
+        return isArabic
+            ? 'تعذّر الاتصال بالخادم. تأكد من أن البرنامج يعمل ثم أعد المحاولة.'
+            : 'The server could not be reached. Check that it is running.';
       default:
         break;
     }
   }
   if (error is DownloadFailure) {
-    return _safeMessage(ApiFailure(error.message, statusCode: error.statusCode), error.statusCode);
+    return _safeMessage(ApiFailure(error.message, statusCode: error.statusCode), error.statusCode, isArabic);
   }
-  return _safeMessage(error, status);
+  return _safeMessage(error, status, isArabic);
 }
 
 String? _detailOf(Object? data) {
@@ -917,12 +921,32 @@ String? _detailOf(Object? data) {
 /// screen cannot print a DTO field name or a stack frame either. It answers
 /// in English because these panels are read by administrators next to the
 /// server log.
-String _safeMessage(Object raw, int? status) {
+String _safeMessage(Object raw, int? status, bool isArabic) {
   final resolved = AppErrorMessageResolver(
-    isArabic: false,
+    isArabic: isArabic,
   ).resolve(raw, statusCode: status);
   final business = resolved.businessMessage;
   if (business != null && business.trim().isNotEmpty) return business;
+  if (isArabic) {
+    return switch (resolved.reason) {
+      AppErrorReason.network =>
+        'تعذّر الاتصال بالخادم. تأكد من أن البرنامج يعمل ثم أعد المحاولة.',
+      AppErrorReason.permission =>
+        'ليست لديك صلاحية لتنفيذ هذه العملية. اطلب من مدير النظام منحك الصلاحية ثم أعد المحاولة.',
+      AppErrorReason.notFound =>
+        'تعذّر العثور على السجل المطلوب. حدّث الشاشة ثم أعد المحاولة.',
+      AppErrorReason.conflict =>
+        'تغيّر هذا السجل أثناء عملك عليه. حدّث الشاشة ثم أعد المحاولة.',
+      AppErrorReason.invalidInput =>
+        'البيانات المرسلة غير صالحة، ولم يتغير شيء. راجع الملف أو الحقول ثم أعد المحاولة، وإن تكررت المشكلة فأرسل لنا صورة الشاشة.',
+      AppErrorReason.sessionExpired =>
+        'انتهت الجلسة. سجّل الدخول من جديد ثم أعد المحاولة.',
+      AppErrorReason.server =>
+        'تعذّر على الخادم إكمال الطلب. أعد المحاولة بعد قليل، وإن تكرر ذلك فأرسل لنا صورة الشاشة.',
+      AppErrorReason.unknown =>
+        'تعذّر إكمال العملية. أعد المحاولة، وإن تكرر ذلك فأرسل لنا صورة الشاشة.',
+    };
+  }
   return switch (resolved.reason) {
     AppErrorReason.network =>
       'The server could not be reached. Check that it is running.',
