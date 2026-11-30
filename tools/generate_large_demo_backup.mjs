@@ -1077,6 +1077,65 @@ ext.bankReconciliation = [{
   periodTo: dayOf(new Date(openingDate.getTime() + 60 * 86400000)), statementBalance: '0.0000', bookBalance: '0.0000', difference: '0.0000', status: 'DRAFT', notes: 'مسودة تسوية تجريبية', createdAt: now, createdBy: admin.id,
 }];
 
+// ------------------------------------------------ sales and purchase returns (credit notes), posted
+// Each return gives back (or sends back) part of one line at the cost the line left or entered at.
+const returnsInfo = { sales: [], purchase: [], salesSeq: 0, purchaseSeq: 0 };
+if (EIGHT) {
+  const A_RET = acct('04010102');
+  const retDate = (inv, days) => cap(new Date(new Date(inv.invoiceDate).getTime() + days * 86400000));
+  const salesOriginals = [...salesInvoices.filter((i) => i.paidAmount === '0').slice(20, 22), ...salesInvoices.filter((i) => i.paidAmount === '0').slice(60, 66)];
+  for (const inv of salesOriginals) {
+    const line = salesInvoiceLines.find((l) => l.invoiceId === inv.id);
+    const out = movements.find((m) => m.referenceId === inv.id && m.itemId === line.itemId && m.direction === 'OUT');
+    if (!line || !out) continue;
+    const item = items.find((x) => x.id === line.itemId), warehouse = warehouseById[out.warehouseId];
+    const q = Math.max(1, Math.floor(Number(line.quantity) / 2));
+    if (q > Number(line.quantity)) continue;
+    const d = retDate(inv, 4), crId = uuid(81);
+    returnsInfo.salesSeq += 1;
+    const number = `SRET-2026-${pad(returnsInfo.salesSeq, 4)}`;
+    const sub = q * centsOf(line.unitPrice), tax = Math.round(sub * 0.14), unit = Number(out.unitCost) * 100;
+    const cost = Math.round(q * unit);
+    const entry = journal(d, `Sales return ${number}`, [
+      { account: A_RET, debit: sub, credit: 0 }, { account: ACC.vatOut, debit: tax, credit: 0 }, { account: ACC.ar, debit: 0, credit: sub + tax },
+      { account: ACC.inventory, debit: cost, credit: 0 }, { account: ACC.cogs, debit: 0, credit: cost },
+    ]);
+    const je = journalEntries.find((x) => x.id === entry.id); je.sourceType = 'SALES_RETURN'; je.sourceId = crId; je.sourceNumber = number;
+    const batch = out.batchId ? batches.find((b) => b.id === out.batchId) : null;
+    movement({ warehouse, item, date: d, direction: 'IN', quantity: q, unitCost: unit, refType: 'SALES_RETURN', refId: crId, refNumber: number, batch, notes: `Return of ${inv.invoiceNumber}` });
+    salesInvoices.push({ ...inv, id: crId, invoiceNumber: number, invoiceDate: dayOf(d), dueDate: null, documentType: 'CREDIT_NOTE', originalInvoiceId: inv.id, returnReason: 'مرتجع جزئي بسبب عدم المطابقة', subTotal: money(sub), taxAmount: money(tax), totalAmount: money(sub + tax),
+      paidAmount: '0', costOfGoods: money(cost), journalEntryId: entry.id, postedAt: iso(d), createdAt: iso(d), updatedAt: iso(d) });
+    const lineId = uuid(82);
+    salesInvoiceLines.push({ id: lineId, invoiceId: crId, lineNumber: 1, itemId: line.itemId, description: line.description, quantity: qty(q), unitPrice: line.unitPrice, taxRate: '14', taxAmount: money(tax), lineTotal: money(sub), unitCost: line.unitCost, costTotal: money(cost), originalLineId: line.id });
+    line.returnedQuantity = qty(q); line.returnedSubTotal = money(sub); line.returnedCostTotal = money(cost); line.returnedTaxTotal = money(tax);
+    returnsInfo.sales.push({ id: crId, originalId: inv.id, total: sub + tax, date: d });
+  }
+  const purchaseOriginals = [...purchaseInvoices.filter((i) => i.paidAmount === '0').slice(10, 12), ...purchaseInvoices.filter((i) => i.paidAmount === '0').slice(30, 34)];
+  for (const inv of purchaseOriginals) {
+    const line = purchaseInvoiceLines.find((l) => l.invoiceId === inv.id && !items.find((x) => x.id === l.itemId)._lot);
+    if (!line) continue;
+    const inMove = movements.find((m) => m.referenceId === inv.id && m.itemId === line.itemId && m.direction === 'IN');
+    const item = items.find((x) => x.id === line.itemId), warehouse = warehouseById[inMove.warehouseId];
+    const have = stock.get(key(warehouse.id, item.id));
+    const q = Math.min(Math.max(1, Math.floor(Number(line.quantity) / 4)), Math.floor(have.qty));
+    if (q < 1) continue;
+    const d = retDate(inv, 6), crId = uuid(71);
+    returnsInfo.purchaseSeq += 1;
+    const number = `PRET-2026-${pad(returnsInfo.purchaseSeq, 4)}`;
+    const unit = Number(inMove.unitCost) * 100, sub = Math.round(q * unit), tax = Math.round(sub * 0.14);
+    const entry = journal(d, `Purchase return ${number}`, [
+      { account: ACC.ap, debit: sub + tax, credit: 0 }, { account: ACC.inventory, debit: 0, credit: sub }, { account: ACC.vatIn, debit: 0, credit: tax },
+    ]);
+    const je = journalEntries.find((x) => x.id === entry.id); je.sourceType = 'PURCHASE_RETURN'; je.sourceId = crId; je.sourceNumber = number;
+    movement({ warehouse, item, date: d, direction: 'OUT', quantity: q, unitCost: unit, refType: 'PURCHASE_RETURN', refId: crId, refNumber: number, batch: null, notes: `Return of ${inv.invoiceNumber}` });
+    purchaseInvoices.push({ ...inv, id: crId, invoiceNumber: number, invoiceDate: dayOf(d), dueDate: null, supplierReference: null, documentType: 'CREDIT_NOTE', originalInvoiceId: inv.id, returnReason: 'مرتجع للمورد: عدم مطابقة المواصفات', subTotal: money(sub), taxAmount: money(tax), totalAmount: money(sub + tax),
+      paidAmount: '0', journalEntryId: entry.id, postedAt: iso(d), createdAt: iso(d), updatedAt: iso(d) });
+    purchaseInvoiceLines.push({ id: uuid(72), invoiceId: crId, lineNumber: 1, itemId: line.itemId, description: line.description, quantity: qty(q), unitPrice: line.unitPrice, taxRate: '14', taxAmount: money(tax), lineTotal: money(sub), originalLineId: line.id });
+    line.returnedQuantity = qty(q); line.returnedSubTotal = money(sub); line.returnedCostTotal = money(sub); line.returnedTaxTotal = money(tax);
+    returnsInfo.purchase.push({ id: crId, originalId: inv.id, total: sub + tax, date: d });
+  }
+}
+
 // -------------------------------------------------------------- balances
 const stockBalances = new Map();
 const warehouseStockBalances = [];
@@ -1261,6 +1320,15 @@ if (EIGHT) {
     const sub = Number(inv.subTotal), tax = Number(inv.taxAmount), tot = Number(inv.totalAmount);
     rawExt.purchase_invoice_fx.push({ invoiceId: inv.id, companyId, currency: 'EUR', rate: eur.toFixed(8), rateSource: 'TABLE', foreignSubTotal: f4(sub / eur), foreignTaxAmount: f4(tax / eur), foreignTotal: f4(tot / eur), foreignPaid: '0.0000', createdAt: inv.createdAt, foreignReturned: '0.0000' });
   }
+  rawExt.return_fx = [];
+  for (const r of returnsInfo.sales) {
+    const fx = rawExt.sales_invoice_fx.find((x) => x.invoiceId === r.originalId);
+    if (fx) { const fa = r.total / 100 / Number(fx.rate); fx.foreignReturned = f4(fa); rawExt.return_fx.push({ returnId: r.id, companyId, side: 'SALES', invoiceId: r.originalId, currency: fx.currency, rate: fx.rate, foreignAmount: f4(fa), createdAt: iso(r.date) }); }
+  }
+  for (const r of returnsInfo.purchase) {
+    const fx = rawExt.purchase_invoice_fx.find((x) => x.invoiceId === r.originalId);
+    if (fx) { const fa = r.total / 100 / Number(fx.rate); fx.foreignReturned = f4(fa); rawExt.return_fx.push({ returnId: r.id, companyId, side: 'PURCHASE', invoiceId: r.originalId, currency: fx.currency, rate: fx.rate, foreignAmount: f4(fa), createdAt: iso(r.date) }); }
+  }
   // payment term approvals for four unpaid invoices
   rawExt.sales_invoice_term_approvals = salesInvoices.filter((i) => i.paidAmount === '0').slice(40, 44).map((inv) => ({
     id: uuid(179), companyId, invoiceId: inv.id, customerId: inv.customerId, invoiceUpdatedAt: inv.updatedAt.replace('Z', ''), overdueAmount: `${inv.totalAmount}00`, reason: 'موافقة استثنائية: العميل منتظم في السداد', approvedBy: admin.id, approvedAt: inv.postedAt.replace('Z', ''),
@@ -1347,8 +1415,8 @@ const tables = {
     { companyId, key: 'JOURNAL', prefix: 'JE', nextValue: journalSeq + 1, updatedAt: now },
     { companyId, key: 'SALES_INVOICE', prefix: 'SINV', nextValue: salesSeq + 1, updatedAt: now },
     { companyId, key: 'PURCHASE_INVOICE', prefix: 'PINV', nextValue: purchaseSeq + 1, updatedAt: now },
-    { companyId, key: 'SALES_RETURN', prefix: 'SRET', nextValue: 1, updatedAt: now },
-    { companyId, key: 'PURCHASE_RETURN', prefix: 'PRET', nextValue: 1, updatedAt: now },
+    { companyId, key: 'SALES_RETURN', prefix: 'SRET', nextValue: returnsInfo.salesSeq + 1, updatedAt: now },
+    { companyId, key: 'PURCHASE_RETURN', prefix: 'PRET', nextValue: returnsInfo.purchaseSeq + 1, updatedAt: now },
     { companyId, key: 'OPENING_BALANCE', prefix: 'OB', nextValue: (seqs.OB ?? 0) + 1, updatedAt: now },
     { companyId, key: 'RECEIPT_VOUCHER', prefix: 'RC', nextValue: (seqs.RC ?? 0) + 1, updatedAt: now },
     { companyId, key: 'PAYMENT_VOUCHER', prefix: 'PV', nextValue: (seqs.PV ?? 0) + 1, updatedAt: now },
