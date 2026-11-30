@@ -411,7 +411,11 @@ export class InventoryAnalysisService {
         reorder: setting.reorderQuantity.toFixed(MONEY_SCALE),
         maximum: setting.maxQuantity.toFixed(MONEY_SCALE),
         shortage: side === 'below'
-          ? setting.reorderQuantity.minus(onHand).toFixed(MONEY_SCALE)
+          // Never negative: with no reorder level set the minimum is the target, and a surplus is no shortage.
+          ? Prisma.Decimal.max(
+              (setting.reorderQuantity.greaterThan(0) ? setting.reorderQuantity : setting.minQuantity).minus(onHand),
+              new Prisma.Decimal(0),
+            ).toFixed(MONEY_SCALE)
           : '0.0000',
       }));
     return {
