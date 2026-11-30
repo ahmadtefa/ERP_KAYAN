@@ -621,11 +621,11 @@ export class InventoryAnalysisService {
             ? { fromWarehouseId: { in: filter.warehouseIds }, toWarehouseId: { in: filter.warehouseIds } }
             : kind === 'COUNT'
               ? { toWarehouseId: { in: filter.warehouseIds } }
-              : { fromWarehouseId: { in: filter.warehouseIds } }),
+              : { OR: [{ fromWarehouseId: { in: filter.warehouseIds } }, { toWarehouseId: { in: filter.warehouseIds } }] }),
         } : filter.warehouseId ? {
           ...(kind === 'TRANSFER'
             ? { fromWarehouseId: filter.warehouseId, toWarehouseId: filter.warehouseId }
-            : kind === 'COUNT' ? { toWarehouseId: filter.warehouseId } : { fromWarehouseId: filter.warehouseId }),
+            : kind === 'COUNT' ? { toWarehouseId: filter.warehouseId } : { OR: [{ fromWarehouseId: filter.warehouseId }, { toWarehouseId: filter.warehouseId }] }),
         } : {}),
         ...this.rangeWhere(filter, 'documentDate'),
       },
@@ -649,7 +649,8 @@ export class InventoryAnalysisService {
         documentDate: document.documentDate,
         status: document.status,
         reason: document.reason,
-        fromWarehouse: document.fromWarehouse?.code ?? null,
+        // A write-off keeps its warehouse in toWarehouse; show it as the source.
+        fromWarehouse: document.fromWarehouse?.code ?? (kind === 'WRITE_OFF' ? document.toWarehouse?.code ?? null : null),
         toWarehouse: document.toWarehouse?.code ?? null,
         approvedBy: document.approvedBy,
         approvedAt: document.approvedAt,

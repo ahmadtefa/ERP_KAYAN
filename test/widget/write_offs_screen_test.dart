@@ -64,15 +64,16 @@ class _WriteOffsApi extends ApiClient {
         'counterpartyName': null,
         'reviewedAt': null,
         'reviewedBy': null,
-        'fromWarehouseId': 'wh-1',
-        'toWarehouseId': null,
-        'fromWarehouse': {
+        // The server stores a write-off's warehouse in toWarehouse only.
+        'fromWarehouseId': null,
+        'toWarehouseId': 'wh-1',
+        'fromWarehouse': null,
+        'toWarehouse': {
           'id': 'wh-1',
           'code': 'MAIN',
           'nameEn': 'Main store',
           'nameAr': 'المخزن الرئيسي',
         },
-        'toWarehouse': null,
         'createdById': 'someone-else',
         'createdByName': 'sara',
         'postedById': null,
@@ -102,15 +103,16 @@ class _WriteOffsApi extends ApiClient {
         'counterpartyName': null,
         'reviewedAt': null,
         'reviewedBy': null,
-        'fromWarehouseId': 'wh-1',
-        'toWarehouseId': null,
-        'fromWarehouse': {
+        // The server stores a write-off's warehouse in toWarehouse only.
+        'fromWarehouseId': null,
+        'toWarehouseId': 'wh-1',
+        'fromWarehouse': null,
+        'toWarehouse': {
           'id': 'wh-1',
           'code': 'MAIN',
           'nameEn': 'Main store',
           'nameAr': 'المخزن الرئيسي',
         },
-        'toWarehouse': null,
         'createdById': signedBySelf ? 'u' : 'someone-else',
         'createdByName': 'me',
         'postedById': null,

@@ -82,7 +82,8 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
   }
 
   String _warehouseName(Json row) {
-    final warehouse = row['fromWarehouse'];
+    // The server stores a write-off's warehouse in toWarehouse (fromWarehouse stays empty).
+    final warehouse = row['toWarehouse'] ?? row['fromWarehouse'];
     if (warehouse is! Map) return '';
     final json = Map<String, dynamic>.from(warehouse);
     return localizedRecordName(json, arabic: _arabic);
