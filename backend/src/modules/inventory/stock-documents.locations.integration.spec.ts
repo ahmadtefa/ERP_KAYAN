@@ -317,6 +317,18 @@ const vmReady =
     expect(shelfAfter.b).toBeGreaterThanOrEqual(0);
   });
 
+  it('a write-off for warehouse 2 that names a lot of warehouse 1 is refused (335 #10)', async () => {
+    const lotId = await batch();
+    let err: any;
+    try {
+      await documents.create(COMPANY, BRANCH, USER, {
+        kind: 'write_off', documentDate: '2026-11-08', toWarehouseId: WAREHOUSE_2, branchId: BRANCH, reason: 'damaged',
+        lines: [{ itemId: ITEM, quantity: -1, batchId: lotId }],
+      } as never);
+    } catch (e) { err = e; }
+    expect(err?.response?.code).toBe('STOCKVOUCHER_LINE_LOT_MISMATCH');
+  });
+
   it('write-off that names no lot is booked against the warehouse lot, so the lot card and the shelf agree (388/391)', async () => {
     const id = await writeOff({});
     const line = await one(db, `SELECT "batchId" b FROM stock_document_lines WHERE "documentId"=$1`, [id]);

@@ -556,10 +556,12 @@ export class StockDocumentsService {
         let batchId: string | null = null;
         if (raw.batchId) {
           const lot = await batchModel.findFirst({
-            where: { id: String(raw.batchId), companyId, itemId: item.id, deletedAt: null },
+            // The lot must also sit in the warehouse the line moves stock in or out of; a lot of
+            // warehouse A named on a document for warehouse B would empty B's shelf and lower A's lot.
+            where: { id: String(raw.batchId), companyId, itemId: item.id, deletedAt: null, ...((kind === StockDocumentKind.TRANSFER ? dto.fromWarehouseId : dto.toWarehouseId) ? { warehouseId: String(kind === StockDocumentKind.TRANSFER ? dto.fromWarehouseId : dto.toWarehouseId) } : {}) },
             select: { id: true },
           });
-          if (!lot) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_LOT_MISMATCH', message: `Line ${index + 1}: the lot does not belong to this item` });
+          if (!lot) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_LOT_MISMATCH', message: `Line ${index + 1}: the lot does not belong to this item or is not in this warehouse` });
           batchId = lot.id;
         }
         // On a transfer the named shelf is the one the goods leave from, in the

@@ -102,8 +102,8 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'Line {line}: lot {lot} expired on {expiry}, and expired goods are not issued on a voucher. Create a write-off for the expired quantity so a second person can approve it, or choose a valid lot. The voucher was not posted.',
   ],
   'STOCKVOUCHER_LINE_LOT_MISMATCH': [
-    'الدفعة المختارة لا تخص هذا الصنف. اختر دفعة الصنف نفسه ثم احفظ. لم يُحفظ شيء.',
-    'The chosen lot does not belong to this item. Choose a lot of the same item and save. Nothing was saved.',
+    'الدفعة المختارة لا تخص هذا الصنف أو ليست في مخزن المستند. اختر دفعة الصنف نفسه من المخزن المحدد ثم احفظ. لم يُحفظ شيء.',
+    'The chosen lot does not belong to this item or is not in the document warehouse. Choose a lot of the same item from the selected warehouse and save. Nothing was saved.',
   ],
   'STOCKDOC_SOURCE_BRANCH_INVALID': [
     'الفرع المُرسِل ليس من فروع هذه الشركة. اختر فرعًا من القائمة ثم أعد المحاولة. لم يُحفظ شيء.',
