@@ -89,12 +89,12 @@ const vmReady =
   afterEach(async () => { await prisma.$disconnect(); });
 
   it('two issues of 5 from a shelf of 7: exactly one posts, the loser stays a draft, never negative', async () => {
-    const receipt = await draftIssue('race-receipt-01', '7');
+    const receipt = await draftIssue('race-receipt-000001', '7');
     await service.post(COMPANY, USER, receipt.id);
     expect(await balance()).toBe(7);
 
-    const first = await draftIssue('race-issue-01', '-5');
-    const second = await draftIssue('race-issue-02', '-5');
+    const first = await draftIssue('race-issue-0000001', '-5');
+    const second = await draftIssue('race-issue-0000002', '-5');
     const results = await Promise.allSettled([
       service.post(COMPANY, USER, first.id),
       service.post(COMPANY, USER, second.id),
