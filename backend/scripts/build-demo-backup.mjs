@@ -36,7 +36,7 @@
  * databases are created and dropped, and both names are chosen here.
  */
 import { booksOf } from './trial-balance-books.mjs';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   mkdirSync,
   readdirSync,
@@ -52,6 +52,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const backendDir = join(here, '..');
 
 const PSQL = process.env.PSQL ?? 'psql';
+/// The build the file is produced against. A company file carries that build's
+/// permission catalogue, so the commit is written into its header and a
+/// mismatch is visible instead of surfacing later as missing grants.
+const BUILD_COMMIT =
+  process.env.KAYAN_BUILD_COMMIT ??
+  (() => {
+    try {
+      return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: backendDir, encoding: 'utf8' }).trim();
+    } catch {
+      return '';
+    }
+  })();
+process.env.KAYAN_BUILD_COMMIT = BUILD_COMMIT;
 const PG_RESTORE = process.env.PG_RESTORE ?? 'pg_restore';
 const DEMO_URL =
   process.env.DATABASE_URL ??

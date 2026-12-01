@@ -48,6 +48,11 @@ export interface BackupFile {
   format: typeof BACKUP_FORMAT;
   version: number;
   createdAt: string;
+  /// The build that wrote the file, when it knows it. A company file carries
+  /// the permission catalogue of the build that produced it, so a restore on a
+  /// different build must be able to see the mismatch instead of discovering
+  /// it as missing grants afterwards.
+  generatedFromCommit?: string | null;
   companyId: string;
   companyCode: string;
   companyName: string;
@@ -497,6 +502,7 @@ export class BackupService {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
       createdAt: new Date().toISOString(),
+      generatedFromCommit: process.env.KAYAN_BUILD_COMMIT ?? null,
       companyId: company.id,
       companyCode: company.code,
       companyName: company.nameAr ?? company.nameEn,
@@ -901,6 +907,18 @@ export class BackupService {
           select: { id: true, isSuperAdmin: true },
         })
       : null;
+    // A file carries the permission catalogue of the build that wrote it. A
+    // different build is not a refusal - the access repair below is what makes
+    // an older file safe - but the mismatch belongs in the log and the audit
+    // record rather than being discovered later as missing grants.
+    const fileBuild = file.generatedFromCommit ?? null;
+    const runningBuild = process.env.KAYAN_BUILD_COMMIT ?? null;
+    if (fileBuild && runningBuild && fileBuild !== runningBuild) {
+      this.logger.warn(
+        `Restoring a company file written by build ${fileBuild} on build ${runningBuild}: role grants are repaired to this build's catalogue.`,
+      );
+    }
+
     let hasData = false;
     let safetyBackup = '';
     const written: Record<string, number> = {};
@@ -1151,6 +1169,8 @@ export class BackupService {
               safetyBackup,
               written,
               accessReconciled: access,
+              fileBuild,
+              runningBuild,
             } as never,
           },
         });
