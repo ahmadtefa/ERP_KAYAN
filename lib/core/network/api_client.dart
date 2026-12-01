@@ -1,12 +1,113 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/app_config.dart';
 import '../error/failure.dart';
 import '../logging/app_logger.dart';
 import '../storage/token_store.dart';
+
+/// Where a retry key lives between attempts.
+///
+/// A key has to outlive the process: if the app is closed while a save's answer
+/// is missing, reopening it and pressing the button again must carry the same
+/// key, or the server books a second document. It lives exactly as long as the
+/// server honours it, which is 24 hours.
+abstract class RetryKeyStore {
+  Future<({String path, String key, DateTime at})?> read(String signature);
+  Future<void> write(String signature, {required String path, required String key, required DateTime at});
+  Future<void> remove(String signature);
+  /// Forgets every pending key for a path: once a write to that path has
+  /// succeeded, an older unanswered intent is stale, and replaying its stored
+  /// answer would tell the user a save happened when it did not.
+  Future<void> removePath(String path);
+}
+
+/// The real store: one JSON map in the app's preferences.
+class PreferencesRetryKeyStore implements RetryKeyStore {
+  static const _storeKey = 'retry-keys-v1';
+  /// When the platform store is not reachable (a unit test, or a device where
+  /// preferences failed to open), the keys live here instead: a lost retry key
+  /// would duplicate a document, so the fallback is memory, never nothing.
+  static Map<String, dynamic>? _fallback;
+
+  Future<Map<String, dynamic>> _all() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final raw = preferences.getString(_storeKey);
+      if (raw == null || raw.isEmpty) return <String, dynamic>{};
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } on Object {
+      return Map<String, dynamic>.from(_fallback ?? const {});
+    }
+  }
+
+  Future<void> _save(Map<String, dynamic> all) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(_storeKey, jsonEncode(all));
+    } on Object {
+      _fallback = Map<String, dynamic>.from(all);
+    }
+  }
+
+  @override
+  Future<({String path, String key, DateTime at})?> read(String signature) async {
+    final all = await _all();
+    final entry = all[signature];
+    if (entry is! Map) return null;
+    final path = entry['path'];
+    final key = entry['key'];
+    final at = DateTime.tryParse('${entry['at'] ?? ''}');
+    if (path is! String || key is! String || at == null) return null;
+    return (path: path, key: key, at: at);
+  }
+
+  @override
+  Future<void> write(String signature, {required String path, required String key, required DateTime at}) async {
+    final all = await _all();
+    all[signature] = {'path': path, 'key': key, 'at': at.toIso8601String()};
+    await _save(all);
+  }
+
+  @override
+  Future<void> remove(String signature) async {
+    final all = await _all();
+    if (all.remove(signature) == null) return;
+    await _save(all);
+  }
+
+  @override
+  Future<void> removePath(String path) async {
+    final all = await _all();
+    final before = all.length;
+    all.removeWhere((_, entry) => entry is Map && entry['path'] == path);
+    if (all.length != before) await _save(all);
+  }
+}
+
+/// The test store, and the fallback when preferences are unavailable.
+class MemoryRetryKeyStore implements RetryKeyStore {
+  final Map<String, ({String path, String key, DateTime at})> _entries = {};
+
+  @override
+  Future<({String path, String key, DateTime at})?> read(String signature) async => _entries[signature];
+
+  @override
+  Future<void> write(String signature, {required String path, required String key, required DateTime at}) async {
+    _entries[signature] = (path: path, key: key, at: at);
+  }
+
+  @override
+  Future<void> remove(String signature) async => _entries.remove(signature);
+
+  @override
+  Future<void> removePath(String path) async =>
+      _entries.removeWhere((_, entry) => entry.path == path);
+}
 
 /// Thin, testable wrapper around [Dio].
 ///
@@ -21,8 +122,9 @@ import '../storage/token_store.dart';
 /// would make one of them look like a stolen token and end the session. That
 /// is why [_refreshSession] shares one in-flight future between every caller.
 class ApiClient {
-  ApiClient(this._config, this._tokenStore, {Dio? dio})
-    : _dio =
+  ApiClient(this._config, this._tokenStore, {Dio? dio, RetryKeyStore? retryKeys})
+    : _retryKeys = retryKeys ?? PreferencesRetryKeyStore(),
+      _dio =
           dio ??
           Dio(
             BaseOptions(
@@ -227,11 +329,11 @@ class ApiClient {
     final signature = '$path\n${_bodySignature(body)}';
     var key = idempotencyKey;
     if (key == null && !exempt) {
-      final pending = _pendingKeys[signature];
+      final pending = await _retryKeys.read(signature);
       key = pending != null && DateTime.now().difference(pending.at) < _pendingKeyLife
           ? pending.key
           : const Uuid().v4();
-      _pendingKeys[signature] = (key: key, at: DateTime.now());
+      await _retryKeys.write(signature, path: path, key: key, at: DateTime.now());
     }
     try {
       final result = await _write(
@@ -243,7 +345,11 @@ class ApiClient {
           ),
         ),
       );
-      _pendingKeys.remove(signature);
+      // The answer arrived: this intent is finished, and any older unanswered
+      // intent on the same path is stale too - replaying its stored answer
+      // would report a save that never happened.
+      await _retryKeys.remove(signature);
+      await _retryKeys.removePath(path);
       return result;
     } on Failure catch (failure) {
       // Keep the key when the outcome is unknown or the first attempt is still
@@ -251,14 +357,16 @@ class ApiClient {
       final status = failure is ApiFailure ? failure.statusCode : null;
       final unknown = failure is NetworkFailure ||
           (status != null && (status >= 500 || status == 409 || status == 429));
-      if (!unknown) _pendingKeys.remove(signature);
+      if (!unknown) await _retryKeys.remove(signature);
       rethrow;
     }
   }
 
   static const _noIdempotencyPaths = <String>['/auth/', '/setup', '/backup', '/licen'];
-  static const _pendingKeyLife = Duration(minutes: 10);
-  final Map<String, ({String key, DateTime at})> _pendingKeys = {};
+  /// The server honours a key for 24 hours; a key is kept exactly that long,
+  /// so a restart between the attempt and the retry cannot lose it.
+  static const _pendingKeyLife = Duration(hours: 24);
+  final RetryKeyStore _retryKeys;
 
   static String _bodySignature(Object? body) {
     try {

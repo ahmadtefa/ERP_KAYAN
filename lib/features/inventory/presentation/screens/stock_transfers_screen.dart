@@ -209,23 +209,15 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
       final items = await api.getList('/inventory/items');
       final batches = await api.getList('/inventory/batches');
       if (!mounted) return;
-      String? lastBody;
-      String lastKey = '';
       // The dialog sends the request itself, so a refusal leaves it open with
-      // everything typed. The same body keeps the same key (a retry after an
-      // uncertain answer cannot double-create); a changed body gets a new one.
+      // everything typed. The retry key is the client's own: kept per path and
+      // body, surviving a restart for as long as the server honours it, and
+      // dropped once the request is answered - so the same body retried after
+      // an uncertain answer cannot double-create, and a changed body is a new
+      // request.
       Future<Object?> submit(Json body) async {
-        final encoded = jsonEncode(body);
-        if (encoded != lastBody) {
-          lastBody = encoded;
-          lastKey = 'create-${DateTime.now().microsecondsSinceEpoch}';
-        }
         try {
-          await api.post(
-            '/inventory/stock-transfers',
-            body: body,
-            idempotencyKey: lastKey,
-          );
+          await api.post('/inventory/stock-transfers', body: body);
           return null;
         } catch (e) {
           return e;

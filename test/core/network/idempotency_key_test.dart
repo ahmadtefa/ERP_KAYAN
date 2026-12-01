@@ -31,12 +31,17 @@ class _ScriptedAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-ApiClient _client(_ScriptedAdapter adapter) {
+ApiClient _client(_ScriptedAdapter adapter, {RetryKeyStore? retryKeys}) {
   final dio = Dio(BaseOptions(
     baseUrl: 'http://127.0.0.1:3210/api/v1',
     validateStatus: (s) => s != null && s < 400,
   ))..httpClientAdapter = adapter;
-  return ApiClient(AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'), FakeTokenStore(), dio: dio);
+  return ApiClient(
+    AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
+    FakeTokenStore(),
+    dio: dio,
+    retryKeys: retryKeys ?? MemoryRetryKeyStore(),
+  );
 }
 
 void main() {
@@ -49,6 +54,35 @@ void main() {
     expect(adapter.keys[0], isNotNull);
     expect(adapter.keys[1], adapter.keys[0]);
     expect(adapter.keys[2], isNot(adapter.keys[0]));
+  });
+
+  test('a retry key survives a restart: the reopened app carries the same key', () async {
+    final store = MemoryRetryKeyStore();
+    final first = _ScriptedAdapter([null, 201]);
+    await expectLater(
+      _client(first, retryKeys: store).post('/inventory/stock-documents', body: {'kind': 'ADJUSTMENT'}),
+      throwsA(isA<NetworkFailure>()),
+    );
+    // A new client is a restarted app: it must find the key the first attempt
+    // left behind, or the server books a second draft.
+    final second = _ScriptedAdapter([201]);
+    await _client(second, retryKeys: store).post('/inventory/stock-documents', body: {'kind': 'ADJUSTMENT'});
+    expect(second.keys.single, first.keys.single);
+  });
+
+  test('a success on the same path makes an older unanswered intent stale: same body, new key', () async {
+    final store = MemoryRetryKeyStore();
+    final adapter = _ScriptedAdapter([null, 201, 201]);
+    final api = _client(adapter, retryKeys: store);
+    // Save 5: the answer is lost.
+    await expectLater(api.post('/inventory/stock-takes/t1/count', body: {'q': '5'}), throwsA(isA<NetworkFailure>()));
+    // Edit to 6: a different body, its own key, and it succeeds.
+    await api.post('/inventory/stock-takes/t1/count', body: {'q': '6'});
+    // Back to 5: a new request, not a replay of the first answer.
+    await api.post('/inventory/stock-takes/t1/count', body: {'q': '5'});
+    expect(adapter.keys[1], isNot(adapter.keys[0]));
+    expect(adapter.keys[2], isNot(adapter.keys[0]));
+    expect(adapter.keys[2], isNot(adapter.keys[1]));
   });
 
   test('a final refusal forgets the key, a different body never shares one, sign-in has none', () async {
