@@ -357,6 +357,26 @@ const vmReady =
     await documents.post(COMPANY, USER,id);await documents.reverse(COMPANY,USER,id);
     expect({a:await shelf(SHELF),b:await shelf(SHELF_W2),w1:await wh(WAREHOUSE),w2:await wh(WAREHOUSE_2),l1:await lot(WAREHOUSE),l2:await lot(WAREHOUSE_2)}).toEqual(before);
   });
+  it('database trigger refuses a reversal whose movements land in a closed period', async () => {
+    const id = await draft({ batchId: await batch(), storageLocationId: SHELF, toStorageLocationId: SHELF_W2 });
+    await documents.post(COMPANY, USER, id);
+    // reverse() has no application-level period check: this refusal has to
+    // come from the stock_movements trigger itself, and the document and
+    // every balance must stay exactly as the post left them.
+    await db.exec(`
+      INSERT INTO fiscal_periods
+        (id, "companyId", code, "nameEn", "nameAr", "startDate", "endDate", status, "closedAt", "closedBy", "updatedAt")
+      VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', '${COMPANY}', 'CL-1', 'Closed', 'مغلقة',
+              CURRENT_DATE - 1, CURRENT_DATE + 1, 'CLOSED', now(), '${USER}', now());
+    `);
+    const before = { a: await shelf(SHELF), c: await shelf(SHELF_W2), w1: await wh(WAREHOUSE), w2: await wh(WAREHOUSE_2), l1: await lot(WAREHOUSE), l2: await lot(WAREHOUSE_2) };
+    const err = await failure(documents.reverse(COMPANY, USER, id));
+    expect(err).not.toBeNull();
+    expect(String((err as { message?: string }).message)).toContain('Fiscal period is closed');
+    expect({ a: await shelf(SHELF), c: await shelf(SHELF_W2), w1: await wh(WAREHOUSE), w2: await wh(WAREHOUSE_2), l1: await lot(WAREHOUSE), l2: await lot(WAREHOUSE_2) }).toEqual(before);
+    expect((await one(db, `SELECT status FROM stock_documents WHERE id=$1`, [id])).status).toBe('POSTED');
+    expect((await one(db, `SELECT count(*)::text c FROM stock_movements WHERE "referenceId"=$1 AND "referenceType"='STOCK_DOCUMENT_REVERSAL'`, [id])).c).toBe('0');
+  });
   it('writeoff post reverse restores exact shelf lot warehouse branch values',async()=>{
     const id=await writeOff({batchId:await batch(),storageLocationId:SHELF});const before={a:await shelf(SHELF),w:await wh(WAREHOUSE),l:await lot(WAREHOUSE)};
     await documents.post(COMPANY, APPROVER,id);await documents.reverse(COMPANY,USER,id);
