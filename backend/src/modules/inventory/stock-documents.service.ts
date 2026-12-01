@@ -931,6 +931,11 @@ export class StockDocumentsService {
         if (document.voucherKind === 'RECEIPT' && costMissing && !preserveHiddenCost && !keeperNewLine) {
           throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_UNIT_COST_REQUIRED', message: `Line ${index + 1}: receipt unit cost is required` });
         }
+        if (keeperNewLine && (item as { purchasePrice?: unknown }).purchasePrice == null) {
+          // Same rule as creating the document: a keeper cannot type a cost, so an item with no
+          // catalogue price would enter the stock and the books at zero without anyone noticing.
+          throw new BadRequestException({ code: 'STOCKVOUCHER_KEEPER_RECEIPT_NO_PRICE', message: `Line ${index + 1}: the item has no purchase price, so a receipt without cost permission would be valued at zero. Ask an accountant to set the purchase price or enter the receipt.`, params: { line: String(index + 1) } });
+        }
         // Editors without purchase-price visibility can still update quantities
         // and metadata without blanking or changing a saved valuation. A new
         // receipt line still needs an explicitly supplied cost.
