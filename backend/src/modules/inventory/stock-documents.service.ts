@@ -404,6 +404,21 @@ export class StockDocumentsService {
       if (voucherKind && (typeof dto.reason !== 'string' || !dto.reason.trim() || typeof dto.counterpartyName !== 'string' || !dto.counterpartyName.trim() || dto.counterpartyName.trim().length > 200 || !dto.toWarehouseId)) {
         throw new BadRequestException({ code: 'STOCKVOUCHER_FIELDS_REQUIRED', message: 'A stock voucher needs a warehouse, reason and counterparty' });
       }
+      // Text fields arrive over JSON with no DTO pipe, so their type and the
+      // attachment column widths are checked here: a number where text belongs
+      // or an over-long attachment name must be a clear refusal, never a 500
+      // or a raw database error.
+      for (const text of [dto.reason, dto.notes, dto.attachmentName, dto.attachmentPath]) {
+        if (text !== undefined && text !== null && typeof text !== 'string') {
+          throw new BadRequestException({ code: 'STOCKDOC_TEXT_FIELD_INVALID', message: 'Reason, notes and the attachment fields must be text. / حقول السبب والملاحظات والمرفق يجب أن تكون نصًا.' });
+        }
+      }
+      if (typeof dto.attachmentName === 'string' && dto.attachmentName.trim().length > 120) {
+        throw new BadRequestException({ code: 'STOCKDOC_ATTACHMENT_NAME_TOO_LONG', message: 'The attachment name is longer than 120 characters. / اسم المرفق أطول من 120 حرفًا.' });
+      }
+      if (typeof dto.attachmentPath === 'string' && dto.attachmentPath.trim().length > 240) {
+        throw new BadRequestException({ code: 'STOCKDOC_ATTACHMENT_PATH_TOO_LONG', message: 'The attachment path is longer than 240 characters. / مسار المرفق أطول من 240 حرفًا.' });
+      }
       if (voucherKind) {
         const warehouse = await this.prisma.warehouse.findFirst({ where: { id: dto.toWarehouseId, companyId, branchId: targetBranch, deletedAt: null, isActive: true }, select: { id: true } });
         if (!warehouse) throw new BadRequestException({ code: 'VOUCHER_WAREHOUSE_INVALID', message: 'The voucher warehouse does not belong to this branch or is inactive' });

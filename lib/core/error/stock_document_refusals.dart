@@ -9,6 +9,18 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'نص البحث أطول من المسموح (120 حرفًا). اكتب كلمة أقصر ثم أعد البحث. لم يتغير شيء.',
     'The search text is longer than allowed (120 characters). Type a shorter word and search again. Nothing changed.',
   ],
+  'STOCKDOC_TEXT_FIELD_INVALID': [
+    'حقول السبب والملاحظات والمرفق يجب أن تكون نصًا. صحّح الإدخال ثم احفظ المستند مرة أخرى. لم يُحفظ شيء.',
+    'The reason, notes and attachment fields must be text. Correct the entry and save the document again. Nothing was saved.',
+  ],
+  'STOCKDOC_ATTACHMENT_NAME_TOO_LONG': [
+    'اسم المرفق أطول من المسموح (120 حرفًا). اختر اسمًا أقصر ثم احفظ المستند مرة أخرى. لم يُحفظ شيء.',
+    'The attachment name is longer than allowed (120 characters). Choose a shorter name and save the document again. Nothing was saved.',
+  ],
+  'STOCKDOC_ATTACHMENT_PATH_TOO_LONG': [
+    'مسار المرفق أطول من المسموح (240 حرفًا). انقل الملف إلى مجلد أقصر مسارًا أو غيّر اسمه ثم احفظ المستند مرة أخرى. لم يُحفظ شيء.',
+    'The attachment path is longer than allowed (240 characters). Move the file to a shorter path or rename it, then save the document again. Nothing was saved.',
+  ],
   'STOCKVOUCHER_SELF_APPROVE': [
     'فصل المهام مفعّل، فلا يجوز لمن أنشأ سند المخزون أن يعتمده. اطلب من مستخدم آخر لديه صلاحية الاعتماد أن يعتمده. لم يتغير شيء.',
     'Segregation of duties is on, so the person who created a stock voucher cannot approve it. Ask another user who may approve to approve it. Nothing changed.',
