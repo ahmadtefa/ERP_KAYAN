@@ -280,7 +280,7 @@ const vmReady =
 
     it('merging a warehouse transfer into an existing lot preserves destination lot valuation', async () => {
       const lot=await receiveLot(5,SHELF);
-      await batches.receive(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE_2,itemId:ITEM,batchNumber:'L1',quantity:3,unitCost:6,storageLocationId:SHELF_W2,expiryDate:'2027-01-01'});
+      await batches.receive(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE_2,itemId:ITEM,batchNumber:'L1',quantity:3,unitCost:6,storageLocationId:SHELF_W2,expiryDate:'2027-02-01'});
       await send(lot.batchId as string,{fromStorageLocationId:SHELF,toStorageLocationId:SHELF_W2});
       const got=await one(db,`SELECT "remainingQuantity"::text q,"unitCost"::text c FROM item_batches WHERE "warehouseId"=$1`,[WAREHOUSE_2]);
       const balance=await one(db,`SELECT quantity::text q,value::text v FROM warehouse_stock_balances WHERE "warehouseId"=$1`,[WAREHOUSE_2]);
