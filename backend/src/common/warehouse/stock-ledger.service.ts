@@ -182,15 +182,18 @@ export class StockLedgerService {
     const warehouseWhere = posting.warehouseId
       ? { OR: [{ warehouseId: posting.warehouseId as string }, { warehouseId: null, branchId: posting.branchId }] }
       : { warehouseId: null, branchId: posting.branchId };
-    const counting = await sessions.findFirst({
+    const find = (statuses: string[]) => sessions.findFirst({
       where: {
         companyId: posting.companyId,
-        status: { in: ['COUNTING', 'REVIEW', 'APPROVED', 'POSTED'] },
+        status: { in: statuses },
         ...warehouseWhere,
         AND: [{ OR: [{ scope: 'FULL' }, { lines: { some: { itemId: posting.itemId } } }] }],
       },
       select: { code: true, status: true, documentId: true, postedAt: true },
-    } as never) as { code: string; status: string; documentId: string | null; postedAt: Date | null } | null;
+    } as never) as Promise<{ code: string; status: string; documentId: string | null; postedAt: Date | null } | null>;
+    // An open count is looked for first and on its own: a finished (POSTED) session returning early below
+    // must never hide a count that is still open on the same shelf.
+    const counting = (await find(['COUNTING', 'REVIEW', 'APPROVED'])) ?? (await find(['POSTED']));
     if (!counting) return;
     if (counting.status === 'POSTED') {
       // Claimed but not yet booked keeps the freeze; booked lifts it. The

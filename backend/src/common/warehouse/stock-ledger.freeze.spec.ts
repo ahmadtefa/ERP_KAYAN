@@ -10,7 +10,17 @@ describe('stock leaving a warehouse that is being counted', () => {
     await expect(service.post(tx, { ...target, quantity: '-1', value: '-5' })).rejects.toMatchObject({
       response: { code: 'STOCK_FROZEN_BY_COUNT', params: { code: 'ST-7' } },
     });
-    expect(findFirst.mock.calls[0][0].where).toMatchObject({ companyId: 'c', status: { in: ['COUNTING', 'REVIEW', 'APPROVED', 'POSTED'] } });
+    expect(findFirst.mock.calls[0][0].where).toMatchObject({ companyId: 'c', status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] } });
+  });
+
+  it('an open count is not hidden by a finished (POSTED) session on the same shelf', async () => {
+    const findFirst = jest.fn(async (args: { where: { status: { in: string[] } } }) =>
+      args.where.status.in.includes('COUNTING') ? { code: 'ST-OPEN', status: 'COUNTING' } : { code: 'ST-OLD', status: 'POSTED', documentId: 'd1', postedAt: new Date() });
+    const documents = { findFirst: jest.fn().mockResolvedValue({ id: 'd1' }) };
+    const tx = { stockTakeSession: { findFirst }, stockDocument: documents, $executeRaw: jest.fn() } as never;
+    await expect(service.post(tx, { ...target, quantity: '-1', value: '-5' })).rejects.toMatchObject({
+      response: { code: 'STOCK_FROZEN_BY_COUNT', params: { code: 'ST-OPEN' } },
+    });
   });
 
   it('also refuses stock coming in to an item that is being counted', async () => {
