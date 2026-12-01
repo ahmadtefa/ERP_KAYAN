@@ -945,18 +945,30 @@ class _StockVoucherCreateScreenState
       // scanning a carton twice gives 2 cartons. A scan that selects a
       // different unit or item starts again at one - it is a new thing being
       // scanned, not another copy of the old one.
-      final sameSelection = line.itemId == id && line.unitName == unit;
-      final previous = sameSelection
-          ? Decimal.tryParse(line.quantity.text.trim())
-          : null;
+      // The line that takes the scan: one that already holds this item in this unit gets one more;
+      // an empty line takes it; a line holding something else is left alone and a new line is added,
+      // so scanning ten different items keeps all ten instead of keeping only the last.
+      _VoucherLine target = line;
+      final sameLine = _lines
+          .where((row) => row.itemId == id && row.unitName == unit)
+          .toList();
+      var createdLine = false;
+      if (sameLine.isNotEmpty) {
+        target = sameLine.first;
+      } else if (line.itemId != null && line.itemId!.isNotEmpty) {
+        target = _VoucherLine();
+        createdLine = true;
+      }
+      final previous = Decimal.tryParse(target.quantity.text.trim());
       final current = previous != null && previous > Decimal.zero
           ? previous
           : Decimal.zero;
       final next = current + Decimal.one;
       setState(() {
-        line.itemId = id;
-        line.unitName = unit;
-        line.quantity.text = _plainDecimal(next);
+        if (createdLine) _lines.add(target);
+        target.itemId = id;
+        target.unitName = unit;
+        target.quantity.text = _plainDecimal(next);
         line.barcode.clear();
         final updatedItems = [...items];
         final index = updatedItems.indexWhere((row) => text(row, 'id') == id);
