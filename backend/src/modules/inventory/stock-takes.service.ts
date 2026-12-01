@@ -784,6 +784,16 @@ export class StockTakesService {
             params: { previous: new Prisma.Decimal(line.countedQuantity).toFixed(MONEY_SCALE), line: line.id },
           });
         }
+        // The app resends every counted line on each save. A line another counter already counted with
+        // the same figure is left exactly as it is: rewriting it would make this user its counter, which
+        // distorts who counted what (and the segregation check that reads it).
+        if (
+          line.countedQuantity !== null && line.countedQuantity !== undefined &&
+          line.countedBy && line.countedBy !== userId &&
+          new Prisma.Decimal(line.countedQuantity).equals(counted)
+        ) {
+          continue;
+        }
         const variance = counted.minus(line.systemQuantity);
         await tx.stockTakeLine.update({
           where: { id: line.id },
