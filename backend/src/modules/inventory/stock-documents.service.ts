@@ -689,7 +689,7 @@ export class StockDocumentsService {
           const lots = await batchModel.findMany({
             where: {
               companyId, itemId: line.itemId, warehouseId: String(dto.toWarehouseId), deletedAt: null,
-              remainingQuantity: { gt: 0 }, status: { notIn: ['CLOSED', 'WRITTEN_OFF'] },
+              remainingQuantity: { gt: 0 }, status: { notIn: voucherKind === 'ISSUE' ? ['CLOSED', 'WRITTEN_OFF', 'QUARANTINE'] : ['CLOSED', 'WRITTEN_OFF'] },
               ...(voucherKind === 'ISSUE' ? { OR: [{ expiryDate: null }, { expiryDate: { gte: today } }] } : {}),
             },
             orderBy: [{ expiryDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
@@ -1723,7 +1723,11 @@ export class StockDocumentsService {
         if (line.batchId) {
           // Evidence for an exact reversal: the lot's per-unit cost at the moment
           // this line touched it (the lot cost is not changed by these documents).
-          const lotBefore = await tx.itemBatch.findFirst({ where: { id: line.batchId, companyId }, select: { unitCost: true, expiryDate: true, batchNumber: true } });
+          const lotBefore = await tx.itemBatch.findFirst({ where: { id: line.batchId, companyId }, select: { unitCost: true, expiryDate: true, batchNumber: true, status: true } });
+          // A lot held in quarantine is not for sale or use: an issue voucher must not take it, named or auto-picked.
+          if (document.voucherKind === 'ISSUE' && direction === StockDirection.OUT && (lotBefore as { status?: string } | null)?.status === 'QUARANTINE') {
+            throw new BadRequestException({ code: 'STOCKVOUCHER_LOT_QUARANTINE', message: `Line ${line.lineNumber}: lot ${lotBefore?.batchNumber} is in quarantine and cannot be issued on a voucher` });
+          }
           // Expired stock does not leave on an issue voucher: a sale needs a recorded expiry
           // approval, and a voucher would otherwise be a way around it. Expired goods are
           // written off, which is approved by a second person and recorded as a loss.

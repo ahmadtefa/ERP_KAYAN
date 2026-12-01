@@ -54,6 +54,10 @@ const Map<String, List<String>> codedRefusals = {
     'المخزن {code} موقوف فلا يصلح أن يكون المخزن الافتراضي لفرعه، والمستندات تُرحَّل على الافتراضي. فعّل المخزن أولًا أو اجعل مخزنًا آخر هو الافتراضي. لم يتغير شيء.',
     'The warehouse {code} is disabled and cannot be the default of its branch, where documents post. Activate the warehouse first or make another warehouse the default. Nothing changed.',
   ],
+  'STOCKVOUCHER_LOT_QUARANTINE': [
+    'الدفعة المختارة في الحجر ولا يجوز صرفها بإذن صرف. اختر دفعة أخرى أو أخرجها من الحجر أولًا ثم أعد المحاولة. لم يُرحَّل شيء.',
+    'The selected lot is in quarantine and cannot be issued on an issue voucher. Choose another lot or release it from quarantine first, then try again. Nothing was posted.',
+  ],
   'WAREHOUSE_CODE_RETIRED': [
     'الرمز {code} كان لمخزن محذوف ويبقى محجوزًا لسجلاته. اكتب رمزًا جديدًا ثم احفظ. لم يُحفظ شيء.',
     'The code {code} belonged to a deleted warehouse and stays reserved for its records. Enter a new code and save. Nothing was saved.',
