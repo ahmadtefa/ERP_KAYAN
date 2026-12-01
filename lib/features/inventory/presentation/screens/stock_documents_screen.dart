@@ -179,9 +179,17 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
     final number = text(row, 'documentNumber');
     final kind = text(row, 'kind').toUpperCase();
     if (reverse) {
-      return _arabic
+      final base = _arabic
           ? 'عكس المستند $number يلغي أثره على الأرصدة وعلى القيد المرتبط به إن وُجد. هل تريد المتابعة؟'
           : 'Reversing $number cancels its effect on stock and on its journal entry, if it has one. Continue?';
+      // A document in a finished year is reversed into today's open period:
+      // say so before the user confirms, so the entry's date is no surprise.
+      if (row['periodClosed'] == true) {
+        return _arabic
+            ? '$base المستند في فترة مالية مقفلة؛ سيُقيَّد العكس في الفترة الحالية المفتوحة ولن يتغير شيء في الفترة المقفلة.'
+            : '$base The document sits in a closed period; the reversal is posted in the current open period and the closed period is not rewritten.';
+      }
+      return base;
     }
     final what = switch (kind) {
       'COUNT' => _arabic

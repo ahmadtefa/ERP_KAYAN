@@ -43,6 +43,7 @@ function makeService(item: unknown = cartonsOf24) {
     warehouse: { findFirst: jest.fn(async () => ({ id: WAREHOUSE })) },
     item: { findFirst: jest.fn(async () => item) },
     stockDocument: { findFirst: jest.fn() },
+    fiscalPeriod: { findMany: jest.fn(async () => []) },
     $transaction: jest.fn(async (work: (client: unknown) => unknown) => work(tx)),
   };
   const service = new StockDocumentsService(
@@ -151,7 +152,7 @@ describe('receipt cost follows the unit entered', () => {
         notes: null,
       }],
     };
-    const prisma = { stockDocument: { findFirst: jest.fn(async () => document) } };
+    const prisma = { stockDocument: { findFirst: jest.fn(async () => document) }, fiscalPeriod: { findMany: jest.fn(async () => []) } };
     const service = new StockDocumentsService(
       prisma as never, {} as never, {} as never, {} as never, {} as never,
       {} as never, {} as never, {} as never, {} as never,

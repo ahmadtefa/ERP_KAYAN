@@ -409,7 +409,7 @@ class _StockVoucherDetailScreenState
   /// only change the voucher's status. Posting moves the balance of the
   /// warehouse and makes a journal entry when the stock value changes.
   /// Reversing cancels both.
-  String _effect(String action, String? voucherKind) {
+  String _effect(String action, String? voucherKind, {bool periodClosed = false}) {
     final receipt = voucherKind == 'RECEIPT';
     switch (action) {
       case 'review':
@@ -437,23 +437,33 @@ class _StockVoucherDetailScreenState
                 'The quantities are taken from the warehouse balance, and a journal entry is made when the value changes.',
               );
       case 'reverse':
-        return _label(
+        final base = _label(
           context,
           'يلغي العكس أثر الإذن على الرصيد وعلى قيده المحاسبي إن وُجد.',
           'Reversing cancels the voucher\'s effect on the balance and on its journal entry, if it has one.',
         );
+        // A voucher in a finished year is reversed into today's open period:
+        // say so before the user confirms, so the entry's date is no surprise.
+        if (periodClosed) {
+          return _label(
+            context,
+            '$base الإذن في فترة مالية مقفلة؛ سيُقيَّد العكس في الفترة الحالية المفتوحة ولن يتغير شيء في الفترة المقفلة.',
+            '$base The voucher sits in a closed period; the reversal is posted in the current open period and the closed period is not rewritten.',
+          );
+        }
+        return base;
       default:
         return _label(context, 'هل تريد تنفيذ العملية؟', 'Proceed with this action?');
     }
   }
 
-  Future<void> _action(String action, int? version, [String? voucherKind]) async {
+  Future<void> _action(String action, int? version, [String? voucherKind, bool periodClosed = false]) async {
     if (_busy || _confirming) return;
     setState(() => _confirming = true);
     final ok = await confirmAction(
       context,
       title: _label(context, 'تأكيد العملية', 'Confirm action'),
-      message: _effect(action, voucherKind),
+      message: _effect(action, voucherKind, periodClosed: periodClosed),
       confirmLabel: _label(context, 'تأكيد', 'Confirm'),
       destructive: action == 'reverse',
     );
@@ -655,7 +665,7 @@ class _StockVoucherDetailScreenState
                       OutlinedButton(
                         onPressed: _busy || _confirming
                             ? null
-                            : () => _action('reverse', version, text(doc, 'voucherKind')),
+                            : () => _action('reverse', version, text(doc, 'voucherKind'), doc['periodClosed'] == true),
                         child: Text(_label(context, 'عكس', 'Reverse')),
                       ),
                   ],

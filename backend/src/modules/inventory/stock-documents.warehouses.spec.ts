@@ -93,6 +93,7 @@ function build(doc: Record<string, unknown> = document()) {
         { id: 'user-2', username: 'tarek' },
       ]),
     },
+    fiscalPeriod: { findMany: jest.fn(async () => []) },
     $transaction: jest.fn(async (work: unknown) =>
       Array.isArray(work) ? Promise.all(work) : (work as () => unknown)(),
     ),

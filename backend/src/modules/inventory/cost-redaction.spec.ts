@@ -66,6 +66,7 @@ describe('cost redaction - items and item units', () => {
         count: jest.fn().mockResolvedValue(1),
       },
       itemUnit: { findFirst: jest.fn() },
+      fiscalPeriod: { findMany: jest.fn(async () => []) },
       // The scan-ambiguity check: no colliding rows in these fixtures.
       $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(async (callback: unknown) =>
@@ -286,7 +287,7 @@ describe('cost redaction - stock and valuation reads', () => {
         },
       ],
     };
-    const prisma = { stockDocument: { findFirst: jest.fn().mockResolvedValue(document) } };
+    const prisma = { stockDocument: { findFirst: jest.fn().mockResolvedValue(document) }, fiscalPeriod: { findMany: jest.fn(async () => []) } };
     const service = new StockDocumentsService(
       prisma as never,
       {} as never,

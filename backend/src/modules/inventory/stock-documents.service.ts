@@ -104,6 +104,24 @@ export class StockDocumentsService {
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
+  /// The day a document belongs to decides whether it sits in a finished
+  /// year. The list and the detail both say so, so a reversal confirmation
+  /// can warn that the reversal lands in today's open period instead of
+  /// rewriting the closed one.
+  private async closedPeriodRanges(companyId: string) {
+    return this.prisma.fiscalPeriod.findMany({
+      where: { companyId, status: 'CLOSED' },
+      select: { startDate: true, endDate: true },
+    });
+  }
+
+  private static sitsInClosedPeriod(documentDate: Date, closed: Array<{ startDate: Date; endDate: Date }>): boolean {
+    const day = documentDate.toISOString().slice(0, 10);
+    return closed.some(
+      (period) => period.startDate.toISOString().slice(0, 10) <= day && day <= period.endDate.toISOString().slice(0, 10),
+    );
+  }
+
   async findAll(
     companyId: string,
     query: { kind?: string; q?: string; voucherOnly?: boolean; branchId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {},
@@ -200,6 +218,8 @@ export class StockDocumentsService {
       : [];
     const userName = new Map(users.map((user) => [user.id, user.username]));
 
+    const closed = await this.closedPeriodRanges(companyId);
+
     return {
       items: items.map((document) => ({
         ...this.toSummary({
@@ -208,6 +228,7 @@ export class StockDocumentsService {
           postedByName: document.postedBy ? userName.get(document.postedBy) ?? null : null,
           approvedByName: document.approvedBy ? userName.get(document.approvedBy) ?? null : null,
         }),
+        periodClosed: StockDocumentsService.sitsInClosedPeriod(document.documentDate, closed),
         lineCount: document.lines.length,
         totalQuantity: document.lines
           .reduce((sum, line) => sum.plus(line.quantity), new Prisma.Decimal(0))
@@ -286,6 +307,8 @@ export class StockDocumentsService {
       : [];
     const userName = new Map(users.map((user) => [user.id, user.username]));
 
+    const closed = await this.closedPeriodRanges(companyId);
+
     return {
       ...this.toSummary({
         ...document,
@@ -293,6 +316,7 @@ export class StockDocumentsService {
         postedByName: document.postedBy ? userName.get(document.postedBy) ?? null : null,
         approvedByName: document.approvedBy ? userName.get(document.approvedBy) ?? null : null,
       }),
+      periodClosed: StockDocumentsService.sitsInClosedPeriod(document.documentDate, closed),
       lines: document.lines.map((line) => ({
         id: line.id,
         lineNumber: line.lineNumber,
