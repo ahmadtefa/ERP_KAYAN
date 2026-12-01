@@ -30,7 +30,7 @@ test('diagnostic Inno setup stays non-installable and production paths stay disa
   assert.doesNotMatch(build, /\$demoBackupSource|backend\\\\demo-data\\\\kayan-company-backup-demo\.json/);
   assert.match(
     build,
-    /@\('prepare-database\.mjs', 'database-state\.mjs', 'migrate-deploy\.mjs', 'apply-migrations\.mjs'\)/,
+    /@\('prepare-database\.mjs', 'database-state\.mjs', 'migrate-deploy\.mjs', 'apply-migrations\.mjs', 'check-warehouse-upgrade\.mjs'\)/,
   );
   assert.match(build, /backend\\node_modules\\prisma\\build\\index\.js/);
   assert.match(build, /seed-demo/);

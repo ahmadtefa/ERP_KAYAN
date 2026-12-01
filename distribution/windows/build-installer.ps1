@@ -401,11 +401,13 @@ foreach ($relative in @('dist','prisma')) {
 foreach ($relative in @('package.json','package-lock.json','nest-cli.json','tsconfig.json','OFL-NotoNaskhArabic.txt')) {
   Copy-Item -LiteralPath (Join-Path $backend $relative) -Destination (Join-Path $app 'backend')
 }
-# Do not ship scenario runners or the demo data generator. These two modules
-# are the runtime database preparer and its direct dependencies.
+# Do not ship scenario runners or the demo data generator. The first four
+# modules are the runtime database preparer and its direct dependencies; the
+# read-only pre-upgrade data check ships too because repair-runtime.ps1 logs
+# its findings and the installer extracts it before anything stops.
 $runtimeScripts = Join-Path $app 'backend\scripts'
 [void](New-Item -ItemType Directory -Path $runtimeScripts)
-foreach ($script in @('prepare-database.mjs', 'database-state.mjs', 'migrate-deploy.mjs', 'apply-migrations.mjs')) {
+foreach ($script in @('prepare-database.mjs', 'database-state.mjs', 'migrate-deploy.mjs', 'apply-migrations.mjs', 'check-warehouse-upgrade.mjs')) {
   Copy-Item -LiteralPath (Join-Path $backend "scripts\$script") -Destination $runtimeScripts
 }
 Run-Native 'npm.cmd' @('ci','--omit=dev','--no-audit','--no-fund') (Join-Path $app 'backend')
@@ -509,6 +511,10 @@ Copy-Item (Join-Path $PSScriptRoot 'repair-kayan.bat') $app
 Copy-Item (Join-Path $PSScriptRoot 'remove-runtime.ps1') $app
 Copy-Item (Join-Path $PSScriptRoot 'remove-everything.ps1') $app
 Copy-Item (Join-Path $PSScriptRoot 'database-control.ps1') $app
+# Staged for the installer's PrepareToInstall, which extracts and runs it
+# before the program or PostgreSQL is stopped; the installed copy lets an
+# operator run the same check by hand.
+Copy-Item (Join-Path $PSScriptRoot 'pre-upgrade-check.ps1') $app
 Copy-Item (Join-Path $PSScriptRoot 'UnelevatedProcess.cs') $app
 Copy-Item (Join-Path $PSScriptRoot 'README.txt') $app
 Copy-Item (Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.md') $app
@@ -555,7 +561,7 @@ $repairToolExe = Join-Path $app 'RepairTool.exe'
 if (-not (Test-Path -LiteralPath $repairToolExe)) { throw 'RepairTool.exe was not produced by the C# compiler.' }
 
 Write-Host '[6/8] Verify staged runtime essentials and absence of development .env'
-$required = @('erp_kayan.exe','backend\dist\src\main.js','backend\dist\prisma\seed.js','backend\scripts\prepare-database.mjs','backend\scripts\database-state.mjs','backend\scripts\migrate-deploy.mjs','backend\scripts\apply-migrations.mjs','backend\node_modules\prisma\build\index.js','backend\node_modules\pg\package.json','backend\prisma\schema.prisma','backend\prisma\migrations\migration_lock.toml','backend\node\node.exe','backend\postgres\bin\pg_ctl.exe','backend\postgres\bin\pg_isready.exe','backend\postgres\bin\initdb.exe','backend\postgres\bin\psql.exe','backend\postgres\bin\pg_dump.exe','backend\postgres\bin\pg_restore.exe','build\web\index.html','install-runtime.ps1','repair-runtime.ps1','repair-kayan.bat','remove-runtime.ps1','remove-everything.ps1','database-control.ps1','UnelevatedProcess.cs','RepairTool.exe','prerequisites\vc_redist.x64.exe')
+$required = @('erp_kayan.exe','backend\dist\src\main.js','backend\dist\prisma\seed.js','backend\scripts\prepare-database.mjs','backend\scripts\database-state.mjs','backend\scripts\migrate-deploy.mjs','backend\scripts\apply-migrations.mjs','backend\scripts\check-warehouse-upgrade.mjs','pre-upgrade-check.ps1','backend\node_modules\prisma\build\index.js','backend\node_modules\pg\package.json','backend\prisma\schema.prisma','backend\prisma\migrations\migration_lock.toml','backend\node\node.exe','backend\postgres\bin\pg_ctl.exe','backend\postgres\bin\pg_isready.exe','backend\postgres\bin\initdb.exe','backend\postgres\bin\psql.exe','backend\postgres\bin\pg_dump.exe','backend\postgres\bin\pg_restore.exe','build\web\index.html','install-runtime.ps1','repair-runtime.ps1','repair-kayan.bat','remove-runtime.ps1','remove-everything.ps1','database-control.ps1','UnelevatedProcess.cs','RepairTool.exe','prerequisites\vc_redist.x64.exe')
 foreach ($item in $required) { if (-not (Test-Path (Join-Path $app $item))) { throw "Staged package is missing $item" } }
 $migrationFiles = @(Get-ChildItem -LiteralPath (Join-Path $app 'backend\prisma\migrations') -Filter 'migration.sql' -File -Recurse)
 if ($migrationFiles.Count -eq 0) { throw 'Staged package has no Prisma migrations.' }

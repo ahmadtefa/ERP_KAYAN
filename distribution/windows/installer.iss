@@ -110,6 +110,9 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 #if KayanBuildKind == "product"
 ; Extracted only for the pre-install comparison, before files or services change.
 Source: "{#SourceDir}\public-key.pem"; Flags: dontcopy noencryption
+; Extracted only for the pre-upgrade data check, before anything stops or is replaced.
+Source: "{#SourceDir}\backend\scripts\check-warehouse-upgrade.mjs"; Flags: dontcopy noencryption
+Source: "{#SourceDir}\pre-upgrade-check.ps1"; Flags: dontcopy noencryption
 #endif
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
@@ -302,10 +305,41 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  ResultCode: Integer;
-  OldControl: String;
+  ResultCode, LineIndex: Integer;
+  OldControl, CheckArgs, CheckReport: String;
+  ReportLines: TArrayOfString;
 begin
   Result := '';
+  { The pre-upgrade data check runs while the old installation is still live:
+    a company database whose stock count lines would halt the migration chain
+    is found here, before the program stops, before PostgreSQL stops, and
+    before a single file is replaced. A machine with no machine settings is a
+    fresh install and has nothing to check. }
+  if FileExists(ExpandConstant('{commonappdata}\KAYAN-ERP\kayan.env')) and
+     FileExists(ExpandConstant('{app}\backend\node\node.exe')) and
+     FileExists(ExpandConstant('{app}\database-control.ps1')) then begin
+    ExtractTemporaryFile('check-warehouse-upgrade.mjs');
+    ExtractTemporaryFile('pre-upgrade-check.ps1');
+    CheckReport := ExpandConstant('{tmp}\pre-upgrade-report.txt');
+    CheckArgs := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\pre-upgrade-check.ps1') + '"' +
+      ' -InstallRoot "' + ExpandConstant('{app}') + '"' +
+      ' -MachineEnv "' + ExpandConstant('{commonappdata}\KAYAN-ERP\kayan.env') + '"' +
+      ' -ScriptPath "' + ExpandConstant('{tmp}\check-warehouse-upgrade.mjs') + '"' +
+      ' -ReportPath "' + CheckReport + '"';
+    if RunPowerShell(CheckArgs, ResultCode) then begin
+      if FileExists(CheckReport) and LoadStringsFromFile(CheckReport, ReportLines) then
+        for LineIndex := 0 to GetArrayLength(ReportLines) - 1 do
+          Log('pre-upgrade check: ' + ReportLines[LineIndex]);
+      if ResultCode = 1 then begin
+        Result := 'وجد فحص ما قبل الترقية سطور جرد مكررة تحتاج مراجعة المدير قبل الترقية. لم يتغيّر شيء على هذا الجهاز وما زال البرنامج الحالي يعمل؛ سجل التثبيت يذكر المجموعات المكررة بالتفصيل. / The pre-upgrade check found duplicated stock count lines that the administrator must review before upgrading. Nothing on this computer was changed and the current program still runs; the Setup log lists the duplicated groups.';
+        exit;
+      end;
+      if ResultCode <> 0 then
+        Log('pre-upgrade check did not answer (exit ' + IntToStr(ResultCode) + '); the migration step decides.');
+    end else begin
+      Log('pre-upgrade check could not be started; the migration step decides.');
+    end;
+  end;
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM erp_kayan.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if FileExists(ExpandConstant('{app}\database-control.ps1')) then begin
     OldControl := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\database-control.ps1') + '" -Action stop';

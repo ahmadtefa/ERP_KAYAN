@@ -201,6 +201,17 @@ try {
       throw ("Repair cannot verify the runtime because a required installed file is missing: " + $requiredRuntimeFile + ". Reinstall from the complete KAYAN Setup package; company data will remain untouched.")
     }
   }
+  # Advisory, log-only: the same pre-upgrade data check the installer runs.
+  # Here the migrator continuing from the last successful migration is the
+  # recovery itself, so findings are written next to the repair log for the
+  # operator instead of stopping anything.
+  $preUpgradeCheck = Join-Path $backendDir 'scripts\check-warehouse-upgrade.mjs'
+  if ((Test-Path -LiteralPath $nodeExe) -and (Test-Path -LiteralPath $preUpgradeCheck)) {
+    $checkOut = & $nodeExe $preUpgradeCheck 2>&1 | Out-String
+    foreach ($checkLine in ($checkOut -split "`r?`n")) {
+      if ($checkLine.Trim()) { Write-RepairMarker ("KAYAN-REPAIR-PRECHECK " + $checkLine) }
+    }
+  }
   if ((Test-Path -LiteralPath $nodeExe) -and (Test-Path -LiteralPath $prepareScript)) {
     $prepOut = Join-Path $env:TEMP ('kayan-repair-prep-out-' + [guid]::NewGuid().ToString('N').Substring(0,8) + '.log')
     $prepErr = Join-Path $env:TEMP ('kayan-repair-prep-err-' + [guid]::NewGuid().ToString('N').Substring(0,8) + '.log')
