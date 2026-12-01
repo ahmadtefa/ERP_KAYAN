@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { refreshLotPrimaryLocation } from './lot-primary-location';
 import { companyTodayDate } from '../../common/time/company-today';
 import {
@@ -486,7 +487,10 @@ export class BatchesService {
         notes: input.notes,
         date,
       });
-      const received = await this.applyReceipt(tx, {
+      // The receipt's own movement is the journal's source: the batch id is
+      // NOT unique per receipt, because topping up an existing lot reuses the
+      // same batch row, and posting keys on (sourceType, sourceId).
+      const { movementId, ...received } = await this.applyReceipt(tx, {
         companyId,
         userId,
         warehouse,
@@ -510,7 +514,7 @@ export class BatchesService {
         direction: 'IN',
         value: quantity.mul(unitCost).toDecimalPlaces(MONEY_SCALE),
         sourceType: 'LOT_RECEIPT',
-        sourceId: batchId,
+        sourceId: movementId,
         description: `Lot receipt ${batchNumber}`,
       });
       return received;
@@ -716,7 +720,7 @@ export class BatchesService {
         { quantity, value: totalCost },
       );
 
-      await tx.stockMovement.create({
+      const movement = await tx.stockMovement.create({
         data: {
           companyId,
           branchId: warehouse.branchId,
@@ -781,6 +785,7 @@ export class BatchesService {
       });
 
       return {
+        movementId: movement.id,
         batchId,
         quantity: quantity.toFixed(MONEY_SCALE),
         unitCost: unitCost.toFixed(MONEY_SCALE),
@@ -813,6 +818,11 @@ export class BatchesService {
     const warehouse = await this.requireWarehouse(companyId, input.warehouseId, scope);
     const item = await this.requireItem(companyId, input.itemId);
 
+    // One journal per issue operation. The batch id cannot key it: issuing
+    // twice from the same lot (or, unbatched, the same item) would collide on
+    // (sourceType, sourceId) and the second issue would be refused as already
+    // posted. A repeated call is a repeated issue and books a second journal.
+    const journalSourceId = randomUUID();
     if (input.locationAllocations?.length) {
       const slices = this.normalizeIssueSlices(input, quantity, item.code);
       return this.prisma.$transaction(async (tx) => {
@@ -830,7 +840,7 @@ export class BatchesService {
           );
         }
         const value = results.reduce((a, r) => a.plus(r.value), new Prisma.Decimal(0));
-        await this.postIssueJournal(tx, companyId, userId, warehouse.branchId, input, item.id, value);
+        await this.postIssueJournal(tx, companyId, userId, warehouse.branchId, input, item.id, value, journalSourceId);
         return {
           lots: results.flatMap((r) => r.lots),
           quantity: quantity.toFixed(MONEY_SCALE),
@@ -852,7 +862,7 @@ export class BatchesService {
         input,
         quantity,
       );
-      await this.postIssueJournal(tx, companyId, userId, warehouse.branchId, input, item.id, new Prisma.Decimal(issued.value));
+      await this.postIssueJournal(tx, companyId, userId, warehouse.branchId, input, item.id, new Prisma.Decimal(issued.value), journalSourceId);
       return issued;
     });
   }
@@ -868,6 +878,7 @@ export class BatchesService {
     input: IssueInput,
     itemId: string,
     value: Prisma.Decimal,
+    journalSourceId: string,
   ) {
     await this.postLotJournal(tx, {
       companyId,
@@ -877,7 +888,7 @@ export class BatchesService {
       direction: 'OUT',
       value,
       sourceType: 'LOT_ISSUE',
-      sourceId: input.batchId ?? itemId,
+      sourceId: journalSourceId,
       description: 'Lot issue',
     });
   }
