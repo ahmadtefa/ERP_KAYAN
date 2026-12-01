@@ -1842,6 +1842,8 @@ model StockMovement {
   referenceType   String  @db.VarChar(32)
   referenceId     String? @db.Uuid
   referenceNumber String?
+  /// Permanent client request key of a lot receipt; unique per company when set (partial index in the migration).
+  requestKey      String? @db.VarChar(100)
   notes           String?
 
   createdAt DateTime @default(now())

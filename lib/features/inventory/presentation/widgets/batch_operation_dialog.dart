@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -195,6 +197,11 @@ class _BatchOperationDialog extends ConsumerStatefulWidget {
 
 class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
   final _form = GlobalKey<FormState>();
+  /// One key for this one receipt action. A retry of the same dialog (a dropped connection, a slow
+  /// network, more than the short in-memory window) sends the same key, so the server books the
+  /// goods once and returns the first answer.
+  final String _requestKey =
+      'lot-${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 31)}';
   final _batchNumber = TextEditingController();
   final _quantity = TextEditingController();
   final _unitCost = TextEditingController();
@@ -390,6 +397,7 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
       _fail(_label('رقم غير صالح', 'Invalid number'));
       return;
     }
+    if (operation == BatchOperation.receive) body['requestKey'] = _requestKey;
     setState(() => _busy = true);
     try {
       await ref

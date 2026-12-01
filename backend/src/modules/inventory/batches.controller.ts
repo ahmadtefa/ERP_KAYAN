@@ -42,6 +42,7 @@ class ReceiveLotDto implements ReceiveLotInput {
   @IsOptional() @IsString() sourceNumber?: string | null;
   @IsOptional() @IsString() notes?: string | null;
   @IsOptional() @IsString() documentDate?: string | null;
+  @IsOptional() @IsString() requestKey?: string | null;
 }
 
 class IssueLocationAllocationDto {

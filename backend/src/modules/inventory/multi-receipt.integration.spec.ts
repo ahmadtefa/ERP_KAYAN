@@ -156,6 +156,29 @@ const vmReady = (process.env.NODE_OPTIONS ?? '').includes(
       );
     });
 
+    it('receives once when the same request key arrives twice, and refuses the key for another receipt', async () => {
+      const input = {
+        branchId: BRANCH,
+        warehouseId: WAREHOUSE,
+        itemId: ITEM,
+        batchNumber: 'L-K',
+        expiryDate: daysFromNow(30),
+        quantity: 7,
+        unitCost: 5,
+        requestKey: 'receipt-key-0001',
+      };
+      const first = await service.receive(COMPANY, USER, input);
+      const retry = await service.receive(COMPANY, USER, input);
+      expect(retry.batchId).toEqual(first.batchId);
+
+      const moves = await db.query<{ n: string }>(`SELECT count(*)::text AS n FROM stock_movements WHERE "requestKey" = 'receipt-key-0001'`);
+      expect(Number(moves.rows[0].n)).toBe(1);
+      const lot = await db.query<{ remainingQuantity: string }>(`SELECT "remainingQuantity" FROM item_batches WHERE "itemId" = $1`, [ITEM]);
+      expect(Number(lot.rows[0].remainingQuantity)).toBe(7);
+
+      await expect(service.receive(COMPANY, USER, { ...input, quantity: 8 })).rejects.toMatchObject({ response: { code: 'REQUEST_KEY_REUSED' } });
+    });
+
     it('adds the receipts into one shelf balance instead of a balance per lot', async () => {
       await service.receive(COMPANY, USER, {
         branchId: BRANCH,

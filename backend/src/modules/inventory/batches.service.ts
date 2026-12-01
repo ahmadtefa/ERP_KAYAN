@@ -75,6 +75,8 @@ export interface ReceiveLotInput {
   sourceNumber?: string | null;
   notes?: string | null;
   documentDate?: string | null;
+  /** Permanent key of this one pending action (8-100 chars). A retry with it never receives twice. */
+  requestKey?: string | null;
 }
 
 export interface IssueInput {
@@ -477,7 +479,31 @@ export class BatchesService {
 
     const date = input.documentDate ? dayOnly(input.documentDate) : companyTodayDate();
 
+    const requestKey = input.requestKey?.trim() || null;
+    if (requestKey && (requestKey.length < 8 || requestKey.length > 100)) {
+      throw new BadRequestException({ code: 'LOT_REQUEST_KEY_INVALID', message: 'requestKey must be 8 to 100 characters', field: 'requestKey' });
+    }
+
     return this.prisma.$transaction(async (tx) => {
+      if (requestKey) {
+        // One receipt per key: serialise the retries, then answer from the first movement.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`lot-receipt:${companyId}:${requestKey}`}))`;
+        const first = (await tx.stockMovement.findMany({ where: { companyId, requestKey }, take: 1 }))[0];
+        if (first) {
+          if (first.itemId !== item.id || first.warehouseId !== warehouse.id || !toDecimal(first.quantity).equals(quantity)) {
+            throw new ConflictException({ code: 'REQUEST_KEY_REUSED', message: 'This request key was already used for a different receipt.' });
+          }
+          // The same answer shape as the first call, with the shelf as it stands now.
+          const shelfNow = await this.shelf(tx, companyId, warehouse, item.id);
+          return {
+            batchId: first.batchId as string,
+            quantity: toDecimal(first.quantity).toFixed(MONEY_SCALE),
+            unitCost: toDecimal(first.unitCost).toFixed(MONEY_SCALE),
+            averageCost: (shelfNow.quantity.isZero() ? toDecimal(first.unitCost) : shelfNow.value.div(shelfNow.quantity)).toFixed(4),
+            balanceQuantity: shelfNow.quantity.toFixed(MONEY_SCALE),
+          };
+        }
+      }
       const { batchId, batchNumber } = await this.recordLotInTx(tx, {
         companyId,
         userId,
@@ -745,6 +771,7 @@ export class BatchesService {
           referenceId: input.sourceId ?? batchId,
           referenceNumber: input.sourceNumber ?? batchNumber ?? null,
           notes: input.notes ?? null,
+          requestKey: input.requestKey?.trim() || null,
           createdBy: userId,
         },
       });

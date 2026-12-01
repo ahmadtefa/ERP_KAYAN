@@ -238,6 +238,14 @@ const Map<String, List<String>> codedRefusals = {
     'غيّر مستخدم آخر هذا الصنف أثناء تعديلك، فلم يُحفظ ما كتبته حتى لا يطمس تعديله. حدّث شاشة الأصناف، راجع القيم الجديدة، ثم أعد إدخال تعديلك واحفظه.',
     'Someone else changed this item while you were editing it, so your change was not saved over theirs. Refresh the items screen, review the new values, then enter your change again and save.',
   ],
+  'REQUEST_KEY_REUSED': [
+    'استُخدم رمز هذا الطلب من قبل لعملية مختلفة، فلم تُنفَّذ العملية الحالية. أعد فتح الشاشة لتبدأ طلباً جديداً ثم أعد إدخال البيانات واحفظ.',
+    'This request code was already used for a different operation, so the current one was not carried out. Reopen the screen to start a new request, then enter the details again and save.',
+  ],
+  'LOT_REQUEST_KEY_INVALID': [
+    'رمز الطلب المرسل غير صالح، فلم يُسجَّل الاستلام. أعد فتح الشاشة ثم أعد المحاولة، وإن تكرر ذلك فأبلغ الدعم الفني.',
+    'The request code sent is not valid, so the receipt was not recorded. Reopen the screen and try again, and contact support if it happens again.',
+  ],
   'BARCODE_TAKEN_ITEM': [
     'الباركود {barcode} مستخدم في الصنف {code}. اكتب باركودًا مختلفًا أو أزله من الصنف الآخر أولًا. لم يُحفظ شيء.',
     'The barcode {barcode} is already used by the item {code}. Enter a different barcode or remove it from the other item first. Nothing was saved.',
