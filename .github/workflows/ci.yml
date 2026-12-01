@@ -76,7 +76,6 @@ jobs:
       KAYAN_RATE_LIMIT_PG: '1'
       KAYAN_TX_LIFETIME_PG: '1'
       KAYAN_WAREHOUSE_ACCESS_PG: '1'
-      KAYAN_BACKUP_DIR: ${{ runner.temp }}/kayan-backups
     defaults:
       run:
         working-directory: backend
@@ -144,6 +143,9 @@ jobs:
         env:
           NODE_OPTIONS: --experimental-vm-modules
           DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/erp_kayan_specs?schema=public
+          # The backup suites write dumps somewhere; runner.temp is only usable
+          # in a step, which is why this is here and not in the job env.
+          KAYAN_BACKUP_DIR: ${{ runner.temp }}/kayan-backups
         # Each batch runs in its own Node process, preventing Jest's retained
         # worker state from growing until the whole suite exhausts the heap.
         # The runner discovers every *.spec.ts file and stops on the first
