@@ -1982,7 +1982,7 @@ export class StockDocumentsService {
         },
       }, );
 
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return this.findOne(companyId, id, mayReadCost, voucherBranchId);
   }
@@ -2386,7 +2386,7 @@ export class StockDocumentsService {
       await this.auditInTx(tx, {
         companyId, userId, action: 'REVERSE', entity: 'stock_documents', entityId: id,
       }, );
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return this.findOne(companyId, id, mayReadCost, voucherBranchId);
   }
