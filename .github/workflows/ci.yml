@@ -17,6 +17,10 @@ on:
         description: 'Also build the Setup on a Windows runner, install it silently and check the database is UTF-8 and stores Arabic (CI only, no release)'
         type: boolean
         default: false
+      k6_workers:
+        description: 'API worker processes during the load jobs: 1 (default), or auto = one per core minus one. Used to measure whether the single Node worker is the ceiling.'
+        type: string
+        default: '1'
 
 permissions:
   contents: read
@@ -594,6 +598,8 @@ jobs:
           sudo install /tmp/k6-v0.54.0-linux-amd64/k6 /usr/local/bin/k6
           k6 version
       - name: Start the API
+        env:
+          KAYAN_WORKERS: ${{ inputs.k6_workers || '1' }}
         run: |
           npm run start:prod > /tmp/kayan-k6-api.log 2>&1 &
           for attempt in $(seq 1 45); do
@@ -710,6 +716,8 @@ jobs:
           sudo install /tmp/k6-v0.54.0-linux-amd64/k6 /usr/local/bin/k6
           k6 version
       - name: Start the API
+        env:
+          KAYAN_WORKERS: ${{ inputs.k6_workers || '1' }}
         run: |
           npm run start:prod > /tmp/kayan-k6-api.log 2>&1 &
           for attempt in $(seq 1 45); do
