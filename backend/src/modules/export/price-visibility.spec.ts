@@ -243,3 +243,18 @@ it('hides purchase unit prices and derived amounts without exposing unlisted fie
   expect(hidden.rows).toEqual([{ quantity: '2' }]);
   expect(applyPriceVisibility(purchase, { showSalePrice: false, showPurchasePrice: true, showCost: false }).rows).toEqual(purchase.rows);
 });
+
+describe('header lines follow the cost rule', () => {
+  it('drops the stock value line from a stock card when cost is hidden, keeps the quantity line', () => {
+    const card: ReportTable = {
+      ...table,
+      slug: 'stock-ledger',
+      meta: [
+        { labelEn: 'On hand', labelAr: 'الرصيد', value: '5.0000' },
+        { labelEn: 'Stock value', labelAr: 'قيمة المخزون', value: '100.0000' },
+      ],
+    };
+    const hidden = applyPriceVisibility(card, { showCost: false });
+    expect(hidden.meta.map((m) => m.labelEn)).toEqual(['On hand']);
+  });
+});

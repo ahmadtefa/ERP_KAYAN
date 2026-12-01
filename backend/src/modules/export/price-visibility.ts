@@ -99,6 +99,14 @@ export function applyPriceVisibility<T extends ReportTable>(
   return {
     ...source,
     columns: source.columns.filter((column) => !hiddenKeys.has(column.key)),
+    // Header lines (such as the stock value on a stock card) follow the same cost rule as the columns.
+    meta: (source.meta ?? []).filter((entry) => {
+      const labels = entry.labelEn + ' ' + entry.labelAr;
+      if (!showCost && COST_TOTAL_LABEL.test(labels)) return false;
+      if (!showSalePrice && SALE_TOTAL_LABEL.test(labels)) return false;
+      if (!showPurchasePrice && PURCHASE_TOTAL_LABEL.test(labels)) return false;
+      return true;
+    }),
     rows: source.rows.map((row) => {
       const next = { ...row };
       for (const key of Object.keys(next)) if (hiddenKeys.has(key) || hidden(key, '')) delete next[key];
