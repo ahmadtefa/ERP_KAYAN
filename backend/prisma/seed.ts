@@ -21,6 +21,7 @@ import { EIGHT_DIGIT_STARTER_ACCOUNTS, LEGACY_STARTER_ACCOUNTS } from './starter
 
 const SEED_LEGACY_CHART = process.env.KAYAN_SEED_ACCOUNT_CODE_SCHEME === 'LEGACY';
 import { seededRoles } from './role-catalogue';
+import { assertAdminCredentialsForInstalledBuild, isPackagedRuntime } from '../src/common/runtime/packaged-runtime';
 
 // The client runs on the plain `pg` driver (engine-less Prisma runtime), so
 // the seed opens its connection the same way the server does.
@@ -55,6 +56,7 @@ async function main(): Promise<void> {
   // A production database never gets the familiar development password:
   // without a chosen one, stop before a single row is written - refusing
   // later would leave a half-seeded company behind.
+  assertAdminCredentialsForInstalledBuild(process.env, isPackagedRuntime(__dirname));
   if (process.env.NODE_ENV === 'production' && !process.env.KAYAN_ADMIN_PASSWORD) {
     throw new Error('KAYAN_ADMIN_PASSWORD must be set when seeding a production database.');
   }
