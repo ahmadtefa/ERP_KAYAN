@@ -28,6 +28,22 @@ describe('API price redaction', () => {
     )).toEqual({ purchasePrice: '10' });
   });
 
+  it('redacts the audit-payload money figures nested in before/after JSON', () => {
+    const trail = {
+      items: [
+        { action: 'POST', after: { documentNumber: 'RCV-1', valueChange: '150.0000' } },
+        { action: 'CREATE', after: { code: 'A-1', openingUnitCost: '10.0000' } },
+      ],
+    };
+    expect(redactPriceFields(trail, { sale: true, purchase: true, cost: false })).toEqual({
+      items: [
+        { action: 'POST', after: { documentNumber: 'RCV-1' } },
+        { action: 'CREATE', after: { code: 'A-1' } },
+      ],
+    });
+    expect(redactPriceFields(trail, { sale: true, purchase: true, cost: true })).toEqual(trail);
+  });
+
   it('redacts inventory and returned valuation fields unless cost access is granted', () => {
     const payload = { inventoryCostTotal: '125.00', returnedCostTotal: '25.00' };
     expect(redactPriceFields(payload, { sale: true, purchase: true, cost: false })).toEqual({});

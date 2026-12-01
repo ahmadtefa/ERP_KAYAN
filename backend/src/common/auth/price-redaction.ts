@@ -33,6 +33,10 @@ const COST_KEYS = new Set([
   'unitCost', 'averageCost', 'costPrice', 'costOfGoods', 'costTotal',
   'inventoryCostTotal', 'returnedCostTotal', 'landedCostAmount', 'landedCostCharges',
   'runningValue', 'stockValue', 'costValue', 'valuation', 'costOfGoodsSold',
+  // Audit payloads: the posting value of a stock document and an item's
+  // opening cost are money figures wherever they appear, including inside a
+  // nested before/after JSON on the audit screens.
+  'valueChange', 'openingUnitCost',
 ]);
 const SALE_AMOUNT_KEYS = new Set([
   'subTotal', 'subtotal', 'totalAmount', 'grandTotal', 'netTotal', 'total',

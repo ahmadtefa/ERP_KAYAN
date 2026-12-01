@@ -75,6 +75,33 @@ describe("inventory report grants", () => {
   });
   beforeEach(() => jest.clearAllMocks());
 
+  it("hides the money figures inside audit-trail details from a reader without cost permission", async () => {
+    service.run.mockResolvedValueOnce({
+      slug: "audit-trail",
+      rows: [
+        {
+          at: "2026-12-01T00:00:00.000Z",
+          user: "keeper",
+          action: "POST",
+          entity: "stock_documents",
+          entityId: "doc-1",
+          details: { documentNumber: "RCV-1", kind: "RECEIPT", valueChange: "150.0000", openingUnitCost: "10.0000", unitCost: "15.0000" },
+        },
+      ],
+      rowCount: 1,
+    } as never);
+    const report = (await controller.run(
+      // No warehouse rows and a company-wide role: the only shape this
+      // branch-wide report allows at all (see REPORT_NOT_NARROWABLE).
+      user([], { branchId: null, branchIds: [], roles: ["ADMIN"] }),
+      "audit-trail",
+      {},
+    )) as {
+      rows: Array<{ details: unknown }>;
+    };
+    expect(report.rows[0].details).toEqual({ documentNumber: "RCV-1", kind: "RECEIPT" });
+  });
+
   it("requires the independent permission for each inventory report", async () => {
     expect(() => controller.run(user(undefined, { permissions: ["inventory.stock.read"] }), "item-movement", {})).toThrow(ForbiddenException);
     await controller.run(user(undefined, { permissions: ["inventory.reports.item-movement.read"] }), "item-movement", {});
