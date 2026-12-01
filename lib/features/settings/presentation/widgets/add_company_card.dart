@@ -19,6 +19,7 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
   final _nameEn = TextEditingController();
   final _admin = TextEditingController();
   final _password = TextEditingController();
+  final _confirm = TextEditingController();
   bool _busy = false;
   bool _open = false;
   String? _error;
@@ -29,7 +30,7 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
 
   @override
   void dispose() {
-    for (final c in [_code, _nameAr, _nameEn, _admin, _password]) {
+    for (final c in [_code, _nameAr, _nameEn, _admin, _password, _confirm]) {
       c.dispose();
     }
     super.dispose();
@@ -44,6 +45,13 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
     }
     if (password.length < 8) {
       setState(() => _error = tr('The password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن ٨ أحرف.'));
+      return;
+    }
+    if (_confirm.text != password) {
+      setState(() => _error = tr(
+            'The two passwords do not match. Type the same password in both fields.',
+            'كلمتا المرور غير متطابقتين. اكتب نفس كلمة المرور في الحقلين.',
+          ));
       return;
     }
     setState(() {
@@ -65,7 +73,7 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
           'The company was added. Sign in with its company code ($code) and its administrator.',
           'تمت إضافة الشركة. سجّل الدخول برمز الشركة ($code) وحساب مديرها.',
         );
-        for (final c in [_code, _nameAr, _nameEn, _admin, _password]) {
+        for (final c in [_code, _nameAr, _nameEn, _admin, _password, _confirm]) {
           c.clear();
         }
       });
@@ -79,9 +87,10 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
   @override
   Widget build(BuildContext context) {
     if (ref.watch(currentUserProvider)?.isSuperAdmin != true) return const SizedBox.shrink();
-    Widget field(TextEditingController c, String label, {bool secret = false}) => Padding(
+    Widget field(TextEditingController c, String label, {bool secret = false, Key? key}) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: TextField(
+            key: key,
             controller: c,
             enabled: !_busy,
             obscureText: secret,
@@ -115,13 +124,15 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
             field(_nameAr, tr('Name (Arabic)', 'الاسم بالعربية')),
             field(_nameEn, tr('Name (English)', 'الاسم بالإنجليزية')),
             field(_admin, tr('Administrator username', 'اسم مستخدم المدير')),
-            field(_password, tr('Administrator password', 'كلمة مرور المدير'), secret: true),
+            field(_password, tr('Administrator password', 'كلمة مرور المدير'), secret: true, key: const Key('addCompanyPassword')),
+            field(_confirm, tr('Confirm the password', 'تأكيد كلمة المرور'), secret: true, key: const Key('addCompanyConfirm')),
             if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             if (_done != null) Text(_done!),
             const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: FilledButton(
+                key: const Key('addCompanySubmit'),
                 onPressed: _busy ? null : _submit,
                 child: Text(tr('Add company', 'إضافة الشركة')),
               ),

@@ -64,7 +64,11 @@ class _LicenceScreenState extends ConsumerState<LicenceScreen> {
     setState(() {
       _busy = false;
       if (failure == null) {
-        _notice = l10n.licenceApplied;
+        _notice = _operation == 'company'
+            ? (Localizations.localeOf(context).languageCode == 'ar'
+                ? 'الترخيص صحيح ومصرّح لك بإضافة شركة. افتح الإعدادات ثم بيانات الشركة ثم «إضافة شركة».'
+                : 'The licence is valid and you are authorised to add a company. Open Settings, Company details, then Add a company.')
+            : l10n.licenceApplied;
         _keyController.clear();
       }
     });
