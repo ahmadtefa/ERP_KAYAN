@@ -84,4 +84,23 @@ describe('stock leaving a warehouse that is being counted', () => {
     });
     expect(findFirst.mock.calls[0][0].where).toMatchObject({ warehouseId: null, branchId: 'b' });
   });
+
+  it('pins the latent path: a posting that names no warehouse takes no count lock and is checked only against branch-wide counts', async () => {
+    // No production caller posts without a warehouse today (every document
+    // path resolves one first), but the ledger accepts it. What it does must
+    // not change unnoticed: the shared count-opening lock belongs to a named
+    // warehouse, and the freeze lookup is limited to counts that never named
+    // one, so a warehouse count does not freeze a warehouse-less posting.
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const executeRaw = jest.fn();
+    const tx = { stockTakeSession: { findFirst }, stockBalance: { createMany: jest.fn().mockRejectedValue(new Error('stop')) }, $executeRaw: executeRaw, $queryRaw: jest.fn().mockRejectedValue(new Error('stop')) } as never;
+    await expect(service.post(tx, { companyId: 'c', branchId: 'b', warehouseId: null, itemId: 'i', quantity: '1', value: '5' })).rejects.toThrow('stop');
+    expect(findFirst).toHaveBeenCalled();
+    for (const call of findFirst.mock.calls) {
+      expect(call[0].where).toMatchObject({ warehouseId: null, branchId: 'b' });
+      expect(call[0].where.OR).toBeUndefined();
+    }
+    const locked = (executeRaw.mock.calls as unknown[][]).some((call) => String((call[0] as string[]).join('?')).includes('stocktake-open') || call[1] === 'stocktake-open:w');
+    expect(locked).toBe(false);
+  });
 });
