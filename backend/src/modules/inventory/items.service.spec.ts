@@ -25,7 +25,13 @@ const item = {
 function build() {
   const tx = {
     openingBalance: { findFirst: jest.fn().mockResolvedValue(null) },
-    item: { create: jest.fn().mockResolvedValue(item), update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ ...item, ...data })) },
+    item: {
+      create: jest.fn().mockResolvedValue(item),
+      findFirst: jest.fn(async () => item),
+      // The claim a save makes when the editor sent expectedUpdatedAt.
+      updateMany: jest.fn(async () => ({ count: 1 })),
+      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ ...item, ...data })),
+    },
     // Every new item gets a factor-1 base unit row in the same transaction.
     itemUnit: { create: jest.fn().mockResolvedValue({}) },
     stockMovement: { create: jest.fn().mockResolvedValue({}) },
@@ -283,5 +289,42 @@ describe('item edit guards', () => {
     (prisma.stockBalance.findFirst as any).mockResolvedValue({ quantity: new Prisma.Decimal(0) });
     await expect(service.update('company-1', 'user-1', 'item-1', { isStockTracked: false }))
       .rejects.toMatchObject({ response: { code: 'ITEM_TRACKING_LOCKED' } });
+  });
+});
+
+describe('item edit against a newer edit', () => {
+  it('refuses a save whose loaded updatedAt no longer matches, and writes nothing', async () => {
+    const { service, prisma, tx } = build();
+    prisma.item.findFirst.mockResolvedValue(item as never);
+    (tx.item.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 });
+    await expect(
+      service.update('company-1', 'user-1', 'item-1', { nameEn: 'New', expectedUpdatedAt: '2026-10-19T00:00:00.000Z' }),
+    ).rejects.toMatchObject({ response: { code: 'ITEM_CHANGED_RELOAD' } });
+    expect(tx.item.update).not.toHaveBeenCalled();
+  });
+
+  it('claims the row on the loaded updatedAt and saves when it matches', async () => {
+    const { service, prisma, tx } = build();
+    prisma.item.findFirst.mockResolvedValue(item as never);
+    await service.update('company-1', 'user-1', 'item-1', { nameEn: 'New', expectedUpdatedAt: '2026-10-19T00:00:00.000Z' });
+    const where = (tx.item.updateMany as jest.Mock).mock.calls[0][0].where;
+    expect(where.updatedAt.toISOString()).toBe('2026-10-19T00:00:00.000Z');
+    expect(tx.item.update).toHaveBeenCalled();
+  });
+
+  it('still saves for an older client that sends no token', async () => {
+    const { service, prisma, tx } = build();
+    prisma.item.findFirst.mockResolvedValue(item as never);
+    await service.update('company-1', 'user-1', 'item-1', { nameEn: 'New' });
+    expect(tx.item.updateMany).not.toHaveBeenCalled();
+    expect(tx.item.update).toHaveBeenCalled();
+  });
+
+  it('rejects a malformed token with a field error', async () => {
+    const { service, prisma } = build();
+    prisma.item.findFirst.mockResolvedValue(item as never);
+    await expect(
+      service.update('company-1', 'user-1', 'item-1', { nameEn: 'New', expectedUpdatedAt: 'not-a-date' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

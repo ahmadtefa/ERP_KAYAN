@@ -87,6 +87,10 @@ export class ItemUnitRowDto {
 }
 
 export class UpdateItemDto {
+  /// The item's `updatedAt` as the editor loaded it. A save whose token no
+  /// longer matches is refused, so one user's save cannot overwrite another
+  /// user's newer edit. Older clients that omit it keep the old behaviour.
+  @IsOptional() @IsString() @MaxLength(40) expectedUpdatedAt?: string;
   @IsOptional() @IsString() @MaxLength(200) nameEn?: string;
   @IsOptional() @IsString() @MaxLength(200) nameAr?: string;
   @IsOptional() @IsString() @MaxLength(20) unit?: string;

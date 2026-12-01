@@ -1075,7 +1075,7 @@ export class StockDocumentsService {
   /// loser is told so instead of silently overwriting the first name.
   /// Drops an unposted draft (a wrong voucher, a duplicate) so it does not stay forever in the lists.
   /// Only a DRAFT can go; its number stays used and the audit row names who dropped it.
-  async discardDraft(companyId: string, userId: string, id: string, fromTransferCancel = false) {
+  async discardDraft(companyId: string, userId: string, id: string, fromTransferCancel = false, expectedVersion?: number) {
     const document = await this.prisma.stockDocument.findFirst({
       where: { id, companyId, deletedAt: null },
       select: { id: true, status: true, documentNumber: true, createdBy: true },
@@ -1086,10 +1086,31 @@ export class StockDocumentsService {
       throw new BadRequestException({ code: 'STOCKDOC_DISCARD_NOT_DRAFT', message: 'Only an unposted draft can be discarded; a posted document is reversed instead. / يُحذف المستند غير المرحّل فقط، أما المرحّل فيُعكس.' });
     }
     const claimed = await this.prisma.stockDocument.updateMany({
-      where: { id: document.id, companyId, status: InvoiceStatus.DRAFT, deletedAt: null },
+      where: {
+        id: document.id,
+        companyId,
+        status: InvoiceStatus.DRAFT,
+        deletedAt: null,
+        // The version the deleter saw: a draft someone edited since then is
+        // not discarded from under them, so their work is not thrown away
+        // without a word.
+        ...(expectedVersion !== undefined ? { editVersion: expectedVersion } : {}),
+      },
       data: { deletedAt: new Date() },
     });
     if (claimed.count !== 1) {
+      if (expectedVersion !== undefined) {
+        const current = await this.prisma.stockDocument.findFirst({
+          where: { id: document.id, companyId, deletedAt: null },
+          select: { status: true, editVersion: true },
+        });
+        if (current && current.status === InvoiceStatus.DRAFT && current.editVersion !== expectedVersion) {
+          throw new ConflictException({
+            code: 'STOCKDOC_CHANGED_RELOAD',
+            message: 'Someone else changed this draft after you opened it. Reload it and check their edit before discarding. / عُدّل المستند بعد فتحك له. أعد تحميله وراجع تعديل الآخرين قبل حذفه.',
+          });
+        }
+      }
       throw new BadRequestException({ code: 'STOCKDOC_DISCARD_NOT_DRAFT', message: 'This document was posted or discarded a moment ago. / تغيّر المستند قبل لحظات.' });
     }
     await this.audit.record({

@@ -359,6 +359,13 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         }
         try {
           if (isEdit) {
+            // The updatedAt the editor loaded: the server refuses the save if
+            // someone else saved this item in between, instead of silently
+            // overwriting their work.
+            final loadedAt = existing?['updatedAt']?.toString();
+            if (loadedAt != null && loadedAt.isNotEmpty) {
+              payload['expectedUpdatedAt'] = loadedAt;
+            }
             await client.patch(
               '/inventory/items/${existing['id']}',
               body: payload,

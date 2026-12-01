@@ -329,13 +329,18 @@ export class StockDocumentsController {
   /// stock documents. A posted document is reversed instead.
   @Delete(':id/draft')
   @RequirePermissions('inventory.stock.read')
-  async discardDraft(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async discardDraft(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('expectedVersion') expectedVersion?: string,
+  ) {
+    const expected = expectedVersion !== undefined && /^\d+$/.test(expectedVersion) ? Number(expectedVersion) : undefined;
     const document = (await this.assertDocumentAccess(user, id, 'view')) as unknown as { createdById?: string | null };
     const mayManage = user.isSuperAdmin || ['inventory.stock.adjust', 'inventory.stock.approve', 'inventory.writeoff.approve'].some((key) => user.permissions.includes(key));
     if (!mayManage && document.createdById !== user.userId) {
       throw new ForbiddenException({ code: 'STOCKDOC_DISCARD_FORBIDDEN', message: 'Only the person who recorded the draft, or an approver, can discard it. / يحذف المسودة من أنشأها أو من يملك صلاحية الاعتماد.' });
     }
-    return this.service.discardDraft(user.companyId, user.userId, id);
+    return this.service.discardDraft(user.companyId, user.userId, id, false, expected);
   }
 
   /// Approves a write-off. Its own permission: recording a loss and accepting

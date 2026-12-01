@@ -821,10 +821,43 @@ export class ItemsService {
       data.category = dto.categoryId ? { connect: { id: String(dto.categoryId) } } : { disconnect: true };
     }
 
+    // The item the editor loaded, when the client sends it: a save whose
+    // token no longer matches is refused instead of overwriting a newer edit
+    // from another user. Absent means an older client, which keeps the old
+    // behaviour rather than failing every save.
+    let expectedUpdatedAt: string | null = null;
+    if (dto.expectedUpdatedAt !== undefined) {
+      if (typeof dto.expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(dto.expectedUpdatedAt))) {
+        throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'expectedUpdatedAt is required', field: 'expectedUpdatedAt' });
+      }
+      expectedUpdatedAt = new Date(dto.expectedUpdatedAt).toISOString();
+    }
+
     // One transaction for the item and its whole unit catalogue: a save that
     // adds a carton and fails on a bad barcode must leave neither behind.
     const unitRows = parseUnitRows(dto.units, nextBaseUnit);
+    let beforeLocked: Record<string, any> | null = null;
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (expectedUpdatedAt !== null) {
+        // The audit "before" is read here, inside the transaction, so it
+        // names the row this save actually replaces rather than a copy
+        // another save may already have changed.
+        beforeLocked = (await tx.item.findFirst({ where: { id, companyId, deletedAt: null } })) as Record<string, any> | null;
+        if (!beforeLocked) throw new NotFoundException({ code: 'ITEM_NOT_FOUND', message: 'Item not found' });
+        // Claim the row in one statement: the update only lands while
+        // updatedAt still matches what the editor loaded, so two saves cannot
+        // both pass a read-then-write check.
+        const claimed = await tx.item.updateMany({
+          where: { id, companyId, updatedAt: new Date(expectedUpdatedAt) },
+          data: { updatedAt: new Date() },
+        });
+        if (claimed.count !== 1) {
+          throw new ConflictException({
+            code: 'ITEM_CHANGED_RELOAD',
+            message: 'Someone else changed this item while you were editing it. Reload the item, review their change, then apply yours again.',
+          });
+        }
+      }
       const item = await tx.item.update({ where: { id }, data });
       if (unitRows !== null) {
         await this.applyUnitRows(tx, {
@@ -852,7 +885,7 @@ export class ItemsService {
       return item;
     });
 
-    const changed = this.changedFields(before as Record<string, any>, updated as Record<string, any>);
+    const changed = this.changedFields((beforeLocked ?? before) as Record<string, any>, updated as Record<string, any>);
     await this.audit.record({
       companyId,
       userId,
@@ -988,6 +1021,7 @@ export class ItemsService {
     countryOfOrigin?: string | null;
     notes: string | null;
     createdAt: Date;
+    updatedAt?: Date;
     units?: Array<{
       id: string;
       unit: string;
@@ -1021,6 +1055,9 @@ export class ItemsService {
       countryOfOrigin: item.countryOfOrigin ?? null,
       notes: item.notes,
       createdAt: item.createdAt.toISOString(),
+      // The token an editor sends back: a save made from an older copy of this
+      // item is refused instead of overwriting a newer edit.
+      updatedAt: item.updatedAt?.toISOString(),
       // Present whenever the query included units (findOne/findAll).
       units: Array.isArray(item.units)
         ? item.units.map((unit) => this.unitToResponse(unit, mayReadCost))

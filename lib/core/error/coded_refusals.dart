@@ -230,6 +230,14 @@ const Map<String, List<String>> codedRefusals = {
     'معامل الوحدة الأساسية للصنف {code} يجب أن يساوي 1. اكتب 1 لهذه الوحدة أو اجعلها وحدة غير أساسية. لم يُحفظ شيء.',
     'The factor of the base unit of the item {code} must be 1. Enter 1 for this unit or make it a non-base unit. Nothing was saved.',
   ],
+  'STOCKDOC_CHANGED_RELOAD': [
+    'عُدّل هذا المستند بعد أن فتحته، فلم يُحذف حتى لا يضيع تعديل زميلك. أعد تحميل المستند، راجع التعديلات، ثم احذفه إن كان ما زال مطلوبًا.',
+    'This document changed after you opened it, so it was not discarded and your colleague\'s edit is kept. Reload it, review the changes, then discard it if it is still not needed.',
+  ],
+  'ITEM_CHANGED_RELOAD': [
+    'غيّر مستخدم آخر هذا الصنف أثناء تعديلك، فلم يُحفظ ما كتبته حتى لا يطمس تعديله. حدّث شاشة الأصناف، راجع القيم الجديدة، ثم أعد إدخال تعديلك واحفظه.',
+    'Someone else changed this item while you were editing it, so your change was not saved over theirs. Refresh the items screen, review the new values, then enter your change again and save.',
+  ],
   'BARCODE_TAKEN_ITEM': [
     'الباركود {barcode} مستخدم في الصنف {code}. اكتب باركودًا مختلفًا أو أزله من الصنف الآخر أولًا. لم يُحفظ شيء.',
     'The barcode {barcode} is already used by the item {code}. Enter a different barcode or remove it from the other item first. Nothing was saved.',
