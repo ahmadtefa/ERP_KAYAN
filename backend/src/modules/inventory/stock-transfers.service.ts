@@ -649,6 +649,12 @@ export class StockTransfersService {
       await this.notifyNextStages(transfer);
       return transfer;
     }
+    // A cancelled or otherwise closed transfer is refused for its status before
+    // any quantity is checked: its in-transit quantity is zero by then, and
+    // saying "quantity exceeds" would hide the real reason.
+    if (!action && !['RECEIVING', 'DISPATCHED', 'PARTIALLY_DISPATCHED', 'PARTIALLY_RECEIVED'].includes(transfer.status)) {
+      throw new ConflictException({ code: 'STOCKXFER_RECEIVE_STAGE', message: `Cannot receive a transfer in ${transfer.status}` });
+    }
     let effectiveKey = safeKey;
     let quantities = this.stageQuantities(transfer.lines, lines, 'receive');
     await this.assertTransferShelf({
