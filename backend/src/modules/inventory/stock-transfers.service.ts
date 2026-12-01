@@ -1096,12 +1096,15 @@ export class StockTransfersService {
   }
 
   /// Runs after the transfer step has committed. A failure to raise an alert must never
-  /// turn a transfer that moved into an error; the notification scan raises it on its next pass.
+  /// turn a transfer that moved into an error. Note the 30-minute notification scan is
+  /// NOT a backstop here: it reads no transfer tables, so an alert lost in this catch
+  /// stays lost until the transfer's next status change raises it again.
   private async notifyNextStages(transfer: Awaited<ReturnType<StockTransfersService['findOne']>>) {
     try {
       await this.notifyNextStagesUnsafe(transfer);
     } catch {
-      // The 30-minute scan is the backstop.
+      // Swallowed on purpose (see above); a periodic rescan for transfers is
+      // not built - it is on the held list with the transfer-age reminders.
     }
   }
 

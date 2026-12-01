@@ -108,10 +108,11 @@ describe('the expiry alert scheduler', () => {
 
     const answer = await scheduler.tick();
 
-    // The failure was counted, not thrown: `tick` never rejects.
+    // The failure was counted, not thrown: `tick` never rejects. Company A
+    // fails every time, so its one retry at the end of the pass fails too.
     expect(answer).toEqual({ companies: 2, raised: 3, closed: 1, failed: 1, skipped: false });
-    // And the healthy company was still scanned.
-    expect(scanStock).toHaveBeenCalledTimes(2);
+    // And the healthy company was still scanned, the broken one retried once.
+    expect(scanStock).toHaveBeenCalledTimes(3);
     expect(answer.skipped).toBe(false);
   });
 
@@ -169,7 +170,9 @@ describe('the expiry alert scheduler', () => {
     ]);
 
     const first = await scheduler.tick();
-    expect(first.failed).toBe(1);
+    // The transient failure is recovered by the retry inside the same pass,
+    // so nothing is reported as failed.
+    expect(first.failed).toBe(0);
 
     const second = await scheduler.tick();
     expect(second.skipped).toBe(false);

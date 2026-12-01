@@ -3,6 +3,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
 import { NotificationsService } from './notifications.service';
+import { companyTodayDate } from '../../common/time/company-today';
 
 /// How often the timer wakes up and asks every company to look at its shelves.
 ///
@@ -159,26 +160,49 @@ export class ExpiryAlertScheduler implements OnModuleInit, OnModuleDestroy {
     try {
       const rows = await this.prisma.company.findMany({
         where: { deletedAt: null },
-        select: { id: true },
+        select: { id: true, timezone: true },
       });
       companies = rows.length;
+      // One retry per failing company at the end of the pass: a brief
+      // database hiccup must not silence a company's alerts for a whole
+      // interval. Only a company that fails twice is counted.
+      const failedIds: string[] = [];
       for (const company of rows) {
+        // The day is cut on the company's own clock, not on UTC: between
+        // midnight and 2 AM in Cairo the UTC day is still yesterday, and the
+        // expiry buckets would sit one day late.
+        const day = companyTodayDate(company.timezone, now);
         try {
           // Two passes, one per question: "is anything on a shelf about to go
           // bad" and "is there anything waiting for a person". Either may fail
           // on its own - a company with no orders table content is not a reason
           // to lose the expiry alerts - but a failure of either is counted.
-          const answer = await this.notifications.scanStock(company.id, now);
+          const answer = await this.notifications.scanStock(company.id, day);
           raised += answer.raised;
           closed += answer.closed;
-          const business = await this.notifications.scanBusiness(company.id, now);
+          const business = await this.notifications.scanBusiness(company.id, day);
           raised += business.raised;
           closed += business.closed;
         } catch {
           // Deliberately no error text: a Prisma failure can carry a
           // connection string or a row value, and neither belongs in a log.
-          failed += 1;
+          failedIds.push(company.id);
           this.logger.error('An expiry scan failed for one company; the rest continue.');
+        }
+      }
+      for (const id of failedIds) {
+        const company = rows.find((row) => row.id === id);
+        const day = companyTodayDate(company?.timezone, now);
+        try {
+          const answer = await this.notifications.scanStock(id, day);
+          raised += answer.raised;
+          closed += answer.closed;
+          const business = await this.notifications.scanBusiness(id, day);
+          raised += business.raised;
+          closed += business.closed;
+        } catch {
+          failed += 1;
+          this.logger.error('An expiry scan failed twice for one company; the next tick is its next chance.');
         }
       }
       if (failed > 0) {
