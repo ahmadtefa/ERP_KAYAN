@@ -141,6 +141,9 @@ export class WarehouseService {
       where: { companyId, branchId, deletedAt: null, isTransit: false },
     });
     const isDefault = dto.isDefault === true || count === 0;
+    if (isDefault && dto.isActive === false) {
+      throw new BadRequestException({ code: 'WAREHOUSE_DEFAULT_INACTIVE', message: `Warehouse ${code} would be the default of its branch and cannot be created disabled`, params: { code: code } });
+    }
 
     const created = await this.prisma.$transaction(async (tx) => {
       if (isDefault) {
@@ -225,6 +228,13 @@ export class WarehouseService {
     }
 
     const makeDefault = dto.isDefault === true;
+    // Documents post into the default warehouse of a branch. Pointing that at a
+    // switched-off shelf leaves the branch with nowhere to post, so the two
+    // states are refused together.
+    const staysActive = dto.isActive === undefined ? before.isActive : dto.isActive === true;
+    if (makeDefault && !staysActive) {
+      throw new BadRequestException({ code: 'WAREHOUSE_DEFAULT_INACTIVE', message: `Warehouse ${before.code} is disabled and cannot be the default of its branch`, params: { code: before.code } });
+    }
     if (before.isDefault && dto.isDefault === false) {
       throw new BadRequestException({ code: 'WAREHOUSE_DEFAULT_KEEP', message: 'A branch must keep a default warehouse; name another one instead' });
     }

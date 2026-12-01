@@ -50,6 +50,15 @@ function build() {
     stockDocumentLine: { count: jest.fn(async () => 0) },
     salesInvoiceLine: { count: jest.fn(async () => 0) },
     purchaseInvoiceLine: { count: jest.fn(async () => 0) },
+    // Every other place a quantity is written in the base unit: the base-unit
+    // guard counts them too, so the mock has to answer for them.
+    stockTransferLine: { count: jest.fn(async () => 0) },
+    stockTakeLine: { count: jest.fn(async () => 0) },
+    openingBalanceLine: { count: jest.fn(async () => 0) },
+    quotationLine: { count: jest.fn(async () => 0) },
+    salesOrderLine: { count: jest.fn(async () => 0) },
+    purchaseOrderLine: { count: jest.fn(async () => 0) },
+    itemBatch: { count: jest.fn(async () => 0) },
     $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) =>
       callback(tx),
     ),

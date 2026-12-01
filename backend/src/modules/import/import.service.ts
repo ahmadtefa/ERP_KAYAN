@@ -289,7 +289,7 @@ export class ImportService {
         labelAr: 'الكود',
         required: true,
         example: 'IT-100',
-        maxLength: 40,
+        maxLength: 30,
         aliases: ['itemcode', 'كود'],
       },
       {

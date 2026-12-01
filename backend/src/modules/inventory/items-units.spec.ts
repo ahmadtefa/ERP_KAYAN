@@ -34,7 +34,18 @@ const baseItem = {
 
 function build(options: {
   existingUnits?: Array<Record<string, unknown>>;
-  history?: { movements?: number; balance?: boolean; stockLines?: number; sales?: number; purchases?: number };
+  history?: {
+    movements?: number;
+    balance?: boolean;
+    stockLines?: number;
+    sales?: number;
+    purchases?: number;
+    transfers?: number;
+    counts?: number;
+    opening?: number;
+    orders?: number;
+    lots?: number;
+  };
   unitBarcodeClash?: Record<string, unknown> | null;
   itemBarcodeClash?: Record<string, unknown> | null;
 } = {}) {
@@ -45,6 +56,11 @@ function build(options: {
     stockLines: 0,
     sales: 0,
     purchases: 0,
+    transfers: 0,
+    counts: 0,
+    opening: 0,
+    orders: 0,
+    lots: 0,
     ...(options.history ?? {}),
   };
 
@@ -95,6 +111,16 @@ function build(options: {
     stockDocumentLine: { count: jest.fn().mockResolvedValue(history.stockLines) },
     salesInvoiceLine: { count: jest.fn().mockResolvedValue(history.sales) },
     purchaseInvoiceLine: { count: jest.fn().mockResolvedValue(history.purchases) },
+    // A quantity in the base unit is re-read by a rename wherever it was
+    // written: a transfer line, a counted quantity, an opening balance, an
+    // order line, and the lot a batch item was received under.
+    stockTransferLine: { count: jest.fn().mockResolvedValue(history.transfers) },
+    stockTakeLine: { count: jest.fn().mockResolvedValue(history.counts) },
+    openingBalanceLine: { count: jest.fn().mockResolvedValue(history.opening) },
+    quotationLine: { count: jest.fn().mockResolvedValue(history.orders) },
+    salesOrderLine: { count: jest.fn().mockResolvedValue(0) },
+    purchaseOrderLine: { count: jest.fn().mockResolvedValue(0) },
+    itemBatch: { count: jest.fn().mockResolvedValue(history.lots) },
     $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
   };
 
@@ -281,6 +307,26 @@ describe('ItemsService protecting a base unit that has history', () => {
 
     expect(tx.item.create).not.toHaveBeenCalled();
     expect(written(tx)).toEqual([expect.objectContaining({ unit: 'كرتونة' })]);
+  });
+
+  it('refuses the rename when a transfer line already carries the unit', async () => {
+    const { service, prisma } = build({ existingUnits, history: { transfers: 1 } });
+
+    await expect(
+      service.update('company-1', 'user-1', 'item-1', { unit: 'علبة' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.item.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses the rename when a stock count already counted the unit', async () => {
+    const { service, prisma } = build({ existingUnits, history: { counts: 2 } });
+
+    await expect(
+      service.update('company-1', 'user-1', 'item-1', { unit: 'علبة' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.item.update).not.toHaveBeenCalled();
   });
 
   it('allows the rename when the item has no history at all', async () => {

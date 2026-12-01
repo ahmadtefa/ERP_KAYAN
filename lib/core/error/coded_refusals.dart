@@ -46,6 +46,14 @@ const Map<String, List<String>> codedRefusals = {
     'هذا الموقع موجود بالفعل في الجرد لنفس الصنف. سجّل الكمية على سطره بدل إضافته مرة ثانية. لم يُحفظ شيء.',
     'This location is already a row of the count for the item. Enter the quantity on that row instead of adding it again. Nothing was saved.',
   ],
+  'ITEM_CODE_RETIRED': [
+    'كود الصنف {code} كان لصنف محذوف ويبقى محجوزًا لمستنداته وحركاته القديمة. اكتب كودًا آخر ثم احفظ. لم يُحفظ شيء.',
+    'The item code {code} belonged to a deleted item and stays reserved for its old documents and movements. Enter a different code and save. Nothing was saved.',
+  ],
+  'WAREHOUSE_DEFAULT_INACTIVE': [
+    'المخزن {code} موقوف فلا يصلح أن يكون المخزن الافتراضي لفرعه، والمستندات تُرحَّل على الافتراضي. فعّل المخزن أولًا أو اجعل مخزنًا آخر هو الافتراضي. لم يتغير شيء.',
+    'The warehouse {code} is disabled and cannot be the default of its branch, where documents post. Activate the warehouse first or make another warehouse the default. Nothing changed.',
+  ],
   'WAREHOUSE_CODE_RETIRED': [
     'الرمز {code} كان لمخزن محذوف ويبقى محجوزًا لسجلاته. اكتب رمزًا جديدًا ثم احفظ. لم يُحفظ شيء.',
     'The code {code} belonged to a deleted warehouse and stays reserved for its records. Enter a new code and save. Nothing was saved.',

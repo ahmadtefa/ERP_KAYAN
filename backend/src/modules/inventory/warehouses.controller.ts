@@ -141,6 +141,10 @@ export class WarehousesController {
     @Param('id') id: string,
     @Body() dto: Record<string, unknown>,
   ) {
+    // The manage permission says what a person may do to warehouses; the
+    // grants say which shelves they are trusted with at all. A restricted user
+    // must not rename, re-branch or switch off a shelf outside their grants.
+    assertWarehouseAccess(user, id, 'view');
     return this.service.update(
       user.companyId,
       user.userId,
@@ -155,6 +159,7 @@ export class WarehousesController {
   @Post(':id/deactivate')
   @RequirePermissions('inventory.warehouses.manage')
   deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    assertWarehouseAccess(user, id, 'view');
     return this.service.deactivate(
       user.companyId,
       user.userId,
@@ -166,6 +171,7 @@ export class WarehousesController {
   @Post(':id/reactivate')
   @RequirePermissions('inventory.warehouses.manage')
   reactivate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    assertWarehouseAccess(user, id, 'view');
     return this.service.reactivate(
       user.companyId,
       user.userId,

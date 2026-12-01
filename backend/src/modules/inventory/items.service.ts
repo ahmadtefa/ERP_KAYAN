@@ -452,12 +452,20 @@ export class ItemsService {
     if (baseUnit === '') baseUnit = 'unit';
     const unitRows = parseUnitRows(dto.units, baseUnit);
 
+    // The code is compared without case: "IT-1" and "it-1" read the same on a
+    // shelf label, and letting both exist makes a search or a spoken order
+    // ambiguous. A code that belonged to a deleted item stays reserved, because
+    // old documents and movements still print it; saying so beats letting the
+    // database answer with a bare conflict.
     const existing = await this.prisma.item.findFirst({
-      where: { companyId, code },
-      select: { id: true, deletedAt: true },
+      where: { companyId, code: { equals: code, mode: 'insensitive' } },
+      select: { id: true, code: true, deletedAt: true },
     });
-    if (existing && !existing.deletedAt) {
-      throw new ConflictException({ code: 'ITEM_CODE_TAKEN', message: `Item code ${code} is already used`, params: { code: code } });
+    if (existing && existing.deletedAt) {
+      throw new ConflictException({ code: 'ITEM_CODE_RETIRED', message: `Item code ${existing.code} belonged to a deleted item and stays reserved for its records`, params: { code: existing.code } });
+    }
+    if (existing) {
+      throw new ConflictException({ code: 'ITEM_CODE_TAKEN', message: `Item code ${existing.code} is already used`, params: { code: existing.code } });
     }
 
     const barcode = String(dto.barcode ?? '').trim() || null;
@@ -1084,8 +1092,18 @@ export class ItemsService {
     toUnit: string,
   ) {
     const zero = new Prisma.Decimal(0);
-    const [movements, balance, stockLines, salesLines, purchaseLines] =
-      await Promise.all([
+    const [
+      movements,
+      balance,
+      stockLines,
+      salesLines,
+      purchaseLines,
+      transferLines,
+      countLines,
+      openingLines,
+      orderLines,
+      lots,
+    ] = await Promise.all([
         this.prisma.stockMovement.count({ where: { companyId, itemId } }),
         this.prisma.stockBalance.findFirst({
           where: {
@@ -1100,14 +1118,29 @@ export class ItemsService {
         this.prisma.stockDocumentLine.count({ where: { itemId } }),
         this.prisma.salesInvoiceLine.count({ where: { itemId } }),
         this.prisma.purchaseInvoiceLine.count({ where: { itemId } }),
+        // A quantity written in the base unit is re-read in the new unit just
+        // as a movement is, so every document that carries one counts: a
+        // transfer, a counted quantity, an opening balance, an order line, and
+        // the lot a batch-controlled item was received under.
+        this.prisma.stockTransferLine.count({ where: { itemId } }),
+        this.prisma.stockTakeLine.count({ where: { itemId } }),
+        this.prisma.openingBalanceLine.count({ where: { itemId } }),
+        this.prisma.quotationLine.count({ where: { itemId } })
+          .then(async (quotes) =>
+            quotes +
+            (await this.prisma.salesOrderLine.count({ where: { itemId } })) +
+            (await this.prisma.purchaseOrderLine.count({ where: { itemId } })),
+          ),
+        this.prisma.itemBatch.count({ where: { itemId } }),
       ]);
 
-    const history =
-      movements + (balance ? 1 : 0) + stockLines + salesLines + purchaseLines;
+    const documentLines =
+      stockLines + salesLines + purchaseLines + transferLines + countLines + openingLines + orderLines + lots;
+    const history = movements + (balance ? 1 : 0) + documentLines;
     if (history === 0) return;
 
     throw new BadRequestException({ code: 'ITEMS_ASSERT_BASE_UNIT_MAY_CHANGE_E131', message: `لا يمكن تغيير وحدة الأساس للصنف من "${fromUnit}" إلى "${toUnit}" لأنه مسجّل عليه ` +
-        `${movements} حركة مخزنية و${stockLines + salesLines + purchaseLines} سطرًا في مستندات` +
+        `${movements} حركة مخزنية و${documentLines} سطرًا في مستندات` +
         `${balance ? ' ورصيد قائم' : ''}. تغيير الوحدة سيعيد تفسير الكميات القديمة دون أن تتغيّر أرقامها. ` +
         'أضف وحدة تعبئة جديدة بدلًا من ذلك، أو صحّح الكميات بتسوية جرد مرحّلة. / ' +
         'The base unit of an item with recorded stock cannot be renamed: it would re-read existing ' +
