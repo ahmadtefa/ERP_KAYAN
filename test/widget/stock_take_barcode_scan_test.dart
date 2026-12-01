@@ -290,6 +290,26 @@ void main() {
     return keys.single.substring(prefix.length);
   }
 
+  /// What the box actually shows. The key carries the figure only after the
+  /// screen rebuilds, and typing alone must not rebuild (the box would lose
+  /// focus), so a hand-typed figure is read from the field's own text.
+  String typedValue(WidgetTester tester, String lineId) {
+    final prefix = 'count-$lineId-';
+    final field = find.byWidgetPredicate((widget) {
+      final key = widget.key;
+      return widget is TextFormField &&
+          key is ValueKey<String> &&
+          key.value.startsWith(prefix) &&
+          !key.value.substring(prefix.length).startsWith('lot-');
+    });
+    return tester
+        .widget<EditableText>(
+          find.descendant(of: field, matching: find.byType(EditableText)),
+        )
+        .controller
+        .text;
+  }
+
   /// How many counted boxes the dialog shows: the number of frozen lines, which
   /// a scan must never change.
   int lineCount(WidgetTester tester) => tester
@@ -348,13 +368,13 @@ void main() {
       final box = find.byKey(const ValueKey('count-line-water-'));
       await tester.enterText(box, '12');
       await tester.pumpAndSettle();
-      expect(countedValue(tester, 'line-water'), '12');
+      expect(typedValue(tester, 'line-water'), '12');
 
       await scan(tester, 'WATER');
 
       // The carton scan must NOT silently erase the 12 pieces: it asks first.
       expect(find.text('Replace the typed count?'), findsOneWidget);
-      expect(countedValue(tester, 'line-water'), '12');
+      expect(typedValue(tester, 'line-water'), '12');
 
       await tester.tap(find.text('Replace'));
       await tester.pumpAndSettle();
@@ -379,7 +399,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // The typed figure survives and the scan added nothing.
-    expect(countedValue(tester, 'line-water'), '12');
+    expect(typedValue(tester, 'line-water'), '12');
     expect(find.textContaining('= 24 piece'), findsNothing);
   });
 
