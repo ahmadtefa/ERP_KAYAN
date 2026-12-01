@@ -337,6 +337,25 @@ describe("inventory report grants", () => {
     );
     expect(response.send).toHaveBeenCalled();
   });
+
+  it("pins the role facts these tests rely on, so a wrong catalogue cannot agree with itself", () => {
+    // These tests build their actors from the seeded roles. That is the right
+    // source for "what a storekeeper really holds", but it means a catalogue
+    // edit silently moves the expectations with it. The facts the tests lean on
+    // are written out here by name: if one of them changes, this fails and says
+    // which, instead of the behaviour tests quietly following the catalogue.
+    const storekeeper = rolePermissions("STOREKEEPER");
+    expect(storekeeper).toContain("inventory.reports.item-movement.read");
+    expect(storekeeper).toContain("inventory.export");
+    expect(storekeeper).not.toContain("inventory.cost.read");
+    expect(storekeeper).not.toContain("purchases.price.read");
+    expect(storekeeper).not.toContain("sales.price.read");
+
+    const auditor = rolePermissions("STOCK_AUDITOR");
+    expect(auditor).toContain("inventory.reports.count-variances.read");
+    expect(auditor).not.toContain("inventory.export");
+    expect(auditor).not.toContain("inventory.cost.read");
+  });
 });
 
 describe("the CSV export file itself", () => {

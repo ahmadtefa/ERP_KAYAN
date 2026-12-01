@@ -221,10 +221,14 @@ describe('a documentary write-off', () => {
   });
 
   it('approves once and reports the second approval as already done', async () => {
-    const { service, prisma, document } = makeService();
+    const { service, prisma, document, tx } = makeService();
 
     await service.approve(COMPANY, APPROVER, 'doc-wo');
-    const claim = (prisma.stockDocument.updateMany.mock.calls[0] as any[])[0];
+    // The claim and the trail now share one transaction, so the update is the
+    // transaction client's.
+    const claim = (prisma.$transaction as jest.Mock).mock.results.length > 0
+      ? (tx.stockDocument.updateMany.mock.calls[0] as any[])[0]
+      : (prisma.stockDocument.updateMany.mock.calls[0] as any[])[0];
     expect(claim.where).toMatchObject({ id: 'doc-wo', approvedAt: null });
 
     document.approvedAt = new Date();
@@ -235,8 +239,8 @@ describe('a documentary write-off', () => {
   });
 
   it('reports the lost race rather than overwriting the first name', async () => {
-    const { service, prisma } = makeService();
-    prisma.stockDocument.updateMany.mockResolvedValueOnce({ count: 0 });
+    const { service, tx } = makeService();
+    tx.stockDocument.updateMany.mockResolvedValueOnce({ count: 0 });
 
     await expect(service.approve(COMPANY, APPROVER, 'doc-wo')).rejects.toThrow(
       /approved by someone else a moment ago/i,

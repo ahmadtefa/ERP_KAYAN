@@ -1236,6 +1236,9 @@ export class StockDocumentsService {
         createdBy: true,
         approvedAt: true,
         approvedBy: true,
+        // The approval names what is being written off, so the trail says which
+        // items and quantities the approver took responsibility for.
+        lines: { select: { itemId: true, quantity: true } },
       },
     });
     if (!document) throw new NotFoundException({ code: 'STOCK_DOCUMENT_NOT_FOUND', message: 'Stock document not found' });
@@ -1255,21 +1258,32 @@ export class StockDocumentsService {
       });
     }
 
-    const claimed = await this.prisma.stockDocument.updateMany({
-      where: { id: document.id, companyId, approvedAt: null, status: InvoiceStatus.DRAFT },
-      data: { approvedAt: new Date(), approvedBy: userId },
-    });
-    if (claimed.count !== 1) {
-      throw new BadRequestException({ code: 'WRITEOFF_ALREADY_APPROVED', message: 'This write-off was approved by someone else a moment ago.' });
-    }
-
-    await this.audit.record({
-      companyId,
-      userId,
-      action: 'APPROVE',
-      entity: 'stock_documents',
-      entityId: document.id,
-      after: { documentNumber: document.documentNumber, approvedBy: userId },
+    // The approval and its record are one act: an approved write-off whose
+    // trail was lost leaves stock written off with nobody's name on it. Both
+    // happen in one transaction, so a failed audit takes the approval with it.
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.stockDocument.updateMany({
+        where: { id: document.id, companyId, approvedAt: null, status: InvoiceStatus.DRAFT },
+        data: { approvedAt: new Date(), approvedBy: userId },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException({ code: 'WRITEOFF_ALREADY_APPROVED', message: 'This write-off was approved by someone else a moment ago.' });
+      }
+      await this.auditInTx(tx, {
+        companyId,
+        userId,
+        action: 'APPROVE',
+        entity: 'stock_documents',
+        entityId: document.id,
+        after: {
+          documentNumber: document.documentNumber,
+          approvedBy: userId,
+          lines: document.lines.map((line) => ({
+            itemId: line.itemId,
+            quantity: line.quantity.toFixed(MONEY_SCALE),
+          })),
+        },
+      });
     });
     await this.announceApproval(companyId, document.id, 'APPROVE', userId, document.createdBy, true);
 
@@ -1993,6 +2007,15 @@ export class StockDocumentsService {
           kind: document.kind,
           journalNumber: journal?.entryNumber ?? null,
           valueChange: valueChange.toFixed(MONEY_SCALE),
+          // What actually moved. A posting recorded only as a value leaves the
+          // reader unable to say which item and how much, which is the first
+          // question asked of a stock entry. Costs are left out on purpose: the
+          // log is readable by roles that may not see them.
+          lines: document.lines.map((line) => ({
+            itemId: line.itemId,
+            quantity: line.quantity.toFixed(MONEY_SCALE),
+            storageLocationId: (line as { storageLocationId?: string | null }).storageLocationId ?? null,
+          })),
         },
       }, );
 
@@ -2399,6 +2422,18 @@ export class StockDocumentsService {
       }
       await this.auditInTx(tx, {
         companyId, userId, action: 'REVERSE', entity: 'stock_documents', entityId: id,
+        // A reversal with no content cannot be told apart from any other
+        // reversal of any other document. The entry names what was undone.
+        before: {
+          documentNumber: document.documentNumber,
+          kind: document.kind,
+          lines: document.lines.map((line) => ({
+            itemId: line.itemId,
+            quantity: line.quantity.toFixed(MONEY_SCALE),
+            storageLocationId: (line as { storageLocationId?: string | null }).storageLocationId ?? null,
+          })),
+        },
+        after: { documentNumber: document.documentNumber, status: 'REVERSED' },
       }, );
     }, { maxWait: 10000, timeout: 30000 });
 
