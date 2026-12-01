@@ -75,8 +75,10 @@ export class StockService {
   ///
   /// A warehouse-restricted account asks for "stock"; the honest answer is what
   /// sits on their own shelves, not the branch figure that includes shelves
-  /// they were never granted. The ledger is the only per-warehouse source, and
-  /// it is the same signed-movement sum `/stock/by-warehouse` uses.
+  /// they were never granted. Read from warehouse_stock_balances, the same
+  /// table `/stock/by-warehouse` uses, so the screen does not re-add the whole
+  /// movement history on every request. stock-balances.parity.integration.spec
+  /// proves the table equals the signed-movement sum per warehouse and item.
   private async balancesByWarehouse(
     companyId: string,
     filters: { branchId?: string; itemId?: string; onlyInStock?: boolean },
@@ -87,9 +89,8 @@ export class StockService {
     const rows = await this.prisma.$queryRaw<
       Array<{ warehouseId: string; itemId: string; quantity: unknown }>
     >(Prisma.sql`
-      SELECT "warehouseId", "itemId",
-             SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS quantity
-        FROM stock_movements
+      SELECT "warehouseId", "itemId", SUM("quantity") AS quantity
+        FROM warehouse_stock_balances
        WHERE "companyId" = ${companyId}::uuid
          AND "warehouseId" = ANY(${warehouseIds}::uuid[])
          AND (${filters.branchId ?? null}::uuid IS NULL OR "branchId" = ${filters.branchId ?? null}::uuid)

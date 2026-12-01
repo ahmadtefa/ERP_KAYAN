@@ -1457,7 +1457,14 @@ export class StockDocumentsService {
         }
       }
 
-      for (const line of document.lines) {
+      // Lines are applied in item order (then line number), not the order they
+      // were typed: every posting then meets the shared branch and warehouse
+      // balance rows in the same sequence, so two documents on the same items
+      // typed in opposite order cannot deadlock each other. The document, its
+      // movements and its totals are the same whatever order they are applied in.
+      const lineOrder = [...document.lines].sort((a, b) =>
+        a.itemId === b.itemId ? a.lineNumber - b.lineNumber : a.itemId < b.itemId ? -1 : 1);
+      for (const line of lineOrder) {
         if (document.kind === StockDocumentKind.TRANSFER) {
           // Out of the source branch, into the destination, at the cost the
           // stock actually carries. No value is created or destroyed, so no
