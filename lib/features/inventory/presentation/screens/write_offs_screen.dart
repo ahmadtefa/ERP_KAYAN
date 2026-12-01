@@ -272,9 +272,15 @@ class _WriteOffsScreenState extends ConsumerState<WriteOffsScreen> {
     if (!confirmed || !mounted) return;
     _acting = true;
     try {
+      // The version this screen loaded: the server refuses the delete if someone edited the draft
+      // since, and says so, instead of deleting their work.
+      final version = row['editVersion']?.toString();
+      final query = version != null && RegExp(r'^\d+$').hasMatch(version)
+          ? '?expectedVersion=$version'
+          : '';
       await ref
           .read(apiClientProvider)
-          .delete('/inventory/stock-documents/${text(row, 'id')}/draft');
+          .delete('/inventory/stock-documents/${text(row, 'id')}/draft$query');
       if (mounted) showMessage(context, _arabic ? 'تم' : 'Done');
     } catch (error) {
       if (mounted) showMessage(context, error, error: true);
