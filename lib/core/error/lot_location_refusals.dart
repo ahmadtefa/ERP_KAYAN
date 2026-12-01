@@ -129,6 +129,10 @@ const Map<String, List<String>> lotLocationRefusals = {
     'لا يُوقف موقع ما زال فيه رصيد مقداره {count}. انقل الرصيد إلى موقع آخر ثم أوقف الموقع. لم يتغير شيء.',
     'A location that still holds a balance of {count} cannot be deactivated. Move the stock to another location, then deactivate it. Nothing changed.',
   ],
+  'LOCATION_MOVE_LOT_REQUIRED': [
+    'الكمية على الموقع {code} مسجّلة على دفعات، فلا تُنقل دون تحديد الدفعة. اختر الدفعة التي تريد نقلها ثم أعد المحاولة. لم يتغير شيء.',
+    'The stock on location {code} sits in lots, so it cannot be moved without naming a lot. Choose the lot you want to move and try again. Nothing changed.',
+  ],
   'LOCATION_HAS_STOCK': [
     'لا يُحذف موقع فيه رصيد. انقل الرصيد أولًا ثم احذفه. لم يتغير شيء.',
     'A location that still holds stock cannot be deleted. Move the stock first, then delete it. Nothing changed.',

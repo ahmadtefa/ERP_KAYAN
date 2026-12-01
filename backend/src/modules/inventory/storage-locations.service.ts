@@ -484,17 +484,25 @@ export class StorageLocationsService {
         Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${from.warehouseId}:${item.id}`}, 0))`,
       );
       await this.assertNotFrozenByCount(tx, companyId, from.warehouseId, from.branchId, item.id);
-      const availableRows = await tx.$queryRaw<Array<{ quantity: Prisma.Decimal | null }>>(
+      // Without a lot named, only the shelf's lot-less balance can move: the
+      // movements written carry no lot, so counting lot stock here would push
+      // the lot-less bucket negative while the lot still shows on the shelf.
+      const availableRows = await tx.$queryRaw<Array<{ quantity: Prisma.Decimal | null; shelfTotal: Prisma.Decimal | null }>>(
         Prisma.sql`
-          SELECT SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS "quantity"
+          SELECT SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END)
+                   FILTER (WHERE ${input.batchId ? Prisma.sql`"batchId" = ${input.batchId}::uuid` : Prisma.sql`"batchId" IS NULL`}) AS "quantity",
+                 SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS "shelfTotal"
             FROM "stock_movements"
            WHERE "companyId" = ${companyId}::uuid
              AND "storageLocationId" = ${input.fromLocationId}::uuid
              AND "itemId" = ${input.itemId}::uuid
-             ${input.batchId ? Prisma.sql`AND "batchId" = ${input.batchId}::uuid` : Prisma.empty}
         `,
       );
       const available = new Prisma.Decimal(availableRows[0]?.quantity ?? 0);
+      if (!input.batchId && available.lessThan(quantity) && new Prisma.Decimal(availableRows[0]?.shelfTotal ?? 0).greaterThanOrEqualTo(quantity)) {
+        throw new BadRequestException({ code: 'LOCATION_MOVE_LOT_REQUIRED', message: `الكمية على هذا الموقع مسجّلة على دفعات؛ اختر الدفعة المراد نقلها. / ` +
+            `The stock on this location sits in lots; choose the lot to move.`, params: { code: from.code } });
+      }
       if (available.lessThan(quantity)) {
         throw new BadRequestException({ code: 'LOCATION_SHORT', message: `الموقع يحوي ${available.toFixed(MONEY_SCALE)} فقط. / ` +
             `That location holds ${available.toFixed(MONEY_SCALE)}, not ${quantity.toFixed(MONEY_SCALE)}.` });

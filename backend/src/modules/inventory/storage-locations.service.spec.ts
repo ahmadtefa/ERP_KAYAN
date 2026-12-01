@@ -108,17 +108,26 @@ describe('storage locations', () => {
           quantity: entry.quantity,
         }));
       }
-      // A sum over one location, optionally narrowed to one item and one lot.
-      const [, locationId, itemId, batchId] = values;
-      let total = D(0);
+      // A sum over one location and item, narrowed to one lot (or, when no
+      // lot is named, to the shelf's lot-less rows), plus the whole-shelf
+      // total. The lot filter sits in a FILTER clause ahead of the WHERE,
+      // so its parameter comes first when it is there at all.
+      const lotsOnly = sql.includes('"batchId" =');
+      const [companyId, locationId, itemId, batchId] = lotsOnly
+        ? [values[1], values[2], values[3], values[0]]
+        : [values[0], values[1], values[2], null];
+      const sums = { quantity: D(0), shelfTotal: D(0) };
       for (const row of state.movements) {
         if (row.storageLocationId !== locationId) continue;
-        if (row.companyId !== values[0]) continue;
+        if (row.companyId !== companyId) continue;
         if (itemId && row.itemId !== itemId) continue;
-        if (batchId && row.batchId !== batchId) continue;
-        total = row.direction === 'IN' ? total.plus(D(row.quantity)) : total.minus(D(row.quantity));
+        const signed =
+          row.direction === 'IN' ? D(row.quantity) : D(0).minus(D(row.quantity));
+        sums.shelfTotal = sums.shelfTotal.plus(signed);
+        const inLots = batchId ? row.batchId === batchId : row.batchId == null;
+        if (inLots) sums.quantity = sums.quantity.plus(signed);
       }
-      return [{ quantity: state.movements.length === 0 ? null : total }];
+      return state.movements.length === 0 ? [{ quantity: null, shelfTotal: null }] : [sums];
     };
 
     const itemBatch = {
@@ -640,6 +649,49 @@ describe('storage locations', () => {
         after: expect.objectContaining({ to: 'loc-shelf-2', quantity: '4.0000', value: '40.0000' }),
       }),
     );
+  });
+
+  it('moves only the lot-less balance when no lot is named', async () => {
+    const { service, state } = makeHarness({
+      locations: [shelf(), shelf({ id: 'loc-shelf-2', code: 'S2' })],
+      movements: [
+        { companyId: COMPANY, storageLocationId: 'loc-shelf', itemId: ITEM, batchId: LOT, direction: 'IN', quantity: '8' },
+        { companyId: COMPANY, storageLocationId: 'loc-shelf', itemId: ITEM, batchId: null, direction: 'IN', quantity: '3' },
+      ],
+      balance: { quantity: '11', value: '110' },
+    });
+
+    const answer = await service.move(
+      COMPANY,
+      USER,
+      { fromLocationId: 'loc-shelf', toLocationId: 'loc-shelf-2', itemId: ITEM, quantity: '2' },
+      null,
+    );
+
+    expect(answer.quantity).toBe('2.0000');
+    expect(state.movements).toHaveLength(4);
+  });
+
+  it('asks for the lot when a lot-less move would eat stock that sits in lots', async () => {
+    const { service } = makeHarness({
+      locations: [shelf(), shelf({ id: 'loc-shelf-2', code: 'S2' })],
+      movements: [
+        { companyId: COMPANY, storageLocationId: 'loc-shelf', itemId: ITEM, batchId: LOT, direction: 'IN', quantity: '8' },
+        { companyId: COMPANY, storageLocationId: 'loc-shelf', itemId: ITEM, batchId: null, direction: 'IN', quantity: '3' },
+      ],
+      balance: { quantity: '11', value: '110' },
+    });
+
+    await expect(
+      service.move(
+        COMPANY,
+        USER,
+        { fromLocationId: 'loc-shelf', toLocationId: 'loc-shelf-2', itemId: ITEM, quantity: '5' },
+        null,
+      ),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'LOCATION_MOVE_LOT_REQUIRED', params: { code: 'S1' } }),
+    });
   });
 
   it('refuses to move more than the shelf holds', async () => {
