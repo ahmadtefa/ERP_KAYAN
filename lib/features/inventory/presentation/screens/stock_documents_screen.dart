@@ -1211,6 +1211,10 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
     final notes = TextEditingController();
     final barcode = TextEditingController();
     var scanning = false;
+    // Kept beside `scanning`, outside the dialog builder: a rebuild after a
+    // scan must not forget the last label, or the repeat window never applies.
+    String? lastScanCode;
+    DateTime? lastScanAt;
     final lines = <_DraftLine>[];
     String? error;
     // Reasons under their field: lines, fromWarehouse, toWarehouse, line.N.
@@ -1310,9 +1314,6 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
             // One label read twice by an eager scanner must not count twice:
             // the window opens only after a scan actually changed a line, so
             // a refused read never swallows the operator's next real scan.
-            String? lastScanCode;
-            DateTime? lastScanAt;
-
             Future<void> scan(String code) async {
               final trimmed = code.trim();
               if (scanning || saving || trimmed.isEmpty) return;
