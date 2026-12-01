@@ -14,7 +14,10 @@ describe('stock take warehouse access', () => {
     post: jest.fn(),
     cancel: jest.fn(),
   };
-  const controller = new StockTakesController(service as never);
+  // Blind counts and the settings behind them are exercised in
+  // stock-takes.blind-count.spec.ts; here the company runs visible counts.
+  const settings = { get: jest.fn(async () => ({ blindStockCount: false })) };
+  const controller = new StockTakesController(service as never, settings as never);
 
   const user = (grant: Partial<{
     canView: boolean;

@@ -20,6 +20,12 @@ export interface CompanySettings {
   inventoryValuation: string;
   approvalRequiredForJournal: boolean;
   segregationOfDuties: boolean;
+  /// A blind stock count hides the system quantity and the difference from
+  /// the person counting. The reviewer and the reports still show both.
+  blindStockCount: boolean;
+  /// Hours an open count may stay open before the scanner raises a notice;
+  /// 0 turns the notice off.
+  staleStockCountHours: number;
   backupRetentionCount: number;
   backupIntervalHours: number;
   maxDiscountPercent: string;
@@ -101,6 +107,12 @@ export class CompanySettingsService {
       }
       if (dto.segregationOfDuties !== undefined) {
         data.segregationOfDuties = this.flag(dto.segregationOfDuties, 'segregationOfDuties');
+      }
+      if (dto.blindStockCount !== undefined) {
+        data.blindStockCount = this.flag(dto.blindStockCount, 'blindStockCount');
+      }
+      if (dto.staleStockCountHours !== undefined) {
+        data.staleStockCountHours = this.count(dto.staleStockCountHours, 'staleStockCountHours', 0, 8760);
       }
       if (dto.allowNegativeStock !== undefined) {
         const value = this.flag(dto.allowNegativeStock, 'allowNegativeStock');
@@ -216,6 +228,8 @@ export class CompanySettingsService {
     inventoryValuation: string;
     approvalRequiredForJournal: boolean;
     segregationOfDuties: boolean;
+    blindStockCount?: boolean;
+    staleStockCountHours?: number;
     backupRetentionCount: number;
     backupIntervalHours: number;
     maxDiscountPercent: Prisma.Decimal;
@@ -233,6 +247,8 @@ export class CompanySettingsService {
       inventoryValuation: row.inventoryValuation,
       approvalRequiredForJournal: row.approvalRequiredForJournal,
       segregationOfDuties: row.segregationOfDuties,
+      blindStockCount: row.blindStockCount === true,
+      staleStockCountHours: row.staleStockCountHours ?? 24,
       backupRetentionCount: row.backupRetentionCount,
       backupIntervalHours: row.backupIntervalHours,
       maxDiscountPercent: row.maxDiscountPercent.toFixed(4),

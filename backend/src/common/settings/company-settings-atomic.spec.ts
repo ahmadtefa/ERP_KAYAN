@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CompanySettingsService } from './company-settings.module';
 
@@ -29,6 +30,39 @@ describe('company settings mandatory audit', () => {
     const {audit,service}=fixture();
     audit.recordRequired.mockRejectedValueOnce(new Error('synthetic audit failure'));
     await expect(service.update('company','actor',{managerName:'Synthetic manager'})).rejects.toThrow('synthetic audit failure');
+  });
+});
+
+describe('stock count policies', () => {
+  it('defaults to a visible count and a 24 hour stale threshold', async () => {
+    const { service, tx } = fixture();
+    const settings = await service.get('company', tx as never);
+    expect(settings.blindStockCount).toBe(false);
+    expect(settings.staleStockCountHours).toBe(24);
+  });
+
+  it('saves a blind count and a stale threshold through the same audited transaction', async () => {
+    const { tx, audit, service } = fixture();
+    await service.update('company', 'actor', { blindStockCount: true, staleStockCountHours: 12 });
+    expect(tx.companySetting.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ blindStockCount: true, staleStockCountHours: 12 }),
+      }),
+    );
+    expect(audit.recordRequired).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'company_settings', action: 'UPDATE' }),
+      tx,
+    );
+  });
+
+  it('refuses a stale threshold that is not a whole number of hours', async () => {
+    const { service } = fixture();
+    await expect(service.update('company', 'actor', { staleStockCountHours: -1 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(service.update('company', 'actor', { staleStockCountHours: 1.5 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 });
 

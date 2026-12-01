@@ -118,6 +118,7 @@ const notificationTypeFilters = <({String type, String ar, String en})>[
   (type: 'STOCK_TRANSFER_LEVEL_PENDING', ar: 'تحويلات في انتظار مرحلتك', en: 'Transfers at your approval level'),
   (type: 'STOCK_TRANSFER_RETURNED', ar: 'تحويلات معادة للتعديل', en: 'Transfers returned'),
   (type: 'STOCKTAKE_PENDING_APPROVAL', ar: 'جرد ينتظر الاعتماد', en: 'Stock counts to approve'),
+  (type: 'STOCKTAKE_STALE_COUNTING', ar: 'جرد مفتوح مدة طويلة', en: 'Counts left open'),
   (type: 'WRITEOFF_PENDING_APPROVAL', ar: 'إعدام ينتظر الاعتماد', en: 'Write-offs to approve'),
   (type: 'SALES_ORDER_PENDING_APPROVAL', ar: 'أوامر بيع تنتظر الاعتماد', en: 'Sales orders to approve'),
   (type: 'PURCHASE_ORDER_PENDING_APPROVAL', ar: 'أوامر شراء تنتظر الاعتماد', en: 'Purchase orders to approve'),
@@ -494,6 +495,7 @@ class _NotificationCenterScreenState
         return Icons.playlist_add_check_rounded;
       case 'STOCK_TRANSFER_LEVEL_PENDING':
       case 'STOCKTAKE_PENDING_APPROVAL':
+      case 'STOCKTAKE_STALE_COUNTING':
       case 'SALES_ORDER_PENDING_APPROVAL':
       case 'PURCHASE_ORDER_PENDING_APPROVAL':
         return Icons.rule_folder_outlined;

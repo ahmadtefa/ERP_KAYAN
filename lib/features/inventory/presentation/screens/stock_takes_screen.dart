@@ -910,7 +910,9 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                       '${_t('الدفعة', 'Batch')}: ${text(line, 'batchNumber', fallback: '—')}',
                     ),
                     subtitle: Text(
-                      '${_locationLabel(line)} | ${_t('كمية النظام', 'System')}: ${text(line, 'systemQuantity', fallback: '0')}',
+                      line.containsKey('systemQuantity')
+                          ? '${_locationLabel(line)} | ${_t('كمية النظام', 'System')}: ${text(line, 'systemQuantity', fallback: '0')}'
+                          : _locationLabel(line),
                     ),
                     onTap: () => Navigator.of(dialogContext).pop(line),
                   ),
@@ -1470,6 +1472,10 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                       itemBuilder: (context, index) {
                         final line = lines[index];
                         final id = text(line, 'id');
+                        // A blind count: the server does not send the system
+                        // quantity or the difference to the counter, so there
+                        // is nothing to show and nothing to leak.
+                        final blind = !line.containsKey('systemQuantity');
                         return Card(
                           child: Padding(
                             padding: const EdgeInsets.all(8),
@@ -1488,15 +1494,18 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                                             .titleSmall,
                                       ),
                                       Text(
-                                        '${_t('كمية النظام', 'System')}: ${text(line, 'systemQuantity')}  •  ${_t('الدفعة', 'Batch')}: ${text(line, 'batchNumber', fallback: '—')}',
+                                        blind
+                                            ? '${_t('الدفعة', 'Batch')}: ${text(line, 'batchNumber', fallback: '—')}'
+                                            : '${_t('كمية النظام', 'System')}: ${text(line, 'systemQuantity')}  •  ${_t('الدفعة', 'Batch')}: ${text(line, 'batchNumber', fallback: '—')}',
                                       ),
                                       Text(
                                         '${_t('الموقع', 'Location')}: ${_locationLabel(line)}',
                                         key: ValueKey('count-location-$id'),
                                       ),
-                                      Text(
-                                        '${_t('الفرق', 'Variance')}: ${text(line, 'varianceQuantity')}  •  ${_t('القيمة', 'Value')}: ${text(line, 'varianceValue')}',
-                                      ),
+                                      if (!blind)
+                                        Text(
+                                          '${_t('الفرق', 'Variance')}: ${text(line, 'varianceQuantity')}  •  ${_t('القيمة', 'Value')}: ${text(line, 'varianceValue')}',
+                                        ),
                                       if (line.containsKey(
                                         'assignmentQuantity',
                                       ))

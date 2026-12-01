@@ -1309,6 +1309,35 @@ describe('notifications', () => {
     ).toHaveLength(0);
   });
 
+  it('tells the manager about a count left open past the threshold, and nothing about a fresh one', async () => {
+    const { service, state, prisma } = makeHarness();
+    const now = Date.now();
+    state.stockTakes = [
+      { id: 'st-old', companyId: COMPANY, branchId: BRANCH, code: 'ST-OLD', status: 'COUNTING', createdAt: new Date(now - 30 * 3_600_000) },
+      { id: 'st-fresh', companyId: COMPANY, branchId: BRANCH, code: 'ST-NEW', status: 'COUNTING', createdAt: new Date(now - 3_600_000) },
+    ];
+    await service.scanBusiness(COMPANY, TODAY);
+    const stale = state.notifications.filter((one) => one.type === 'STOCKTAKE_STALE_COUNTING');
+    expect(stale).toHaveLength(1);
+    expect(stale[0].entityId).toBe('st-old');
+    expect(stale[0].permission).toBe('inventory.stocktake.approve');
+    expect(stale[0].severity).toBe('WARNING');
+    expect(stale[0].actionPath).toBe('/inventory/stock-takes?session=st-old');
+
+    // Nothing is unfrozen or cancelled by the notice: both counts are still open.
+    expect(state.stockTakes).toHaveLength(2);
+
+    // The company may switch the notice off, or widen the threshold.
+    const off = new NotificationsService(prisma as never, { get: async () => ({ staleStockCountHours: 0 }) } as never);
+    state.notifications = [];
+    await off.scanBusiness(COMPANY, TODAY);
+    expect(state.notifications.filter((one) => one.type === 'STOCKTAKE_STALE_COUNTING')).toHaveLength(0);
+
+    const wide = new NotificationsService(prisma as never, { get: async () => ({ staleStockCountHours: 72 }) } as never);
+    await wide.scanBusiness(COMPANY, TODAY);
+    expect(state.notifications.filter((one) => one.type === 'STOCKTAKE_STALE_COUNTING')).toHaveLength(0);
+  });
+
   it('separates a bill falling due from a bill that is overdue', async () => {
     const { service, state } = makeHarness();
     state.purchaseInvoices = [

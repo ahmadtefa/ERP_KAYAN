@@ -15,6 +15,7 @@ import {
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { canReadCost } from '../../common/auth/cost-visibility';
+import { CompanySettingsService } from '../../common/settings/company-settings.module';
 import { assertWarehouseAccess, grantsOf } from '../../common/warehouse/warehouse-access';
 import { warehouseScopeOf } from '../../common/warehouse/warehouse.service';
 import { StockTakesService } from './stock-takes.service';
@@ -56,7 +57,10 @@ class RecordStockTakeDto {
  */
 @Controller('inventory/stock-takes')
 export class StockTakesController {
-  constructor(private readonly service: StockTakesService) {}
+  constructor(
+    private readonly service: StockTakesService,
+    private readonly settings: CompanySettingsService,
+  ) {}
 
   @Get()
   @RequirePermissions('inventory.stocktake.read')
@@ -90,7 +94,7 @@ export class StockTakesController {
   @RequirePermissions('inventory.stocktake.read')
   async findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const take = await this.assertTakeAccess(user, id, 'view');
-    return this.redactCosts(user, take.warehouseId, take);
+    return this.shape(user, take.warehouseId, take);
   }
 
   @Post()
@@ -103,7 +107,34 @@ export class StockTakesController {
       { ...dto, branchId: user.branchId ?? null },
       warehouseScopeOf(user),
       key,
-    ).then((result) => this.redactCosts(user, dto.warehouseId, result));
+    ).then((result) => this.shape(user, dto.warehouseId, result));
+  }
+
+  /// A blind count: while the company runs its counts blind, the person
+  /// counting does not see what the system says, nor the difference their
+  /// figure makes. The reviewer sees both, and the variance report keeps both.
+  /// The reviewer is the person the count is submitted to for approval, so the
+  /// approve permission is what separates the two views.
+  private async redactBlind(user: AuthUser, result: unknown): Promise<unknown> {
+    if (user.isSuperAdmin || user.permissions.includes('inventory.stocktake.approve')) return result;
+    if (!(await this.settings.get(user.companyId)).blindStockCount) return result;
+    const hide = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(hide);
+      if (value === null || typeof value !== 'object') return value;
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+          .filter(([key]) => !['systemQuantity', 'varianceQuantity', 'varianceValue', 'realVarianceValue'].includes(key))
+          .map(([key, child]) => [key, hide(child)]),
+      );
+    };
+    return hide(result);
+  }
+
+  /// Every session that leaves the server is shaped here: costs hidden from
+  /// people who may not see them, and a blind count's figures hidden from the
+  /// counter.
+  private async shape(user: AuthUser, warehouseId: string | undefined, result: unknown): Promise<unknown> {
+    return this.redactCosts(user, warehouseId, await this.redactBlind(user, result));
   }
 
   /// A count is opened for one shelf, so counting it - and approving what was
@@ -147,7 +178,7 @@ export class StockTakesController {
   ) {
     const take = await this.assertTakeAccess(user, id, 'count');
     const result = await this.service.record(user.companyId, user.userId, id, dto, warehouseScopeOf(user));
-    return this.redactCosts(user, take.warehouseId, result);
+    return this.shape(user, take.warehouseId, result);
   }
 
   @Post(':id/locations')
@@ -159,7 +190,7 @@ export class StockTakesController {
   ) {
     const take = await this.assertTakeAccess(user, id, 'count');
     const result = await this.service.addLocation(user.companyId, user.userId, id, dto, warehouseScopeOf(user));
-    return this.redactCosts(user, take.warehouseId, result);
+    return this.shape(user, take.warehouseId, result);
   }
 
   @Post(':id/approve')
@@ -167,7 +198,7 @@ export class StockTakesController {
   async approve(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const take = await this.assertTakeAccess(user, id, 'approve');
     const result = await this.service.approve(user.companyId, user.userId, id, warehouseScopeOf(user));
-    return this.redactCosts(user, take.warehouseId, result);
+    return this.shape(user, take.warehouseId, result);
   }
 
   @Post(':id/reject')
@@ -177,7 +208,7 @@ export class StockTakesController {
     // approving it: the same grant as approving the differences.
     const take = await this.assertTakeAccess(user, id, 'approve');
     const result = await this.service.reject(user.companyId, user.userId, id, dto?.reason, warehouseScopeOf(user));
-    return this.redactCosts(user, take.warehouseId, result);
+    return this.shape(user, take.warehouseId, result);
   }
 
   @Post(':id/post')
@@ -189,7 +220,7 @@ export class StockTakesController {
     // an operational action rather than an approval.
     const take = await this.assertTakeAccess(user, id, 'count');
     const result = await this.service.post(user.companyId, user.userId, id, warehouseScopeOf(user));
-    return this.redactCosts(user, take.warehouseId, result);
+    return this.shape(user, take.warehouseId, result);
   }
 
   @Post(':id/cancel')
@@ -207,6 +238,6 @@ export class StockTakesController {
       dto?.reason,
       warehouseScopeOf(user),
     );
-    return this.redactCosts(user, take.warehouseId, result);
+    return this.shape(user, take.warehouseId, result);
   }
 }

@@ -44,6 +44,9 @@ export const JOURNAL_PENDING_APPROVAL = 'JOURNAL_PENDING_APPROVAL';
 /// Sales and purchase orders each name their own approval permission, so each
 /// has its own kind: the alert must reach the people who can actually approve.
 export const STOCKTAKE_PENDING_APPROVAL = 'STOCKTAKE_PENDING_APPROVAL';
+/// A count that was opened and left in COUNTING: its warehouse stays frozen
+/// while nobody is told, so the manager hears about it past the threshold.
+export const STOCKTAKE_STALE_COUNTING = 'STOCKTAKE_STALE_COUNTING';
 export const WRITEOFF_PENDING_APPROVAL = 'WRITEOFF_PENDING_APPROVAL';
 export const SALES_ORDER_PENDING_APPROVAL = 'SALES_ORDER_PENDING_APPROVAL';
 export const PURCHASE_ORDER_PENDING_APPROVAL = 'PURCHASE_ORDER_PENDING_APPROVAL';
@@ -193,6 +196,14 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   },
   {
     type: STOCKTAKE_PENDING_APPROVAL,
+    module: 'inventory',
+    severity: 'WARNING',
+    permission: 'inventory.stocktake.approve',
+    entityType: 'StockTakeSession',
+    repeatAfterHours: 24,
+  },
+  {
+    type: STOCKTAKE_STALE_COUNTING,
     module: 'inventory',
     severity: 'WARNING',
     permission: 'inventory.stocktake.approve',

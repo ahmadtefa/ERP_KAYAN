@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { companyTodayDate } from '../../common/time/company-today';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { CompanySettingsService } from '../../common/settings/company-settings.module';
 import {
   DEFAULT_EXPIRY_DAYS,
   batchPolicyOf,
@@ -32,6 +33,7 @@ import {
   SALES_ORDER_PENDING_APPROVAL,
   PURCHASE_ORDER_PENDING_APPROVAL,
   STOCKTAKE_PENDING_APPROVAL,
+  STOCKTAKE_STALE_COUNTING,
   WRITEOFF_PENDING_APPROVAL,
   assertKnownKind,
   dedupeKey,
@@ -127,7 +129,10 @@ async function unpaidPages<T extends { totalAmount: unknown; paidAmount: unknown
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly companySettings?: CompanySettingsService,
+  ) {}
 
   // ─────────────────────────────────────────────────────────────── reading
 
@@ -1292,6 +1297,7 @@ export class NotificationsService {
       SALES_ORDER_PENDING_APPROVAL,
       PURCHASE_ORDER_PENDING_APPROVAL,
       STOCKTAKE_PENDING_APPROVAL,
+      STOCKTAKE_STALE_COUNTING,
       WRITEOFF_PENDING_APPROVAL,
       JOURNAL_PENDING_APPROVAL,
       INVOICE_OVERDUE,
@@ -1397,6 +1403,43 @@ export class NotificationsService {
           dedupe,
         });
         raised += 1;
+      }
+    }
+    // A count left open keeps its warehouse frozen: every issue, receipt and
+    // transfer on that shelf is refused while nobody is told. Past the
+    // company's threshold the manager hears about it. Nothing is unfrozen and
+    // nothing is cancelled automatically; this only tells a person.
+    if (enabled(STOCKTAKE_STALE_COUNTING)) {
+      const staleHours = this.companySettings ? (await this.companySettings.get(companyId)).staleStockCountHours : 24;
+      if (staleHours > 0) {
+        const cutoff = new Date(Date.now() - staleHours * 3_600_000);
+        const stale = await this.prisma.stockTakeSession.findMany({
+          where: { companyId, status: 'COUNTING', createdAt: { lt: cutoff } },
+          select: { id: true, branchId: true, code: true, createdAt: true },
+          orderBy: { createdAt: 'asc' },
+          take: 200,
+        });
+        for (const session of stale) {
+          const dedupe = dedupeKey({ type: STOCKTAKE_STALE_COUNTING, entityId: session.id });
+          stillTrue(STOCKTAKE_STALE_COUNTING, dedupe);
+          const days = Math.max(1, Math.round((Date.now() - session.createdAt.getTime()) / 86_400_000));
+          await this.raise({
+            companyId,
+            type: STOCKTAKE_STALE_COUNTING,
+            branchId: session.branchId,
+            entityType: 'StockTakeSession',
+            entityId: session.id,
+            entityRef: session.code,
+            actionPath: `/inventory/stock-takes?session=${session.id}`,
+            dueAt: session.createdAt,
+            titleEn: `Stock count ${session.code} has been open for ${days} day(s) and still freezes its warehouse`,
+            titleAr: `الجرد ${session.code} مفتوح منذ ${days} يوم وما زال يجمّد مخزنه`,
+            bodyEn: 'Counting is still open past the company threshold. Finish it, send it back for correction, or cancel it.',
+            bodyAr: 'العدّ ما زال مفتوحًا بعد المهلة المحددة في الشركة. أنهِه أو أرجعه للتصحيح أو ألغِه.',
+            dedupe,
+          });
+          raised += 1;
+        }
       }
     }
     if (enabled(WRITEOFF_PENDING_APPROVAL) || enabled(STOCK_VOUCHER_PENDING_APPROVAL)) {

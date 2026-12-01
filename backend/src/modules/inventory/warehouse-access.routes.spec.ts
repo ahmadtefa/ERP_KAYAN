@@ -219,7 +219,7 @@ describe('warehouse grants are enforced on the warehouse routes', () => {
 
     it('refuses to open a count on a shelf they are not trusted with', async () => {
       const { service, calls } = takesService();
-      const controller = new StockTakesController(service as never);
+      const controller = new StockTakesController(service as never, { get: async () => ({ blindStockCount: false }) } as never);
       expect(() =>
         controller.start(user(), { warehouseId: STORE_B, scope: 'FULL' } as never),
       ).toThrow(ForbiddenException);
@@ -228,7 +228,7 @@ describe('warehouse grants are enforced on the warehouse routes', () => {
 
     it('refuses to record a count of a shelf they are not trusted with', async () => {
       const { service, calls } = takesService(STORE_B);
-      const controller = new StockTakesController(service as never);
+      const controller = new StockTakesController(service as never, { get: async () => ({ blindStockCount: false }) } as never);
       await expect(
         controller.record(user(), 'take-1', { lines: [], finish: true } as never),
       ).rejects.toBeInstanceOf(ForbiddenException);
@@ -237,7 +237,7 @@ describe('warehouse grants are enforced on the warehouse routes', () => {
 
     it('refuses to approve a count on a shelf they may not approve in', async () => {
       const { service, calls } = takesService(STORE_A);
-      const controller = new StockTakesController(service as never);
+      const controller = new StockTakesController(service as never, { get: async () => ({ blindStockCount: false }) } as never);
       await expect(controller.approve(user(), 'take-1')).rejects.toBeInstanceOf(
         ForbiddenException,
       );
@@ -246,7 +246,7 @@ describe('warehouse grants are enforced on the warehouse routes', () => {
 
     it('lets the counter record and post their own shelf', async () => {
       const { service, calls } = takesService(STORE_A);
-      const controller = new StockTakesController(service as never);
+      const controller = new StockTakesController(service as never, { get: async () => ({ blindStockCount: false }) } as never);
       await controller.record(user(), 'take-1', { lines: [], finish: true } as never);
       await controller.post(user(), 'take-1');
       expect(calls).toEqual(['record', 'post']);
