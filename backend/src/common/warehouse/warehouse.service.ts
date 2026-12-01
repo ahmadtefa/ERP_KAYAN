@@ -274,7 +274,7 @@ export class WarehouseService {
     }
     // Unposted documents and open counts name this warehouse: switching it off would strand them
     // (the approver could no longer post them). Post or cancel them first.
-    const db = this.prisma as unknown as { stockDocument?: { count?: unknown }; stockTakeSession?: { count?: unknown } };
+    const db = this.prisma as unknown as { stockDocument?: { count?: unknown }; stockTakeSession?: { count?: unknown }; stockTransfer?: { count?: unknown } };
     const drafts = typeof db.stockDocument?.count === 'function'
       ? await this.prisma.stockDocument.count({
           where: { companyId, deletedAt: null, status: 'DRAFT', OR: [{ fromWarehouseId: id }, { toWarehouseId: id }] },
@@ -285,6 +285,19 @@ export class WarehouseService {
           where: { companyId, warehouseId: id, status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] } },
         })
       : 0;
+    // A transfer that has not finished still needs this warehouse to dispatch from or receive into.
+    const transfers = typeof db.stockTransfer?.count === 'function'
+      ? await this.prisma.stockTransfer.count({
+          where: {
+            companyId,
+            status: { notIn: ['RECEIVED', 'SETTLED', 'REJECTED', 'CANCELLED', 'CANCEL', 'CLOSED'] },
+            OR: [{ sourceWarehouseId: id }, { destinationWarehouseId: id }],
+          },
+        })
+      : 0;
+    if (transfers > 0) {
+      throw new BadRequestException({ code: 'WAREHOUSE_HAS_OPEN_TRANSFERS', message: 'The warehouse has unfinished stock transfers; receive, close or cancel them before deactivating. / للمخزن تحويلات لم تكتمل، استلمها أو أغلقها أو ألغها قبل الإيقاف.', params: { code, count: transfers } });
+    }
     if (drafts + counts > 0) {
       throw new BadRequestException({ code: 'WAREHOUSE_HAS_OPEN_DOCUMENTS', message: 'The warehouse has unposted stock documents or an open stock count; post or cancel them before deactivating. / للمخزن مستندات غير مرحّلة أو جرد مفتوح، رحّلها أو ألغها قبل الإيقاف.', params: { code, count: drafts + counts } });
     }
