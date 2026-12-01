@@ -112,3 +112,28 @@ describe('sales order conversion carries the agreed delivery date', () => {
     expect(sentDto.deliveryDate).toBe('2026-12-05');
   });
 });
+
+describe('the invoice an order raises is dated the company day', () => {
+  it('uses the company day after local midnight, not the UTC day', async () => {
+    // 00:30 in Cairo is still yesterday in UTC. An invoice raised then must
+    // carry today, or the day's totals are wrong in the hours this business
+    // works.
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-01T00:30:00+02:00'));
+    try {
+      const { service, createInTransaction } = harness(null);
+      (service as any).prisma = {
+        ...(service as any).prisma,
+        $queryRaw: jest.fn(async () => [{ timezone: 'Africa/Cairo' }]),
+      };
+
+      await service.convertToInvoice('company', 'branch', 'user', ORDER_ID, conversionRequest);
+
+      const sentDto = createInTransaction.mock.calls[0][3];
+      expect(sentDto.invoiceDate).toBe('2026-12-01');
+      expect(new Date().toISOString().slice(0, 10)).toBe('2026-11-30');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

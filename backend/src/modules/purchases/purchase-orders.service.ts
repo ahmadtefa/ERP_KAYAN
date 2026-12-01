@@ -10,6 +10,7 @@ import { OrderStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { companyToday, dayInZone } from '../../common/time/company-today';
 import { NotificationsService } from '../notifications/notifications.service';
 import { selectedOrderLineQuantities } from '../../common/units/order-conversion-selection';
 import { orderConversionIdentity } from '../../common/units/order-conversion-identity';
@@ -541,7 +542,13 @@ export class PurchaseOrdersService {
 
 
       const invoice = await this.invoices.createInTransaction(companyId, branchId, userId, {
-        invoiceDate: String(dto.invoiceDate ?? new Date().toISOString().slice(0, 10)),
+        // An order converted after local midnight is dated the company's day,
+        // not the UTC day: at 00:30 in Cairo the UTC day is still yesterday,
+        // and an invoice dated yesterday corrupts the day's totals in exactly
+        // the hours this business works.
+        invoiceDate: String(
+          dto.invoiceDate ?? (await companyToday(this.prisma as never, companyId).catch(() => dayInZone(null))),
+        ),
         supplierId: order.supplierId, notes: `From purchase order ${order.orderNumber}`, lines: invoiceLines,
       } as never, tx, orderUnits);
       await tx.purchaseInvoice.update({
