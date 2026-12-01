@@ -49,7 +49,7 @@ const vmReady =
 
   const shelf = async (warehouseId: string) => {
     const rows = await prisma.$queryRawUnsafe<Array<{ q: string }>>(
-      `SELECT COALESCE(SUM("quantity"),0)::text AS q FROM stock_movements WHERE "companyId"='${COMPANY}' AND "warehouseId"='${warehouseId}' AND "itemId"='${ITEM}'`,
+      `SELECT COALESCE(SUM(CASE WHEN direction='IN' THEN "quantity" ELSE -"quantity" END),0)::text AS q FROM stock_movements WHERE "companyId"='${COMPANY}' AND "warehouseId"='${warehouseId}' AND "itemId"='${ITEM}'`,
     );
     return Number(rows[0]?.q ?? 0);
   };
