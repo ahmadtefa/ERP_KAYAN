@@ -648,8 +648,7 @@ class _StockVoucherDetailScreenState
                     if (status == 'draft' &&
                         version != null &&
                         approved &&
-                        (can('inventory.stock.voucher.post') ||
-                            can('inventory.stock.adjust')))
+                        can('inventory.stock.voucher.post'))
                       FilledButton(
                         onPressed: _busy || _confirming
                             ? null
@@ -658,9 +657,7 @@ class _StockVoucherDetailScreenState
                       ),
                     // Reversing a posted voucher is an approver-level act on
                     // the server now, so the button follows the same keys.
-                    if (status == 'posted' &&
-                        (can('inventory.stock.review') ||
-                            can('inventory.stock.adjust')))
+                    if (status == 'posted' && can('inventory.stock.review'))
                       OutlinedButton(
                         onPressed: _busy || _confirming
                             ? null

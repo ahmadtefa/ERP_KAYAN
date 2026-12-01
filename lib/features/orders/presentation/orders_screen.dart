@@ -331,7 +331,13 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               child: Text(tr('مراجعة التعديل المعلّق', 'Review pending edit'))),
           if (status == 'DRAFT' && _can('$_permissions.orders.approve'))
             OutlinedButton(onPressed: _busy || _pending != null ? null : () => _action('$_base/${widget.orderId}/approve'), child: Text(tr('اعتماد', 'Approve'))),
-          if (status != 'CANCELLED' && _can('$_permissions.orders.create'))
+          // A draft is cancelled by whoever can create orders; an approved
+          // order is a commitment to the supplier, so cancelling it needs the
+          // approver's key - the same rule the server applies.
+          if (status != 'CANCELLED' &&
+              (status == 'DRAFT'
+                  ? _can('$_permissions.orders.create')
+                  : _can('$_permissions.orders.approve')))
             OutlinedButton(onPressed: _busy || _pending != null ? null : () => _action('$_base/${widget.orderId}/cancel', destructive: true), child: Text(tr('إلغاء الأمر', 'Cancel order'))),
           if (const {'APPROVED', 'PARTIALLY_FULFILLED'}.contains(status) && canCreateInvoice)
             FilledButton(onPressed: _busy || _pending != null || _store == null ? null : () => _selection(order), child: Text(tr('تحويل إلى فاتورة', 'Convert to invoice'))),
