@@ -36,6 +36,10 @@ jest.setTimeout(120_000);
   /// people who are both neither the requester nor each other.
   let thirdId: string;
   const suffix = randomUUID().slice(0, 8);
+  /// Set only when this spec had to create them, so an empty database is enough
+  /// and a seeded one is left as it was.
+  let createdCompanyId: string | null = null;
+  let createdAdminId: string | null = null;
 
   const actor = (
     userId: string,
@@ -47,19 +51,47 @@ jest.setTimeout(120_000);
   beforeAll(async () => {
     prisma = new PrismaService();
     approvals = new ApprovalsService(prisma as never, audit);
-    // Borrow the installation's single live company, then add a soft-deleted
-    // one for the isolation check. Creating a second live company would
-    // violate the one-active-company index, which is a schema guarantee.
+    // Self-contained: use the installation's live company when there is one, and
+    // create it on an empty database rather than demanding a seed. A seed step in
+    // the job would hide the next spec that forgets its own setup. A second LIVE
+    // company is never created, because the one-active-company index is a schema
+    // guarantee; the isolation check gets a soft-deleted one below.
     const live = await prisma.company.findFirst({ where: { deletedAt: null }, select: { id: true } });
-    if (!live) throw new Error('No live company in this database; run prisma/seed.ts first');
-    companyId = live.id;
+    if (live) {
+      companyId = live.id;
+    } else {
+      const created = await prisma.company.create({
+        data: {
+          code: `APR-LIVE-${suffix}`,
+          nameEn: 'Approval probe company',
+          nameAr: 'شركة فحص الموافقات',
+        },
+        select: { id: true },
+      });
+      companyId = created.id;
+      createdCompanyId = created.id;
+    }
     const admin = await prisma.user.findFirst({
       where: { companyId },
       select: { id: true },
       orderBy: { createdAt: 'asc' },
     });
-    if (!admin) throw new Error('No user in the live company; run prisma/seed.ts first');
-    adminId = admin.id;
+    if (admin) {
+      adminId = admin.id;
+    } else {
+      const createdAdmin = await prisma.user.create({
+        data: {
+          companyId,
+          username: `approval-admin-${suffix}`,
+          fullNameEn: 'Approval probe admin',
+          fullNameAr: 'مدير فحص الموافقات',
+          passwordHash: 'not-a-real-hash-these-tests-never-sign-in',
+        },
+        select: { id: true },
+      });
+      adminId = createdAdmin.id;
+      createdAdminId = createdAdmin.id;
+    }
     // A genuine second account, so a decision is made by somebody other than
     // the requester and the foreign key on `actorId` is satisfied by a real
     // user. Created here rather than assumed, because a fresh database has
@@ -105,7 +137,9 @@ jest.setTimeout(120_000);
   afterAll(async () => {
     await prisma.approvalPolicy.deleteMany({ where: { companyId: { in: [companyId, otherCompanyId] } } });
     await prisma.user.deleteMany({ where: { id: { in: [secondId, thirdId] } } }).catch(() => undefined);
+    if (createdAdminId) await prisma.user.deleteMany({ where: { id: createdAdminId } }).catch(() => undefined);
     await prisma.company.delete({ where: { id: otherCompanyId } }).catch(() => undefined);
+    if (createdCompanyId) await prisma.company.delete({ where: { id: createdCompanyId } }).catch(() => undefined);
     await prisma.$disconnect();
   });
 
