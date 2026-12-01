@@ -177,6 +177,7 @@ export class WarehouseAccessService {
       }
     }
 
+    let beforeNow: Array<Record<string, unknown>> | null = null;
     await this.prisma.$transaction(async (tx) => {
       // Serialise editors for the same subject. An empty grant set means
       // unrestricted access, so deleting the last scoped grant must never
@@ -191,6 +192,28 @@ export class WarehouseAccessService {
           throw new ForbiddenException({ code: 'WAREHOUSE_ACCESS_SET_FOR_USER_E165', message: 'A branch-scoped manager cannot remove the last warehouse restriction. / لا يمكن لمسؤول الفرع إزالة آخر قيد للمستودعات.' });
         }
       }
+      // What this user held before the save, per warehouse and per right. A
+      // trail that records only "3 warehouses, restricted" cannot answer who
+      // gave canApprove or canSeeCost on which warehouse, which is exactly the
+      // question asked when money or stock went missing.
+      const before = await tx.userWarehouseAccess.findMany({
+        where: {
+          companyId,
+          userId,
+          ...(scope !== null ? { warehouse: { branchId: { in: scope } } } : {}),
+        },
+        select: {
+          warehouseId: true,
+          canView: true,
+          canReceive: true,
+          canIssue: true,
+          canTransfer: true,
+          canCount: true,
+          canApprove: true,
+          canSeeCost: true,
+        },
+      });
+      beforeNow = before.map((row) => ({ ...row }));
       await tx.userWarehouseAccess.deleteMany({
         where: {
           companyId,
@@ -216,18 +239,31 @@ export class WarehouseAccessService {
           },
         });
       }
-    });
-
-    await this.audit.record({
-      companyId,
-      userId: actorId,
-      action: 'SET_WAREHOUSE_ACCESS',
-      entity: 'user_warehouse_access',
-      entityId: userId,
-      after: {
-        warehouses: cleaned.length,
-        restricted: cleaned.length > 0,
-      },
+      // The grant and its record commit together: a right handed out with no
+      // record of who handed it out is the one failure this trail exists to
+      // prevent.
+      await this.audit.recordRequired({
+        companyId,
+        userId: actorId,
+        action: 'SET_WAREHOUSE_ACCESS',
+        entity: 'user_warehouse_access',
+        entityId: userId,
+        before: { grants: (beforeNow ?? []).map((row) => ({ ...row })) },
+        after: {
+          grants: cleaned.map((grant) => ({
+            warehouseId: grant.warehouseId,
+            canView: grant.canView ?? true,
+            canReceive: grant.canReceive ?? false,
+            canIssue: grant.canIssue ?? false,
+            canTransfer: grant.canTransfer ?? false,
+            canCount: grant.canCount ?? false,
+            canApprove: grant.canApprove ?? false,
+            canSeeCost: grant.canSeeCost ?? false,
+          })),
+          warehouses: cleaned.length,
+          restricted: cleaned.length > 0,
+        },
+      }, tx);
     });
 
     return this.forUser(companyId, userId, scope);

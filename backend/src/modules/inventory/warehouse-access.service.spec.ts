@@ -23,6 +23,9 @@ describe('warehouse access', () => {
       $queryRaw: jest.fn(async () => []),
       userWarehouseAccess: {
         count: jest.fn(async () => 0),
+        // The save reads what the user held before it replaces it, so the trail
+        // can say which right moved on which warehouse.
+        findMany: jest.fn(async () => [] as unknown[]),
         deleteMany: jest.fn(async () => ({ count: 0 })),
         create: jest.fn(async ({ data }: { data: unknown }) => data),
       },
@@ -48,7 +51,11 @@ describe('warehouse access', () => {
       },
       $transaction: jest.fn(async (work: (client: unknown) => unknown) => work(tx)),
     };
-    const audit = { record: jest.fn(async () => undefined) };
+    const audit = {
+      record: jest.fn(async () => undefined),
+      // The grant is written with its trail in the same transaction now.
+      recordRequired: jest.fn(async () => undefined),
+    };
     const service = new WarehouseAccessService(prisma as never, audit as never);
     return { service, prisma, tx, audit };
   }
@@ -201,7 +208,9 @@ describe('warehouse access', () => {
       createdBy: ACTOR,
       updatedBy: ACTOR,
     });
-    expect(audit.record).toHaveBeenCalledWith(
+    // The audit is written with the transaction, so the second argument is the
+    // transaction client; the entry itself is the first.
+    expect((audit.recordRequired.mock.calls[0] as unknown[])[0]).toEqual(
       expect.objectContaining({ action: 'SET_WAREHOUSE_ACCESS', entityId: USER }),
     );
   });
@@ -280,8 +289,10 @@ describe('warehouse access', () => {
 
     expect(tx.userWarehouseAccess.deleteMany).toHaveBeenCalled();
     expect(tx.userWarehouseAccess.create).not.toHaveBeenCalled();
-    expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ after: { warehouses: 0, restricted: false } }),
+    expect((audit.recordRequired.mock.calls[0] as unknown[])[0]).toEqual(
+      expect.objectContaining({
+        after: expect.objectContaining({ warehouses: 0, restricted: false, grants: [] }),
+      }),
     );
   });
 });
