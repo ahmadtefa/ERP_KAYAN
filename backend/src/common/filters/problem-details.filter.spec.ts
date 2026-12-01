@@ -255,6 +255,53 @@ describe('ProblemDetailsFilter', () => {
     expect(body.detail).not.toContain('8b0e2c1c');
     expect(body.detail).not.toContain('23P01');
   });
+
+  it('turns a raw deadlock into a coded 409 that asks for a retry', () => {
+    const response = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+      setHeader: jest.fn(),
+    };
+    const host = {
+      switchToHttp: () => ({ getResponse: () => response }),
+    } as any;
+    const error = new Prisma.PrismaClientUnknownRequestError(
+      'Raw query failed. Code: `40P01`. Message: `deadlock detected`',
+      { clientVersion: 'test' },
+    );
+
+    new ProblemDetailsFilter().catch(error, host);
+
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(response.setHeader).toHaveBeenCalledWith('Retry-After', '2');
+    const body = response.json.mock.calls[0][0];
+    expect(body.status).toBe(HttpStatus.CONFLICT);
+    expect(body.code).toBe('CONCURRENT_UPDATE_RETRY');
+    expect(body.detail).not.toContain('40P01');
+    expect(body.detail).not.toContain('deadlock');
+  });
+
+  it('turns Prisma P2034 into the same coded 409', () => {
+    const response = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+      setHeader: jest.fn(),
+    };
+    const host = {
+      switchToHttp: () => ({ getResponse: () => response }),
+    } as any;
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Transaction failed due to a write conflict or a deadlock. Please retry your transaction.',
+      { code: 'P2034', clientVersion: 'test' },
+    );
+
+    new ProblemDetailsFilter().catch(error, host);
+
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    const body = response.json.mock.calls[0][0];
+    expect(body.status).toBe(HttpStatus.CONFLICT);
+    expect(body.code).toBe('CONCURRENT_UPDATE_RETRY');
+  });
 });
 
 describe('sanitizeMessageParams', () => {

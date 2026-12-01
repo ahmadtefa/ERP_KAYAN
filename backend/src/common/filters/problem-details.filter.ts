@@ -61,6 +61,23 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       exceptionText.includes('warehouse_stock_balances_quantity_nonnegative') ||
       exceptionText.includes('stock_balances_quantity_nonnegative'));
 
+    // A deadlock (SQLSTATE 40P01) or a serialization failure (40001) rolls
+    // the whole transaction back: nothing was saved, and a retry is the
+    // intended outcome, not an opaque 500. Prisma reports the pair as P2034
+    // from the engine; a driver adapter can pass the raw SQLSTATE through as
+    // the code or inside the message.
+    const exceptionCode =
+      exception instanceof Prisma.PrismaClientKnownRequestError
+        ? exception.code
+        : // A driver-adapter unknown error can still carry the raw SQLSTATE.
+          (exception as { code?: unknown } | null | undefined)?.code;
+    const isDeadlockOrSerialization =
+      exceptionCode === 'P2034' ||
+      exceptionCode === '40P01' ||
+      exceptionCode === '40001' ||
+      (isPrismaDatabaseError &&
+        /deadlock detected|could not serialize access|40P01|40001/i.test(exceptionText));
+
     const rawStatus =
       typeof exception === 'object' && exception !== null && 'status' in exception
         ? Number((exception as { status?: unknown }).status)
@@ -70,7 +87,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const requestTooLarge = rawStatus === HttpStatus.PAYLOAD_TOO_LARGE;
     const status = isClosedTransaction || isBusy ? HttpStatus.SERVICE_UNAVAILABLE : isUniqueConstraint
       ? HttpStatus.CONFLICT
-      : isVoucherClaimTrigger
+      : isVoucherClaimTrigger || isDeadlockOrSerialization
         ? HttpStatus.CONFLICT
         : isClosedPeriodTrigger || isNegativeBalanceConstraint
         ? HttpStatus.BAD_REQUEST
@@ -93,6 +110,13 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       extra = { code: 'SERVER_BUSY' };
       response.setHeader('Retry-After', '2');
       this.logger.warn(`Operation cancelled while waiting for the database (Prisma ${(exception as Prisma.PrismaClientKnownRequestError).code})`);
+    } else if (isDeadlockOrSerialization) {
+      detail =
+        'تزامنت هذه العملية مع تحديث آخر على السجلات نفسها، فأُلغيت بالكامل ولم يُحفظ شيء. حدّث الشاشة وراجع آخر حالة ثم أعد المحاولة؛ إن تكرر التزامن فانتظر لحظات وحاول مرة أخرى. / ' +
+        'This operation ran at the same moment as another update of the same records, so it was cancelled in full and nothing was saved. Reload the screen, check the latest state and try again; if the clash repeats, wait a few seconds and try once more.';
+      extra = { code: 'CONCURRENT_UPDATE_RETRY' };
+      response.setHeader('Retry-After', '2');
+      this.logger.warn('A deadlock or serialization failure rolled a transaction back; surfaced as CONCURRENT_UPDATE_RETRY');
     } else if (isUniqueConstraint) {
       detail = 'A record with the same unique value already exists';
       // Name the constraint (never the values) so an operator can tell which

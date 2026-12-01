@@ -298,6 +298,10 @@ const Map<String, List<String>> moduleRefusals = {
     'هذا الطلب أُرسل من قبل بمحتوى مختلف. افتح السجل السابق لتراجعه، أو ابدأ طلبًا جديدًا. لم يُنشأ شيء جديد.',
     'This request was already sent with different content. Open the earlier record to review it, or start a new request. Nothing new was created.',
   ],
+  'CONCURRENT_UPDATE_RETRY': [
+    'تزامنت هذه العملية مع تحديث آخر على السجلات نفسها، فأُلغيت بالكامل ولم يُحفظ شيء. حدّث الشاشة وراجع آخر حالة ثم أعد المحاولة؛ إن تكرر التزامن فانتظر لحظات وحاول مرة أخرى.',
+    'This operation ran at the same moment as another update of the same records, so it was cancelled in full and nothing was saved. Reload the screen, check the latest state and try again; if the clash repeats, wait a few seconds and try once more.',
+  ],
   'VOUCHER_WAREHOUSE_INVALID': [
     'مخزن المستند لا يتبع فرعك أو أنه متوقف. اختر مخزنًا فعّالًا من فرعك ثم أعد المحاولة. لم يُحفظ شيء.',
     'The document warehouse does not belong to your branch or is inactive. Choose an active warehouse of your branch and try again. Nothing was saved.',

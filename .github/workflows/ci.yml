@@ -146,7 +146,7 @@ jobs:
               sys.exit(1)
           text = log.read_text(errors='replace')
           # Jest prints one "PASS <path>" line per suite it actually executed.
-          ran = set(re.findall(r'^PASS\s+(\S+(?:stock-takes\.barcode-count|stock-documents\.barcode-posting|expired-issue-policy\.integration|batches\.operations\.integration|batch-transfer-hold\.integration|multi-receipt\.integration|sales-batches\.integration|sales-invoice-posting\.integration|stock-transfers\.integration|stock-transfers\.valuation\.integration|items\.create\.http\.integration)\.spec\.ts)', text, re.M))
+          ran = set(re.findall(r'^PASS\s+(\S+(?:stock-takes\.barcode-count|stock-documents\.barcode-posting|expired-issue-policy\.integration|batches\.operations\.integration|batch-transfer-hold\.integration|multi-receipt\.integration|sales-batches\.integration|sales-invoice-posting\.integration|stock-transfers\.integration|stock-transfers\.valuation\.integration|items\.create\.http\.integration|stock-ledger\.integration|stock-ledger-2\.integration)\.spec\.ts)', text, re.M))
           expected = {
               'stock-takes.barcode-count.spec.ts',
               'stock-documents.barcode-posting.spec.ts',
@@ -159,6 +159,8 @@ jobs:
               'stock-transfers.integration.spec.ts',
               'stock-transfers.valuation.integration.spec.ts',
               'items.create.http.integration.spec.ts',
+              'stock-ledger.integration.spec.ts',
+              'stock-ledger-2.integration.spec.ts',
           }
           seen = {p.split('/')[-1] for p in ran}
           missing = sorted(expected - seen)
