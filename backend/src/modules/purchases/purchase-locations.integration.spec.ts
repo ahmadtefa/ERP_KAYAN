@@ -400,7 +400,9 @@ const vmReady =
       }
       const rows=await lots();expect(rows.find(l=>l.n==='FIRST')?.r).toBe('5.0000');expect(rows.find(l=>l.n==='SECOND')?.r).toBe('3.0000');
       const movements=(await db.query<{n:string,c:string}>(`SELECT b."batchNumber" n,m."unitCost"::text c FROM stock_movements m JOIN item_batches b ON b.id=m."batchId" WHERE m."referenceType"='PURCHASE_RETURN'`)).rows;
-      expect(movements).toEqual([{n:'SECOND',c:'6.0000'},{n:'SECOND',c:'6.0000'}]);
+      // A return posts at book value: the on-hand average (5) for the units leaving, and the
+      // rest of the original cost (6) goes to inventory differences. The lot is still SECOND.
+      expect(movements).toEqual([{n:'SECOND',c:'5.0000'},{n:'SECOND',c:'5.0000'}]);
     });
 
     it('legacy unbound returns the second same-item same-shelf equal-quantity receipt line from its own distinct lot and cost', async () => {
