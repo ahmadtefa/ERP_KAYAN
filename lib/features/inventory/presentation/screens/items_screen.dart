@@ -362,6 +362,12 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             // The updatedAt the editor loaded: the server refuses the save if
             // someone else saved this item in between, instead of silently
             // overwriting their work.
+            // A role that may edit items but not barcodes must still be able to correct a name: the
+            // form carries the barcode field, and the server refuses any barcode key without the
+            // barcode permission, so the key is left out of the save for that role.
+            if (!(ref.read(currentUserProvider)?.can('inventory.barcodes.manage') ?? false)) {
+              payload.remove('barcode');
+            }
             final loadedAt = existing['updatedAt']?.toString();
             if (loadedAt != null && loadedAt.isNotEmpty) {
               payload['expectedUpdatedAt'] = loadedAt;
