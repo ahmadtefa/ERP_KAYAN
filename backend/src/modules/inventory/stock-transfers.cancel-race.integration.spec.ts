@@ -134,10 +134,11 @@ const vmReady =
     const lost = results.filter((r) => r.status === 'rejected');
     expect(won).toHaveLength(1);
     expect(lost).toHaveLength(1);
-    // The loser is refused by the status re-check, or asked to retry after a
+    // The loser is refused by the status claim or re-check (a receipt meeting a
+    // transfer already being cancelled gets the reviewed receive-stage refusal), or asked to retry after a
     // deadlock. Anything else would be a new failure mode.
     const reason = (lost[0] as PromiseRejectedResult).reason as { response?: { code?: string }; status?: number };
-    expect(['TRANSFER_CHANGED_RELOAD', 'CONCURRENT_UPDATE_RETRY']).toContain(reason?.response?.code);
+    expect(['TRANSFER_CHANGED_RELOAD', 'STOCKXFER_RECEIVE_STAGE', 'CONCURRENT_UPDATE_RETRY']).toContain(reason?.response?.code);
 
     const final = await transfers.findOne(COMPANY, row.id);
     const from = await shelf(FROM);
