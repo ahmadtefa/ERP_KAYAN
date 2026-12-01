@@ -15,6 +15,7 @@ import { WarehouseService } from '../../common/warehouse/warehouse.service';
 import { grantsOf, may, WarehouseAccessUser } from '../../common/warehouse/warehouse-access';
 import { AccountMapService } from '../accounting/account-map.service';
 import { PostingService } from '../accounting/posting.service';
+import { toLatinDigits } from '../import/tabular';
 import { isValidEan13, randomInternalBarcode } from './barcode';
 
 const MONEY_SCALE = 4;
@@ -157,7 +158,8 @@ export class ItemsService {
   /// matched, its factor, and how many base units one scan stands for, so the
   /// screen never has to guess.
   async findByBarcode(companyId: string, code: string, mayReadCost = true) {
-    const barcode = String(code ?? '').trim();
+    // A scanner or keyboard set to Arabic sends Hindi digits; the stored code is Latin.
+    const barcode = toLatinDigits(String(code ?? '').trim());
     if (!barcode) throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'barcode is required', field: 'barcode' });
 
     // A printed label can lose or gain leading zeros on the way (a 12-digit UPC
