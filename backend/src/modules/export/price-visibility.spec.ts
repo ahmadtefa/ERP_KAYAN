@@ -30,6 +30,26 @@ describe('applyPriceVisibility', () => {
     expect(table.rows[0].salePrice).toBe('20');
   });
 
+  it('hides the stock card and variance money columns by key, whatever the label says', () => {
+    const ledger: ReportTable = {
+      ...table,
+      slug: 'stock-ledger',
+      columns: [
+        { key: 'reference', labelEn: 'Reference', labelAr: 'المرجع' },
+        // Labels chosen to contain no cost wording on purpose: the column
+        // must still hide, by its key.
+        { key: 'totalCost', labelEn: 'Movement', labelAr: 'حركة', numeric: true },
+        { key: 'varianceValue', labelEn: 'Difference', labelAr: 'فرق', numeric: true },
+        { key: 'runningValue', labelEn: 'Running', labelAr: 'جارٍ', numeric: true },
+        { key: 'quantity', labelEn: 'Quantity', labelAr: 'الكمية', numeric: true },
+      ],
+      rows: [{ reference: 'ST 1', totalCost: '40', varianceValue: '5', runningValue: '90', quantity: '4' }],
+    };
+    const result = applyPriceVisibility(ledger, { showCost: 'false' });
+    expect(result.columns.map((column) => column.key)).toEqual(['reference', 'quantity']);
+    expect(result.rows[0]).toEqual({ reference: 'ST 1', quantity: '4' });
+  });
+
   it('hides cost independently', () => {
     const result = applyPriceVisibility(table, { showCost: 'false' });
     expect(result.columns.map((column) => column.key)).toEqual(['code', 'salePrice', 'purchasePrice', 'quantity']);

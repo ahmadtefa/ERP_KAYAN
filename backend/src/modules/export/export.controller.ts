@@ -19,7 +19,7 @@ import { CompanyService } from '../company/company.service';
 import { ExportQueryDto } from './dto/export-query.dto';
 import { ListTablesService } from './list-tables.service';
 import { assertWarehouseUnrestricted } from './warehouse-export-guard';
-import { warehouseIdsFor } from '../../common/warehouse/warehouse-access';
+import { grantsOf, warehouseIdsFor } from '../../common/warehouse/warehouse-access';
 import {
   EXPORTABLE_REPORTS,
   ExportableReport,
@@ -227,7 +227,7 @@ export class ExportController {
     // cannot carry a cost column the caller's role was never granted.
     const table = applyPriceVisibility(
       await this.buildList(user, list, query),
-      this.visibility(user, query),
+      this.listVisibility(user, list, query),
     );
     const header = await this.companyHeader(user.companyId, lang);
     const stamp = this.stamp();
@@ -267,7 +267,7 @@ export class ExportController {
     this.allowedExport(user, spec.permission, ListTablesService.exportPermissionFor(spec.permission));
 
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
-    const table = applyPriceVisibility(await this.buildList(user, list, query), this.visibility(user, query));
+    const table = applyPriceVisibility(await this.buildList(user, list, query), this.listVisibility(user, list, query));
     const header = await this.companyHeader(user.companyId, lang);
 
     const html = toPrintHtml(table, lang, header.name, {
@@ -292,7 +292,7 @@ export class ExportController {
     this.allowedExport(user, spec.permission, ListTablesService.exportPermissionFor(spec.permission));
 
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
-    const table = applyPriceVisibility(await this.buildList(user, list, query), this.visibility(user, query));
+    const table = applyPriceVisibility(await this.buildList(user, list, query), this.listVisibility(user, list, query));
     const header = await this.companyHeader(user.companyId, lang);
 
     const html = toPrintHtml(table, lang, header.name, {
@@ -331,6 +331,22 @@ export class ExportController {
   /// back a figure the role was never granted.
   private visibility(user: AuthUser, query: ExportQueryDto) {
     return resolvePriceVisibility(user, query);
+  }
+
+  /// A warehouse-restricted caller's own-warehouse ledger follows the cost
+  /// flag on those grants, the same rule the on-screen report uses: the
+  /// company-wide cost permission alone does not open the cost columns of a
+  /// warehouse the grant keeps cost-blind.
+  private listVisibility(user: AuthUser, list: string, query: ExportQueryDto) {
+    const visibility = this.visibility(user, query);
+    if (list !== 'stock-ledger' || user.isSuperAdmin || visibility.showCost === false) {
+      return visibility;
+    }
+    const grants = grantsOf(user);
+    if (grants !== null && !grants.every((grant) => !grant.canView || grant.canSeeCost)) {
+      return { ...visibility, showCost: false };
+    }
+    return visibility;
   }
 
   /// The permission a list needs is the one its own screen already requires.

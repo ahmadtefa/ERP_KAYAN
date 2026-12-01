@@ -55,7 +55,10 @@ const PROFIT_LABEL = /gross profit|profit margin|مجمل الربح|هامش ا
 const PROFIT_KEY = /^(grossProfit|grossMargin|profitMargin|grossProfitMargin)$/i;
 
 function matchesCost(key: string, label: string): boolean {
-  return /^(unitCost|averageCost|costPrice|runningValue|stockValue|costValue|costOfGoods|costOfGoodsSold|landedCostAmount|landedCostCharges|inventoryCostTotal|returnedCostTotal|valuation)$/i.test(key) ||
+  // totalCost (stock card rows) and varianceValue (count-variance print) are
+  // money columns: hiding them by their label text alone would break the
+  // moment a label is reworded, so they hide by key like the rest.
+  return /^(unitCost|averageCost|costPrice|runningValue|stockValue|costValue|costOfGoods|costOfGoodsSold|landedCostAmount|landedCostCharges|inventoryCostTotal|returnedCostTotal|valuation|totalCost|varianceValue)$/i.test(key) ||
     /unit cost|average cost|cost price|valuation|تكلفة|التكلفة|قيمة المخزون|تقييم/i.test(label);
 }
 
