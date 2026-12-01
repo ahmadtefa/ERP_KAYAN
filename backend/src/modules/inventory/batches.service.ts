@@ -1633,13 +1633,30 @@ export class BatchesService {
       // the pair as OPEN silently released them for sale. CLOSED is the one
       // state that cannot travel - a closed lot is empty - so anything that
       // arrives is open by definition.
+      // A lot emptied by this transfer is closed, not deleted: the history of
+      // where the goods went is the point of a lot, but an empty lot left OPEN
+      // shows in the lot list as a lot goods can still be received onto.
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE "item_batches"
+           SET "status" = 'CLOSED'
+         WHERE "id" = ${batch.id}::uuid
+           AND "remainingQuantity" = 0
+           AND "status" <> 'WRITTEN_OFF'
+      `);
+
       const sourceHold = batch.status === 'CLOSED' ? 'OPEN' : batch.status;
+      // The lot is its number AND its dates. Two lots can carry the same
+      // number in different warehouses with different expiries, and one of them
+      // spoils first: merging them by number alone would quietly move the
+      // arriving goods onto the other lot's expiry. The transfer document
+      // matches number and expiry for the same reason.
       const destination = await tx.itemBatch.findFirst({
         where: {
           companyId,
           warehouseId: to.id,
           itemId: batch.itemId,
           batchNumber: batch.batchNumber,
+          expiryDate: batch.expiryDate,
           deletedAt: null,
         },
       });

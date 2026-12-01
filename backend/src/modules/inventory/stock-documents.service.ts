@@ -1519,6 +1519,26 @@ export class StockDocumentsService {
             referenceNumber: document.documentNumber,
             destinationLots,
           });
+          // A line that names a lot must be covered by that lot. If the lot was
+          // emptied, quarantined or written off after the draft was saved,
+          // nothing moves out of it: the shelf would move in both warehouses
+          // while the lot card stayed where it was, so the goods would vanish
+          // from the lot and arrive belonging to no lot at all.
+          if (line.batchId) {
+            const movedFromLot = destinationLots.reduce(
+              (sum, lot) => sum.plus(lot.quantity),
+              new Prisma.Decimal(0),
+            );
+            if (!movedFromLot.equals(line.quantity)) {
+              throw new BadRequestException({
+                code: 'STOCK_DOC_TRANSFER_LOT_SHORT',
+                message:
+                  `المستند ${document.documentNumber} (سطر ${line.lineNumber}): الدفعة المختارة لا تغطي كمية السطر، فقد تكون فرغت أو حُجزت أو أُعدمت بعد حفظ المسودة. اختر دفعة أخرى أو عدّل كمية السطر ثم احفظ ورحّل من جديد؛ لم يتغير أي رصيد. / ` +
+                  `Document ${document.documentNumber} (line ${line.lineNumber}): the chosen lot does not cover the quantity on this line. It may have been emptied, quarantined or written off since the draft was saved. Choose another lot or correct the line quantity, then save and post again; no balance changed.`,
+                errors: { lineNumber: String(line.lineNumber) },
+              });
+            }
+          }
           if (!line.batchId && destinationLots.length > 0) {
             const held = await tx.itemBatch.findMany({
               where: { companyId, warehouseId: fromWarehouseId ?? undefined, itemId: line.itemId, deletedAt: null },

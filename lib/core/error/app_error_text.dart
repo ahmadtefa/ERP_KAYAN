@@ -176,6 +176,10 @@ class AppErrorMessageResolver {
       'الكمية تتوزع على أكثر من دفعة أو لا تغطيها دفعة واحدة. اختر دفعة واحدة تغطي الكمية أو قسّم السطر إلى أسطر بدفعة لكل سطر. لم يتغير أي رصيد والمسودة محفوظة.',
       'The quantity spans several lots or is not fully covered by one lot. Pick one lot that covers it, or split the line into one line per lot. No balance changed and the draft is kept.',
     ],
+    'STOCK_DOC_TRANSFER_LOT_SHORT': [
+      'الدفعة المختارة لا تغطي كمية السطر، فقد تكون فرغت أو حُجزت أو أُعدمت بعد حفظ المسودة. اختر دفعة أخرى أو عدّل كمية السطر ثم احفظ ورحّل من جديد. لم يتغير أي رصيد والمسودة محفوظة.',
+      'The chosen lot does not cover the quantity on this line: it may have been emptied, quarantined or written off since the draft was saved. Choose another lot or correct the line quantity, then save and post again. No balance changed and the draft is kept.',
+    ],
     'STOCK_DOC_VERSION_REQUIRED': [
       'أعد فتح المستند وحاول مرة أخرى. بياناتك محفوظة.',
       'Reopen the document and try again. Your data is kept.',

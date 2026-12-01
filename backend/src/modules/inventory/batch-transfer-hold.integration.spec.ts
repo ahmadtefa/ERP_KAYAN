@@ -196,6 +196,58 @@ const vmReady =
     expect(await destinationStatus(db)).toBeUndefined();
   });
 
+  it('does not merge into a destination lot that shares the number but not the expiry', async () => {
+    db = await freshDatabase();
+    const lot = await seedLot(db, 'OPEN', 10, 'L-1');
+    await db.query(`UPDATE item_batches SET "expiryDate" = '2027-10-01' WHERE id=$1`, [lot]);
+    // The same number already sits in the other warehouse, expiring later.
+    await db.query(
+      `INSERT INTO item_batches
+         (id,"companyId","branchId","warehouseId","itemId","batchNumber",
+          "receivedQuantity","remainingQuantity","unitCost","status","expiryDate","createdAt","updatedAt")
+       VALUES ($1,$2,$3,$4,$5,'L-1',7,7,5,'OPEN','2028-06-01',now(),now())`,
+      [crypto.randomUUID(), COMPANY, BRANCH, TO_SHELF, ITEM],
+    );
+
+    await serviceWith(db).transfer(COMPANY, USER, {
+      fromWarehouseId: FROM_SHELF,
+      toWarehouseId: TO_SHELF,
+      batchId: lot,
+      quantity: new Prisma.Decimal(4),
+    } as never);
+
+    const rows = await db.query<{ expiry: string; q: string }>(
+      `SELECT "expiryDate"::text AS expiry, "remainingQuantity"::text AS q
+         FROM item_batches WHERE "warehouseId"=$1 ORDER BY "expiryDate"`,
+      [TO_SHELF],
+    );
+    // Two lots in the destination, each on its own expiry: the seven that were
+    // there, and the four that arrived. Merging them would have moved the
+    // arriving goods onto the other lot's date.
+    expect(rows.rows.map((row) => Number(row.q))).toEqual([4, 7]);
+    expect(rows.rows[0].expiry.startsWith('2027-10-01')).toBe(true);
+    expect(rows.rows[1].expiry.startsWith('2028-06-01')).toBe(true);
+  });
+
+  it('closes the source lot the transfer empties', async () => {
+    db = await freshDatabase();
+    const lot = await seedLot(db, 'OPEN', 4);
+
+    await serviceWith(db).transfer(COMPANY, USER, {
+      fromWarehouseId: FROM_SHELF,
+      toWarehouseId: TO_SHELF,
+      batchId: lot,
+      quantity: new Prisma.Decimal(4),
+    } as never);
+
+    const rows = await db.query<{ status: string }>(
+      `SELECT status FROM item_batches WHERE id=$1`,
+      [lot],
+    );
+    // Empty and open reads as a lot goods can still be received onto.
+    expect(rows.rows[0].status).toBe('CLOSED');
+  });
+
   it('will not move more than the lot holds', async () => {
     db = await freshDatabase();
     const lot = await seedLot(db, 'OPEN', 3);
