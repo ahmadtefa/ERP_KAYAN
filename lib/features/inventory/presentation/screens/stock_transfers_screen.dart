@@ -324,7 +324,7 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
 }
 
 class _DraftLine {
-  String? itemId, batchId, unitName;
+  String? itemId, batchId, unitName, sourceLocationId, toLocationId;
   final quantity = TextEditingController(text: '1');
   void dispose() => quantity.dispose();
 }
@@ -357,6 +357,75 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
   String? _from, _to;
   bool _scanning = false, _sending = false;
   final _errors = <String, String>{};
+
+  // The shelves each line can leave from (per item, in the source warehouse)
+  // and the shelves it can be put away on (leaf locations of the destination).
+  // A load failure only hides the picker: the server names anything missing.
+  final _sourceShelves = <String, List<Json>>{};
+  final _destLocations = <Json>[];
+  String? _destLoadedFor;
+
+  String _locationLabel(Json location) {
+    final code = text(location, 'code');
+    final label = ar
+        ? text(location, 'nameAr', fallback: text(location, 'nameEn'))
+        : text(location, 'nameEn', fallback: text(location, 'nameAr'));
+    return code.isEmpty ? label : '$code · $label';
+  }
+
+  Future<void> _loadSourceShelves(String itemId) async {
+    final from = _from;
+    if (from == null || _sourceShelves.containsKey(itemId)) return;
+    try {
+      final stock = await widget.api.getObject(
+        '/inventory/locations/item/$itemId',
+        query: {'warehouseId': from},
+      );
+      if (!mounted || _from != from) return;
+      final rows = (stock['warehouses'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .where((row) => text(row, 'warehouseId') == from)
+          .toList();
+      final locations = rows.isEmpty
+          ? <Json>[]
+          : (rows.first['locations'] as List? ?? const [])
+                .whereType<Map>()
+                .map((row) => Map<String, dynamic>.from(row))
+                .toList();
+      setState(() => _sourceShelves[itemId] = locations);
+    } catch (_) {
+      // Hidden picker; the server says clearly what it needs at dispatch.
+    }
+  }
+
+  Future<void> _loadDestLocations(String warehouseId) async {
+    if (_destLoadedFor == warehouseId) return;
+    _destLoadedFor = warehouseId;
+    try {
+      final rows = await widget.api.getList(
+        '/inventory/locations',
+        query: {'warehouseId': warehouseId},
+      );
+      if (!mounted || _to != warehouseId) return;
+      final parents = rows
+          .map((row) => text(row, 'parentId'))
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      // Goods are put away on a leaf only, the same rule the server enforces.
+      final leaves = rows
+          .where((row) => row['isActive'] != false)
+          .where((row) => !parents.contains(text(row, 'id')))
+          .toList();
+      setState(() {
+        _destLocations
+          ..clear()
+          ..addAll(leaves);
+      });
+    } catch (_) {
+      _destLoadedFor = null;
+    }
+  }
   void _clear(String key) {
     if (_errors.remove(key) != null) setState(() {});
   }
@@ -420,7 +489,19 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
                   .toList(),
               onChanged: (v) {
                 _errors.remove('sourceWarehouseId');
-                setState(() => _from = v);
+                setState(() {
+                  _from = v;
+                  // A shelf belongs to one warehouse: a new source means the
+                  // choices and the stock figures behind them no longer apply.
+                  _sourceShelves.clear();
+                  for (final line in _lines) {
+                    line.sourceLocationId = null;
+                  }
+                });
+                for (final line in _lines) {
+                  final id = line.itemId;
+                  if (id != null) _loadSourceShelves(id);
+                }
               },
             ),
             const SizedBox(height: 8),
@@ -442,7 +523,13 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
                   .toList(),
               onChanged: (v) {
                 _errors.remove('destinationWarehouseId');
-                setState(() => _to = v);
+                setState(() {
+                  _to = v;
+                  for (final line in _lines) {
+                    line.toLocationId = null;
+                  }
+                });
+                if (v != null) _loadDestLocations(v);
               },
             ),
             const SizedBox(height: 12),
@@ -518,7 +605,9 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
                             line.itemId = v;
                             line.batchId = null;
                             line.unitName = null;
+                            line.sourceLocationId = null;
                           });
+                          if (v != null) _loadSourceShelves(v);
                         },
                       ),
                     ),
@@ -583,6 +672,69 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
                               )
                               .toList(),
                           onChanged: (v) => setState(() => line.batchId = v),
+                        ),
+                      ),
+                    if (_from != null &&
+                        line.itemId != null &&
+                        (_sourceShelves[line.itemId]?.isNotEmpty ?? false))
+                      SizedBox(
+                        width: 200,
+                        child: DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: line.sourceLocationId,
+                          decoration: InputDecoration(
+                            labelText: t('موقع المصدر', 'Source location'),
+                          ),
+                          items: (_sourceShelves[line.itemId] ?? const <Json>[])
+                              .map((location) {
+                                final lots =
+                                    (location['lots'] as List? ?? const [])
+                                        .whereType<Map>()
+                                        .toList();
+                                final held = lots.fold<double>(
+                                  0,
+                                  (total, lot) =>
+                                      total +
+                                      (double.tryParse('${lot['quantity']}') ??
+                                          0),
+                                );
+                                return DropdownMenuItem(
+                                  value: text(location, 'locationId'),
+                                  child: Text(
+                                    '${_locationLabel(location)} ($held)',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                );
+                              })
+                              .toList(),
+                          onChanged: (v) =>
+                              setState(() => line.sourceLocationId = v),
+                        ),
+                      ),
+                    if (_to != null &&
+                        line.itemId != null &&
+                        _destLocations.isNotEmpty)
+                      SizedBox(
+                        width: 200,
+                        child: DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: line.toLocationId,
+                          decoration: InputDecoration(
+                            labelText: t('موقع التخزين', 'Put-away location'),
+                          ),
+                          items: _destLocations
+                              .map(
+                                (location) => DropdownMenuItem(
+                                  value: text(location, 'id'),
+                                  child: Text(
+                                    _locationLabel(location),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) =>
+                              setState(() => line.toLocationId = v),
                         ),
                       ),
                     IconButton(
@@ -726,6 +878,8 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
         'quantity': line.quantity.text,
         'unitName': line.unitName,
         'batchId': line.batchId,
+        'sourceStorageLocationId': line.sourceLocationId,
+        'toStorageLocationId': line.toLocationId,
       });
     }
     if (found.isNotEmpty) {
