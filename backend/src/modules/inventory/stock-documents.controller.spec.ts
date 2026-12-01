@@ -244,4 +244,15 @@ describe('stock document warehouse access', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(service.transitionVoucher).not.toHaveBeenCalled();
   });
+
+  it('refuses a TRANSFER document from a role that only holds stock-adjust', async () => {
+    await expect(
+      (async () => controller.create(
+        user({ permissions: ['inventory.stock.adjust'] }),
+        { kind: 'TRANSFER', fromWarehouseId: 'warehouse-visible', toWarehouseId: 'warehouse-destination', lines: [] },
+        'key-1',
+      ))(),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.create).not.toHaveBeenCalled();
+  });
 });

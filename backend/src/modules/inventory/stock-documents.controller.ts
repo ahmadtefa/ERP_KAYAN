@@ -62,6 +62,12 @@ export class StockDocumentsController {
       throw new ForbiddenException({ code: 'STOCK_DOCUMENTS_CREATE_E132', message: `ليس لديك صلاحية تنفيذ هذا الإجراء (${needed}). اطلب من مدير النظام منح هذه الصلاحية لدورك من شاشة الأدوار والصلاحيات. ` +
           `/ Missing permission: ${needed}. Ask an administrator to grant it to your role.`, params: { permission: needed } });
     }
+    // A TRANSFER document moves stock between two warehouses, so it also needs the transfer
+    // grant; stock-adjust alone must not stand in for the transfer workflow's permission.
+    if (kind === 'TRANSFER' && !user.isSuperAdmin && !user.permissions.includes('inventory.transfer.create')) {
+      throw new ForbiddenException({ code: 'STOCK_DOCUMENTS_CREATE_E132', message: 'ليس لديك صلاحية تنفيذ هذا الإجراء (inventory.transfer.create). اطلب من مدير النظام منح هذه الصلاحية لدورك من شاشة الأدوار والصلاحيات. ' +
+          '/ Missing permission: inventory.transfer.create. Ask an administrator to grant it to your role.', params: { permission: 'inventory.transfer.create' } });
+    }
     return this.createDocument(user, body, idempotencyKey);
   }
 
