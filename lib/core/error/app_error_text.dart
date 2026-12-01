@@ -609,8 +609,8 @@ class AppErrorMessageResolver {
           reason: AppErrorReason.conflict,
           severity: AppErrorSeverity.warning,
           businessMessage: isArabic
-              ? 'حالة الترخيص المحمية لا تطابق سجل قاعدة البيانات. احتفظ بالبيانات وتواصل مع الدعم للتحقق من النقل أو الاستعادة.'
-              : 'The protected licence state does not match the database. Preserve the data and contact support for an authorised recovery or transfer.',
+              ? 'حالة الترخيص المحمية على هذا الجهاز تخص ترخيصًا آخر غير ترخيص هذا المفتاح. أصدر المفتاح من الترخيص الأصلي الذي فُعّل به هذا الجهاز، أو اطلب من المورّد نقل الترخيص. لا تحذف البيانات.'
+              : 'The protected licence state on this computer belongs to a different licence than this key. Issue the key from the licence originally activated on this computer, or ask the supplier for a transfer. Do not delete the data.',
         );
       }
       if (error is ApiFailure &&

@@ -542,7 +542,7 @@ export class LicensingService implements OnModuleInit {
     if (licenseId && ((protectedId && protectedId !== licenseId) || unboundEntitlement)) {
       throw new ForbiddenException({
         code: 'LICENSE_STATE_ID_MISMATCH',
-        detail: 'حالة الترخيص المحمية لا تطابق سجل قاعدة البيانات. احتفظ بالبيانات وتواصل مع الدعم للتحقق من النقل أو الاستعادة. / The protected licence state does not match the database record. Preserve the data and seek an authorised recovery or transfer.',
+        detail: 'حالة الترخيص المحمية على هذا الجهاز تخص ترخيصًا آخر غير ترخيص هذا المفتاح. أصدر المفتاح من الترخيص الأصلي الذي فُعّل به هذا الجهاز، أو اطلب من المورّد نقل الترخيص. لا تحذف البيانات. / The protected licence state does not match the database record. Preserve the data and seek an authorised recovery or transfer.',
       });
     }
   }
