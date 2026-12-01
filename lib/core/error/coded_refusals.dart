@@ -58,6 +58,10 @@ const Map<String, List<String>> codedRefusals = {
     'الدفعة المختارة في الحجر ولا يجوز صرفها بإذن صرف. اختر دفعة أخرى أو أخرجها من الحجر أولًا ثم أعد المحاولة. لم يُرحَّل شيء.',
     'The selected lot is in quarantine and cannot be issued on an issue voucher. Choose another lot or release it from quarantine first, then try again. Nothing was posted.',
   ],
+  'IMPORT_ITEM_HAS_STOCK': [
+    'الصنف {code} له حركات مخزون، فلا تتغير وحدته الأساسية ولا تتبع مخزونه عن طريق الاستيراد. احذف عمود الوحدة أو التتبع من الملف أو أبقِ قيمته كما هي ثم أعد الاستيراد. لم يُحفظ شيء.',
+    'The item {code} has stock movements, so its base unit and stock tracking cannot be changed by import. Remove the unit or tracking column from the file or keep its current value, then import again. Nothing was saved.',
+  ],
   'WAREHOUSE_CODE_RETIRED': [
     'الرمز {code} كان لمخزن محذوف ويبقى محجوزًا لسجلاته. اكتب رمزًا جديدًا ثم احفظ. لم يُحفظ شيء.',
     'The code {code} belonged to a deleted warehouse and stays reserved for its records. Enter a new code and save. Nothing was saved.',

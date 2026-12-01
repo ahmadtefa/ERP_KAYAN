@@ -1658,6 +1658,25 @@ export class ImportService {
       if (values.nameen) data.nameEn = values.nameen;
       if (values.namear) data.nameAr = values.namear;
       if (values.unit) data.unit = values.unit;
+      // The item screen refuses these two changes once stock exists (the unit would re-read every stored
+      // quantity; tracking would orphan the balances). A spreadsheet must not be a way around that.
+      if (values.unit || values.isstocktracked !== undefined) {
+        const current = await tx.item.findFirst({ where: { companyId, code }, select: { id: true, unit: true, isStockTracked: true } });
+        if (current) {
+          const unitChanges = Boolean(values.unit) && values.unit !== current.unit;
+          const trackChanges = values.isstocktracked !== undefined && this.boolean(values.isstocktracked) !== current.isStockTracked;
+          if (unitChanges || trackChanges) {
+            const used = await tx.stockMovement.count({ where: { companyId, itemId: current.id } });
+            if (used > 0) {
+              throw new BadRequestException({
+                code: 'IMPORT_ITEM_HAS_STOCK',
+                message: `Item ${code} has stock movements, so its base unit and stock tracking cannot be changed by import`,
+                params: { code },
+              });
+            }
+          }
+        }
+      }
       if (values.saleprice !== undefined) {
         data.salePrice = this.decimal(values.saleprice);
       }
