@@ -1442,10 +1442,12 @@ export class StockDocumentsService {
             ? await tx.warehouse.findFirst({ where: { id: fromWarehouseId as string, companyId }, select: { isTransit: true } })
             : null;
           let unitCost: Prisma.Decimal;
-          // The cost the goods left the first warehouse at lives on the lot
-          // sitting in transit: the transit warehouse's own average blends every
-          // transfer passing through it, so pricing one consignment from it
-          // would value those goods with another transfer's cost.
+          // The cost the goods left the first warehouse at travels on the
+          // transfer line, written there when the dispatch posted. A lot cost
+          // is only the fallback for transfers dispatched before that write
+          // existed: the transit warehouse's own average blends every transfer
+          // passing through it, so pricing one consignment from it would value
+          // those goods with another transfer's cost.
           const transitLotCost = transitSource?.isTransit && line.batchId &&
             typeof (tx as { itemBatch?: { findFirst?: unknown } }).itemBatch?.findFirst === 'function'
             ? (
