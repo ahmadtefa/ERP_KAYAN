@@ -1723,18 +1723,27 @@ class _StockVoucherCreateScreenState
                               _edited('costCenterId');
                             },
                             validator: (_) =>
-                                widget.kind == 'ISSUE' && _center == null
+                                widget.kind == 'ISSUE' &&
+                                        _center == null &&
+                                        centers.isNotEmpty
                                 ? _label(context, 'مطلوب', 'Required')
                                 : _srv('costCenterId'),
                           ),
-                        if (widget.kind == 'ISSUE' && centers.isEmpty)
+                        if (widget.kind == 'ISSUE' &&
+                            centers.isEmpty &&
+                            _center == null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: Text(
+                              // An empty list means the screen could not load
+                              // the centres (the warehouse-only edition closes
+                              // the route), not that none exist: the server
+                              // fills the company's centre on save and refuses
+                              // with its own message when it cannot.
                               _label(
                                 context,
-                                'لا توجد مراكز تكلفة نشطة متاحة للصرف.',
-                                'No active cost centres are available for stock issues.',
+                                'سيختار البرنامج مركز التكلفة المعتمد عند الحفظ.',
+                                'The program will pick the company cost centre on save.',
                               ),
                             ),
                           ),

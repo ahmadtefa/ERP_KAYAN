@@ -992,9 +992,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Saved cost center'), findsOneWidget);
+      // A saved centre is already chosen, so the empty list needs no hint.
       expect(
-        find.text('No active cost centres are available for stock issues.'),
-        findsOneWidget,
+        find.text('The program will pick the company cost centre on save.'),
+        findsNothing,
       );
       expect(tester.takeException(), isNull);
     },
