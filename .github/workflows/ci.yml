@@ -747,6 +747,13 @@ jobs:
         working-directory: tools/k6
         run: |
           k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 --summary-export=/tmp/k6-spike.json spike.js
+      # the write path at the same session count as the load stage: invoice posting is the figure
+      # the shopkeeper reacts to, and it is only comparable when it runs at the same concurrency
+      - name: Posting script (100 sessions, invoice posting)
+        if: always()
+        working-directory: tools/k6
+        run: |
+          k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 -e VUS=100 -e DURATION=60s --summary-export=/tmp/k6-post.json post.js
       - name: API log when a step failed
         if: failure()
         run: tail -n 200 /tmp/kayan-k6-api.log
