@@ -1436,7 +1436,24 @@ export class StockDocumentsService {
             ? await tx.warehouse.findFirst({ where: { id: fromWarehouseId as string, companyId }, select: { isTransit: true } })
             : null;
           let unitCost: Prisma.Decimal;
-          const receiptCost = StockDocumentsService.transitReceiptCost(Boolean(transitSource?.isTransit), line.unitCost);
+          // The cost the goods left the first warehouse at lives on the lot
+          // sitting in transit: the transit warehouse's own average blends every
+          // transfer passing through it, so pricing one consignment from it
+          // would value those goods with another transfer's cost.
+          const transitLotCost = transitSource?.isTransit && line.batchId &&
+            typeof (tx as { itemBatch?: { findFirst?: unknown } }).itemBatch?.findFirst === 'function'
+            ? (
+                await tx.itemBatch.findFirst({
+                  where: { id: line.batchId, companyId, itemId: line.itemId },
+                  select: { unitCost: true },
+                })
+              )?.unitCost?.toDecimalPlaces(MONEY_SCALE) ?? null
+            : null;
+          const receiptCost = StockDocumentsService.receiptCostOutOfTransit({
+            sourceIsTransit: Boolean(transitSource?.isTransit),
+            lineCost: line.unitCost,
+            transitLotCost,
+          });
           if (receiptCost) {
             unitCost = receiptCost;
           } else if (typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
@@ -2302,6 +2319,25 @@ export class StockDocumentsService {
   /// line has no cost) and the source shelf's own average applies.
   static transitReceiptCost(sourceIsTransit: boolean, lineCost: Prisma.Decimal): Prisma.Decimal | null {
     return sourceIsTransit && lineCost.greaterThan(0) ? lineCost.toDecimalPlaces(MONEY_SCALE) : null;
+  }
+
+  /// What goods received OUT of the transit warehouse are valued at.
+  ///
+  /// A cost stated on the line wins. Without one, the cost they were sent at is
+  /// read from the lot that sat in transit - the dispatch cost - because the
+  /// transit warehouse's own average is a blend of every transfer passing
+  /// through it. A receipt from an ordinary warehouse returns null and keeps
+  /// the source shelf's average, which is what a single-warehouse transfer uses.
+  static receiptCostOutOfTransit(input: {
+    sourceIsTransit: boolean;
+    lineCost: Prisma.Decimal;
+    transitLotCost: Prisma.Decimal | null;
+  }): Prisma.Decimal | null {
+    if (!input.sourceIsTransit) return null;
+    if (input.lineCost.greaterThan(0)) return input.lineCost.toDecimalPlaces(MONEY_SCALE);
+    return input.transitLotCost
+      ? input.transitLotCost.toDecimalPlaces(MONEY_SCALE)
+      : null;
   }
 
   /// A count compares what was counted with the book figure of ONE warehouse.
