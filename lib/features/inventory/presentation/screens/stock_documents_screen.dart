@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,6 +109,9 @@ class StockDocumentsScreen extends ConsumerStatefulWidget {
 }
 
 class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
+  // The key of the create in flight, and the body it belongs to.
+  String _lastCreateBody = '';
+  String _lastCreateKey = '';
   String _query = '';
   String? _kind;
 
@@ -1493,9 +1498,24 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                       },
                   ],
                 };
+                // A create that carries no key can be sent twice by a dropped
+                // connection and become two documents. The key is kept for this
+                // body so a retry returns the same document, and dropped once
+                // the answer is certain so the next identical document is new.
+                final encoded = jsonEncode(body);
+                if (encoded != _lastCreateBody) {
+                  _lastCreateBody = encoded;
+                  _lastCreateKey =
+                      'stockdoc-${DateTime.now().microsecondsSinceEpoch}';
+                }
                 await ref
                     .read(apiClientProvider)
-                    .post('/inventory/stock-documents', body: body);
+                    .post(
+                      '/inventory/stock-documents',
+                      body: body,
+                      idempotencyKey: _lastCreateKey,
+                    );
+                _lastCreateBody = '';
                 if (!mounted) return;
                 closed = true;
                 navigator.pop();

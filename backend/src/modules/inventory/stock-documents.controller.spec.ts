@@ -112,6 +112,7 @@ describe('stock document warehouse access', () => {
         ],
       }),
       { kind: 'ADJUSTMENT', voucherKind: 'RECEIPT', toWarehouseId: 'warehouse-visible' },
+      'spec-key-receipt',
     );
     expect(service.create).toHaveBeenCalledTimes(1);
     expect(service.create.mock.calls[0][4]).toBe(false);
@@ -142,6 +143,7 @@ describe('stock document warehouse access', () => {
         ],
       }),
       { kind: 'ADJUSTMENT', lines: [{ itemId: 'item-1', quantity: 1 }] },
+      'spec-key-branch-default',
     );
     expect(service.assertDocumentWarehouseAccess).toHaveBeenCalledWith(
       expect.objectContaining({ companyId: 'company-1' }),
@@ -253,6 +255,21 @@ describe('stock document warehouse access', () => {
         'key-1',
       ))(),
     ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a document with no idempotency key, so a retry cannot create a second one', async () => {
+    service.create.mockClear();
+    await expect(
+      controller.create(
+        user({
+          warehouseAccess: [
+            { warehouseId: 'warehouse-visible', canView: true, canReceive: true, canIssue: true, canTransfer: true, canCount: true, canApprove: true, canSeeCost: true },
+          ],
+        }),
+        { kind: 'ADJUSTMENT', lines: [{ itemId: 'item-1', quantity: 1 }] },
+      ),
+    ).rejects.toThrow(/idempotency key/i);
     expect(service.create).not.toHaveBeenCalled();
   });
 });

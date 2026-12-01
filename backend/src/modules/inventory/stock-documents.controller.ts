@@ -128,6 +128,15 @@ export class StockDocumentsController {
     if (idempotencyKey?.trim() && body.idempotencyKey === undefined) {
       body.idempotencyKey = idempotencyKey.trim();
     }
+    // Every created document carries a key, not only a voucher. Without one a
+    // dropped connection and its retry become two documents: the goods arrive
+    // twice and nothing in the request says the second is the same act.
+    if (String(body.idempotencyKey ?? '').trim() === '') {
+      throw new BadRequestException({
+        code: 'IDEMPOTENCY_KEY_REQUIRED',
+        message: 'This request needs an idempotency key so a retry cannot create a second document. / يحتاج هذا الطلب معرّف طلب حتى لا ينشئ تكرار الإرسال مستندًا ثانيًا.',
+      });
+    }
     return this.service.create(user.companyId, user.branchId, user.userId, body as never, mayPriceReceipt);
   }
 

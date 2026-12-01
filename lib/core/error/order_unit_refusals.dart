@@ -1,6 +1,10 @@
 /// Reviewed sentences for sales-order conversion and editing and for unit
 /// conversion refusals: what happened and how to fix it, `[Arabic, English]`.
 const Map<String, List<String>> orderUnitRefusals = {
+  'IDEMPOTENCY_KEY_REQUIRED': [
+    'لم يُرسَل معرّف الطلب مع هذه العملية، فلا يمكن التأكد من أنها لم تُنفّذ مرتين. حدّث التطبيق إلى آخر إصدار ثم أعد المحاولة. لم يُحفظ شيء.',
+    'This operation arrived without its request identifier, so it cannot be proven it was not performed twice. Update the app to the latest build and retry. Nothing was saved.',
+  ],
   'IDEMPOTENCY_KEY_INVALID': [
     'تعذّر التحقق من طلبك لأن معرّف الطلب غير صالح. أغلق الشاشة وافتحها من جديد ثم أعد المحاولة. لم يُحفظ شيء.',
     'Your request could not be checked because its request identifier is not valid. Close the screen, open it again and retry. Nothing was saved.',
