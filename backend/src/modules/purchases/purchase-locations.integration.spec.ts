@@ -61,6 +61,8 @@ const ACCOUNTS: Array<[string, string, string]> = [
   ['2101', 'Accounts payable', 'ap'],
   ['1104', 'Inventory', 'inventory'],
   ['1105', 'VAT receivable', 'vat'],
+  // A purchase return books the averaging gap here, so every test that returns goods needs it.
+  ['5107', 'Inventory loss', 'inventoryDifference'],
 ];
 
 async function freshDatabase(): Promise<PGlite> {
@@ -82,7 +84,7 @@ async function freshDatabase(): Promise<PGlite> {
   const accountRows = ACCOUNTS.map(
     ([code, nameEn], index) => `
     INSERT INTO accounts (id, "companyId", code, "nameEn", "nameAr", type, "isPostable", "isActive", "updatedAt")
-    VALUES ('${accountId(code)}', '${COMPANY}', '${code}', '${nameEn}', '${nameEn}', '${index === 0 ? 'LIABILITY' : 'ASSET'}', true, true, now());`,
+    VALUES ('${accountId(code)}', '${COMPANY}', '${code}', '${nameEn}', '${nameEn}', '${index === 0 ? 'LIABILITY' : code === '5107' ? 'EXPENSE' : 'ASSET'}', true, true, now());`,
   ).join('');
 
   await db.exec(`
@@ -472,7 +474,6 @@ const vmReady =
 
     it('removes the reversed contribution from the retained shared-lot valuation', async () => {
       const {service,batches}=parts(db);
-      await db.query(`INSERT INTO accounts (id,"companyId",code,"nameEn","nameAr",type,"isPostable","isActive","updatedAt") VALUES (gen_random_uuid(),$1,'5107','Inventory loss','Inventory loss','EXPENSE',true,true,now())`,[COMPANY]);
       const data=(price:string,shelf:string)=>({supplierId:CUSTOMER,invoiceDate:'2026-11-07',warehouseId:WAREHOUSE,lines:[{itemId:ITEM,quantity:'5',unitPrice:price,taxRate:'0',storageLocationId:shelf,batchNumber:'VALUE',batchExpiryDate:'2027-06-01'}]}) as never;
       const a=await service.create(COMPANY,BRANCH,USER,data('4',SHELF_A)) as unknown as {id:string};
       const b=await service.create(COMPANY,BRANCH,USER,data('6',SHELF_B)) as unknown as {id:string};
