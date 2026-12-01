@@ -92,8 +92,33 @@ for (const [base, counts] of [...suites.entries()].sort()) {
     else notices.push(`${base}: ${counts.pending} Flutter-over-HTTP test(s) skipped (${UI_GATED.get(base)})`);
   }
 }
+/// The batch runner writes what it planned and which batches failed. Without
+/// that, a missing report cannot be told apart from a file that was never
+/// collected, and the message sends the reader hunting for a rename that never
+/// happened instead of at the batch that failed.
+let runSummary = null;
+try {
+  runSummary = JSON.parse(readFileSync(resolve(dir, 'run-summary.json'), 'utf8'));
+} catch {
+  runSummary = null;
+}
+const batchOfFile = new Map();
+const failedBatches = new Map();
+if (runSummary) {
+  for (const entry of runSummary.plan ?? []) {
+    for (const file of entry.files ?? []) batchOfFile.set(String(file).split('/').pop(), entry.batch);
+  }
+  for (const entry of runSummary.failed ?? []) failedBatches.set(entry.batch, entry.files ?? []);
+}
+function missingReason(base) {
+  const batch = batchOfFile.get(base);
+  if (batch === undefined) return 'not in any report, and it was not in any batch - the file is not being collected';
+  if (failedBatches.has(batch)) return `not in any report because batch ${batch} failed before its suites reported (the batch that failed is the cause, not a rename)`;
+  return `not in any report although batch ${batch} ran - the file stopped being collected`;
+}
+
 for (const base of UI_GATED.keys()) {
-  if (!suites.has(base)) problems.push(`${base}: not in any report - the file stopped being discovered`);
+  if (!suites.has(base)) problems.push(`${base}: ${missingReason(base)}`);
 }
 
 const postgresSuites = [...suites.keys()].filter((name) => name.endsWith('.postgres.spec.ts')).length;

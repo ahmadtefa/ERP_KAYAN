@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, relative, sep } from 'node:path';
 
 const root = resolve(process.cwd(), 'src');
@@ -102,6 +102,25 @@ for (let index = 0; index < batches; index += 1) {
     failed.push(index + 1);
   }
 }
+
+/// Written even when nothing failed, so a later step can tell "this suite's
+/// batch failed" from "this file was never collected" without guessing.
+writeFileSync(
+  resolve(jsonDir, 'run-summary.json'),
+  `${JSON.stringify(
+    {
+      batches,
+      failed: failed.map((index) => ({ batch: index, files: plan[index - 1].files.map((f) => relative(process.cwd(), f).split(sep).join('/')) })),
+      plan: plan.map((entry, index) => ({
+        batch: index + 1,
+        acceptance: entry.acceptance,
+        files: entry.files.map((f) => relative(process.cwd(), f).split(sep).join('/')),
+      })),
+    },
+    null,
+    2,
+  )}\n`,
+);
 
 if (failed.length > 0) {
   console.error(`\n${failed.length} of ${batches} batches failed: ${failed.join(', ')}. Every batch ran, so the skip check can see the whole picture.`);

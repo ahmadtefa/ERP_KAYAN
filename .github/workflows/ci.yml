@@ -25,9 +25,12 @@ on:
 permissions:
   contents: read
 
+# A full load run takes about 40 minutes and its numbers are only useful if it
+# finishes, so it gets its own group and nothing cancels it. Ordinary runs keep
+# replacing each other, which is what makes a quick re-dispatch cheap.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}-${{ inputs.full_k6 && 'full' || 'quick' }}
+  cancel-in-progress: ${{ !inputs.full_k6 }}
 
 jobs:
   backend:
