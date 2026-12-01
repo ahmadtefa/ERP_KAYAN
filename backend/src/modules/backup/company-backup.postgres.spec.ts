@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -401,6 +403,58 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
         await purge.openGuard(tx);
         try { await tx.auditLog.deleteMany({ where: { companyId: id } }); } finally { await purge.closeGuard(tx); }
         await tx.company.deleteMany({ where: { id } });
+      });
+      await prisma.$executeRawUnsafe(`DELETE FROM installation_flags WHERE key = 'multi_company'`);
+    }
+  });
+
+  it('restores the two full eight-digit demo files into two active companies in sequence', async () => {
+    // The full files Ahmed tests with: ~33k rows each on a valid eight-digit
+    // chart, zero ids shared between them. They are kept gzipped in the repo.
+    jest.setTimeout(600_000);
+    const load = (name: string) =>
+      JSON.parse(gunzipSync(readFileSync(join(__dirname, 'fixtures', name))).toString('utf8')) as BackupFile;
+    const fileA = load('company-full-test-1.json.gz');
+    const fileB = load('company-full-test-2.json.gz');
+    const firstId = randomUUID();
+    const secondId = randomUUID();
+    await prisma.$executeRawUnsafe(`INSERT INTO installation_flags (key, enabled) VALUES ('multi_company', true) ON CONFLICT (key) DO UPDATE SET enabled = true`);
+    await prisma.company.createMany({ data: [
+      { id: firstId, code: `FUL1-${firstId.slice(0, 8)}`, nameEn: 'Full test first', nameAr: 'شركة الاختبار الكامل الأولى' },
+      { id: secondId, code: `FUL2-${secondId.slice(0, 8)}`, nameEn: 'Full test second', nameAr: 'شركة الاختبار الكامل الثانية' },
+    ] });
+    try {
+      const first = await service.restore(fileA, firstId, { replace: true });
+      expect(first.total).toBeGreaterThan(30000);
+      // The restore moves the company onto the file's eight-digit scheme...
+      expect((await prisma.company.findUniqueOrThrow({ where: { id: firstId } })).accountCodeScheme).toBe('EIGHT_DIGIT');
+      // ...and restoring into that eight-digit company again works (the failure Ahmed met).
+      expect((await service.restore(fileA, firstId, { replace: true })).replaced).toBe(true);
+      const second = await service.restore(fileB, secondId, { replace: true });
+      expect(second.total).toBeGreaterThan(30000);
+      expect(await prisma.customer.count({ where: { companyId: firstId } })).toBe(fileA.counts.customer);
+      expect(await prisma.customer.count({ where: { companyId: secondId } })).toBe(fileB.counts.customer);
+      expect(await prisma.journalEntry.count({ where: { companyId: firstId } })).toBe(fileA.counts.journalEntry);
+      // File 1's ids now live in the first company: the second refuses readably.
+      await expect(service.restore(fileA, secondId, { replace: true })).rejects.toMatchObject({
+        response: { code: 'BACKUP_RESTORE_DATA_CONFLICT' },
+      });
+      expect(await prisma.customer.count({ where: { companyId: secondId } })).toBe(fileB.counts.customer);
+    } finally {
+      const emptyTables = Object.fromEntries(Object.keys(fileA.tables).map((name) => [name, []]));
+      for (const id of [firstId, secondId]) {
+        await prisma.$executeRawUnsafe(`UPDATE companies SET "accountCodeScheme" = 'LEGACY' WHERE id = '${id}'::uuid`).catch(() => undefined);
+        const emptyFile = { format: 'kayan-backup', version: 1, createdAt: new Date().toISOString(), companyId: id, companyCode: 'DEMO', counts: {}, tables: emptyTables } as unknown as BackupFile;
+        await service.restore(emptyFile, id, { replace: true }).catch(() => undefined);
+      }
+      await prisma.$transaction(async (tx) => {
+        await purge.openGuard(tx);
+        try {
+          await tx.auditLog.deleteMany({ where: { companyId: { in: [firstId, secondId] } } });
+        } finally {
+          await purge.closeGuard(tx);
+        }
+        await tx.company.deleteMany({ where: { id: { in: [firstId, secondId] } } });
       });
       await prisma.$executeRawUnsafe(`DELETE FROM installation_flags WHERE key = 'multi_company'`);
     }
