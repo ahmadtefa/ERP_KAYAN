@@ -354,6 +354,58 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     }
   });
 
+  it('restores into an eight-digit company, again and again, and drops a history link to a person who is not in the file', async () => {
+    // The failure Ahmed met: every restore into an eight-digit company failed, because the old
+    // delete first set every account's parent to nothing and the chart trigger refused that.
+    const id = randomUUID();
+    const strangerId = randomUUID();
+    await prisma.$executeRawUnsafe(`INSERT INTO installation_flags (key, enabled) VALUES ('multi_company', true) ON CONFLICT (key) DO UPDATE SET enabled = true`);
+    await prisma.company.create({ data: { id, code: `EIGHT-${id.slice(0, 8)}`, nameEn: 'Eight digit test', nameAr: 'شركة الأرقام الثمانية' } });
+    const fileA = JSON.parse(await readFile(join(__dirname, 'fixtures', 'company-restore-test-1.json'), 'utf8')) as BackupFile;
+    const emptyTables = Object.fromEntries(Object.keys(fileA.tables).map((name) => [name, [] as Array<Record<string, unknown>>]));
+    const now = '2026-12-01T12:00:00.000Z';
+    const chart = [['01', null, false], ['0101', '01', false], ['010101', '0101', false], ['01010101', '010101', true]].map(([code, parent, postable], index) => ({
+      id: randomUUID(), companyId: id, code, nameEn: `Account ${code}`, nameAr: `حساب ${code}`, type: 'ASSET',
+      parentId: parent === null ? null : '', isPostable: postable, isActive: true, currency: 'EGP', createdAt: now, updatedAt: now, _order: index,
+    }));
+    for (const row of chart) {
+      const parentCode = ['', '01', '0101', '010101'][row._order];
+      row.parentId = parentCode ? chart.find((r) => r.code === parentCode)!.id : null;
+      delete (row as Record<string, unknown>)._order;
+    }
+    const file = {
+      format: 'kayan-backup', version: 1, createdAt: now, companyId: id, companyCode: 'DEMO', counts: { account: 4 },
+      companyProfile: { ...fileA.companyProfile, accountCodeScheme: 'EIGHT_DIGIT' },
+      tables: {
+        ...emptyTables,
+        account: chart,
+        // Written by a person whose login belongs to another company: not in this file.
+        auditLog: [{ id: randomUUID(), companyId: id, userId: strangerId, action: 'CREATE', entity: 'companies', entityId: id, createdAt: now }],
+      },
+    } as unknown as BackupFile;
+    try {
+      await service.restore(file, id, { replace: true });
+      expect((await prisma.company.findUniqueOrThrow({ where: { id } })).accountCodeScheme).toBe('EIGHT_DIGIT');
+      // The company is eight-digit now; a second restore deletes that chart again.
+      const second = await service.restore(file, id, { replace: true });
+      expect(second.replaced).toBe(true);
+      expect(await prisma.account.count({ where: { companyId: id } })).toBe(4);
+      const audit = await prisma.auditLog.findMany({ where: { companyId: id, entity: 'companies', action: 'CREATE' } });
+      expect(audit).toHaveLength(1);
+      expect(audit[0].userId).toBeNull();
+    } finally {
+      await prisma.$executeRawUnsafe(`UPDATE companies SET "accountCodeScheme" = 'LEGACY' WHERE id = '${id}'::uuid`).catch(() => undefined);
+      const emptyFile = { format: 'kayan-backup', version: 1, createdAt: now, companyId: id, companyCode: 'DEMO', counts: {}, tables: emptyTables } as unknown as BackupFile;
+      await service.restore(emptyFile, id, { replace: true }).catch(() => undefined);
+      await prisma.$transaction(async (tx) => {
+        await purge.openGuard(tx);
+        try { await tx.auditLog.deleteMany({ where: { companyId: id } }); } finally { await purge.closeGuard(tx); }
+        await tx.company.deleteMany({ where: { id } });
+      });
+      await prisma.$executeRawUnsafe(`DELETE FROM installation_flags WHERE key = 'multi_company'`);
+    }
+  });
+
   it('restores saved values instead of later changes, isolates other companies and rolls back invalid data', async () => {
     const existingRestoreAudits = await prisma.auditLog.count({ where: { companyId, entity: 'company_json_backup', action: 'RESTORE_REPLACE' } });
     const snapshot = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
