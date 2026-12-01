@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   NotFoundException,
   Optional,
@@ -21,6 +22,33 @@ import { StockDocumentsService } from './stock-documents.service';
 import { CompanySettingsService } from '../../common/settings/company-settings.module';
 
 const MONEY_SCALE = 4;
+
+/// A refusal that belongs to one submitted line, keyed the way the app already
+/// places per-line reasons (`lines.3.countedQuantity`). The counter then reads
+/// the sentence under the line that needs fixing instead of one message for the
+/// whole save. Used only where the service already knows which line it is
+/// refusing; the general sentence stays in `message` for older clients.
+const LINE_REASONS: Record<string, string> = {
+  UNIT_NOT_OF_ITEM: 'الوحدة المختارة لا تتبع هذا الصنف',
+  UNIT_NOT_DEFINED: 'هذه الوحدة غير معرّفة للصنف؛ راجع وحدات الصنف أو أدخل الكمية بالوحدة الأساسية',
+  UNIT_INACTIVE: 'هذه الوحدة موقوفة ولا تُستخدم',
+  UNIT_LINE_PROBLEM: 'هذه الوحدة غير مسموحة لهذا الغرض',
+  UNIT_WHOLE_ONLY: 'هذه الوحدة تُعدّ بأعداد صحيحة فقط؛ أدخل عددًا صحيحًا',
+  UNIT_CONVERTED_ZERO: 'الكمية بعد التحويل صفر؛ راجع معامل الوحدة والكمية',
+};
+
+/// Adds the line key to a refusal the unit helper already threw. The exception
+/// itself is kept (same class, same status, same code) so nothing downstream
+/// changes shape; only the `errors` map the app reads is added.
+function withLineErrors(lineKey: string, error: unknown): unknown {
+  if (!(error instanceof HttpException)) return error;
+  const body = error.getResponse();
+  if (!body || typeof body !== 'object' || 'errors' in body) return error;
+  const reason = LINE_REASONS[String((body as { code?: unknown }).code ?? '')];
+  if (!reason) return error;
+  (body as Record<string, unknown>).errors = { [lineKey]: reason };
+  return error;
+}
 
 /// A counting session, from "the doors are shut" to "the difference is booked".
 ///
@@ -717,7 +745,8 @@ export class StockTakesService {
       // number of lines the app submitted.
       let written = 0;
       const recounts: Array<{ line: string; was: string; now: string; previouslyCountedBy: string | null }> = [];
-      for (const entry of dto.lines) {
+      for (const [lineIndex, entry] of dto.lines.entries()) {
+        const lineKey = `lines.${lineIndex}.countedQuantity`;
         const line = await tx.stockTakeLine.findFirst({
           where: { id: entry.lineId, sessionId: session.id },
           select: {
@@ -763,14 +792,19 @@ export class StockTakesService {
         // nothing; a stock take has no such rule, so it is relaxed here - but
         // ONLY that rule. The unit is still resolved, so an unknown or inactive
         // unit is refused even when the counter typed zero.
-        const resolved = resolveUnitSelection({
-          lineLabel: `Line ${entry.lineId}`,
-          requestedUnitName: entry.unitName ?? null,
-          enteredQuantity: entered,
-          baseUnitName: line.item?.unit ?? '',
-          units: line.item?.units ?? [],
-          allowZeroBaseQuantity: true,
-        });
+        let resolved: ReturnType<typeof resolveUnitSelection>;
+        try {
+          resolved = resolveUnitSelection({
+            lineLabel: `Line ${entry.lineId}`,
+            requestedUnitName: entry.unitName ?? null,
+            enteredQuantity: entered,
+            baseUnitName: line.item?.unit ?? '',
+            units: line.item?.units ?? [],
+            allowZeroBaseQuantity: true,
+          });
+        } catch (error) {
+          throw withLineErrors(lineKey, error);
+        }
         // Nothing is rounded silently: a figure with more decimal places than
         // a stock column holds is refused, so what the counter typed is what
         // the count keeps.
@@ -778,11 +812,16 @@ export class StockTakesService {
           throw new BadRequestException({
             code: 'STOCKTAKE_QUANTITY_SCALE',
             message: 'A counted quantity can have at most four decimal places. / الكمية المعدودة لا تتجاوز أربع خانات عشرية. صحّح الرقم ثم أعد الحفظ.',
+            errors: { [lineKey]: 'الكمية المعدودة لا تتجاوز أربع خانات عشرية؛ صحّح الرقم ثم أعد الحفظ' },
           });
         }
         const counted = resolved.baseQuantity.toDecimalPlaces(MONEY_SCALE);
         if (counted.isNegative()) {
-          throw new BadRequestException({ code: 'STOCK_TAKES_RECORD_E150', message: 'A counted quantity cannot be negative.' });
+          throw new BadRequestException({
+            code: 'STOCK_TAKES_RECORD_E150',
+            message: 'A counted quantity cannot be negative.',
+            errors: { [lineKey]: 'الكمية المعدودة لا تكون سالبة' },
+          });
         }
         // Another counter already recorded a different figure for this line: overwriting it silently
         // would erase their count. The second counter must confirm it is a recount.

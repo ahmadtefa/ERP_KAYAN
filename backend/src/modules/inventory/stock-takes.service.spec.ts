@@ -690,6 +690,35 @@ describe('stock takes', () => {
     expect(line.countedQuantity).toBeNull();
   });
 
+  it('names the line to fix when the unit it names is refused', async () => {
+    // The app already places per-line reasons under the counted figure; a
+    // refusal that knows its line must carry the key, or the counter reads one
+    // sentence for the whole save and hunts through every line for the fault.
+    const harness = withWarehouse(
+      makeHarness({
+        balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-milk', quantity: D('48'), value: D('480') }],
+      }),
+      { id: WAREHOUSE, branchId: BRANCH },
+    );
+    await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+    const line = harness.state.lines.find((row) => row.itemId === 'item-milk')!;
+
+    const failure = await harness.service
+      .record(COMPANY, COUNTER, harness.state.sessions[0].id, {
+        lines: [{ lineId: line.id, countedQuantity: 1, unitName: 'شيكارة' }],
+      })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(BadRequestException);
+    const body = (failure as BadRequestException).getResponse() as Record<string, unknown>;
+    expect(body.code).toBe('UNIT_NOT_DEFINED');
+    // Keyed by the submitted position, not by the record id: the app maps
+    // `lines.N.` back to the row the counter sees.
+    const reasons = body.errors as Record<string, string>;
+    expect(reasons['lines.0.countedQuantity']).toMatch(/غير معرّفة/);
+    expect(line.countedQuantity).toBeNull();
+  });
+
   it('counts a cup whose unit is fractional without inflating the count', async () => {
     // A half-litre cup is a legitimate packing unit; the conversion must keep
     // the fraction, not round it away.
