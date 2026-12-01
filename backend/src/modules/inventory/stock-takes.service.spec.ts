@@ -393,6 +393,37 @@ describe('stock takes', () => {
     expect(harness.state.sessions[0].frozenAt).toBeInstanceOf(Date);
   });
 
+  it('shows stock a lot-controlled item holds without a lot, instead of dropping it', async () => {
+    // An old receipt left 5 units of milk outside every lot. The item has a
+    // lot, so the old code skipped its whole balance row and the 5 units
+    // vanished from the count: never counted, never settled.
+    const harness = withWarehouse(
+      makeHarness({
+        lots: [
+          { id: 'lot-1', companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-milk', remainingQuantity: D('8'), unitCost: D('12.5'), deletedAt: null },
+        ],
+        balances: [
+          { companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-milk', quantity: D('13'), value: D('130') },
+        ],
+      }),
+      { id: WAREHOUSE, branchId: BRANCH },
+    );
+
+    await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+
+    const frozen = harness.state.lines.map((line) => ({
+      batch: line.batchId ?? null,
+      quantity: line.systemQuantity.toFixed(4),
+      cost: line.unitCost.toFixed(4),
+    }));
+    expect(frozen).toEqual([
+      { batch: 'lot-1', quantity: '8.0000', cost: '12.5000' },
+      { batch: null, quantity: '5.0000', cost: '10.0000' },
+      // Every stock-tracked item joins a full count, even at zero.
+      { batch: null, quantity: '0.0000', cost: '0.0000' },
+    ]);
+  });
+
   it('answers with the session it created, read after the transaction commits', async () => {
     const harness = withWarehouse(makeHarness(), { id: WAREHOUSE, branchId: BRANCH });
 
@@ -897,6 +928,83 @@ describe('stock takes', () => {
 
     expect(harness.documents.create).not.toHaveBeenCalled();
     expect(harness.state.sessions[0].status).toBe('POSTED');
+  });
+
+  it('resumes an interrupted posting instead of refusing it forever', async () => {
+    // The claim was written (POSTED) and then the process died before any
+    // document existed. Every retry used to be told "already posted" while
+    // nothing was booked. The retry now picks up at the document step.
+    const harness = withWarehouse(makeHarness(), { id: WAREHOUSE, branchId: BRANCH });
+    harness.state.sessions.push({
+      id: 'session-9',
+      code: 'STK-2026-0009',
+      companyId: COMPANY,
+      branchId: BRANCH,
+      warehouseId: WAREHOUSE,
+      scope: 'FULL',
+      status: 'POSTED',
+      documentId: null,
+      journalEntryId: null,
+      notes: null,
+      createdAt: new Date('2026-11-01T09:00:00.000Z'),
+      frozenAt: new Date('2026-11-01T10:00:00.000Z'),
+    });
+    harness.state.lines.push({
+      id: 'line-9',
+      sessionId: 'session-9',
+      itemId: 'item-plug',
+      batchId: null,
+      storageLocationId: null,
+      systemQuantity: D('10'),
+      countedQuantity: D('7'),
+      varianceQuantity: D('-3'),
+      varianceValue: D('-30'),
+      unitCost: D('10'),
+      notes: null,
+      countedAt: new Date(),
+    });
+
+    await harness.service.post(COMPANY, APPROVER, 'session-9');
+
+    expect(harness.documents.create).toHaveBeenCalled();
+    expect(harness.documents.post).toHaveBeenCalledWith(COMPANY, APPROVER, 'doc-1');
+    expect(harness.state.sessions[0]).toMatchObject({ status: 'POSTED', documentId: 'doc-1' });
+  });
+
+  it('tells a truly posted count it is posted, and heals a missing document link', async () => {
+    // Same interruption one step later: the document and the session are
+    // linked, but the document's own back-reference never landed.
+    const harness = withWarehouse(makeHarness(), { id: WAREHOUSE, branchId: BRANCH });
+    harness.state.sessions.push({
+      id: 'session-10',
+      code: 'STK-2026-0010',
+      companyId: COMPANY,
+      branchId: BRANCH,
+      warehouseId: WAREHOUSE,
+      scope: 'FULL',
+      status: 'POSTED',
+      documentId: 'doc-77',
+      journalEntryId: 'journal-77',
+      notes: null,
+      createdAt: new Date('2026-11-01T09:00:00.000Z'),
+      frozenAt: new Date('2026-11-01T10:00:00.000Z'),
+    });
+    harness.state.stockDocuments.push({
+      id: 'doc-77',
+      companyId: COMPANY,
+      branchId: BRANCH,
+      kind: StockDocumentKind.ADJUSTMENT,
+      status: 'POSTED',
+      deletedAt: null,
+      stockTakeSessionId: null,
+      idempotencyKey: 'stock-take:session-10',
+      lines: [],
+    });
+
+    await expect(harness.service.post(COMPANY, APPROVER, 'session-10')).rejects.toMatchObject({
+      response: { code: 'STOCKTAKE_ALREADY_POSTED' },
+    });
+    expect(harness.state.stockDocuments[0].stockTakeSessionId).toBe('session-10');
   });
 
   it('refuses to post before approval', async () => {

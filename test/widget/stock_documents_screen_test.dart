@@ -484,6 +484,11 @@ void main() {
   });
 
   testWidgets('one label read twice in a blink counts once', (tester) async {
+    // The window is wall-clock real time; pin it so the two reads land inside
+    // it however slow the runner is.
+    var scannedAt = DateTime(2026, 1, 1, 9);
+    stockDocumentsNow = () => scannedAt;
+    addTearDown(() => stockDocumentsNow = DateTime.now);
     final api = _DocumentsApi();
     await pump(tester, api, user: const AppUser(
       id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
@@ -498,6 +503,7 @@ void main() {
       await tester.enterText(input, 'CARTON');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
+      scannedAt = scannedAt.add(const Duration(milliseconds: 120));
     }
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();

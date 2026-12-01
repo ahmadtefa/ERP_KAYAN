@@ -30,6 +30,12 @@ import '../../../../core/text/western_digits.dart';
 /// The quantity is a text controller because it is typed, not chosen; the
 /// chosen unit (a carton rather than the base piece) travels with it so the
 /// server records the factor it converted with.
+/// Test seam for the repeat-scan window: the guard compares two moments in
+/// real time, and a widget test must pin those moments instead of racing the
+/// wall clock.
+@visibleForTesting
+DateTime Function() stockDocumentsNow = DateTime.now;
+
 class _DraftLine {
   _DraftLine({
     required this.itemId,
@@ -1310,7 +1316,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
             Future<void> scan(String code) async {
               final trimmed = code.trim();
               if (scanning || saving || trimmed.isEmpty) return;
-              final scannedAt = DateTime.now();
+              final scannedAt = stockDocumentsNow();
               if (lastScanCode == trimmed &&
                   lastScanAt != null &&
                   scannedAt.difference(lastScanAt!) <

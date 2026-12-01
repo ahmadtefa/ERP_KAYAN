@@ -352,6 +352,42 @@ export class StorageLocationsService {
   /// change; only the answer to "which shelf?" does. The pair of movements
   /// keeps the stock card honest and makes the move visible in the lot's
   /// history, which is the whole point of recording a shelf at all.
+  /// A shelf move is a stock movement, and a warehouse under an open count is
+  /// frozen for the counted item: moving its goods between shelves now would
+  /// land the posted difference on top of a shelf book that changed under the
+  /// counter's feet. The warehouse total would stay right and the shelf
+  /// distribution would be quietly wrong.
+  private async assertNotFrozenByCount(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    warehouseId: string,
+    branchId: string,
+    itemId: string,
+  ) {
+    const sessions = (tx as unknown as { stockTakeSession?: Prisma.TransactionClient['stockTakeSession'] }).stockTakeSession;
+    if (!sessions) return;
+    // Share the count-opening lock, as the ledger does: a count that opened
+    // while this move queued is seen here, not missed between snapshot and commit.
+    await (tx as { $executeRaw: Prisma.TransactionClient['$executeRaw'] }).$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`stocktake-open:${warehouseId}`}, 0))`;
+    const counting = (await sessions.findFirst({
+      where: {
+        companyId,
+        status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] },
+        OR: [{ warehouseId }, { warehouseId: null, branchId }],
+        AND: [{ OR: [{ scope: 'FULL' }, { lines: { some: { itemId } } }] }],
+      },
+      select: { code: true },
+    } as never)) as { code: string } | null;
+    if (counting) {
+      throw new BadRequestException({
+        code: 'STOCK_FROZEN_BY_COUNT',
+        message: `الصنف قيد الجرد ${counting.code}، فلا يمكن نقله بين المواقع الآن وإلا تُرحَّل فروق الجرد فوق أرصدة تغيّرت. رحِّل الجرد أو ألغه ثم أعد النقل. لم يتغير شيء. / ` +
+          `This item is being counted in stock count ${counting.code}, so it cannot move between locations now, or the count's differences would post on top of changed shelf balances. Post or cancel the count, then move it again. Nothing changed.`,
+        params: { code: counting.code },
+      });
+    }
+  }
+
   async move(
     companyId: string,
     userId: string,
@@ -419,6 +455,7 @@ export class StorageLocationsService {
       await tx.$executeRaw(
         Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${from.warehouseId}:${item.id}`}, 0))`,
       );
+      await this.assertNotFrozenByCount(tx, companyId, from.warehouseId, from.branchId, item.id);
       const availableRows = await tx.$queryRaw<Array<{ quantity: Prisma.Decimal | null }>>(
         Prisma.sql`
           SELECT SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS "quantity"
@@ -699,6 +736,7 @@ export class StorageLocationsService {
       await tx.$executeRaw(
         Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${to.warehouseId}:${item.id}`}, 0))`,
       );
+      await this.assertNotFrozenByCount(tx, companyId, to.warehouseId, to.branchId, item.id);
       const rows = await tx.$queryRaw<Array<{ quantity: Prisma.Decimal | null }>>(Prisma.sql`
         SELECT SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS "quantity"
           FROM "stock_movements"
@@ -864,6 +902,7 @@ export class StorageLocationsService {
       await tx.$executeRaw(
         Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${from.warehouseId}:${item.id}`}, 0))`,
       );
+      await this.assertNotFrozenByCount(tx, companyId, from.warehouseId, from.branchId, item.id);
       const sum = async (located: boolean) => {
         const rows = await tx.$queryRaw<Array<{ quantity: Prisma.Decimal | null }>>(Prisma.sql`
           SELECT SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS "quantity"

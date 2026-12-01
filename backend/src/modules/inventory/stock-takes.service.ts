@@ -444,8 +444,31 @@ export class StockTakesService {
         },
         select: { itemId: true, quantity: true, value: true },
       });
+      // Stock the book holds with no lot. A lot-controlled item can carry
+      // quantity its lots do not cover (an old receipt, an import); skipping
+      // the whole item would drop that stock from the count silently, so it
+      // gets its own lines with no lot named.
+      const lotRemainder = new Map<string, Prisma.Decimal>();
+      for (const lot of lots) {
+        lotRemainder.set(lot.itemId, (lotRemainder.get(lot.itemId) ?? new Prisma.Decimal(0)).plus(lot.remainingQuantity));
+      }
       for (const balance of balances) {
-        if (lotItems.has(balance.itemId)) continue;
+        if (lotItems.has(balance.itemId)) {
+          const unitCost = balance.quantity.isZero()
+            ? new Prisma.Decimal(0)
+            : balance.value.div(balance.quantity).toDecimalPlaces(MONEY_SCALE);
+          const onShelves = located(balance.itemId, null);
+          const unbatched = balance.quantity.minus(lotRemainder.get(balance.itemId) ?? new Prisma.Decimal(0));
+          if (onShelves.length === 0 && !unbatched.greaterThan(0)) continue;
+          for (const row of onShelves) {
+            await makeLine(balance.itemId, null, row.storageLocationId, new Prisma.Decimal(row.quantity), unitCost);
+          }
+          const rest = unbatched.minus(sum(onShelves));
+          if (rest.greaterThan(0) || onShelves.length === 0) {
+            await makeLine(balance.itemId, null, null, Prisma.Decimal.max(rest, new Prisma.Decimal(0)), unitCost);
+          }
+          continue;
+        }
         const unitCost = balance.quantity.isZero()
           ? new Prisma.Decimal(0)
           : balance.value.div(balance.quantity).toDecimalPlaces(MONEY_SCALE);
@@ -917,16 +940,35 @@ export class StockTakesService {
       include: { lines: true },
     });
     if (!session) throw new NotFoundException({ code: 'STOCK_TAKE_SESSION_NOT_FOUND', message: 'Stock-take session not found' });
-    if (session.status !== 'APPROVED') {
+    // An interrupted attempt can leave the session claimed (POSTED) with no
+    // document linked. That is not "posted" in any useful sense: the posting
+    // below is idempotent on the session's own key, so the retry resumes it
+    // instead of refusing forever.
+    const resume = session.status === 'POSTED' && !session.documentId;
+    if (session.status === 'POSTED' && !resume) {
+      // The document exists; make sure the link back to this session does too,
+      // since a process that died between the two writes left it missing.
+      await this.prisma.stockDocument.updateMany({
+        where: { id: session.documentId as string, companyId, stockTakeSessionId: null },
+        data: { stockTakeSessionId: session.id },
+      });
       throw new BadRequestException(
-        session.status === 'POSTED'
-          ? { code: 'STOCKTAKE_ALREADY_POSTED', message: 'This count has already been posted.' }
-          : { code: 'STOCKTAKE_POST_STAGE', message: `A count is posted only after it is approved (status: ${session.status}).` },
+        { code: 'STOCKTAKE_ALREADY_POSTED', message: 'This count has already been posted.' },
+      );
+    }
+    if (session.status !== 'APPROVED' && !resume) {
+      throw new BadRequestException(
+        { code: 'STOCKTAKE_POST_STAGE', message: `A count is posted only after it is approved (status: ${session.status}).` },
       );
     }
 
     const variances = session.lines.filter((line) => !line.varianceQuantity.isZero());
     if (variances.length === 0) {
+      if (resume) {
+        // A count with no differences books nothing; the interrupted claim is
+        // already its final state.
+        return this.findOne(companyId, session.id, scope);
+      }
       // Same claim as the adjustment path below: a conditional update is the
       // whole concurrency story, so a second click is told the truth instead
       // of silently re-posting a session someone else just posted.
@@ -940,12 +982,14 @@ export class StockTakesService {
       return this.findOne(companyId, session.id, scope);
     }
 
-    const claimed = await this.prisma.stockTakeSession.updateMany({
-      where: { id: session.id, companyId, status: 'APPROVED' },
-      data: { status: 'POSTED', postedAt: new Date(), postedBy: userId },
-    });
-    if (claimed.count !== 1) {
-      throw new ConflictException({ code: 'STOCKTAKE_POSTED_ELSEWHERE', message: 'This count was posted by someone else a moment ago.' });
+    if (!resume) {
+      const claimed = await this.prisma.stockTakeSession.updateMany({
+        where: { id: session.id, companyId, status: 'APPROVED' },
+        data: { status: 'POSTED', postedAt: new Date(), postedBy: userId },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException({ code: 'STOCKTAKE_POSTED_ELSEWHERE', message: 'This count was posted by someone else a moment ago.' });
+      }
     }
 
     try {

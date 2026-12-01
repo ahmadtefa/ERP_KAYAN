@@ -50,6 +50,7 @@ describe('storage locations', () => {
       movements?: Row[];
       balance?: { quantity: string; value: string } | null;
       activeWarehouse?: boolean;
+      openCounts?: Row[];
     } = {},
   ) {
     const state = {
@@ -60,6 +61,22 @@ describe('storage locations', () => {
       audits: [] as Row[],
       created: [] as Row[],
       updated: [] as Row[],
+      openCounts: (seed.openCounts ?? []) as Row[],
+    };
+
+    // The freeze check the service runs: an open session in this warehouse (or
+    // branch-wide), whose scope covers the item.
+    const stockTakeSession = {
+      findFirst: jest.fn(async ({ where }: any) =>
+        state.openCounts.find(
+          (session) =>
+            session.companyId === where.companyId &&
+            ['COUNTING', 'REVIEW', 'APPROVED'].includes(session.status) &&
+            ((session.warehouseId ?? null) === where.OR.find((o: any) => o.warehouseId !== undefined)?.warehouseId ||
+              (session.warehouseId == null && session.branchId === where.OR.find((o: any) => o.branchId !== undefined)?.branchId)) &&
+            (session.scope === 'FULL' || (session.lines ?? []).some((line: any) => line.itemId === where.AND[0].OR[1].lines.some.itemId)),
+        ) ?? null,
+      ),
     };
 
     const readRaw = (query: { sql?: string; values?: unknown[] }) => {
@@ -172,6 +189,7 @@ describe('storage locations', () => {
           $queryRaw: jest.fn(async (query: { sql?: string; values?: unknown[] }) => readRaw(query)),
           stockMovement,
           itemBatch,
+          stockTakeSession,
         }),
       ),
     };
@@ -516,6 +534,55 @@ describe('storage locations', () => {
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'DELETE', entityId: 'loc-zone' }),
     );
+  });
+
+  it('refuses a shelf move while the item sits in an open count', async () => {
+    // The count froze its figures; a shelf move now would post the difference
+    // on top of a shelf book that changed under the counter's feet.
+    const { service, state } = makeHarness({
+      locations: [shelf(), shelf({ id: 'loc-shelf-2', code: 'S2' })],
+      movements: [
+        { companyId: COMPANY, storageLocationId: 'loc-shelf', itemId: ITEM, batchId: LOT, direction: 'IN', quantity: '10' },
+      ],
+      balance: { quantity: '10', value: '100' },
+      openCounts: [
+        { code: 'STC-0007', status: 'COUNTING', companyId: COMPANY, warehouseId: WAREHOUSE, branchId: BRANCH, scope: 'FULL', lines: [] },
+      ],
+    });
+
+    await expect(
+      service.move(
+        COMPANY,
+        USER,
+        { fromLocationId: 'loc-shelf', toLocationId: 'loc-shelf-2', itemId: ITEM, batchId: LOT, quantity: '4' },
+        null,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'STOCK_FROZEN_BY_COUNT' } });
+    // Nothing moved: no new movements beyond the seeded one.
+    expect(state.movements).toHaveLength(1);
+  });
+
+  it('lets a shelf move through when the open count is partial and does not cover the item', async () => {
+    const { service, state } = makeHarness({
+      locations: [shelf(), shelf({ id: 'loc-shelf-2', code: 'S2' })],
+      movements: [
+        { companyId: COMPANY, storageLocationId: 'loc-shelf', itemId: ITEM, batchId: LOT, direction: 'IN', quantity: '10' },
+      ],
+      balance: { quantity: '10', value: '100' },
+      openCounts: [
+        { code: 'STC-0008', status: 'COUNTING', companyId: COMPANY, warehouseId: WAREHOUSE, branchId: BRANCH, scope: 'PARTIAL', lines: [{ itemId: OTHER_WAREHOUSE }] },
+      ],
+    });
+
+    const answer = await service.move(
+      COMPANY,
+      USER,
+      { fromLocationId: 'loc-shelf', toLocationId: 'loc-shelf-2', itemId: ITEM, batchId: LOT, quantity: '4' },
+      null,
+    );
+
+    expect(answer.quantity).toBe('4.0000');
+    expect(state.movements).toHaveLength(3);
   });
 
   it('moves stock from one shelf to another in the same warehouse', async () => {
