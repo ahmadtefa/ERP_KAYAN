@@ -12,6 +12,7 @@ describe('stock document warehouse access', () => {
     transitionVoucher: jest.fn(),
     post: jest.fn(),
     reverse: jest.fn(),
+    assertDocumentWarehouseAccess: jest.fn(async () => undefined),
   };
   const controller = new StockDocumentsController(service as never);
 
@@ -92,9 +93,9 @@ describe('stock document warehouse access', () => {
     expect(result).toMatchObject({ id: 'doc-visible' });
   });
 
-  it('lets a keeper without the warehouse cost grant receive by quantity, priced by the server', () => {
+  it('lets a keeper without the warehouse cost grant receive by quantity, priced by the server', async () => {
     service.create.mockClear();
-    controller.create(
+    await controller.create(
       user({
         permissions: ['inventory.stock.adjust', 'inventory.cost.read'],
         warehouseAccess: [
@@ -116,9 +117,9 @@ describe('stock document warehouse access', () => {
     expect(service.create.mock.calls[0][4]).toBe(false);
   });
 
-  it('still refuses a receipt on a warehouse the user may not receive into', () => {
+  it('still refuses a receipt on a warehouse the user may not receive into', async () => {
     service.create.mockClear();
-    expect(() =>
+    await expect(
       controller.create(
         user({
           warehouseAccess: [
@@ -127,7 +128,45 @@ describe('stock document warehouse access', () => {
         }),
         { kind: 'ADJUSTMENT', voucherKind: 'RECEIPT', toWarehouseId: 'warehouse-visible' },
       ),
-    ).toThrow(ForbiddenException);
+    ).rejects.toThrow(ForbiddenException);
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('checks an omitted warehouse against the branch default instead of skipping the grant', async () => {
+    service.create.mockClear();
+    service.assertDocumentWarehouseAccess.mockClear();
+    await controller.create(
+      user({
+        warehouseAccess: [
+          { warehouseId: 'warehouse-visible', canView: true, canReceive: true, canIssue: true, canTransfer: true, canCount: true, canApprove: true, canSeeCost: true },
+        ],
+      }),
+      { kind: 'ADJUSTMENT', lines: [{ itemId: 'item-1', quantity: 1 }] },
+    );
+    expect(service.assertDocumentWarehouseAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ companyId: 'company-1' }),
+      'company-1',
+      'branch-1',
+      null,
+      'approve',
+      true,
+    );
+    expect(service.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an adjustment with no warehouse id when the default warehouse is outside the grants', async () => {
+    service.create.mockClear();
+    service.assertDocumentWarehouseAccess.mockRejectedValueOnce(new ForbiddenException({ code: 'WAREHOUSE_ACCESS_DENIED' }));
+    await expect(
+      controller.create(
+        user({
+          warehouseAccess: [
+            { warehouseId: 'warehouse-visible', canView: true, canReceive: true, canIssue: true, canTransfer: true, canCount: true, canApprove: true, canSeeCost: true },
+          ],
+        }),
+        { kind: 'ADJUSTMENT', lines: [{ itemId: 'item-1', quantity: 1 }] },
+      ),
+    ).rejects.toThrow(ForbiddenException);
     expect(service.create).not.toHaveBeenCalled();
   });
 

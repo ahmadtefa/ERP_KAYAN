@@ -42,6 +42,17 @@ describe('BranchWriteGuard', () => {
     await expect(g.canActivate(ctx({ method: 'POST', url: '/api/v1/inventory/stock-documents', body: { branchId: 'main' }, user: branchUser }))).rejects.toThrow(ForbiddenException);
     await expect(g.canActivate(ctx({ method: 'POST', url: '/api/v1/inventory/stock-documents', body: { toWarehouseId: 'w1' }, user: branchUser }))).rejects.toThrow(ForbiddenException);
   });
+  it('refuses a transfer document whose source branch is outside the assignment', async () => {
+    const g = guardWith({ stockDocument: { branchId: 'mns', fromBranchId: 'main' } });
+    for (const action of ['post', 'approve', 'reverse']) {
+      await expect(g.canActivate(ctx({ method: 'POST', url: `/api/v1/inventory/stock-documents/${DOC}/${action}`, user: branchUser }))).rejects.toThrow(NotFoundException);
+    }
+  });
+  it('allows a transfer document when both branches are assigned', async () => {
+    const g = guardWith({ stockDocument: { branchId: 'mns', fromBranchId: 'main' } });
+    const both = { ...branchUser, branchIds: ['mns', 'main'] };
+    await expect(g.canActivate(ctx({ method: 'POST', url: `/api/v1/inventory/stock-documents/${DOC}/post`, user: both }))).resolves.toBe(true);
+  });
   it('fails closed for an ordinary account with no branch', async () => {
     const g = guardWith({ salesInvoice: { branchId: 'mns' } });
     const u = { companyId: 'c', isSuperAdmin: false, branchIds: [], roles: ['SALES_CLERK'] };

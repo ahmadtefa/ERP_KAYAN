@@ -93,15 +93,23 @@ export class BranchWriteGuard implements CanActivate {
       const match = prefix.exec(path);
       if (!match) continue;
       const delegate = (this.prisma as unknown as Record<string, {
-        findFirst(args: unknown): Promise<{ branchId: string | null } | null>;
+        findFirst(args: unknown): Promise<{ branchId: string | null; fromBranchId?: string | null } | null>;
       }>)[model];
       const row = await delegate.findFirst({
         where: { id: match[1], companyId: user.companyId },
-        select: { branchId: true },
+        // A transfer document draws stock from its source branch, so the
+        // writer must be assigned to both ends, not only to the receiving
+        // branch stored on the row. Only stock documents carry fromBranchId.
+        select: model === 'stockDocument'
+          ? { branchId: true, fromBranchId: true }
+          : { branchId: true },
       });
       // Unknown ids fall through to the route's own 404. A document with no
       // branch is company-level and is not made writable to branch staff.
       if (row && (row.branchId === null || !scope.includes(row.branchId))) {
+        throw new NotFoundException({ code: 'BRANCH_WRITE_CAN_ACTIVATE_E004', message: 'Not found' });
+      }
+      if (row?.fromBranchId && !scope.includes(row.fromBranchId)) {
         throw new NotFoundException({ code: 'BRANCH_WRITE_CAN_ACTIVATE_E004', message: 'Not found' });
       }
       return true;

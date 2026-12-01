@@ -67,24 +67,41 @@ export class StockDocumentsController {
 
   /// Shared by the document route and the storekeeper voucher route, which
   /// has its own grant (inventory.stock.voucher.create) checked by the guard.
-  private createDocument(user: AuthUser, body: Record<string, unknown>, idempotencyKey?: string) {
+  private async createDocument(user: AuthUser, body: Record<string, unknown>, idempotencyKey?: string) {
     const kind = String(body.kind ?? '').toUpperCase();
+    // An omitted warehouse resolves to the branch's default in the service,
+    // so the grant check follows the goods, not the empty field.
+    const sessionBranch = (body.branchId as string) || user.branchId || null;
+    const hasItemLines = Array.isArray(body.lines)
+      ? (body.lines as Array<{ itemId?: string | null }>).some((line) => !!line?.itemId)
+      : true;
+    const assertWarehouse = async (
+      warehouseId: string | undefined,
+      branchId: string | null,
+      action: WarehouseAction,
+    ): Promise<void> => {
+      if (warehouseId) {
+        assertWarehouseAccess(user, warehouseId, action);
+        return;
+      }
+      await this.service.assertDocumentWarehouseAccess(user, user.companyId, branchId, null, action, hasItemLines);
+    };
     if (kind === 'WRITE_OFF') {
-      assertWarehouseAccess(user, body.toWarehouseId as string, 'issue');
+      await assertWarehouse(body.toWarehouseId as string, sessionBranch, 'issue');
     }
     const voucherKind = String(body.voucherKind ?? '').toUpperCase();
     let mayPriceReceipt = canReadCost(user);
     if (voucherKind === 'RECEIPT' || voucherKind === 'ISSUE') {
-      assertWarehouseAccess(
-        user,
+      await assertWarehouse(
         body.toWarehouseId as string,
+        sessionBranch,
         voucherKind === 'RECEIPT' ? 'receive' : 'issue',
       );
       // Receiving does not need the cost grant: a keeper without it receives by
       // quantity and the service prices the lines from the item.
       if (voucherKind === 'RECEIPT') {
         try {
-          assertWarehouseAccess(user, body.toWarehouseId as string, 'cost');
+          await assertWarehouse(body.toWarehouseId as string, sessionBranch, 'cost');
         } catch {
           mayPriceReceipt = false;
         }
@@ -93,15 +110,12 @@ export class StockDocumentsController {
     // A transfer leaves one shelf and arrives at another, so it is checked on
     // both ends: being trusted with only the source is not a transfer.
     if (kind === 'TRANSFER') {
-      assertTransferAccess(
-        user,
-        body.fromWarehouseId as string,
-        body.toWarehouseId as string,
-      );
+      await assertWarehouse(body.fromWarehouseId as string, (body.fromBranchId as string) || sessionBranch, 'transfer');
+      await assertWarehouse(body.toWarehouseId as string, sessionBranch, 'view');
     } else if (kind === 'ADJUSTMENT' && !voucherKind) {
-      assertWarehouseAccess(user, body.toWarehouseId as string, 'approve');
+      await assertWarehouse(body.toWarehouseId as string, sessionBranch, 'approve');
     } else if (kind === 'COUNT') {
-      assertWarehouseAccess(user, body.toWarehouseId as string, 'count');
+      await assertWarehouse(body.toWarehouseId as string, sessionBranch, 'count');
     }
     // The header key is folded into the body so the service sees one request
     // object; a retry after a dropped connection returns the same document.
@@ -293,7 +307,21 @@ export class StockDocumentsController {
             : document?.voucherKind === 'RECEIPT'
               ? 'receive'
               : 'approve';
-    assertWarehouseAccess(user, warehouseId, requiredAction);
+    if (warehouseId) {
+      assertWarehouseAccess(user, warehouseId, requiredAction);
+    } else {
+      // An omitted warehouse resolves to the branch's default at post time;
+      // the grant check follows the goods, not the empty field.
+      const withLines = document as { branchId?: string | null; lines?: Array<{ itemId?: string | null }> };
+      await this.service.assertDocumentWarehouseAccess(
+        user,
+        user.companyId,
+        withLines?.branchId ?? null,
+        null,
+        requiredAction,
+        withLines?.lines?.some((line) => !!line.itemId) ?? true,
+      );
+    }
     return document;
   }
 

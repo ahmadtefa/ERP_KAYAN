@@ -212,6 +212,20 @@ export class StockDocumentsService {
     };
   }
 
+  /// The warehouse-grant check for a document action. The goods land in the
+  /// warehouse the document names, or in the branch's default warehouse when
+  /// it names none, so an omitted warehouse id must never skip the check.
+  async assertDocumentWarehouseAccess(
+    user: import('../../common/warehouse/warehouse-access').WarehouseAccessUser | null | undefined,
+    companyId: string,
+    branchId: string | null | undefined,
+    warehouseId: string | null | undefined,
+    action: import('../../common/warehouse/warehouse-access').WarehouseAction,
+    hasItemLines: boolean,
+  ): Promise<void> {
+    await this.warehouses.assertAccessForNewDocument(user, companyId, branchId, warehouseId, action, hasItemLines);
+  }
+
   async findOne(
     companyId: string,
     id: string,
@@ -2900,6 +2914,7 @@ export class StockDocumentsService {
   }) {
     return {
       id: document.id,
+      branchId: (document as { branchId?: string | null }).branchId ?? null,
       documentNumber: document.documentNumber,
       kind: document.kind.toLowerCase(),
       documentDate: document.documentDate.toISOString().slice(0, 10),
