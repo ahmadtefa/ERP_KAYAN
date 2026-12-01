@@ -535,7 +535,7 @@ const vmReady =
       expect(entry.rows[0].debit).toBe('30.0000');
       expect(entry.rows[0].credit).toBe('30.0000');
       expect(entry.rows[0].source).toBe('INVENTORY_WRITE_OFF');
-      expect(entry.rows[0].number).toMatch(/^WO-/);
+      expect(entry.rows[0].number).toMatch(/^LWO-/);
 
       const lines = await db.query<{ code: string; debit: string; credit: string }>(
         `SELECT a.code, l.debit::text AS debit, l.credit::text AS credit

@@ -1379,7 +1379,10 @@ export class BatchesService {
         throw new ConflictException({ code: 'LOT_CHANGED_WRITING_OFF', message: 'تم تعديل الدفعة أثناء الإعدام. أعد المحاولة. / The lot changed while it was being written off.' });
       }
 
-      const documentNumber = await this.numbers.next(tx, companyId, 'INVENTORY_WRITE_OFF', 'WO');
+      // The lot write-off keeps its own counter, and its visible prefix must
+      // differ from the stock write-off document's WO: two independent
+      // counters would otherwise both print WO-000001 for different records.
+      const documentNumber = await this.numbers.next(tx, companyId, 'INVENTORY_WRITE_OFF', 'LWO');
       // Priced at what this shelf averages, exactly like an issue: a write-off
       // at the lot's own cost would take a different value from the shelf than
       // the units it removes, and the ledger could go negative while the
