@@ -107,7 +107,7 @@ const ACCESS_SECRET = 'auth-session-test-access-secret-0123456789';
   });
 
   it('refuses the access token of a session after that session signed out', async () => {
-    const session = await auth.login(username, 'initial-password-123', '127.0.0.1', 'jest');
+    const session = await auth.login(username, 'initial-password-123', undefined, '127.0.0.1', 'jest');
 
     // The fresh token is accepted while the session is alive.
     await expect(guard.canActivate(contextFor(session.accessToken))).resolves.toBe(true);
