@@ -1010,6 +1010,16 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
   });
 
   describe('The audit purge a restore is allowed to perform', () => {
+    /// The shape the pg driver adapter reports raw database errors in: no
+    /// Prisma error class, the SQLSTATE on cause.originalCode.
+    const fakeDriverAdapterError = (sqlState: string): Error => {
+      const DriverAdapterError = class extends Error {};
+      Object.defineProperty(DriverAdapterError, 'name', { value: 'DriverAdapterError' });
+      const error = new DriverAdapterError(`raw database error ${sqlState}`);
+      (error as { cause?: unknown }).cause = { originalCode: sqlState, originalMessage: 'raw', kind: 'postgres' };
+      return error;
+    };
+
     const minimalBackup = (): BackupFile => ({
       format: 'kayan-backup',
       version: 1,
@@ -1059,6 +1069,52 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
         response: { code: 'BACKUP_RESTORE_DATA_CONFLICT' },
       });
       expect(txMock.customer.deleteMany).not.toHaveBeenCalled();
+    });
+
+    test('turns a raw driver-adapter clash into the readable conflict message instead of a bare 500', async () => {
+      const driverError = fakeDriverAdapterError('23503');
+      txMock.account.createMany.mockRejectedValueOnce(driverError);
+
+      await expect(service.restore(minimalBackup(), COMPANY_ID, { replace: true })).rejects.toMatchObject({
+        response: { code: 'BACKUP_RESTORE_DATA_CONFLICT' },
+      });
+    });
+
+    test('turns any other driver-adapter failure into the readable restore-failed message', async () => {
+      txMock.account.createMany.mockRejectedValueOnce(fakeDriverAdapterError('23514'));
+
+      await expect(service.restore(minimalBackup(), COMPANY_ID, { replace: true })).rejects.toMatchObject({
+        response: { code: 'BACKUP_RESTORE_FAILED' },
+      });
+    });
+
+    test('leaves a deadlock or serialization failure to the filter’s own readable message', async () => {
+      const deadlock = fakeDriverAdapterError('40P01');
+      txMock.account.createMany.mockRejectedValueOnce(deadlock);
+
+      await expect(service.restore(minimalBackup(), COMPANY_ID, { replace: true })).rejects.toBe(deadlock);
+    });
+
+    test('keeps history rows whose named person is not in the file, dropping only the link', async () => {
+      const backup = minimalBackup();
+      backup.tables.auditLog = [
+        { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01', companyId: COMPANY_ID, userId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', action: 'CREATE', entity: 'companies' },
+        { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02', companyId: COMPANY_ID, userId: '99999999-9999-4999-8999-999999999999', action: 'UPDATE', entity: 'items' },
+      ];
+      backup.tables.journalEntry = [
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01', companyId: COMPANY_ID, entryNumber: 'JE-001', createdBy: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', totalDebit: '100.0000', totalCredit: '100.0000' },
+      ];
+      backup.counts.auditLog = 2;
+      backup.counts.journalEntry = 1;
+
+      await service.restore(backup, COMPANY_ID, { replace: true });
+
+      const auditRows = txMock.auditLog.createMany.mock.calls[0][0].data;
+      // The outsider's row stays, its link is dropped; the in-file administrator's link is kept.
+      expect(auditRows.find((row: any) => row.id === 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01').userId).toBeNull();
+      expect(auditRows.find((row: any) => row.id === 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02').userId).toBe('99999999-9999-4999-8999-999999999999');
+      const journalRows = txMock.journalEntry.createMany.mock.calls[0][0].data;
+      expect(journalRows[0].createdBy).toBeNull();
     });
 
     test('rejects a database insert count mismatch rather than reporting rows as restored', async () => {

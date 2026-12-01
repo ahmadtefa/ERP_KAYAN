@@ -256,10 +256,10 @@ export function buildCompanyTestFile(variant) {
   ];
 
   const documentSequences = [
-    { id: randomUUID(), companyId, prefix: 'SI', year: 2026, lastNumber: 1, updatedAt: now },
-    { id: randomUUID(), companyId, prefix: 'PI', year: 2026, lastNumber: 1, updatedAt: now },
-    { id: randomUUID(), companyId, prefix: 'JE', year: 2026, lastNumber: 2, updatedAt: now },
-    { id: randomUUID(), companyId, prefix: 'STK', year: 2026, lastNumber: 2, updatedAt: now },
+    { companyId, key: 'SALES_INVOICE', prefix: 'SI', nextValue: 2, updatedAt: now },
+    { companyId, key: 'PURCHASE_INVOICE', prefix: 'PI', nextValue: 2, updatedAt: now },
+    { companyId, key: 'JOURNAL', prefix: 'JE', nextValue: 3, updatedAt: now },
+    { companyId, key: 'STOCK_DOCUMENT', prefix: 'STK', nextValue: 3, updatedAt: now },
   ];
 
   const auditLogs = [

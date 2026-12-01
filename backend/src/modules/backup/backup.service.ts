@@ -782,10 +782,15 @@ export class BackupService {
       const delegate = this.delegate(this.prisma as unknown as RestoreClient, spec.model);
       if (typeof delegate?.findMany !== 'function') continue;
       for (let i = 0; i < ids.length; i += 5000) {
+        // A table keyed by something other than `id` (document sequences, role links) has no id
+        // to collide on; Prisma refuses the query for it, which means there is nothing to check.
         const held = await delegate.findMany({
           where: { id: { in: ids.slice(i, i + 5000) }, companyId: { not: requesterCompanyId } },
           select: { id: true },
           take: 1,
+        }).catch((error: unknown) => {
+          if (error instanceof Prisma.PrismaClientValidationError) return [];
+          throw error;
         });
         if (Array.isArray(held) && held.length > 0) {
           this.logger.warn(`The restore file shares ids with another company in table ${spec.model}.`);
@@ -806,14 +811,21 @@ export class BackupService {
     const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
     // Busy server, deadlock and closed-transaction errors keep their own readable handling in the error filter.
     if (code === 'P2028' || code === 'P2024' || code === 'P2034') return error;
+    // With the driver adapter, a raw database error can also arrive as a
+    // DriverAdapterError (no Prisma code; the SQLSTATE sits on
+    // cause.originalCode). Left unrecognised it escaped as a bare 500.
+    const adapterCode = this.driverAdapterSqlState(error);
+    // Deadlock and serialization failures keep their own readable handling in the error filter.
+    if (adapterCode === '40P01' || adapterCode === '40001') return error;
     // Plain errors with their own readable text (row-count checks, storage) keep their behaviour; only
     // raw database errors are turned into the reviewed sentence.
     const isDatabaseError = error instanceof Prisma.PrismaClientKnownRequestError
-      || error instanceof Prisma.PrismaClientUnknownRequestError;
+      || error instanceof Prisma.PrismaClientUnknownRequestError
+      || adapterCode !== undefined;
     if (!isDatabaseError) return error;
-    const meta = error instanceof Prisma.PrismaClientKnownRequestError ? JSON.stringify(error.meta ?? {}).slice(0, 300) : '';
+    const meta = error instanceof Prisma.PrismaClientKnownRequestError ? JSON.stringify(error.meta ?? {}).slice(0, 300) : (adapterCode ?? '');
     this.logger.error(`Company restore failed and was rolled back: ${error instanceof Error ? error.name : 'unknown'} ${code ?? ''} ${meta}`.trim());
-    if (code === 'P2002' || code === 'P2003') {
+    if (code === 'P2002' || code === 'P2003' || adapterCode === '23505' || adapterCode === '23503') {
       return new ConflictException({ code: 'BACKUP_RESTORE_DATA_CONFLICT', message: 'The backup holds records that clash with records already in this installation (another company, or data this file does not cover). Nothing was changed.' });
     }
     return new ConflictException({ code: 'BACKUP_RESTORE_FAILED', message: 'The restore could not be completed and was rolled back. Nothing was changed.' });
@@ -821,6 +833,17 @@ export class BackupService {
 
   private async holdAdvisoryLock() {
     return acquireRestoreLock();
+  }
+
+  /// The pg driver adapter reports raw database errors as a DriverAdapterError:
+  /// no Prisma error class, the SQLSTATE on cause.originalCode. Returns the
+  /// SQLSTATE when the error has that shape.
+  private driverAdapterSqlState(error: unknown): string | undefined {
+    if (!error || typeof error !== 'object') return undefined;
+    const candidate = error as { constructor?: { name?: string }; cause?: { originalCode?: unknown } };
+    if (candidate.constructor?.name !== 'DriverAdapterError') return undefined;
+    const code = candidate.cause?.originalCode;
+    return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
   }
 
   private async assertNoInterruptedSystemRestore(): Promise<void> {
@@ -978,17 +1001,30 @@ export class BackupService {
           await this.purge.closeGuard(tx);
         }
 
+        // A company's history can name a person whose login lives in another
+        // company of this installation (the administrator who created the
+        // company, a program administrator who posted a correction). A restore
+        // only brings back this company's own users, so a link to anyone else
+        // would break the foreign key and roll the whole restore back. Drop
+        // the link and keep the row — exactly what the nullable key and the
+        // purge's detachUserLinks already do for live rows.
+        const fileUserIds = new Set((file.tables.user ?? []).map((row) => String(row.id)));
         for (const spec of TABLES) {
           const rows = file.tables[spec.model] ?? [];
           if (rows.length === 0) continue;
           // Historical documents must pass the same open-period triggers as
           // ordinary inserts. Periods are open only inside this transaction;
           // restore their saved closed state after all dependent rows exist.
-          const restoreRows = spec.model === 'fiscalPeriod'
+          const restoreRows = (spec.model === 'fiscalPeriod'
             ? rows.map((row) => row.status === PeriodStatus.CLOSED
                 ? { ...row, status: PeriodStatus.OPEN }
                 : row)
-            : rows;
+            : rows).map((row) => {
+            const userField = spec.model === 'auditLog' ? 'userId' : spec.model === 'journalEntry' ? 'createdBy' : null;
+            if (userField === null) return row;
+            const ref = row[userField];
+            return typeof ref === 'string' && !fileUserIds.has(ref) ? { ...row, [userField]: null } : row;
+          });
           written[spec.model] = await this.insertTable(tx, spec, restoreRows, requesterCompanyId, {
             actorUserId: actor?.id ?? null,
             actorIsSuperAdmin: actor?.isSuperAdmin === true,
@@ -1360,10 +1396,11 @@ export class BackupService {
         data: { originalInvoiceId: null },
       });
     } else if (spec.model === 'account') {
-      await client.account.updateMany({
-        where: { companyId },
-        data: { parentId: null },
-      }).catch(() => {});
+      // No parentId nulling here. The whole chart goes in one DELETE, where
+      // PostgreSQL checks the self-reference at the end of the statement.
+      // An UPDATE of parentId would fire the eight-digit chart trigger on
+      // every 4/6/8-digit account of an eight-digit company and abort the
+      // transaction before the delete even ran.
     } else if (spec.model === 'branch') {
       await client.branch.updateMany({
         where: { companyId },
@@ -1485,7 +1522,11 @@ export class BackupService {
         seenPairs.add(pairKey);
         // Keep every other column (an explicit deny and its reason on a user
         // permission): dropping them turned a denied permission into an allow.
-        const { permissionCode: _code, permissionId: _id, ...rest } = row;
+        // The file's own permissionCode/permissionId are dropped here; the
+        // mapped permission of this installation takes their place.
+        const rest = { ...row };
+        delete rest.permissionCode;
+        delete rest.permissionId;
         remapped.push({ ...rest, [assignmentField]: assignmentId, permissionId: mappedPermissionId });
       }
 

@@ -144,6 +144,13 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
       { id: userId, companyId, username, fullNameEn: 'Restore user', fullNameAr: 'مستخدم', passwordHash },
       { id: otherUserId, companyId: otherCompanyId, username: otherUsername, fullNameEn: 'Other user', fullNameAr: 'آخر', passwordHash },
     ] });
+    // More than one live company needs the installation's multi-company switch.
+    await prisma.$executeRawUnsafe(`INSERT INTO installation_flags (key, enabled) VALUES ('multi_company', true) ON CONFLICT (key) DO UPDATE SET enabled = true`);
+    // Signing in to the other company needs it live, and with two live companies the sign-in
+    // names its company by code. It is put back as it was in the finally block.
+    await prisma.company.update({ where: { id: otherCompanyId }, data: { isActive: true, deletedAt: null } });
+    const companyCode = (await prisma.company.findUniqueOrThrow({ where: { id: companyId } })).code;
+    const otherCompanyCode = (await prisma.company.findUniqueOrThrow({ where: { id: otherCompanyId } })).code;
     const jwt = new JwtService();
     const auth = new AuthService(prisma, jwt, { record: async () => {} } as never);
     const guard = new JwtAuthGuard({ getAllAndOverride: () => false } as unknown as Reflector, jwt, prisma);
@@ -153,9 +160,9 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
       switchToHttp: () => ({ getRequest: () => ({ headers: { authorization: `Bearer ${token}` }, query: {} }) }),
     } as unknown as ExecutionContext);
     try {
-      const first = await auth.login(username, password);
-      const second = await auth.login(username, password);
-      const other = await auth.login(otherUsername, password);
+      const first = await auth.login(username, password, companyCode);
+      const second = await auth.login(username, password, companyCode);
+      const other = await auth.login(otherUsername, password, otherCompanyCode);
       const snapshot = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
       await expect(check(first.accessToken)).resolves.toBe(true);
       await expect(check(second.accessToken)).resolves.toBe(true);
@@ -168,6 +175,8 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
       await expect(check(other.accessToken)).resolves.toBe(true);
       await expect(auth.refresh(other.refreshToken)).resolves.toHaveProperty('accessToken');
     } finally {
+      await prisma.company.update({ where: { id: otherCompanyId }, data: { isActive: false, deletedAt: new Date() } });
+      await prisma.$executeRawUnsafe(`DELETE FROM installation_flags WHERE key = 'multi_company'`);
       if (originalSecret === undefined) delete process.env.JWT_ACCESS_SECRET;
       else process.env.JWT_ACCESS_SECRET = originalSecret;
     }
@@ -290,6 +299,7 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     // into the second company afterwards must be refused readably.
     const firstId = randomUUID();
     const secondId = randomUUID();
+    await prisma.$executeRawUnsafe(`INSERT INTO installation_flags (key, enabled) VALUES ('multi_company', true) ON CONFLICT (key) DO UPDATE SET enabled = true`);
     await prisma.company.createMany({ data: [
       { id: firstId, code: `TSTA-${firstId.slice(0, 8)}`, nameEn: 'Restore test first', nameAr: 'شركة اختبار الاستعادة الأولى' },
       { id: secondId, code: `TSTB-${secondId.slice(0, 8)}`, nameEn: 'Restore test second', nameAr: 'شركة اختبار الاستعادة الثانية' },
@@ -298,9 +308,10 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     const fileB = JSON.parse(await readFile(join(__dirname, 'fixtures', 'company-restore-test-2.json'), 'utf8')) as BackupFile;
     try {
       const first = await service.restore(fileA, firstId, { replace: true });
-      expect(first.replaced).toBe(true);
+      // `replaced` only says the target held data before; a new company holds none.
+      expect(first.total).toBeGreaterThan(60);
       const second = await service.restore(fileB, secondId, { replace: true });
-      expect(second.replaced).toBe(true);
+      expect(second.total).toBeGreaterThan(60);
       const aCustomers = await prisma.customer.findMany({ where: { companyId: firstId } });
       const bCustomers = await prisma.customer.findMany({ where: { companyId: secondId } });
       expect(aCustomers.map((row) => row.id).sort()).toEqual(fileA.tables.customer.map((row) => row.id as string).sort());
@@ -339,6 +350,7 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
         }
         await tx.company.deleteMany({ where: { id: { in: [firstId, secondId] } } });
       });
+      await prisma.$executeRawUnsafe(`DELETE FROM installation_flags WHERE key = 'multi_company'`);
     }
   });
 

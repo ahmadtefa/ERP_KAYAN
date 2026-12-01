@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// These tests steer the barrier's private pool state directly (white-box);
+// the public surface deliberately does not expose it.
 import { ServiceUnavailableException } from '@nestjs/common';
 import { Client } from 'pg';
 import { BARRIER_BUSY_MESSAGE, DatabaseMaintenanceBarrier } from './database-barrier';

@@ -2,7 +2,7 @@
   "format": "kayan-backup",
   "version": 1,
   "createdAt": "2026-12-01T12:00:00.000Z",
-  "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+  "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
   "companyCode": "DEMO",
   "companyName": "شركة اختبار الاستعادة ب (بيانات اختبار يمكن حذفها)",
   "companyProfile": {
@@ -46,8 +46,8 @@
   "tables": {
     "branch": [
       {
-        "id": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "58102a4c-dd9c-457c-850f-28338852e7e4",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "MAIN",
         "nameEn": "Head Office",
         "nameAr": "المركز الرئيسي",
@@ -58,22 +58,22 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "54d461bd-0386-420b-85cc-43ab3cd0e5f8",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "6736521e-4879-4f8d-9be9-e784073a828f",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "BR2",
         "nameEn": "Second Branch",
         "nameAr": "الفرع الثاني",
         "isActive": true,
         "kind": "BRANCH",
-        "parentBranchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
+        "parentBranchId": "58102a4c-dd9c-457c-850f-28338852e7e4",
         "createdAt": "2026-12-01T12:00:00.000Z",
         "updatedAt": "2026-12-01T12:00:00.000Z"
       }
     ],
     "role": [
       {
-        "id": "51c0050a-a1f0-4796-a00d-f6fe8e2fefae",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "c499b7b0-ff6e-4b7e-88a3-fae6e5edb020",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "ADMIN",
         "nameEn": "System Administrator",
         "nameAr": "مدير النظام",
@@ -82,8 +82,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "796bef18-d0d1-46a3-9677-733eef6206ad",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "11c36550-53e5-4487-a1b3-efc397627f37",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "ACCOUNTANT",
         "nameEn": "Chief Accountant",
         "nameAr": "كبير المحاسبين",
@@ -94,25 +94,25 @@
     ],
     "rolePermission": [
       {
-        "roleId": "51c0050a-a1f0-4796-a00d-f6fe8e2fefae",
+        "roleId": "c499b7b0-ff6e-4b7e-88a3-fae6e5edb020",
         "permissionId": "00000000-0000-4000-8000-000000000001",
         "permissionCode": "accounting.accounts.read"
       },
       {
-        "roleId": "51c0050a-a1f0-4796-a00d-f6fe8e2fefae",
+        "roleId": "c499b7b0-ff6e-4b7e-88a3-fae6e5edb020",
         "permissionId": "00000000-0000-4000-8000-000000000002",
         "permissionCode": "accounting.accounts.create"
       },
       {
-        "roleId": "796bef18-d0d1-46a3-9677-733eef6206ad",
+        "roleId": "11c36550-53e5-4487-a1b3-efc397627f37",
         "permissionId": "00000000-0000-4000-8000-000000000001",
         "permissionCode": "accounting.accounts.read"
       }
     ],
     "user": [
       {
-        "id": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "username": "admin",
         "email": "admin@kayan-erp.local",
         "fullNameEn": "System Administrator",
@@ -125,8 +125,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "915de184-35a8-4fb0-8484-7aaf511ee567",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "21326b69-77b9-4f91-8831-3c9f305e9e1c",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "username": "accountant",
         "email": "accountant@kayan-erp.local",
         "fullNameEn": "Chief Accountant",
@@ -142,37 +142,37 @@
     "userPermission": [],
     "userRole": [
       {
-        "userId": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
-        "roleId": "51c0050a-a1f0-4796-a00d-f6fe8e2fefae",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "userId": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
+        "roleId": "c499b7b0-ff6e-4b7e-88a3-fae6e5edb020",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "branchId": null
       },
       {
-        "userId": "915de184-35a8-4fb0-8484-7aaf511ee567",
-        "roleId": "796bef18-d0d1-46a3-9677-733eef6206ad",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "userId": "21326b69-77b9-4f91-8831-3c9f305e9e1c",
+        "roleId": "11c36550-53e5-4487-a1b3-efc397627f37",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "branchId": null
       }
     ],
     "userBranch": [
       {
-        "userId": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e"
+        "userId": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4"
       },
       {
-        "userId": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
-        "branchId": "54d461bd-0386-420b-85cc-43ab3cd0e5f8"
+        "userId": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
+        "branchId": "6736521e-4879-4f8d-9be9-e784073a828f"
       },
       {
-        "userId": "915de184-35a8-4fb0-8484-7aaf511ee567",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e"
+        "userId": "21326b69-77b9-4f91-8831-3c9f305e9e1c",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4"
       }
     ],
     "userProfilePhoto": [],
     "fiscalPeriod": [
       {
-        "id": "db10e14c-45ef-40d0-b796-cb13dad4a38e",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "95a7a06f-285c-4972-81ef-68be9c1565a4",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "FY2026",
         "nameEn": "Fiscal Year 2026",
         "nameAr": "السنة المالية 2026",
@@ -185,8 +185,8 @@
     ],
     "account": [
       {
-        "id": "29c99a53-7521-46b8-b816-ebbb4e1e8376",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "7663a014-c3cb-43bb-bc49-4b3edeca573e",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "1",
         "nameEn": "Assets",
         "nameAr": "الأصول",
@@ -199,13 +199,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "7aecb53d-0c20-4495-8f71-95333b1acb4e",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "4e9eceba-aeed-445c-9fef-8e290eb7b692",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "11",
         "nameEn": "Current Assets",
         "nameAr": "الأصول المتداولة",
         "type": "ASSET",
-        "parentId": "29c99a53-7521-46b8-b816-ebbb4e1e8376",
+        "parentId": "7663a014-c3cb-43bb-bc49-4b3edeca573e",
         "isPostable": false,
         "isActive": true,
         "currency": "EGP",
@@ -213,13 +213,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "14d5d49d-6082-47b7-a0b5-c780b4a854a8",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "2e9715bf-c1c2-4ec7-9979-29c13f3918a3",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "1101",
         "nameEn": "Cash on Hand",
         "nameAr": "النقدية بالصندوق",
         "type": "ASSET",
-        "parentId": "7aecb53d-0c20-4495-8f71-95333b1acb4e",
+        "parentId": "4e9eceba-aeed-445c-9fef-8e290eb7b692",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -227,13 +227,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "340014b8-22c3-4580-a55d-be1ee2e40bb0",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "e2b51d73-f671-4b28-842f-77c78fd4e644",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "1102",
         "nameEn": "Bank Account - CIB",
         "nameAr": "البنك التجاري الدولي",
         "type": "ASSET",
-        "parentId": "7aecb53d-0c20-4495-8f71-95333b1acb4e",
+        "parentId": "4e9eceba-aeed-445c-9fef-8e290eb7b692",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -241,13 +241,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "87f7a899-1844-4f36-bdce-858c22f43e2e",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "b4edee03-7d17-4c54-ba7d-7310e516a661",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "1103",
         "nameEn": "Accounts Receivable",
         "nameAr": "العملاء (المدينون)",
         "type": "ASSET",
-        "parentId": "7aecb53d-0c20-4495-8f71-95333b1acb4e",
+        "parentId": "4e9eceba-aeed-445c-9fef-8e290eb7b692",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -255,13 +255,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "548c554e-8fea-46ca-855f-491ce5f1b1f3",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "f99a6c26-f043-4da7-99cc-a25e74d187dd",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "1104",
         "nameEn": "Merchandise Inventory",
         "nameAr": "مخزون بضاعة بغرض البيع",
         "type": "ASSET",
-        "parentId": "7aecb53d-0c20-4495-8f71-95333b1acb4e",
+        "parentId": "4e9eceba-aeed-445c-9fef-8e290eb7b692",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -269,13 +269,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "e481817a-be49-41dc-9562-fba338e5de9d",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "db7def88-5c74-4e6c-8415-e7f2daf64a3e",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "1105",
         "nameEn": "VAT Receivable (Input Tax)",
         "nameAr": "ضريبة القيمة المضافة - مدخلات",
         "type": "ASSET",
-        "parentId": "7aecb53d-0c20-4495-8f71-95333b1acb4e",
+        "parentId": "4e9eceba-aeed-445c-9fef-8e290eb7b692",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -283,13 +283,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "71723d53-4161-46ae-891f-714e3abd3b01",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "372cb2f6-0a22-4c62-b53d-b8a7be41c1c4",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "12",
         "nameEn": "Non-Current Assets",
         "nameAr": "الأصول غير المتداولة",
         "type": "ASSET",
-        "parentId": "29c99a53-7521-46b8-b816-ebbb4e1e8376",
+        "parentId": "7663a014-c3cb-43bb-bc49-4b3edeca573e",
         "isPostable": false,
         "isActive": true,
         "currency": "EGP",
@@ -297,13 +297,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "9cd89610-1a26-4c2e-8255-8f614870fa16",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "f0c029f7-241e-42ac-afb6-4bf98feda0b9",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "1201",
         "nameEn": "Equipment & Computers",
         "nameAr": "أجهزة ومعدات حاسوب",
         "type": "ASSET",
-        "parentId": "71723d53-4161-46ae-891f-714e3abd3b01",
+        "parentId": "372cb2f6-0a22-4c62-b53d-b8a7be41c1c4",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -311,8 +311,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "7ea3e650-d007-4be6-a081-d0d0439ca5c5",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "3c78e1ae-470e-43b3-8f3d-86cf6cc9ac35",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "2",
         "nameEn": "Liabilities",
         "nameAr": "الالتزامات",
@@ -325,13 +325,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "0da5063c-26ff-4c63-8de5-b0580ddf67eb",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "a0fd33ee-4289-4bcc-9b8c-7b157aaa81c9",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "2101",
         "nameEn": "Accounts Payable",
         "nameAr": "الموردون (الدائنون)",
         "type": "LIABILITY",
-        "parentId": "7ea3e650-d007-4be6-a081-d0d0439ca5c5",
+        "parentId": "3c78e1ae-470e-43b3-8f3d-86cf6cc9ac35",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -339,13 +339,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "d4e20432-3712-4418-b18d-53d01a6f2dda",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "714eb33e-ed12-400c-8527-8272dc1b3d1a",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "2103",
         "nameEn": "VAT Payable (Output Tax)",
         "nameAr": "ضريبة القيمة المضافة - مخرجات",
         "type": "LIABILITY",
-        "parentId": "7ea3e650-d007-4be6-a081-d0d0439ca5c5",
+        "parentId": "3c78e1ae-470e-43b3-8f3d-86cf6cc9ac35",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -353,8 +353,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "63c13644-0762-4a9e-9858-8e8f28f66913",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "8307dc58-e933-41cf-af78-c7a6949883de",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "3",
         "nameEn": "Equity",
         "nameAr": "حقوق الملكية",
@@ -367,13 +367,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "480d3e0c-1155-4c2b-8b32-76b53e536e16",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "db4f6788-3d30-4cf7-8223-30aed787f852",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "3101",
         "nameEn": "Paid-in Capital",
         "nameAr": "رأس المال المدفوع",
         "type": "EQUITY",
-        "parentId": "63c13644-0762-4a9e-9858-8e8f28f66913",
+        "parentId": "8307dc58-e933-41cf-af78-c7a6949883de",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -381,13 +381,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "fe43f0e1-b3ae-497f-8c79-dc1bf6f676b0",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "d9fe8ac4-d218-4cbe-bf23-ccb14c85104a",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "3102",
         "nameEn": "Retained Earnings",
         "nameAr": "الأرباح المحتجزة",
         "type": "EQUITY",
-        "parentId": "63c13644-0762-4a9e-9858-8e8f28f66913",
+        "parentId": "8307dc58-e933-41cf-af78-c7a6949883de",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -395,8 +395,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "28f6e4d9-e933-4a00-ac83-c118e6c9757e",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "25b43810-4ff5-47cf-9a9b-9d2ac46731d5",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "4",
         "nameEn": "Revenue",
         "nameAr": "الإيرادات",
@@ -409,13 +409,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "bd6b69ba-80b5-4e70-94a4-41ac70610664",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "79fa7937-6a2c-40c1-bff3-a2b6009b776d",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "4101",
         "nameEn": "Sales Revenue",
         "nameAr": "إيرادات المبيعات",
         "type": "REVENUE",
-        "parentId": "28f6e4d9-e933-4a00-ac83-c118e6c9757e",
+        "parentId": "25b43810-4ff5-47cf-9a9b-9d2ac46731d5",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -423,8 +423,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "7206c5a7-7d50-4e8f-a316-337925d9b061",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "2c4f47e9-99ae-420f-a341-4c9ae2682c59",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "5",
         "nameEn": "Expenses",
         "nameAr": "المصروفات",
@@ -437,13 +437,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "a2197a37-6849-44c0-80f5-4d45a6419873",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "0f4a96ad-807d-4623-ace7-e9d9f45b0036",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "5101",
         "nameEn": "Cost of Goods Sold",
         "nameAr": "تكلفة البضاعة المباعة",
         "type": "EXPENSE",
-        "parentId": "7206c5a7-7d50-4e8f-a316-337925d9b061",
+        "parentId": "2c4f47e9-99ae-420f-a341-4c9ae2682c59",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -451,13 +451,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "1609a95c-ab72-4671-b109-11f6a8d16cb5",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "bfb6b95c-9d9a-42b7-8a34-5c929c63a773",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "5102",
         "nameEn": "Salaries & Wages",
         "nameAr": "الرواتب والأجور",
         "type": "EXPENSE",
-        "parentId": "7206c5a7-7d50-4e8f-a316-337925d9b061",
+        "parentId": "2c4f47e9-99ae-420f-a341-4c9ae2682c59",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -465,13 +465,13 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "5c8626e9-a765-4f09-9bc5-52d345dc505c",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "98af8bf1-7320-43ba-befc-2304a93f199f",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "5103",
         "nameEn": "Rent Expense",
         "nameAr": "إيجار المكاتب والفروع",
         "type": "EXPENSE",
-        "parentId": "7206c5a7-7d50-4e8f-a316-337925d9b061",
+        "parentId": "2c4f47e9-99ae-420f-a341-4c9ae2682c59",
         "isPostable": true,
         "isActive": true,
         "currency": "EGP",
@@ -493,8 +493,8 @@
     "itemCategory": [],
     "customer": [
       {
-        "id": "d32fffb9-3f04-40ba-84d3-f8dab4684a64",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "6d4c32ac-4f00-4520-afa2-347527fd8dc6",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "CUST-B-001",
         "nameEn": "Test Customer B1",
         "nameAr": "عميل تجريبي ب1",
@@ -508,8 +508,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "50e55b65-7dea-4b87-b47b-137ea2ef0a49",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "adce982e-543a-44c6-adf5-3d67ded5dac9",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "CUST-B-002",
         "nameEn": "Test Customer B2",
         "nameAr": "عميل تجريبي ب2",
@@ -523,8 +523,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "226043ae-bb86-443c-b564-d019e92f8c09",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "1fda4f33-43fe-4d84-8035-688a89650260",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "CUST-B-003",
         "nameEn": "Test Customer B3",
         "nameAr": "عميل تجريبي ب3",
@@ -540,8 +540,8 @@
     ],
     "supplier": [
       {
-        "id": "04a45efd-7eb6-4ae3-bf02-9fdeea434ac7",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "ea42a319-03ff-44eb-9849-7506c7e8f15c",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "SUPP-B-001",
         "nameEn": "Test Supplier B1",
         "nameAr": "مورد تجريبي ب1",
@@ -554,8 +554,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "aad0a2c9-2524-42c1-9798-2db7122acf07",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "cb1d0a36-5bc0-4177-bf5e-611af9be36f9",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "SUPP-B-002",
         "nameEn": "Test Supplier B2",
         "nameAr": "مورد تجريبي ب2",
@@ -568,8 +568,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "02a52b57-486a-4332-8459-d5248778f457",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "30abf193-734a-46e5-88f9-60585ae096a9",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "SUPP-B-003",
         "nameEn": "Test Supplier B3",
         "nameAr": "مورد تجريبي ب3",
@@ -584,8 +584,8 @@
     ],
     "item": [
       {
-        "id": "d9683464-f3ac-4781-bf9c-1e2781819e3f",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "e70e58e0-2292-4880-b931-6989460b9ad5",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "ITEM-B-001",
         "nameEn": "Test Item B1",
         "nameAr": "صنف تجريبي ب1",
@@ -599,8 +599,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "619b5fde-e960-4dc7-8a5d-16c99cf6c631",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "883d91ee-99e4-4ebb-a690-ea5d9a1202d0",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "ITEM-B-002",
         "nameEn": "Test Item B2",
         "nameAr": "صنف تجريبي ب2",
@@ -614,8 +614,8 @@
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "939e2c6b-1ccb-4b9b-98fc-434ea2363fe0",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "id": "15cb037e-54d7-4244-b372-6ef44284f276",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "code": "ITEM-B-003",
         "nameEn": "Test Item B3",
         "nameAr": "صنف تجريبي ب3",
@@ -644,17 +644,17 @@
     "priceListItem": [],
     "stockBalance": [
       {
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
-        "itemId": "939e2c6b-1ccb-4b9b-98fc-434ea2363fe0",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4",
+        "itemId": "15cb037e-54d7-4244-b372-6ef44284f276",
         "quantity": "25.0000",
         "value": "275000.0000",
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "branchId": "54d461bd-0386-420b-85cc-43ab3cd0e5f8",
-        "itemId": "939e2c6b-1ccb-4b9b-98fc-434ea2363fe0",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "branchId": "6736521e-4879-4f8d-9be9-e784073a828f",
+        "itemId": "15cb037e-54d7-4244-b372-6ef44284f276",
         "quantity": "15.0000",
         "value": "165000.0000",
         "updatedAt": "2026-12-01T12:00:00.000Z"
@@ -662,45 +662,45 @@
     ],
     "stockMovement": [
       {
-        "id": "eed18683-14a0-44c1-bb8c-72f4e27faf99",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
-        "itemId": "939e2c6b-1ccb-4b9b-98fc-434ea2363fe0",
+        "id": "f9ff2fe8-0d8a-4877-9e70-58395549cac7",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4",
+        "itemId": "15cb037e-54d7-4244-b372-6ef44284f276",
         "movementDate": "2026-02-01T00:00:00.000Z",
         "direction": "IN",
         "quantity": "10.0000",
         "unitCost": "11000.0000",
         "totalCost": "110000.0000",
         "referenceType": "PURCHASE_INVOICE",
-        "referenceId": "7e86f1c5-fbc2-4776-89e0-0d1d39c99a10",
+        "referenceId": "691fd1c1-8bad-4619-ae50-412d74cd36b9",
         "referenceNumber": "PI-B-2026-0001",
         "notes": "استلام بضاعة فاتورة مشتريات",
         "createdAt": "2026-12-01T12:00:00.000Z",
-        "createdBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965"
+        "createdBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d"
       },
       {
-        "id": "389ef08c-a68c-4e41-8324-cd7d677568e5",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
-        "itemId": "939e2c6b-1ccb-4b9b-98fc-434ea2363fe0",
+        "id": "e43d0f46-0fed-40db-b0e6-c7f399020412",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4",
+        "itemId": "15cb037e-54d7-4244-b372-6ef44284f276",
         "movementDate": "2026-02-15T00:00:00.000Z",
         "direction": "OUT",
         "quantity": "3.0000",
         "unitCost": "11000.0000",
         "totalCost": "33000.0000",
         "referenceType": "SALES_INVOICE",
-        "referenceId": "6f347401-843d-4f61-acad-af3f4e7aaa84",
+        "referenceId": "2275d7e1-9800-44d1-b233-26c1e00b04a2",
         "referenceNumber": "SI-B-2026-0001",
         "notes": "صرف بضاعة فاتورة مبيعات",
         "createdAt": "2026-12-01T12:00:00.000Z",
-        "createdBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965"
+        "createdBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d"
       }
     ],
     "journalEntry": [
       {
-        "id": "86ac165a-5964-41a6-9888-edef2673aa06",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
+        "id": "cc397106-778f-4358-86ad-2bc448ba7d92",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4",
         "entryNumber": "JE-B-2026-0001",
         "entryDate": "2026-01-01T00:00:00.000Z",
         "description": "قيد إيداع رأس المال الافتتاحي",
@@ -709,15 +709,15 @@
         "totalDebit": "500000.0000",
         "totalCredit": "500000.0000",
         "postedAt": "2026-12-01T12:00:00.000Z",
-        "postedBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
+        "postedBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
         "createdAt": "2026-12-01T12:00:00.000Z",
         "updatedAt": "2026-12-01T12:00:00.000Z",
-        "createdBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965"
+        "createdBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d"
       },
       {
-        "id": "0768cef9-4e30-4f09-8680-aafb5e36cbd6",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
+        "id": "aff7fa86-d439-4fde-b6fd-ce45cc5632c6",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4",
         "entryNumber": "JE-B-2026-0002",
         "entryDate": "2026-02-15T00:00:00.000Z",
         "description": "إثبات مبيعات فاتورة المبيعات",
@@ -726,54 +726,54 @@
         "totalDebit": "49590.0000",
         "totalCredit": "49590.0000",
         "postedAt": "2026-12-01T12:00:00.000Z",
-        "postedBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
+        "postedBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
         "createdAt": "2026-12-01T12:00:00.000Z",
         "updatedAt": "2026-12-01T12:00:00.000Z",
-        "createdBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965"
+        "createdBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d"
       }
     ],
     "journalLine": [
       {
-        "id": "1e479752-3394-4f3a-8cba-9f51c97fe3a3",
-        "journalEntryId": "86ac165a-5964-41a6-9888-edef2673aa06",
+        "id": "961c1d1b-f74c-440a-81c7-4730405ea673",
+        "journalEntryId": "cc397106-778f-4358-86ad-2bc448ba7d92",
         "lineNumber": 1,
-        "accountId": "340014b8-22c3-4580-a55d-be1ee2e40bb0",
+        "accountId": "e2b51d73-f671-4b28-842f-77c78fd4e644",
         "debit": "500000.0000",
         "credit": "0.0000",
         "description": "إيداع نقدي بالبنك"
       },
       {
-        "id": "92820a92-ba10-4419-9722-590c33bcebc1",
-        "journalEntryId": "86ac165a-5964-41a6-9888-edef2673aa06",
+        "id": "dbaa5321-f653-43c1-bde4-597bd15d87ab",
+        "journalEntryId": "cc397106-778f-4358-86ad-2bc448ba7d92",
         "lineNumber": 2,
-        "accountId": "480d3e0c-1155-4c2b-8b32-76b53e536e16",
+        "accountId": "db4f6788-3d30-4cf7-8223-30aed787f852",
         "debit": "0.0000",
         "credit": "500000.0000",
         "description": "رأس مال المساهمين"
       },
       {
-        "id": "9105ffc5-e0ba-46f7-8be5-9b77d7e259d3",
-        "journalEntryId": "0768cef9-4e30-4f09-8680-aafb5e36cbd6",
+        "id": "59359156-b54b-4d23-a33f-5d2d36552b68",
+        "journalEntryId": "aff7fa86-d439-4fde-b6fd-ce45cc5632c6",
         "lineNumber": 1,
-        "accountId": "87f7a899-1844-4f36-bdce-858c22f43e2e",
+        "accountId": "b4edee03-7d17-4c54-ba7d-7310e516a661",
         "debit": "49590.0000",
         "credit": "0.0000",
         "description": "استحقاق قيمة الفاتورة على العميل"
       },
       {
-        "id": "539d5bf2-dde0-4953-b7f3-136bf94b017a",
-        "journalEntryId": "0768cef9-4e30-4f09-8680-aafb5e36cbd6",
+        "id": "3d06b7a9-2e7a-40f7-8065-42ca581c528d",
+        "journalEntryId": "aff7fa86-d439-4fde-b6fd-ce45cc5632c6",
         "lineNumber": 2,
-        "accountId": "bd6b69ba-80b5-4e70-94a4-41ac70610664",
+        "accountId": "79fa7937-6a2c-40c1-bff3-a2b6009b776d",
         "debit": "0.0000",
         "credit": "43500.0000",
         "description": "إيراد المبيعات"
       },
       {
-        "id": "db37cd76-92a5-4954-8a32-49e96a6d8dd8",
-        "journalEntryId": "0768cef9-4e30-4f09-8680-aafb5e36cbd6",
+        "id": "cf478ef8-e39c-4385-b890-6625704126c1",
+        "journalEntryId": "aff7fa86-d439-4fde-b6fd-ce45cc5632c6",
         "lineNumber": 3,
-        "accountId": "d4e20432-3712-4418-b18d-53d01a6f2dda",
+        "accountId": "714eb33e-ed12-400c-8527-8272dc1b3d1a",
         "debit": "0.0000",
         "credit": "6090.0000",
         "description": "ضريبة القيمة المضافة 14%"
@@ -787,13 +787,13 @@
     "purchaseOrderLine": [],
     "salesInvoice": [
       {
-        "id": "6f347401-843d-4f61-acad-af3f4e7aaa84",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
+        "id": "2275d7e1-9800-44d1-b233-26c1e00b04a2",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4",
         "invoiceNumber": "SI-B-2026-0001",
         "invoiceDate": "2026-02-15T00:00:00.000Z",
         "dueDate": "2026-03-15T00:00:00.000Z",
-        "customerId": "d32fffb9-3f04-40ba-84d3-f8dab4684a64",
+        "customerId": "6d4c32ac-4f00-4520-afa2-347527fd8dc6",
         "status": "POSTED",
         "currency": "EGP",
         "subTotal": "43500.0000",
@@ -802,20 +802,20 @@
         "paidAmount": "0.0000",
         "costOfGoods": "33000.0000",
         "notes": "فاتورة مبيعات تجريبية",
-        "journalEntryId": "0768cef9-4e30-4f09-8680-aafb5e36cbd6",
+        "journalEntryId": "aff7fa86-d439-4fde-b6fd-ce45cc5632c6",
         "postedAt": "2026-12-01T12:00:00.000Z",
-        "postedBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
+        "postedBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
         "createdAt": "2026-12-01T12:00:00.000Z",
         "updatedAt": "2026-12-01T12:00:00.000Z",
-        "createdBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965"
+        "createdBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d"
       }
     ],
     "salesInvoiceLine": [
       {
-        "id": "180e1e1f-2bbe-4d5e-9938-283cc4fa7230",
-        "invoiceId": "6f347401-843d-4f61-acad-af3f4e7aaa84",
+        "id": "1577df70-394d-4970-924e-67b1544ff604",
+        "invoiceId": "2275d7e1-9800-44d1-b233-26c1e00b04a2",
         "lineNumber": 1,
-        "itemId": "939e2c6b-1ccb-4b9b-98fc-434ea2363fe0",
+        "itemId": "15cb037e-54d7-4244-b372-6ef44284f276",
         "description": "صنف تجريبي ب3",
         "quantity": "3.0000",
         "unitPrice": "14500.0000",
@@ -828,14 +828,14 @@
     ],
     "purchaseInvoice": [
       {
-        "id": "7e86f1c5-fbc2-4776-89e0-0d1d39c99a10",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "branchId": "ff5b196e-eaae-4f34-b1ef-e0f73ab0667e",
+        "id": "691fd1c1-8bad-4619-ae50-412d74cd36b9",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "branchId": "58102a4c-dd9c-457c-850f-28338852e7e4",
         "invoiceNumber": "PI-B-2026-0001",
         "supplierReference": "SUPP-REF-B-1",
         "invoiceDate": "2026-02-01T00:00:00.000Z",
         "dueDate": "2026-03-01T00:00:00.000Z",
-        "supplierId": "04a45efd-7eb6-4ae3-bf02-9fdeea434ac7",
+        "supplierId": "ea42a319-03ff-44eb-9849-7506c7e8f15c",
         "status": "POSTED",
         "currency": "EGP",
         "subTotal": "110000.0000",
@@ -845,18 +845,18 @@
         "notes": "فاتورة مشتريات تجريبية",
         "journalEntryId": null,
         "postedAt": "2026-12-01T12:00:00.000Z",
-        "postedBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
+        "postedBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
         "createdAt": "2026-12-01T12:00:00.000Z",
         "updatedAt": "2026-12-01T12:00:00.000Z",
-        "createdBy": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965"
+        "createdBy": "cbe4937a-62b0-42b0-b7c9-362ab83a685d"
       }
     ],
     "purchaseInvoiceLine": [
       {
-        "id": "1b6dd9d6-ea23-4aba-9257-3c9b85149514",
-        "invoiceId": "7e86f1c5-fbc2-4776-89e0-0d1d39c99a10",
+        "id": "3d97ff59-cfd4-4878-a1be-2dacb461c469",
+        "invoiceId": "691fd1c1-8bad-4619-ae50-412d74cd36b9",
         "lineNumber": 1,
-        "itemId": "939e2c6b-1ccb-4b9b-98fc-434ea2363fe0",
+        "itemId": "15cb037e-54d7-4244-b372-6ef44284f276",
         "description": "صنف تجريبي ب3",
         "quantity": "10.0000",
         "unitPrice": "11000.0000",
@@ -887,46 +887,42 @@
     "assetDepreciation": [],
     "documentSequence": [
       {
-        "id": "994cf9ce-ef1a-47f2-b022-960716998f75",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "key": "SALES_INVOICE",
         "prefix": "SI",
-        "year": 2026,
-        "lastNumber": 1,
+        "nextValue": 2,
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "0faaaea4-eba6-46af-9dff-c5ca0b64df1a",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "key": "PURCHASE_INVOICE",
         "prefix": "PI",
-        "year": 2026,
-        "lastNumber": 1,
+        "nextValue": 2,
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "4e81f4b3-df1d-49ca-8a4b-86383e0c4421",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "key": "JOURNAL",
         "prefix": "JE",
-        "year": 2026,
-        "lastNumber": 2,
+        "nextValue": 3,
         "updatedAt": "2026-12-01T12:00:00.000Z"
       },
       {
-        "id": "1884f758-11e8-4cd0-9cf4-1840aaf97bb2",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "key": "STOCK_DOCUMENT",
         "prefix": "STK",
-        "year": 2026,
-        "lastNumber": 2,
+        "nextValue": 3,
         "updatedAt": "2026-12-01T12:00:00.000Z"
       }
     ],
     "auditLog": [
       {
-        "id": "d0966c31-a826-4c9b-b42d-18fde5cea5d2",
-        "companyId": "df946739-0861-446f-8626-a9b5ad863733",
-        "userId": "65f49e61-2a7e-47e4-9f0e-943c8d6d7965",
+        "id": "bcc1b776-d51c-48bd-87ea-a7f1cf3c6630",
+        "companyId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
+        "userId": "cbe4937a-62b0-42b0-b7c9-362ab83a685d",
         "action": "CREATE",
         "entity": "company_data",
-        "entityId": "df946739-0861-446f-8626-a9b5ad863733",
+        "entityId": "5af3128c-3972-4eba-a6b6-89d964db8e8f",
         "createdAt": "2026-12-01T12:00:00.000Z",
         "after": {
           "event": "Disposable restore test data generated"
