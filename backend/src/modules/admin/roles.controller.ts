@@ -61,7 +61,9 @@ export class RolesController {
   @Post('roles/upgrade-standard-read-roles')
   @RequirePermissions('admin.roles.manage')
   async upgradeStandardReadRoles(@CurrentUser() user: AuthUser) {
-    return this.catalogue.retireWildcardAdminReads(user.companyId);
+    // The actor is passed so the trail names who ran the upgrade, not only
+    // that a role changed.
+    return this.catalogue.retireWildcardAdminReads(user.companyId, user.userId);
   }
 
   @Get('roles/:id')

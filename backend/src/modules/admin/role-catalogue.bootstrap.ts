@@ -1,7 +1,8 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
 
 import { PERMISSIONS } from '../../../prisma/permissions';
 import { seededRoles } from '../../../prisma/role-catalogue';
+import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 /**
@@ -23,7 +24,12 @@ export class RoleCatalogueBootstrap implements OnApplicationBootstrap {
   private readonly logger = new Logger(RoleCatalogueBootstrap.name);
   private inFlight: Promise<{ created: number; companies: number }> | null = null;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Optional so start-up can build this without the audit module; the manual
+    // upgrade route always has it and always writes the trail.
+    @Optional() private readonly audit?: AuditService,
+  ) {}
 
   onApplicationBootstrap(): void {
     // Start-up must never fail because a role could not be created: a missing
@@ -120,7 +126,7 @@ export class RoleCatalogueBootstrap implements OnApplicationBootstrap {
   /// those two codes from those two standard (isSystem) roles. Custom roles and
   /// every other grant are untouched. A company that deliberately added those
   /// codes to these two roles must grant them again; the removal is logged.
-  async retireWildcardAdminReads(companyId: string): Promise<{ removed: number; roles: string[] }> {
+  async retireWildcardAdminReads(companyId: string, actorId?: string): Promise<{ removed: number; roles: string[] }> {
     const roles = await this.prisma.role.findMany({
       where: {
         companyId,
@@ -131,11 +137,46 @@ export class RoleCatalogueBootstrap implements OnApplicationBootstrap {
       select: { id: true, code: true },
     });
     if (roles.length === 0) return { removed: 0, roles: [] };
-    const result = await this.prisma.rolePermission.deleteMany({
+    const codes = ['admin.audit.read', 'admin.approvals.read'];
+    // What each role held before, so the trail says what this upgrade took
+    // away. Without it a role's permissions changed with nobody's name on it:
+    // the same gap the ordinary permission editor had.
+    const before = await this.prisma.rolePermission.findMany({
       where: {
         roleId: { in: roles.map((role) => role.id) },
-        permission: { code: { in: ['admin.audit.read', 'admin.approvals.read'] } },
+        permission: { code: { in: codes } },
       },
+      select: { roleId: true, permission: { select: { code: true } } },
+    });
+    const result = await this.prisma.$transaction(async (tx) => {
+      const deleted = await tx.rolePermission.deleteMany({
+        where: {
+          roleId: { in: roles.map((role) => role.id) },
+          permission: { code: { in: codes } },
+        },
+      });
+      if (deleted.count > 0 && this.audit?.recordRequired) {
+        for (const role of roles) {
+          const removedCodes = before
+            .filter((row) => row.roleId === role.id)
+            .map((row) => row.permission.code)
+            .sort();
+          if (removedCodes.length === 0) continue;
+          await this.audit.recordRequired(
+            {
+              companyId,
+              userId: actorId ?? null,
+              action: 'role.permissions_set',
+              entity: 'roles',
+              entityId: role.id,
+              before: { permissions: removedCodes },
+              after: { permissions: [], reason: 'retired wildcard admin read' },
+            },
+            tx,
+          );
+        }
+      }
+      return deleted;
     });
     if (result.count > 0) {
       this.logger.log(`Role upgrade: removed ${result.count} admin read grant(s) from standard roles of one company`);
