@@ -75,8 +75,8 @@ const Map<String, List<String>> inventoryAccessRefusals = {
     'Stock tracking cannot be changed for an item that has stock records. Create a new item if needed and save. Nothing was saved.',
   ],
   'ITEM_CATEGORY_INVALID': [
-    'تصنيف الصنف غير موجود في هذه الشركة. اختر تصنيفًا من القائمة ثم احفظ. لم يُحفظ شيء.',
-    'The item category does not exist in this company. Choose a category from the list and save. Nothing was saved.',
+    'تصنيف الصنف غير موجود في هذه الشركة أو أنه معطَّل. اختر تصنيفًا نشطًا من القائمة ثم احفظ. لم يُحفظ شيء.',
+    'The item category does not exist in this company or it is disabled. Choose an active category from the list and save. Nothing was saved.',
   ],
   'ITEM_PERCENT_RANGE': [
     'النسبة المئوية لا تزيد عن 100 ولا تقل عن صفر. اكتب نسبة صحيحة ثم احفظ. لم يُحفظ شيء.',

@@ -515,7 +515,10 @@ export class StockDocumentsService {
         if (voucherKind === 'RECEIPT' && !keeperReceipt && (raw.unitCost === undefined || raw.unitCost === null || raw.unitCost === '')) {
           throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_UNIT_COST_REQUIRED', message: `Line ${index + 1}: receipt unit cost is required` });
         }
-        if (keeperReceipt && (item as { purchasePrice?: unknown }).purchasePrice === null) {
+        const keeperCataloguePrice = (item as { purchasePrice?: Prisma.Decimal | string | number | null }).purchasePrice;
+        // Zero counts as missing: a catalogue price of 0 would book the
+        // receipt, and every average after it, at nothing.
+        if (keeperReceipt && (keeperCataloguePrice == null || new Prisma.Decimal(keeperCataloguePrice).lessThanOrEqualTo(0))) {
           // A keeper cannot see or type costs. With no catalogue price the receipt would enter stock
           // and the books at zero without anyone noticing.
           throw new BadRequestException({ code: 'STOCKVOUCHER_KEEPER_RECEIPT_NO_PRICE', message: `Line ${index + 1}: the item has no purchase price, so a receipt without cost permission would be valued at zero. Ask an accountant to set the purchase price or enter the receipt. / الصنف بلا سعر شراء فيُقيَّد الاستلام بقيمة صفر. اطلب من المحاسب تحديد سعر الشراء أو إدخال الاستلام.`, params: { line: String(index + 1) } });
@@ -973,7 +976,9 @@ export class StockDocumentsService {
         if (document.voucherKind === 'RECEIPT' && costMissing && !preserveHiddenCost && !keeperNewLine) {
           throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_UNIT_COST_REQUIRED', message: `Line ${index + 1}: receipt unit cost is required` });
         }
-        if (keeperNewLine && (item as { purchasePrice?: unknown }).purchasePrice == null) {
+        const keeperEditPrice = (item as { purchasePrice?: Prisma.Decimal | string | number | null }).purchasePrice;
+        // Same rule as creating the document, zero included.
+        if (keeperNewLine && (keeperEditPrice == null || new Prisma.Decimal(keeperEditPrice).lessThanOrEqualTo(0))) {
           // Same rule as creating the document: a keeper cannot type a cost, so an item with no
           // catalogue price would enter the stock and the books at zero without anyone noticing.
           throw new BadRequestException({ code: 'STOCKVOUCHER_KEEPER_RECEIPT_NO_PRICE', message: `Line ${index + 1}: the item has no purchase price, so a receipt without cost permission would be valued at zero. Ask an accountant to set the purchase price or enter the receipt.`, params: { line: String(index + 1) } });

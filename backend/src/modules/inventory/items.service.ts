@@ -949,8 +949,8 @@ export class ItemsService {
   }
 
   private async assertCategoryInCompany(companyId: string, categoryId: string): Promise<void> {
-    const found = await this.prisma.itemCategory.findFirst({ where: { id: categoryId, companyId }, select: { id: true } });
-    if (!found) throw new BadRequestException({ code: 'ITEM_CATEGORY_INVALID', message: 'The item category does not exist in this company' });
+    const found = await this.prisma.itemCategory.findFirst({ where: { id: categoryId, companyId, deletedAt: null, isActive: true }, select: { id: true } });
+    if (!found) throw new BadRequestException({ code: 'ITEM_CATEGORY_INVALID', message: 'The item category does not exist in this company, or it is disabled.' });
   }
 
   /** An item that has moved through stock is never deleted, only deactivated. */

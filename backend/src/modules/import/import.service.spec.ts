@@ -145,6 +145,34 @@ describe('ImportService', () => {
     expect(report.errors.map((error) => error.column)).toEqual(['Name']);
   });
 
+  it('matches item codes without case, so a file cannot create it-1 beside IT-1', async () => {
+    const base = {
+      ...prisma(),
+      item: {
+        findMany: async (args?: { where?: { deletedAt?: unknown } }): Promise<Array<{ id: string; code: string }>> =>
+          args?.where && args.where.deletedAt === null ? [{ id: 'i1', code: 'IT-1' }] : [],
+        create: async () => ({}),
+      },
+    };
+    const importer = new ImportService(base as never, { record: async () => {} } as never, openingBalances() as never);
+    const csv = 'Code,Name (English),Name (Arabic)\n'
+      + 'it-1,Copy,نقخة\n'
+      + 'A1,First,أول\n'
+      + 'a1,Second,ثان\n';
+    const report = await importer.run(
+      'items',
+      COMPANY,
+      USER,
+      { originalname: 'items.csv', buffer: Buffer.from(csv, 'utf8') },
+      { dryRun: true, mode: 'insert' },
+    );
+    // it-1 is the existing IT-1 written differently: skipped, not created.
+    expect(report.skipped).toBe(1);
+    // Only A1 is new; a1 repeats it once case is folded.
+    expect(report.created).toBe(1);
+    expect(report.errors.some((error) => error.message.includes('more than once'))).toBe(true);
+  });
+
   it('reads a CSV with a byte-order mark, as Excel writes them', async () => {
     const sheet = readCsv(
       Buffer.concat([

@@ -312,8 +312,10 @@ export class ImportService {
         key: 'unit',
         labelEn: 'Unit',
         labelAr: 'الوحدة',
-        example: 'piece',
-        maxLength: 40,
+        example: 'unit',
+        // The item DTOs cap the base unit at 20 characters; a longer import
+        // would create an item the edit form can no longer save.
+        maxLength: 20,
         aliases: ['uom', 'الوحدة'],
       },
       {
@@ -697,7 +699,13 @@ export class ImportService {
 
       if (errors.some((error) => error.row === row.rowNumber)) continue;
 
-      if (rowCode && seenInFile.has(rowCode)) {
+      // Item codes compare without case, the same rule the item screen
+      // applies: a spreadsheet must not create "it-1" beside an existing
+      // "IT-1", nor carry "A1" and "a1" as two rows. Party codes keep their
+      // literal comparison.
+      const rowCodeKey = kind === 'items' ? rowCode.toLowerCase() : rowCode;
+
+      if (rowCode && seenInFile.has(rowCodeKey)) {
         errors.push({
           row: row.rowNumber,
           column: 'Code',
@@ -705,16 +713,16 @@ export class ImportService {
         });
         continue;
       }
-      if (rowCode) seenInFile.add(rowCode);
+      if (rowCode) seenInFile.add(rowCodeKey);
 
-      const exists = existing.has(rowCode);
+      const exists = existing.has(rowCodeKey);
       if (exists && options.mode === 'insert') {
         skipped += 1;
         preview.push({ row: row.rowNumber, code: rowCode, action: 'skipped' });
         continue;
       }
 
-      if (!exists && retired.has(rowCode)) {
+      if (!exists && retired.has(rowCodeKey)) {
         errors.push({
           row: row.rowNumber,
           column: 'Code',
@@ -1528,7 +1536,8 @@ export class ImportService {
         : kind === 'suppliers'
           ? await this.prisma.supplier.findMany({ where, select: { code: true } })
           : await this.prisma.item.findMany({ where, select: { code: true } });
-    return new Set(rows.map((row) => row.code));
+    // Item codes compare without case, the same rule the item screen applies.
+    return new Set(rows.map((row) => (kind === 'items' ? row.code.toLowerCase() : row.code)));
   }
 
   private async existingCodes(
@@ -1551,7 +1560,9 @@ export class ImportService {
               select: { id: true, code: true },
             });
 
-    return new Map(rows.map((row) => [row.code, row.id]));
+    // Item codes compare without case, the same rule the item screen
+    // applies; party codes keep their literal comparison.
+    return new Map(rows.map((row) => [kind === 'items' ? row.code.toLowerCase() : row.code, row.id]));
   }
 
   private decimal(value: string | undefined): Prisma.Decimal | undefined {
@@ -1595,7 +1606,9 @@ export class ImportService {
           code: values.code,
           nameEn: englishName,
           nameAr: arabicName,
-          unit: values.unit ?? 'piece',
+          // The screen's default, so an imported item and a typed item read
+          // the same; after the first movement the unit is locked (530).
+          unit: values.unit ?? 'unit',
           salePrice: this.decimal(values.saleprice) ?? new Prisma.Decimal(0),
           taxRate: this.decimal(values.taxrate) ?? null,
           isStockTracked: this.boolean(values.isstocktracked) ?? true,
@@ -1661,7 +1674,7 @@ export class ImportService {
       // The item screen refuses these two changes once stock exists (the unit would re-read every stored
       // quantity; tracking would orphan the balances). A spreadsheet must not be a way around that.
       if (values.unit || values.isstocktracked !== undefined) {
-        const current = await tx.item.findFirst({ where: { companyId, code }, select: { id: true, unit: true, isStockTracked: true } });
+        const current = await tx.item.findFirst({ where: { companyId, code: { equals: code, mode: 'insensitive' } }, select: { id: true, unit: true, isStockTracked: true } });
         if (current) {
           const unitChanges = Boolean(values.unit) && values.unit !== current.unit;
           const trackChanges = values.isstocktracked !== undefined && this.boolean(values.isstocktracked) !== current.isStockTracked;
@@ -1685,7 +1698,7 @@ export class ImportService {
         data.isStockTracked = this.boolean(values.isstocktracked);
       }
       if (values.notes) data.notes = values.notes;
-      await tx.item.updateMany({ where: { companyId, code }, data });
+      await tx.item.updateMany({ where: { companyId, code: { equals: code, mode: 'insensitive' } }, data });
       return;
     }
 

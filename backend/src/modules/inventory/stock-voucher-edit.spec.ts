@@ -65,6 +65,14 @@ describe('stock voucher draft edit', () => {
       .rejects.toMatchObject({ response: { code: 'STOCKVOUCHER_KEEPER_RECEIPT_NO_PRICE' } });
     expect(h.tx.stockDocumentLine.createMany).not.toHaveBeenCalled();
   });
+  it('refuses a new receipt line from a keeper when the item has a zero purchase price, instead of booking it at nothing', async () => {
+    const h = harness();
+    h.tx.item.findFirst.mockResolvedValue({id:'item-zero',isStockTracked:true,unit:'piece',purchasePrice:D('0'),units:[]});
+    const request = { ...input(), lines: [{ itemId: 'item-zero', quantity: '3' }] };
+    await expect(h.service.updateVoucher('company','branch','user','doc',request,false))
+      .rejects.toMatchObject({ response: { code: 'STOCKVOUCHER_KEEPER_RECEIPT_NO_PRICE' } });
+    expect(h.tx.stockDocumentLine.createMany).not.toHaveBeenCalled();
+  });
   it('rejects a receipt editor without cost access from submitting a unit cost', async () => {
     const h = harness();
     await expect(h.service.updateVoucher('company','branch','user','doc',input(),false))

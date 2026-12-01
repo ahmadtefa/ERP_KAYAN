@@ -238,6 +238,10 @@ const Map<String, List<String>> codedRefusals = {
     'رمز التصنيف {code} مستخدم بالفعل. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
     'The category code {code} is already used. Enter a different code and save. Nothing was saved.',
   ],
+  'CATEGORY_CODE_RETIRED': [
+    'رمز التصنيف {code} كان يخص تصنيفًا محذوفًا ويظل محجوزًا لسجلاته. اكتب رمزًا مختلفًا ثم احفظ. لم يُحفظ شيء.',
+    'The category code {code} belonged to a deleted category and stays reserved for its records. Enter a different code and save. Nothing was saved.',
+  ],
   'ITEM_UNIT_NAME_TAKEN': [
     'للصنف {code} وحدة باسم {unit} بالفعل. اختر اسمًا مختلفًا للوحدة. لم يُحفظ شيء.',
     'The item {code} already has a unit named {unit}. Choose a different name for the unit. Nothing was saved.',

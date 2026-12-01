@@ -52,6 +52,11 @@ export class InventoryReportsService {
       where: { companyId, code },
       select: { id: true, deletedAt: true },
     });
+    if (existing?.deletedAt) {
+      // Same rule as item codes: a deleted category's code stays reserved,
+      // because old items and reports still print it.
+      throw new ConflictException({ code: 'CATEGORY_CODE_RETIRED', message: `Category code ${code} belonged to a deleted category and stays reserved for its records`, params: { code } });
+    }
     if (existing && !existing.deletedAt) {
       throw new ConflictException({ code: 'CATEGORY_CODE_TAKEN', message: `Category code ${code} is already used`, params: { code: code } });
     }
