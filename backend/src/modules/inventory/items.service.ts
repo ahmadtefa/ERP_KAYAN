@@ -459,10 +459,16 @@ export class ItemsService {
     // ambiguous. A code that belonged to a deleted item stays reserved, because
     // old documents and movements still print it; saying so beats letting the
     // database answer with a bare conflict.
-    const existing = await this.prisma.item.findFirst({
-      where: { companyId, code: { equals: code, mode: 'insensitive' } },
-      select: { id: true, code: true, deletedAt: true },
-    });
+    const sameCode = { id: true, code: true, deletedAt: true } as const;
+    let existing = await this.prisma.item.findFirst({ where: { companyId, code }, select: sameCode });
+    if (!existing) {
+      const similar = await this.prisma.item.findFirst({
+        where: { companyId, code: { equals: code, mode: 'insensitive' } },
+        select: sameCode,
+      });
+      // Only a row that differs by letter case alone counts.
+      if (similar && similar.code.toLowerCase() === code.toLowerCase()) existing = similar;
+    }
     if (existing && existing.deletedAt) {
       throw new ConflictException({ code: 'ITEM_CODE_RETIRED', message: `Item code ${existing.code} belonged to a deleted item and stays reserved for its records`, params: { code: existing.code } });
     }
