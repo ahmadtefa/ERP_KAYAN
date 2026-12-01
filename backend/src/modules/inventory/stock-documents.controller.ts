@@ -289,6 +289,11 @@ export class StockDocumentsController {
     if (action === 'reverse' && document?.voucherKind && !user.isSuperAdmin && !user.permissions.includes('inventory.stock.review')) {
       throw new ForbiddenException({ code: 'STOCK_DOCUMENTS_CREATE_E132', message: 'Missing permission: inventory.stock.review. Ask an administrator to grant it to your role.', params: { permission: 'inventory.stock.review' } });
     }
+    // Posting a voucher sits with the voucher-post key: the general post route
+    // must not be a way around the voucher route's bar either.
+    if (action === 'post' && document?.voucherKind && !user.isSuperAdmin && !user.permissions.includes('inventory.stock.voucher.post')) {
+      throw new ForbiddenException({ code: 'STOCK_DOCUMENTS_CREATE_E132', message: 'Missing permission: inventory.stock.voucher.post. Ask an administrator to grant it to your role.', params: { permission: 'inventory.stock.voucher.post' } });
+    }
     if (kind === 'TRANSFER') {
       if (action === 'view') {
         assertWarehouseAccess(user, document.fromWarehouseId, 'view');

@@ -105,6 +105,17 @@ describe('stock voucher workflow HTTP permissions', () => {
         expect((await call('inventory.stock.adjust,inventory.stock.review')).status).toBe(201);
         expect(service.reverse).toHaveBeenCalled();
       }
+      {
+        // The general post route is held to the same bar: posting a voucher
+        // needs the voucher-post key there too, or the split is decorative.
+        service.post.mockClear();
+        const call = (permissions:string) => fetch(`http://127.0.0.1:${port}/inventory/stock-documents/doc/post`,
+          {method:'POST',headers:{'x-permissions':permissions,'content-type':'application/json'},body:'{}'});
+        expect((await call('inventory.stock.adjust')).status).toBe(403);
+        expect(service.post).not.toHaveBeenCalled();
+        expect((await call('inventory.stock.adjust,inventory.stock.voucher.post')).status).toBe(201);
+        expect(service.post).toHaveBeenCalled();
+      }
     } finally { await app.close(); }
   });
 });

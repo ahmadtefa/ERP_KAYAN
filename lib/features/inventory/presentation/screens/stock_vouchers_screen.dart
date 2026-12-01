@@ -472,14 +472,13 @@ class _StockVoucherDetailScreenState
     if (!ok) return;
     setState(() => _busy = true);
     try {
-      final useDedicatedVoucherPermission =
-          ref.read(currentUserProvider)?.can('inventory.stock.voucher.post') ==
-          true;
+      // The server holds vouchers to the dedicated keys on every route now,
+      // so the call always goes to the voucher endpoint: a user without the
+      // key gets the coded refusal, not a quieter path that succeeds.
       await ref
           .read(apiClientProvider)
           .post(
-            (action == 'post' || action == 'reverse') &&
-                    useDedicatedVoucherPermission
+            (action == 'post' || action == 'reverse')
                 ? '$_base/vouchers/${widget.id}/$action'
                 : '$_base/${widget.id}/$action',
             body: {'expectedVersion': version},
