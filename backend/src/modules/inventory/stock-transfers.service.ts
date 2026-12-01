@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { dayInZone } from '../../common/time/company-today';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma, StockDocumentKind } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
@@ -57,7 +58,9 @@ export class StockTransfersService {
    * planned date), so a late receipt is not backdated into a period that may already be closed. */
   private postingDay(planned: Date): string {
     const plannedStr = planned.toISOString().slice(0, 10);
-    const todayStr = new Date().toISOString().slice(0, 10);
+    // Today by the company clock (Cairo), not UTC: between 00:00 and 02:00 the UTC day is still
+    // yesterday and the posting would land on a day that may already be closed.
+    const todayStr = dayInZone(null);
     return plannedStr > todayStr ? plannedStr : todayStr;
   }
 
