@@ -846,6 +846,102 @@ describe('stock takes', () => {
     );
   });
 
+  it('lets the reviewer send a submitted count back for correction, with the reason on record', async () => {
+    const harness = withWarehouse(
+      makeHarness({ balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-plug', quantity: D('1'), value: D('1') }] }),
+      { id: WAREHOUSE, branchId: BRANCH },
+    );
+    await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+    const sessionId = harness.state.sessions[0].id;
+    await harness.service.record(COMPANY, COUNTER, sessionId, {
+      lines: answerEveryLine(harness, { 'item-plug': 12 }),
+      finish: true,
+    });
+    expect(harness.state.sessions[0].status).toBe('REVIEW');
+    // Recording is closed while the count waits for review...
+    await expect(
+      harness.service.record(COMPANY, COUNTER, sessionId, { lines: [{ lineId: harness.state.lines[0].id, countedQuantity: 120 }] }),
+    ).rejects.toThrow(/no longer open for counting/i);
+
+    // ...so the reviewer sends it back, and the reason is on record.
+    await harness.service.reject(COMPANY, APPROVER, sessionId, '12 بدل 120');
+    expect(harness.state.sessions[0].status).toBe('COUNTING');
+    expect(harness.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'REJECT',
+        entityId: sessionId,
+        after: expect.objectContaining({ reason: '12 بدل 120' }),
+      }),
+    );
+
+    // Counting is open again: the wrong figure is corrected and resubmitted.
+    await harness.service.record(COMPANY, COUNTER, sessionId, {
+      lines: answerEveryLine(harness, { 'item-plug': 120 }),
+      finish: true,
+    });
+    expect(harness.state.sessions[0].status).toBe('REVIEW');
+    expect(String(harness.state.lines[0].countedQuantity)).toBe('120');
+  });
+
+  it('sends back only a count that waits for review', async () => {
+    const harness = withWarehouse(
+      makeHarness({ balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-plug', quantity: D('1'), value: D('1') }] }),
+      { id: WAREHOUSE, branchId: BRANCH },
+    );
+    await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+    const sessionId = harness.state.sessions[0].id;
+
+    // Still being counted.
+    await expect(harness.service.reject(COMPANY, APPROVER, sessionId)).rejects.toThrow(/only while it waits for review/i);
+    expect(harness.state.sessions[0].status).toBe('COUNTING');
+
+    // Approved already: only a cancellation can undo that.
+    await harness.service.record(COMPANY, COUNTER, sessionId, {
+      lines: answerEveryLine(harness, { 'item-plug': 1 }),
+      finish: true,
+    });
+    await harness.service.approve(COMPANY, APPROVER, sessionId);
+    await expect(harness.service.reject(COMPANY, APPROVER, sessionId)).rejects.toThrow(/only while it waits for review/i);
+    expect(harness.state.sessions[0].status).toBe('APPROVED');
+  });
+
+  it('records what a save actually wrote, and keeps the previous figure of a recount in the trail', async () => {
+    const harness = withWarehouse(
+      makeHarness({ balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-plug', quantity: D('1'), value: D('1') }] }),
+      { id: WAREHOUSE, branchId: BRANCH },
+    );
+    await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+    const sessionId = harness.state.sessions[0].id;
+    const lineId = harness.state.lines[0].id;
+
+    await harness.service.record(COMPANY, COUNTER, sessionId, { lines: [{ lineId, countedQuantity: 12 }] });
+    // A second counter replaces the figure after confirming the recount.
+    await harness.service.record(COMPANY, 'user-other', sessionId, {
+      lines: [{ lineId, countedQuantity: 120, confirmOverwrite: true }],
+    });
+    const recountAudit = harness.audit.record.mock.calls
+      .map((call: unknown[]) => call[0] as { action?: string; after?: { lines?: number; submitted?: number; recounts?: Array<{ was: string; now: string; previouslyCountedBy: string | null }> } })
+      .filter((entry) => entry.action === 'COUNT')
+      .at(-1);
+    expect(recountAudit?.after?.lines).toBe(1);
+    expect(recountAudit?.after?.submitted).toBe(1);
+    expect(recountAudit?.after?.recounts).toEqual([
+      { line: lineId, was: '12.0000', now: '120.0000', previouslyCountedBy: COUNTER },
+    ]);
+
+    // A third counter resubmitting the same figure writes nothing, and the
+    // trail says so instead of counting the submission.
+    await harness.service.record(COMPANY, 'user-third', sessionId, { lines: [{ lineId, countedQuantity: 120 }] });
+    const resaveAudit = harness.audit.record.mock.calls
+      .map((call: unknown[]) => call[0] as { action?: string; after?: { lines?: number; submitted?: number } })
+      .filter((entry) => entry.action === 'COUNT')
+      .at(-1);
+    expect(resaveAudit?.after?.lines).toBe(0);
+    expect(resaveAudit?.after?.submitted).toBe(1);
+    // And the line still belongs to the second counter, untouched.
+    expect(harness.state.lines[0].countedBy).toBe('user-other');
+  });
+
   it('reports a lost race as a conflict, not as a second approval', async () => {
     const harness = withWarehouse(
       makeHarness({ balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-plug', quantity: D('1'), value: D('1') }] }),

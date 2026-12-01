@@ -170,6 +170,16 @@ export class StockTakesController {
     return this.redactCosts(user, take.warehouseId, result);
   }
 
+  @Post(':id/reject')
+  @RequirePermissions('inventory.stocktake.approve')
+  async reject(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: { reason?: string }) {
+    // The reviewer's way to send a wrong count back for correction instead of
+    // approving it: the same grant as approving the differences.
+    const take = await this.assertTakeAccess(user, id, 'approve');
+    const result = await this.service.reject(user.companyId, user.userId, id, dto?.reason, warehouseScopeOf(user));
+    return this.redactCosts(user, take.warehouseId, result);
+  }
+
   @Post(':id/post')
   @RequirePermissions('inventory.stocktake.post')
   async post(@CurrentUser() user: AuthUser, @Param('id') id: string) {

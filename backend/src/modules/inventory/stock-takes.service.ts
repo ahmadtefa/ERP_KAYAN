@@ -553,7 +553,7 @@ export class StockTakesService {
     return this.findOne(companyId, sessionId.id, scope);
   }
 
-  private async lockSession(tx: { $queryRaw: (...a: any[]) => Promise<unknown> }, id: string) {
+  private async lockSession(tx: { $queryRaw: (...a: unknown[]) => Promise<unknown> }, id: string) {
     await tx.$queryRaw`SELECT id FROM stock_take_sessions WHERE id = ${id}::uuid FOR UPDATE`;
   }
 
@@ -712,6 +712,11 @@ export class StockTakesService {
           message: `This count is no longer open for counting (status: ${locked?.status ?? '-'}). Your figures were not saved to it; enter them again once counting is reopened or in a new count.`,
         });
       }
+      // What this save actually wrote. The audit row below records the lines
+      // that changed (and each recount with its previous figure), not only the
+      // number of lines the app submitted.
+      let written = 0;
+      const recounts: Array<{ line: string; was: string; now: string; previouslyCountedBy: string | null }> = [];
       for (const entry of dto.lines) {
         const line = await tx.stockTakeLine.findFirst({
           where: { id: entry.lineId, sessionId: session.id },
@@ -795,6 +800,7 @@ export class StockTakesService {
           continue;
         }
         const variance = counted.minus(line.systemQuantity);
+        const previous = line.countedQuantity === null || line.countedQuantity === undefined ? null : new Prisma.Decimal(line.countedQuantity);
         await tx.stockTakeLine.update({
           where: { id: line.id },
           data: {
@@ -806,6 +812,19 @@ export class StockTakesService {
             notes: entry.notes?.trim() || null,
           },
         });
+        if (previous === null || !previous.equals(counted) || line.countedBy !== userId) {
+          written += 1;
+          // A recount replaces the figure that was there: keep the old number
+          // and its counter in the trail, or the first count is simply gone.
+          if (previous !== null && !previous.equals(counted)) {
+            recounts.push({
+              line: line.id,
+              was: previous.toFixed(MONEY_SCALE),
+              now: counted.toFixed(MONEY_SCALE),
+              previouslyCountedBy: line.countedBy ?? null,
+            });
+          }
+        }
       }
       if (dto.finish) {
         const uncounted = await tx.stockTakeLine.count({
@@ -825,7 +844,13 @@ export class StockTakesService {
         action: 'COUNT',
         entity: 'stock_take_sessions',
         entityId: session.id,
-        after: { lines: dto.lines.length, finished: Boolean(dto.finish) },
+        after: {
+          lines: written,
+          submitted: dto.lines.length,
+          finished: Boolean(dto.finish),
+          recounts: recounts.slice(0, 200),
+          ...(recounts.length > 200 ? { recountsTotal: recounts.length } : {}),
+        },
       }, tx);
     });
     if (dto.finish) await this.announce(companyId, session.id, 'SUBMIT', userId);
@@ -839,7 +864,7 @@ export class StockTakesService {
   private async announce(
     companyId: string,
     id: string,
-    action: 'SUBMIT' | 'APPROVE' | 'CANCEL',
+    action: 'SUBMIT' | 'APPROVE' | 'CANCEL' | 'REJECT',
     userId: string,
     createdBy?: string | null,
   ) {
@@ -866,13 +891,13 @@ export class StockTakesService {
         return;
       }
       await this.notifications.clearPending(companyId, 'StockTakeSession', id);
-      if (action === 'APPROVE') {
+      if (action === 'APPROVE' || action === 'REJECT') {
         await this.notifications.tellRequester({
           companyId,
           branchId: session.branchId,
           requesterId: createdBy,
           decidedBy: userId,
-          outcome: 'APPROVED',
+          outcome: action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
           entityType: 'StockTakeSession',
           entityId: id,
           entityRef: session.code,
@@ -1209,6 +1234,47 @@ export class StockTakesService {
       throw error;
     }
 
+    return this.findOne(companyId, session.id, scope);
+  }
+
+  /// Sends a submitted count back to counting, once.
+  ///
+  /// Until this existed, a wrong figure that was already submitted could not
+  /// be corrected by anyone: recording only accepts an open count, nothing
+  /// moved a session back from review, and cancelling belongs to whoever may
+  /// open counts. The reviewer - the person already allowed to approve the
+  /// differences - is the one who sends it back, with the reason on record.
+  async reject(companyId: string, userId: string, id: string, reason?: string, scope: WarehouseScope = null) {
+    const session = await this.prisma.stockTakeSession.findFirst({
+      where: { id, companyId, ...(scope !== null ? { branchId: { in: scope } } : {}) },
+      select: { id: true, status: true, code: true, createdBy: true },
+    });
+    if (!session) throw new NotFoundException({ code: 'STOCK_TAKE_SESSION_NOT_FOUND', message: 'Stock-take session not found' });
+    if (session.status !== 'REVIEW') {
+      throw new BadRequestException({
+        code: 'STOCKTAKE_REJECT_STAGE',
+        message: `A count can be sent back to counting only while it waits for review (status: ${session.status}). / لا يمكن إرجاع الجرد إلى العدّ إلا وهو بانتظار المراجعة (الحالة: ${session.status}).`,
+      });
+    }
+    // Same story as the approval: two reviewers, two clicks, one send-back.
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.stockTakeSession.updateMany({
+        where: { id: session.id, companyId, status: 'REVIEW' },
+        data: { status: 'COUNTING' },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException({ code: 'STOCKTAKE_REVIEW_CHANGED', message: 'This count was handled by someone else a moment ago. Reload it. / عولج هذا الجرد من شخص آخر قبل لحظة. أعد تحميله.' });
+      }
+      await this.auditInTx({
+        companyId,
+        userId,
+        action: 'REJECT',
+        entity: 'stock_take_sessions',
+        entityId: session.id,
+        after: { code: session.code, reason: reason?.trim() || null },
+      }, tx);
+    });
+    await this.announce(companyId, session.id, 'REJECT', userId, session.createdBy);
     return this.findOne(companyId, session.id, scope);
   }
 

@@ -1252,6 +1252,39 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
     }
   }
 
+  Future<void> _rejectWithReason() async {
+    var reason = '';
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_t('إرجاع الجرد إلى العد', 'Send count back to counting')),
+        content: TextField(
+          onChanged: (value) => reason = value,
+          decoration: InputDecoration(
+            labelText: _t('سبب الإرجاع', 'Reason for sending back'),
+          ),
+          maxLines: 2,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(_t('رجوع', 'Back')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, reason.trim()),
+            child: Text(_t('تأكيد الإرجاع', 'Confirm send back')),
+          ),
+        ],
+      ),
+    );
+    if (value == null || !mounted) return;
+    await _act(
+      'reject',
+      body: {'reason': value},
+      success: _t('أُرجع الجرد إلى العد ويمكن تصحيح الأرقام الآن.', 'Count sent back to counting; figures can be corrected now.'),
+    );
+  }
+
   Future<void> _cancelWithReason() async {
     var reason = '';
     final value = await showDialog<String>(
@@ -1560,6 +1593,11 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
           FilledButton.tonal(
             onPressed: _busy ? null : _approveWithConfirmation,
             child: Text(_t('اعتماد', 'Approve')),
+          ),
+        if (widget.canApprove && status == 'REVIEW')
+          OutlinedButton(
+            onPressed: _busy ? null : _rejectWithReason,
+            child: Text(_t('إرجاع للتصحيح', 'Send back')),
           ),
         if (widget.canPost && status == 'APPROVED')
           FilledButton(
