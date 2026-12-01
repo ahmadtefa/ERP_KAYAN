@@ -500,8 +500,8 @@ async function main() {
     `status ${partial.invoice?.status}`,
   );
   check(
-    'the order knows it is only partly invoiced',
-    partial.order?.status === 'PARTIALLY_FULFILLED' &&
+    'a draft invoice reserves quantities without marking goods as supplied',
+    partial.order?.status === 'APPROVED' &&
       near(partial.order?.lines?.[0]?.invoicedQuantity, 3) &&
       near(partial.order?.lines?.[0]?.remainingQuantity, 2),
     `status ${partial.order?.status}, invoiced ${partial.order?.lines?.[0]?.invoicedQuantity}, ` +
@@ -528,20 +528,41 @@ async function main() {
     },
   });
   check(
-    'the order is fulfilled once everything on it has been invoiced',
-    rest?.order?.status === 'FULFILLED',
-    `status ${rest?.order?.status}`,
+    'a fully reserved order still waits for the invoices to actually post',
+    rest?.order?.status === 'APPROVED' &&
+      near(rest?.order?.lines?.[0]?.invoicedQuantity, 5) &&
+      near(rest?.order?.lines?.[0]?.remainingQuantity, 0),
+    `status ${rest?.order?.status}, invoiced ${rest?.order?.lines?.[0]?.invoicedQuantity}, ` +
+      `remaining ${rest?.order?.lines?.[0]?.remainingQuantity}`,
   );
   await mustRefuse('a fully invoiced order refuses another invoice', `/purchases/orders/${po.id}/invoice`, {
     method: 'POST',
     json: { idempotencyKey: `scenario-again-${stamp}` },
   });
 
-  const purchaseFromOrder = partial.invoice?.id;
-  if (purchaseFromOrder) {
-    await must('the order invoice posts like any other purchase invoice', `/purchases/invoices/${purchaseFromOrder}/post`, {
+  const partialInvoiceId = partial.invoice?.id;
+  const restInvoiceId = rest?.invoice?.id;
+  if (partialInvoiceId) {
+    await must('the first order invoice posts like any other purchase invoice', `/purchases/invoices/${partialInvoiceId}/post`, {
       method: 'POST',
     });
+    const afterFirstPost = await must('the order is read back after the first invoice posts', `/purchases/orders/${po.id}`);
+    check(
+      'posting part of the goods marks the order partly fulfilled',
+      afterFirstPost?.status === 'PARTIALLY_FULFILLED',
+      `status ${afterFirstPost?.status}`,
+    );
+  }
+  if (restInvoiceId) {
+    await must('the second order invoice posts like any other purchase invoice', `/purchases/invoices/${restInvoiceId}/post`, {
+      method: 'POST',
+    });
+    const afterSecondPost = await must('the order is read back after the second invoice posts', `/purchases/orders/${po.id}`);
+    check(
+      'the order is fulfilled once everything on it has been received and posted',
+      afterSecondPost?.status === 'FULFILLED',
+      `status ${afterSecondPost?.status}`,
+    );
   }
 
   const ledgerAfterOrder = await must('the trial balance still balances after the order invoice', `/reports/trial-balance?from=${today.slice(0, 4)}-01-01&to=${today}`);
