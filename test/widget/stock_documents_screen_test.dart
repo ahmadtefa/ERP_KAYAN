@@ -426,10 +426,11 @@ void main() {
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     expect(api.posts, isEmpty);
-    expect(find.text('Enter a numeric quantity.'), findsOneWidget);
+    // the shared quantity rule speaks first for text that is not a number, and it names the fix
+    expect(find.text('Enter the quantity in digits only, such as 12 or 12.5.'), findsOneWidget);
     await tester.enterText(qty, '-1');
     await tester.pump();
-    expect(find.text('Enter a numeric quantity.'), findsNothing);
+    expect(find.text('Enter the quantity in digits only, such as 12 or 12.5.'), findsNothing);
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     expect(find.text('A counted quantity cannot be negative.'), findsOneWidget);
