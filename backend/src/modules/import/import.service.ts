@@ -1589,7 +1589,7 @@ export class ImportService {
     const englishName = values.nameen || values.namear;
 
     if (kind === 'items') {
-      await tx.item.create({
+      const created = await tx.item.create({
         data: {
           companyId,
           code: values.code,
@@ -1600,6 +1600,18 @@ export class ImportService {
           taxRate: this.decimal(values.taxrate) ?? null,
           isStockTracked: this.boolean(values.isstocktracked) ?? true,
           notes: values.notes ?? null,
+        },
+      });
+      // Every item carries a factor-1 row naming its base unit: the units
+      // screen, the scan resolver and the packing table all read that row, and
+      // an item created without one opens an empty catalogue. The item path
+      // writes it, so the import path must write it too.
+      await tx.itemUnit.create({
+        data: {
+          itemId: created.id,
+          unit: created.unit,
+          factor: new Prisma.Decimal(1),
+          isActive: true,
         },
       });
       return;

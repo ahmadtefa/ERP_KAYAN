@@ -4,8 +4,11 @@ import { ImportService } from './import.service';
 const company = 'company', user = 'user';
 function fixture() {
   const updates = jest.fn(async (_args: {data: Record<string, unknown>}) => ({count:1}));
-  const creates = jest.fn(async (_args: {data: Record<string, unknown>}) => ({}));
-  const tx = {item:{updateMany:updates,create:creates}};
+  const creates = jest.fn(async (_args: {data: Record<string, unknown>}) => ({ id: 'new-item', unit: 'piece' }));
+  // A created item also gets its factor-1 base-unit row, so the double has to
+  // carry the table the item path writes.
+  const unitCreates = jest.fn(async (_args: {data: Record<string, unknown>}) => ({}));
+  const tx = {item:{updateMany:updates,create:creates},itemUnit:{create:unitCreates}};
   const prisma = {item:{findMany:jest.fn(async () => [{id:'i1',code:'I1'},{id:'i2',code:'I2'}])},
     $transaction:jest.fn(async (fn:(arg:typeof tx)=>unknown) => fn(tx))};
   const service = new ImportService(prisma as never,{record:jest.fn()} as never,{} as never);
