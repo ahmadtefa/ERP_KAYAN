@@ -363,8 +363,8 @@ export class StockDocumentsService {
       attachmentName?: string;
       attachmentPath?: string;
     },
-    mayReadCostOrOptions: boolean | { idempotencyKey?: string } = true,
-    optionsArg: { idempotencyKey?: string } = {},
+    mayReadCostOrOptions: boolean | { idempotencyKey?: string; statedLineCost?: boolean } = true,
+    optionsArg: { idempotencyKey?: string; statedLineCost?: boolean } = {},
   ) {
     const mayReadCost = typeof mayReadCostOrOptions === 'boolean' ? mayReadCostOrOptions : true;
     const options = typeof mayReadCostOrOptions === 'object' && mayReadCostOrOptions !== null
@@ -809,6 +809,12 @@ export class StockDocumentsService {
           idempotencyKey,
           attachmentName: dto.attachmentName?.trim() || null,
           attachmentPath: dto.attachmentPath?.trim() || null,
+          // Internal only: the transfer settlement marks its write-off so
+          // posting keeps the dispatch cost the line carries instead of
+          // repricing the issue at the warehouse average. Never read from a
+          // client DTO. Written through a cast so this compiles before and
+          // after prisma generate.
+          ...({ statedLineCost: options.statedLineCost === true } as object),
           lines: {
             create: lines.map((line, index) => ({
               lineNumber: index + 1,
@@ -1444,7 +1450,9 @@ export class StockDocumentsService {
             typeof (tx as { itemBatch?: { findFirst?: unknown } }).itemBatch?.findFirst === 'function'
             ? (
                 await tx.itemBatch.findFirst({
-                  where: { id: line.batchId, companyId, itemId: line.itemId },
+                  // The lot that sat in THIS transit warehouse; a lot from
+                  // another warehouse or a deleted one must not price it.
+                  where: { id: line.batchId, companyId, itemId: line.itemId, warehouseId: fromWarehouseId as string, deletedAt: null },
                   select: { unitCost: true },
                 })
               )?.unitCost?.toDecimalPlaces(MONEY_SCALE) ?? null
@@ -1682,6 +1690,17 @@ export class StockDocumentsService {
           ? new Prisma.Decimal(0)
           : onHandValue.div(onHand).toDecimalPlaces(MONEY_SCALE);
 
+        // A transfer settlement marks its write-off statedLineCost and writes
+        // the dispatch cost of the goods on each line: the consignment leaves
+        // the transit warehouse at the value it carried in, not at the branch
+        // blend or the transit pile's mixed average. Only the transfer itself
+        // sets the flag; a client draft cannot.
+        const keepStatedCost =
+          document.kind === StockDocumentKind.WRITE_OFF &&
+          (document as { statedLineCost?: boolean }).statedLineCost === true &&
+          quantity.lessThan(0) &&
+          unitCost.greaterThan(0);
+
         if (document.kind === StockDocumentKind.COUNT) {
           // A count is of a place, not of a company. When it names a
           // warehouse, the book figure it is compared with is that warehouse's
@@ -1711,7 +1730,8 @@ export class StockDocumentsService {
         } else if (quantity.lessThan(0)) {
           // A write-off or issue leaves at the locked moving-average cost; an
           // arbitrary draft cost would misstate both stock and the cost centre.
-          unitCost = averageCost;
+          // The transfer settlement's write-off is the marked exception above.
+          if (!keepStatedCost) unitCost = averageCost;
           await tx.stockDocumentLine.update({ where: { id: line.id }, data: { unitCost, totalCost: unitCost.mul(quantity.abs()).toDecimalPlaces(MONEY_SCALE) } });
         }
 
@@ -1726,6 +1746,7 @@ export class StockDocumentsService {
         // warehouse with value and no quantity (or the reverse), so the branch
         // book and the warehouse books would drift apart.
         if (
+          !keepStatedCost &&
           direction === StockDirection.OUT &&
           toWarehouseId &&
           typeof (this.ledger as unknown as { position?: unknown }).position === 'function'
@@ -2317,10 +2338,6 @@ export class StockDocumentsService {
   /// The cost a receipt out of a transit warehouse carries: the cost the goods
   /// were sent at, or null when the source is not a transit warehouse (or the
   /// line has no cost) and the source shelf's own average applies.
-  static transitReceiptCost(sourceIsTransit: boolean, lineCost: Prisma.Decimal): Prisma.Decimal | null {
-    return sourceIsTransit && lineCost.greaterThan(0) ? lineCost.toDecimalPlaces(MONEY_SCALE) : null;
-  }
-
   /// What goods received OUT of the transit warehouse are valued at.
   ///
   /// A cost stated on the line wins. Without one, the cost they were sent at is
@@ -2335,7 +2352,9 @@ export class StockDocumentsService {
   }): Prisma.Decimal | null {
     if (!input.sourceIsTransit) return null;
     if (input.lineCost.greaterThan(0)) return input.lineCost.toDecimalPlaces(MONEY_SCALE);
-    return input.transitLotCost
+    // A zero-cost lot is not evidence the goods are worth nothing: fall
+    // through to the transit shelf average as before.
+    return input.transitLotCost && input.transitLotCost.greaterThan(0)
       ? input.transitLotCost.toDecimalPlaces(MONEY_SCALE)
       : null;
   }

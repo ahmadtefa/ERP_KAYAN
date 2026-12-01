@@ -7,17 +7,6 @@ import { StockDocumentsService } from './stock-documents.service';
 const D = (value: string | number) => new Prisma.Decimal(value);
 
 describe('transfer receipt cost and the warehouse of a count', () => {
-  it('receives each transfer at the cost it was sent at, not the blend of the transit shelf', () => {
-    // Two open transfers of one item, sent at 48 and 60: the transit shelf averages 54.
-    expect(StockDocumentsService.transitReceiptCost(true, D('48'))?.toFixed(4)).toBe('48.0000');
-    expect(StockDocumentsService.transitReceiptCost(true, D('60'))?.toFixed(4)).toBe('60.0000');
-  });
-
-  it('leaves an ordinary warehouse, or a line without a cost, to the source shelf average', () => {
-    expect(StockDocumentsService.transitReceiptCost(false, D('48'))).toBeNull();
-    expect(StockDocumentsService.transitReceiptCost(true, D('0'))).toBeNull();
-  });
-
   it('receives goods out of transit at the cost they were dispatched at', () => {
     // The lot that sat in transit carries the dispatch cost of 48; the transit
     // warehouse's own average is 54 because a second transfer is passing
@@ -57,6 +46,18 @@ describe('transfer receipt cost and the warehouse of a count', () => {
         sourceIsTransit: true,
         lineCost: D('0'),
         transitLotCost: null,
+      }),
+    ).toBeNull();
+  });
+
+  it('treats a zero-cost lot as no cost and falls back to the transit shelf average', () => {
+    // A zero is not evidence the goods are worth nothing; before this the
+    // receipt landed at zero and dragged the destination average down.
+    expect(
+      StockDocumentsService.receiptCostOutOfTransit({
+        sourceIsTransit: true,
+        lineCost: D('0'),
+        transitLotCost: D('0'),
       }),
     ).toBeNull();
   });

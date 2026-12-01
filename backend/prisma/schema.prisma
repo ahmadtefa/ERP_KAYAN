@@ -1398,6 +1398,12 @@ model StockDocument {
   costCenterId   String?           @db.Uuid
   stockTransferLineId String?      @db.Uuid
 
+  /// Set only by the transfer settlement itself on its write-off: posting
+  /// keeps the dispatch cost the line carries instead of repricing the issue
+  /// at the warehouse average, so the goods leave transit at the value they
+  /// arrived with and the variance journal is built on the same figure.
+  statedLineCost Boolean           @default(false)
+
   journalEntryId String?           @db.Uuid
   postedAt       DateTime?
   postedBy       String?           @db.Uuid

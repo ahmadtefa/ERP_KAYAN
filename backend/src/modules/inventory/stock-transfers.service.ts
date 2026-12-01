@@ -600,7 +600,11 @@ export class StockTransfersService {
       documentDate: this.postingDay(transfer.transferDate), reason: `Transfer ${transfer.documentNumber} dispatch`, notes: transfer.reason,
       lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.sourceBatchId ?? undefined, unitCost: '0', storageLocationId: line.sourceStorageLocationId ?? undefined, notes: line.notes ?? undefined })),
     }, true, { idempotencyKey: docKey });
-    await this.postIfDraft(companyId, userId, doc.id);
+    // Posting is what writes the cost the goods left at onto the document
+    // line; the create-time result still carries the draft zero. Read the
+    // POSTED document so the transfer line carries the real dispatch cost and
+    // the receipt, the return and the write-off all value the same goods at it.
+    const postedDispatch = (await this.postIfDraft(companyId, userId, doc.id)) as { lines?: Array<{ id?: string; unitCost?: string | null }> } | undefined;
     await this.prisma.$transaction(async tx => {
       await tx.$queryRaw(Prisma.sql`SELECT id FROM stock_transfers WHERE id=${id}::uuid AND "companyId"=${companyId}::uuid FOR UPDATE`);
       const currentAction = await tx.stockTransferAction.findFirst({ where: { companyId, transferId: id, requestKey: action!.requestKey } });
@@ -610,8 +614,11 @@ export class StockTransfersService {
       if (!current || current.status !== 'DISPATCHING') throw new ConflictException({ code: 'TRANSFER_CHANGED_RELOAD', message: 'Transfer changed while dispatching' });
       for (const [index, entry] of quantities.entries()) {
         const old = current.lines.find(x => x.id === entry.line.id)!;
-        const docLine = doc.lines[index] as { unitCost?: string } | undefined;
-        await tx.stockTransferLine.update({ where: { id: entry.line.id }, data: { dispatchedQuantity: old.dispatchedQuantity.add(entry.quantity), unitCost: docLine?.unitCost !== undefined && old.dispatchedQuantity.greaterThan(0) ? old.dispatchedQuantity.mul(old.unitCost).add(entry.quantity.mul(new Prisma.Decimal(docLine.unitCost))).div(old.dispatchedQuantity.add(entry.quantity)).toDecimalPlaces(4) : (docLine?.unitCost ?? old.unitCost) } });
+        const createdLineId = (doc.lines[index] as { id?: string } | undefined)?.id;
+        const postedLine = postedDispatch?.lines?.find((posted) => posted.id === createdLineId);
+        // The posted line wins; the create-time figure is only a fallback.
+        const docLineCost = postedLine?.unitCost ?? (doc.lines[index] as { unitCost?: string } | undefined)?.unitCost;
+        await tx.stockTransferLine.update({ where: { id: entry.line.id }, data: { dispatchedQuantity: old.dispatchedQuantity.add(entry.quantity), unitCost: docLineCost !== undefined && docLineCost !== null && old.dispatchedQuantity.greaterThan(0) ? old.dispatchedQuantity.mul(old.unitCost).add(entry.quantity.mul(new Prisma.Decimal(docLineCost))).div(old.dispatchedQuantity.add(entry.quantity)).toDecimalPlaces(4) : (docLineCost ?? old.unitCost) } });
         if (entry.line.sourceBatchId) {
           const sourceBatch = await tx.itemBatch.findFirst({ where: { id: entry.line.sourceBatchId } });
           // The transit lot is the same goods: number AND dates must match,
@@ -767,8 +774,11 @@ export class StockTransfersService {
         kind: StockDocumentKind.WRITE_OFF, toWarehouseId: transit.id,
         documentDate: this.postingDay(transfer.transferDate),
         reason: `Transfer ${transfer.documentNumber} differences: ${writeOffs.map(x=>x.reason).join('; ').slice(0,180)}`,
-        lines: writeOffs.map(x => ({ itemId: x.line.itemId, quantity: x.quantity.negated().toString(), batchId: x.line.transitBatchId ?? undefined, notes: x.reason })),
-      }, true, { idempotencyKey: `transfer:${id}:writeoff:${createHash('sha256').update(requestKey).digest('hex').slice(0,24)}` });
+        lines: writeOffs.map(x => ({ itemId: x.line.itemId, quantity: x.quantity.negated().toString(), batchId: x.line.transitBatchId ?? undefined, unitCost: x.line.unitCost.toString(), notes: x.reason })),
+        // Marked so posting keeps the dispatch cost the line carries: the
+        // consignment leaves transit at the value it arrived with, and the
+        // variance journal is built on that same figure.
+      }, true, { idempotencyKey: `transfer:${id}:writeoff:${createHash('sha256').update(requestKey).digest('hex').slice(0,24)}`, statedLineCost: true });
       settlementDocumentId = writeOffDoc.id;
     }
     await this.prisma.$transaction(async tx => {
