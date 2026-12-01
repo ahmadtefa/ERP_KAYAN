@@ -202,13 +202,13 @@ export class DocumentsService {
         {key:'quantity',labelEn:'Quantity',labelAr:'الكمية',numeric:true},
         {key:'baseQuantity',labelEn:'Quantity in base unit',labelAr:'الكمية بالوحدة الأساسية',numeric:true},
         {key:'unitCost',labelEn:'Base unit cost',labelAr:'تكلفة الوحدة الأساسية',numeric:true},
-        {key:'total',labelEn:'Line value',labelAr:'قيمة السطر',numeric:true},
+        {key:'costValue',labelEn:'Line cost value',labelAr:'قيمة السطر بالتكلفة',numeric:true},
       ],
       rows:doc.lines.map(line => ({lineNumber:line.lineNumber,itemCode:line.item.code,itemName:name(line.item),
         unit:line.unitName ?? line.item.unit,quantity:(line.unitQuantity ?? line.quantity).toFixed(MONEY),
         // The cost is per BASE unit, so the line value is shown against the base quantity: 3 cartons of 10 at 7.50 is 225.00, not 22.50.
         baseQuantity:line.quantity.abs().toFixed(MONEY),unitCost:line.unitCost.toFixed(MONEY),
-        total:line.quantity.abs().mul(line.unitCost).toFixed(MONEY)})),
+        costValue:line.quantity.abs().mul(line.unitCost).toFixed(MONEY)})),
       totals:[], notes:doc.notes ? [{en:doc.notes,ar:doc.notes}] : [],
     };
   }

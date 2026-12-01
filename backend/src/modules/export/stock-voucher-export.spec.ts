@@ -23,6 +23,9 @@ describe('stock voucher print and cost redaction', () => {
     const hidden=applyPriceVisibility(table,{showCost:false});
     expect(hidden.columns.some(column => column.key === 'unitCost')).toBe(false);
     expect(hidden.rows[0]).not.toHaveProperty('unitCost');
+    // The line value is quantity times cost, so it goes with the cost column.
+    expect(hidden.columns.some(column => column.key === 'costValue')).toBe(false);
+    expect(hidden.rows[0]).not.toHaveProperty('costValue');
     const html=toPrintHtml(hidden,'ar','شركة تجريبية',{autoPrint:false});
     expect(html).toContain('إذن صرف'); expect(html).toContain('Synthetic department');
     expect(html).not.toContain('7.5000');
