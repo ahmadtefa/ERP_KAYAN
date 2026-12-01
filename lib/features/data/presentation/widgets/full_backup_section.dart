@@ -905,6 +905,16 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
               ),
             ),
             const SizedBox(height: 12),
+            _Notice(
+              icon: Icons.info_outline,
+              color: theme.colorScheme.primary,
+              text: _t(
+                context,
+                'تغطي النسخة الكاملة قاعدة البيانات النشطة حاليًا فقط. أي قاعدة أُنشئت سابقًا باختيار «شركة جديدة» في المثبّت لا تدخل في هذه النسخة ولا في نسخة ما قبل الترقية، وتحتاج نسخة مستقلة.',
+                'The complete backup covers the currently active database only. A database created earlier through the installer\'s "new company" choice is not part of this backup or the pre-upgrade backup, and needs its own copy.',
+              ),
+            ),
+            const SizedBox(height: 12),
             if (capabilities == null && _loading)
               const LinearProgressIndicator()
             else if (capabilities == null)

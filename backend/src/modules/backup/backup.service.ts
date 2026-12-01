@@ -829,6 +829,14 @@ export class BackupService {
             throw new BadRequestException({ code: 'BACKUP_TABLE_UNSUPPORTED', message: `The backup contains data for unsupported table "${name}". Use a matching program version; nothing was changed.` });
           }
         }
+        // A restore must never hand out a document number that was already
+        // issued: the file's numbering counters are a snapshot of their
+        // moment, so each restored counter is raised to the live value when
+        // that is higher. Captured before the clearing phase removes them.
+        const liveSequences = await tx.documentSequence.findMany({
+          where: { companyId: requesterCompanyId },
+          select: { key: true, nextValue: true },
+        });
         safetyBackup = await this.writeSafetyBackup(requesterCompanyId, tx);
 
         // Everything is cleared first, children before parents. An empty
@@ -902,6 +910,18 @@ export class BackupService {
           written[spec.model] = await this.insertTable(tx, spec, restoreRows, requesterCompanyId, {
             actorUserId: actor?.id ?? null,
             actorIsSuperAdmin: actor?.isSuperAdmin === true,
+          });
+        }
+
+        // Numbering never walks backwards over a restore.
+        for (const live of liveSequences) {
+          await tx.documentSequence.updateMany({
+            where: {
+              companyId: requesterCompanyId,
+              key: live.key,
+              nextValue: { lt: live.nextValue },
+            },
+            data: { nextValue: live.nextValue },
           });
         }
 
@@ -1048,6 +1068,10 @@ export class BackupService {
       contains: file.counts ?? {},
       current: await this.countExisting(requesterCompanyId),
       omitted: OMITTED,
+      warnings: [
+        'الاستعادة تستبدل سجل التدقيق الحالي بسجل هذا الملف نهائيًا، ولا يمكن التراجع عن ذلك بعد التنفيذ. صدّر سجل التدقيق الحالي قبل المتابعة إن كنت تحتاجه. / ' +
+          'Restoring permanently replaces the current audit trail with the one in this file, and that cannot be undone afterwards. Export the current audit trail before continuing if you need it.',
+      ],
     };
   }
 

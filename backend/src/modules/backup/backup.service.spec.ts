@@ -420,6 +420,63 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       expect(updateData).not.toHaveProperty('id');
     });
 
+    test('a restore raises the file numbering counters to the live values, never backwards', async () => {
+      txMock.documentSequence.findMany = jest.fn(async () => [
+        { key: 'JOURNAL', nextValue: 50 },
+        { key: 'SALES_INVOICE', nextValue: 7 },
+      ]);
+      const backup: BackupFile = {
+        format: 'kayan-backup',
+        version: 1,
+        createdAt: new Date().toISOString(),
+        companyId: COMPANY_ID,
+        companyCode: 'KAYAN',
+        companyName: 'شركة كيان للحلول والتجارة',
+        counts: {
+          documentSequence: 2,
+        },
+        tables: {
+          documentSequence: [
+            { companyId: COMPANY_ID, key: 'JOURNAL', prefix: 'JE', nextValue: 12 },
+            { companyId: COMPANY_ID, key: 'SALES_INVOICE', prefix: 'SI', nextValue: 40 },
+          ],
+        },
+      };
+
+      await service.restore(backup, COMPANY_ID, { replace: true });
+
+      // The live JOURNAL counter is ahead of the file: it is kept. The live
+      // SALES_INVOICE counter is behind: the update is conditional, so the
+      // file's higher value survives untouched by it.
+      expect(txMock.documentSequence.updateMany).toHaveBeenCalledWith({
+        where: { companyId: COMPANY_ID, key: 'JOURNAL', nextValue: { lt: 50 } },
+        data: { nextValue: 50 },
+      });
+      expect(txMock.documentSequence.updateMany).toHaveBeenCalledWith({
+        where: { companyId: COMPANY_ID, key: 'SALES_INVOICE', nextValue: { lt: 7 } },
+        data: { nextValue: 7 },
+      });
+    });
+
+    test('the inspect step warns that a restore replaces the audit trail', async () => {
+      const backup: BackupFile = {
+        format: 'kayan-backup',
+        version: 1,
+        createdAt: new Date().toISOString(),
+        companyId: COMPANY_ID,
+        companyCode: 'KAYAN',
+        companyName: 'شركة كيان للحلول والتجارة',
+        counts: {},
+        tables: {},
+      };
+
+      const preview = await service.inspect(backup, COMPANY_ID);
+
+      expect(preview.warnings).toHaveLength(1);
+      expect(preview.warnings[0]).toContain('سجل التدقيق');
+      expect(preview.warnings[0]).toContain('audit trail');
+    });
+
     test('inspects and restores demo company backup JSON cleanly', async () => {
       const backupData: BackupFile = {
         format: 'kayan-backup',

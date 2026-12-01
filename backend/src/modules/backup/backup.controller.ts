@@ -164,7 +164,8 @@ export class BackupController {
       throw new BadRequestException({ code: 'FILE_REQUIRED', message: 'No file was uploaded.' });
     }
     if (file.size > 64 * 1024 * 1024) {
-      throw new BadRequestException({ code: 'BACKUP_TOO_LARGE', message: 'The backup file is larger than 64 MB.' });
+      throw new BadRequestException({ code: 'BACKUP_TOO_LARGE', message: 'ملف نسخة الشركة أكبر من 64 ميجابايت، وهو حد هذا المسار. استخدم النسخة الكاملة (.kayanbackup) من شاشة النسخ الاحتياطي فهي لا تخضع لهذا الحد. / ' +
+          'The company backup file is over the 64 MB limit of this route. Use the complete backup (.kayanbackup) from the backup screen instead; it is not limited this way.' });
     }
     if (
       file.buffer.subarray(0, 5).toString('latin1') === 'PGDMP' ||
