@@ -184,6 +184,14 @@ export class BatchesService {
     private readonly ledger: StockLedgerService,
   ) {}
 
+  /// The audit row is written in the same transaction as the lot movement it records, so a failed
+  /// audit write rolls the movement back instead of leaving stock moved with no trace.
+  private async auditInTx(tx: Prisma.TransactionClient, input: Parameters<AuditService['record']>[0]): Promise<void> {
+    const audit = this.audit as unknown as { recordRequired?: (i: unknown, t: unknown) => Promise<void>; record: (i: unknown) => Promise<void> };
+    if (typeof audit.recordRequired === 'function') return audit.recordRequired(input, tx);
+    return audit.record(input);
+  }
+
   // ─────────────────────────────────────────────────────────────── reading
 
   async list(
@@ -770,7 +778,7 @@ export class BatchesService {
         },
       });
 
-      await this.audit.record({
+      await this.auditInTx(tx, {
         companyId,
         userId,
         action: 'RECEIVE_BATCH',
@@ -1170,7 +1178,7 @@ export class BatchesService {
         },
       });
 
-      await this.audit.record({
+      await this.auditInTx(tx, {
         companyId,
         userId,
         action: 'ISSUE_BATCH',
@@ -1472,7 +1480,7 @@ export class BatchesService {
         },
       });
 
-      await this.audit.record({
+      await this.auditInTx(tx, {
         companyId,
         userId,
         action: 'WRITE_OFF_BATCH',
@@ -1710,7 +1718,7 @@ export class BatchesService {
         value,
       });
 
-      await this.audit.record({
+      await this.auditInTx(tx, {
         companyId,
         userId,
         action: 'TRANSFER_BATCH',

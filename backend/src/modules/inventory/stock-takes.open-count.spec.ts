@@ -12,6 +12,8 @@ function build(open: Array<{ id: string; code: string; scope: string }>, sharedI
     stockTakeLine: { count: jest.fn(async (args: { where: { countedBy?: string } }) => (args.where.countedBy ? ownCounts : sharedItems)) },
     $transaction: jest.fn(),
   };
+  // approve and cancel now claim and audit in one transaction: run the callback on the same fake.
+  prisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(prisma));
   const settings = { get: jest.fn(async () => ({ segregationOfDuties })) };
   const service = new StockTakesService(prisma as never, {} as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, settings as never);
   return { service, prisma };

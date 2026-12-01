@@ -908,21 +908,23 @@ export class StockTakesService {
       }
     }
 
-    const claimed = await this.prisma.stockTakeSession.updateMany({
-      where: { id: session.id, companyId, status: 'REVIEW' },
-      data: { status: 'APPROVED', approvedAt: new Date(), approvedBy: userId },
-    });
-    if (claimed.count !== 1) {
-      throw new ConflictException({ code: 'STOCKTAKE_APPROVED_ELSEWHERE', message: 'This count was approved by someone else a moment ago.' });
-    }
-
-    await this.audit.record({
-      companyId,
-      userId,
-      action: 'APPROVE',
-      entity: 'stock_take_sessions',
-      entityId: session.id,
-      after: { code: session.code, approvedBy: userId },
+    // The approval and its audit row commit together: no approved count without its trace.
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.stockTakeSession.updateMany({
+        where: { id: session.id, companyId, status: 'REVIEW' },
+        data: { status: 'APPROVED', approvedAt: new Date(), approvedBy: userId },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException({ code: 'STOCKTAKE_APPROVED_ELSEWHERE', message: 'This count was approved by someone else a moment ago.' });
+      }
+      await this.auditInTx({
+        companyId,
+        userId,
+        action: 'APPROVE',
+        entity: 'stock_take_sessions',
+        entityId: session.id,
+        after: { code: session.code, approvedBy: userId },
+      }, tx);
     });
     await this.announce(companyId, session.id, 'APPROVE', userId, session.createdBy);
 
@@ -1239,25 +1241,27 @@ export class StockTakesService {
         });
       }
     }
-    const claimed = await this.prisma.stockTakeSession.updateMany({
-      where: { id: session.id, companyId, status: { in: ['DRAFT', 'COUNTING', 'REVIEW', 'APPROVED', 'POSTED'] } },
-      data: {
-        status: 'CANCELLED',
-        cancelledAt: new Date(),
-        cancelledBy: userId,
-        notes: reason?.trim() || undefined,
-      },
-    });
-    if (claimed.count !== 1) {
-      throw new ConflictException({ code: 'STOCKTAKE_NOT_OPEN', message: 'This count is no longer open.' });
-    }
-    await this.audit.record({
-      companyId,
-      userId,
-      action: 'CANCEL',
-      entity: 'stock_take_sessions',
-      entityId: session.id,
-      after: { code: session.code, reason: reason ?? null },
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.stockTakeSession.updateMany({
+        where: { id: session.id, companyId, status: { in: ['DRAFT', 'COUNTING', 'REVIEW', 'APPROVED', 'POSTED'] } },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelledBy: userId,
+          notes: reason?.trim() || undefined,
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException({ code: 'STOCKTAKE_NOT_OPEN', message: 'This count is no longer open.' });
+      }
+      await this.auditInTx({
+        companyId,
+        userId,
+        action: 'CANCEL',
+        entity: 'stock_take_sessions',
+        entityId: session.id,
+        after: { code: session.code, reason: reason ?? null },
+      }, tx);
     });
     await this.announce(companyId, session.id, 'CANCEL', userId, null);
     return this.findOne(companyId, session.id, scope);
