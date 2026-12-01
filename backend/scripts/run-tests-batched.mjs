@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve, relative, sep } from 'node:path';
 
 const root = resolve(process.cwd(), 'src');
@@ -29,11 +29,42 @@ if (files.length === 0) {
 const jest = resolve(process.cwd(), 'node_modules/jest/bin/jest.js');
 const jsonDir = resolve(process.env.KAYAN_JEST_JSON_DIR ?? '/tmp/kayan-jest-json');
 mkdirSync(jsonDir, { recursive: true });
-const batches = Math.ceil(files.length / batchSize);
-console.log(`Running all ${files.length} Jest spec files in ${batches} sequential batches of at most ${batchSize}.`);
 
+/// A group of real-database suites refuses any database whose name is not
+/// erp_kayan_acceptance, so that a mistake can never point them at a real
+/// installation. They run one file per batch against that database; everything
+/// else runs against the job's own scratch database.
+const needsAcceptanceDb = (file) => readFileSync(file, 'utf8').includes('erp_kayan_acceptance');
+const guarded = files.filter(needsAcceptanceDb);
+const rest = files.filter((file) => !needsAcceptanceDb(file));
+const plan = [];
+for (let index = 0; index < rest.length; index += batchSize) plan.push({ files: rest.slice(index, index + batchSize), acceptance: false });
+for (const file of guarded) plan.push({ files: [file], acceptance: true });
+
+const acceptanceUrl = (() => {
+  const url = process.env.DATABASE_URL;
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    parsed.pathname = '/erp_kayan_acceptance';
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+})();
+if (guarded.length > 0 && !acceptanceUrl) {
+  console.error(`${guarded.length} suite(s) need the erp_kayan_acceptance database, but DATABASE_URL is not set, so it cannot be derived.`);
+  process.exit(1);
+}
+const batches = plan.length;
+console.log(`Running all ${files.length} Jest spec files in ${batches} sequential batches (${guarded.length} of them against erp_kayan_acceptance, one file each).`);
+
+/// Every batch runs even when one fails: a run that stops at the first red
+/// batch hides every suite after it, and a suite that never ran is worse than a
+/// failing one because the silence looks green.
+const failed = [];
 for (let index = 0; index < batches; index += 1) {
-  const batch = files.slice(index * batchSize, (index + 1) * batchSize);
+  const batch = plan[index].files;
   console.log(`\n=== Jest batch ${index + 1}/${batches}: ${batch.length} spec files ===`);
   for (const file of batch) console.log(`  ${relative(process.cwd(), file).split(sep).join('/')}`);
 
@@ -51,20 +82,29 @@ for (let index = 0; index < batches; index += 1) {
       resolve(process.env.KAYAN_JEST_JSON_DIR ?? '/tmp/kayan-jest-json', `batch-${index + 1}.json`),
       ...batch,
     ],
-    { stdio: 'inherit', env: process.env },
+    {
+      stdio: 'inherit',
+      env: plan[index].acceptance ? { ...process.env, DATABASE_URL: acceptanceUrl } : process.env,
+    },
   );
   if (result.error) {
     console.error(`Could not start Jest batch ${index + 1}: ${result.error.message}`);
-    process.exit(1);
+    failed.push(index + 1);
+    continue;
   }
   if (result.signal) {
     console.error(`Jest batch ${index + 1} terminated by ${result.signal}.`);
-    process.exit(1);
+    failed.push(index + 1);
+    continue;
   }
   if (result.status !== 0) {
     console.error(`Jest batch ${index + 1}/${batches} failed with exit code ${result.status}.`);
-    process.exit(result.status ?? 1);
+    failed.push(index + 1);
   }
 }
 
+if (failed.length > 0) {
+  console.error(`\n${failed.length} of ${batches} batches failed: ${failed.join(', ')}. Every batch ran, so the skip check can see the whole picture.`);
+  process.exit(1);
+}
 console.log(`\nAll ${files.length} Jest spec files passed across ${batches} sequential batches.`);

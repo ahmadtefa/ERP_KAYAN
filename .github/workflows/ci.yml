@@ -143,6 +143,12 @@ jobs:
         run: |
           psql -h 127.0.0.1 -U ci -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE erp_kayan_specs'
           DATABASE_URL='postgresql://ci:ci@127.0.0.1:5432/erp_kayan_specs?schema=public' node scripts/apply-migrations.mjs
+          # A group of real-database suites refuses to run against any database
+          # whose name is not erp_kayan_acceptance, so that they can never touch
+          # an installation. Give them their own migrated database with exactly
+          # that name; the batch runner points those suites at it.
+          psql -h 127.0.0.1 -U ci -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE erp_kayan_acceptance'
+          DATABASE_URL='postgresql://ci:ci@127.0.0.1:5432/erp_kayan_acceptance?schema=public' node scripts/apply-migrations.mjs
       - name: Run all backend tests in bounded-memory batches
         env:
           NODE_OPTIONS: --experimental-vm-modules
