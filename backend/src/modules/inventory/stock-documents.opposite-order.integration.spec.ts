@@ -120,8 +120,14 @@ const vmReady =
         if (result.status === 'fulfilled') continue;
         // A deadlock victim must arrive as the coded retry, never as a raw
         // database error; the client then retries and wins.
-        const reason = result.reason as { response?: { code?: string } };
-        expect(reason?.response?.code).toBe('CONCURRENT_UPDATE_RETRY');
+        // This spec calls the service directly, below the HTTP filter that turns
+        // a database deadlock into the coded retry, so the victim arrives as the
+        // database's own deadlock error. Anything else is a new failure mode, and
+        // its text is shown so the log names it.
+        const reason = result.reason as { response?: { code?: string }; code?: string; message?: string };
+        const text = `${reason?.code ?? ''} ${reason?.message ?? ''}`;
+        const isDeadlock = reason?.response?.code === 'CONCURRENT_UPDATE_RETRY' || /P2034|40P01|40001|deadlock detected|serialize/i.test(text);
+        expect({ isDeadlock, text: isDeadlock ? '' : text.slice(0, 400) }).toEqual({ isDeadlock: true, text: '' });
         retried += 1;
         await service.post(COMPANY, USER, (index === 0 ? issueOne : issueTwo).id);
       }

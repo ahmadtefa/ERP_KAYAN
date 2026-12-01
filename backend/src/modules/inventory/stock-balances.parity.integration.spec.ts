@@ -103,7 +103,8 @@ const vmReady =
 
 
   const adjust = async (key: string, warehouseId: string, itemId: string, quantity: string) => {
-    const doc = await docs.create(COMPANY, BRANCH_A, USER_A, {
+    // A document stays inside its warehouse's branch.
+    const doc = await docs.create(COMPANY, warehouseId === TO ? BRANCH_B : BRANCH_A, USER_A, {
       idempotencyKey: key,
       kind: 'ADJUSTMENT',
       documentDate: '2026-12-01',
