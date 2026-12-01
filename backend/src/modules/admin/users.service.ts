@@ -200,17 +200,29 @@ export class UsersService {
         grants: extraPermissions,
         denies: deniedPermissions,
       });
+      // The account and the roles it is given are one act. A trail written
+      // afterwards, best effort, can be lost while the account stands: a person
+      // would hold permissions with no record of who granted them. Written in
+      // the transaction, so a failed audit takes the account with it.
+      const grantedRoles = dto.roleIds?.length
+        ? await tx.role.findMany({ where: { id: { in: dto.roleIds }, companyId }, select: { code: true } })
+        : [];
+      await this.audit.recordRequired({
+        companyId,
+        userId: actorId,
+        action: 'user.create',
+        entity: 'users',
+        entityId: user.id,
+        after: {
+          username,
+          roles: grantedRoles.map((role) => role.code).sort(),
+          extraPermissions,
+          deniedPermissions,
+        },
+      }, tx);
       return user;
     });
 
-    await this.audit.record({
-      companyId,
-      userId: actorId,
-      action: 'user.create',
-      entity: 'users',
-      entityId: created.id,
-      after: { username, roles: dto.roleIds ?? [] },
-    });
     return this.findOne(companyId, created.id);
   }
 
@@ -316,6 +328,12 @@ export class UsersService {
       }).catch((error: unknown) => {
         throw uniqueAccountClash(error) ?? error;
       });
+      // Which roles the person held before this save: a role change is the
+      // permission change that matters most, and a trail that records only the
+      // name and the active flag cannot say what access was handed out.
+      const rolesBefore = dto.roleIds
+        ? await tx.userRole.findMany({ where: { userId: id, companyId }, select: { role: { select: { code: true } } } })
+        : [];
       if (dto.roleIds) await this.replaceRoles(tx, companyId, id, dto.roleIds);
       if (dto.branchIds) await this.replaceBranches(tx, id, dto.branchIds, actorBranchScope);
       if (extraPermissions !== undefined || deniedPermissions !== undefined) {
@@ -330,16 +348,24 @@ export class UsersService {
           data: { revokedAt: new Date() },
         });
       }
+      const rolesAfter = dto.roleIds?.length
+        ? await tx.role.findMany({ where: { id: { in: dto.roleIds }, companyId }, select: { code: true } })
+        : [];
       await this.audit.recordRequired({
         companyId,
         userId: actorId,
         action: 'user.update',
         entity: 'users',
         entityId: id,
-        before: { fullNameEn: lockedBefore.fullNameEn, isActive: lockedBefore.isActive },
+        before: {
+          fullNameEn: lockedBefore.fullNameEn,
+          isActive: lockedBefore.isActive,
+          ...(dto.roleIds ? { roles: rolesBefore.map((row) => row.role.code).sort() } : {}),
+        },
         after: {
           fullNameEn: dto.fullNameEn,
           isActive: dto.isActive,
+          ...(dto.roleIds ? { roles: rolesAfter.map((role) => role.code).sort() } : {}),
           extraPermissions,
           deniedPermissions,
         },

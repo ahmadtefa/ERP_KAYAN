@@ -10,11 +10,16 @@ function setup({roles=['role-1'],permissions=['synthetic.read']} = {}) {
   const tx={
     user:{update:jest.fn().mockResolvedValue(target),findFirst:jest.fn().mockResolvedValue(target)},
     $queryRaw:jest.fn().mockResolvedValue([]),
-    userRole:{findMany:jest.fn().mockResolvedValue(roles.map(roleId=>({roleId}))),deleteMany:jest.fn().mockResolvedValue({})},
+    userRole:{findMany:jest.fn().mockResolvedValue(roles.map(roleId=>({roleId,role:{code:roleId}}))),deleteMany:jest.fn().mockResolvedValue({}),create:jest.fn().mockResolvedValue({})},
+    // The update reads the role codes it is about to grant, so the trail can
+    // say what access changed rather than only that something did.
+    role:{findMany:jest.fn().mockImplementation(async (args:any)=>((args?.where?.id?.in ?? []) as string[]).map(code=>({code})))},
     userPermission:{findMany:jest.fn().mockResolvedValue(permissions.map(code=>({permission:{code}}))),deleteMany:jest.fn().mockResolvedValue({})},
     refreshToken:{updateMany:jest.fn().mockResolvedValue({})},
   };
   const prisma={user:{findFirst:jest.fn().mockResolvedValue(target)},
+    // The assignable-role check reads the role and the permissions it carries.
+    role:{findMany:jest.fn().mockImplementation(async (args:any)=>((args?.where?.id?.in ?? []) as string[]).map(code=>({id:code,code,rolePermissions:[]})))},
     $transaction:jest.fn().mockImplementation(async (fn)=>fn(tx))};
   const audit={record:jest.fn().mockResolvedValue(undefined),recordRequired:jest.fn().mockResolvedValue(undefined)};
   const service=new UsersService(prisma as any,audit as any,{} as any);
@@ -67,5 +72,16 @@ describe('user role and extra grant replacement safety', () => {
         expect(errors.map(e=>e.property)).toContain(property);
       }
     }
+  });
+
+  it('records the roles before and after a role change in the required audit', async () => {
+    const {service,audit}=setup({roles:['role-old']});
+    await service.update('company-id','actor','user-id',{roleIds:['role-new']},[],true);
+    expect(audit.recordRequired).toHaveBeenCalledTimes(1);
+    const call=(audit.recordRequired.mock.calls as any[])[0][0];
+    expect(call.action).toBe('user.update');
+    // A permission change with no record of which roles moved is not a trail.
+    expect(call.before.roles).toEqual(['role-old']);
+    expect(call.after.roles).toEqual(['role-new']);
   });
 });

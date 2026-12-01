@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { companyToday, dayInZone } from '../../common/time/company-today';
 import {
   nextSerialStatus,
   parseSerialList,
@@ -69,8 +70,11 @@ export class SerialsService {
        ORDER BY s."createdAt" DESC, s."serialNumber" LIMIT ${limit}`;
   }
 
-  private today() {
-    return new Date().toISOString().slice(0, 10);
+  /// Today as the company's own clock shows it. A warranty read at half past
+  /// midnight must not fall back to yesterday because the server keeps UTC:
+  /// the same rule the reconciliation reports and the order conversions use.
+  private async companyDay(companyId: string) {
+    return companyToday(this.prisma as never, companyId).catch(() => dayInZone(null));
   }
 
   async list(companyId: string, query: { itemId?: string; status?: string; q?: string; warrantyEndingInDays?: string }) {
@@ -88,7 +92,7 @@ export class SerialsService {
       parts.push(Prisma.sql`AND s.status = 'SOLD' AND s."warrantyEndsOn" BETWEEN CURRENT_DATE AND CURRENT_DATE + ${n}::int`);
     }
     const rows = await this.prisma.$queryRaw<Row[]>(this.select(Prisma.join(parts, ' ')));
-    const today = this.today();
+    const today = await this.companyDay(companyId);
     const items = rows.map((r) => this.view(r, today));
     return { items, totals: { count: items.length } };
   }
@@ -99,7 +103,7 @@ export class SerialsService {
     if (!s) fail('serial', 'Enter a serial number');
     const rows = await this.prisma.$queryRaw<Row[]>(this.select(Prisma.sql`WHERE s."companyId" = ${companyId}::uuid AND lower(s."serialNumber") = lower(${s})`));
     if (rows.length === 0) throw new NotFoundException({ code: 'SERIAL_NOT_FOUND', message: 'No unit is registered with that serial number' });
-    const today = this.today();
+    const today = await this.companyDay(companyId);
     const out = [];
     for (const r of rows) {
       const events = await this.prisma.$queryRaw<{ action: string; fromStatus: string | null; toStatus: string; note: string | null; at: Date; invoiceNumber: string | null }[]>(Prisma.sql`
@@ -264,7 +268,7 @@ export class SerialsService {
     });
     await this.audit.record({ companyId, userId, action: `SERIAL_${action.toUpperCase()}`, entity: 'serial_units', entityId: id, after: { note } });
     const [row] = await this.prisma.$queryRaw<Row[]>(this.select(Prisma.sql`WHERE s.id = ${updated.id}::uuid`, 1));
-    return this.view(row, this.today());
+    return this.view(row, await this.companyDay(companyId));
   }
 
   /**
