@@ -59,6 +59,7 @@ const vmReady =
     await prisma.$executeRawUnsafe('TRUNCATE companies CASCADE');
     for (const stmt of [
       `INSERT INTO companies(id,code,"nameEn","nameAr","updatedAt") VALUES ('${COMPANY}','CO','Company','شركة',now())`,
+      `INSERT INTO users(id,"companyId",username,"fullNameEn","fullNameAr","passwordHash","updatedAt") VALUES ('${USER_A}','${COMPANY}','u0','U0','م','x',now()),('${USER_B}','${COMPANY}','u1','U1','م','x',now()),('${USER_C}','${COMPANY}','u2','U2','م','x',now())`,
       `INSERT INTO branches(id,"companyId",code,"nameEn","nameAr","updatedAt") VALUES ('${BRANCH_A}','${COMPANY}','A','A','أ',now()),('${BRANCH_B}','${COMPANY}','B','B','ب',now())`,
       `INSERT INTO warehouses(id,"companyId","branchId",code,"nameEn","nameAr","isDefault","isActive","updatedAt") VALUES ('${FROM}','${COMPANY}','${BRANCH_A}','FROM','From','من',true,true,now()),('${TO}','${COMPANY}','${BRANCH_B}','TO','To','إلى',true,true,now())`,
       `INSERT INTO items(id,"companyId",code,"nameEn","nameAr",unit,"isStockTracked","requiresBatch","useFefo","salePrice","purchasePrice","updatedAt") VALUES('${ITEM}','${COMPANY}','I-1','Item','صنف','piece',true,false,true,0,0,now())`,
