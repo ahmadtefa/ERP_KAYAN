@@ -788,6 +788,8 @@ void main() {
       expect(body['expiryDate'], '2027-02-01');
       expect(body['storageLocationId'], 'loc-1');
       expect(body['itemId'], 'item-1');
+      // A permanent key for this one action, so a retry books the goods once.
+      expect(body['requestKey'], startsWith('lot-'));
       // Every shelf lookup was narrowed to the warehouse receiving the goods.
       // The dialog also prefetches the full list for the lots that already
       // name a shelf, and that call carries no warehouse, so requiring every
