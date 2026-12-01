@@ -291,6 +291,16 @@ const vmReady =
     expect((await lot(WAREHOUSE)).r).toBe('8.0000');
   });
 
+  it('a receipt voucher for a lot-controlled item is refused unless it names an existing lot', async () => {
+    const receipt = (lines: unknown[], key: string) => documents.create(COMPANY, BRANCH, USER, {
+      kind: 'adjustment', voucherKind: 'RECEIPT', documentDate: '2026-11-08', toWarehouseId: WAREHOUSE, branchId: BRANCH,
+      reason: 'delivery', counterpartyName: 'Supplier', idempotencyKey: key, lines,
+    } as never);
+    const err = await failure(receipt([{ itemId: ITEM, quantity: 3, unitCost: 5 }], 'receipt-no-lot-1'));
+    expect(err?.code).toBe('STOCKVOUCHER_LOT_REQUIRED');
+    await expect(receipt([{ itemId: ITEM, quantity: 3, unitCost: 5, batchId: await batch() }], 'receipt-with-lot-1')).resolves.toBeDefined();
+  });
+
   it('write-off drains the named shelf and the lot, and the warehouse balance follows', async () => {
     const id = await writeOff({ batchId: await batch(), storageLocationId: SHELF });
     const before = await wh(WAREHOUSE);

@@ -467,7 +467,7 @@ export class StockDocumentsService {
       for (const [index, raw] of dto.lines.entries()) {
         const item = await itemModel.findFirst({
           where: { id: raw.itemId, companyId, deletedAt: null },
-          select: { id: true, isStockTracked: true, code: true, unit: true, units: true, purchasePrice: true },
+          select: { id: true, isStockTracked: true, code: true, unit: true, units: true, purchasePrice: true, requiresBatch: true },
         });
         if (!item) throw new BadRequestException({ code: 'LINE_ITEM_MISSING', message: `Line ${index + 1}: the item does not exist` });
         if (!item.isStockTracked) {
@@ -582,6 +582,15 @@ export class StockDocumentsService {
           });
           if (!lot) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_LOT_MISMATCH', message: `Line ${index + 1}: the lot does not belong to this item or is not in this warehouse` });
           batchId = lot.id;
+        }
+        // A lot-controlled item comes in through its lot: a voucher that adds stock without naming
+        // a lot would put goods on the shelf that no lot card owns, and expiry control would miss them.
+        if (!batchId && item.requiresBatch && (voucherKind === 'RECEIPT' || (kind === StockDocumentKind.ADJUSTMENT && !voucherKind && quantity.isPositive()))) {
+          throw new BadRequestException({
+            code: 'STOCKVOUCHER_LOT_REQUIRED',
+            message: `Line ${index + 1}: item ${item.code} is lot-controlled. Receive it from the lots screen, or choose the existing lot on this line.`,
+            params: { line: String(index + 1), code: item.code },
+          });
         }
         // On a transfer the named shelf is the one the goods leave from, in the
         // source warehouse; on every other document it is in the document's
@@ -887,7 +896,7 @@ export class StockDocumentsService {
         if (raw.id && (!old || used.has(raw.id))) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_ID_INVALID', message: `Line ${index + 1}: invalid or duplicate line id` });
         if (raw.id) used.add(raw.id);
         if (raw.unitId) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_UNIT_NAME_REQUIRED', message: `Line ${index + 1}: use unitName when editing a voucher` });
-        const item = await tx.item.findFirst({ where: { id: raw.itemId, companyId, deletedAt: null }, select: { id: true, isStockTracked: true, code: true, unit: true, units: true, purchasePrice: true } });
+        const item = await tx.item.findFirst({ where: { id: raw.itemId, companyId, deletedAt: null }, select: { id: true, isStockTracked: true, code: true, unit: true, units: true, purchasePrice: true, requiresBatch: true } });
         if (!item || !item.isStockTracked) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_ITEM_MISSING', message: `Line ${index + 1}: the stock item does not exist` });
         const entered = parseDocumentQuantity(raw.quantity, `Line ${index + 1} quantity`);
         if ((document.voucherKind === 'RECEIPT' && !entered.isPositive()) ||
@@ -950,6 +959,13 @@ export class StockDocumentsService {
           if (storageLocationId && !(await tx.storageLocation.findFirst({ where: { id: storageLocationId, companyId, warehouseId: dto.toWarehouseId }, select: { id: true } }))) {
             throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_LOCATION_INVALID', message: `Line ${index + 1}: the shelf does not belong to this warehouse`, params: { line: String(index + 1) } });
           }
+        }
+        if (!batchId && item.requiresBatch && document.voucherKind === 'RECEIPT') {
+          throw new BadRequestException({
+            code: 'STOCKVOUCHER_LOT_REQUIRED',
+            message: `Line ${index + 1}: item ${item.code} is lot-controlled. Receive it from the lots screen, or choose the existing lot on this line.`,
+            params: { line: String(index + 1), code: item.code },
+          });
         }
         lines.push({ id: old?.id ?? randomUUID(), itemId: item.id, lineNumber: index + 1, quantity, unitCost, unitName, unitFactor, unitQuantity, notes: raw.notes ?? null, batchId, storageLocationId });
       }

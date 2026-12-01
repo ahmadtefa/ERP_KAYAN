@@ -238,6 +238,10 @@ const Map<String, List<String>> codedRefusals = {
     'غيّر مستخدم آخر هذا الصنف أثناء تعديلك، فلم يُحفظ ما كتبته حتى لا يطمس تعديله. حدّث شاشة الأصناف، راجع القيم الجديدة، ثم أعد إدخال تعديلك واحفظه.',
     'Someone else changed this item while you were editing it, so your change was not saved over theirs. Refresh the items screen, review the new values, then enter your change again and save.',
   ],
+  'STOCKVOUCHER_LOT_REQUIRED': [
+    'هذا الصنف يخضع للتتبع بالتشغيلات، ولا يجوز إضافة رصيد منه بسند دون تحديد التشغيلة. استلمه من شاشة التشغيلات، أو اختر في هذا السطر تشغيلة موجودة ثم احفظ السند.',
+    'This item is lot-controlled, so stock cannot be added to it on a voucher without naming a lot. Receive it from the lots screen, or choose an existing lot on this line and save the voucher again.',
+  ],
   'REQUEST_KEY_REUSED': [
     'استُخدم رمز هذا الطلب من قبل لعملية مختلفة، فلم تُنفَّذ العملية الحالية. أعد فتح الشاشة لتبدأ طلباً جديداً ثم أعد إدخال البيانات واحفظ.',
     'This request code was already used for a different operation, so the current one was not carried out. Reopen the screen to start a new request, then enter the details again and save.',

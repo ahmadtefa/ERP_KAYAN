@@ -830,10 +830,15 @@ class _StockVoucherCreateScreenState
     final api = ref.read(apiClientProvider);
     if (user?.branchId == null) throw StateError('No user branch');
     final centers = (user?.can('accounting.costcenters.read') ?? false)
-        ? api.getList(
-            '/accounting/cost-centers',
-            query: {'pageSize': 100, 'page': 1},
-          )
+        ? api
+              .getList(
+                '/accounting/cost-centers',
+                query: {'pageSize': 100, 'page': 1},
+              )
+              // The warehouse-only edition closes the accounting routes: a refused list means "no
+              // centres to choose from" (the server picks the company's default), never a voucher
+              // screen that cannot open.
+              .catchError((Object _) => <Json>[])
         : Future.value(<Json>[]);
     final options = await Future.wait([
       api.getList('/inventory/items', query: {'pageSize': 200, 'page': 1}),

@@ -17,6 +17,7 @@ const document = {
 };
 const service = {
   findOne: jest.fn().mockResolvedValue(document),
+  assertDocumentWarehouseAccess: jest.fn().mockResolvedValue(undefined),
   transitionVoucher: jest.fn().mockResolvedValue({ id: 'document' }),
   updateVoucher: jest.fn().mockResolvedValue({ id: 'document' }),
   create: jest.fn().mockResolvedValue({ id: 'document' }),
