@@ -14,6 +14,14 @@ const Map<String, List<String>> codedRefusals = {
     'تغيّر المستند بعد أن فتحته. أعد تحميله ثم أعد التصحيح. لم يُحفظ شيء.',
     'The document changed after you opened it. Reload it and correct again. Nothing was saved.',
   ],
+  'STOCKTAKE_REJECT_STAGE': [
+    'لا يمكن إرجاع الجرد إلى العد إلا وهو بانتظار المراجعة. أعد تحميل الجرد واختر الإجراء المناسب لحالته الحالية. لم يتغير شيء.',
+    'A count can be sent back to counting only while it waits for review. Reload the count and choose the action that fits its current stage. Nothing changed.',
+  ],
+  'STOCKTAKE_REVIEW_CHANGED': [
+    'تغيّر الجرد بعد أن فتحته: عالجه شخص آخر قبل لحظة. أعد تحميله ثم أعد المحاولة. لم يتغير شيء.',
+    'The count changed after you opened it: someone else handled it a moment ago. Reload it and try again. Nothing changed.',
+  ],
   'STOCK_TAKE_NOT_COUNTING': [
     'لا يمكن إضافة موقع لأن الجرد ليس في مرحلة العد. افتح جردًا في مرحلة العد أو ابدأ جردًا جديدًا. ما أدخلته محفوظ.',
     'A location cannot be added because the count is not open for counting. Open a count that is in the counting stage or start a new count. What you entered is kept.',

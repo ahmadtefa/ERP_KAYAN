@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/error/module_refusals.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
@@ -418,8 +419,10 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
                             jsonEncode({'key': requestKey, 'body': body}),
                           );
                           if (!ok) {
-                            throw const ValidationFailure(
-                              'The recovery record could not be saved. No request was sent.',
+                            throw ValidationFailure(
+                              _arabic
+                                  ? 'تعذّر حفظ سجل الاسترداد، ولم يُرسل الطلب. حاول مرة أخرى.'
+                                  : 'The recovery record could not be saved. No request was sent.',
                             );
                           }
                           pending = {'key': requestKey, 'body': body};
@@ -429,14 +432,29 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
                             idempotencyKey: requestKey,
                           );
                           if (!await preferences.remove(recoveryScope)) {
-                            throw const ValidationFailure(
-                              'The count may have opened. Keep this request for verification.',
+                            throw ValidationFailure(
+                              _arabic
+                                  ? 'قد يكون الجرد قد فُتح. أبقِ هذه المحاولة للتحقق قبل أي محاولة جديدة.'
+                                  : 'The count may have opened. Keep this request for verification.',
                             );
                           }
                           if (dialogContext.mounted) {
                             Navigator.pop(dialogContext, result);
                           }
                         } catch (error) {
+                          // A coded refusal (bad request, forbidden, missing,
+                          // conflict, unprocessable) means the server did not
+                          // open the count: there is nothing to verify, and
+                          // keeping the record would block this person's open
+                          // button forever. An unknown outcome (network, 5xx,
+                          // timeout) keeps the record and the block.
+                          final refused = error is ApiFailure &&
+                              const {400, 403, 404, 409, 422}
+                                  .contains(error.statusCode);
+                          if (refused) {
+                            await preferences.remove(recoveryScope);
+                            pending = null;
+                          }
                           if (dialogContext.mounted) {
                             setDialogState(() => blocked = pending != null);
                             await showAppError(dialogContext, error);
@@ -1116,11 +1134,19 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                         await widget.onChanged('locations');
                       } catch (e) {
                         if (dialogContext.mounted) {
+                          // The server names the reason (lot required,
+                          // location inactive, wrong warehouse, count not
+                          // open). Show that sentence when it is a reviewed
+                          // one, and the generic line only when it is not.
+                          final code = e is ApiFailure ? e.code : null;
+                          final refusal = code == null ? null : moduleRefusals[code];
                           setDialog(() {
-                            error = _t(
-                              'تعذرت إضافة الموقع. راجع الصنف والدفعة والموقع وحالة الجرد؛ إدخالاتك محفوظة.',
-                              'Location was not added. Check the item, batch, location and count status; your input is kept.',
-                            );
+                            error = refusal != null
+                                ? refusal[_ar ? 0 : 1]
+                                : _t(
+                                    'تعذرت إضافة الموقع. راجع الصنف والدفعة والموقع وحالة الجرد؛ إدخالاتك محفوظة.',
+                                    'Location was not added. Check the item, batch, location and count status; your input is kept.',
+                                  );
                             saving = false;
                           });
                         }
