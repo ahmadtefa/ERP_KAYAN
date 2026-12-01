@@ -242,10 +242,6 @@ const Map<String, List<String>> codedRefusals = {
     'هذا الصنف يخضع للتتبع بالتشغيلات، ولا يجوز إضافة رصيد منه بسند دون تحديد التشغيلة. استلمه من شاشة التشغيلات، أو اختر في هذا السطر تشغيلة موجودة ثم احفظ السند.',
     'This item is lot-controlled, so stock cannot be added to it on a voucher without naming a lot. Receive it from the lots screen, or choose an existing lot on this line and save the voucher again.',
   ],
-  'REQUEST_KEY_REUSED': [
-    'استُخدم رمز هذا الطلب من قبل لعملية مختلفة، فلم تُنفَّذ العملية الحالية. أعد فتح الشاشة لتبدأ طلباً جديداً ثم أعد إدخال البيانات واحفظ.',
-    'This request code was already used for a different operation, so the current one was not carried out. Reopen the screen to start a new request, then enter the details again and save.',
-  ],
   'LOT_REQUEST_KEY_INVALID': [
     'رمز الطلب المرسل غير صالح، فلم يُسجَّل الاستلام. أعد فتح الشاشة ثم أعد المحاولة، وإن تكرر ذلك فأبلغ الدعم الفني.',
     'The request code sent is not valid, so the receipt was not recorded. Reopen the screen and try again, and contact support if it happens again.',
