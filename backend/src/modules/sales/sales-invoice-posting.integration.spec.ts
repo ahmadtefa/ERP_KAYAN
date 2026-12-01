@@ -45,6 +45,13 @@ const INVOICE = '77777777-7777-4777-8777-777777777777';
 const LINE = '88888888-8888-4888-8888-888888888888';
 
 const D = (value: string | number) => new Prisma.Decimal(value);
+/// Lot dates are relative to the run day: a hardcoded "future" date quietly
+/// becomes the past, and a fresh-lot test then fails for the wrong reason.
+const isoDaysAhead = (days: number) => {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
 
 const migrationsDir = join(process.cwd(), 'prisma', 'migrations');
 
@@ -280,8 +287,8 @@ const vmLacksDynamicImport = !(
     });
 
     it('posts a real invoice, taking the nearest expiry and costing it from that lot', async () => {
-      const soon = await seedLot(db, 'L-SOON', 10, '2026-12-01', 5);
-      const late = await seedLot(db, 'L-LATE', 10, '2027-12-31', 7);
+      const soon = await seedLot(db, 'L-SOON', 10, isoDaysAhead(30), 5);
+      const late = await seedLot(db, 'L-LATE', 10, isoDaysAhead(365), 7);
       await seedShelf(db, 20, 120);
       await seedDraftInvoice(db, 4);
       const { service } = serviceWith(db);
@@ -310,7 +317,7 @@ const vmLacksDynamicImport = !(
     });
 
     it('writes a balanced journal entry, one per document', async () => {
-      await seedLot(db, 'L-1', 10, '2027-12-31', 5);
+      await seedLot(db, 'L-1', 10, isoDaysAhead(365), 5);
       await seedShelf(db, 10, 50);
       await seedDraftInvoice(db, 2);
       const { service } = serviceWith(db);
@@ -341,7 +348,7 @@ const vmLacksDynamicImport = !(
     });
 
     it('refuses to post the same invoice twice, and issues nothing the second time', async () => {
-      const lot = await seedLot(db, 'L-1', 10, '2027-12-31', 5);
+      const lot = await seedLot(db, 'L-1', 10, isoDaysAhead(365), 5);
       await seedShelf(db, 10, 50);
       await seedDraftInvoice(db, 2);
       const { service } = serviceWith(db);
@@ -358,8 +365,8 @@ const vmLacksDynamicImport = !(
     });
 
     it('reverses the invoice back into the very lots it came from', async () => {
-      const soon = await seedLot(db, 'L-SOON', 10, '2026-12-01', 5);
-      const late = await seedLot(db, 'L-LATE', 10, '2027-12-31', 7);
+      const soon = await seedLot(db, 'L-SOON', 10, isoDaysAhead(30), 5);
+      const late = await seedLot(db, 'L-LATE', 10, isoDaysAhead(365), 7);
       await seedShelf(db, 20, 120);
       await seedDraftInvoice(db, 14);
       const { service } = serviceWith(db);
@@ -393,7 +400,7 @@ const vmLacksDynamicImport = !(
     });
 
     it('writes the mirror journal entry and leaves the original in the books', async () => {
-      await seedLot(db, 'L-1', 10, '2027-12-31', 5);
+      await seedLot(db, 'L-1', 10, isoDaysAhead(365), 5);
       await seedShelf(db, 10, 50);
       await seedDraftInvoice(db, 2);
       const { service } = serviceWith(db);
@@ -414,7 +421,7 @@ const vmLacksDynamicImport = !(
     });
 
     it('refuses a second reversal instead of returning the stock twice', async () => {
-      const lot = await seedLot(db, 'L-1', 10, '2027-12-31', 5);
+      const lot = await seedLot(db, 'L-1', 10, isoDaysAhead(365), 5);
       await seedShelf(db, 10, 50);
       await seedDraftInvoice(db, 2);
       const { service } = serviceWith(db);
@@ -432,8 +439,8 @@ const vmLacksDynamicImport = !(
     });
 
     it('keeps the books level through a full post-and-reverse cycle', async () => {
-      const a = await seedLot(db, 'L-A', 6, '2026-11-30', 4);
-      const b = await seedLot(db, 'L-B', 6, '2027-01-31', 9);
+      const a = await seedLot(db, 'L-A', 6, isoDaysAhead(30), 4);
+      const b = await seedLot(db, 'L-B', 6, isoDaysAhead(90), 9);
       await seedShelf(db, 12, 78);
       await seedDraftInvoice(db, 9);
       const { service } = serviceWith(db);

@@ -31,6 +31,13 @@ const ITEM = '55555555-5555-4555-8555-555555555555';
 
 const D = (v: string | number) => new Prisma.Decimal(v);
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+/// Lot dates are relative to the run day: a hardcoded "future" date quietly
+/// becomes the past, and a fresh-lot test then fails for the wrong reason.
+const isoDaysAhead = (days: number) => {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
 
 const migrationsDir = join(process.cwd(), 'prisma', 'migrations');
 
@@ -195,9 +202,9 @@ const vmLacksDynamicImport = !(
   });
 
   it('takes the nearest expiry first (FEFO)', async () => {
-    const late = await seedLot(db, 'L-LATE', 100, '2027-12-31');
-    const soon = await seedLot(db, 'L-SOON', 100, '2026-12-01');
-    const mid = await seedLot(db, 'L-MID', 100, '2027-06-30');
+    const late = await seedLot(db, 'L-LATE', 100, isoDaysAhead(365));
+    const soon = await seedLot(db, 'L-SOON', 100, isoDaysAhead(30));
+    const mid = await seedLot(db, 'L-MID', 100, isoDaysAhead(180));
     await seedShelf(db, 300, 1500);
 
     const { service } = serviceWith(db);
@@ -218,7 +225,7 @@ const vmLacksDynamicImport = !(
       D(10),
     );
 
-    // The 2026 lot must be the one that moved.
+    // The soonest lot must be the one that moved.
     expect(await remaining(db, soon)).toBe(90);
     expect(await remaining(db, mid)).toBe(100);
     expect(await remaining(db, late)).toBe(100);
@@ -227,8 +234,8 @@ const vmLacksDynamicImport = !(
   });
 
   it('splits one line across several lots when the first cannot cover it, and records each lot', async () => {
-    const soon = await seedLot(db, 'L-SOON', 4, '2026-12-01');
-    const mid = await seedLot(db, 'L-MID', 30, '2027-06-30');
+    const soon = await seedLot(db, 'L-SOON', 4, isoDaysAhead(30));
+    const mid = await seedLot(db, 'L-MID', 30, isoDaysAhead(180));
     await seedShelf(db, 34, 170);
 
     const referenceId = '22222222-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -301,7 +308,7 @@ const vmLacksDynamicImport = !(
   });
 
   it('refuses a sale larger than the valid lots hold, without taking a partial quantity', async () => {
-    const soon = await seedLot(db, 'L-SOON', 4, '2026-12-01');
+    const soon = await seedLot(db, 'L-SOON', 4, isoDaysAhead(30));
     await seedShelf(db, 4, 20);
 
     const { service } = serviceWith(db);
@@ -329,8 +336,8 @@ const vmLacksDynamicImport = !(
   });
 
   it('keeps the lots, the shelf and the branch books in agreement after an issue', async () => {
-    const a = await seedLot(db, 'L-A', 6, '2026-12-01');
-    const b = await seedLot(db, 'L-B', 20, '2027-06-30');
+    const a = await seedLot(db, 'L-A', 6, isoDaysAhead(30));
+    const b = await seedLot(db, 'L-B', 20, isoDaysAhead(180));
     await seedShelf(db, 26, 130);
 
     const { service } = serviceWith(db);
@@ -424,7 +431,7 @@ const vmLacksDynamicImport = !(
   });
 
   it('cannot hand out more than a lot holds, even if the request asks twice', async () => {
-    const only = await seedLot(db, 'L-ONE', 3, '2027-01-01');
+    const only = await seedLot(db, 'L-ONE', 3, isoDaysAhead(30));
     await seedShelf(db, 6, 30);
 
     const { service } = serviceWith(db);

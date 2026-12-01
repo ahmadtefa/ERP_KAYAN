@@ -16,6 +16,7 @@ import { orderConversionIdentity } from '../../common/units/order-conversion-ide
 import { orderCreationIdentity, OrderCreationDuplicateError } from '../../common/units/order-creation-identity';
 import { planDraftOrderEdit } from '../../common/units/order-draft-edit';
 import { assertActiveOrderAllocations } from '../../common/units/order-amendment-allocation';
+import { syncPurchaseOrderStatusFromPosted } from '../../common/units/order-invoice-reconciliation';
 import { historicalOrderUnit, TrustedOrderUnit } from '../../common/units/order-conversion-unit';
 import { CompanySettingsService } from '../../common/settings/company-settings.module';
 import {
@@ -338,13 +339,11 @@ export class PurchaseOrdersService {
       // Prisma timestamps use millisecond resolution. Ensure successive edits
       // always produce a distinct optimistic version even within the same ms.
       const updatedAt = new Date(Math.max(Date.now(), order.updatedAt.getTime() + 1));
-      const status = approved
-        ? order.lines.every((line, index) => line.invoicedQuantity.equals(planned.lines[index].quantity))
-          ? OrderStatus.FULFILLED
-          : order.lines.every(line => line.invoicedQuantity.isZero()) ? OrderStatus.APPROVED : OrderStatus.PARTIALLY_FULFILLED
-        : order.status;
       await tx.purchaseOrder.update({ where: { id }, data: { subTotal: planned.subTotal, taxAmount: planned.taxAmount,
-        totalAmount: planned.totalAmount, status, updatedBy: userId, updatedAt } });
+        totalAmount: planned.totalAmount, updatedBy: userId, updatedAt } });
+      // Status comes from what was actually received (posted invoices), not
+      // from the allocation counters: drafts never mark an order supplied.
+      if (approved) await syncPurchaseOrderStatusFromPosted(tx, companyId, id);
       const inserted = await tx.$queryRaw<Array<{ orderId: string }>>(Prisma.sql`
         INSERT INTO order_creation_requests ("companyId", "branchId", kind, "requestKey", "requestHash", "orderId")
         VALUES (${companyId}::uuid, ${branchId}::uuid, ${operation}, ${identity.key}, ${identity.hash}, ${id}::uuid)
@@ -558,9 +557,10 @@ export class PurchaseOrdersService {
           where: { id: entry.lineId }, data: { invoicedQuantity: { increment: entry.quantity } },
         });
       }
-      const lines = await tx.purchaseOrderLine.findMany({ where: { orderId: id } });
-      const complete = lines.every((line) => line.invoicedQuantity.greaterThanOrEqualTo(line.quantity));
-      await tx.purchaseOrder.update({ where: { id }, data: { status: complete ? OrderStatus.FULFILLED : OrderStatus.PARTIALLY_FULFILLED } });
+      // No status advance here: the order only moves when goods are actually
+      // received, i.e. when an invoice is POSTED. The invoicedQuantity counters
+      // above still reserve the quantities so a second draft cannot over-invoice
+      // the order. syncPurchaseOrderStatusFromPosted runs in the posting path.
       await this.audit.recordRequired({ companyId, userId, action: 'CREATE', entity: 'purchase_invoices',
         entityId: invoice.id, after: { invoiceNumber: invoice.invoiceNumber, totalAmount: invoice.totalAmount.toFixed(MONEY_SCALE) } }, tx);
       await this.audit.recordRequired({ companyId, userId, action: 'INVOICE', entity: 'purchase_orders',

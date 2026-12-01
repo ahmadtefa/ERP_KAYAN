@@ -26,7 +26,7 @@ import { orderConversionIdentity } from '../../common/units/order-conversion-ide
 import { selectedOrderLineQuantities } from '../../common/units/order-conversion-selection';
 import { planOrderReallocation } from '../../common/units/order-reallocation';
 import { createHash } from 'node:crypto';
-import { releaseOrderAllocations } from '../../common/units/order-invoice-reconciliation';
+import { releaseOrderAllocations, syncPurchaseOrderStatusFromPosted } from '../../common/units/order-invoice-reconciliation';
 import {
   defaultUnitPrice,
   parseDocumentQuantity,
@@ -662,11 +662,10 @@ export class PurchaseInvoicesService {
       for (const line of order.lines) await tx.purchaseOrderLine.update({
         where: { id: line.id }, data: { invoicedQuantity: counters.get(line.id)! },
       });
-      const complete = order.lines.every((line) => counters.get(line.id)!.greaterThanOrEqualTo(line.quantity));
-      const none = order.lines.every((line) => counters.get(line.id)!.isZero());
-      await tx.purchaseOrder.update({ where: { id: orderId }, data: {
-        status: none ? OrderStatus.APPROVED : complete ? OrderStatus.FULFILLED : OrderStatus.PARTIALLY_FULFILLED,
-      } });
+      // A draft edit never moves the order status: it comes from posted
+      // invoices only. Re-syncing also repairs orders whose status was
+      // advanced by an older draft.
+      await syncPurchaseOrderStatusFromPosted(tx, companyId, orderId);
       await this.audit.recordRequired({
         companyId, userId, action: 'AMEND_ORDER_ALLOCATION', entity: 'purchase_invoices', entityId: id,
         before: { totalAmount: invoice.totalAmount.toFixed(MONEY_SCALE), allocations: invoice.lines.map((line) => ({ orderLineId: line.orderLineId, quantity: line.quantity.toFixed(MONEY_SCALE) })) },
@@ -707,6 +706,7 @@ export class PurchaseInvoicesService {
           throw new BadRequestException({ code: 'INVOICE_CHANGED_RELOAD', message: 'Invoice was posted or cancelled concurrently' });
         }
         await releaseOrderAllocations(tx, 'purchase', companyId, orderId, invoice.lines);
+        await syncPurchaseOrderStatusFromPosted(tx, companyId, orderId);
       }
       const claimed = await tx.purchaseInvoice.updateMany({
         where: { id, companyId, branchId, status: InvoiceStatus.DRAFT, deletedAt: null },
@@ -933,6 +933,12 @@ export class PurchaseInvoicesService {
         data: { journalEntryId: journal.id },
       });
 
+      if (invoice.purchaseOrderId) {
+        // Goods are received now, so the order advances: its status comes from
+        // posted invoices only, never from drafts.
+        await syncPurchaseOrderStatusFromPosted(tx, companyId, invoice.purchaseOrderId);
+      }
+
       await this.audit.recordRequired({
         companyId, userId, action: 'POST', entity: 'purchase_invoices', entityId: id,
         before: { status: InvoiceStatus.DRAFT },
@@ -989,6 +995,11 @@ export class PurchaseInvoicesService {
       });
       if (claimedInvoice.count !== 1) {
         throw new BadRequestException({ code: 'ALREADY_REVERSED', message: 'This invoice has already been reversed' });
+      }
+      if (invoice.purchaseOrderId) {
+        // The invoice no longer counts as received; the order falls back to
+        // what the remaining posted invoices cover.
+        await syncPurchaseOrderStatusFromPosted(tx, companyId, invoice.purchaseOrderId);
       }
       const activeReturns = await tx.purchaseInvoice.count({
         where: {

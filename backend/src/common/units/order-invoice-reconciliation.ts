@@ -40,12 +40,58 @@ export async function releaseOrderAllocations(
     if (kind === 'sales') await tx.salesOrderLine.update({ where: { id }, data: { invoicedQuantity: { decrement: quantity } } });
     else await tx.purchaseOrderLine.update({ where: { id }, data: { invoicedQuantity: { decrement: quantity } } });
   }
-  const lines = kind === 'sales'
-    ? await tx.salesOrderLine.findMany({ where: { orderId } })
-    : await tx.purchaseOrderLine.findMany({ where: { orderId } });
-  const status = lines.every((line) => line.invoicedQuantity.isZero()) ? OrderStatus.APPROVED
-    : lines.every((line) => line.invoicedQuantity.greaterThanOrEqualTo(line.quantity)) ? OrderStatus.FULFILLED
-    : OrderStatus.PARTIALLY_FULFILLED;
-  if (kind === 'sales') await tx.salesOrder.update({ where: { id: orderId }, data: { status } });
-  else await tx.purchaseOrder.update({ where: { id: orderId }, data: { status } });
+  if (kind === 'sales') {
+    const lines = await tx.salesOrderLine.findMany({ where: { orderId } });
+    const status = lines.every((line) => line.invoicedQuantity.isZero()) ? OrderStatus.APPROVED
+      : lines.every((line) => line.invoicedQuantity.greaterThanOrEqualTo(line.quantity)) ? OrderStatus.FULFILLED
+      : OrderStatus.PARTIALLY_FULFILLED;
+    await tx.salesOrder.update({ where: { id: orderId }, data: { status } });
+  }
+  // For purchase the caller syncs the order with syncPurchaseOrderStatusFromPosted
+  // after its own state change lands: a purchase order tracks what was actually
+  // received (posted invoices), not drafts, and a reversed invoice only stops
+  // counting once it is marked REVERSED.
+}
+
+/**
+ * Recomputes a purchase order's status from what was actually received: POSTED
+ * invoices only. A draft invoice reserves quantities (the invoicedQuantity
+ * counters keep over-invoicing out) but must never mark goods as supplied, so
+ * order status is derived here rather than from the allocation counters.
+ *
+ * The order row is locked first so two postings of the same order cannot both
+ * advance it from a stale read. Draft and cancelled orders are left alone.
+ */
+export async function syncPurchaseOrderStatusFromPosted(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  orderId: string,
+): Promise<void> {
+  const locked = await tx.$queryRaw<Array<{ id: string; status: OrderStatus }>>(Prisma.sql`
+    SELECT id, status FROM purchase_orders
+    WHERE id = ${orderId}::uuid AND "companyId" = ${companyId}::uuid AND "deletedAt" IS NULL
+    FOR UPDATE
+  `);
+  if (locked.length !== 1) throw new BadRequestException({ code: 'ORDER_REVIEW_REQUIRED', message: 'Related order is missing; manual review required' });
+  if (locked[0].status === OrderStatus.DRAFT || locked[0].status === OrderStatus.CANCELLED) return;
+  const lines = await tx.purchaseOrderLine.findMany({ where: { orderId }, select: { id: true, quantity: true } });
+  const postedLines = await tx.purchaseInvoiceLine.findMany({
+    where: {
+      orderLineId: { in: lines.map((line) => line.id) },
+      invoice: { companyId, purchaseOrderId: orderId, status: 'POSTED', deletedAt: null },
+    },
+    select: { orderLineId: true, quantity: true },
+  });
+  const received = new Map<string, Prisma.Decimal>();
+  for (const line of postedLines) {
+    if (!line.orderLineId) continue;
+    received.set(line.orderLineId, (received.get(line.orderLineId) ?? new Prisma.Decimal(0)).plus(line.quantity));
+  }
+  const receivedOf = (id: string) => received.get(id) ?? new Prisma.Decimal(0);
+  const status = lines.every((line) => receivedOf(line.id).greaterThanOrEqualTo(line.quantity))
+    ? OrderStatus.FULFILLED
+    : lines.some((line) => receivedOf(line.id).greaterThan(0))
+      ? OrderStatus.PARTIALLY_FULFILLED
+      : OrderStatus.APPROVED;
+  if (status !== locked[0].status) await tx.purchaseOrder.update({ where: { id: orderId }, data: { status } });
 }
