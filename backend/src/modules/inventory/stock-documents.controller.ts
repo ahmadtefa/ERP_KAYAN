@@ -189,9 +189,9 @@ export class StockDocumentsController {
 
   @Post('vouchers/:id/reverse')
   // Reversal undoes an approved, posted document, so it sits with whoever can
-  // review vouchers - not with the post key a storekeeper holds (main's go on
-  // review 400, 1 Dec 2026). A single-admin company is unaffected: the admin
-  // and warehouse-manager roles carry inventory.stock.review.
+  // review vouchers - not with the post key a storekeeper holds. A
+  // single-admin company is unaffected: the admin and warehouse-manager roles
+  // carry inventory.stock.review.
   @RequirePermissions('inventory.stock.review')
   async reverseVoucherForStorekeeper(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const document = await this.assertDocumentAccess(user, id, 'reverse');
@@ -283,6 +283,11 @@ export class StockDocumentsController {
     // need the write-off grant, not only the general stock-adjust or voucher-post grant.
     if ((action === 'reverse' || action === 'post') && kind === 'WRITE_OFF' && !user.isSuperAdmin && !user.permissions.includes('inventory.writeoff.post')) {
       throw new ForbiddenException({ code: 'STOCK_DOCUMENTS_CREATE_E132', message: 'Missing permission: inventory.writeoff.post. Ask an administrator to grant it to your role.', params: { permission: 'inventory.writeoff.post' } });
+    }
+    // Reversing a voucher sits with whoever can review vouchers: the general
+    // reverse route must not be a way around the voucher route's bar.
+    if (action === 'reverse' && document?.voucherKind && !user.isSuperAdmin && !user.permissions.includes('inventory.stock.review')) {
+      throw new ForbiddenException({ code: 'STOCK_DOCUMENTS_CREATE_E132', message: 'Missing permission: inventory.stock.review. Ask an administrator to grant it to your role.', params: { permission: 'inventory.stock.review' } });
     }
     if (kind === 'TRANSFER') {
       if (action === 'view') {

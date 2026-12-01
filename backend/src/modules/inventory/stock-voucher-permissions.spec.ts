@@ -94,6 +94,17 @@ describe('stock voucher workflow HTTP permissions', () => {
         expect((await call('inventory.stock.review')).status).toBe(201);
         expect(service.reverse).toHaveBeenCalled();
       }
+      {
+        // The general reverse route must not be a way around the voucher
+        // route's bar: a voucher still needs the review privilege there.
+        service.reverse.mockClear();
+        const call = (permissions:string) => fetch(`http://127.0.0.1:${port}/inventory/stock-documents/doc/reverse`,
+          {method:'POST',headers:{'x-permissions':permissions,'content-type':'application/json'},body:'{}'});
+        expect((await call('inventory.stock.adjust')).status).toBe(403);
+        expect(service.reverse).not.toHaveBeenCalled();
+        expect((await call('inventory.stock.adjust,inventory.stock.review')).status).toBe(201);
+        expect(service.reverse).toHaveBeenCalled();
+      }
     } finally { await app.close(); }
   });
 });
