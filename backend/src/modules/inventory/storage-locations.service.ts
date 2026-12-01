@@ -267,6 +267,32 @@ export class StorageLocationsService {
       }
     }
 
+    if (input.isActive === false && existing.isActive) {
+      // Switching a shelf off is what removing it is, minus the delete: goods
+      // left on it could no longer be put away or moved with the shelf tools,
+      // and shelves under it would stay open for new stock beneath a closed one.
+      const activeChildren = await this.prisma.storageLocation.count({
+        where: { parentId: id, deletedAt: null, isActive: true },
+      });
+      if (activeChildren > 0) {
+        throw new ConflictException({ code: 'LOCATION_DEACTIVATE_HAS_CHILDREN', message: `لا يمكن إيقاف موقع تحته ${activeChildren} موقعًا فرعيًا مفعّلًا؛ أوقفها أولًا. / ` +
+            `This location has ${activeChildren} active sub-location(s); deactivate them first.`, params: { count: String(activeChildren) } });
+      }
+      const heldRows = await this.prisma.$queryRaw<Array<{ quantity: Prisma.Decimal | null }>>(
+        Prisma.sql`
+          SELECT SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS "quantity"
+            FROM "stock_movements"
+           WHERE "companyId" = ${companyId}::uuid
+             AND "storageLocationId" = ${id}::uuid
+        `,
+      );
+      const held = heldRows[0]?.quantity ?? null;
+      if (held && !new Prisma.Decimal(held).isZero()) {
+        throw new ConflictException({ code: 'LOCATION_DEACTIVATE_HAS_STOCK', message: `لا يمكن إيقاف موقع به ${Number(held).toFixed(4)} رصيد؛ انقل الرصيد أولًا. / ` +
+            `This location still holds ${Number(held).toFixed(4)}; move the stock first.`, params: { count: String(Number(held).toFixed(4)) } });
+      }
+    }
+
     const updated = await this.prisma.storageLocation.update({
       where: { id },
       data: {
@@ -327,7 +353,9 @@ export class StorageLocationsService {
       `,
     );
     const balance = inRows[0]?.quantity ?? null;
-    if (balance && new Prisma.Decimal(balance).greaterThan(0)) {
+    // Any balance at all, even a negative one: deleting a shelf that carries a
+    // leftover would hide it from every list with no way back to correct it.
+    if (balance && !new Prisma.Decimal(balance).isZero()) {
       throw new ConflictException({ code: 'LOCATION_HAS_STOCK', message: `لا يمكن حذف موقع به ${Number(balance).toFixed(4)} رصيد. / ` +
           `This location still holds ${Number(balance).toFixed(4)}; move the stock first.` });
     }

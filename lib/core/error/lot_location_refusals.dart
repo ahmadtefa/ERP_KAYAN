@@ -121,6 +121,14 @@ const Map<String, List<String>> lotLocationRefusals = {
     'لا يُحذف موقع فيه مواقع فرعية. انقل المواقع الفرعية أولًا ثم احذفه. لم يتغير شيء.',
     'A location that holds sub-locations cannot be deleted. Move them first, then delete it. Nothing changed.',
   ],
+  'LOCATION_DEACTIVATE_HAS_CHILDREN': [
+    'لا يُوقف موقع تحته مواقع فرعية مفعّلة عددها {count}. أوقف المواقع الفرعية أولًا ثم أوقف هذا الموقع. لم يتغير شيء.',
+    'A location with {count} active sub-locations cannot be deactivated. Deactivate the sub-locations first, then deactivate this one. Nothing changed.',
+  ],
+  'LOCATION_DEACTIVATE_HAS_STOCK': [
+    'لا يُوقف موقع ما زال فيه رصيد مقداره {count}. انقل الرصيد إلى موقع آخر ثم أوقف الموقع. لم يتغير شيء.',
+    'A location that still holds a balance of {count} cannot be deactivated. Move the stock to another location, then deactivate it. Nothing changed.',
+  ],
   'LOCATION_HAS_STOCK': [
     'لا يُحذف موقع فيه رصيد. انقل الرصيد أولًا ثم احذفه. لم يتغير شيء.',
     'A location that still holds stock cannot be deleted. Move the stock first, then delete it. Nothing changed.',
