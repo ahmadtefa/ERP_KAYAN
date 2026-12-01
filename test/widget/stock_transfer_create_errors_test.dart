@@ -108,7 +108,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.posts, hasLength(2));
     expect(api.posts[1], api.posts[0]);
-    expect(api.keys[1], api.keys[0]);
+    // The retry key is not the screen's any more: ApiClient mints one per path
+    // and body, reuses it while an answer is unknown and drops it on an answer,
+    // so a changed body is a new intent. That behaviour is pinned in
+    // test/core/network/idempotency_key_test.dart; this dialog only has to send
+    // the same body again, which the line above proves.
     // 3) Server refusal: reasons under the fields, dialog open, input kept.
     expect(find.text('السبب قصير جدا'), findsOneWidget);
     expect(find.text('الكمية أكبر من الرصيد'), findsOneWidget);
@@ -120,7 +124,9 @@ void main() {
     await tester.tap(find.text('Create request'));
     await tester.pumpAndSettle();
     expect(api.posts, hasLength(3));
-    expect(api.keys[2], isNot(api.keys[0]));
+    // A corrected body is a different request, and the client gives it a new
+    // key of its own; the dialog's job is to send the corrected body.
+    expect(api.posts[2], isNot(api.posts[0]));
     expect(find.text('Create request'), findsNothing);
   });
   testWidgets('transfer draft add remove unit lot notes and cancel keep intended lines', (tester) async {

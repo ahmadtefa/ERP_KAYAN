@@ -31,6 +31,8 @@ class _StockTakesApi extends ApiClient {
   bool failList;
   ApiFailure? failCount;
   bool failCreate = false;
+  /// An unknown outcome: no answer, so the outcome is unproven and the record stays.
+  bool failCreateUnknown = false;
   bool confirmedCreate = false;
   bool wrongCreateProof = false;
   bool missingWarehouse = false;
@@ -275,6 +277,7 @@ class _StockTakesApi extends ApiClient {
     bodies[path] = body;
     if (path == '/inventory/stock-takes') {
       createKeys.add(idempotencyKey);
+      if (failCreateUnknown) throw const NetworkFailure();
       if (failCreate) {
         throw const ApiFailure('PRIVATE_COUNT_CREATE', statusCode: 409);
       }
@@ -783,7 +786,7 @@ void main() {
             ))
             .load();
       });
-      final api = _StockTakesApi()..failCreate = true;
+      final api = _StockTakesApi()..failCreateUnknown = true;
       Future<void> open() async {
         await pump(
           tester,
@@ -900,7 +903,7 @@ void main() {
             .load();
       });
 
-      final api = _StockTakesApi()..failCreate = true;
+      final api = _StockTakesApi()..failCreateUnknown = true;
       Future<void> open() async {
         await pump(
           tester,
@@ -1244,7 +1247,10 @@ void main() {
       await tester.enterText(find.byType(TextFormField).last, '-3');
       await tester.tap(find.text('Save count'));
       await tester.pumpAndSettle();
-      expect(find.text('Enter a number that is zero or more.'), findsOneWidget);
+      expect(
+        find.text('A quantity cannot be negative. Enter zero or more and save.'),
+        findsOneWidget,
+      );
       expect(api.posts.where((x) => x.endsWith('/count')), isEmpty);
     },
   );

@@ -17,7 +17,9 @@ String? quantityScaleProblem(String raw, {required bool arabic, bool allowNegati
         : 'Enter the quantity in digits only, such as 12 or 12.5.';
   }
   if (!allowNegative && text.startsWith('-')) {
-    return arabic ? 'لا يمكن أن تكون الكمية سالبة.' : 'A quantity cannot be negative.';
+    return arabic
+        ? 'لا يمكن أن تكون الكمية سالبة. اكتب صفرًا أو أكثر ثم احفظ.'
+        : 'A quantity cannot be negative. Enter zero or more and save.';
   }
   final dot = text.indexOf('.');
   if (dot >= 0 && text.length - dot - 1 > quantityScale) {
