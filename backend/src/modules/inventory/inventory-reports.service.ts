@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, StockDocumentKind } from '@prisma/client';
+import { InvoiceStatus, Prisma, StockDocumentKind } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { roleCodeSql } from '../accounting/account-map.service';
@@ -1019,6 +1019,12 @@ export class InventoryReportsService {
           { kind: StockDocumentKind.COUNT },
           { kind: StockDocumentKind.ADJUSTMENT, stockTakeSessionId: { not: null } },
         ],
+        // Only what actually moved stock. A count session creates its
+        // adjustment before it posts, so a failed post can leave a draft
+        // attached to the session: read as a variance it would report a
+        // difference that never reached the ledger. A reversed count is undone
+        // for the same reason.
+        status: InvoiceStatus.POSTED,
         deletedAt: null,
         ...(filters.branchId ? { branchId: filters.branchId } : {}),
         // A count of one warehouse names it as the destination, the same way
