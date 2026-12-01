@@ -54,6 +54,10 @@ export interface PostingRequest {
     /// A lot moved between two warehouses. Value does not change overall;
     /// the entry exists so both shelves' cards reconcile.
     | 'BATCH_TRANSFER'
+    /// A lot received or issued straight from the lot screen: inventory
+    /// against inventory differences, like the stock vouchers.
+    | 'LOT_RECEIPT'
+    | 'LOT_ISSUE'
     | 'MANUAL';
   sourceId: string;
   sourceNumber: string;

@@ -486,7 +486,7 @@ export class BatchesService {
         notes: input.notes,
         date,
       });
-      return this.applyReceipt(tx, {
+      const received = await this.applyReceipt(tx, {
         companyId,
         userId,
         warehouse,
@@ -498,6 +498,59 @@ export class BatchesService {
         date,
         input,
       });
+      // The stock card and the books must move together: a receipt through the
+      // lot screen is the only door for a lot-controlled item in a
+      // warehouse-only edition, so without this the valuation report would run
+      // ahead of the inventory account.
+      await this.postLotJournal(tx, {
+        companyId,
+        userId,
+        branchId: warehouse.branchId,
+        date,
+        direction: 'IN',
+        value: quantity.mul(unitCost).toDecimalPlaces(MONEY_SCALE),
+        sourceType: 'LOT_RECEIPT',
+        sourceId: batchId,
+        description: `Lot receipt ${batchNumber}`,
+      });
+      return received;
+    });
+  }
+
+  /// The journal of a direct lot receipt or issue, in the caller's
+  /// transaction: inventory against inventory differences, the same pair the
+  /// stock vouchers and the lot write-off use. A zero value books nothing.
+  private async postLotJournal(
+    tx: Prisma.TransactionClient,
+    entry: {
+      companyId: string;
+      userId: string;
+      branchId: string;
+      date: Date;
+      direction: 'IN' | 'OUT';
+      value: Prisma.Decimal;
+      sourceType: 'LOT_RECEIPT' | 'LOT_ISSUE';
+      sourceId: string;
+      description: string;
+    },
+  ) {
+    if (entry.value.isZero()) return;
+    const accounts = await this.accounts.resolve(tx, entry.companyId, ['inventory', 'inventoryDifference']);
+    const amount = entry.value.abs();
+    const debitInventory = entry.direction === 'IN';
+    await this.posting.post(tx, {
+      companyId: entry.companyId,
+      branchId: entry.branchId,
+      userId: entry.userId,
+      entryDate: entry.date,
+      description: entry.description,
+      sourceType: entry.sourceType,
+      sourceId: entry.sourceId,
+      sourceNumber: await this.numbers.next(tx, entry.companyId, entry.sourceType, entry.sourceType === 'LOT_RECEIPT' ? 'LR' : 'LI'),
+      lines: [
+        { accountId: debitInventory ? accounts.inventory : accounts.inventoryDifference, debit: amount, description: entry.description },
+        { accountId: debitInventory ? accounts.inventoryDifference : accounts.inventory, credit: amount, description: entry.description },
+      ],
     });
   }
 
@@ -777,6 +830,7 @@ export class BatchesService {
           );
         }
         const value = results.reduce((a, r) => a.plus(r.value), new Prisma.Decimal(0));
+        await this.postIssueJournal(tx, companyId, userId, warehouse.branchId, input, item.id, value);
         return {
           lots: results.flatMap((r) => r.lots),
           quantity: quantity.toFixed(MONEY_SCALE),
@@ -789,16 +843,43 @@ export class BatchesService {
       });
     }
 
-    return this.prisma.$transaction((tx) =>
-      this.issueTx(
+    return this.prisma.$transaction(async (tx) => {
+      const issued = await this.issueTx(
         tx,
         companyId,
         userId,
         { warehouse, branchId: warehouse.branchId, item },
         input,
         quantity,
-      ),
-    );
+      );
+      await this.postIssueJournal(tx, companyId, userId, warehouse.branchId, input, item.id, new Prisma.Decimal(issued.value));
+      return issued;
+    });
+  }
+
+  /// A direct issue from the lot screen books what left, at the cost it left
+  /// at. A sale does not come through here: it calls issueTx and posts its
+  /// own journal.
+  private async postIssueJournal(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    userId: string,
+    branchId: string,
+    input: IssueInput,
+    itemId: string,
+    value: Prisma.Decimal,
+  ) {
+    await this.postLotJournal(tx, {
+      companyId,
+      userId,
+      branchId,
+      date: input.documentDate ? dayOnly(input.documentDate) : companyTodayDate(),
+      direction: 'OUT',
+      value,
+      sourceType: 'LOT_ISSUE',
+      sourceId: input.batchId ?? itemId,
+      description: 'Lot issue',
+    });
   }
 
   /// The issuing half of a sale, callable from inside somebody else's
