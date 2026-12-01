@@ -24,6 +24,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { LicensingService } from '../licensing/licensing.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
+import type { EditionMode } from '../../common/settings/edition-mode';
 import { reconcileRestoredAccess } from './restore-access';
 import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
 import { eightDigitViolationDetail } from '../accounting/account-code-scheme';
@@ -780,6 +781,20 @@ export class BackupService {
     }
     const previousLogoPath = company.logoPath;
 
+    // The edition is what the company bought, not company data. A file taken
+    // before the edition column existed, or from a company running the other
+    // edition, would otherwise flip this installation: a warehouse-only
+    // customer would get the office screens back, and a full company restored
+    // from a warehouse file would lose them. The restore keeps the edition the
+    // company runs on now, and the screens keep their own switch.
+    const liveSettings = await this.prisma.companySetting.findFirst({
+      where: { companyId: requesterCompanyId },
+      select: { editionMode: true },
+    });
+    const liveEdition: EditionMode | null = liveSettings
+      ? (liveSettings.editionMode === 'WAREHOUSE_ONLY' ? 'WAREHOUSE_ONLY' : 'FULL')
+      : null;
+
     const isMatch =
       file.companyId === requesterCompanyId ||
       file.companyCode === company.code ||
@@ -911,6 +926,20 @@ export class BackupService {
             actorUserId: actor?.id ?? null,
             actorIsSuperAdmin: actor?.isSuperAdmin === true,
           });
+        }
+
+        // Put the company's own edition back on the settings row the file just
+        // wrote. A warehouse-only company that loses its row would read as FULL.
+        if (liveEdition) {
+          const kept = await tx.companySetting.updateMany({
+            where: { companyId: requesterCompanyId },
+            data: { editionMode: liveEdition },
+          });
+          if (kept.count === 0 && liveEdition === 'WAREHOUSE_ONLY') {
+            await tx.companySetting.create({
+              data: { companyId: requesterCompanyId, editionMode: liveEdition },
+            });
+          }
         }
 
         // Numbering never walks backwards over a restore.
@@ -1071,8 +1100,26 @@ export class BackupService {
       warnings: [
         'الاستعادة تستبدل سجل التدقيق الحالي بسجل هذا الملف نهائيًا، ولا يمكن التراجع عن ذلك بعد التنفيذ. صدّر سجل التدقيق الحالي قبل المتابعة إن كنت تحتاجه. / ' +
           'Restoring permanently replaces the current audit trail with the one in this file, and that cannot be undone afterwards. Export the current audit trail before continuing if you need it.',
+        ...this.openCountSessionWarnings(file),
       ],
     };
+  }
+
+  /// A count session that was never posted comes back exactly as it was when
+  /// the file was taken: the counting done after that is gone, and a full
+  /// session keeps its warehouse frozen until somebody closes or posts it. The
+  /// screen has to say so before the restore, not afterwards.
+  private openCountSessionWarnings(file: BackupFile): string[] {
+    const sessions = file.tables?.stockTakeSession ?? [];
+    const open = sessions.filter((row) => {
+      const status = String((row as { status?: unknown }).status ?? '').toUpperCase();
+      return status !== '' && status !== 'POSTED' && status !== 'CANCELLED';
+    }).length;
+    if (open === 0) return [];
+    return [
+      `الملف يحتوي جلسات جرد لم تُرحَّل (العدد: ${open}). الاستعادة تعيدها كما كانت وقت أخذ النسخة، فيضيع كل عدّ سُجّل بعد ذلك، ويبقى المخزن مجمّدًا حتى تُغلق الجلسة أو تُرحَّل. أغلق جلسات الجرد أو رحّلها قبل الاستعادة. / ` +
+        `The file holds ${open} count session(s) that were never posted. Restoring brings them back exactly as they were when the file was taken, so every count recorded after that is lost and a full count keeps its warehouse frozen until it is closed or posted. Close or post the count sessions before restoring.`,
+    ];
   }
 
   /// ───────────────────────────────────────────────────────── helpers

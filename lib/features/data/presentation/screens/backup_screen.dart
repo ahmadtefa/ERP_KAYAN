@@ -425,12 +425,29 @@ class _Restoring extends StatelessWidget {
   final Future<void> Function() onInspect;
   final Future<void> Function() onRestore;
 
+  static String _warningText(Object? raw, bool isArabic) {
+    final text = raw?.toString().trim() ?? '';
+    final parts = text.split(' / ');
+    if (parts.length == 2) return (isArabic ? parts[0] : parts[1]).trim();
+    return text;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final belongs = preview?['belongsToThisCompany'] == true;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    // The server states what the file would bring back that the person cannot
+    // see in the row counts: an unposted count session, a replaced audit trail.
+    // They arrive as "العربية / English", so show the reader's half only.
+    final warnings = preview?['warnings'] is List
+        ? [
+            for (final entry in preview!['warnings'] as List)
+              _warningText(entry, isArabic),
+          ].where((line) => line.isNotEmpty).toList()
+        : const <String>[];
 
     return Card(
       child: Padding(
@@ -528,6 +545,30 @@ class _Restoring extends StatelessWidget {
                   l10n.backupOtherCompany,
                   style: TextStyle(color: scheme.error),
                 ),
+              ],
+              if (warnings.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                for (final warning in warnings)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_outlined,
+                          size: 18,
+                          color: scheme.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            warning,
+                            style: TextStyle(color: scheme.error),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
               const SizedBox(height: 16),
               FilledButton.icon(

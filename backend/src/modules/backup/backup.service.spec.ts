@@ -902,6 +902,113 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
     });
   });
 
+  describe('what the restore preview warns about', () => {
+    const file = (sessions: Array<Record<string, unknown>>): BackupFile => ({
+      format: 'kayan-backup',
+      version: 1,
+      createdAt: new Date().toISOString(),
+      companyId: COMPANY_ID,
+      companyCode: 'KAYAN',
+      companyName: 'شركة كيان',
+      counts: { stockTakeSession: sessions.length },
+      tables: { stockTakeSession: sessions },
+    });
+
+    test('names the count sessions a restore would bring back unposted', async () => {
+      const inspected = await service.inspect(
+        file([
+          { id: 's1', status: 'COUNTING' },
+          { id: 's2', status: 'POSTED' },
+          { id: 's3', status: 'CANCELLED' },
+        ]),
+        COMPANY_ID,
+      );
+      const joined = (inspected.warnings ?? []).join(' ');
+      expect(joined).toContain('(العدد: 1)');
+      expect(joined).toContain('1 count session(s)');
+    });
+
+    test('says nothing about counts when every session in the file is closed', async () => {
+      const inspected = await service.inspect(
+        file([
+          { id: 's2', status: 'POSTED' },
+          { id: 's3', status: 'CANCELLED' },
+        ]),
+        COMPANY_ID,
+      );
+      const joined = (inspected.warnings ?? []).join(' ');
+      expect(joined).not.toContain('جلسات جرد');
+      expect(joined).not.toContain('count session');
+    });
+  });
+
+  describe('the edition a restore keeps', () => {
+    const file = (
+      tables: Record<string, Array<Record<string, unknown>>> = {},
+      counts: Record<string, number> = {},
+    ): BackupFile => ({
+      format: 'kayan-backup',
+      version: 1,
+      createdAt: new Date().toISOString(),
+      companyId: COMPANY_ID,
+      companyCode: 'KAYAN',
+      companyName: 'شركة كيان',
+      counts,
+      tables,
+    });
+
+    test('a warehouse-only company stays warehouse-only even when the file was taken on the full edition', async () => {
+      prismaMock.companySetting.findFirst.mockResolvedValue({ editionMode: 'WAREHOUSE_ONLY' });
+      txMock.companySetting.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.restore(
+        file({ companySetting: [{ companyId: COMPANY_ID, editionMode: 'FULL' }] }, { companySetting: 1 }),
+        COMPANY_ID,
+        { replace: true },
+      );
+
+      expect(txMock.companySetting.updateMany).toHaveBeenCalledWith({
+        where: { companyId: COMPANY_ID },
+        data: { editionMode: 'WAREHOUSE_ONLY' },
+      });
+      expect(txMock.companySetting.create).not.toHaveBeenCalled();
+    });
+
+    test('a full company keeps the full edition when the file came from a warehouse-only one', async () => {
+      prismaMock.companySetting.findFirst.mockResolvedValue({ editionMode: 'FULL' });
+      txMock.companySetting.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.restore(
+        file({ companySetting: [{ companyId: COMPANY_ID, editionMode: 'WAREHOUSE_ONLY' }] }, { companySetting: 1 }),
+        COMPANY_ID,
+        { replace: true },
+      );
+
+      expect(txMock.companySetting.updateMany).toHaveBeenCalledWith({
+        where: { companyId: COMPANY_ID },
+        data: { editionMode: 'FULL' },
+      });
+    });
+
+    test('a file with no settings row cannot leave a warehouse-only company looking full', async () => {
+      prismaMock.companySetting.findFirst.mockResolvedValue({ editionMode: 'WAREHOUSE_ONLY' });
+      txMock.companySetting.updateMany.mockResolvedValue({ count: 0 });
+
+      await service.restore(file(), COMPANY_ID, { replace: true });
+
+      expect(txMock.companySetting.create).toHaveBeenCalledWith({
+        data: { companyId: COMPANY_ID, editionMode: 'WAREHOUSE_ONLY' },
+      });
+    });
+
+    test('a company that had no settings row yet takes the file as it is', async () => {
+      await service.restore(file(), COMPANY_ID, { replace: true });
+
+      expect(txMock.companySetting.updateMany).not.toHaveBeenCalled();
+      expect(txMock.companySetting.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('The audit purge a restore is allowed to perform', () => {
     const minimalBackup = (): BackupFile => ({
       format: 'kayan-backup',
