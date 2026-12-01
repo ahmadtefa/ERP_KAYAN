@@ -906,7 +906,7 @@ describe('stock takes', () => {
     expect(harness.documents.post).toHaveBeenCalledWith(COMPANY, APPROVER, 'doc-1');
     expect(harness.state.sessions[0]).toMatchObject({ status: 'POSTED', documentId: 'doc-1' });
     expect(harness.tx.stockDocument.updateMany).toHaveBeenCalledWith({
-      where: { id: 'doc-1', companyId: COMPANY },
+      where: { id: 'doc-1', companyId: COMPANY, stockTakeSessionId: null },
       data: { stockTakeSessionId: sessionId },
     });
   });
@@ -1055,11 +1055,56 @@ describe('stock takes', () => {
       { id: WAREHOUSE, branchId: BRANCH },
     );
     await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+    const sessionId = harness.state.sessions[0].id;
     harness.state.sessions[0].status = 'POSTED';
+    harness.state.sessions[0].documentId = 'doc-1';
+    harness.state.stockDocuments.push({
+      id: 'doc-1',
+      companyId: COMPANY,
+      branchId: BRANCH,
+      status: 'POSTED',
+      deletedAt: null,
+      idempotencyKey: `stock-take:${sessionId}`,
+    });
 
     await expect(
-      harness.service.cancel(COMPANY, APPROVER, harness.state.sessions[0].id, 'too late'),
+      harness.service.cancel(COMPANY, APPROVER, sessionId, 'too late'),
     ).rejects.toThrow(/cannot be cancelled/i);
+  });
+
+  it('lets a dead posting claim be cancelled once it has aged out, since nothing was booked', async () => {
+    const harness = withWarehouse(
+      makeHarness({ balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-plug', quantity: D('1'), value: D('1') }] }),
+      { id: WAREHOUSE, branchId: BRANCH },
+    );
+    await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+    const sessionId = harness.state.sessions[0].id;
+    harness.state.sessions[0].status = 'POSTED';
+    harness.state.sessions[0].postedAt = new Date(Date.now() - 10 * 60_000);
+
+    await harness.service.cancel(COMPANY, APPROVER, sessionId, 'the posting never finished');
+    expect(harness.state.sessions[0].status).toBe('CANCELLED');
+  });
+
+  it('refuses a second posting attempt while the first claim is live, without touching it', async () => {
+    const harness = withWarehouse(
+      makeHarness({ balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-plug', quantity: D('10'), value: D('100') }] }),
+      { id: WAREHOUSE, branchId: BRANCH },
+    );
+    await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+    const sessionId = harness.state.sessions[0].id;
+    await harness.service.record(COMPANY, COUNTER, sessionId, {
+      lines: answerEveryLine(harness, { 'item-plug': 6 }),
+      finish: true,
+    });
+    await harness.service.approve(COMPANY, APPROVER, sessionId);
+    // A posting is in flight: claimed a moment ago, its document not booked.
+    harness.state.sessions[0].status = 'POSTED';
+    harness.state.sessions[0].postedAt = new Date();
+
+    await expect(harness.service.post(COMPANY, APPROVER, sessionId)).rejects.toThrow(/being posted right now/i);
+    expect(harness.documents.post).not.toHaveBeenCalled();
+    expect(harness.state.sessions[0].status).toBe('POSTED');
   });
 
   it('answers for another company\u2019s session with not found', async () => {

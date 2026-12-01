@@ -149,7 +149,7 @@ export class StockLedgerService {
     const value = new Prisma.Decimal(posting.value).toDecimalPlaces(MONEY_SCALE);
     const allowNegative = options.allowNegative ?? false;
 
-    if (!quantity.isZero() && posting.warehouseId) {
+    if (!quantity.isZero()) {
       await this.assertNotFrozenByCount(tx, posting);
     }
     if (!quantity.isZero() || !value.isZero()) {
@@ -161,11 +161,14 @@ export class StockLedgerService {
     return this.applyShelf(tx, posting, quantity, value, allowNegative);
   }
 
-  /// While a stock count is open (COUNTING, REVIEW or APPROVED, not yet POSTED or cancelled) the counted item is frozen: stock leaving it would be counted twice (once by
+  /// While a stock count is open (COUNTING, REVIEW or APPROVED) the counted item is frozen: stock leaving it would be counted twice (once by
   /// the shelf walk and again as a variance against the frozen figure), and stock arriving would show up as a
   /// false surplus. Issues, transfers and receipts of a counted item are refused until the count is posted or
-  /// cancelled (design decision by ERP practice, relayed by main 30 Nov 2026). The count's own adjustment posts
-  /// after the session is marked POSTED, so it is not blocked by itself.
+  /// cancelled (design decision by ERP practice). The freeze also holds through the posting window: a session
+  /// claimed POSTED keeps freezing until its own adjustment document is actually POSTED, and the adjustment
+  /// itself passes because its document is claimed POSTED before its movements are written. A posting that
+  /// names no warehouse still moves the branch book, so a branch-wide count (one that never named a warehouse)
+  /// holds it too.
   private async assertNotFrozenByCount(tx: Prisma.TransactionClient, posting: LedgerPosting): Promise<void> {
     const sessions = (tx as unknown as { stockTakeSession?: Prisma.TransactionClient['stockTakeSession'] }).stockTakeSession;
     if (!sessions) return;
@@ -176,22 +179,47 @@ export class StockLedgerService {
       // below and is refused instead of slipping between snapshot and commit.
       await (tx as { $executeRaw: Prisma.TransactionClient['$executeRaw'] }).$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`stocktake-open:${posting.warehouseId}`}, 0))`;
     }
+    const warehouseWhere = posting.warehouseId
+      ? { OR: [{ warehouseId: posting.warehouseId as string }, { warehouseId: null, branchId: posting.branchId }] }
+      : { warehouseId: null, branchId: posting.branchId };
     const counting = await sessions.findFirst({
       where: {
         companyId: posting.companyId,
-        status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] },
-        OR: [{ warehouseId: posting.warehouseId as string }, { warehouseId: null, branchId: posting.branchId }],
+        status: { in: ['COUNTING', 'REVIEW', 'APPROVED', 'POSTED'] },
+        ...warehouseWhere,
         AND: [{ OR: [{ scope: 'FULL' }, { lines: { some: { itemId: posting.itemId } } }] }],
       },
-      select: { code: true },
-    } as never) as { code: string } | null;
-    if (counting) {
-      throw new BadRequestException({
-        code: 'STOCK_FROZEN_BY_COUNT',
-        message: `This item is being counted in stock count ${counting.code}, so stock cannot move in or out of it now. Post or cancel the count first.`,
-        params: { code: counting.code },
-      });
+      select: { code: true, status: true, documentId: true, postedAt: true },
+    } as never) as { code: string; status: string; documentId: string | null; postedAt: Date | null } | null;
+    if (!counting) return;
+    if (counting.status === 'POSTED') {
+      // Claimed but not yet booked keeps the freeze; booked lifts it. The
+      // count's own adjustment is claimed POSTED before its movements run, so
+      // it is the one posting this check lets through.
+      if (counting.documentId) {
+        const documents = (tx as unknown as { stockDocument?: Prisma.TransactionClient['stockDocument'] }).stockDocument;
+        const booked = documents
+          ? await (documents as { findFirst: (args: unknown) => Promise<{ id: string } | null> }).findFirst({
+              where: { id: counting.documentId, companyId: posting.companyId, status: 'POSTED', deletedAt: null },
+              select: { id: true },
+            })
+          : null;
+        if (booked) return;
+      } else {
+        // No document linked: either the claim is live and its adjustment is
+        // still being created (frozen), or it is a finished count that booked
+        // nothing / a claim whose attempt died before creating one (open, so
+        // a dead attempt can never freeze a warehouse for good). The same
+        // 120-second liveness window the posting path uses decides.
+        const claimAge = counting.postedAt ? Date.now() - counting.postedAt.getTime() : Number.MAX_SAFE_INTEGER;
+        if (claimAge >= 120_000) return;
+      }
     }
+    throw new BadRequestException({
+      code: 'STOCK_FROZEN_BY_COUNT',
+      message: `This item is being counted in stock count ${counting.code}, so stock cannot move in or out of it now. Post or cancel the count first.`,
+      params: { code: counting.code },
+    });
   }
 
   /// Receives into a shelf and reports the average it now carries.

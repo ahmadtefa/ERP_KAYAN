@@ -940,21 +940,52 @@ export class StockTakesService {
       include: { lines: true },
     });
     if (!session) throw new NotFoundException({ code: 'STOCK_TAKE_SESSION_NOT_FOUND', message: 'Stock-take session not found' });
-    // An interrupted attempt can leave the session claimed (POSTED) with no
-    // document linked. That is not "posted" in any useful sense: the posting
-    // below is idempotent on the session's own key, so the retry resumes it
-    // instead of refusing forever.
-    const resume = session.status === 'POSTED' && !session.documentId;
-    if (session.status === 'POSTED' && !resume) {
-      // The document exists; make sure the link back to this session does too,
-      // since a process that died between the two writes left it missing.
-      await this.prisma.stockDocument.updateMany({
-        where: { id: session.documentId as string, companyId, stockTakeSessionId: null },
-        data: { stockTakeSessionId: session.id },
-      });
-      throw new BadRequestException(
-        { code: 'STOCKTAKE_ALREADY_POSTED', message: 'This count has already been posted.' },
-      );
+    // An interrupted attempt can leave the session claimed (POSTED) without
+    // its adjustment booked. That is not "posted" in any useful sense: the
+    // posting below is idempotent on the session's own key, so the retry
+    // resumes it instead of refusing forever. The claim's age decides which
+    // one a second attempt is looking at: a fresh claim is a posting still
+    // in flight and is told to wait, an old one belongs to a dead attempt.
+    const CLAIM_LIVE_MS = 120_000;
+    const idempotencyKey = `stock-take:${session.id}`;
+    let resume = false;
+    if (session.status === 'POSTED') {
+      const claimedDocument = session.documentId
+        ? await this.prisma.stockDocument.findFirst({
+            where: { id: session.documentId, companyId, deletedAt: null },
+            select: { id: true, status: true },
+          })
+        : await this.prisma.stockDocument.findFirst({
+            where: { companyId, branchId: session.branchId, idempotencyKey, deletedAt: null },
+            select: { id: true, status: true },
+          });
+      if (claimedDocument?.status === 'POSTED') {
+        // The adjustment is booked; make sure the link back to this session
+        // exists too, since a process that died between the two writes left
+        // it missing.
+        await this.prisma.stockDocument.updateMany({
+          where: { id: claimedDocument.id, companyId, stockTakeSessionId: null },
+          data: { stockTakeSessionId: session.id },
+        });
+        await this.prisma.stockTakeSession.updateMany({
+          where: { id: session.id, companyId, documentId: null },
+          data: { documentId: claimedDocument.id },
+        });
+        throw new BadRequestException(
+          { code: 'STOCKTAKE_ALREADY_POSTED', message: 'This count has already been posted.' },
+        );
+      }
+      const claimAge = session.postedAt ? Date.now() - session.postedAt.getTime() : Number.MAX_SAFE_INTEGER;
+      if (claimAge < CLAIM_LIVE_MS) {
+        // A posting is in flight right now. The second click waits rather
+        // than racing it: resuming under a live attempt is what used to roll
+        // a session back over its own adjustment.
+        throw new ConflictException({
+          code: 'STOCKTAKE_POST_IN_PROGRESS',
+          message: 'This count is being posted right now. Wait a moment, then reload it. / يجري ترحيل هذا الجرد الآن. انتظر لحظة ثم أعد تحميله.',
+        });
+      }
+      resume = true;
     }
     if (session.status !== 'APPROVED' && !resume) {
       throw new BadRequestException(
@@ -966,7 +997,12 @@ export class StockTakesService {
     if (variances.length === 0) {
       if (resume) {
         // A count with no differences books nothing; the interrupted claim is
-        // already its final state.
+        // already its final state. Refresh the claim so the next reader does
+        // not mistake it for a live one.
+        await this.prisma.stockTakeSession.updateMany({
+          where: { id: session.id, companyId, status: 'POSTED' },
+          data: { postedAt: new Date(), postedBy: userId },
+        });
         return this.findOne(companyId, session.id, scope);
       }
       // Same claim as the adjustment path below: a conditional update is the
@@ -982,18 +1018,26 @@ export class StockTakesService {
       return this.findOne(companyId, session.id, scope);
     }
 
+    let claimAt = 0;
     if (!resume) {
+      claimAt = Date.now();
       const claimed = await this.prisma.stockTakeSession.updateMany({
         where: { id: session.id, companyId, status: 'APPROVED' },
-        data: { status: 'POSTED', postedAt: new Date(), postedBy: userId },
+        data: { status: 'POSTED', postedAt: new Date(claimAt), postedBy: userId },
       });
       if (claimed.count !== 1) {
         throw new ConflictException({ code: 'STOCKTAKE_POSTED_ELSEWHERE', message: 'This count was posted by someone else a moment ago.' });
       }
+    } else {
+      // Resuming takes over the dead claim and refreshes it, so a third
+      // attempt reads it as the live one.
+      await this.prisma.stockTakeSession.updateMany({
+        where: { id: session.id, companyId, status: 'POSTED' },
+        data: { postedAt: new Date(), postedBy: userId },
+      });
     }
 
     try {
-      const idempotencyKey = `stock-take:${session.id}`;
       const lines = variances.map((line) => ({
         itemId: line.itemId,
         quantity: Number(line.varianceQuantity),
@@ -1059,22 +1103,44 @@ export class StockTakesService {
           { idempotencyKey } as never,
         );
       }
+      // Link BEFORE the document posts: while the freeze guard treats a
+      // claimed session as still frozen until its document is booked, the
+      // adjustment itself is recognised by this link and let through. The
+      // link is conditional on the claim this attempt holds; if a parallel
+      // attempt already linked the same document, that attempt owns the
+      // posting and this one steps aside.
+      const linked = await this.prisma.stockTakeSession.updateMany({
+        where: {
+          id: session.id,
+          companyId,
+          status: 'POSTED',
+          OR: [{ documentId: null }, { documentId: document.id }],
+        },
+        data: { documentId: document.id },
+      });
+      if (linked.count !== 1) {
+        const current = await this.prisma.stockTakeSession.findFirst({
+          where: { id: session.id, companyId },
+          select: { status: true, documentId: true },
+        });
+        if (current?.status !== 'POSTED' || current.documentId !== document.id) {
+          throw new ConflictException({ code: 'STOCKTAKE_POSTED_ELSEWHERE', message: 'This count was posted by someone else a moment ago.' });
+        }
+      }
+      // The document carries the link both ways: a reader who opens the
+      // adjustment can tell which count produced it.
+      await this.prisma.stockDocument.updateMany({
+        where: { id: document.id, companyId, stockTakeSessionId: null },
+        data: { stockTakeSessionId: session.id },
+      });
+
       const posted = existing?.status === 'POSTED'
         ? { journalEntryId: existing.journalEntryId }
         : await this.documents.post(companyId, userId, document.id);
 
-      await this.prisma.stockTakeSession.update({
-        where: { id: session.id },
-        data: {
-          documentId: document.id,
-          journalEntryId: posted.journalEntryId ?? null,
-        },
-      });
-      // The document carries the link both ways: a reader who opens the
-      // adjustment can tell which count produced it.
-      await this.prisma.stockDocument.updateMany({
-        where: { id: document.id, companyId },
-        data: { stockTakeSessionId: session.id },
+      await this.prisma.stockTakeSession.updateMany({
+        where: { id: session.id, companyId, status: 'POSTED', documentId: document.id },
+        data: { journalEntryId: posted.journalEntryId ?? null },
       });
 
       await this.audit.record({
@@ -1090,12 +1156,44 @@ export class StockTakesService {
         },
       });
     } catch (error) {
-      // Putting the session back is what makes the failure retryable: the
-      // difference is still approved, it simply has not been booked yet.
-      await this.prisma.stockTakeSession.updateMany({
-        where: { id: session.id, companyId, status: 'POSTED', documentId: null },
-        data: { status: 'APPROVED', postedAt: null, postedBy: null },
+      // A parallel attempt may have booked the adjustment while this one
+      // failed. Rolling the session back over a posted adjustment would let
+      // the count be cancelled after its stock already moved, so a posted
+      // document is linked, never rolled back over.
+      const raced = await this.prisma.stockDocument.findFirst({
+        where: { companyId, branchId: session.branchId, idempotencyKey, deletedAt: null },
+        select: { id: true, status: true, journalEntryId: true },
       });
+      if (raced?.status === 'POSTED') {
+        await this.prisma.stockTakeSession.updateMany({
+          where: { id: session.id, companyId, status: 'POSTED' },
+          data: { documentId: raced.id, journalEntryId: raced.journalEntryId ?? null },
+        });
+        await this.prisma.stockDocument.updateMany({
+          where: { id: raced.id, companyId, stockTakeSessionId: null },
+          data: { stockTakeSessionId: session.id },
+        });
+        return this.findOne(companyId, session.id, scope);
+      }
+      // Only the attempt that made the claim may put it back, and only while
+      // its claim is still fresh: a claim older than the liveness window can
+      // already have been taken over by a resumed attempt, and rolling back
+      // under that attempt is what let a posted count be cancelled. A failure
+      // that means another attempt won a race never rolls anything back
+      // either; it leaves the claim to the winner. A claim that cannot roll
+      // back ages out, so a later retry resumes it.
+      const failureCode = (error as { response?: { code?: string } })?.response?.code;
+      const lostRace =
+        failureCode === 'STOCK_DOCUMENTS_POST_E141' ||
+        failureCode === 'STOCKTAKE_POSTED_ELSEWHERE' ||
+        failureCode === 'STOCKTAKE_POST_IN_PROGRESS' ||
+        (error as { code?: string })?.code === 'P2002';
+      if (!resume && !lostRace && Date.now() - claimAt < CLAIM_LIVE_MS) {
+        await this.prisma.stockTakeSession.updateMany({
+          where: { id: session.id, companyId, status: 'POSTED', journalEntryId: null },
+          data: { status: 'APPROVED', postedAt: null, postedBy: null, documentId: null },
+        });
+      }
       throw error;
     }
 
@@ -1105,14 +1203,44 @@ export class StockTakesService {
   async cancel(companyId: string, userId: string, id: string, reason?: string, scope: WarehouseScope = null) {
     const session = await this.prisma.stockTakeSession.findFirst({
       where: { id, companyId, ...(scope !== null ? { branchId: { in: scope } } : {}) },
-      select: { id: true, status: true, code: true },
+      select: { id: true, status: true, code: true, branchId: true, documentId: true, postedAt: true },
     });
     if (!session) throw new NotFoundException({ code: 'STOCK_TAKE_SESSION_NOT_FOUND', message: 'Stock-take session not found' });
-    if (session.status === 'POSTED') {
+    // The adjustment document is what makes a count un-cancellable, not the
+    // session label: a raced or interrupted posting can leave the label
+    // behind the document in either direction. A booked adjustment must be
+    // reversed; a claim whose adjustment never booked holds no stock, so the
+    // count can still be cancelled.
+    const bookedDocument = await this.prisma.stockDocument.findFirst({
+      where: {
+        companyId,
+        branchId: session.branchId,
+        status: 'POSTED',
+        deletedAt: null,
+        OR: [
+          { idempotencyKey: `stock-take:${session.id}` },
+          ...(session.documentId ? [{ id: session.documentId }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    if (bookedDocument) {
       throw new BadRequestException({ code: 'STOCKTAKE_POSTED_NO_CANCEL', message: 'A posted count cannot be cancelled; reverse its document.' });
     }
+    if (session.status === 'POSTED') {
+      // No adjustment was booked, so this is a claim, not a posting. A fresh
+      // claim is a live attempt and must not be cancelled from under it; an
+      // old one belongs to a dead attempt and is safe to cancel.
+      const claimAge = session.postedAt ? Date.now() - session.postedAt.getTime() : Number.MAX_SAFE_INTEGER;
+      if (claimAge < 120_000) {
+        throw new ConflictException({
+          code: 'STOCKTAKE_POST_IN_PROGRESS',
+          message: 'This count is being posted right now. Wait a moment, then reload it. / يجري ترحيل هذا الجرد الآن. انتظر لحظة ثم أعد تحميله.',
+        });
+      }
+    }
     const claimed = await this.prisma.stockTakeSession.updateMany({
-      where: { id: session.id, companyId, status: { in: ['DRAFT', 'COUNTING', 'REVIEW', 'APPROVED'] } },
+      where: { id: session.id, companyId, status: { in: ['DRAFT', 'COUNTING', 'REVIEW', 'APPROVED', 'POSTED'] } },
       data: {
         status: 'CANCELLED',
         cancelledAt: new Date(),

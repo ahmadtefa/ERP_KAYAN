@@ -10,7 +10,7 @@ describe('stock leaving a warehouse that is being counted', () => {
     await expect(service.post(tx, { ...target, quantity: '-1', value: '-5' })).rejects.toMatchObject({
       response: { code: 'STOCK_FROZEN_BY_COUNT', params: { code: 'ST-7' } },
     });
-    expect(findFirst.mock.calls[0][0].where).toMatchObject({ companyId: 'c', status: { in: ['COUNTING', 'REVIEW', 'APPROVED'] } });
+    expect(findFirst.mock.calls[0][0].where).toMatchObject({ companyId: 'c', status: { in: ['COUNTING', 'REVIEW', 'APPROVED', 'POSTED'] } });
   });
 
   it('also refuses stock coming in to an item that is being counted', async () => {
@@ -41,5 +41,37 @@ describe('stock leaving a warehouse that is being counted', () => {
     expect(strings.join('?')).toContain('pg_advisory_xact_lock_shared');
     expect(key).toBe('stocktake-open:w');
     expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(findFirst.mock.invocationCallOrder[0]);
+  });
+
+  it('keeps the freeze while a claimed count has not booked its adjustment yet', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ code: 'ST-9', status: 'POSTED', documentId: 'd1', postedAt: new Date() });
+    const documents = { findFirst: jest.fn().mockResolvedValue(null) };
+    const tx = { stockTakeSession: { findFirst }, stockDocument: documents, $executeRaw: jest.fn() } as never;
+    await expect(service.post(tx, { ...target, quantity: '-1', value: '-5' })).rejects.toMatchObject({
+      response: { code: 'STOCK_FROZEN_BY_COUNT', params: { code: 'ST-9' } },
+    });
+    expect(documents.findFirst.mock.calls[0][0].where).toMatchObject({ id: 'd1', status: 'POSTED' });
+  });
+
+  it('lifts the freeze once the claimed count has booked its adjustment', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ code: 'ST-9', status: 'POSTED', documentId: 'd1', postedAt: new Date() });
+    const documents = { findFirst: jest.fn().mockResolvedValue({ id: 'd1' }) };
+    const tx = { stockTakeSession: { findFirst }, stockDocument: documents, stockBalance: { createMany: jest.fn().mockRejectedValue(new Error('stop')) }, $executeRaw: jest.fn() } as never;
+    await expect(service.post(tx, { ...target, quantity: '1', value: '5' })).rejects.toThrow('stop');
+  });
+
+  it('lets a dead claim with no document age out instead of freezing the warehouse for good', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ code: 'ST-9', status: 'POSTED', documentId: null, postedAt: new Date(Date.now() - 600_000) });
+    const tx = { stockTakeSession: { findFirst }, stockBalance: { createMany: jest.fn().mockRejectedValue(new Error('stop')) }, $executeRaw: jest.fn() } as never;
+    await expect(service.post(tx, { ...target, quantity: '1', value: '5' })).rejects.toThrow('stop');
+  });
+
+  it('freezes the branch book too while a branch-wide count is claimed and fresh', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ code: 'ST-9', status: 'POSTED', documentId: null, postedAt: new Date() });
+    const tx = { stockTakeSession: { findFirst }, $executeRaw: jest.fn() } as never;
+    await expect(service.post(tx, { companyId: 'c', branchId: 'b', itemId: 'i', quantity: '-1', value: '-5' })).rejects.toMatchObject({
+      response: { code: 'STOCK_FROZEN_BY_COUNT' },
+    });
+    expect(findFirst.mock.calls[0][0].where).toMatchObject({ warehouseId: null, branchId: 'b' });
   });
 });

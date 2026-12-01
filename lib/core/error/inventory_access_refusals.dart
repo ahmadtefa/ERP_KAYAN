@@ -138,6 +138,10 @@ const Map<String, List<String>> inventoryAccessRefusals = {
     'اعتمد مستخدم آخر هذا الجرد قبل لحظات. حدّث الشاشة وراجع حالته. لم يتغير شيء.',
     'Someone else approved this count a moment ago. Refresh the screen and check its status. Nothing changed.',
   ],
+  'STOCKTAKE_POST_IN_PROGRESS': [
+    'يجري ترحيل هذا الجرد الآن من مستخدم آخر. انتظر لحظة ثم حدّث الشاشة وراجع حالته. لم يتغير شيء.',
+    'This count is being posted right now. Wait a moment, then refresh the screen and check its status. Nothing changed.',
+  ],
   'STOCKTAKE_POSTED_ELSEWHERE': [
     'رحّل مستخدم آخر هذا الجرد قبل لحظات. حدّث الشاشة وراجع حالته. لم يتغير شيء.',
     'Someone else posted this count a moment ago. Refresh the screen and check its status. Nothing changed.',
