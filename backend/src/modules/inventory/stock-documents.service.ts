@@ -1061,12 +1061,13 @@ export class StockDocumentsService {
   /// loser is told so instead of silently overwriting the first name.
   /// Drops an unposted draft (a wrong voucher, a duplicate) so it does not stay forever in the lists.
   /// Only a DRAFT can go; its number stays used and the audit row names who dropped it.
-  async discardDraft(companyId: string, userId: string, id: string) {
+  async discardDraft(companyId: string, userId: string, id: string, fromTransferCancel = false) {
     const document = await this.prisma.stockDocument.findFirst({
       where: { id, companyId, deletedAt: null },
       select: { id: true, status: true, documentNumber: true, createdBy: true },
     });
     if (!document) throw new NotFoundException({ code: 'STOCK_DOCUMENT_NOT_FOUND', message: 'Stock document not found' });
+    if (!fromTransferCancel) await this.assertNotTransferManaged(companyId, id);
     if (document.status !== InvoiceStatus.DRAFT) {
       throw new BadRequestException({ code: 'STOCKDOC_DISCARD_NOT_DRAFT', message: 'Only an unposted draft can be discarded; a posted document is reversed instead. / يُحذف المستند غير المرحّل فقط، أما المرحّل فيُعكس.' });
     }
@@ -1776,12 +1777,34 @@ export class StockDocumentsService {
   }
 
   /** Reverses a posted document: opposite movements, and the entry mirror. */
-  async reverse(companyId: string, userId: string, id: string, mayReadCost = true, voucherBranchId: string | null = null) {
+  /// A document a transfer created belongs to the transfer's own lifecycle:
+  /// reversing or discarding it here would leave the transfer's status and
+  /// line counters telling a story the stock no longer matches, and a deleted
+  /// settlement write-off would park the transfer in SETTLEMENT_PENDING
+  /// forever. The transfer screen is where that document is undone.
+  private async assertNotTransferManaged(companyId: string, id: string) {
+    const action = await this.prisma.stockTransferAction.findFirst({
+      where: { companyId, stockDocumentId: id },
+      include: { transfer: { select: { documentNumber: true } } },
+    });
+    if (action) {
+      throw new ConflictException({
+        code: 'STOCK_DOC_TRANSFER_MANAGED',
+        message: `هذا المستند أنشأه التحويل ${action.transfer.documentNumber}. ألغِ التحويل أو سوِّه من شاشة التحويلات بدل التعامل مع المستند مباشرة، حتى تبقى حالة التحويل وعداداته مطابقة للمخزون. لم يتغير شيء. / ` +
+          `This document was created by transfer ${action.transfer.documentNumber}. Cancel or settle the transfer from the transfers screen instead of acting on the document directly, so the transfer's status and counters stay true to the stock. Nothing was changed.`,
+      });
+    }
+  }
+
+  async reverse(companyId: string, userId: string, id: string, mayReadCost = true, voucherBranchId: string | null = null, fromTransferCancel = false) {
     const document = await this.prisma.stockDocument.findFirst({
       where: { id, companyId, deletedAt: null },
       include: { lines: { orderBy: { lineNumber: 'asc' } } },
     });
     if (!document) throw new NotFoundException({ code: 'STOCK_DOCUMENT_NOT_FOUND', message: 'Stock document not found' });
+    // The transfer's own cancel reverses its documents on purpose; everyone
+    // else is refused above the document level.
+    if (!fromTransferCancel) await this.assertNotTransferManaged(companyId, id);
     if (document.voucherKind && document.branchId !== voucherBranchId) throw new NotFoundException({ code: 'STOCK_VOUCHER_NOT_FOUND', message: 'Stock voucher not found' });
     if (document.status !== InvoiceStatus.POSTED) {
       throw new BadRequestException({ code: 'STOCK_DOCUMENTS_REVERSE_E144', message: 'Only a posted stock document can be reversed' });
@@ -2281,12 +2304,16 @@ export class StockDocumentsService {
       // other shelf as sellable - a transfer would launder the hold. CLOSED is
       // the one state that cannot travel, because a closed lot is empty.
       const sourceHold = source.status === 'CLOSED' ? 'OPEN' : source.status;
+      // The lot is its number AND its dates: two lots sharing a number with
+      // different expiries are different goods (one spoils first, FEFO must
+      // tell them apart), so a number-only match must not merge them.
       const destination = await tx.itemBatch.findFirst({
         where: {
           companyId: input.companyId,
           warehouseId: input.toWarehouseId,
           itemId: input.itemId,
           batchNumber: source.batchNumber,
+          expiryDate: source.expiryDate,
           deletedAt: null,
         },
       });

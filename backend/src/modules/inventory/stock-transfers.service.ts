@@ -27,7 +27,9 @@ import {
   dedupeKey,
 } from '../notifications/notification-kinds';
 
-type LineInput = { itemId: string; quantity: string | number; unitId?: string; unitName?: string; batchId?: string; notes?: string };
+const MONEY_SCALE = 4;
+
+type LineInput = { itemId: string; quantity: string | number; unitId?: string; unitName?: string; batchId?: string; sourceStorageLocationId?: string; toStorageLocationId?: string; notes?: string };
 type StageLineInput = { lineId: string; quantity: string | number; notes?: string };
 
 @Injectable()
@@ -129,7 +131,7 @@ export class StockTransfersService {
       if (!source || !destination) throw new BadRequestException({ code: 'STOCKXFER_WAREHOUSE_INVALID', message: 'Source and destination warehouses must be active warehouses in this company' });
       if (allowedBranches && (!allowedBranches.includes(source.branch.id) || !allowedBranches.includes(destination.branch.id))) throw new NotFoundException({ code: 'WAREHOUSE_NOT_FOUND', message: 'Warehouse not found' });
       if (source.id === destination.id) throw new BadRequestException({ code: 'STOCKXFER_SAME_WAREHOUSE', message: 'Choose two different warehouses' });
-      const normalized = [] as Array<{ itemId: string; quantity: Prisma.Decimal; enteredQuantity: Prisma.Decimal; unitFactor: Prisma.Decimal; batchId: string | null; unitName: string; notes: string | null }>;
+      const normalized = [] as Array<{ itemId: string; quantity: Prisma.Decimal; enteredQuantity: Prisma.Decimal; unitFactor: Prisma.Decimal; batchId: string | null; unitName: string; sourceShelfId: string | null; toShelfId: string | null; notes: string | null }>;
       for (const [idx, line] of input.lines.entries()) {
         const quantity = this.positive(line.quantity, `Line ${idx + 1} quantity`);
         const item = await tx.item.findFirst({ where: { id: line.itemId, companyId, deletedAt: null, isActive: true }, include: { units: true } });
@@ -156,7 +158,22 @@ export class StockTransfersService {
           if (!batch) throw new BadRequestException({ code: 'STOCKXFER_LINE_LOT_UNAVAILABLE', message: `Line ${idx + 1}: source lot is unavailable or has insufficient quantity` });
           batchId = batch.id;
         } else if (item.requiresBatch) throw new BadRequestException({ code: 'STOCKXFER_LINE_LOT_REQUIRED', message: `Line ${idx + 1}: choose a source lot for this batch-controlled item` });
-        normalized.push({ itemId: item.id, quantity: baseQuantity, enteredQuantity: quantity, unitFactor, batchId, unitName: selectedUnit?.unit ?? item.unit, notes: line.notes?.trim() || null });
+        // A shelf belongs to exactly one warehouse: the source shelf must sit
+        // in the source warehouse and the put-away shelf in the destination,
+        // or the dispatch would name a shelf the warehouse does not have.
+        let sourceShelfId: string | null = null;
+        if (line.sourceStorageLocationId) {
+          const shelf = await tx.storageLocation.findFirst({ where: { id: line.sourceStorageLocationId, companyId, warehouseId: source.id, deletedAt: null, isActive: true } });
+          if (!shelf) throw new BadRequestException({ code: 'STOCKXFER_LINE_SHELF_INVALID', message: `Line ${idx + 1}: the source location is not an active location of the source warehouse` });
+          sourceShelfId = shelf.id;
+        }
+        let toShelfId: string | null = null;
+        if (line.toStorageLocationId) {
+          const shelf = await tx.storageLocation.findFirst({ where: { id: line.toStorageLocationId, companyId, warehouseId: destination.id, deletedAt: null, isActive: true } });
+          if (!shelf) throw new BadRequestException({ code: 'STOCKXFER_LINE_SHELF_INVALID', message: `Line ${idx + 1}: the destination location is not an active location of the destination warehouse` });
+          toShelfId = shelf.id;
+        }
+        normalized.push({ itemId: item.id, quantity: baseQuantity, enteredQuantity: quantity, unitFactor, batchId, unitName: selectedUnit?.unit ?? item.unit, sourceShelfId, toShelfId, notes: line.notes?.trim() || null });
       }
       const number = `TR-${date.toISOString().slice(0,10).replaceAll('-', '')}-${randomSuffix()}`;
       const transfer = await tx.stockTransfer.create({ data: {
@@ -166,7 +183,9 @@ export class StockTransfersService {
         createdBy: userId, idempotencyKey: key,
         lines: { create: normalized.map((line, i) => ({ lineNumber: i + 1, itemId: line.itemId,
           requestedQuantity: line.quantity, sourceBatchId: line.batchId, unitName: line.unitName,
-          unitFactor: line.unitFactor, unitQuantity: line.enteredQuantity, notes: line.notes })) },
+          unitFactor: line.unitFactor, unitQuantity: line.enteredQuantity,
+          sourceStorageLocationId: line.sourceShelfId, toStorageLocationId: line.toShelfId,
+          notes: line.notes })) },
       } });
       await tx.stockTransferAction.create({ data: { companyId, transferId: transfer.id, requestKey: `CREATE:${key}`, requestHash: hash, action: 'CREATE', resultVersion: 0 } });
       await this.auditInTx({ companyId, userId, action: 'CREATE', entity: 'stock_transfers', entityId: transfer.id, after: { documentNumber: transfer.documentNumber } }, tx);
@@ -454,6 +473,75 @@ export class StockTransfersService {
     };
   }
 
+  /// What one warehouse's shelves hold of one item (and optionally one lot),
+  /// read exactly the way the document poster reads it.
+  private shelfStock(companyId: string, warehouseId: string, itemId: string, batchId: string | null) {
+    return this.prisma.$queryRaw<Array<{ id: string; code: string; quantity: Prisma.Decimal }>>(Prisma.sql`
+      SELECT l."id" AS "id", l."code" AS "code",
+             SUM(CASE WHEN m."direction" = 'IN' THEN m."quantity" ELSE -m."quantity" END) AS "quantity"
+        FROM "stock_movements" m
+        JOIN "storage_locations" l ON l."id" = m."storageLocationId"
+       WHERE m."companyId" = ${companyId}::uuid
+         AND m."warehouseId" = ${warehouseId}::uuid
+         AND m."itemId" = ${itemId}::uuid
+         ${batchId ? Prisma.sql`AND m."batchId" = ${batchId}::uuid` : Prisma.empty}
+       GROUP BY l."id", l."code"
+       HAVING SUM(CASE WHEN m."direction" = 'IN' THEN m."quantity" ELSE -m."quantity" END) > 0
+       ORDER BY l."code"`);
+  }
+
+  /// The shelf rule for a staged line, checked BEFORE the stage flips the
+  /// transfer into DISPATCHING/RECEIVING and before any draft exists: a
+  /// refusal here leaves the transfer exactly where the operator last saw it.
+  /// The old order (flip the stage, create the draft, then let the poster
+  /// refuse) parked the transfer in DISPATCHING with an orphan draft the
+  /// operator could not see.
+  private async assertTransferShelf(input: {
+    side: 'source' | 'destination';
+    documentNumber: string;
+    companyId: string;
+    warehouseId: string;
+    lines: Array<{ line: { lineNumber: number; itemId: string; sourceBatchId: string | null; sourceStorageLocationId: string | null; toStorageLocationId: string | null }; quantity: Prisma.Decimal }>;
+  }) {
+    for (const { line, quantity } of input.lines) {
+      const shelfId = input.side === 'source' ? line.sourceStorageLocationId : line.toStorageLocationId;
+      const rows = await this.shelfStock(
+        input.companyId, input.warehouseId, line.itemId,
+        input.side === 'source' ? line.sourceBatchId : null,
+      );
+      if (!shelfId) {
+        // No shelf named: fine while the item has no shelf stock on this
+        // side; the moment it does, a shelf-less move would split the shelf
+        // book from the ledger.
+        if (!rows.length) continue;
+        const list = rows.map((r) => `${r.code}: ${new Prisma.Decimal(r.quantity).toFixed(MONEY_SCALE)}`);
+        throw new BadRequestException({
+          code: 'STOCKXFER_SHELF_REQUIRED',
+          message:
+            input.side === 'source'
+              ? `التحويل ${input.documentNumber} السطر ${line.lineNumber}: الصنف له رصيد موزع على مواقع في المخزن المحوِّل (${list.join('، ')}). اختر الموقع الذي يخرج منه الصنف في سطر التحويل ثم اصرف من جديد؛ لم يُصرف شيء ولم تتغير حالة التحويل. / ` +
+                `Transfer ${input.documentNumber} line ${line.lineNumber}: the item is stored on locations in the source warehouse (${list.join(', ')}). Choose the source location on the transfer line, then dispatch again; nothing was dispatched and the transfer did not change.`
+              : `التحويل ${input.documentNumber} السطر ${line.lineNumber}: الصنف له رصيد موزع على مواقع في المخزن المستلم (${list.join('، ')}). اختر موقع التخزين في سطر التحويل ثم استلم من جديد؛ لم يُستلم شيء ولم تتغير حالة التحويل. / ` +
+                `Transfer ${input.documentNumber} line ${line.lineNumber}: the item is stored on locations in the destination warehouse (${list.join(', ')}). Choose the put-away location on the transfer line, then receive again; nothing was received and the transfer did not change.`,
+          errors: { lineNumber: String(line.lineNumber), locations: rows.map((r) => ({ locationId: r.id, code: r.code, quantity: new Prisma.Decimal(r.quantity).toFixed(MONEY_SCALE) })) },
+        });
+      }
+      if (input.side === 'destination') continue; // put-away needs no stock on the shelf
+      const held = rows.find((r) => r.id === shelfId);
+      const have = held ? new Prisma.Decimal(held.quantity) : new Prisma.Decimal(0);
+      if (have.lessThan(quantity)) {
+        const list = rows.map((r) => `${r.code}: ${new Prisma.Decimal(r.quantity).toFixed(MONEY_SCALE)}`);
+        throw new BadRequestException({
+          code: 'STOCKXFER_SHELF_SHORT',
+          message:
+            `التحويل ${input.documentNumber} السطر ${line.lineNumber}: الموقع المختار يحتوي ${have.toFixed(MONEY_SCALE)} فقط والمطلوب ${quantity.toFixed(MONEY_SCALE)}. ${list.length ? `المتاح: ${list.join('، ')}. ` : ''}خفّض الكمية أو اختر موقعًا آخر ثم اصرف من جديد؛ لم يُصرف شيء ولم تتغير حالة التحويل. / ` +
+            `Transfer ${input.documentNumber} line ${line.lineNumber}: the chosen location holds only ${have.toFixed(MONEY_SCALE)} but ${quantity.toFixed(MONEY_SCALE)} is needed. ${list.length ? `Available: ${list.join(', ')}. ` : ''}Lower the quantity or choose another location, then dispatch again; nothing was dispatched and the transfer did not change.`,
+          errors: { lineNumber: String(line.lineNumber), locationId: shelfId, requested: quantity.toFixed(MONEY_SCALE), available: have.toFixed(MONEY_SCALE) },
+        });
+      }
+    }
+  }
+
   async dispatch(companyId: string, userId: string, id: string, key: string, lines?: StageLineInput[]) {
     const transfer = await this.findOne(companyId, id);
     const safeKey = this.key(key);
@@ -467,6 +555,10 @@ export class StockTransfersService {
     }
     let effectiveKey = safeKey;
     let quantities = this.stageQuantities(transfer.lines, lines, 'dispatch');
+    await this.assertTransferShelf({
+      side: 'source', documentNumber: transfer.documentNumber, companyId,
+      warehouseId: transfer.sourceWarehouseId, lines: quantities,
+    });
     if (!action && transfer.status === 'DISPATCHING') {
       const reservations = await this.prisma.stockTransferAction.findMany({ where: { companyId, transferId: id, action: 'DISPATCH' }, orderBy: { createdAt: 'desc' } });
       const pending = reservations.find(x => !x.stockDocumentId && x.requestHash === actionHash);
@@ -503,7 +595,7 @@ export class StockTransfersService {
       kind: StockDocumentKind.TRANSFER, fromBranchId: transfer.sourceBranchId, toBranchId: transfer.sourceBranchId,
       fromWarehouseId: transfer.sourceWarehouseId, toWarehouseId: transit.id,
       documentDate: this.postingDay(transfer.transferDate), reason: `Transfer ${transfer.documentNumber} dispatch`, notes: transfer.reason,
-      lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.sourceBatchId ?? undefined, unitCost: '0', notes: line.notes ?? undefined })),
+      lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.sourceBatchId ?? undefined, unitCost: '0', storageLocationId: line.sourceStorageLocationId ?? undefined, notes: line.notes ?? undefined })),
     }, true, { idempotencyKey: docKey });
     await this.postIfDraft(companyId, userId, doc.id);
     await this.prisma.$transaction(async tx => {
@@ -519,7 +611,9 @@ export class StockTransfersService {
         await tx.stockTransferLine.update({ where: { id: entry.line.id }, data: { dispatchedQuantity: old.dispatchedQuantity.add(entry.quantity), unitCost: docLine?.unitCost !== undefined && old.dispatchedQuantity.greaterThan(0) ? old.dispatchedQuantity.mul(old.unitCost).add(entry.quantity.mul(new Prisma.Decimal(docLine.unitCost))).div(old.dispatchedQuantity.add(entry.quantity)).toDecimalPlaces(4) : (docLine?.unitCost ?? old.unitCost) } });
         if (entry.line.sourceBatchId) {
           const sourceBatch = await tx.itemBatch.findFirst({ where: { id: entry.line.sourceBatchId } });
-          const transitBatch = sourceBatch ? await tx.itemBatch.findFirst({ where: { companyId, warehouseId: transit.id, itemId: entry.line.itemId, batchNumber: sourceBatch.batchNumber, deletedAt: null } }) : null;
+          // The transit lot is the same goods: number AND dates must match,
+          // or two lots sharing a number would merge their expiries silently.
+          const transitBatch = sourceBatch ? await tx.itemBatch.findFirst({ where: { companyId, warehouseId: transit.id, itemId: entry.line.itemId, batchNumber: sourceBatch.batchNumber, expiryDate: sourceBatch.expiryDate, deletedAt: null } }) : null;
           if (transitBatch) await tx.stockTransferLine.update({ where: { id: entry.line.id }, data: { transitBatchId: transitBatch.id } });
         }
       }
@@ -547,6 +641,10 @@ export class StockTransfersService {
     }
     let effectiveKey = safeKey;
     let quantities = this.stageQuantities(transfer.lines, lines, 'receive');
+    await this.assertTransferShelf({
+      side: 'destination', documentNumber: transfer.documentNumber, companyId,
+      warehouseId: transfer.destinationWarehouseId, lines: quantities,
+    });
     if (!action && transfer.status === 'RECEIVING') {
       const reservations = await this.prisma.stockTransferAction.findMany({ where: { companyId, transferId: id, action: 'RECEIVE' }, orderBy: { createdAt: 'desc' } });
       const pending = reservations.find(x => !x.stockDocumentId && x.requestHash === actionHash);
@@ -574,7 +672,7 @@ export class StockTransfersService {
       kind: StockDocumentKind.TRANSFER, fromBranchId: transfer.sourceBranchId, toBranchId: transfer.destinationBranchId,
       fromWarehouseId: transit.id, toWarehouseId: transfer.destinationWarehouseId,
       documentDate: this.postingDay(transfer.transferDate), reason: `Transfer ${transfer.documentNumber} receipt`, notes: transfer.reason,
-      lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.transitBatchId ?? undefined, unitCost: line.unitCost.toString(), notes: line.notes ?? undefined })),
+      lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.transitBatchId ?? undefined, unitCost: line.unitCost.toString(), storageLocationId: line.toStorageLocationId ?? undefined, notes: line.notes ?? undefined })),
     }, true, { idempotencyKey: documentKey });
     await this.postIfDraft(companyId, userId, doc.id);
     await this.prisma.$transaction(async tx => {
@@ -872,6 +970,19 @@ export class StockTransfersService {
     };
   }
 
+  /// The document an interrupted stage created before it could be linked is
+  /// findable: the stage writes it under a key derived from the reservation's
+  /// own key. Returns null for a stage that writes no document.
+  private transferDocKey(transferId: string, action: { action: string; requestKey: string }): string | null {
+    const hash = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 24);
+    if (action.action === 'DISPATCH') return `transfer:${transferId}:dispatch:${hash(action.requestKey.slice('DISPATCH:'.length))}`;
+    if (action.action === 'RECEIVE') return `transfer:${transferId}:receive:${hash(action.requestKey.slice('RECEIVE:'.length))}`;
+    // The return document is keyed by the SETTLE reservation it belongs to.
+    if (action.action === 'RETURN') return `transfer:${transferId}:return:${hash(`SETTLE:${action.requestKey.slice('RETURN:'.length)}`)}`;
+    if (action.action === 'SETTLE') return `transfer:${transferId}:writeoff:${hash(action.requestKey)}`;
+    return null;
+  }
+
   async cancel(companyId: string, userId: string, id: string, key: string) {
     const safeKey = this.key(key);
     const row = await this.findOne(companyId, id);
@@ -892,15 +1003,28 @@ export class StockTransfersService {
       const priority: Record<string, number> = { SETTLE: 0, RETURN: 1, RECEIVE: 2, DISPATCH: 3 };
       actions.sort((a,b)=>(priority[a.action] ?? 9)-(priority[b.action] ?? 9) || b.createdAt.getTime()-a.createdAt.getTime());
       for (const action of actions) {
-        if (!action.stockDocumentId) continue;
+        if (!action.stockDocumentId) {
+          // An interrupted stage can leave its movement unlinked: posted but
+          // not recorded on the reservation. Skipping it here was what
+          // stranded goods in the transit warehouse while every counter and
+          // report read zero. The document is found by its deterministic key,
+          // linked, and then reversed like any other.
+          const docKey = this.transferDocKey(id, action);
+          const orphan = docKey
+            ? await this.prisma.stockDocument.findFirst({ where: { companyId, idempotencyKey: docKey, deletedAt: null }, select: { id: true } })
+            : null;
+          if (!orphan) continue; // the stage never produced a document: nothing to undo
+          action.stockDocumentId = orphan.id;
+          await this.prisma.stockTransferAction.update({ where: { id: action.id }, data: { stockDocumentId: orphan.id } });
+        }
         const reverseKey = `REVERSE:${action.stockDocumentId}`;
         const reversed = await this.prisma.stockTransferAction.findFirst({ where: { transferId: id, requestKey: reverseKey } });
         if (reversed) continue;
         const document = await this.documents.findOne(companyId, action.stockDocumentId, true) as { status?: string };
         // The document DTO lowercases its status. A posted movement is reversed;
         // an unposted draft of an interrupted attempt is simply discarded.
-        if (document.status === 'posted') await this.documents.reverse(companyId, userId, action.stockDocumentId, true);
-        else if (document.status === 'draft') await this.documents.discardDraft(companyId, userId, action.stockDocumentId);
+        if (document.status === 'posted') await this.documents.reverse(companyId, userId, action.stockDocumentId, true, null, true);
+        else if (document.status === 'draft') await this.documents.discardDraft(companyId, userId, action.stockDocumentId, true);
         else if (document.status !== 'reversed') throw new ConflictException({ code: 'STOCKXFER_MOVEMENT_NOT_REVERSIBLE', message: 'A transfer movement is not in a reversible posted state' });
         await this.prisma.stockTransferAction.create({ data: { companyId, transferId: id, requestKey: reverseKey, requestHash: this.hash({ documentId: action.stockDocumentId }), action: 'REVERSAL', stockDocumentId: action.stockDocumentId, resultVersion: row.version } });
       }
@@ -909,6 +1033,16 @@ export class StockTransfersService {
         const current = await tx.stockTransfer.findFirst({ where: { id, companyId } });
         if (!current || current.status === 'CLOSED') throw new ConflictException({ code: 'TRANSFER_CHANGED_RELOAD', message: 'Transfer changed and cannot be cancelled' });
         if (current.status !== 'CANCELLED') await tx.stockTransfer.update({ where: { id }, data: { status: 'CANCELLED', cancelledBy: userId, cancelledAt: new Date(), version: { increment: 1 } } });
+        // Every movement is reversed above before this row commits, so the
+        // counters must return to zero with it: a cancelled transfer holds
+        // nothing in transit, and the transfer report reads these counters.
+        await tx.stockTransferLine.updateMany({
+          where: { transferId: id },
+          data: {
+            dispatchedQuantity: 0, receivedQuantity: 0, returnedQuantity: 0,
+            writtenOffQuantity: 0, reportedShortage: 0, reportedDamage: 0,
+          },
+        });
         const old = await tx.stockTransferAction.findFirst({ where: { transferId: id, requestKey: actionKey } });
         if (!old) await tx.stockTransferAction.create({ data: { companyId, transferId: id, requestKey: actionKey, requestHash: actionHash, action: 'CANCEL', resultVersion: current.version + 1 } });
         await this.auditInTx({ companyId, userId, action: 'CANCEL_AND_REVERSE', entity: 'stock_transfers', entityId: id }, tx);
@@ -1186,7 +1320,7 @@ export class StockTransfersService {
     if ((doc as { status?: string }).status === 'posted') return doc;
     return this.documents.post(companyId, userId, id, true);
   }
-  private stageQuantities(lines: Array<{ id: string; itemId: string; requestedQuantity: Prisma.Decimal; dispatchedQuantity: Prisma.Decimal; receivedQuantity: Prisma.Decimal; returnedQuantity: Prisma.Decimal; writtenOffQuantity: Prisma.Decimal; sourceBatchId: string | null; transitBatchId: string | null; unitName: string | null; unitCost: Prisma.Decimal; notes: string | null }>, input: StageLineInput[] | undefined, stage: 'dispatch'|'receive') {
+  private stageQuantities(lines: Array<{ id: string; itemId: string; lineNumber: number; requestedQuantity: Prisma.Decimal; dispatchedQuantity: Prisma.Decimal; receivedQuantity: Prisma.Decimal; returnedQuantity: Prisma.Decimal; writtenOffQuantity: Prisma.Decimal; sourceBatchId: string | null; transitBatchId: string | null; sourceStorageLocationId: string | null; toStorageLocationId: string | null; unitName: string | null; unitCost: Prisma.Decimal; notes: string | null }>, input: StageLineInput[] | undefined, stage: 'dispatch'|'receive') {
     const remaining = (line: typeof lines[number]) => stage === 'dispatch'
       ? line.requestedQuantity.sub(line.dispatchedQuantity)
       : line.dispatchedQuantity.sub(line.receivedQuantity).sub(line.returnedQuantity).sub(line.writtenOffQuantity);

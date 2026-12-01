@@ -45,6 +45,18 @@ const Map<String, List<String>> transferLocationRefusals = {
     'دفعة المصدر غير متاحة أو كميتها غير كافية. اختر دفعة أخرى أو قلّل الكمية ثم احفظ. لم يُحفظ شيء.',
     'The source lot is unavailable or does not hold enough. Choose another lot or lower the quantity and save. Nothing was saved.',
   ],
+  'STOCKXFER_LINE_SHELF_INVALID': [
+    'الموقع المختار ليس موقعًا فعّالًا في مخزنه: موقع المصدر يجب أن يتبع المخزن المحوِّل وموقع التخزين يجب أن يتبع المخزن المستلم. اختر الموقع من قائمة مخزنه ثم احفظ. لم يُحفظ شيء.',
+    'The chosen location is not an active location of its warehouse: the source location must belong to the source warehouse and the put-away location to the destination. Choose the location from its own warehouse list and save. Nothing was saved.',
+  ],
+  'STOCKXFER_SHELF_REQUIRED': [
+    'الصنف موزع على مواقع في هذا المخزن، والتحويل بلا موقع يفصل دفتر المواقع عن دفتر المخزون. اختر الموقع في سطر التحويل ثم أعد المحاولة؛ لم تتغير حالة التحويل ولم يُنشأ أي مستند.',
+    'The item is stored on locations in this warehouse, and a transfer without a location splits the location book from the stock ledger. Choose the location on the transfer line and try again; the transfer did not change and no document was created.',
+  ],
+  'STOCKXFER_SHELF_SHORT': [
+    'الموقع المختار لا يحتوي الكمية المطلوبة. خفّض الكمية أو اختر موقعًا آخر أو وزّعها على عدة أسطر ثم أعد المحاولة؛ لم تتغير حالة التحويل ولم يُنشأ أي مستند.',
+    'The chosen location does not hold the requested quantity. Lower the quantity, choose another location, or split it over several lines and try again; the transfer did not change and no document was created.',
+  ],
   'STOCKXFER_LINE_LOT_REQUIRED': [
     'الصنف يُدار بالدفعات، فاختر دفعة المصدر لهذا السطر ثم احفظ. لم يُحفظ شيء.',
     'This item is lot-controlled, so choose the source lot for the line and save. Nothing was saved.',
@@ -260,5 +272,9 @@ const Map<String, List<String>> transferLocationRefusals = {
   'STOCKXFER_APPROVAL_CHAIN_ONLY': [
     'هذا التحويل يمرّ بسلسلة اعتماد: يرسله الطالب ثم يُقرَّر كل مستوى. استخدم زر الإرسال للاعتماد. لم يتغير شيء.',
     'This transfer uses an approval chain: the requester submits it, then each level is decided. Use the submit-for-approval button. Nothing changed.',
+  ],
+  'STOCK_DOC_TRANSFER_MANAGED': [
+    'هذا المستند أنشأه تحويل بين مخزنين، والتعامل معه مباشرة يكسر حالة التحويل وعداداته. ألغِ التحويل أو سوِّه من شاشة التحويلات بدلًا من ذلك. لم يتغير شيء.',
+    'A warehouse transfer created this document, and acting on it directly breaks the transfer\'s status and counters. Cancel or settle the transfer from the transfers screen instead. Nothing was changed.',
   ],
 };

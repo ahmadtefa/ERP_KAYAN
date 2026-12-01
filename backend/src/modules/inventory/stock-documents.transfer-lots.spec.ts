@@ -40,7 +40,11 @@ describe('lots on a document transfer', () => {
             (lot) =>
               lot.warehouseId === where.warehouseId &&
               lot.itemId === where.itemId &&
-              lot.batchNumber === where.batchNumber,
+              lot.batchNumber === where.batchNumber &&
+              // The service matches a lot by number AND dates; the mock must
+              // be as strict or a merge the code refused would pass here.
+              (where.expiryDate === undefined ||
+                String(lot.expiryDate ?? null) === String(where.expiryDate ?? null)),
           ) ?? null,
         ),
         create: jest.fn(async ({ data }: any) => {
@@ -158,6 +162,25 @@ describe('lots on a document transfer', () => {
     expect(state.lots).toHaveLength(2);
     expect(state.lots[1].remainingQuantity.toFixed(4)).toBe('8.0000');
     expect(state.lots[1].receivedQuantity.toFixed(4)).toBe('8.0000');
+  });
+
+  it('creates a separate destination lot when the same number carries a different expiry', async () => {
+    // LOT-A expiring 2027 at the source, LOT-A expiring 2028 already sitting at
+    // the destination: one spoils first, so they are different goods and must
+    // not merge.
+    const { state, move } = makeService([
+      lot({}),
+      lot({ id: 'lot-dest-old', warehouseId: TO, expiryDate: new Date('2028-06-01T00:00:00.000Z'), remainingQuantity: D('7'), receivedQuantity: D('7') }),
+    ]);
+
+    await move(4);
+
+    const destination = state.lots.find((l) => l.id === 'lot-dest-old')!;
+    expect(destination.remainingQuantity.toFixed(4)).toBe('7.0000');
+    const arrived = state.lots.find((l) => l.warehouseId === TO && l.id !== 'lot-dest-old')!;
+    expect(arrived.batchNumber).toBe('LOT-A');
+    expect(arrived.remainingQuantity.toFixed(4)).toBe('4.0000');
+    expect(String(arrived.expiryDate)).toBe(String(new Date('2027-10-01T00:00:00.000Z')));
   });
 
   it('re-averages a destination lot by remaining quantity when goods are merged into it', async () => {

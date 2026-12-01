@@ -1295,6 +1295,10 @@ model StockTransferLine {
   unitQuantity       Decimal? @db.Decimal(19, 4)
   sourceBatchId      String?  @db.Uuid
   transitBatchId     String?  @db.Uuid
+  /// The shelf the goods leave from, and the shelf they are put away on.
+  /// Null means the item is not location-managed on that side.
+  sourceStorageLocationId String?  @db.Uuid
+  toStorageLocationId     String?  @db.Uuid
   notes              String?
   differenceReason   String?
 
@@ -1302,6 +1306,8 @@ model StockTransferLine {
   item              Item            @relation(fields: [itemId], references: [id], onDelete: Restrict)
   sourceBatch       ItemBatch?      @relation("StockTransferSourceBatch", fields: [sourceBatchId], references: [id], onDelete: Restrict)
   transitBatch      ItemBatch?      @relation("StockTransferTransitBatch", fields: [transitBatchId], references: [id], onDelete: Restrict)
+  sourceStorageLocation StorageLocation? @relation("StockTransferSourceLocation", fields: [sourceStorageLocationId], references: [id], onDelete: Restrict)
+  toStorageLocation     StorageLocation? @relation("StockTransferDestinationLocation", fields: [toStorageLocationId], references: [id], onDelete: Restrict)
   writeOffDocuments StockDocument[]
 
   @@unique([transferId, lineNumber])
@@ -2995,6 +3001,8 @@ model StorageLocation {
   movements StockMovement[]
   stockDocumentLines StockDocumentLine[]
   purchaseInvoiceLines PurchaseInvoiceLine[]
+  stockTransferSourceLines StockTransferLine[] @relation("StockTransferSourceLocation")
+  stockTransferDestinationLines StockTransferLine[] @relation("StockTransferDestinationLocation")
 
   @@unique([warehouseId, code])
   @@index([companyId, warehouseId, kind])

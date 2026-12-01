@@ -231,6 +231,9 @@ function makeHarness(seed: Movement[], allowNegativeStock: boolean) {
       });
     }),
     stockDocument: { findFirst: jest.fn() },
+    // No reservation points at these documents: they are ordinary movements,
+    // not ones a transfer created.
+    stockTransferAction: { findFirst: jest.fn(async () => null) },
     item: {
       findFirst: jest.fn(async ({ where }: { where: { id?: string } }) =>
         where.id

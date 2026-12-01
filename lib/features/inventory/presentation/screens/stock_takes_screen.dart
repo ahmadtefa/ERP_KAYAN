@@ -823,7 +823,6 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
           // the figure the counter sees next to it stays in that same unit
           // instead of silently switching to a selling or purchasing default.
           final target = line;
-          if (target == null) return;
           final lineUnit = text(target, 'unit');
           final unit = match.matched == 'unit' && match.unit.isNotEmpty
               ? match.unit
