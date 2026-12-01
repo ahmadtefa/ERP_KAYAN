@@ -495,7 +495,7 @@ export class ReturnsService {
         where: receiptMovement?.batchId
           ? { id: receiptMovement.batchId, companyId }
           : { companyId, warehouseId, itemId, batchNumber: receipt.batchNumber!, deletedAt: null },
-        select: { id: true, remainingQuantity: true, batchNumber: true },
+        select: { id: true, remainingQuantity: true, batchNumber: true, unitCost: true },
       });
       if (lot) {
         const lotName = lot.batchNumber ?? receipt.batchNumber ?? '';
@@ -509,7 +509,12 @@ export class ReturnsService {
           });
         }
         lotId = lot.id;
-        if (receiptMovement?.batchId) await removeFromLotCost(tx, lot.id, quantity, new Prisma.Decimal(receiptMovement.unitCost));
+        // The lot's cost must fall with its quantity, or its average cost
+        // silently rises after every return. When the original receipt
+        // movement is known, its cost leaves; when only the lot number is
+        // known, the lot's own average leaves, which keeps the average intact.
+        await removeFromLotCost(tx, lot.id, quantity,
+          receiptMovement?.batchId ? new Prisma.Decimal(receiptMovement.unitCost) : lot.unitCost);
       }
     }
     if (receipt.storageLocationId) {
@@ -833,7 +838,7 @@ export class ReturnsService {
         if (line.itemId) {
           const item = await tx.item.findFirst({
             where: { id: line.itemId, companyId, deletedAt: null },
-            select: { id: true, isStockTracked: true },
+            select: { id: true, isStockTracked: true, requiresBatch: true },
           });
           if (!item) throw new BadRequestException({ code: 'RETURN_ITEM_GONE', message: 'A sales-return item no longer exists' });
           if (!item.isStockTracked && !returnedCost.isZero()) {
@@ -1010,6 +1015,38 @@ export class ReturnsService {
               unbatched = unbatched.minus(giveBack);
             }
             if (unbatched.greaterThan(0)) {
+              // What the lots and shelves could not account for must not be
+              // written bare for an item that tracks them: a lot-less balance
+              // is invisible to FEFO, and a shelf-less one splits the shelf
+              // book from the ledger. For those items the documented quantity
+              // is the honest ceiling; the rest needs the original invoice
+              // reviewed, not guessed stock.
+              if (item.requiresBatch) {
+                throw new BadRequestException({
+                  code: 'SALES_RETURN_LOT_UNTRACKED',
+                  message:
+                    `السطر ${line.lineNumber}: الصنف يتطلب دفعة، وحركات الصرف الموثقة بالدفعات تغطي ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} فقط من الكمية المرتجعة ${line.quantity.toFixed(MONEY_SCALE)}. قلّل الكمية إلى ما تغطيه الدفعات، أو راجع الفاتورة الأصلية مع المدير قبل الإرجاع؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
+                    `Line ${line.lineNumber}: the item requires a lot, and the lot-tracked issue movements cover only ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} of the returned ${line.quantity.toFixed(MONEY_SCALE)}. Reduce the quantity to what the lots cover, or review the original invoice with a manager first; the return was not posted and its data is kept.`,
+                  errors: { lineNumber: String(line.lineNumber), covered: line.quantity.minus(unbatched).toFixed(MONEY_SCALE) },
+                });
+              }
+              const shelved = await tx.$queryRaw<Array<{ q: Prisma.Decimal | null }>>(Prisma.sql`
+                SELECT SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS "q"
+                  FROM "stock_movements"
+                 WHERE "companyId" = ${companyId}::uuid
+                   AND "warehouseId" = ${warehouseId}::uuid
+                   AND "itemId" = ${item.id}::uuid
+                   AND "storageLocationId" IS NOT NULL
+              `);
+              if (new Prisma.Decimal(shelved[0]?.q ?? 0).greaterThan(0)) {
+                throw new BadRequestException({
+                  code: 'SALES_RETURN_SHELF_UNTRACKED',
+                  message:
+                    `السطر ${line.lineNumber}: الصنف مخزَّن على مواقع في هذا المخزن، وحركات الصرف الموثقة بالمواقع تغطي ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} فقط من الكمية المرتجعة ${line.quantity.toFixed(MONEY_SCALE)}. قلّل الكمية إلى ما تغطيه المواقع، أو راجع الفاتورة الأصلية مع المدير قبل الإرجاع؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
+                    `Line ${line.lineNumber}: the item sits on locations in this warehouse, and the location-tracked issue movements cover only ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} of the returned ${line.quantity.toFixed(MONEY_SCALE)}. Reduce the quantity to what the locations cover, or review the original invoice with a manager first; the return was not posted and its data is kept.`,
+                  errors: { lineNumber: String(line.lineNumber), covered: line.quantity.minus(unbatched).toFixed(MONEY_SCALE) },
+                });
+              }
               madeMovements.push(await tx.stockMovement.create({
                 data: {
                   companyId,
@@ -1578,7 +1615,7 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
         if (line.itemId) {
           const item = await tx.item.findFirst({
             where: { id: line.itemId, companyId, deletedAt: null },
-            select: { id: true, isStockTracked: true },
+            select: { id: true, isStockTracked: true, requiresBatch: true },
           });
           if (!item || !item.isStockTracked) {
             throw new BadRequestException({ code: 'RETURN_ITEM_GONE', message: 'A purchase-return item is no longer tracked in stock' });
@@ -1654,6 +1691,38 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
             receipt: originalReceipt,
             receiptMovement,
           });
+          // A bare OUT for an item that tracks lots or shelves would leave the
+          // lot and shelf books higher than the ledger: the quantity leaves
+          // the warehouse without leaving any lot or shelf. The original
+          // receipt must name where the goods are, or the return stops here.
+          if (item.requiresBatch && !back.lotId) {
+            throw new BadRequestException({
+              code: 'PURCHASE_RETURN_LOT_UNTRACKED',
+              message:
+                `السطر ${line.lineNumber}: الصنف يتطلب دفعة، وسطر الاستلام الأصلي لا يوثق دفعة يُرجَع منها. راجع فاتورة الشراء الأصلية مع المدير لتسجيل الدفعة أولًا؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
+                `Line ${line.lineNumber}: the item requires a lot, and the original receipt line records no lot to return from. Review the original purchase invoice with a manager to record the lot first; the return was not posted and its data is kept.`,
+              errors: { lineNumber: String(line.lineNumber) },
+            });
+          }
+          if (!back.shelfId) {
+            const shelved = await tx.$queryRaw<Array<{ q: Prisma.Decimal | null }>>(Prisma.sql`
+              SELECT SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS "q"
+                FROM "stock_movements"
+               WHERE "companyId" = ${companyId}::uuid
+                 AND "warehouseId" = ${warehouseId}::uuid
+                 AND "itemId" = ${item.id}::uuid
+                 AND "storageLocationId" IS NOT NULL
+            `);
+            if (new Prisma.Decimal(shelved[0]?.q ?? 0).greaterThan(0)) {
+              throw new BadRequestException({
+                code: 'PURCHASE_RETURN_SHELF_UNTRACKED',
+                message:
+                  `السطر ${line.lineNumber}: الصنف مخزَّن على مواقع في هذا المخزن، وسطر الاستلام الأصلي لا يوثق موقعًا يُرجَع منه. راجع فاتورة الشراء الأصلية مع المدير؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
+                  `Line ${line.lineNumber}: the item sits on locations in this warehouse, and the original receipt line records no location to return from. Review the original purchase invoice with a manager; the return was not posted and its data is kept.`,
+                errors: { lineNumber: String(line.lineNumber) },
+              });
+            }
+          }
           await tx.stockMovement.create({
             data: {
               companyId,
