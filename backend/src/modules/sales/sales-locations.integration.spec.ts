@@ -62,6 +62,9 @@ const ACCOUNTS: Array<[string, string, string]> = [
   ['2103', 'VAT payable', 'vat'],
   ['1104', 'Inventory', 'inventory'],
   ['5101', 'Cost of goods sold', 'cogs'],
+  // A direct lot receipt and a direct lot issue book inventory against the
+  // inventory-difference account, so the chart has to hold it from the start.
+  ['5107', 'Inventory difference', 'inventoryDifference'],
 ];
 
 async function freshDatabase(): Promise<PGlite> {
@@ -493,7 +496,7 @@ const placedNow = async (db: PGlite) => {
     const batch=(await db.query<{q:string,c:string}>(`SELECT "remainingQuantity"::text q,"unitCost"::text c FROM item_batches WHERE id=$1`,[lot])).rows[0];
     const balance=(await db.query<{q:string,v:string}>(`SELECT quantity::text q,value::text v FROM stock_balances WHERE "itemId"=$1`,[ITEM])).rows[0];
     expect(batch.q).toBe('18.0000');expect(balance).toEqual({q:'18.0000',v:'88.0000'});expect(Number(batch.c)).toBeCloseTo(88/18,4);
-    await db.query(`INSERT INTO accounts (id,"companyId",code,"nameEn","nameAr",type,"isPostable","isActive","updatedAt") VALUES (gen_random_uuid(),$1,'5107','Inventory loss','Inventory loss','EXPENSE',true,true,now())`,[COMPANY]);
+    await db.query(`INSERT INTO accounts (id,"companyId",code,"nameEn","nameAr",type,"isPostable","isActive","updatedAt") VALUES (gen_random_uuid(),$1,'5107','Inventory difference','Inventory difference','EXPENSE',true,true,now()) ON CONFLICT ("companyId", code) DO NOTHING`,[COMPANY]);
     await batches.writeOff(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchId:lot,quantity:1,storageLocationId:LOC_A,reason:'damaged synthetic'});
     const loss=(await db.query<{c:string}>(`SELECT "totalCost"::text c FROM stock_movements WHERE "referenceType"='STOCK_WRITE_OFF'`)).rows[0];expect(Number(loss.c)).toBeCloseTo(88/18,4);
 
