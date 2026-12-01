@@ -17,6 +17,45 @@ export const serverErrors = new Counter('kayan_http_5xx');
 export const okRate = new Rate('kayan_checks_ok');
 export const reportTime = new Trend('kayan_report_duration', true);
 
+// One trend per endpoint name, created here because k6 only allows a metric to be
+// created at init time. Without them a run can only report one average for every
+// request, so "which endpoint is slow" is unanswerable from the summary.
+const ENDPOINTS = [
+  'POST /auth/login',
+  'GET /health',
+  'GET /auth/me',
+  'GET /dashboard/summary',
+  'GET /dashboard/monthly',
+  'GET /parties/customers',
+  'GET /parties/customers/:id',
+  'GET /inventory/items',
+  'GET /inventory/items/:id',
+  'GET /inventory/stock',
+  'GET /inventory/warehouses',
+  'GET /sales/invoices',
+  'GET /sales/quotations',
+  'GET /search',
+  'GET /reports/trial-balance',
+  'GET /reports/profit-and-loss',
+  'GET /reports/balance-sheet',
+  'GET /reports/receivables-aging',
+  'GET /reports/customer-balances',
+  'GET /inventory/reports/valuation',
+  'POST /parties/customers',
+  'POST /parties/customers/:id/deactivate',
+  'POST /sales/invoices',
+  'POST /sales/invoices/:id/post',
+];
+const endpointTrends = Object.fromEntries(ENDPOINTS.map((name) => [
+  name,
+  new Trend(`ep_${name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase()}`, true),
+]));
+
+function recordEndpoint(name, duration) {
+  const trend = endpointTrends[name];
+  if (trend) trend.add(duration);
+}
+
 export function login() {
   if (!PASSWORD) fail('Set ADMIN_PASSWORD (a test-environment account only).');
   const res = http.post(
@@ -37,12 +76,14 @@ export function headers(token) {
 export function get(token, path, name, extra = {}) {
   const res = http.get(`${BASE_URL}${path}`, { ...headers(token), tags: { name: `GET ${name}` }, ...extra });
   track(res);
+  recordEndpoint(`GET ${name}`, res.timings.duration);
   return res;
 }
 
 export function post(token, path, body, name) {
   const res = http.post(`${BASE_URL}${path}`, JSON.stringify(body), { ...headers(token), tags: { name: `POST ${name}` } });
   track(res);
+  recordEndpoint(`POST ${name}`, res.timings.duration);
   return res;
 }
 
