@@ -817,19 +817,26 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
             );
             return;
           }
+          // A unit label names the unit it counts, so scanning a carton code
+          // counts cartons. An item label names no unit at all, and a count
+          // is compared against a figure frozen in the item's BASE unit - so
+          // the figure the counter sees next to it stays in that same unit
+          // instead of silently switching to a selling or purchasing default.
+          final target = line;
+          if (target == null) return;
+          final lineUnit = text(target, 'unit');
+          final unit = match.matched == 'unit' && match.unit.isNotEmpty
+              ? match.unit
+              : lineUnit;
+          final nextCount = await _quantityAfterCountScan(target, unit, lineUnit);
+          if (!mounted) return;
+          if (nextCount == null) {
+            // The counter declined to replace a figure they typed: the scan
+            // changes nothing.
+            _barcode.clear();
+            return;
+          }
           setState(() {
-            // A unit label names the unit it counts, so scanning a carton code
-            // counts cartons. An item label names no unit at all, and a count
-            // is compared against a figure frozen in the item's BASE unit - so
-            // the figure the counter sees next to it stays in that same unit
-            // instead of silently switching to a selling or purchasing default.
-            final target = line;
-            if (target == null) return;
-            final lineUnit = text(target, 'unit');
-            final unit = match.matched == 'unit' && match.unit.isNotEmpty
-                ? match.unit
-                : lineUnit;
-            final nextCount = _quantityAfterCountScan(target, unit, lineUnit);
             _scanUnits[text(target, 'id')] = unit;
             _scanFactors[text(target, 'id')] = match.factor;
             _counts[text(target, 'id')] = plainQuantity(nextCount);
@@ -924,20 +931,56 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
   }
 
   /// What the box must read after a scan: the previous count plus one of the
-  /// scanned unit.
+  /// scanned unit, or null when the counter backed out and nothing may change.
   ///
-  /// A line last counted in a *different* unit starts again from the scanned
-  /// unit's one, because mixing 6 pieces and 2 cartons in one figure would
-  /// silently mean 6 pieces + 2 cartons only by accident of a factor nobody
-  /// typed. A line counted in this unit and then typed over by hand keeps the
-  /// hand-typed figure and gains one on top of it, which is what a counter
-  /// correcting a shelf expects.
-  Decimal _quantityAfterCountScan(Json line, String unit, String baseUnit) {
+  /// A line last counted in a *different* unit cannot add one of the scanned
+  /// unit on top: mixing 6 pieces and 2 cartons in one figure would silently
+  /// mean 6 pieces + 2 cartons only by accident of a factor nobody typed. When
+  /// the box still holds a figure the counter typed or scanned in the other
+  /// unit, the scan asks before replacing it, because overwriting a hand count
+  /// without a word loses work nobody can recover. A line counted in this unit
+  /// and then typed over by hand keeps the hand-typed figure and gains one on
+  /// top of it, which is what a counter correcting a shelf expects.
+  Future<Decimal?> _quantityAfterCountScan(
+    Json line,
+    String unit,
+    String baseUnit,
+  ) async {
     final id = text(line, 'id');
     final previous = Decimal.tryParse((_counts[id] ?? '').trim());
     final countedUnit = _scanUnits[id] ?? baseUnit;
-    if (countedUnit != unit || previous == null) return Decimal.one;
-    return quantityAfterScan(current: previous, sameSelection: true);
+    if (previous == null) return Decimal.one;
+    if (countedUnit == unit) {
+      return quantityAfterScan(current: previous, sameSelection: true);
+    }
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_t('استبدال العدّ المكتوب؟', 'Replace the typed count?')),
+        content: SizedBox(
+          width: 420,
+          child: Text(
+            _t(
+              'هذا السطر فيه عدّ بالفعل: ${plainQuantity(previous)} $countedUnit. الملصق الممسوح يعدّ بالوحدة $unit، والاستبدال يبدأ العدّ من 1 بهذه الوحدة ويحذف الرقم السابق.',
+              'This line already has a count: ${plainQuantity(previous)} $countedUnit. The scanned label counts in $unit, and replacing starts the count from 1 in that unit and removes the previous figure.',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(_t('إبقاء العدّ السابق', 'Keep the previous count')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(_t('استبدال', 'Replace')),
+          ),
+        ],
+      ),
+    );
+    // A dismissed dialog is not an answer either: the count stays untouched.
+    if (replace != true) return null;
+    return Decimal.one;
   }
 
   Future<void> _addLocation() async {

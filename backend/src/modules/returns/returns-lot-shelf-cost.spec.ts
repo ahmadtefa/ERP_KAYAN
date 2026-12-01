@@ -321,9 +321,96 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
     });
   });
 
-  it('posts a purchase return at book value and books the averaging gap to inventory differences', async () => {
+  it('refuses a sales return remainder the original locations cannot cover for a shelf-stocked item', async () => {
+    const document = {
+      ...summaryFields({
+        invoiceNumber: 'SR-0002',
+        documentType: InvoiceDocumentType.CREDIT_NOTE,
+        originalInvoiceId: SOURCE_INVOICE_ID,
+        originalInvoice: { invoiceNumber: 'SI-0001' },
+      }),
+      branchId: BRANCH_ID,
+      warehouseId: WAREHOUSE_ID,
+      journalEntryId: null,
+      lines: [
+        {
+          id: RETURN_LINE_ID,
+          lineNumber: 1,
+          originalLineId: SOURCE_LINE_ID,
+          itemId: ITEM_ID,
+          description: 'Widget',
+          quantity: D(2),
+          unitPrice: D(10),
+          taxRate: D(10),
+          taxAmount: D(2),
+          lineTotal: D(20),
+          unitCost: D(5),
+          costTotal: D(10),
+          item: null,
+        },
+      ],
+    };
+    const sourceLine = {
+      id: SOURCE_LINE_ID,
+      quantity: D(2),
+      returnedQuantity: D(0),
+      unitPrice: D(10),
+      lineTotal: D(20),
+      returnedSubTotal: D(0),
+      costTotal: D(10),
+      returnedCostTotal: D(0),
+      taxAmount: D(2),
+      returnedTaxTotal: D(0),
+      description: 'Widget',
+      itemId: ITEM_ID,
+    };
+    // The item needs no lot, but it SITS on a location in this warehouse: the
+    // second returned unit has no documented shelf, and writing it bare would
+    // split the shelf book from the ledger.
+    const queryRaw = scriptedQueries(
+      [
+        [{ status: InvoiceStatus.POSTED, documentType: InvoiceDocumentType.INVOICE }],
+        [sourceLine],
+        [{ quantity: D(5), value: D(25) }],
+      ],
+      D(1),
+    );
+    const tx = {
+      salesInvoice: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), update: jest.fn().mockResolvedValue({}) },
+      salesInvoiceLine: { update: jest.fn().mockResolvedValue({}) },
+      item: { findFirst: jest.fn().mockResolvedValue({ id: ITEM_ID, isStockTracked: true, requiresBatch: false }) },
+      itemBatch: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      stockMovement: {
+        create: jest.fn().mockResolvedValue({ id: 'mv-1', totalCost: D(5) }),
+        // One unit documented on shelf loc-1; the second has no location.
+        findMany: jest.fn().mockResolvedValue([
+          { batchId: null, storageLocationId: 'loc-1', quantity: D(1), unitCost: D(5), sourceLineId: null },
+        ]),
+      },
+      stockBalance: { upsert: jest.fn().mockResolvedValue({}) },
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      $queryRaw: queryRaw,
+    };
+    const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
+    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-1' }), reverse: jest.fn() };
+    const { service } = dependencies(prisma, posting);
+
+    await expect(service.postSalesReturn(COMPANY_ID, USER_ID, RETURN_ID)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'SALES_RETURN_SHELF_UNTRACKED' }),
+    });
+  });
+
+  it('posts a partial purchase return at the on-hand average, not the whole branch value', async () => {
     const document = purchaseDocument();
-    // Quantity is there (5) but averaging values it at 5, below the original 13.
+    // 5 units on hand at a total value of 5 (average 1 each); the return is 1
+    // unit whose original cost is 13. The cap must be the average for the ONE
+    // unit leaving (1.0000): draining the whole 5.0000 would leave the 4
+    // remaining units on the book at zero value, and every later issue of
+    // them would price from nothing.
     const tx = purchaseTx({ balance: { quantity: D(5), value: D(5) } });
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
     const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-2', entryNumber: 'JE-0002' }), reverse: jest.fn() };
@@ -333,14 +420,16 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
 
     expect(accounts.resolve).toHaveBeenCalledWith(expect.anything(), COMPANY_ID, ['inventoryDifference']);
     const updates = tx.purchaseInvoiceLine.update.mock.calls.map((c: any[]) => c[0]);
-    expect(updates[0].data.returnedCostTotal.increment.toFixed(4)).toBe('5.0000');
-    expect(updates[1].data.inventoryCostTotal.toFixed(4)).toBe('5.0000');
-    expect(tx.stockMovement.create.mock.calls[0]![0].data.totalCost.toFixed(4)).toBe('5.0000');
-    expect(ledger.post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ value: D(-5) }));
+    expect(updates[0].data.returnedCostTotal.increment.toFixed(4)).toBe('1.0000');
+    expect(updates[1].data.inventoryCostTotal.toFixed(4)).toBe('1.0000');
+    expect(tx.stockMovement.create.mock.calls[0]![0].data.totalCost.toFixed(4)).toBe('1.0000');
+    // The branch book gives up 1.0000 with the unit that left; the other 4
+    // units keep their 4.0000.
+    expect(ledger.post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ value: D(-1) }));
 
     const journalLines = posting.post.mock.calls[0]![1].lines;
     const diffLine = journalLines.find((line: any) => line.accountId === 'inv-diff');
-    expect(diffLine.credit.toFixed(4)).toBe('8.0000');
+    expect(diffLine.credit.toFixed(4)).toBe('12.0000');
     const debit = journalLines.reduce((sum: Prisma.Decimal, line: any) => sum.plus(line.debit ?? 0), D(0));
     const credit = journalLines.reduce((sum: Prisma.Decimal, line: any) => sum.plus(line.credit ?? 0), D(0));
     expect(debit.toFixed(4)).toBe('14.0000');

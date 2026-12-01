@@ -339,6 +339,50 @@ void main() {
     expect(lineCount(tester), 2);
   });
 
+  testWidgets(
+    'a scan in a different unit asks before replacing a hand-typed count',
+    (tester) async {
+      await openCount(tester);
+
+      // The counter typed the piece count by hand.
+      final box = find.byKey(const ValueKey('count-line-water-'));
+      await tester.enterText(box, '12');
+      await tester.pumpAndSettle();
+      expect(countedValue(tester, 'line-water'), '12');
+
+      await scan(tester, 'WATER');
+
+      // The carton scan must NOT silently erase the 12 pieces: it asks first.
+      expect(find.text('Replace the typed count?'), findsOneWidget);
+      expect(countedValue(tester, 'line-water'), '12');
+
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+      expect(countedValue(tester, 'line-water'), '1');
+      expect(find.textContaining('= 24 piece'), findsOneWidget);
+    },
+  );
+
+  testWidgets('declining the replacement keeps the hand-typed count', (
+    tester,
+  ) async {
+    await openCount(tester);
+
+    final box = find.byKey(const ValueKey('count-line-water-'));
+    await tester.enterText(box, '12');
+    await tester.pumpAndSettle();
+
+    await scan(tester, 'WATER');
+    expect(find.text('Replace the typed count?'), findsOneWidget);
+
+    await tester.tap(find.text('Keep the previous count'));
+    await tester.pumpAndSettle();
+
+    // The typed figure survives and the scan added nothing.
+    expect(countedValue(tester, 'line-water'), '12');
+    expect(find.textContaining('= 24 piece'), findsNothing);
+  });
+
   testWidgets('scanning a different item counts its own line', (tester) async {
     await openCount(tester);
 

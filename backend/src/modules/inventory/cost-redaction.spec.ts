@@ -66,6 +66,8 @@ describe('cost redaction - items and item units', () => {
         count: jest.fn().mockResolvedValue(1),
       },
       itemUnit: { findFirst: jest.fn() },
+      // The scan-ambiguity check: no colliding rows in these fixtures.
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(async (callback: unknown) =>
         Array.isArray(callback)
           ? [[item], 1]
@@ -117,6 +119,7 @@ describe('cost redaction - items and item units', () => {
       itemUnit: {
         findFirst: jest.fn().mockResolvedValue({ ...unit, item }),
       },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };
     const service = new ItemsService(

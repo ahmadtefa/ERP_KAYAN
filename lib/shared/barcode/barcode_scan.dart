@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/error/app_error_text.dart';
 import '../../core/error/failure.dart';
 import '../../core/json/discount_math.dart' show moneyScale;
 import '../../core/json/json_utils.dart';
@@ -425,6 +426,15 @@ class BarcodeScanner {
               ? arabic
                     ? 'تعذر الاتصال بالخادم، فلم يُبحث عن الباركود $code. تحقق من الشبكة ثم امسح الملصق مرة أخرى.'
                     : 'The server could not be reached, so the barcode $code was not looked up. Check the network and scan the label again.'
+              // A coded refusal (a duplicate barcode, an inactive unit, a
+              // locked document) already has its reviewed sentence: showing
+              // "scan again" instead sent the operator back to a label the
+              // server refuses every time.
+              : error is ApiFailure && (error.code ?? '').isNotEmpty
+              ? AppErrorMessageResolver(isArabic: arabic)
+                        .resolve(error)
+                        .businessMessage ??
+                    unreadableBarcodeMessage(code, arabic: arabic)
               : unreadableBarcodeMessage(code, arabic: arabic));
       await onFailure(message);
       return null;

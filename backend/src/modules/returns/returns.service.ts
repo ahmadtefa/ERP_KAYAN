@@ -1025,8 +1025,8 @@ export class ReturnsService {
                 throw new BadRequestException({
                   code: 'SALES_RETURN_LOT_UNTRACKED',
                   message:
-                    `السطر ${line.lineNumber}: الصنف يتطلب دفعة، وحركات الصرف الموثقة بالدفعات تغطي ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} فقط من الكمية المرتجعة ${line.quantity.toFixed(MONEY_SCALE)}. قلّل الكمية إلى ما تغطيه الدفعات، أو راجع الفاتورة الأصلية مع المدير قبل الإرجاع؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
-                    `Line ${line.lineNumber}: the item requires a lot, and the lot-tracked issue movements cover only ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} of the returned ${line.quantity.toFixed(MONEY_SCALE)}. Reduce the quantity to what the lots cover, or review the original invoice with a manager first; the return was not posted and its data is kept.`,
+                    `السطر ${line.lineNumber}: الصنف يتطلب دفعة، وحركات الصرف الموثقة بالدفعات تغطي ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} فقط من الكمية المرتجعة ${line.quantity.toFixed(MONEY_SCALE)}. قلّل الكمية إلى ما تغطيه الدفعات، أو وثّق دفعات الصرف على الفاتورة الأصلية مع المدير (فواتير قديمة أو مستوردة بلا دفعات) ثم أعد الإرجاع؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
+                    `Line ${line.lineNumber}: the item requires a lot, and the lot-tracked issue movements cover only ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} of the returned ${line.quantity.toFixed(MONEY_SCALE)}. Reduce the quantity to what the lots cover, or record the issue lots on the original invoice with a manager (old or imported invoices without lots) and return again; the return was not posted and its data is kept.`,
                   errors: { lineNumber: String(line.lineNumber), covered: line.quantity.minus(unbatched).toFixed(MONEY_SCALE) },
                 });
               }
@@ -1042,8 +1042,8 @@ export class ReturnsService {
                 throw new BadRequestException({
                   code: 'SALES_RETURN_SHELF_UNTRACKED',
                   message:
-                    `السطر ${line.lineNumber}: الصنف مخزَّن على مواقع في هذا المخزن، وحركات الصرف الموثقة بالمواقع تغطي ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} فقط من الكمية المرتجعة ${line.quantity.toFixed(MONEY_SCALE)}. قلّل الكمية إلى ما تغطيه المواقع، أو راجع الفاتورة الأصلية مع المدير قبل الإرجاع؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
-                    `Line ${line.lineNumber}: the item sits on locations in this warehouse, and the location-tracked issue movements cover only ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} of the returned ${line.quantity.toFixed(MONEY_SCALE)}. Reduce the quantity to what the locations cover, or review the original invoice with a manager first; the return was not posted and its data is kept.`,
+                    `السطر ${line.lineNumber}: الصنف مخزَّن على مواقع في هذا المخزن، وحركات الصرف الموثقة بالمواقع تغطي ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} فقط من الكمية المرتجعة ${line.quantity.toFixed(MONEY_SCALE)}. قلّل الكمية إلى ما تغطيه المواقع، أو وثّق مواقع الصرف على الفاتورة الأصلية مع المدير (فواتير قديمة أو مستوردة بلا مواقع) ثم أعد الإرجاع؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
+                    `Line ${line.lineNumber}: the item sits on locations in this warehouse, and the location-tracked issue movements cover only ${line.quantity.minus(unbatched).toFixed(MONEY_SCALE)} of the returned ${line.quantity.toFixed(MONEY_SCALE)}. Reduce the quantity to what the locations cover, or record the issue locations on the original invoice with a manager (old or imported invoices without locations) and return again; the return was not posted and its data is kept.`,
                   errors: { lineNumber: String(line.lineNumber), covered: line.quantity.minus(unbatched).toFixed(MONEY_SCALE) },
                 });
               }
@@ -1614,10 +1614,18 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
         // book value than that for the quantity on hand - cheaper receipts
         // pulled the average down after the expensive one partly left - and
         // refusing the return of goods that physically exist was the old
-        // behaviour. The book gives up only the value it actually holds;
-        // the rest is a valuation recovery posted to inventory differences.
-        const bookCost = stockItem && balance && balance.value.lessThan(returnedCost)
-          ? (balance.value.greaterThan(0) ? balance.value : new Prisma.Decimal(0))
+        // behaviour. The book gives up only the value it actually holds FOR
+        // THE UNITS LEAVING: the cap is the on-hand average times the returned
+        // quantity, never the whole branch value - a partial return that
+        // drained the full value would leave the remaining quantity on the
+        // book at zero, and every later issue of it would price from nothing.
+        // The rest of the original cost is a valuation recovery posted to
+        // inventory differences.
+        const onHandValue = balance && balance.quantity.greaterThan(0)
+          ? balance.value.mul(line.quantity).div(balance.quantity).toDecimalPlaces(MONEY_SCALE)
+          : returnedCost;
+        const bookCost = stockItem && balance && onHandValue.lessThan(returnedCost)
+          ? (onHandValue.greaterThan(0) ? onHandValue : new Prisma.Decimal(0))
           : returnedCost;
         valuationDifference = valuationDifference.plus(returnedCost.minus(bookCost));
 
@@ -1713,8 +1721,8 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
             throw new BadRequestException({
               code: 'PURCHASE_RETURN_LOT_UNTRACKED',
               message:
-                `السطر ${line.lineNumber}: الصنف يتطلب دفعة، وسطر الاستلام الأصلي لا يوثق دفعة يُرجَع منها. راجع فاتورة الشراء الأصلية مع المدير لتسجيل الدفعة أولًا؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
-                `Line ${line.lineNumber}: the item requires a lot, and the original receipt line records no lot to return from. Review the original purchase invoice with a manager to record the lot first; the return was not posted and its data is kept.`,
+                `السطر ${line.lineNumber}: الصنف يتطلب دفعة، وسطر الاستلام الأصلي لا يوثق دفعة يُرجَع منها (فاتورة قديمة أو مستوردة). سجّل الدفعة على سطر الاستلام في فاتورة الشراء الأصلية مع المدير، ثم أعد الإرجاع؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
+                `Line ${line.lineNumber}: the item requires a lot, and the original receipt line records no lot to return from (an old or imported invoice). Record the lot on the receipt line of the original purchase invoice with a manager, then return again; the return was not posted and its data is kept.`,
               errors: { lineNumber: String(line.lineNumber) },
             });
           }
@@ -1731,8 +1739,8 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
               throw new BadRequestException({
                 code: 'PURCHASE_RETURN_SHELF_UNTRACKED',
                 message:
-                  `السطر ${line.lineNumber}: الصنف مخزَّن على مواقع في هذا المخزن، وسطر الاستلام الأصلي لا يوثق موقعًا يُرجَع منه. راجع فاتورة الشراء الأصلية مع المدير؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
-                  `Line ${line.lineNumber}: the item sits on locations in this warehouse, and the original receipt line records no location to return from. Review the original purchase invoice with a manager; the return was not posted and its data is kept.`,
+                  `السطر ${line.lineNumber}: الصنف مخزَّن على مواقع في هذا المخزن، وسطر الاستلام الأصلي لا يوثق موقعًا يُرجَع منه (فاتورة قديمة أو مستوردة). سجّل الموقع على سطر الاستلام في فاتورة الشراء الأصلية مع المدير، ثم أعد الإرجاع؛ لم يُرحَّل المرتجع وبياناته محفوظة. / ` +
+                  `Line ${line.lineNumber}: the item sits on locations in this warehouse, and the original receipt line records no location to return from (an old or imported invoice). Record the location on the receipt line of the original purchase invoice with a manager, then return again; the return was not posted and its data is kept.`,
                 errors: { lineNumber: String(line.lineNumber) },
               });
             }

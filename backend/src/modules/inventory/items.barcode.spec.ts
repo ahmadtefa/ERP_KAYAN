@@ -43,6 +43,9 @@ function build() {
       create: jest.fn(),
     },
     itemUnit: { findFirst: jest.fn().mockResolvedValue(null), count: jest.fn().mockResolvedValue(0) },
+    // The scan-ambiguity check: first call lists colliding items, second
+    // colliding units. Empty by default - one row on the label, nothing else.
+    $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(),
   };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
@@ -146,7 +149,9 @@ describe('ItemsService barcode lookup', () => {
     const { service, prisma } = build();
     prisma.item.findFirst.mockImplementation(async (args: { where: { barcode: string } }) =>
       args.where.barcode === '0036000291452' ? { ...baseItem, barcode: '0036000291452' } : null);
-    prisma.item.count.mockResolvedValue(1);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ id: 'item-1', code: 'IT-1' }])
+      .mockResolvedValueOnce([]);
 
     const result = await service.findByBarcode('company-1', '036000291452');
 
@@ -158,10 +163,51 @@ describe('ItemsService barcode lookup', () => {
   it('refuses to guess when one code sits on two items', async () => {
     const { service, prisma } = build();
     prisma.item.findFirst.mockResolvedValue(baseItem);
-    prisma.item.count.mockResolvedValue(2);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([
+        { id: 'item-1', code: 'IT-1' },
+        { id: 'item-2', code: 'IT-2' },
+      ])
+      .mockResolvedValueOnce([]);
 
     await expect(service.findByBarcode('company-1', '2000000000423')).rejects.toMatchObject({
       response: { code: 'BARCODE_DUPLICATE_ON_SCAN' },
+    });
+  });
+
+  it('refuses to guess when an item and a carton unit carry the same label', async () => {
+    const { service, prisma } = build();
+    // The item carries "123" and its carton unit carries "0123": one label,
+    // two rows. The item match must not win silently, because picking it
+    // counts one piece where the operator held one carton of 24.
+    prisma.item.findFirst.mockImplementation(async (args: { where: { barcode: string } }) =>
+      args.where.barcode === '123' ? { ...baseItem, barcode: '123' } : null);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ id: 'item-1', code: 'IT-1' }])
+      .mockResolvedValueOnce([{ id: 'unit-carton', unit: 'carton', code: 'IT-1' }]);
+
+    await expect(service.findByBarcode('company-1', '0123')).rejects.toMatchObject({
+      response: { code: 'BARCODE_DUPLICATE_ON_SCAN' },
+    });
+  });
+
+  it('refuses a code the item own unit already carries, as the trigger does', async () => {
+    const { service, prisma } = build();
+    prisma.item.findFirst
+      .mockResolvedValueOnce({ id: 'item-1', code: 'IT-1', barcode: null })
+      .mockResolvedValueOnce(null);
+    // The clashing unit belongs to item-1 itself: the service used to wave
+    // this through and let the database trigger answer with an uncoded error.
+    prisma.itemUnit.findFirst.mockResolvedValue({
+      id: 'unit-carton',
+      unit: 'carton',
+      item: { code: 'IT-1' },
+    });
+
+    await expect(
+      service.assignBarcode('company-1', 'user-1', 'item-1', '2000000000505'),
+    ).rejects.toMatchObject({
+      response: { code: 'BARCODE_TAKEN_UNIT' },
     });
   });
 

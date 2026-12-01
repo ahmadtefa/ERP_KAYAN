@@ -467,6 +467,22 @@ void main() {
       final message = await messageFor(const NetworkFailure());
       expect(message, contains('could not be reached'));
     });
+
+    test('a coded refusal is shown with its own words, not as an unread label', () async {
+      // The duplicate-barcode refusal used to surface as "scan again", which
+      // sends the operator back to a label the server refuses every time.
+      final message = await messageFor(
+        const ApiFailure(
+          'duplicate',
+          statusCode: 409,
+          code: 'BARCODE_DUPLICATE_ON_SCAN',
+          params: {'barcode': '123'},
+        ),
+      );
+      expect(message, contains('more than one item or unit'));
+      expect(message, contains('123'));
+      expect(message, isNot(contains('did not return a usable item')));
+    });
   });
 
   group('one physical press is one scan', () {

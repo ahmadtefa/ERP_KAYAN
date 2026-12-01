@@ -762,8 +762,9 @@ export class WarehouseService {
     await this.lockForPosting(tx, companyId, warehouseId);
     const available = await this.availableQuantity(tx, companyId, warehouseId, itemId);
     if (available.lessThan(quantity)) {
-      throw new BadRequestException({ code: 'STOCK_SHORT_IN_WAREHOUSE', message: `Not enough stock in the selected warehouse: ${available.toFixed(MONEY_SCALE)} available, ` +
-          `${quantity.toFixed(MONEY_SCALE)} requested in ${reference}.` });
+      throw new BadRequestException({ code: 'STOCK_SHORT_IN_WAREHOUSE', message: `الكمية لا تكفي في المخزن المحدد: المتاح ${available.toFixed(MONEY_SCALE)} والمطلوب ${quantity.toFixed(MONEY_SCALE)} في ${reference}. راجع الكمية أو حركات هذا المخزن، ثم أعد المحاولة؛ لم يُرحَّل شيء. / ` +
+          `Not enough stock in the selected warehouse: ${available.toFixed(MONEY_SCALE)} available, ` +
+          `${quantity.toFixed(MONEY_SCALE)} requested in ${reference}. Review the quantity or this warehouse's movements, then try again; nothing was posted.` });
     }
   }
 

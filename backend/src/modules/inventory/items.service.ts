@@ -106,16 +106,45 @@ export class ItemsService {
 
   /// Old or imported data can carry one code on two items (or an item and a unit).
   /// A scan must never pick one of them silently: stop and say which code to fix.
-  private async assertBarcodeIsUnique(companyId: string, barcode: string) {
-    const items = typeof this.prisma.item.count === 'function'
-      ? await this.prisma.item.count({ where: { companyId, barcode, deletedAt: null } }) : 0;
-    const units = typeof (this.prisma.itemUnit as { count?: unknown }).count === 'function'
-      ? await (this.prisma.itemUnit as unknown as { count: (a: unknown) => Promise<number> }).count({ where: { barcode, item: { companyId, deletedAt: null } } }) : 0;
-    if (items + units > 1) {
+  /// Every live row whose barcode a scanner cannot tell from [scanned].
+  ///
+  /// A label that differs only in leading zeros reads as the same code ("123"
+  /// and "0123" are one label to the candidate list), so an exact-match count
+  /// misses the pair the scan actually cannot separate. Matching on the
+  /// zero-stripped core is what catches an item at "123" and a carton unit at
+  /// "0123" BEFORE one of them is picked silently and counted at the wrong
+  /// factor.
+  private async barcodeCollisionRows(companyId: string, scanned: string) {
+    const core = scanned.replace(/^0+/, '') || '0';
+    const items = await this.prisma.$queryRaw<Array<{ id: string; code: string }>>`
+      SELECT id, code FROM items
+      WHERE "companyId" = ${companyId}::uuid AND "deletedAt" IS NULL AND barcode IS NOT NULL
+        AND COALESCE(NULLIF(regexp_replace(barcode, '^0+', ''), ''), '0') = ${core}`;
+    const units = await this.prisma.$queryRaw<Array<{ id: string; unit: string; code: string }>>`
+      SELECT u.id, u.unit, i.code FROM item_units u JOIN items i ON i.id = u."itemId"
+      WHERE i."companyId" = ${companyId}::uuid AND i."deletedAt" IS NULL AND u.barcode IS NOT NULL
+        AND COALESCE(NULLIF(regexp_replace(u.barcode, '^0+', ''), ''), '0') = ${core}`;
+    return { items, units };
+  }
+
+  /// A scan may resolve to [matched] only when nothing else carries a code
+  /// that reads the same. Two rows on one label must stop the scan with the
+  /// reviewed refusal, never a silent pick: the wrong row counts at the wrong
+  /// unit factor, which is a wrong quantity with no trace.
+  private async assertScanUnambiguous(
+    companyId: string,
+    scanned: string,
+    matched: { itemId?: string; unitId?: string },
+  ) {
+    const { items, units } = await this.barcodeCollisionRows(companyId, scanned);
+    const others =
+      items.filter((row) => row.id !== matched.itemId).length +
+      units.filter((row) => row.id !== matched.unitId).length;
+    if (others > 0) {
       throw new ConflictException({
         code: 'BARCODE_DUPLICATE_ON_SCAN',
-        message: `The barcode ${barcode} is on more than one item or unit. Open the items and give each a different barcode.`,
-        params: { barcode },
+        message: `The barcode ${scanned} is on more than one item or unit. Open the items and give each a different barcode.`,
+        params: { barcode: scanned },
       });
     }
   }
@@ -135,12 +164,11 @@ export class ItemsService {
     // is the same product as the 13-digit EAN that starts with 0). The exact text
     // is always tried first; the zero variants only run when it finds nothing.
     let item = null as Awaited<ReturnType<typeof this.findItemByBarcode>>;
-    let matchedCode = barcode;
     for (const candidate of barcodeCandidates(barcode)) {
       item = await this.findItemByBarcode(companyId, candidate);
-      if (item) { matchedCode = candidate; break; }
+      if (item) break;
     }
-    if (item) await this.assertBarcodeIsUnique(companyId, matchedCode);
+    if (item) await this.assertScanUnambiguous(companyId, barcode, { itemId: item.id });
     if (item) {
       return {
         matched: 'item' as const,
@@ -160,9 +188,9 @@ export class ItemsService {
     let unit = null as Awaited<ReturnType<typeof this.findUnitByBarcode>>;
     for (const candidate of barcodeCandidates(barcode)) {
       unit = await this.findUnitByBarcode(companyId, candidate);
-      if (unit) { matchedCode = candidate; break; }
+      if (unit) break;
     }
-    if (unit) await this.assertBarcodeIsUnique(companyId, matchedCode);
+    if (unit) await this.assertScanUnambiguous(companyId, barcode, { unitId: unit.id });
     if (!unit) {
       throw new NotFoundException({ code: 'ITEMS_FIND_BY_BARCODE_E124', message: `No item or unit carries the barcode ${barcode}` });
     }
@@ -277,10 +305,15 @@ export class ItemsService {
         },
         select: { code: true },
       }),
+      // The unit check names no ignored item on purpose: the database trigger
+      // refuses an item barcode already carried by one of the item's OWN
+      // units, because scanning that code could not tell the piece from the
+      // carton. The service must refuse the same write with the coded refusal
+      // instead of letting the trigger answer with an uncoded failure.
       this.prisma.itemUnit.findFirst({
         where: {
           barcode,
-          item: { companyId, deletedAt: null, ...(ignoreItemId ? { id: { not: ignoreItemId } } : {}) },
+          item: { companyId, deletedAt: null },
         },
         include: { item: { select: { code: true } } },
       }),

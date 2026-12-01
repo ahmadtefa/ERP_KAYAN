@@ -1301,8 +1301,23 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
               );
             }
 
+            // One label read twice by an eager scanner must not count twice:
+            // the window opens only after a scan actually changed a line, so
+            // a refused read never swallows the operator's next real scan.
+            String? lastScanCode;
+            DateTime? lastScanAt;
+
             Future<void> scan(String code) async {
-              if (scanning || saving || code.trim().isEmpty) return;
+              final trimmed = code.trim();
+              if (scanning || saving || trimmed.isEmpty) return;
+              final scannedAt = DateTime.now();
+              if (lastScanCode == trimmed &&
+                  lastScanAt != null &&
+                  scannedAt.difference(lastScanAt!) <
+                      const Duration(milliseconds: 800)) {
+                barcode.clear();
+                return;
+              }
               scanning = true;
               try {
                 final scanner = BarcodeScanner(
@@ -1356,6 +1371,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                         return;
                       }
                       line.quantity.text = (quantity + Decimal.one).toString();
+                      lastScanCode = trimmed;
+                      lastScanAt = scannedAt;
                     } else {
                       setDialogState(
                         () => lines.add(
@@ -1367,6 +1384,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                           )..unitName = unit,
                         ),
                       );
+                      lastScanCode = trimmed;
+                      lastScanAt = scannedAt;
                     }
                     barcode.clear();
                   },

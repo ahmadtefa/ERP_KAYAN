@@ -469,12 +469,40 @@ void main() {
       await tester.enterText(input, 'CARTON');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
+      // Two deliberate scans sit outside the double-read window, the way a
+      // counter pauses between two real labels.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 850)),
+      );
     }
     expect(find.text('I-1 — صنف عربي'), findsOneWidget);
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     expect(api.posts.single['lines'], [
       {'itemId': 'item-1', 'quantity': '2', 'unitName': 'carton', 'countedQuantity': '2'},
+    ]);
+  });
+
+  testWidgets('one label read twice in a blink counts once', (tester) async {
+    final api = _DocumentsApi();
+    await pump(tester, api, user: const AppUser(
+      id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
+      permissions: ['inventory.stock.adjust'],
+    ));
+    await tester.tap(find.text('New document'));
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey('stock-document-barcode'));
+    // An eager scanner firing the same label twice inside the repeat window:
+    // the second read is the same label, not a second carton.
+    for (var scan = 0; scan < 2; scan++) {
+      await tester.enterText(input, 'CARTON');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(api.posts.single['lines'], [
+      {'itemId': 'item-1', 'quantity': '1', 'unitName': 'carton', 'countedQuantity': '1'},
     ]);
   });
 
