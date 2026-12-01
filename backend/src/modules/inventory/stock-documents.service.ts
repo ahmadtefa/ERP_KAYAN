@@ -1295,8 +1295,15 @@ export class StockDocumentsService {
         const keys = Array.from(
           new Set(lockedWarehouses.flatMap((w) => document.lines.map((l) => `${w}:${l.itemId}`))),
         ).sort();
-        for (const key of keys) {
-          await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+        // One round trip for the whole sorted key set: a 200-line document
+        // takes its locks in one call instead of 200, still in the order that
+        // keeps two postings from deadlocking each other.
+        if (keys.length) {
+          // The inner ORDER BY fixes the lock order; a flat unnest could take
+          // them in array order, which is already sorted, but make it explicit.
+          await tx.$executeRaw(
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(k, 0)) FROM (SELECT k FROM unnest(${keys}::text[]) AS k ORDER BY k) AS ordered`,
+          );
         }
         for (const w of Array.from(new Set(lockedWarehouses)).sort()) {
           await this.warehouses.lockForPosting(tx, companyId, w);

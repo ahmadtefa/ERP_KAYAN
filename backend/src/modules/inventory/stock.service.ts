@@ -160,16 +160,19 @@ export class StockService {
         quantity: unknown;
       }>
     >(Prisma.sql`
-      SELECT "warehouseId", "itemId",
-             SUM(CASE WHEN "direction" = 'IN' THEN "quantity" ELSE -"quantity" END) AS quantity
-        FROM stock_movements
-       WHERE "companyId" = ${companyId}::uuid
-         AND (${filters.branchId ?? null}::uuid IS NULL OR "branchId" = ${filters.branchId ?? null}::uuid)
+      SELECT sb."warehouseId" AS "warehouseId", sb."itemId" AS "itemId",
+             sb."quantity" AS quantity
+        FROM "warehouse_stock_balances" sb
+        JOIN "warehouses" w ON w."id" = sb."warehouseId"
+       WHERE sb."companyId" = ${companyId}::uuid
+         AND w."deletedAt" IS NULL
+         AND w."isTransit" = false
+         AND sb."quantity" <> 0
+         AND (${filters.branchId ?? null}::uuid IS NULL OR sb."branchId" = ${filters.branchId ?? null}::uuid)
          AND (${filters.itemIds && filters.itemIds.length ? filters.itemIds : null}::uuid[] IS NULL
-              OR "itemId" = ANY(${filters.itemIds && filters.itemIds.length ? filters.itemIds : null}::uuid[]))
-         ${warehouseIds !== undefined ? Prisma.sql`AND "warehouseId" = ANY(${warehouseIds}::uuid[])` : Prisma.empty}
-       GROUP BY "warehouseId", "itemId"
-       ORDER BY "itemId", "warehouseId"
+              OR sb."itemId" = ANY(${filters.itemIds && filters.itemIds.length ? filters.itemIds : null}::uuid[]))
+         ${warehouseIds !== undefined ? Prisma.sql`AND sb."warehouseId" = ANY(${warehouseIds}::uuid[])` : Prisma.empty}
+       ORDER BY sb."itemId", sb."warehouseId"
     `);
 
     // Named apart from the `warehouseIds` filter parameter above: one is what
@@ -241,42 +244,69 @@ export class StockService {
     });
     if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND', message: 'Item not found' });
 
-    const movements = await this.prisma.stockMovement.findMany({
-      where: {
-        companyId,
-        itemId,
-        // An item carries no branch of its own, so an account bound to
-        // branches must be shown only the movements inside them. `null` is a
-        // company-wide account and adds no condition.
-        ...(branchIds ? { branchId: { in: branchIds } } : {}),
-        ...(warehouseIds !== undefined ? { warehouseId: { in: warehouseIds } } : {}),
-        // Everything up to the end date is read so the running balance starts
-        // from the true opening figure; the start date only trims what is shown.
-        ...(to ? { movementDate: { lte: new Date(`${to}T23:59:59.999Z`) } } : {}),
-      },
-      orderBy: [{ movementDate: 'asc' }, { createdAt: 'asc' }],
+    const where = {
+      companyId,
+      itemId,
+      // An item carries no branch of its own, so an account bound to
+      // branches must be shown only the movements inside them. `null` is a
+      // company-wide account and adds no condition.
+      ...(branchIds ? { branchId: { in: branchIds } } : {}),
+      ...(warehouseIds !== undefined ? { warehouseId: { in: warehouseIds } } : {}),
+      ...(to ? { movementDate: { lte: new Date(`${to}T23:59:59.999Z`) } } : {}),
+    };
+    // Newest first: the rows the reader came for are never the ones cut. The
+    // cap exists so a busy item cannot answer with its whole history.
+    const LEDGER_ROW_CAP = 2000;
+    const fetched = await this.prisma.stockMovement.findMany({
+      where,
+      orderBy: [{ movementDate: 'desc' }, { createdAt: 'desc' }],
+      take: LEDGER_ROW_CAP + 1,
       include: {
         branch: { select: { code: true } },
         warehouse: { select: { code: true, nameEn: true, nameAr: true } },
       },
     });
+    const truncated = fetched.length > LEDGER_ROW_CAP;
+    const movements = fetched.slice(0, LEDGER_ROW_CAP).reverse();
 
-    let runningQty = new Prisma.Decimal(0);
-    let runningValue = new Prisma.Decimal(0);
+    // One grouped row, not the item's history: the balance up to the end of
+    // the range, from which the opening figure is what the shown rows do not
+    // explain. This keeps both figures true even when the list is cut.
+    const [ins, outs] = await Promise.all([
+      this.prisma.stockMovement.aggregate({
+        where: { ...where, direction: 'IN' },
+        _sum: { quantity: true, totalCost: true },
+      }),
+      this.prisma.stockMovement.aggregate({
+        where: { ...where, direction: 'OUT' },
+        _sum: { quantity: true, totalCost: true },
+      }),
+    ]);
+    const totalQty = new Prisma.Decimal(ins._sum.quantity ?? 0).minus(
+      new Prisma.Decimal(outs._sum.quantity ?? 0),
+    );
+    const totalValue = new Prisma.Decimal(ins._sum.totalCost ?? 0).minus(
+      new Prisma.Decimal(outs._sum.totalCost ?? 0),
+    );
 
     const shown: typeof movements = [];
-    let openingQty = new Prisma.Decimal(0);
-    let openingValue = new Prisma.Decimal(0);
     for (const m of movements) {
-      if (from && m.movementDate.toISOString().slice(0, 10) < from) {
-        openingQty = openingQty.plus(m.direction === 'IN' ? m.quantity : m.quantity.negated());
-        openingValue = openingValue.plus(m.direction === 'IN' ? m.totalCost : m.totalCost.negated());
-      } else {
+      if (!(from && m.movementDate.toISOString().slice(0, 10) < from)) {
         shown.push(m);
       }
     }
-    runningQty = openingQty;
-    runningValue = openingValue;
+    let shownQty = new Prisma.Decimal(0);
+    let shownValue = new Prisma.Decimal(0);
+    for (const m of shown) {
+      shownQty = shownQty.plus(m.direction === 'IN' ? m.quantity : m.quantity.negated());
+      shownValue = shownValue.plus(m.direction === 'IN' ? m.totalCost : m.totalCost.negated());
+    }
+    // Opening = everything the shown rows do not explain: rows before `from`,
+    // and - when the window is cut - the older history the cap dropped.
+    const openingQty = totalQty.minus(shownQty);
+    const openingValue = totalValue.minus(shownValue);
+    let runningQty = openingQty;
+    let runningValue = openingValue;
 
     return {
       item,
@@ -284,6 +314,15 @@ export class StockService {
       to: to ?? null,
       openingQuantity: openingQty.toFixed(MONEY_SCALE),
       openingValue: mayReadCost ? openingValue.toFixed(MONEY_SCALE) : null,
+      closingQuantity: totalQty.toFixed(MONEY_SCALE),
+      closingValue: mayReadCost ? totalValue.toFixed(MONEY_SCALE) : null,
+      truncated,
+      ...(truncated
+        ? {
+            truncatedNote:
+              'القائمة مقتطعة من الأقدم؛ الأرصدة الافتتاحية والختامية صحيحة. ضيّق الفترة لترى كل الحركات. / The oldest rows are cut; the opening and closing balances are exact. Narrow the date range to see every movement.',
+          }
+        : {}),
       movements: shown.map((m) => {
         const signedQty = m.direction === 'IN' ? m.quantity : m.quantity.negated();
         const signedValue = m.direction === 'IN' ? m.totalCost : m.totalCost.negated();

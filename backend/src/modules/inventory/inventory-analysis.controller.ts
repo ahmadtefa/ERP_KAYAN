@@ -86,13 +86,23 @@ export class InventoryAnalysisController {
     const report = await this.run(user, slug, query);
     const rows =
       (report as { rows?: Array<Record<string, unknown>> }).rows ?? [];
-    const header = rows.length > 0 ? Object.keys(rows[0]) : [];
+    // The column list is every key any row carries, in first-seen order: a
+    // first row missing a key used to drop that column from the whole file.
+    const header: string[] = [];
+    for (const row of rows) {
+      for (const key of Object.keys(row)) {
+        if (!header.includes(key)) header.push(key);
+      }
+    }
     const escape = (value: unknown) => {
       if (value === null || value === undefined) return "";
-      const text =
+      let text =
         value instanceof Date
           ? value.toISOString().slice(0, 10)
           : String(value);
+      // A cell a spreadsheet would read as a formula (=, +, -, @) or a field
+      // break (tab, newline at the start) is data, not a command: quote it.
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
       return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     };
     const csv = [

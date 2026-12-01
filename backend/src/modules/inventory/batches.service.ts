@@ -208,8 +208,11 @@ export class BatchesService {
     if (!query.includeEmpty) where.remainingQuantity = { gt: 0 };
     if (query.expiringInDays !== undefined) {
       const today = companyTodayDate();
+      // "Expiring within N days" is what still has time left: a lot already
+      // past its date belongs to the expired list, not to this one.
       where.expiryDate = {
         not: null,
+        gte: today,
         lte: new Date(today.getTime() + query.expiringInDays * 86_400_000),
       };
     }

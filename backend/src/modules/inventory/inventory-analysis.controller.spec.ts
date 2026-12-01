@@ -311,3 +311,43 @@ describe("inventory report grants", () => {
     expect(response.send).toHaveBeenCalled();
   });
 });
+
+describe("the CSV export file itself", () => {
+  it("keeps every column any row carries, and quotes cells a spreadsheet would read as a formula", async () => {
+    const csvService = {
+      catalogue: jest.fn(() => ({ reports: [{ slug: "item-movement" }] })),
+      run: jest.fn(async () => ({
+        slug: "item-movement",
+        rows: [
+          { warehouseCode: "MAIN", note: "=1+1" },
+          { warehouseCode: "W2", extra: "-2", at: "@sum", plus: "+1" },
+        ],
+      })),
+    };
+    const csvController = new InventoryAnalysisController(csvService as never);
+    const csvUser: AuthUser = {
+      companyId: "company-1",
+      userId: "user-1",
+      username: "manager",
+      branchId: "branch-1",
+      branchIds: ["branch-1"],
+      isSuperAdmin: false,
+      permissions: ["inventory.stock.read", "inventory.export", "inventory.reports.item-movement.read"],
+      warehouseAccess: [],
+    } as AuthUser;
+    const response = { setHeader: jest.fn(), send: jest.fn() };
+
+    await csvController.exportCsv(csvUser, "item-movement", {}, response as never);
+
+    const sent = response.send.mock.calls[0][0] as string;
+    // The BOM opens the file so Excel reads the Arabic.
+    expect(sent.charCodeAt(0)).toBe(0xfeff);
+    const [header, first] = sent.slice(1).split("\r\n");
+    // The second row's extra columns are not dropped with the first row's keys.
+    expect(header).toBe("warehouseCode,note,extra,at,plus");
+    expect(first).toContain("'=1+1");
+    expect(sent).toContain("'-2");
+    expect(sent).toContain("'@sum");
+    expect(sent).toContain("'+1");
+  });
+});

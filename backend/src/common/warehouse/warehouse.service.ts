@@ -380,6 +380,58 @@ export class WarehouseService {
     const asOf = this.asOfDate(query.asOf);
     const search = (query.q ?? '').trim();
 
+    // The as-of-today report is a current-state read: `warehouse_stock_balances`
+    // is maintained inside each posting transaction, so the same numbers come
+    // from a small table instead of re-aggregating every movement the company
+    // ever recorded. Only a historical as-of walks the ledger.
+    const todayEnd = new Date(`${dayInZone(null)}T23:59:59.999Z`);
+    if (asOf.getTime() >= todayEnd.getTime()) {
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          warehouseId: string;
+          warehouseCode: string;
+          warehouseNameEn: string;
+          warehouseNameAr: string;
+          branchId: string;
+          branchCode: string;
+          branchNameEn: string;
+          branchNameAr: string;
+          itemId: string;
+          itemCode: string;
+          itemNameEn: string;
+          itemNameAr: string;
+          unit: string;
+          quantity: Prisma.Decimal;
+          value: Prisma.Decimal;
+        }>
+      >(Prisma.sql`
+        SELECT w.id AS "warehouseId", w.code AS "warehouseCode",
+               w."nameEn" AS "warehouseNameEn", w."nameAr" AS "warehouseNameAr",
+               b.id AS "branchId", b.code AS "branchCode",
+               b."nameEn" AS "branchNameEn", b."nameAr" AS "branchNameAr",
+               i.id AS "itemId", i.code AS "itemCode",
+               i."nameEn" AS "itemNameEn", i."nameAr" AS "itemNameAr",
+               i.unit,
+               sb."quantity" AS quantity, sb."value" AS value
+          FROM "warehouse_stock_balances" sb
+          JOIN items i ON i.id = sb."itemId"
+          JOIN warehouses w ON w.id = sb."warehouseId"
+          JOIN branches b ON b.id = w."branchId"
+         WHERE sb."companyId" = ${companyId}::uuid
+           AND w."deletedAt" IS NULL
+           AND w."isTransit" = false
+           ${query.warehouseId ? Prisma.sql`AND w.id = ${query.warehouseId}::uuid` : Prisma.empty}
+           ${warehouseIds !== undefined ? Prisma.sql`AND w.id = ANY(${warehouseIds}::uuid[])` : Prisma.empty}
+           ${query.branchId ? Prisma.sql`AND w."branchId" = ${query.branchId}::uuid` : Prisma.empty}
+           ${scope !== null ? Prisma.sql`AND w."branchId" = ANY(${scope}::uuid[])` : Prisma.empty}
+           ${query.itemId ? Prisma.sql`AND sb."itemId" = ${query.itemId}::uuid` : Prisma.empty}
+           ${search ? Prisma.sql`AND (i.code ILIKE ${'%' + search + '%'} OR i."nameAr" ILIKE ${'%' + search + '%'} OR i."nameEn" ILIKE ${'%' + search + '%'})` : Prisma.empty}
+           ${query.includeZero ? Prisma.empty : Prisma.sql`AND (sb."quantity" <> 0 OR sb."value" <> 0)`}
+         ORDER BY b.code, w.code, i.code
+      `);
+      return this.balanceReportRows(companyId, rows, asOf, mayReadCost);
+    }
+
     const rows = await this.prisma.$queryRaw<
       Array<{
         warehouseId: string;
@@ -430,6 +482,35 @@ export class WarehouseService {
        ORDER BY b.code, w.code, i.code
     `);
 
+    return this.balanceReportRows(companyId, rows, asOf, mayReadCost);
+  }
+
+  /// The rows both balance-report paths share: unit breakdowns, per-item and
+  /// per-warehouse roll-ups, and the row cap. Totals are computed over the
+  /// whole matching set BEFORE the cap, so a cut page still adds up right and
+  /// says it is cut.
+  private async balanceReportRows(
+    companyId: string,
+    rows: Array<{
+      warehouseId: string;
+      warehouseCode: string;
+      warehouseNameEn: string;
+      warehouseNameAr: string;
+      branchId: string;
+      branchCode: string;
+      branchNameEn: string;
+      branchNameAr: string;
+      itemId: string;
+      itemCode: string;
+      itemNameEn: string;
+      itemNameAr: string;
+      unit: string;
+      quantity: Prisma.Decimal;
+      value: Prisma.Decimal;
+    }>,
+    asOf: Date,
+    mayReadCost: boolean,
+  ) {
     // The units of every item in the page, in one read, so the breakdown in
     // the report is the catalogue the item screen shows - not a guess.
     const itemIds = [...new Set(rows.map((row) => row.itemId))];
@@ -524,9 +605,29 @@ export class WarehouseService {
       byWarehouse.set(row.warehouseId, entry);
     }
 
+    const REPORT_ROW_CAP = 5000;
+    const truncated = items.length > REPORT_ROW_CAP;
+    const shown = truncated ? items.slice(0, REPORT_ROW_CAP) : items;
+
     return {
       asOf: asOf.toISOString().slice(0, 10),
-      rows: items,
+      rows: shown,
+      rowCount: items.length,
+      truncated,
+      // Over the whole matching set, not the shown page: a cut report still
+      // adds up, and this is the shape the report screen already reads.
+      totals: {
+        value: mayReadCost
+          ? items.reduce((sum, row) => sum.plus(row.value ?? 0), new Prisma.Decimal(0)).toFixed(MONEY_SCALE)
+          : null,
+        rows: items.length,
+      },
+      ...(truncated
+        ? {
+            truncatedNote:
+              'العرض مقتطع لكن الإجماليات كاملة. ضيّق البحث أو اختر مخزنًا أو فرعًا لترى كل البنود. / The list is cut but the totals are complete. Narrow the search or pick a warehouse or branch to see every row.',
+          }
+        : {}),
       itemTotals: [...byItem.values()].map((entry) => ({
         itemId: entry.itemId,
         quantity: entry.quantity.toFixed(MONEY_SCALE),
@@ -540,16 +641,9 @@ export class WarehouseService {
         value: mayReadCost ? entry.value.toFixed(MONEY_SCALE) : null,
         items: entry.items,
       })),
-      totals: {
-        value: mayReadCost
-          ? items
-              .reduce((sum, row) => sum.plus(row.value ?? 0), new Prisma.Decimal(0))
-              .toFixed(MONEY_SCALE)
-          : null,
-        rows: items.length,
-      },
     };
   }
+
 
   /**
    * The warehouse a document happened in.
@@ -713,11 +807,11 @@ export class WarehouseService {
   }
 
   /**
-   * Base-unit quantity one warehouse currently holds for an item, derived
-   * from stock_movements with exactly the same IN-minus-OUT formula used by
-   * `stock()` and the /inventory/stock endpoint. `stock_balances` has no
-   * warehouse dimension, so this SUM is the authoritative per-warehouse
-   * figure, not the branch-level balance.
+   * Base-unit quantity one warehouse currently holds for an item, read from
+   * `warehouse_stock_balances`. The table is written inside the same posting
+   * transaction as the movement itself, so the figure is the same IN-minus-OUT
+   * total the ledger would give - without re-aggregating the item's whole
+   * history on every line of every posting.
    */
   async availableQuantity(
     tx: Prisma.TransactionClient,
@@ -726,11 +820,8 @@ export class WarehouseService {
     itemId: string,
   ): Promise<Prisma.Decimal> {
     const rows = await tx.$queryRaw<Array<{ quantity: Prisma.Decimal }>>(Prisma.sql`
-      SELECT COALESCE(
-               SUM(CASE WHEN direction = 'IN' THEN quantity ELSE -quantity END),
-               0
-             ) AS quantity
-        FROM stock_movements
+      SELECT "quantity"
+        FROM "warehouse_stock_balances"
        WHERE "companyId" = ${companyId}::uuid
          AND "warehouseId" = ${warehouseId}::uuid
          AND "itemId" = ${itemId}::uuid

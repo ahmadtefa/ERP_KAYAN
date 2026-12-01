@@ -212,6 +212,12 @@ describe('cost redaction - stock and valuation reads', () => {
           },
         ]),
         groupBy: jest.fn().mockResolvedValue([]),
+        // The ledger asks for signed totals via two aggregate calls.
+        aggregate: jest.fn(async (args: any) =>
+          args.where.direction === 'IN'
+            ? { _sum: { quantity: D('10'), totalCost: D('110') } }
+            : { _sum: { quantity: null, totalCost: null } },
+        ),
       },
       $queryRaw: jest.fn().mockResolvedValue([{ net: D('110') }]),
     };

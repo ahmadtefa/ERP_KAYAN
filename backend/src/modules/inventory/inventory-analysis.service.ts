@@ -244,13 +244,22 @@ export class InventoryAnalysisService {
         quantity: { not: 0 },
       },
       orderBy: [{ warehouseId: 'asc' }, { itemId: 'asc' }],
-      take: 5000,
+      take: 5001,
       include: {
         item: { select: { code: true, nameEn: true, nameAr: true, unit: true } },
         warehouse: { select: { code: true, nameEn: true, nameAr: true } },
       },
     });
+    const cut = rows.length > 5000;
+    if (cut) rows.pop();
     return {
+      truncated: cut,
+      ...(cut
+        ? {
+            truncatedNote:
+              'التقرير مقتطع عند 5000 صف. ضيّق الفلتر لترى كل الصفوف. / The report is cut at 5000 rows. Narrow the filter to see every row.',
+          }
+        : {}),
       slug: 'balance-by-warehouse',
       rows: rows.map((row) => ({
         warehouseCode: row.warehouse.code,
@@ -312,13 +321,22 @@ export class InventoryAnalysisService {
         ...(filter.itemId ? { itemId: filter.itemId } : {}),
         quantity: { not: 0 },
       },
-      take: 5000,
+      take: 5001,
       include: {
         item: { select: { code: true, nameEn: true, nameAr: true, unit: true } },
         branch: { select: { code: true, nameEn: true } },
       },
     });
+    const cut = rows.length > 5000;
+    if (cut) rows.pop();
     return {
+      truncated: cut,
+      ...(cut
+        ? {
+            truncatedNote:
+              'التقرير مقتطع عند 5000 صف. ضيّق الفلتر لترى كل الصفوف. / The report is cut at 5000 rows. Narrow the filter to see every row.',
+          }
+        : {}),
       slug: 'balance-by-branch',
       rows: rows.map((row) => ({
         branchCode: row.branch.code, branchNameEn: row.branch.nameEn,
@@ -388,12 +406,14 @@ export class InventoryAnalysisService {
         ...(scope !== null ? { warehouse: { branchId: { in: scope } } } : {}),
         OR: [{ minQuantity: { gt: 0 } }, { maxQuantity: { gt: 0 } }],
       },
-      take: 5000,
+      take: 5001,
       include: {
         item: { select: { code: true, nameEn: true, nameAr: true, unit: true } },
         warehouse: { select: { code: true } },
       },
     });
+    const cut = settings.length > 5000;
+    if (cut) settings.pop();
     const balances = await this.prisma.warehouseStockBalance.findMany({
       where: { companyId, warehouseId: { in: [...new Set(settings.map((row) => row.warehouseId))] } },
       select: { warehouseId: true, itemId: true, quantity: true },
@@ -457,6 +477,13 @@ export class InventoryAnalysisService {
       slug: side === 'below' ? 'below-minimum' : 'above-maximum',
       rows,
       rowCount: rows.length,
+      truncated: cut,
+      ...(cut
+        ? {
+            truncatedNote:
+              'التقرير مقتطع عند 5000 صف. ضيّق المخازن لترى كل الأصناف. / The report is cut at 5000 rows. Narrow the warehouses to see every item.',
+          }
+        : {}),
     };
   }
 
@@ -506,10 +533,21 @@ export class InventoryAnalysisService {
               ${dead ? Prisma.empty : Prisma.sql`AND m2."direction" = 'OUT'`}
          )
        ORDER BY b."value" DESC
-       LIMIT 2000
+       LIMIT 2001
     `);
+    // The 2000th row tells whether a 2001st exists: a cut report must say so,
+    // because its totals only cover what is shown.
+    const cut = rows.length > 2000;
+    if (cut) rows.pop();
     return {
       slug: dead ? 'dead-stock' : 'slow-moving',
+      truncated: cut,
+      ...(cut
+        ? {
+            truncatedNote:
+              'التقرير مقتطع عند 2000 صف. ضيّق المخازن أو المدة لترى كل الأصناف. / The report is cut at 2000 rows. Narrow the warehouses or the period to see every item.',
+          }
+        : {}),
       filters: { days, since: cutoff.toISOString().slice(0, 10) },
       rows: rows.map((row) => ({
         warehouseCode: row.warehouseCode,
@@ -531,13 +569,26 @@ export class InventoryAnalysisService {
     if (filter.warehouseIds || filter.warehouseId) {
       const warehouseIds = filter.warehouseIds ?? [filter.warehouseId!];
       const [items, warehouses, balances] = await Promise.all([
-        this.prisma.item.findMany({ where: { companyId, deletedAt: null, isActive: true, isStockTracked: true }, take: 5000, select: { id: true, code: true, nameEn: true, nameAr: true, unit: true } }),
+        this.prisma.item.findMany({ where: { companyId, deletedAt: null, isActive: true, isStockTracked: true }, take: 5001, select: { id: true, code: true, nameEn: true, nameAr: true, unit: true } }),
         this.prisma.warehouse.findMany({ where: { companyId, id: { in: warehouseIds }, deletedAt: null, ...(scope !== null ? { branchId: { in: scope } } : {}) }, select: { id: true, code: true } }),
         this.prisma.warehouseStockBalance.findMany({ where: { companyId, warehouseId: { in: warehouseIds }, quantity: { not: 0 }, ...(scope !== null ? { branchId: { in: scope } } : {}) }, select: { warehouseId: true, itemId: true } }),
       ]);
+      const catalogueCut = items.length > 5000;
+      if (catalogueCut) items.pop();
       const held = new Set(balances.map((row) => `${row.warehouseId}:${row.itemId}`));
       const rows = warehouses.flatMap((warehouse) => items.filter((item) => !held.has(`${warehouse.id}:${item.id}`)).map((item) => ({ warehouseCode: warehouse.code, itemCode: item.code, itemNameEn: item.nameEn, itemNameAr: item.nameAr, unit: item.unit })));
-      return { slug: 'zero-stock', rows, rowCount: rows.length };
+      return {
+        slug: 'zero-stock',
+        rows,
+        rowCount: rows.length,
+        truncated: catalogueCut,
+        ...(catalogueCut
+          ? {
+              truncatedNote:
+                'كتالوج الأصناف أكبر من 5000 صنف فالقائمة ناقصة. صدّر لكل مخزن على حدة. / The item catalogue is over 5000, so the list is incomplete. Export one warehouse at a time.',
+            }
+          : {}),
+      };
     }
     const items = await this.prisma.item.findMany({
       where: {
@@ -547,9 +598,11 @@ export class InventoryAnalysisService {
         isStockTracked: true,
         ...(scope !== null ? {} : {}),
       },
-      take: 5000,
+      take: 5001,
       select: { id: true, code: true, nameEn: true, nameAr: true, unit: true },
     });
+    const cut = items.length > 5000;
+    if (cut) items.pop();
     const rows = await this.prisma.stockBalance.findMany({
       where: { companyId, quantity: { not: 0 }, ...(scope !== null ? { branchId: { in: scope } } : {}) },
       select: { itemId: true },
@@ -565,6 +618,13 @@ export class InventoryAnalysisService {
         unit: item.unit,
       })),
       rowCount: empty.length,
+      truncated: cut,
+      ...(cut
+        ? {
+            truncatedNote:
+              'كتالوج الأصناف أكبر من 5000 صنف فالقائمة ناقصة. صدّر لكل فرع على حدة. / The item catalogue is over 5000, so the list is incomplete. Export one branch at a time.',
+          }
+        : {}),
     };
   }
 
@@ -592,13 +652,15 @@ export class InventoryAnalysisService {
             ? { expiryDate: { gte: today, lte: horizon } }
             : {}),
       },
-      take: 5000,
+      take: 5001,
       orderBy: { expiryDate: 'asc' },
       include: {
         item: { select: { code: true, nameEn: true, nameAr: true } },
         warehouse: { select: { code: true } },
       },
     });
+    const cut = lots.length > 5000;
+    if (cut) lots.pop();
     const rows = lots.map((lot) => {
       const value = lot.remainingQuantity.mul(lot.unitCost);
       const daysLeft = lot.expiryDate
@@ -627,10 +689,24 @@ export class InventoryAnalysisService {
         rows,
         totals: { value: total.toFixed(MONEY_SCALE), lots: rows.length },
         rowCount: rows.length,
+      truncated: cut,
+      ...(cut
+        ? {
+            truncatedNote:
+              'التقرير مقتطع عند 5000 صف. ضيّق الفلتر أو المدة لترى كل الدفعات. / The report is cut at 5000 rows. Narrow the filter or the period to see every lot.',
+          }
+        : {}),
       };
     }
     return {
       slug: mode === 'EXPIRED' ? 'expired' : mode === 'EXPIRING' ? 'expiring' : 'lots',
+      truncated: cut,
+      ...(cut
+        ? {
+            truncatedNote:
+              'التقرير مقتطع عند 5000 صف. ضيّق الفلتر أو المدة لترى كل الدفعات. / The report is cut at 5000 rows. Narrow the filter or the period to see every lot.',
+          }
+        : {}),
       rows,
       totals: {
         value: this.sum(lots.map((lot) => lot.remainingQuantity.mul(lot.unitCost))).toFixed(
@@ -671,7 +747,7 @@ export class InventoryAnalysisService {
         ...this.rangeWhere(filter, 'documentDate'),
       },
       orderBy: { documentDate: 'desc' },
-      take: 2000,
+      take: 2001,
       include: {
         lines: {
           include: {
@@ -683,7 +759,16 @@ export class InventoryAnalysisService {
         toWarehouse: { select: { code: true } },
       },
     });
+    const cut = documents.length > 2000;
+    if (cut) documents.pop();
     return {
+      truncated: cut,
+      ...(cut
+        ? {
+            truncatedNote:
+              'التقرير مقتطع عند 2000 مستند. ضيّق الفترة أو المخازن لترى كل المستندات. / The report is cut at 2000 documents. Narrow the period or the warehouses to see every document.',
+          }
+        : {}),
       slug: kind === 'WRITE_OFF' ? 'write-offs' : kind === 'TRANSFER' ? 'transfers' : 'count-variances',
       rows: documents.map((document) => ({
         documentNumber: document.documentNumber,

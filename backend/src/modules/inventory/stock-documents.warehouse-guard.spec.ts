@@ -195,6 +195,12 @@ function makeHarness(seed: Movement[], allowNegativeStock: boolean) {
         await acquireLock(warehouseId);
         return [{ id: warehouseId }];
       }
+      if (text.includes('FROM warehouse_stock_balances')) {
+        // The availability read now hits the maintained balance; the fake
+        // derives it from the same movements so the test still watches stock.
+        // Template order: companyId, warehouseId, itemId
+        const quantity=warehouseQuantity(String(values[1]), String(values[2]));return [{q:quantity,quantity}];
+      }
       if (text.includes('FROM stock_movements')) {
         // Template order: companyId, warehouseId, itemId
         const quantity=warehouseQuantity(String(values[1]), String(values[2]));return [{q:quantity,quantity}];

@@ -742,26 +742,32 @@ export class InventoryReportsService {
     mayReadCost = true,
   ) {
     const days = Math.max(filters.days ?? 90, 1);
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    // Same rule as the analysis report with the same name: a movement on the
+    // cutoff day itself means the item is not slow yet. Comparing the full
+    // timestamp used to disagree by a day.
+    const cutoffDay = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const isSlow = (lastIssuedOn: string | null) => lastIssuedOn === null || lastIssuedOn < cutoffDay;
 
     if (filters.warehouseIds) {
       const balances = await this.prisma.warehouseStockBalance.findMany({
         where: { companyId, warehouseId: { in: filters.warehouseIds }, quantity: { gt: 0 }, ...(filters.branchId ? { branchId: filters.branchId } : {}) },
         include: { item: { select: { code: true, nameEn: true, nameAr: true, unit: true } }, warehouse: { select: { code: true } } },
       });
-      const movements = await this.prisma.stockMovement.findMany({
+      // One grouped read instead of the whole OUT history in memory: only the
+      // latest movement per warehouse and item is needed.
+      const lastOut = await this.prisma.stockMovement.groupBy({
+        by: ['warehouseId', 'itemId'],
         where: { companyId, warehouseId: { in: filters.warehouseIds }, direction: 'OUT', ...(filters.branchId ? { branchId: filters.branchId } : {}) },
-        orderBy: { movementDate: 'desc' }, select: { warehouseId: true, itemId: true, movementDate: true },
+        _max: { movementDate: true },
       });
       const lastByKey = new Map<string, Date>();
-      for (const movement of movements) if (movement.warehouseId) {
-        const key = `${movement.warehouseId}:${movement.itemId}`;
-        if (!lastByKey.has(key)) lastByKey.set(key, movement.movementDate);
+      for (const movement of lastOut) if (movement.warehouseId && movement._max.movementDate) {
+        lastByKey.set(`${movement.warehouseId}:${movement.itemId}`, movement._max.movementDate);
       }
       const rows = balances.map((balance) => {
         const last = lastByKey.get(`${balance.warehouseId}:${balance.itemId}`) ?? null;
         return { itemId: balance.itemId, itemCode: balance.item.code, itemNameEn: balance.item.nameEn, itemNameAr: balance.item.nameAr, unit: balance.item.unit, warehouseCode: balance.warehouse.code, quantity: balance.quantity.toFixed(MONEY_SCALE), value: balance.value, lastIssuedOn: last?.toISOString().slice(0, 10) ?? null, daysSinceLastIssue: last ? Math.floor((Date.now() - last.getTime()) / 86_400_000) : null };
-      }).filter((row) => row.lastIssuedOn === null || new Date(row.lastIssuedOn) <= since);
+      }).filter((row) => isSlow(row.lastIssuedOn));
       const totalValue = rows.reduce((sum, row) => sum.plus(row.value), new Prisma.Decimal(0));
       return { days, rows: rows.map((row) => ({ ...row, value: mayReadCost ? row.value.toFixed(MONEY_SCALE) : null })), totals: { value: mayReadCost ? totalValue.toFixed(MONEY_SCALE) : null, items: rows.length } };
     }
@@ -798,7 +804,7 @@ export class InventoryReportsService {
           daysSinceLastIssue: idle,
         };
       })
-      .filter((row) => row.lastIssuedOn === null || new Date(row.lastIssuedOn as string) <= since)
+      .filter((row) => isSlow(row.lastIssuedOn as string | null))
       .sort((a, b) => {
         const idleA = a.daysSinceLastIssue ?? Number.MAX_SAFE_INTEGER;
         const idleB = b.daysSinceLastIssue ?? Number.MAX_SAFE_INTEGER;

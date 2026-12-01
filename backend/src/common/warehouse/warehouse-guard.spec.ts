@@ -19,7 +19,7 @@ function makeService(rawResults: Array<Record<string, unknown>>, sqlProbe: jest.
       sqlProbe(query);
       const text = query.sql;
       if (text.includes('FROM warehouses')) return [{ id: WAREHOUSE }];
-      if (text.includes('FROM stock_movements')) {
+      if (text.includes('warehouse_stock_balances')) {
         // $queryRaw always resolves to an ARRAY of rows.
         return rawResults.length ? [rawResults.shift()] : [{ quantity: D(0) }];
       }
@@ -76,7 +76,7 @@ describe('WarehouseService warehouse-level availability guard', () => {
     const texts = probe.mock.calls.map(([q]) => (q as Prisma.Sql).sql);
     expect(texts[0]).toContain('FOR UPDATE');
     expect(texts[0]).toContain('FROM warehouses');
-    expect(texts[1]).toContain('FROM stock_movements');
+    expect(texts[1]).toContain('warehouse_stock_balances');
   });
 
   it('passes when the warehouse holds exactly the requested quantity', async () => {
@@ -115,18 +115,21 @@ describe('WarehouseService warehouse-level availability guard', () => {
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
   });
 
-  it('availability uses the same IN-minus-OUT movement formula as the stock reports', async () => {
+  it('availability reads the balance the posting transaction maintains, not the whole ledger', async () => {
+    // warehouse_stock_balances is written inside the same posting transaction
+    // as every movement, so it IS the IN-minus-OUT total the stock reports
+    // show - read as one row instead of re-aggregating the item's history.
     const probe = jest.fn();
     const { service, tx } = makeService([], probe);
     await service.availableQuantity(tx as never, COMPANY, WAREHOUSE, ITEM);
     const sql = probe.mock.calls[0][0] as Prisma.Sql;
     const text = sql.sql;
-    expect(text).toContain("CASE WHEN direction = 'IN' THEN quantity ELSE -quantity END");
+    expect(text).toContain('FROM "warehouse_stock_balances"');
     expect(text).toContain('"warehouseId"');
     expect(text).toContain('"itemId"');
   });
 
-  it('returns a zero Decimal (not null) when the warehouse has no movements', async () => {
+  it('returns a zero Decimal (not null) when the warehouse has no balance row', async () => {
     const probe = jest.fn();
     const { service, tx } = makeService([{ quantity: D(0) }], probe);
     const qty = await service.availableQuantity(tx as never, COMPANY, WAREHOUSE, ITEM);
