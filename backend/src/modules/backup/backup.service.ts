@@ -411,6 +411,18 @@ export class BackupService {
 
   private async seatRestoredAccounts(tx: Prisma.TransactionClient, companyId: string): Promise<void> {
     if (typeof this.licensing?.reserveSeat !== 'function' || !tx?.user?.findMany || !tx?.licenseSeatUsage?.findFirst) return;
+    // The restore has just replaced the company's accounts wholesale, so a
+    // seat row pointing at an account that exists nowhere belongs to the
+    // state the restore discarded. This is the only place a seat is ever
+    // returned: removing an account in the app still keeps its seat. Without
+    // this cleanup a machine move leaves the wiped setup administrator's row
+    // behind, and the restored company pays one seat more than its accounts.
+    if (typeof tx.licenseSeatUsage.deleteMany === 'function') {
+      const surviving = (await tx.user.findMany({ select: { id: true } })) as Array<{ id: string }>;
+      await tx.licenseSeatUsage.deleteMany({
+        where: { userId: { not: null, notIn: surviving.map((account) => account.id) } },
+      });
+    }
     const accounts = (await tx.user.findMany({
       where: { companyId, deletedAt: null },
       select: { id: true, username: true },
