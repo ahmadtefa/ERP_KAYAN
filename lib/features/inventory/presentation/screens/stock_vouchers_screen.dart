@@ -1261,7 +1261,9 @@ class _StockVoucherCreateScreenState
     final fromFactor = _factorOfUnit(item, from) ?? Decimal.one;
     final toFactor = _factorOfUnit(item, to) ?? Decimal.one;
     if (fromFactor == toFactor) return;
-    line.cost.text = _plainDecimal(cost * fromFactor / toFactor);
+    line.cost.text = _plainDecimal(
+      (cost * fromFactor / toFactor).toDecimal(scaleOnInfinitePrecision: 10),
+    );
   }
 
   void _changed() {
