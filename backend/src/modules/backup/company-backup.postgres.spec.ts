@@ -283,6 +283,65 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     expect(await prisma.customer.findUnique({ where: { id: customerId } })).not.toBeNull();
   });
 
+  it('restores the two delivered multi-company test files into two active companies in sequence', async () => {
+    // The exact fixtures Ahmed receives: two disposable DEMO files whose ids
+    // share nothing. Restoring file 1 into one active company and then file 2
+    // into a second active company in the same database must succeed; file 1
+    // into the second company afterwards must be refused readably.
+    const firstId = randomUUID();
+    const secondId = randomUUID();
+    await prisma.company.createMany({ data: [
+      { id: firstId, code: `TSTA-${firstId.slice(0, 8)}`, nameEn: 'Restore test first', nameAr: 'شركة اختبار الاستعادة الأولى' },
+      { id: secondId, code: `TSTB-${secondId.slice(0, 8)}`, nameEn: 'Restore test second', nameAr: 'شركة اختبار الاستعادة الثانية' },
+    ] });
+    const fileA = JSON.parse(await readFile(join(__dirname, 'fixtures', 'company-restore-test-1.json'), 'utf8')) as BackupFile;
+    const fileB = JSON.parse(await readFile(join(__dirname, 'fixtures', 'company-restore-test-2.json'), 'utf8')) as BackupFile;
+    try {
+      const first = await service.restore(fileA, firstId, { replace: true });
+      expect(first.replaced).toBe(true);
+      const second = await service.restore(fileB, secondId, { replace: true });
+      expect(second.replaced).toBe(true);
+      const aCustomers = await prisma.customer.findMany({ where: { companyId: firstId } });
+      const bCustomers = await prisma.customer.findMany({ where: { companyId: secondId } });
+      expect(aCustomers.map((row) => row.id).sort()).toEqual(fileA.tables.customer.map((row) => row.id as string).sort());
+      expect(bCustomers.map((row) => row.id).sort()).toEqual(fileB.tables.customer.map((row) => row.id as string).sort());
+      expect((await prisma.company.findUniqueOrThrow({ where: { id: firstId } })).nameEn).toBe('Restore Test Company A');
+      expect((await prisma.company.findUniqueOrThrow({ where: { id: secondId } })).nameEn).toBe('Restore Test Company B');
+
+      // File 1's ids now belong to the first company: the second company is refused readably, nothing changed.
+      await expect(service.restore(fileA, secondId, { replace: true })).rejects.toMatchObject({
+        response: { code: 'BACKUP_RESTORE_DATA_CONFLICT' },
+      });
+      expect((await prisma.customer.findMany({ where: { companyId: secondId } })).map((row) => row.id).sort())
+        .toEqual(fileB.tables.customer.map((row) => row.id as string).sort());
+    } finally {
+      // Purge both companies with an all-empty restore (every table present,
+      // no rows), then remove the two companies.
+      const emptyTables = Object.fromEntries(Object.keys(fileA.tables).map((name) => [name, []]));
+      for (const id of [firstId, secondId]) {
+        const emptyFile = {
+          format: 'kayan-backup',
+          version: 1,
+          createdAt: new Date().toISOString(),
+          companyId: id,
+          companyCode: 'DEMO',
+          counts: {},
+          tables: emptyTables,
+        } as unknown as BackupFile;
+        await service.restore(emptyFile, id, { replace: true });
+      }
+      await prisma.$transaction(async (tx) => {
+        await purge.openGuard(tx);
+        try {
+          await tx.auditLog.deleteMany({ where: { companyId: { in: [firstId, secondId] } } });
+        } finally {
+          await purge.closeGuard(tx);
+        }
+        await tx.company.deleteMany({ where: { id: { in: [firstId, secondId] } } });
+      });
+    }
+  });
+
   it('restores saved values instead of later changes, isolates other companies and rolls back invalid data', async () => {
     const existingRestoreAudits = await prisma.auditLog.count({ where: { companyId, entity: 'company_json_backup', action: 'RESTORE_REPLACE' } });
     const snapshot = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
