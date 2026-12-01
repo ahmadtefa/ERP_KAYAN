@@ -1534,6 +1534,9 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
       let subTotal = new Prisma.Decimal(0);
       let taxAmount = new Prisma.Decimal(0);
       let landedCostAmount = new Prisma.Decimal(0);
+      // The part of the original cost the branch book does not hold (averaging
+      // drift); posted to inventory differences so the entry still balances.
+      let valuationDifference = new Prisma.Decimal(0);
       // The inventory value handed back to the supplier, per cost center.
       const inventoryParts: Array<{
         costCenterId: string | null;
@@ -1585,12 +1588,45 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
           `Return line ${line.lineNumber} tax`,
         );
 
+        // Stock-tracked lines give up only the value the branch book actually
+        // holds; the item and its balance are read once here so the line
+        // updates below and the stock work after them agree on the cost.
+        const stockItem = line.itemId
+          ? await tx.item.findFirst({
+              where: { id: line.itemId, companyId, deletedAt: null },
+              select: { id: true, isStockTracked: true, requiresBatch: true },
+            })
+          : null;
+        if (line.itemId && (!stockItem || !stockItem.isStockTracked)) {
+          throw new BadRequestException({ code: 'RETURN_ITEM_GONE', message: 'A purchase-return item is no longer tracked in stock' });
+        }
+        const balance = stockItem
+          ? ((await tx.$queryRaw<Array<{ quantity: Prisma.Decimal; value: Prisma.Decimal }>>(Prisma.sql`
+              SELECT "quantity", "value"
+                FROM "stock_balances"
+               WHERE "companyId" = ${companyId}::uuid
+                 AND "branchId" = ${document.branchId}::uuid
+                 AND "itemId" = ${stockItem.id}::uuid
+               FOR UPDATE
+            `))[0] ?? null)
+          : null;
+        // The goods leave at their original cost. Averaging can hold less
+        // book value than that for the quantity on hand - cheaper receipts
+        // pulled the average down after the expensive one partly left - and
+        // refusing the return of goods that physically exist was the old
+        // behaviour. The book gives up only the value it actually holds;
+        // the rest is a valuation recovery posted to inventory differences.
+        const bookCost = stockItem && balance && balance.value.lessThan(returnedCost)
+          ? (balance.value.greaterThan(0) ? balance.value : new Prisma.Decimal(0))
+          : returnedCost;
+        valuationDifference = valuationDifference.plus(returnedCost.minus(bookCost));
+
         await tx.purchaseInvoiceLine.update({
           where: { id: matching.id },
           data: {
             returnedQuantity: { increment: line.quantity },
             returnedSubTotal: { increment: lineTotal },
-            returnedCostTotal: { increment: returnedCost },
+            returnedCostTotal: { increment: bookCost },
             returnedTaxTotal: { increment: returnedTax },
           },
         });
@@ -1600,7 +1636,7 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
             lineTotal,
             taxAmount: returnedTax,
             landedCostAmount: returnedLandedCost,
-            inventoryCostTotal: returnedCost,
+            inventoryCostTotal: bookCost,
             costCenterId: matching.costCenterId,
           },
         });
@@ -1609,37 +1645,15 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
         landedCostAmount = landedCostAmount.plus(returnedLandedCost);
         inventoryParts.push({
           costCenterId: matching.costCenterId,
-          amount: returnedCost,
+          amount: bookCost,
         });
 
-        if (line.itemId) {
-          const item = await tx.item.findFirst({
-            where: { id: line.itemId, companyId, deletedAt: null },
-            select: { id: true, isStockTracked: true, requiresBatch: true },
-          });
-          if (!item || !item.isStockTracked) {
-            throw new BadRequestException({ code: 'RETURN_ITEM_GONE', message: 'A purchase-return item is no longer tracked in stock' });
-          }
-
-          const lockedBalances = await tx.$queryRaw<
-            Array<{ quantity: Prisma.Decimal; value: Prisma.Decimal }>
-          >(Prisma.sql`
-            SELECT "quantity", "value"
-              FROM "stock_balances"
-             WHERE "companyId" = ${companyId}::uuid
-               AND "branchId" = ${document.branchId}::uuid
-               AND "itemId" = ${item.id}::uuid
-             FOR UPDATE
-          `);
-          const balance = lockedBalances[0] ?? null;
+        if (line.itemId && stockItem) {
+          const item = stockItem;
           const onHand = balance?.quantity ?? new Prisma.Decimal(0);
           if (onHand.lessThan(line.quantity)) {
             throw new BadRequestException({ code: 'RETURN_STOCK_SHORT', message: `Cannot return ${line.quantity.toFixed(MONEY_SCALE)} to the supplier: ` +
                 `${onHand.toFixed(MONEY_SCALE)} is available in stock.` });
-          }
-          if (balance && balance.value.lessThan(returnedCost)) {
-            throw new BadRequestException({ code: 'RETURN_STOCK_VALUE_SHORT', message: `Cannot reverse ${returnedCost.toFixed(MONEY_SCALE)} of inventory cost; ` +
-                `${balance.value.toFixed(MONEY_SCALE)} is currently valued in stock.` });
           }
 
           // Same warehouse-level rule as sales: returning goods to a supplier
@@ -1734,8 +1748,8 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
               movementDate: document.invoiceDate,
               direction: StockDirection.OUT,
               quantity: line.quantity,
-              unitCost,
-              totalCost: returnedCost,
+              unitCost: bookCost.div(line.quantity).toDecimalPlaces(MONEY_SCALE),
+              totalCost: bookCost,
               ...({ sourceLineId: line.id } as object),
               referenceType: 'PURCHASE_RETURN',
               referenceId: document.id,
@@ -1745,7 +1759,7 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
             },
           });
           if (back.lotId) await refreshLotPrimaryLocation(tx, companyId, back.lotId, null);
-          await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId, itemId: item.id, quantity: line.quantity.negated(), value: returnedCost.negated() });
+          await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId, itemId: item.id, quantity: line.quantity.negated(), value: bookCost.negated() });
         }
       }
 
@@ -1756,6 +1770,8 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
         data: { subTotal, taxAmount, landedCostAmount, totalAmount: postedTotalAmount },
       });
 
+      const differenceAccount = valuationDifference.isZero() ? null
+        : (await this.accounts.resolve(tx, companyId, ['inventoryDifference'])).inventoryDifference;
       const journal = await this.posting.post(tx, {
         companyId,
         branchId: document.branchId,
@@ -1778,6 +1794,13 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
             'Inventory and landed costs returned to supplier',
             inventoryParts,
           ),
+          ...(valuationDifference.isZero() || !differenceAccount
+            ? []
+            : [{
+                accountId: differenceAccount,
+                credit: valuationDifference,
+                description: 'Purchase return valuation recovery: original cost above book value',
+              }]),
           ...(taxAmount.isZero()
             ? []
             : [
@@ -1933,6 +1956,22 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
           if (balance && balance.value.lessThan(line.costTotal)) {
             throw new BadRequestException({ code: 'RETURN_STOCK_VALUE_SHORT', message: `Cannot reverse this return: ${balance.value.toFixed(MONEY_SCALE)} of inventory value ` +
                 `is available, ${line.costTotal.toFixed(MONEY_SCALE)} is required.` });
+          }
+
+          // The reversal takes the goods back out of the warehouse the return
+          // put them into. A branch-level total would let a sibling warehouse
+          // cover it and drive this one negative - the same rule the purchase
+          // return already enforces.
+          if (warehouseId) {
+            await this.warehouses.assertWarehouseAvailable({
+              tx,
+              companyId,
+              warehouseId,
+              itemId: line.itemId,
+              quantity: line.quantity,
+              allowNegative: false,
+              reference: document.invoiceNumber,
+            });
           }
 
           await this.lockItems(tx, warehouseId, [line.itemId]);
