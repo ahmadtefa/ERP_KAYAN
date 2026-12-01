@@ -216,6 +216,18 @@ export class StorageLocationsService {
     if (scope !== null && !scope.includes(existing.branchId)) {
       throw new ForbiddenException({ code: 'LOCATION_OTHER_BRANCH', message: 'This location belongs to another branch' });
     }
+    // The type decides where a location may sit and what may be put on it, so
+    // it is fixed at creation. It used to be dropped silently: the screen showed
+    // the field, the save said "saved", and the location kept its old type - and
+    // a type changed together with a parent was validated against the OLD type.
+    if (input.kind !== undefined && input.kind !== null && String(input.kind).toUpperCase() !== existing.kind) {
+      throw new BadRequestException({
+        code: 'LOCATION_KIND_LOCKED',
+        message:
+          `لا يمكن تغيير نوع الموقع بعد إنشائه (النوع الحالي ${existing.kind}). أنشئ موقعًا جديدًا بالنوع الصحيح وانقل إليه ما تشاء، أو اترك النوع كما هو؛ لم يتغير شيء. / ` +
+          `A location's type cannot be changed after it is created (its type is ${existing.kind}). Create a new location with the right type and move the goods there, or keep the current type; nothing changed.`,
+      });
+    }
     if (input.code && input.code.trim() !== existing.code) {
       const duplicate = await this.prisma.storageLocation.findFirst({
         where: {

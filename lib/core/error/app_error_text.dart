@@ -176,6 +176,10 @@ class AppErrorMessageResolver {
       'الكمية تتوزع على أكثر من دفعة أو لا تغطيها دفعة واحدة. اختر دفعة واحدة تغطي الكمية أو قسّم السطر إلى أسطر بدفعة لكل سطر. لم يتغير أي رصيد والمسودة محفوظة.',
       'The quantity spans several lots or is not fully covered by one lot. Pick one lot that covers it, or split the line into one line per lot. No balance changed and the draft is kept.',
     ],
+    'LOCATION_KIND_LOCKED': [
+      'نوع الموقع ثابت بعد إنشائه. أنشئ موقعًا جديدًا بالنوع الصحيح وانقل إليه البضاعة، أو اترك النوع كما هو. لم يتغير شيء.',
+      'A location keeps its type after it is created. Create a new location with the right type and move the goods there, or keep the current type. Nothing changed.',
+    ],
     'STOCK_DOC_TRANSFER_LOT_SHORT': [
       'الدفعة المختارة لا تغطي كمية السطر، فقد تكون فرغت أو حُجزت أو أُعدمت بعد حفظ المسودة. اختر دفعة أخرى أو عدّل كمية السطر ثم احفظ ورحّل من جديد. لم يتغير أي رصيد والمسودة محفوظة.',
       'The chosen lot does not cover the quantity on this line: it may have been emptied, quarantined or written off since the draft was saved. Choose another lot or correct the line quantity, then save and post again. No balance changed and the draft is kept.',

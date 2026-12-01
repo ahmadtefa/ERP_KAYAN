@@ -636,7 +636,7 @@ export class ItemsService {
         if (openingShelfId) {
           const shelf = await tx.storageLocation.findFirst({
             where: { id: openingShelfId, companyId, deletedAt: null },
-            select: { code: true, isActive: true, warehouseId: true },
+            select: { id: true, code: true, isActive: true, warehouseId: true },
           });
           const fix =
             'اختر موقعًا نشطًا من مخزن الفرع أو اترك الموقع فارغًا؛ بيانات الصنف المُدخلة محفوظة. / Choose an active location of the branch warehouse or leave it empty; the item data you entered is kept.';
@@ -657,6 +657,20 @@ export class ItemsService {
             throw new BadRequestException({
               code: 'ITEM_OPENING_LOCATION_WRONG_WAREHOUSE',
               message: `الموقع ${shelf.code} يتبع مخزنًا آخر غير مخزن الفرع المختار للرصيد الافتتاحي. ${fix}`,
+              errors: { locationCode: shelf.code.slice(0, 64) },
+            });
+          }
+          // The lowest level only: stock on a zone or an aisle is invisible to
+          // the picking paths and locks that location against disabling.
+          const below = typeof tx.storageLocation.count === 'function'
+            ? await tx.storageLocation.count({
+                where: { companyId, parentId: shelf.id, deletedAt: null },
+              })
+            : 0;
+          if (below > 0) {
+            throw new BadRequestException({
+              code: 'STOCK_DOC_LOCATION_NOT_LEAF',
+              message: `الموقع ${shelf.code} يحتوي مواقع أصغر منه، ولا تُوضع البضاعة إلا في الموقع الأدنى. اختر أحد المواقع التي بداخله؛ ${fix}`,
               errors: { locationCode: shelf.code.slice(0, 64) },
             });
           }

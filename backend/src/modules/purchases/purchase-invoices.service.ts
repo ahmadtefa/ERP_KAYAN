@@ -1357,6 +1357,23 @@ export class PurchaseInvoicesService {
           errors: { lineNumber: String(line.lineNumber), locationCode: shelf.code.slice(0, 64) },
         });
       }
+      // Goods go on the lowest level only. A receipt onto a zone or an aisle
+      // leaves stock that the picking paths never look at, and the location
+      // can then be neither disabled nor deleted.
+      const below = typeof client.storageLocation.count === 'function'
+        ? await client.storageLocation.count({
+            where: { companyId, parentId: shelf.id, deletedAt: null },
+          })
+        : 0;
+      if (below > 0) {
+        throw new BadRequestException({
+          code: 'STOCK_DOC_LOCATION_NOT_LEAF',
+          message:
+            `السطر ${line.lineNumber}: الموقع ${shelf.code} يحتوي مواقع أصغر منه، ولا تُوضع البضاعة إلا في الموقع الأدنى. اختر أحد المواقع التي بداخله؛ بيانات الفاتورة محفوظة. / ` +
+            `Line ${line.lineNumber}: location ${shelf.code} has smaller locations inside it, and goods can only be put on the lowest level. Choose one of the locations inside it; the invoice data is kept.`,
+          errors: { lineNumber: String(line.lineNumber), locationCode: shelf.code.slice(0, 64) },
+        });
+      }
     }
   }
 

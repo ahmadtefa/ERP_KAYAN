@@ -317,13 +317,26 @@ class StorageLocationsScreen extends ConsumerWidget {
           kind: FieldKind.select,
           required: true,
           section: arabic ? 'النوع والموقع الأب' : 'Kind and parent',
-          helper: arabic
-              ? 'النوع يحدد الأعلى منه والأدنى منه في المخزن.'
-              : 'The kind decides what may sit above and below it in the warehouse.',
-          options: [
-            for (final kind in _kinds)
-              FieldOption(kind, _label(context, kind)),
-          ],
+          helper: row == null
+              ? (arabic
+                  ? 'النوع يحدد الأعلى منه والأدنى منه في المخزن.'
+                  : 'The kind decides what may sit above and below it in the warehouse.')
+              : (arabic
+                  ? 'النوع ثابت بعد الإنشاء؛ أنشئ موقعًا جديدًا إن احتجت نوعًا آخر.'
+                  : 'The type is fixed after creation; create a new location if you need another one.'),
+          // Pinned on an edit: the server refuses a type change, and offering a
+          // choice that cannot be saved was a false success.
+          options: row == null
+              ? [
+                  for (final kind in _kinds)
+                    FieldOption(kind, _label(context, kind)),
+                ]
+              : [
+                  FieldOption(
+                    text(row, 'kind'),
+                    _label(context, text(row, 'kind')),
+                  ),
+                ],
         ),
         FieldSpec(
           'parentId',
@@ -383,10 +396,13 @@ class StorageLocationsScreen extends ConsumerWidget {
     final confirmed = await confirmAction(
       context,
       title: arabic ? 'حذف الموقع' : 'Delete location',
+      // The server refuses to delete a location that holds stock or has
+      // locations under it, so the dialog must not promise otherwise.
       message: arabic
-          ? 'سيُخفى الموقع «${text(row, 'code')}» من الاختيار. الكميات المسجّلة عليه لا تُمسّ.'
-          : 'The location "${text(row, 'code')}" will be hidden from the picker. '
-                'Stock recorded against it is not touched.',
+          ? 'سيُحذف الموقع «${text(row, 'code')}» من القائمة. لا يقبل البرنامج الحذف إذا كان على الموقع رصيد أو تحته مواقع؛ انقل الرصيد أو احذف المواقع الفرعية أولًا.'
+          : 'The location "${text(row, 'code')}" will be deleted from the list. '
+                'The program refuses to delete a location that holds stock or has '
+                'locations under it; move the stock or delete the sub-locations first.',
       confirmLabel: arabic ? 'حذف' : 'Delete',
       destructive: true,
     );

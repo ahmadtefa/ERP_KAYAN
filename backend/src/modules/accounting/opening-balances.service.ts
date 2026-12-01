@@ -944,7 +944,7 @@ export class OpeningBalancesService {
       if (!line.storageLocationId) continue;
       const shelf = await tx.storageLocation.findFirst({
         where: { id: line.storageLocationId, companyId, deletedAt: null },
-        select: { code: true, isActive: true, warehouseId: true },
+        select: { id: true, code: true, isActive: true, warehouseId: true },
       });
       const n = line.lineNumber ?? index + 1;
       const tail = atPost
@@ -955,6 +955,17 @@ export class OpeningBalancesService {
       }
       if (warehouseId && shelf.warehouseId !== warehouseId) {
         throw new BadRequestException({ code: 'OPENING_LOCATION_WRONG_WAREHOUSE', message: `السطر ${n}: الموقع ${shelf.code} يتبع مخزنًا آخر غير مخزن الرصيد الافتتاحي. ${tail}`, errors: { lineNumber: String(n), locationCode: shelf.code.slice(0, 64) } });
+      }
+      // The lowest level only. An opening balance on a zone or an aisle leaves
+      // stock the picking paths never see, and the location cannot then be
+      // disabled or deleted.
+      const below = typeof tx.storageLocation.count === 'function'
+        ? await tx.storageLocation.count({
+            where: { companyId, parentId: shelf.id, deletedAt: null },
+          })
+        : 0;
+      if (below > 0) {
+        throw new BadRequestException({ code: 'STOCK_DOC_LOCATION_NOT_LEAF', message: `السطر ${n}: الموقع ${shelf.code} يحتوي مواقع أصغر منه، ولا تُوضع البضاعة إلا في الموقع الأدنى. اختر أحد المواقع التي بداخله. ${tail}`, errors: { lineNumber: String(n), locationCode: shelf.code.slice(0, 64) } });
       }
     }
   }

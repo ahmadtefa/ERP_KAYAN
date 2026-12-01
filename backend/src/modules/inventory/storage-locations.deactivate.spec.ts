@@ -24,6 +24,20 @@ describe('deactivating and deleting a shelf', () => {
     return { svc, update };
   }
 
+  it('refuses a type change instead of saving nothing and saying it saved', async () => {
+    const { svc, update } = build({ balance: '0' });
+    await expect(
+      svc.update('c', 'u', 's1', { kind: 'BIN' } as never, null),
+    ).rejects.toMatchObject({ response: { code: 'LOCATION_KIND_LOCKED' } });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('accepts a save that sends the type the location already has', async () => {
+    const { svc, update } = build({ balance: '0' });
+    await svc.update('c', 'u', 's1', { kind: 'shelf', nameEn: 'A-1' } as never, null);
+    expect(update).toHaveBeenCalled();
+  });
+
   it('refuses to switch off a shelf that holds stock', async () => {
     const { svc, update } = build({ balance: '4' });
     await expect(svc.update('c', 'u', 's1', { isActive: false }, null)).rejects.toMatchObject({
