@@ -1420,7 +1420,14 @@ export class StockDocumentsService {
           ? [fromWarehouseId, toWarehouseId]
           : document.kind === StockDocumentKind.WRITE_OFF
             ? [toWarehouseId]
-            : []
+            : // An adjustment that takes stock out checks a shelf like an issue
+              // does, so it joins the same sorted lock order: two issues
+              // across two warehouses with the items in opposite order can no
+              // longer wait on each other.
+              document.kind === StockDocumentKind.ADJUSTMENT &&
+                document.lines.some((l) => new Prisma.Decimal(l.quantity as never).isNegative())
+              ? [toWarehouseId]
+              : []
       ).filter((w): w is string => !!w);
       if (lockedWarehouses.length) {
         // Same order as an issue: every item advisory key first (sorted over

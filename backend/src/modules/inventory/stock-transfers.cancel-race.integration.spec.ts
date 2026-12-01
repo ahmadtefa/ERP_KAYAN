@@ -207,4 +207,31 @@ const vmReady =
     const posted = await prisma.stockDocument.findMany({ where: { companyId: COMPANY, status: 'POSTED' }, select: { id: true } });
     expect(posted).toHaveLength(1);
   });
+
+  it('two cancellations of one transfer at the same moment: nothing is reversed twice, any loser gets a coded refusal', async () => {
+    const row = await dispatchedTransfer();
+    const results = await Promise.allSettled([
+      transfers.cancel(COMPANY, USER_A, row.id, 'dup-cancel-a-000001'),
+      transfers.cancel(COMPANY, USER_B, row.id, 'dup-cancel-b-000001'),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled').length).toBeGreaterThanOrEqual(1);
+    for (const result of results) {
+      if (result.status === 'fulfilled') continue;
+      const reason = result.reason as { response?: { code?: string } };
+      expect([
+        'STOCK_DOCUMENTS_REVERSE_E145',
+        'STOCK_DOCUMENTS_REVERSE_E144',
+        'TRANSFER_CHANGED_RELOAD',
+        'CONCURRENT_UPDATE_RETRY',
+      ]).toContain(reason?.response?.code);
+    }
+    // A refused duplicate leaves the winner to finish; a retry of the loser is
+    // an ordinary replay and completes the same cancellation.
+    await transfers.cancel(COMPANY, USER_A, row.id, 'dup-cancel-a-000001');
+    expect((await transfers.findOne(COMPANY, row.id)).status).toBe('CANCELLED');
+    expect(await shelf(FROM)).toBe(20);
+    expect(await shelf(TO)).toBe(0);
+    const posted = await prisma.stockDocument.findMany({ where: { companyId: COMPANY, status: 'POSTED' }, select: { id: true } });
+    expect(posted).toHaveLength(1); // the opening receipt only: no double reversal
+  });
 });

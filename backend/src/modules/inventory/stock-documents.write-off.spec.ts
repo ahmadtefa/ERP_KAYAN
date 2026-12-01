@@ -376,4 +376,37 @@ describe('a documentary write-off', () => {
     expect(written.data.unitCost.toFixed(4)).toBe('10.0000');
     expect(written.data.totalCost.toFixed(4)).toBe('40.0000');
   });
+
+  it('an adjustment that takes stock out locks its items in one sorted order, like an issue', async () => {
+    const { service, document, tx } = makeService();
+    // Two lines in opposite order to the sorted one: the keys must still be
+    // taken sorted, so two issues across two warehouses cannot deadlock.
+    document.kind = 'ADJUSTMENT';
+    document.lines = [
+      { ...document.lines[0], id: 'line-b', itemId: 'item-b', lineNumber: 1 },
+      { ...document.lines[0], id: 'line-a', itemId: 'item-a', lineNumber: 2 },
+    ];
+
+    await service.post(COMPANY, APPROVER, 'doc-wo');
+
+    const lock = (tx.$executeRaw.mock.calls as any[][]).find((call) =>
+      String(call[0]?.strings?.join('') ?? '').includes('pg_advisory_xact_lock'),
+    );
+    expect(lock).toBeDefined();
+    expect(lock![0].values[0]).toEqual([`${WAREHOUSE}:item-a`, `${WAREHOUSE}:item-b`]);
+  });
+
+  it('an adjustment that only adds stock takes no item locks up front', async () => {
+    const { service, document, tx } = makeService();
+    document.kind = 'ADJUSTMENT';
+    document.lines[0].quantity = D('2');
+    document.lines[0].unitCost = D('10');
+
+    await service.post(COMPANY, APPROVER, 'doc-wo');
+
+    const locks = (tx.$executeRaw.mock.calls as any[][]).filter((call) =>
+      String(call[0]?.strings?.join('') ?? '').includes('pg_advisory_xact_lock'),
+    );
+    expect(locks).toHaveLength(0);
+  });
 });
