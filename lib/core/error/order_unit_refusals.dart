@@ -117,6 +117,10 @@ const Map<String, List<String>> orderUnitRefusals = {
     'وحدة القياس المختارة موقوفة ولا تُستخدم في مستند جديد. اختر وحدة فعّالة أو فعّلها من شاشة الصنف. لم يُحفظ شيء.',
     'The chosen unit is inactive and cannot be used on a new document. Choose an active unit or activate it on the item screen. Nothing was saved.',
   ],
+  'UNIT_WHOLE_ONLY': [
+    'هذه الوحدة تُعدّ بأعداد صحيحة فقط، والرقم المدخل كسري. أدخل عددًا صحيحًا من هذه الوحدة، أو اختر وحدة تجزئة إن كانت مفعّلة. لم يُحفظ شيء.',
+    'This unit is counted in whole pieces only and the figure entered has a fraction. Enter a whole number of this unit, or choose a fractional unit if one is enabled. Nothing was saved.',
+  ],
   'UNIT_LINE_PROBLEM': [
     'وحدة القياس المختارة غير مفعّلة لهذا الغرض (بيع أو شراء). اختر وحدة مفعّلة له أو فعّلها من شاشة الصنف. لم يُحفظ شيء.',
     'The chosen unit is not enabled for this purpose (sale or purchase). Choose a unit enabled for it or enable it on the item screen. Nothing was saved.',

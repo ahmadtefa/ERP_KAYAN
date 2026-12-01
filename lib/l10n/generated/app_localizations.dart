@@ -1145,7 +1145,7 @@ abstract class AppLocalizations {
   /// No description provided for @confirmReverse.
   ///
   /// In en, this message translates to:
-  /// **'Reverse this document? The original stays in the books and a mirror entry cancels it.'**
+  /// **'Reverse this document? The original stays in the books and a mirror entry cancels it, and the balances linked to it (including stock, where it applies) return to what they were.'**
   String get confirmReverse;
 
   /// No description provided for @invoicePosted.
@@ -3389,7 +3389,7 @@ abstract class AppLocalizations {
   /// No description provided for @confirmRetireBudget.
   ///
   /// In en, this message translates to:
-  /// **'A retired budget keeps its history and leaves the active list. Continue?'**
+  /// **'A retired budget keeps its history and leaves the active list and the totals. It cannot be reactivated or edited; create a new budget if needed. Continue?'**
   String get confirmRetireBudget;
 
   /// No description provided for @budgetReport.
@@ -5269,6 +5269,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Print ({count})'**
   String barcodeLabelsPrintCount(Object count);
+
+  /// No description provided for @confirmDeactivateParty.
+  ///
+  /// In en, this message translates to:
+  /// **'This party will no longer appear in pickers. Its documents and balances stay unchanged, and you can reactivate it at any time. Continue?'**
+  String get confirmDeactivateParty;
+
+  /// No description provided for @partyStatusUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'The party status was updated. It now appears in or is hidden from pickers according to its new status.'**
+  String get partyStatusUpdated;
+
+  /// No description provided for @licenceTransferConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'The licence will move to this device and stop working on the previous one. Make sure the previous device is no longer in use, then continue.'**
+  String get licenceTransferConfirm;
 }
 
 class _AppLocalizationsDelegate
@@ -5303,22 +5321,4 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
     'on GitHub with a reproducible sample app and the gen-l10n configuration '
     'that was used.',
   );
-
-  /// No description provided for @confirmDeactivateParty.
-  ///
-  /// In en, this message translates to:
-  /// **'This party will no longer appear in pickers. Its documents and balances stay unchanged, and you can reactivate it at any time. Continue?'**
-  String get confirmDeactivateParty;
-
-  /// No description provided for @partyStatusUpdated.
-  ///
-  /// In en, this message translates to:
-  /// **'The party status was updated. It now appears in or is hidden from pickers according to its new status.'**
-  String get partyStatusUpdated;
-
-  /// No description provided for @licenceTransferConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'The licence will move to this device and stop working on the previous one. Make sure the previous device is no longer in use, then continue.'**
-  String get licenceTransferConfirm;
 }

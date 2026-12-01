@@ -771,6 +771,15 @@ export class StockTakesService {
           units: line.item?.units ?? [],
           allowZeroBaseQuantity: true,
         });
+        // Nothing is rounded silently: a figure with more decimal places than
+        // a stock column holds is refused, so what the counter typed is what
+        // the count keeps.
+        if (!resolved.baseQuantity.equals(resolved.baseQuantity.toDecimalPlaces(MONEY_SCALE))) {
+          throw new BadRequestException({
+            code: 'STOCKTAKE_QUANTITY_SCALE',
+            message: 'A counted quantity can have at most four decimal places. / الكمية المعدودة لا تتجاوز أربع خانات عشرية. صحّح الرقم ثم أعد الحفظ.',
+          });
+        }
         const counted = resolved.baseQuantity.toDecimalPlaces(MONEY_SCALE);
         if (counted.isNegative()) {
           throw new BadRequestException({ code: 'STOCK_TAKES_RECORD_E150', message: 'A counted quantity cannot be negative.' });

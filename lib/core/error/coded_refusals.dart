@@ -14,6 +14,10 @@ const Map<String, List<String>> codedRefusals = {
     'تغيّر المستند بعد أن فتحته. أعد تحميله ثم أعد التصحيح. لم يُحفظ شيء.',
     'The document changed after you opened it. Reload it and correct again. Nothing was saved.',
   ],
+  'STOCKTAKE_QUANTITY_SCALE': [
+    'الكمية المعدودة لا تتجاوز أربع خانات عشرية. صحّح الرقم ثم أعد الحفظ. لم يُحفظ شيء.',
+    'A counted quantity can have at most four decimal places. Correct the figure and save again. Nothing was saved.',
+  ],
   'STOCKTAKE_REJECT_STAGE': [
     'لا يمكن إرجاع الجرد إلى العد إلا وهو بانتظار المراجعة. أعد تحميل الجرد واختر الإجراء المناسب لحالته الحالية. لم يتغير شيء.',
     'A count can be sent back to counting only while it waits for review. Reload the count and choose the action that fits its current stage. Nothing changed.',

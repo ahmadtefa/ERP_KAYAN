@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../shared/validation/quantity_scale.dart';
 import '../../../auth/domain/entities/app_user.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
@@ -860,7 +861,12 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
       final line = _lines[i];
       final q = double.tryParse(line.quantity.text);
       if (line.itemId == null) found['lines.$i.itemId'] = required;
-      if (q == null || q <= 0) {
+      // The shared quantity rule, the same one the server applies: at most
+      // four decimal places, never rounded.
+      final scaleProblem = quantityScaleProblem(line.quantity.text, arabic: ar);
+      if (scaleProblem != null) {
+        found['lines.$i.quantity'] = scaleProblem;
+      } else if (q == null || q <= 0) {
         found['lines.$i.quantity'] = t(
           'أدخل كمية أكبر من صفر',
           'Enter a quantity above zero',

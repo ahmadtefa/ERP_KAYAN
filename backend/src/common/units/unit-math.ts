@@ -215,7 +215,11 @@ export function resolveUnitSelection(input: {
   // A unit marked "whole units only" cannot be sold, bought or counted by the
   // half: 2.5 cartons of a carton that only exists whole is a typing mistake.
   if (row.allowFraction === false && !enteredQuantity.isInteger()) {
-    throw new BadRequestException({ code: 'UNIT_LINE_PROBLEM', message: `${lineLabel}: unit "${row.unit}" allows whole quantities only; enter a whole number` });
+    // Its own code: "this unit exists only in whole pieces" is a different
+    // fact from "this unit is not enabled for this purpose", and telling a
+    // counter who typed 2.5 cartons the wrong one sends them looking at the
+    // item's unit setup instead of their own figure.
+    throw new BadRequestException({ code: 'UNIT_WHOLE_ONLY', message: `${lineLabel}: unit "${row.unit}" allows whole quantities only; enter a whole number / هذه الوحدة تُعدّ بأعداد صحيحة فقط؛ أدخل عددًا صحيحًا` });
   }
 
   const factor = parseFactor(row.factor, `${lineLabel} unit factor`);

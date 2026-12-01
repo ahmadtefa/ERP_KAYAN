@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/module_refusals.dart';
+import '../../../../shared/validation/quantity_scale.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
@@ -1360,6 +1361,13 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
             'Enter the counted quantity before finishing.',
           );
         }
+        continue;
+      }
+      // One rule for every quantity in the app: at most four decimal places,
+      // refused here with the same sentence the server uses, never rounded.
+      final scaleProblem = quantityScaleProblem(raw, arabic: _ar);
+      if (scaleProblem != null) {
+        errors[id] = scaleProblem;
         continue;
       }
       final value = double.tryParse(raw.trim());

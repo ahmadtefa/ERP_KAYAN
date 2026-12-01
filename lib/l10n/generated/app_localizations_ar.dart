@@ -1185,7 +1185,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get backupTakenAt => 'تاريخ النسخة';
 
   @override
-  String get backupOtherCompany => 'هذا الملف لشركة أخرى ولا يمكن استعادته هنا.';
+  String get backupOtherCompany =>
+      'هذا الملف لشركة أخرى ولا يمكن استعادته هنا.';
 
   @override
   String get restoreNow => 'استرجع الآن';

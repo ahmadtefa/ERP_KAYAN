@@ -9,6 +9,7 @@ import '../../../../core/json/json_utils.dart';
 import '../../../../shared/barcode/barcode_scan.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../shared/validation/quantity_scale.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../core/error/app_error_text.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
@@ -440,10 +441,11 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
   /// Why a typed quantity cannot be sent, or null. A count may be zero, a
   /// transfer must move something, an adjustment may add or remove (signed).
   String? _quantityError(String kind, String raw) {
+    // The shared quantity rule: digits, and at most four decimal places.
+    final scaleProblem = quantityScaleProblem(raw, arabic: _arabic, allowNegative: kind != 'TRANSFER');
+    if (scaleProblem != null) return scaleProblem;
     final value = double.tryParse(raw.trim());
-    if (!RegExp(r'^-?\d+(\.\d+)?$').hasMatch(raw.trim()) ||
-        value == null ||
-        !value.isFinite) {
+    if (value == null || !value.isFinite) {
       return _arabic ? 'اكتب كمية رقمية.' : 'Enter a numeric quantity.';
     }
     if (kind == 'TRANSFER' && value <= 0) {

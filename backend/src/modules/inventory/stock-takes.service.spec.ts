@@ -846,6 +846,29 @@ describe('stock takes', () => {
     );
   });
 
+  it('refuses a counted figure with more than four decimal places instead of rounding it', async () => {
+    const harness = withWarehouse(
+      makeHarness({ balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-plug', quantity: D('1'), value: D('1') }] }),
+      { id: WAREHOUSE, branchId: BRANCH },
+    );
+    await harness.service.start(COMPANY, COUNTER, { warehouseId: WAREHOUSE });
+    const lineId = harness.state.lines[0].id;
+
+    await expect(
+      harness.service.record(COMPANY, COUNTER, harness.state.sessions[0].id, {
+        lines: [{ lineId, countedQuantity: 1.23456 }],
+      }),
+    ).rejects.toThrow(/four decimal places/i);
+    // Nothing was written: the figure the counter typed is not silently
+    // replaced by a rounded one.
+    expect(harness.state.lines[0].countedQuantity).toBeNull();
+
+    await harness.service.record(COMPANY, COUNTER, harness.state.sessions[0].id, {
+      lines: [{ lineId, countedQuantity: 1.2346 }],
+    });
+    expect(String(harness.state.lines[0].countedQuantity)).toBe('1.2346');
+  });
+
   it('lets the reviewer send a submitted count back for correction, with the reason on record', async () => {
     const harness = withWarehouse(
       makeHarness({ balances: [{ companyId: COMPANY, warehouseId: WAREHOUSE, itemId: 'item-plug', quantity: D('1'), value: D('1') }] }),
