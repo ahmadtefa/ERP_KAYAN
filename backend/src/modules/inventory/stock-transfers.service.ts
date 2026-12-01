@@ -972,6 +972,12 @@ export class StockTransfersService {
       state: partialCancel ? 'REVIEW' : outcomes.length === 0 ? 'ABSENT' : outcomes.some((o) => o.state === 'REVIEW') ? 'REVIEW' : outcomes.every((o) => o.state === 'COMPLETED') ? 'COMPLETED' : outcomes.every((o) => o.state === 'ALREADY_APPROVED') ? 'ALREADY_APPROVED' : outcomes.some((o) => o.state === 'DECISION_RECORDED') ? 'DECISION_RECORDED' : outcomes.every((o) => o.state === 'ACCEPTED_STEP' || o.state === 'COMPLETED') ? 'ACCEPTED_STEP' : 'PENDING',
       reason: partialCancel ? 'Partial reversal evidence exists for this transfer that cannot be attributed to this key.' : undefined,
       outcomes,
+      // A cancel that stopped midway leaves the transfer claimed CANCELLING
+      // with one REVERSAL row per movement it already undid: list them so what
+      // was and was not reversed is visible, not only counted.
+      partialReversals: partialCancel
+        ? rows.filter((row) => row.action === 'REVERSAL').map((row) => ({ stockDocumentId: row.stockDocumentId ?? null, recordedAt: row.createdAt }))
+        : undefined,
       transfer: { status: transfer.status, version: transfer.version },
     };
   }
@@ -1001,7 +1007,19 @@ export class StockTransfersService {
       return this.transition(companyId, userId, id, safeKey, [row.status], 'CANCELLED', { cancelledBy: userId, cancelledAt: new Date() });
     }
     if (row.status === 'SETTLEMENT_PENDING') throw new ConflictException({ code: 'STOCKXFER_CANCEL_PENDING_WRITEOFF', message: 'Approve or reconcile the pending write-off before cancellation' });
-    if (['DISPATCHED', 'PARTIALLY_DISPATCHED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'SETTLED', 'DISPATCHING', 'RECEIVING', 'SETTLING'].includes(row.status)) {
+    if (['DISPATCHED', 'PARTIALLY_DISPATCHED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'SETTLED', 'DISPATCHING', 'RECEIVING', 'SETTLING', 'CANCELLING'].includes(row.status)) {
+      // Claim the transfer before the first reversal. Every other stage moves
+      // through transition(), which refuses a status it does not expect, so a
+      // receipt arriving while the reversals run is refused instead of posting
+      // on a transfer that is being cancelled and then never reversible.
+      // A claim that finds the row changed refuses instead of half-cancelling.
+      if (row.status !== 'CANCELLING') {
+        const claimed = await this.prisma.stockTransfer.updateMany({
+          where: { id, companyId, status: row.status, version: row.version },
+          data: { status: 'CANCELLING', version: { increment: 1 } },
+        });
+        if (claimed.count !== 1) throw new ConflictException({ code: 'TRANSFER_CHANGED_RELOAD', message: 'Transfer changed; reload and retry' });
+      }
       const actions = await this.prisma.stockTransferAction.findMany({
         where: { companyId, transferId: id, action: { in: ['RECEIVE', 'DISPATCH', 'RETURN', 'SETTLE'] } },
         orderBy: { createdAt: 'desc' },
@@ -1037,8 +1055,13 @@ export class StockTransfersService {
       await this.prisma.$transaction(async tx => {
         await tx.$queryRaw(Prisma.sql`SELECT id FROM stock_transfers WHERE id=${id}::uuid AND "companyId"=${companyId}::uuid FOR UPDATE`);
         const current = await tx.stockTransfer.findFirst({ where: { id, companyId } });
-        if (!current || current.status === 'CLOSED') throw new ConflictException({ code: 'TRANSFER_CHANGED_RELOAD', message: 'Transfer changed and cannot be cancelled' });
-        if (current.status !== 'CANCELLED') await tx.stockTransfer.update({ where: { id }, data: { status: 'CANCELLED', cancelledBy: userId, cancelledAt: new Date(), version: { increment: 1 } } });
+        // Only the claim this cancellation made may be turned into CANCELLED.
+        // Anything else means somebody else moved the transfer while the
+        // movements were being reversed.
+        if (!current || current.status !== 'CANCELLING') throw new ConflictException({ code: 'TRANSFER_CHANGED_RELOAD', message: 'Transfer changed and cannot be cancelled' });
+        // The row is claimed CANCELLING above, so this is the one place it
+        // becomes CANCELLED, after every movement it reversed has committed.
+        await tx.stockTransfer.update({ where: { id }, data: { status: 'CANCELLED', cancelledBy: userId, cancelledAt: new Date(), version: { increment: 1 } } });
         // Every movement is reversed above before this row commits, so the
         // counters must return to zero with it: a cancelled transfer holds
         // nothing in transit, and the transfer report reads these counters.

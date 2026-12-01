@@ -48,6 +48,7 @@ String _transferStatusLabel(bool ar, String s) {
     'CLOSED' => t('مغلق', 'Closed'),
     'REJECTED' => t('مرفوض', 'Rejected'),
     'CANCELLED' => t('ملغى', 'Cancelled'),
+    'CANCELLING' => t('جارٍ الإلغاء', 'Cancelling'),
     _ => s,
   };
 }

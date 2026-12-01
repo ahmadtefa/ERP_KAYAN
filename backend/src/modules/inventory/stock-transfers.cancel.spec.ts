@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { StockTransfersService } from './stock-transfers.service';
 
 /// The exit paths of a stuck transfer. The document DTO lowercases its status,
@@ -6,7 +7,10 @@ import { StockTransfersService } from './stock-transfers.service';
 /// moved transfer died on STOCKXFER_MOVEMENT_NOT_REVERSIBLE.
 function build(row: Record<string, unknown>, actions: unknown[], documentsByStatus: Record<string, unknown>, orphans: Record<string, unknown> = {}) {
   const lineUpdateMany = jest.fn(async () => ({ count: 1 }));
+  const claim = jest.fn(async () => ({ count: 1 }));
   const prisma: Record<string, unknown> = {
+    // The claim that puts the transfer in CANCELLING before the first reversal.
+    stockTransfer: { updateMany: claim },
     stockTransferAction: {
       findFirst: jest.fn(async () => null),
       findMany: jest.fn(async () => actions),
@@ -20,7 +24,9 @@ function build(row: Record<string, unknown>, actions: unknown[], documentsByStat
     $transaction: jest.fn(async (work: (client: unknown) => unknown) =>
       work({
         $queryRaw: jest.fn(async () => []),
-        stockTransfer: { findFirst: jest.fn(async () => ({ id: 't1', status: row.status, version: 3 })), update: jest.fn(async () => ({})) },
+        // Inside the final transaction the row is the one this cancellation
+        // claimed: CANCELLING.
+        stockTransfer: { findFirst: jest.fn(async () => ({ id: 't1', status: 'CANCELLING', version: 4 })), update: jest.fn(async () => ({})) },
         stockTransferLine: { updateMany: lineUpdateMany },
         stockTransferAction: { findFirst: jest.fn(async () => null), create: jest.fn(async () => ({})) },
       }),
@@ -42,7 +48,7 @@ function build(row: Record<string, unknown>, actions: unknown[], documentsByStat
   jest.spyOn(service, 'findOne').mockResolvedValue({ id: 't1', version: 3, ...row } as never);
   jest.spyOn(service as never, 'transition').mockResolvedValue({ id: 't1', status: 'CANCELLED' } as never);
   jest.spyOn(service as never, 'notifyNextStages').mockResolvedValue(undefined as never);
-  return { service, prisma, documents, lineUpdateMany };
+  return { service, prisma, documents, lineUpdateMany, claim };
 }
 
 describe('cancelling a transfer', () => {
@@ -68,6 +74,67 @@ describe('cancelling a transfer', () => {
     await service.cancel('c1', 'u1', 't1', 'cancel-key-1');
     expect(documents.discardDraft).toHaveBeenCalledWith('c1', 'u1', 'doc-2', true);
     expect(documents.reverse).not.toHaveBeenCalled();
+  });
+
+  it('claims the transfer as CANCELLING before the first reversal, so a receipt is refused meanwhile', async () => {
+    const actions = [{ id: 'a4', action: 'DISPATCH', stockDocumentId: 'doc-4', createdAt: new Date('2026-11-20T10:00:00Z') }];
+    const { service, claim, documents } = build({ status: 'DISPATCHED' }, actions, { 'doc-4': { status: 'posted' } });
+    await service.cancel('c1', 'u1', 't1', 'cancel-key-1');
+    expect(claim).toHaveBeenCalledWith({
+      where: { id: 't1', companyId: 'c1', status: 'DISPATCHED', version: 3 },
+      data: { status: 'CANCELLING', version: { increment: 1 } },
+    });
+    // The claim is written before anything is reversed.
+    expect(claim.mock.invocationCallOrder[0]).toBeLessThan(documents.reverse.mock.invocationCallOrder[0]);
+  });
+
+  it('refuses to start when the claim finds the transfer already changed', async () => {
+    const actions = [{ id: 'a5', action: 'DISPATCH', stockDocumentId: 'doc-5', createdAt: new Date('2026-11-20T10:00:00Z') }];
+    const { service, claim, documents } = build({ status: 'DISPATCHED' }, actions, { 'doc-5': { status: 'posted' } });
+    claim.mockResolvedValueOnce({ count: 0 });
+    await expect(service.cancel('c1', 'u1', 't1', 'cancel-key-1')).rejects.toMatchObject({
+      response: { code: 'TRANSFER_CHANGED_RELOAD' },
+    });
+    expect(documents.reverse).not.toHaveBeenCalled();
+  });
+
+  it('resumes a cancellation that stopped midway without claiming it twice', async () => {
+    const actions = [{ id: 'a6', action: 'DISPATCH', stockDocumentId: 'doc-6', createdAt: new Date('2026-11-20T10:00:00Z') }];
+    const { service, claim, documents } = build({ status: 'CANCELLING' }, actions, { 'doc-6': { status: 'posted' } });
+    await service.cancel('c1', 'u1', 't1', 'cancel-key-1');
+    expect(claim).not.toHaveBeenCalled();
+    expect(documents.reverse).toHaveBeenCalledWith('c1', 'u1', 'doc-6', true, null, true);
+  });
+
+  it('refuses a receipt attempted while the transfer is claimed CANCELLING', async () => {
+    // The cancel claims the row before reversing. The receipt re-reads the row
+    // inside its own locked transaction and may only start from the dispatched
+    // states, so a receipt arriving during the cancellation is refused instead
+    // of posting a movement the reversal loop would never undo.
+    const line = {
+      id: 'l1', itemId: 'i1', lineNumber: 1,
+      requestedQuantity: new Prisma.Decimal(5), dispatchedQuantity: new Prisma.Decimal(5),
+      receivedQuantity: new Prisma.Decimal(0), returnedQuantity: new Prisma.Decimal(0), writtenOffQuantity: new Prisma.Decimal(0),
+      sourceBatchId: null, transitBatchId: null, sourceStorageLocationId: null, toStorageLocationId: null,
+      unitName: null, unitCost: new Prisma.Decimal(10), notes: null,
+    };
+    const { service } = build({ status: 'CANCELLING', lines: [line] }, [], {});
+    jest.spyOn(service as never, 'assertTransferShelf').mockResolvedValue(undefined as never);
+    await expect(service.receive('c1', 'u1', 't1', 'receive-key-1', undefined as never)).rejects.toMatchObject({
+      response: { code: 'STOCKXFER_RECEIVE_STAGE' },
+    });
+  });
+
+  it('reports a midway-stopped cancellation as REVIEW with what was already reversed', async () => {
+    // The reversal rows committed before the interruption name the documents
+    // that were undone; a lost-response read lists them instead of counting.
+    const reversedAt = new Date('2026-11-20T14:00:00Z');
+    const actions = [{ id: 'a8', action: 'REVERSAL', requestKey: 'REVERSE:doc-8', stockDocumentId: 'doc-8', createdAt: reversedAt }];
+    const { service } = build({ status: 'CANCELLING' }, actions, {});
+    const proof = await service.actionOutcomes('c1', 't1', 'cancel-key-8', 'cancel');
+    expect(proof.state).toBe('REVIEW');
+    expect(proof.partialReversals).toEqual([{ stockDocumentId: 'doc-8', recordedAt: reversedAt }]);
+    expect(proof.transfer.status).toBe('CANCELLING');
   });
 
   it('skips a document already reversed and cancels', async () => {
