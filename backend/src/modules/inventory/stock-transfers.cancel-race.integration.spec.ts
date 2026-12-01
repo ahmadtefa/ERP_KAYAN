@@ -92,7 +92,7 @@ const vmReady =
 
   afterEach(async () => { await prisma.$disconnect(); });
 
-  it('a receipt of 10 racing the cancellation of a dispatched transfer: one wins, the shelves and documents agree', async () => {
+  const dispatchedTransfer = async () => {
     // Opening stock in the source warehouse: a zero-cost receipt of 20.
     const opening = await docs.create(COMPANY, BRANCH_A, USER_A, {
       idempotencyKey: 'race-opening-0001',
@@ -121,6 +121,11 @@ const vmReady =
     ]);
     expect(dispatched.status).toBe('DISPATCHED');
     expect(await shelf(FROM)).toBe(10);
+    return row;
+  };
+
+  it('a receipt of 10 racing the cancellation of a dispatched transfer: one wins, the shelves and documents agree', async () => {
+    const row = await dispatchedTransfer();
 
     // The race: the receipt posts its document while the cancellation claims
     // the row and reverses what it finds.
@@ -168,5 +173,38 @@ const vmReady =
       });
       expect(stillPosted).toHaveLength(1); // the opening receipt only
     }
+  });
+
+  // The two orderings of the race, forced, so both outcome branches are
+  // proven on every run instead of whichever one the timing happens to pick.
+  it('cancellation first: the later receipt is refused with a coded refusal, goods are back at the source', async () => {
+    const row = await dispatchedTransfer();
+    await transfers.cancel(COMPANY, USER_A, row.id, 'order-cancel-0001');
+    const refused = await transfers
+      .receive(COMPANY, USER_B, row.id, 'order-receive-0001', [{ lineId: row.lines[0].id, quantity: '10' }])
+      .then(() => null, (e: { response?: { code?: string } }) => e);
+    expect(refused).not.toBeNull();
+    expect(['STOCKXFER_RECEIVE_STAGE', 'TRANSFER_CHANGED_RELOAD']).toContain(refused?.response?.code);
+    expect((await transfers.findOne(COMPANY, row.id)).status).toBe('CANCELLED');
+    expect(await shelf(FROM)).toBe(20);
+    expect(await shelf(TO)).toBe(0);
+    const posted = await prisma.stockDocument.findMany({ where: { companyId: COMPANY, status: 'POSTED' }, select: { id: true } });
+    expect(posted).toHaveLength(1); // the opening receipt only
+  });
+
+  it('receipt first: the transfer is received, and a later cancellation undoes every movement', async () => {
+    const row = await dispatchedTransfer();
+    const received = await transfers.receive(COMPANY, USER_B, row.id, 'order-receive-0002', [
+      { lineId: row.lines[0].id, quantity: '10' },
+    ]);
+    expect(received.status).toBe('RECEIVED');
+    expect(await shelf(FROM)).toBe(10);
+    expect(await shelf(TO)).toBe(10);
+    await transfers.cancel(COMPANY, USER_A, row.id, 'order-cancel-0002');
+    expect((await transfers.findOne(COMPANY, row.id)).status).toBe('CANCELLED');
+    expect(await shelf(FROM)).toBe(20);
+    expect(await shelf(TO)).toBe(0);
+    const posted = await prisma.stockDocument.findMany({ where: { companyId: COMPANY, status: 'POSTED' }, select: { id: true } });
+    expect(posted).toHaveLength(1);
   });
 });
