@@ -68,7 +68,11 @@ class _LicenceScreenState extends ConsumerState<LicenceScreen> {
             ? (Localizations.localeOf(context).languageCode == 'ar'
                 ? 'الترخيص صحيح ومصرّح لك بإضافة شركة. افتح الإعدادات ثم بيانات الشركة ثم «إضافة شركة».'
                 : 'The licence is valid and you are authorised to add a company. Open Settings, Company details, then Add a company.')
-            : l10n.licenceApplied;
+            : _operation == 'activation'
+                ? (Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'تم تفعيل الترخيص بنجاح. معرّف الترخيص وتاريخ الانتهاء ظاهران أدناه.'
+                    : 'The licence was activated successfully. The licence id and expiry date are shown below.')
+                : l10n.licenceApplied;
         _keyController.clear();
       }
     });
