@@ -672,7 +672,10 @@ export class StockTransfersService {
       kind: StockDocumentKind.TRANSFER, fromBranchId: transfer.sourceBranchId, toBranchId: transfer.destinationBranchId,
       fromWarehouseId: transit.id, toWarehouseId: transfer.destinationWarehouseId,
       documentDate: this.postingDay(transfer.transferDate), reason: `Transfer ${transfer.documentNumber} receipt`, notes: transfer.reason,
-      lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.transitBatchId ?? undefined, unitCost: line.unitCost.toString(), storageLocationId: line.toStorageLocationId ?? undefined, notes: line.notes ?? undefined })),
+      // The receipt document moves transit -> destination, so its source-shelf
+      // field is checked against the transit warehouse: the put-away shelf
+      // travels in the receiving-location field, which posting reads back.
+      lines: quantities.map(({ line, quantity }) => ({ itemId: line.itemId, quantity: quantity.toString(), batchId: line.transitBatchId ?? undefined, unitCost: line.unitCost.toString(), toStorageLocationId: line.toStorageLocationId ?? undefined, notes: line.notes ?? undefined })),
     }, true, { idempotencyKey: documentKey });
     await this.postIfDraft(companyId, userId, doc.id);
     await this.prisma.$transaction(async tx => {

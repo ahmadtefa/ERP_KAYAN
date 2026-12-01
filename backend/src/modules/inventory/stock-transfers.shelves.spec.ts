@@ -1,3 +1,5 @@
+import { createHash } from 'crypto';
+
 import { Prisma } from '@prisma/client';
 
 import { StockTransfersService } from './stock-transfers.service';
@@ -155,5 +157,106 @@ describe('shelves on a warehouse transfer', () => {
       side: 'destination', documentNumber: 'TR-2026-0001', companyId: COMPANY,
       warehouseId: TO, lines: [{ line: transferLine({ toStorageLocationId: null }), quantity: D('5') }],
     })).rejects.toMatchObject({ response: { code: 'STOCKXFER_SHELF_REQUIRED' } });
+  });
+});
+
+/// The put-away shelf on the receipt document (review 476, point 1).
+///
+/// The defect this holds shut: receive() passed the destination shelf in the
+/// document line's source-shelf field. A transfer document checks that field
+/// against the TRANSIT warehouse, so every receipt that named a put-away
+/// shelf was refused STOCK_DOC_LOCATION_INVALID and the transfer stayed
+/// RECEIVING with its action reserved and no document - and the shelf rule
+/// itself requires a shelf exactly when the item is shelf-stocked at the
+/// destination, so the common case had no way through.
+describe('the put-away shelf on the receipt document', () => {
+  const receiptLines = [{ lineId: 'l1', quantity: '5' }];
+  const receiptHash = createHash('sha256').update(JSON.stringify({ lines: receiptLines })).digest('hex');
+  function receiveService(row: Record<string, unknown>, shelfRows: Array<Record<string, unknown>> = []) {
+    const createDocument = jest.fn(async () => ({ id: 'doc-1', lines: [{ unitCost: '0.0000' }] }));
+    const tx = () => ({
+      $queryRaw: jest.fn(async () => []),
+      stockTransfer: {
+        findFirst: jest.fn(async () => ({ ...row, status: 'RECEIVING' })),
+        update: jest.fn(async () => ({})),
+      },
+      stockTransferAction: {
+        findFirst: jest.fn(async () => ({ id: 'a1', requestKey: 'RECEIVE:receive-key-1', requestHash: receiptHash, stockDocumentId: null })),
+        create: jest.fn(async () => ({})),
+        update: jest.fn(async () => ({})),
+      },
+      stockTransferLine: {
+        update: jest.fn(async () => ({})),
+        findMany: jest.fn(async () => [{ dispatchedQuantity: D('5'), requestedQuantity: D('5'), receivedQuantity: D('5'), returnedQuantity: D('0'), writtenOffQuantity: D('0') }]),
+      },
+    });
+    const prisma: any = {
+      $queryRaw: jest.fn(async () => shelfRows),
+      $transaction: jest.fn(async (work: (client: unknown) => unknown) => work(tx())),
+      stockTransferAction: {
+        findFirst: jest.fn(async () => ({ id: 'a1', requestKey: 'RECEIVE:receive-key-1', requestHash: receiptHash, stockDocumentId: null })),
+        findMany: jest.fn(async () => []),
+      },
+      stockDocument: { findFirst: jest.fn(async () => null) },
+    };
+    const documents = { create: createDocument, findOne: jest.fn(), reverse: jest.fn(), discardDraft: jest.fn() };
+    const service = new StockTransfersService(
+      prisma,
+      documents as never,
+      { record: jest.fn(async () => undefined) } as never,
+      {} as never,
+      {} as never,
+      { get: jest.fn(async () => ({ segregationOfDuties: false })) } as never,
+    );
+    jest.spyOn(service, 'findOne').mockResolvedValue(row as never);
+    jest.spyOn(service as never, 'notifyNextStages').mockResolvedValue(undefined as never);
+    jest.spyOn(service as never, 'transitWarehouse').mockResolvedValue({ id: TRANSIT } as never);
+    jest.spyOn(service as never, 'postIfDraft').mockResolvedValue(undefined as never);
+    jest.spyOn(service as never, 'auditInTx').mockResolvedValue(undefined as never);
+    return { service, createDocument };
+  }
+
+  it('carries the destination shelf as the receiving location, not in the source-shelf field', async () => {
+    const { service, createDocument } = receiveService(
+      {
+        id: 't1',
+        documentNumber: 'TR-2026-0001',
+        status: 'DISPATCHED',
+        version: 4,
+        sourceBranchId: BRANCH,
+        destinationBranchId: BRANCH,
+        sourceWarehouseId: FROM,
+        destinationWarehouseId: TO,
+        transferDate: new Date('2026-11-20T00:00:00.000Z'),
+        reason: 'replenish',
+        lines: [{
+          id: 'l1',
+          lineNumber: 1,
+          itemId: ITEM,
+          requestedQuantity: D('5'),
+          dispatchedQuantity: D('5'),
+          receivedQuantity: D('0'),
+          returnedQuantity: D('0'),
+          writtenOffQuantity: D('0'),
+          sourceBatchId: null,
+          transitBatchId: null,
+          sourceStorageLocationId: SHELF_A,
+          toStorageLocationId: SHELF_B,
+          unitCost: D('0'),
+          notes: null,
+        }],
+      },
+      // The destination already keeps this item on shelves: the case where
+      // assertTransferShelf insists a put-away shelf is named.
+      [{ id: SHELF_B, code: 'B-01-01', quantity: D('3') }],
+    );
+
+    await service.receive(COMPANY, 'u1', 't1', 'receive-key-1', receiptLines);
+
+    const dto = createDocument.mock.calls[0] as unknown as [string, string, string, { fromWarehouseId: string; toWarehouseId: string; lines: Array<Record<string, unknown>> }];
+    expect(dto[3].fromWarehouseId).toBe(TRANSIT);
+    expect(dto[3].toWarehouseId).toBe(TO);
+    expect(dto[3].lines[0]).toMatchObject({ itemId: ITEM, toStorageLocationId: SHELF_B });
+    expect(dto[3].lines[0].storageLocationId).toBeUndefined();
   });
 });
