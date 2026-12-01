@@ -650,7 +650,7 @@ void main() {
         );
         if (kind == 'RECEIPT') {
           await tester.enterText(
-            find.widgetWithText(TextFormField, 'Base unit cost'),
+            find.widgetWithText(TextFormField, 'Cost per entered unit'),
             '7.5',
           );
         }

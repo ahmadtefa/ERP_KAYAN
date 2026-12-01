@@ -94,7 +94,7 @@ void main() {
     await type('Reason', 'Opening');
     await pick('Item', 'IT • Item');
     await type('Quantity in base units', '3');
-    await type('Base unit cost', '5');
+    await type('Cost per entered unit', '5');
     final save = find.byType(FilledButton).last;
     await tester.ensureVisible(save);
     await tester.tap(save);
@@ -118,7 +118,7 @@ void main() {
     expect(find.text('التكلفة يجب ألا تقل عن صفر'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     expect(tester.widget<TextFormField>(find.widgetWithText(TextFormField, 'Reason')).controller!.text, 'Opening');
-    expect(tester.widget<TextFormField>(find.widgetWithText(TextFormField, 'Base unit cost')).controller!.text, '5');
+    expect(tester.widget<TextFormField>(find.widgetWithText(TextFormField, 'Cost per entered unit')).controller!.text, '5');
 
     // Editing the reason clears only that reason.
     await type('Reason', 'Opening stock');
@@ -127,7 +127,7 @@ void main() {
     expect(find.text('التكلفة يجب ألا تقل عن صفر'), findsOneWidget);
 
     // Correct the cost and save again: a NEW request (new key), and it succeeds once.
-    await type('Base unit cost', '6');
+    await type('Cost per entered unit', '6');
     final saveAgain = find.byType(FilledButton).last;
     await tester.ensureVisible(saveAgain);
     await tester.tap(saveAgain);

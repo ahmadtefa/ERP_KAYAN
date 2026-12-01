@@ -196,7 +196,7 @@ const vmReady =
     expect(await destinationStatus(db)).toBeUndefined();
   });
 
-  it('does not merge into a destination lot that shares the number but not the expiry', async () => {
+  it('refuses to merge into a destination lot that shares the number but not the expiry', async () => {
     db = await freshDatabase();
     const lot = await seedLot(db, 'OPEN', 10, 'L-1');
     await db.query(`UPDATE item_batches SET "expiryDate" = '2027-10-01' WHERE id=$1`, [lot]);
@@ -209,24 +209,23 @@ const vmReady =
       [crypto.randomUUID(), COMPANY, BRANCH, TO_SHELF, ITEM],
     );
 
-    await serviceWith(db).transfer(COMPANY, USER, {
-      fromWarehouseId: FROM_SHELF,
-      toWarehouseId: TO_SHELF,
-      batchId: lot,
-      quantity: new Prisma.Decimal(4),
-    } as never);
+    // Merging would move the arriving goods onto the other lot's date, and the
+    // lot key (warehouse, item, number) allows no second row with the same
+    // number, so the only honest answer today is a reviewed refusal.
+    await expect(
+      serviceWith(db).transfer(COMPANY, USER, {
+        fromWarehouseId: FROM_SHELF,
+        toWarehouseId: TO_SHELF,
+        batchId: lot,
+        quantity: new Prisma.Decimal(4),
+      } as never),
+    ).rejects.toMatchObject({ response: { code: 'LOT_NUMBER_EXPIRY_CONFLICT' } });
 
-    const rows = await db.query<{ expiry: string; q: string }>(
-      `SELECT "expiryDate"::text AS expiry, "remainingQuantity"::text AS q
-         FROM item_batches WHERE "warehouseId"=$1 ORDER BY "expiryDate"`,
-      [TO_SHELF],
-    );
-    // Two lots in the destination, each on its own expiry: the seven that were
-    // there, and the four that arrived. Merging them would have moved the
-    // arriving goods onto the other lot's date.
-    expect(rows.rows.map((row) => Number(row.q))).toEqual([4, 7]);
-    expect(rows.rows[0].expiry.startsWith('2027-10-01')).toBe(true);
-    expect(rows.rows[1].expiry.startsWith('2028-06-01')).toBe(true);
+    // Nothing moved: the source still holds its ten, the destination its seven.
+    const source = await db.query<{ q: string }>(`SELECT "remainingQuantity"::text AS q FROM item_batches WHERE id=$1`, [lot]);
+    expect(Number(source.rows[0].q)).toBe(10);
+    const dest = await db.query<{ q: string }>(`SELECT "remainingQuantity"::text AS q FROM item_batches WHERE "warehouseId"=$1`, [TO_SHELF]);
+    expect(dest.rows.map((row) => Number(row.q))).toEqual([7]);
   });
 
   it('closes the source lot the transfer empties', async () => {

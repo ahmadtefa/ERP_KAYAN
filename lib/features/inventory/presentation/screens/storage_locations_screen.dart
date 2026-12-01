@@ -399,10 +399,11 @@ class StorageLocationsScreen extends ConsumerWidget {
       // The server refuses to delete a location that holds stock or has
       // locations under it, so the dialog must not promise otherwise.
       message: arabic
-          ? 'سيُحذف الموقع «${text(row, 'code')}» من القائمة. لا يقبل البرنامج الحذف إذا كان على الموقع رصيد أو تحته مواقع؛ انقل الرصيد أو احذف المواقع الفرعية أولًا.'
+          ? 'سيُحذف الموقع «${text(row, 'code')}» من القائمة. الرصيد المسجل عليه لا يُمسّ: لا يقبل البرنامج حذف موقع عليه رصيد أو تحته مواقع؛ انقل الرصيد أو احذف المواقع الفرعية أولًا.'
           : 'The location "${text(row, 'code')}" will be deleted from the list. '
-                'The program refuses to delete a location that holds stock or has '
-                'locations under it; move the stock or delete the sub-locations first.',
+                'Stock recorded against it is not touched: the program refuses to '
+                'delete a location that holds stock or has locations under it; '
+                'move the stock or delete the sub-locations first.',
       confirmLabel: arabic ? 'حذف' : 'Delete',
       destructive: true,
     );

@@ -1684,6 +1684,28 @@ export class BatchesService {
         });
         destinationId = destination.id;
       } else {
+        // The lot key is (warehouse, item, number): a same-number lot with a
+        // different expiry cannot sit beside the arriving one, and merging
+        // would move these goods onto the other lot's date. Refuse and say
+        // why instead of dying on the unique index.
+        const numberClash = await tx.itemBatch.findFirst({
+          where: {
+            companyId,
+            warehouseId: to.id,
+            itemId: batch.itemId,
+            batchNumber: batch.batchNumber,
+            deletedAt: null,
+          },
+          select: { expiryDate: true },
+        });
+        if (numberClash) {
+          throw new ConflictException({
+            code: 'LOT_NUMBER_EXPIRY_CONFLICT',
+            message:
+              `المخزن المستلم به دفعة بنفس الرقم ${batch.batchNumber} بتاريخ صلاحية مختلف؛ راجع الدفعتين وطابق البيانات أو استخدم رقم دفعة جديدًا. / ` +
+              'The receiving warehouse already holds a lot with this number but a different expiry. Review the two lots and align their details, or receive under a new lot number.',
+          });
+        }
         const created = await tx.itemBatch.create({
           data: {
             companyId,

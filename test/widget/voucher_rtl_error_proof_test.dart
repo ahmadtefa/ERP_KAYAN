@@ -127,7 +127,7 @@ void main() {
     await type('السبب', 'رصيد افتتاحي');
     await pick('الصنف', 'IT • صنف تجريبي');
     await type('الكمية بالوحدة الأساسية', '3');
-    await type('تكلفة الوحدة الأساسية', '5');
+    await type('تكلفة الوحدة المُدخلة', '5');
     final save = find.byType(FilledButton).last;
     await tester.ensureVisible(save);
     await tester.tap(save);

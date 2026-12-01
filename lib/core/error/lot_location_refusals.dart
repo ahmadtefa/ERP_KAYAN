@@ -93,6 +93,10 @@ const Map<String, List<String>> lotLocationRefusals = {
     'تغيّرت الدفعة أثناء التحويل. أعد المحاولة. لم يتغير شيء.',
     'The lot changed during the transfer. Try again. Nothing changed.',
   ],
+  'LOT_NUMBER_EXPIRY_CONFLICT': [
+    'المخزن المستلم به دفعة بنفس الرقم بتاريخ صلاحية مختلف، فلا يمكن ضمّهما ولا إنشاء نسخة ثانية بنفس الرقم. راجع الدفعتين وطابق بياناتهما أو استلم برقم دفعة جديد. لم يُحفظ شيء.',
+    'The receiving warehouse already holds a lot with this number but a different expiry, so the goods cannot be merged or added as a second lot with the same number. Review the two lots and align their details, or receive under a new lot number. Nothing was saved.',
+  ],
   'LOT_WAREHOUSE_OTHER_BRANCH': [
     'هذا المخزن يتبع فرعًا غير مسند إليك. اختر مخزنًا من فرعك. لم يتغير شيء.',
     'This warehouse belongs to a branch you are not assigned to. Choose a warehouse of your branch. Nothing changed.',
