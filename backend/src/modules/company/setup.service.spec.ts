@@ -188,10 +188,10 @@ describe('SetupService seedRoles', () => {
   it('creates the current open fiscal year during first-run setup', async () => {
     const upsert = jest.fn().mockResolvedValue({});
     const service = new SetupService({} as any, {} as any, licensingStub);
-    const year = new Date().getUTCFullYear();
+    const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric' }).format(new Date()));
 
     await (service as any).seedFiscalPeriod(
-      { fiscalPeriod: { upsert } },
+      { fiscalPeriod: { upsert }, $queryRaw: jest.fn().mockResolvedValue([{ timezone: 'Africa/Cairo' }]) },
       'company-1',
     );
 
@@ -207,6 +207,21 @@ describe('SetupService seedRoles', () => {
         endDate: new Date(Date.UTC(year, 11, 31)),
       },
     });
+  });
+
+  it('picks the fiscal year by the company clock, not UTC, just after midnight on 1 January', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-31T22:30:00.000Z')); // 00:30 on 1 Jan 2027 in Cairo
+    try {
+      const upsert = jest.fn().mockResolvedValue({});
+      const service = new SetupService({} as any, {} as any, licensingStub);
+      await (service as any).seedFiscalPeriod(
+        { fiscalPeriod: { upsert }, $queryRaw: jest.fn().mockResolvedValue([{ timezone: 'Africa/Cairo' }]) },
+        'company-1',
+      );
+      expect(upsert.mock.calls[0][0].create.code).toBe('FY2027');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('creates one general cost centre so the first stock issue is not refused', async () => {

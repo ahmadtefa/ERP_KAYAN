@@ -14,6 +14,7 @@ import { PERMISSIONS } from '../../../prisma/permissions';
 import { loadAccountCodeScheme } from '../accounting/account-code-scheme';
 import { EIGHT_DIGIT_STARTER_ACCOUNTS } from '../../../prisma/starter-chart';
 import { InitialSetupDto } from './dto/company.dto';
+import { companyToday } from '../../common/time/company-today';
 
 /**
  * The first-run setup.
@@ -434,7 +435,9 @@ export class SetupService {
     tx: Prisma.TransactionClient,
     companyId: string,
   ): Promise<void> {
-    const year = new Date().getUTCFullYear();
+    // The company's own calendar year, not UTC: between midnight and 02:00 Cairo time on 1 January
+    // UTC still shows the old year and the new company would get no period for the year it works in.
+    const year = Number((await companyToday(tx, companyId)).slice(0, 4));
     await tx.fiscalPeriod.upsert({
       where: { companyId_code: { companyId, code: `FY${year}` } },
       update: {},
