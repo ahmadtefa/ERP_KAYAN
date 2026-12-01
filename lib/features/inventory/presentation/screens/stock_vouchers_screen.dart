@@ -583,7 +583,9 @@ class _StockVoucherDetailScreenState
                         (ref.watch(currentUserProvider)?.canReadCost ??
                                 false)
                             ? Text(
-                            '${_label(context, 'تكلفة الوحدة الأساسية', 'Base unit cost')}: ${text(line, 'unitCost')}',
+                            '${_label(context, 'تكلفة الوحدة', 'Unit cost')}: '
+                            '${text(line, 'unitCostEntered', fallback: text(line, 'unitCost'))}'
+                            '${text(line, 'unitName').isEmpty ? '' : ' • ${text(line, 'unitName')}'}',
                           )
                         : null,
                   ),
@@ -1079,7 +1081,13 @@ class _StockVoucherCreateScreenState
         'unitQuantity',
         fallback: text(row, 'quantity'),
       ).replaceFirst(RegExp(r'^-'), '');
-      line.cost.text = text(row, 'unitCost');
+      // The saved cost is per base unit; the field asks for the cost of the
+      // unit the person entered, so an edit reopens on the figure they wrote.
+      line.cost.text = text(
+        row,
+        'unitCostEntered',
+        fallback: text(row, 'unitCost'),
+      );
       _lines.add(line);
     }
     _warehouse = asString(doc['toWarehouseId']);
@@ -1224,6 +1232,36 @@ class _StockVoucherCreateScreenState
     final baseUnit = text(item!, 'unit', fallback: 'piece');
     return '${line.quantity.text.trim()} ${line.unitName} = '
         '$base $baseUnit';
+  }
+
+  /// The value of the line as the person typed it: the quantity in the unit
+  /// they entered times the cost of that unit. 25 cartons at 24 is 600, and the
+  /// figure sits under the cost field so the effect of the unit is visible
+  /// before saving. The server keeps the base-unit cost and computes the same
+  /// value, so the printed line and the ledger agree with it.
+  String? _lineValue(_VoucherLine line) {
+    final quantity = Decimal.tryParse(line.quantity.text.trim());
+    final cost = Decimal.tryParse(line.cost.text.trim());
+    if (quantity == null || cost == null) return null;
+    if (quantity <= Decimal.zero || cost < Decimal.zero) return null;
+    final unit = line.unitName;
+    final figures = unit == null || unit.isEmpty
+        ? '${_plainDecimal(quantity)} × ${_plainDecimal(cost)}'
+        : '${_plainDecimal(quantity)} $unit × ${_plainDecimal(cost)}';
+    return '${_label(context, 'قيمة السطر', 'Line value')}: '
+        '$figures = ${_plainDecimal(quantity * cost)}';
+  }
+
+  /// Keeps the typed cost meaning the same money when the unit changes, using
+  /// the catalogue factors. A blank or unreadable figure is left alone.
+  void _rescaleCost(_VoucherLine line, Json? item, String? from, String? to) {
+    if (from == to) return;
+    final cost = Decimal.tryParse(line.cost.text.trim());
+    if (cost == null) return;
+    final fromFactor = _factorOfUnit(item, from) ?? Decimal.one;
+    final toFactor = _factorOfUnit(item, to) ?? Decimal.one;
+    if (fromFactor == toFactor) return;
+    line.cost.text = _plainDecimal(cost * fromFactor / toFactor);
   }
 
   void _changed() {
@@ -1850,7 +1888,14 @@ class _StockVoucherCreateScreenState
                                               ),
                                           ],
                                           onChanged: (v) {
-                                            setState(() => line.unitName = v);
+                                            setState(() {
+                                              final from = line.unitName;
+                                              line.unitName = v;
+                                              // The cost box holds the price of ONE chosen
+                                              // unit, so it moves with the unit: 24.00 a
+                                              // carton is 1.00 a piece.
+                                              _rescaleCost(line, item, from, v);
+                                            });
                                             _edited('$at.unitName');
                                           },
                                           validator: (_) =>
@@ -1914,23 +1959,50 @@ class _StockVoucherCreateScreenState
                                             ),
                                           ),
                                         ),
-                                      if (widget.kind == 'RECEIPT' && _mayEnterCost)
+                                      if (widget.kind == 'RECEIPT' && _mayEnterCost) ...[
                                         TextFormField(
                                           controller: line.cost,
-                                          onChanged: (_) =>
-                                              _edited('$at.unitCost'),
+                                          onChanged: (_) {
+                                            _edited('$at.unitCost');
+                                            // The line value below the field follows what is typed.
+                                            setState(() {});
+                                          },
                                           inputFormatters: const [WesternDigitsFormatter()],
                                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                           decoration: InputDecoration(
                                             labelText: _label(
                                               context,
-                                              'تكلفة الوحدة الأساسية',
-                                              'Base unit cost',
+                                              'تكلفة الوحدة المُدخلة',
+                                              'Cost per entered unit',
                                             ),
                                           ),
                                           validator: (v) =>
                                               _number(v) ?? _srv('$at.unitCost'),
                                         ),
+                                        if (_lineValue(line) case final value?)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 4,
+                                              left: 12,
+                                              right: 12,
+                                            ),
+                                            child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              child: Text(
+                                                value,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                       TextFormField(
                                         initialValue: line.notes,
                                         onChanged: (value) {

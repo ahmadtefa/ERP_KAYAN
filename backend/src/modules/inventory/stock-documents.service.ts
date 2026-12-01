@@ -50,6 +50,13 @@ export interface StockDocumentLineInput {
    * the item's base unit.
    */
   unit?: string;
+  /**
+   * The cost of one unit as entered: with `unitName: "carton"` and quantity
+   * 25, 24 means 24.00 per carton and the line is worth 600. Stock and the
+   * ledger are kept per base unit, so the service divides the entered cost by
+   * the chosen unit's factor. A keeper's catalogue price is per base unit and
+   * is not converted.
+   */
   unitCost?: string | number;
   notes?: string;
   /** Optional chosen unit; quantity/countedQuantity are expressed in it. */
@@ -305,6 +312,12 @@ export class StockDocumentsService {
         // Unit cost is a cost figure: withheld when the caller lacks cost.read;
         // the document and its quantities remain fully readable.
         unitCost: mayReadCost ? line.unitCost.toFixed(MONEY_SCALE) : null,
+        // The same cost expressed per the unit the person entered, so an edit
+        // reopens on the figure they wrote and the screen can show what one
+        // carton cost while the saved line keeps the base unit.
+        unitCostEntered: mayReadCost
+          ? line.unitCost.mul(line.unitFactor ?? new Prisma.Decimal(1)).toDecimalPlaces(MONEY_SCALE).toFixed(MONEY_SCALE)
+          : null,
         totalCost: mayReadCost ? (line.totalCost ?? line.unitCost.mul(line.quantity)).toFixed(MONEY_SCALE) : null,
         countedQuantity: line.countedQuantity?.toFixed(MONEY_SCALE) ?? null,
         notes: line.notes,
@@ -492,7 +505,7 @@ export class StockDocumentsService {
           // and the books at zero without anyone noticing.
           throw new BadRequestException({ code: 'STOCKVOUCHER_KEEPER_RECEIPT_NO_PRICE', message: `Line ${index + 1}: the item has no purchase price, so a receipt without cost permission would be valued at zero. Ask an accountant to set the purchase price or enter the receipt. / الصنف بلا سعر شراء فيُقيَّد الاستلام بقيمة صفر. اطلب من المحاسب تحديد سعر الشراء أو إدخال الاستلام.`, params: { line: String(index + 1) } });
         }
-        const unitCost = keeperReceipt
+        let unitCost = keeperReceipt
           ? new Prisma.Decimal((item as { purchasePrice?: Prisma.Decimal | string | number | null }).purchasePrice ?? 0)
           : raw.unitCost === undefined
             ? new Prisma.Decimal(0)
@@ -541,6 +554,14 @@ export class StockDocumentsService {
             unitQuantity = countedQuantity;
             countedQuantity = resolvedCount.baseQuantity;
           }
+        }
+
+        // The cost is typed per the unit the goods were counted in: 25 cartons
+        // at 24.00 is 600, not 14400. Stock, the average cost and the journal
+        // are all kept per base unit, so the entered cost becomes a base-unit
+        // cost here, once, and every figure after this point is in base units.
+        if (!keeperReceipt && unitFactor && !unitFactor.equals(1)) {
+          unitCost = unitCost.div(unitFactor).toDecimalPlaces(MONEY_SCALE);
         }
 
         if (kind !== StockDocumentKind.COUNT && quantity.isZero()) {
@@ -939,13 +960,19 @@ export class StockDocumentsService {
         // Editors without purchase-price visibility can still update quantities
         // and metadata without blanking or changing a saved valuation. A new
         // receipt line still needs an explicitly supplied cost.
-        const unitCost = preserveHiddenCost
+        let unitCost = preserveHiddenCost
           ? old.unitCost
           : keeperNewLine
             ? new Prisma.Decimal((item as { purchasePrice?: Prisma.Decimal | string | number | null }).purchasePrice ?? 0)
           : raw.unitCost === undefined || raw.unitCost === null || raw.unitCost === ''
             ? new Prisma.Decimal(0)
             : this.decimal(raw.unitCost, `Line ${index + 1} unit cost`);
+        // Same rule as creating the voucher: a typed cost is per the unit
+        // entered, and the saved line keeps base units. A preserved cost and a
+        // keeper's catalogue price are already per base unit.
+        if (!preserveHiddenCost && !keeperNewLine && unitFactor && !unitFactor.equals(1)) {
+          unitCost = unitCost.div(unitFactor).toDecimalPlaces(MONEY_SCALE);
+        }
         if (unitCost.isNegative() || quantity.abs().mul(unitCost).greaterThanOrEqualTo('1e15')) throw new BadRequestException({ code: 'STOCKVOUCHER_LINE_VALUE_INVALID', message: `Line ${index + 1}: invalid stock value` });
         if (raw.notes != null && typeof raw.notes !== 'string') throw new BadRequestException({ code: 'STOCKVOUCHER_NOTES_INVALID', message: `Line ${index + 1}: notes must be text` });
         // The lot and shelf chosen on the draft must survive an edit. A value sent with the line is checked against
