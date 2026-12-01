@@ -79,9 +79,9 @@ function serviceWith(db: PGlite) {
   const service = new BatchesService(
     prisma as never,
     {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
+    { post: async () => undefined } as never,
+    { resolve: async () => ({ inventory: { id: 'acc-inv' }, adjustmentGain: { id: 'acc-gain' }, adjustmentLoss: { id: 'acc-loss' }, openingBalanceEquity: { id: 'acc-eq' } }) } as never,
+    { next: async () => 'LOT-0001' } as never,
     audit as never,
     new StockLedgerService(),
   );

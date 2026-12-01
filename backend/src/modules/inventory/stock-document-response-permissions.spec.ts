@@ -8,7 +8,9 @@ const calls = { create: jest.fn(), post: jest.fn(), reverse: jest.fn(), findOne:
 for (const [name,fn] of Object.entries(calls)) fn.mockImplementation(async (...args: unknown[]) => ({
   lines: [{ unitCost: args[name === 'findOne' ? 2 : name === 'create' ? 4 : 3] === true ? '11.0000' : null }],
 }));
-@Module({ controllers:[StockDocumentsController], providers:[{ provide:StockDocumentsService, useValue:calls }] })
+// The controller also asks the service whether a warehouse-less document is inside the caller's grants.
+const service = { ...calls, assertDocumentWarehouseAccess: jest.fn(async () => undefined) };
+@Module({ controllers:[StockDocumentsController], providers:[{ provide:StockDocumentsService, useValue:service }] })
 class FixtureModule {}
 
 describe('stock document response cost visibility', () => {
