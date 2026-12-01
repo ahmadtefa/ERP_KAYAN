@@ -37,6 +37,8 @@ function build() {
     stockMovement: { create: jest.fn().mockResolvedValue({}) },
     stockBalance: { upsert: jest.fn().mockResolvedValue({}) },
     storageLocation: { findFirst: jest.fn().mockResolvedValue(null) },
+    // companyToday reads the company timezone inside the transaction.
+    $queryRaw: jest.fn(async () => [{ timezone: 'Africa/Cairo' }]),
     warehouse: {
       findMany: jest.fn().mockResolvedValue([{ id: 'warehouse-1', code: 'W1', nameEn: 'Main', nameAr: 'رئيسي' }]),
       findFirst: jest.fn().mockResolvedValue({ id: 'warehouse-1' }),

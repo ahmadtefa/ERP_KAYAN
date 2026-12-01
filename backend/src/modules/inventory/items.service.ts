@@ -17,6 +17,7 @@ import { AccountMapService } from '../accounting/account-map.service';
 import { PostingService } from '../accounting/posting.service';
 import { toLatinDigits } from '../import/tabular';
 import { isValidEan13, randomInternalBarcode } from './barcode';
+import { companyToday } from '../../common/time/company-today';
 
 const MONEY_SCALE = 4;
 const RATE_SCALE = 4;
@@ -628,7 +629,10 @@ export class ItemsService {
           (target.state === 'ready'
             ? target.warehouse.id
             : await this.warehouses.resolve(tx, companyId, branchId!));
-        const asOf = new Date(new Date().toISOString().slice(0, 10));
+        // Opening stock is dated on the company's own day, not the UTC day:
+        // a receipt entered shortly after midnight Cairo time belongs to the
+        // day the user is still working in.
+        const asOf = new Date(`${await companyToday(tx, companyId)}T00:00:00.000Z`);
         const openingShelfId =
           typeof dto.openingStorageLocationId === 'string' && dto.openingStorageLocationId
             ? dto.openingStorageLocationId
