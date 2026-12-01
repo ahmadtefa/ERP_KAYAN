@@ -975,7 +975,18 @@ export class NotificationsService {
           status: true,
           branchId: true,
           warehouseId: true,
-          item: { select: { code: true, nameEn: true, nameAr: true, id: true } },
+          item: {
+            select: {
+              code: true,
+              nameEn: true,
+              nameAr: true,
+              id: true,
+              // The alert has to say what the program will actually do with an
+              // expired lot; these two decide that.
+              allowExpiredIssue: true,
+              expiredIssueNeedsApproval: true,
+            },
+          },
         },
         orderBy: { expiryDate: 'asc' },
         take: 5000,
@@ -999,17 +1010,30 @@ export class NotificationsService {
           stillTrue(STOCK_EXPIRED, dedupeKey({ type: STOCK_EXPIRED, entityId: lot.id }));
         }
         if (days < 0 && enabled(STOCK_EXPIRED)) {
+          // What the alert says has to match what the program does. An item can
+          // allow issuing expired stock, or allow it with a recorded approval,
+          // so "it may not be sold until it is written off" was a rule the
+          // system did not apply and the keeper could not rely on.
+          const expired = NotificationsService.policyFor(lot.item);
+          const expiredEn = expired.expiredIssueNeedsApproval
+            ? 'It may be sold only with a recorded approval. Write it off, or record the approval and issue it.'
+            : expired.allowExpiredIssue
+              ? 'This company allows expired stock to be issued. Review it, then write it off or issue it deliberately.'
+              : 'It may not be sold. Write it off.';
+          const expiredAr = expired.expiredIssueNeedsApproval
+            ? 'لا يجوز بيعه إلا باعتماد مسجَّل. أعدمه، أو سجّل الاعتماد ثم اصرفه.'
+            : expired.allowExpiredIssue
+              ? 'الشركة تسمح بصرف المخزون المنتهي. راجع الدفعة ثم أعدمها أو اصرفها بقرار واضح.'
+              : 'لا يجوز بيعه. أعدم الدفعة.';
           await this.raise({
             ...base,
             type: STOCK_EXPIRED,
             titleEn: `Expired lot ${lot.batchNumber} of ${lot.item.nameEn}`,
             titleAr: `دفعة منتهية ${lot.batchNumber} من ${lot.item.nameAr}`,
             bodyEn:
-              `${lot.remainingQuantity} still on the shelf. ` +
-              'It may not be sold until it is written off.',
+              `${lot.remainingQuantity} still on the shelf. ` + expiredEn,
             bodyAr:
-              `المتبقي ${lot.remainingQuantity} على الرف. ` +
-              'لا يجوز بيعه حتى يتم إعدامه.',
+              `المتبقي ${lot.remainingQuantity} على الرف. ` + expiredAr,
             dedupe: dedupeKey({ type: STOCK_EXPIRED, entityId: lot.id }),
           });
           raised += 1;

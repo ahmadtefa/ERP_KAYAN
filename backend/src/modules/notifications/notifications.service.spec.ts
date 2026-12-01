@@ -983,6 +983,35 @@ describe('notifications', () => {
     ]);
   });
 
+  it('states the rule the program applies to an expired lot, not an absolute ban', async () => {
+    // The item allows expired stock to be issued only with a recorded
+    // approval: the alert must say that, because "may not be sold" is a rule
+    // the issue path does not apply and the keeper cannot plan around.
+    const { service, state } = makeHarness();
+    state.lots = [lot({
+      expiryDate: days(-2),
+      item: { id: ITEM, code: 'MILK', nameEn: 'Milk', nameAr: 'حليب', expiredIssueNeedsApproval: true },
+    })];
+
+    await service.scanStock(COMPANY, TODAY);
+
+    const expired = state.notifications.find((row) => row.type === STOCK_EXPIRED)!;
+    expect(expired.bodyEn).toContain('recorded approval');
+    expect(expired.bodyEn).not.toContain('may not be sold until it is written off');
+    expect(expired.bodyAr).toContain('اعتماد');
+  });
+
+  it('says an expired lot may be written off when the item allows no issue at all', async () => {
+    const { service, state } = makeHarness();
+    state.lots = [lot({ expiryDate: days(-2) })];
+
+    await service.scanStock(COMPANY, TODAY);
+
+    const expired = state.notifications.find((row) => row.type === STOCK_EXPIRED)!;
+    expect(expired.bodyEn).toContain('It may not be sold. Write it off.');
+    expect(expired.bodyAr).toContain('أعدم الدفعة');
+  });
+
   it('closes the expiry warning once the lot has expired', async () => {
     const { service, state } = makeHarness({
       notifications: [
