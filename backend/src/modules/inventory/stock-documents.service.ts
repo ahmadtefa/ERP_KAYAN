@@ -886,7 +886,14 @@ export class StockDocumentsService {
       await this.auditInTx(tx, {
         companyId, userId, action: 'CREATE', entity: 'stock_documents',
         entityId: document.id,
-        after: { documentNumber: document.documentNumber, kind, lines: lines.length },
+        // The party, reason and notes are what an auditor asks about first; the
+        // edit path already records them, so the creation row does too.
+        after: {
+          documentNumber: document.documentNumber, kind, lines: lines.length,
+          counterpartyName: voucherKind ? dto.counterpartyName!.trim() : null,
+          reason: typeof dto.reason === 'string' ? dto.reason.trim() : null,
+          notes: typeof dto.notes === 'string' ? dto.notes.trim() || null : null,
+        },
       }, );
       return document;
     }, { timeout: 30000 });

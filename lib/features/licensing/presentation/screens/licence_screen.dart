@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/app_router.dart';
 import '../../../../app/theme/design_tokens.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
@@ -677,11 +678,13 @@ class _EventsCard extends StatelessWidget {
   }
 }
 
-class _BackupNote extends StatelessWidget {
+class _BackupNote extends ConsumerWidget {
   const _BackupNote();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Shown only to someone the backup screen will accept (admin.backup).
+    if (!(ref.watch(currentUserProvider)?.can('admin.backup') ?? false)) return const SizedBox.shrink();
     final l10n = context.l10n;
     return Card(
       child: ListTile(

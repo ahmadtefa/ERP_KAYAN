@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/app_router.dart';
 import '../../../../app/theme/design_tokens.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../data/licence_data_source.dart';
 import '../providers/licence_providers.dart';
@@ -76,13 +77,17 @@ class LicenceGate extends ConsumerWidget {
   }
 }
 
-class _BlockedView extends StatelessWidget {
+class _BlockedView extends ConsumerWidget {
   const _BlockedView({required this.status});
 
   final LicenceStatus status;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The backup screen needs admin.backup. A storekeeper without it would be
+    // sent to a screen that refuses them, so the button is shown only to
+    // someone who can use it.
+    final canBackup = ref.watch(currentUserProvider)?.can('admin.backup') ?? false;
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final suspended = status.state == 'SUSPENDED';
@@ -131,18 +136,20 @@ class _BlockedView extends StatelessWidget {
                 icon: const Icon(Icons.vpn_key_outlined),
                 label: Text(l10n.licenceOpenLicence),
               ),
-              const SizedBox(height: AppSpacing.md),
-              OutlinedButton.icon(
-                onPressed: () => context.go(AppRoutes.backup),
-                icon: const Icon(Icons.backup_outlined),
-                label: Text(l10n.licenceOpenBackup),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                l10n.licenceBackupStillAvailable,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
+              if (canBackup) ...[
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  onPressed: () => context.go(AppRoutes.backup),
+                  icon: const Icon(Icons.backup_outlined),
+                  label: Text(l10n.licenceOpenBackup),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  l10n.licenceBackupStillAvailable,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
             ],
           ),
         ),
