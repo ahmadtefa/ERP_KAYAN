@@ -97,12 +97,10 @@ const vmReady =
     const opening = await docs.create(COMPANY, BRANCH, USER_A, {
       idempotencyKey: 'count-race-opening-01',
       kind: 'ADJUSTMENT',
-      voucherKind: 'RECEIPT',
       documentDate: '2026-12-01',
       toWarehouseId: WAREHOUSE,
       reason: 'Synthetic opening',
-      counterpartyName: 'Supplier',
-      lines: [{ itemId: ITEM, quantity: '10', unitCost: '0' }],
+      lines: [{ itemId: ITEM, quantity: '10' }],
     } as never);
     await docs.post(COMPANY, USER_A, opening.id);
     expect(await shelf()).toBe(10);
@@ -121,12 +119,10 @@ const vmReady =
     const receipt = await docs.create(COMPANY, BRANCH, USER_A, {
       idempotencyKey: 'count-race-receipt-01',
       kind: 'ADJUSTMENT',
-      voucherKind: 'RECEIPT',
       documentDate: '2026-12-01',
       toWarehouseId: WAREHOUSE,
       reason: 'Synthetic receipt',
-      counterpartyName: 'Supplier',
-      lines: [{ itemId: ITEM, quantity: '5', unitCost: '0' }],
+      lines: [{ itemId: ITEM, quantity: '5' }],
     } as never);
 
     // The race: the count posts its adjustment while the receipt posts.

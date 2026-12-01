@@ -97,12 +97,10 @@ const vmReady =
     const opening = await docs.create(COMPANY, BRANCH_A, USER_A, {
       idempotencyKey: 'race-opening-0001',
       kind: 'ADJUSTMENT',
-      voucherKind: 'RECEIPT',
       documentDate: '2026-12-01',
       toWarehouseId: FROM,
       reason: 'Synthetic opening',
-      counterpartyName: 'Supplier',
-      lines: [{ itemId: ITEM, quantity: '20', unitCost: '0' }],
+      lines: [{ itemId: ITEM, quantity: '20' }],
     } as never);
     await docs.post(COMPANY, USER_A, opening.id);
     expect(await shelf(FROM)).toBe(20);
