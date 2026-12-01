@@ -1114,7 +1114,12 @@ export class BackupService {
         // super administrator at all, which silently disables the reset and
         // full-backup screens. Reconcile access with the *current* program
         // before anyone signs in to the restored data.
-        const access = await reconcileRestoredAccess(tx, requesterCompanyId);
+        const access = await reconcileRestoredAccess(tx, requesterCompanyId, {
+          actorUserId: options.actorUserId ?? null,
+          // The file's user rows replace the flag wholesale, so this is what
+          // keeps the person who ran the restore able to work afterwards.
+          actorWasSuperAdmin: Boolean(actor?.isSuperAdmin),
+        });
         // A file from an older version (or a demo file) may carry few roles: add the
         // ready job roles the program ships with, so the new-user screen offers them.
         await addMissingCatalogueRoles(tx, requesterCompanyId);

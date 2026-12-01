@@ -10,8 +10,11 @@ describe('reconcileRestoredAccess', () => {
   function fakeClient(overrides: {
     superAdmins: number;
     adminLink?: { user: { id: string; username: string } } | null;
+    actor?: { id: string; username: string } | null;
+    actorHoldsRole?: boolean;
   }) {
     const updates: Array<{ where: unknown; data: unknown }> = [];
+    const links: Array<{ companyId: string; userId: string; roleId: string }> = [];
     const grants: Array<{ roleId: string; permissionId: string }> = [];
     const client = {
       permission: {
@@ -37,6 +40,11 @@ describe('reconcileRestoredAccess', () => {
       },
       user: {
         count: jest.fn(async () => overrides.superAdmins),
+        findFirst: jest.fn(async () =>
+          overrides.actor === undefined
+            ? { id: 'actor-1', username: 'restorer' }
+            : overrides.actor,
+        ),
         update: jest.fn(async (args: { where: unknown; data: unknown }) => {
           updates.push(args);
           return {};
@@ -48,9 +56,13 @@ describe('reconcileRestoredAccess', () => {
             ? { user: { id: 'user-owner', username: 'owner' } }
             : overrides.adminLink,
         ),
+        create: jest.fn(async (args: { data: unknown }) => {
+          links.push(args.data as { companyId: string; userId: string; roleId: string });
+          return {};
+        }),
       },
     };
-    return { client: client as never, updates, grants };
+    return { client: client as never, updates, grants, links };
   }
 
   it('promotes the ADMIN-role holder when the company has no super administrator', async () => {
@@ -79,6 +91,30 @@ describe('reconcileRestoredAccess', () => {
       'p3',
     ]);
     expect(result.grantsAdded).toBe(grants.length);
+  });
+
+  it('keeps the account that ran the restore able to work in the company it restored', async () => {
+    // The file carried no super administrator, its user-role links are gone and
+    // its roles were not flagged as system roles: exactly the state that locked
+    // a restored company out of every screen, roles included.
+    const { client, updates, links } = fakeClient({
+      superAdmins: 0,
+      adminLink: null,
+      actor: { id: 'actor-1', username: 'restorer' },
+    });
+    const result = await reconcileRestoredAccess(client, companyId, {
+      actorUserId: 'actor-1',
+      actorWasSuperAdmin: true,
+    });
+    expect(result.actorKeptSuperAdmin).toBe(true);
+    expect(updates).toContainEqual({
+      where: { id: 'actor-1' },
+      data: { isSuperAdmin: true },
+    });
+    expect(result.actorGivenAdminRole).toBe(true);
+    expect(links).toEqual([
+      { companyId, userId: 'actor-1', roleId: 'role-admin' },
+    ]);
   });
 
   it('leaves the company untouched when there is nobody to promote', async () => {

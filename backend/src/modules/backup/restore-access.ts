@@ -40,12 +40,23 @@ import { Prisma } from '@prisma/client';
 export async function reconcileRestoredAccess(
   tx: Prisma.TransactionClient,
   companyId: string,
-): Promise<{ grantsAdded: number; superAdminPromoted: string | null }> {
+  options: { actorUserId?: string | null; actorWasSuperAdmin?: boolean } = {},
+): Promise<{
+  grantsAdded: number;
+  superAdminPromoted: string | null;
+  actorKeptSuperAdmin: boolean;
+  actorGivenAdminRole: boolean;
+}> {
   const catalogue = await tx.permission.findMany({
     select: { id: true, code: true, module: true },
   });
+  // By CODE, not by the isSystem flag: a company file written by another
+  // installation (or by an older build) can carry its starter roles without
+  // that flag, and filtering on it silently left the restored ADMIN role with
+  // no grants at all - the company then opens with its menu stripped and the
+  // administrator refused everywhere.
   const roles = await tx.role.findMany({
-    where: { companyId, deletedAt: null, isSystem: true },
+    where: { companyId, deletedAt: null },
     select: { id: true, code: true },
   });
 
@@ -110,5 +121,43 @@ export async function reconcileRestoredAccess(
     }
   }
 
-  return { grantsAdded, superAdminPromoted };
+  // The account that ran the restore must be able to work in the company it
+  // restored. Two guarantees, both additive:
+  //  - if it was a super administrator before, it still is (the file's user
+  //    rows replace the flag wholesale, so without this the restore demotes
+  //    the only person who could repair anything);
+  //  - it holds a role, so the roles screen is reachable even when the file's
+  //    user-role links are missing.
+  let actorKeptSuperAdmin = false;
+  let actorGivenAdminRole = false;
+  const actorId = options.actorUserId ?? null;
+  if (actorId) {
+    const actor = await tx.user.findFirst({
+      where: { id: actorId, companyId, isActive: true, deletedAt: null },
+      select: { id: true, username: true },
+    });
+    if (actor) {
+      if (options.actorWasSuperAdmin) {
+        await tx.user.update({
+          where: { id: actor.id },
+          data: { isSuperAdmin: true },
+        });
+        actorKeptSuperAdmin = true;
+        if (superAdminPromoted === null) superAdminPromoted = actor.username;
+      }
+      const holds = await tx.userRole.findFirst({
+        where: { userId: actor.id, companyId },
+        select: { roleId: true },
+      });
+      const adminRole = roles.find((role) => role.code === 'ADMIN');
+      if (!holds && adminRole) {
+        await tx.userRole.create({
+          data: { companyId, userId: actor.id, roleId: adminRole.id },
+        });
+        actorGivenAdminRole = true;
+      }
+    }
+  }
+
+  return { grantsAdded, superAdminPromoted, actorKeptSuperAdmin, actorGivenAdminRole };
 }
