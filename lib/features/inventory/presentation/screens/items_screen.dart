@@ -362,7 +362,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             // The updatedAt the editor loaded: the server refuses the save if
             // someone else saved this item in between, instead of silently
             // overwriting their work.
-            final loadedAt = existing?['updatedAt']?.toString();
+            final loadedAt = existing['updatedAt']?.toString();
             if (loadedAt != null && loadedAt.isNotEmpty) {
               payload['expectedUpdatedAt'] = loadedAt;
             }
