@@ -179,26 +179,27 @@ describe('warehouse grants are enforced on the warehouse routes', () => {
       const controller = new StockDocumentsController(service as never);
       const body = { kind: 'WRITE_OFF', toWarehouseId: STORE_A, reason: 'spillage', lines: [] };
       const adjustOnly = { ...user(), permissions: ['inventory.stock.adjust'] } as AuthUser;
-      expect(() => controller.create(adjustOnly, body, undefined)).toThrow(ForbiddenException);
+      // The warehouse check awaits the service, so a refusal arrives as a rejected promise.
+      await expect((async () => controller.create(adjustOnly, body, undefined))()).rejects.toBeInstanceOf(ForbiddenException);
       expect(calls).toEqual([]);
       const writeOffOnly = { ...user(), permissions: ['inventory.writeoff.create'] } as AuthUser;
-      expect(() => controller.create(writeOffOnly, body, undefined)).not.toThrow();
+      await expect((async () => controller.create(writeOffOnly, body, undefined))()).resolves.toBeDefined();
       // A storekeeper allowed to write off is still not allowed to adjust other documents.
-      expect(() =>
-        controller.create(writeOffOnly, { kind: 'ADJUSTMENT', toWarehouseId: STORE_A, lines: [] }, undefined),
-      ).toThrow(ForbiddenException);
+      await expect(
+        (async () => controller.create(writeOffOnly, { kind: 'ADJUSTMENT', toWarehouseId: STORE_A, lines: [] }, undefined))(),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('still refuses a write-off into an ungranted store', async () => {
       const { service, calls } = documentsService();
       const controller = new StockDocumentsController(service as never);
-      expect(() =>
-        controller.create(
+      await expect(
+        (async () => controller.create(
           user(),
           { kind: 'WRITE_OFF', toWarehouseId: STORE_B, reason: 'spillage', lines: [] },
           undefined,
-        ),
-      ).toThrow(ForbiddenException);
+        ))(),
+      ).rejects.toBeInstanceOf(ForbiddenException);
       expect(calls).toEqual([]);
     });
   });
