@@ -52,6 +52,21 @@ function sniffImage(bytes: Buffer): string | null {
 async function main(): Promise<void> {
   console.log('Seeding development data…');
 
+  // The development default password may only ever land on an empty
+  // database. prepare-database.mjs checks this before calling us, but a
+  // direct `node dist/prisma/seed.js` skips that gate - and on a populated
+  // database the upserts below would leave a second company and a
+  // known-password super admin. Adding an account to a populated database
+  // has to name a chosen password explicitly.
+  if (!process.env.KAYAN_ADMIN_PASSWORD) {
+    const existingUsers = await prisma.user.count();
+    if (existingUsers > 0) {
+      throw new Error(
+        'This database already has user accounts. Seeding it with the development default password would leave a known-password administrator. Set KAYAN_ADMIN_USERNAME and KAYAN_ADMIN_PASSWORD to add an account deliberately.',
+      );
+    }
+  }
+
   // The company comes from the environment when a setup dialog collected it
   // (the desktop installer passes these through); otherwise the familiar
   // development defaults.
@@ -342,8 +357,10 @@ async function main(): Promise<void> {
   console.log(' users    : %s', adminUsername);
   console.log('---------------------------------------------');
   if (isDevelopmentDefault) {
-    // Printed for local development convenience only.
-    console.log(' password : %s   (development default)', adminPassword);
+    // Not printed: a log file outlives the terminal, and other people can
+    // read it. The development default is documented where a developer
+    // already looks - this file.
+    console.log(' password : the development default from prisma/seed.ts');
     console.log('Change this password before any real use.');
   } else {
     // The password came from whoever ran this, so it is not echoed back into a
