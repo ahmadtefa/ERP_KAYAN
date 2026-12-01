@@ -32,6 +32,17 @@ export interface LedgerPosition {
 const COST_SCALE = 6;
 const MONEY_SCALE = 4;
 
+/// True when the failure is the warehouse non-negative backstop
+/// (migration 20261201020000) refusing a write. Prisma reports the raw
+/// SQLSTATE 23514 with some drivers and the engine's generic constraint
+/// text with others, so the constraint name is the stable half to match.
+function isWarehouseNegativeViolation(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  if (code === '23514') return true;
+  const text = String((error as { message?: unknown } | null | undefined)?.message ?? error ?? '');
+  return text.includes('warehouse_stock_balances_quantity_nonnegative');
+}
+
 /// The stock book every writer shares.
 ///
 /// Two books, one rule. `warehouse_stock_balances` holds what one shelf holds
@@ -137,9 +148,12 @@ export class StockLedgerService {
   /// total every report and reconciliation reads, and the database itself
   /// enforces `stock_balances_quantity_nonnegative`; refusing here turns what
   /// would be a 500 from the constraint into a readable refusal that names the
-  /// item, the figure held and the figure asked for. `allowNegative` therefore
-  /// governs the shelf only - a single warehouse may briefly go negative when
-  /// the company permits it, but a branch total never does.
+  /// item, the figure held and the figure asked for. `allowNegative` still
+  /// skips the shelf's own check below, but the database backstop
+  /// `warehouse_stock_balances_quantity_nonnegative` refuses the same write at
+  /// the statement level, and applyShelf turns that violation into the same
+  /// coded refusal instead of a raw 500: a warehouse no longer goes negative,
+  /// whatever the setting says. A branch total never does either.
   async post(
     tx: Prisma.TransactionClient,
     posting: LedgerPosting,
@@ -336,17 +350,29 @@ export class StockLedgerService {
     // fils of valuation floating on a shelf that holds no stock.
     const shelfValue = after.quantity.isZero() ? new Prisma.Decimal(0) : after.value;
 
-    await tx.warehouseStockBalance.update({
-      where: {
-        companyId_branchId_warehouseId_itemId: {
-          companyId: posting.companyId,
-          branchId: posting.branchId,
-          warehouseId,
-          itemId: posting.itemId,
+    try {
+      await tx.warehouseStockBalance.update({
+        where: {
+          companyId_branchId_warehouseId_itemId: {
+            companyId: posting.companyId,
+            branchId: posting.branchId,
+            warehouseId,
+            itemId: posting.itemId,
+          },
         },
-      },
-      data: { quantity: after.quantity, value: shelfValue },
-    });
+        data: { quantity: after.quantity, value: shelfValue },
+      });
+    } catch (error) {
+      // allowNegative skipped the readable check above; the database
+      // backstop refuses the same write. Translate the violation into the
+      // coded refusal the client already renders bilingually, instead of
+      // leaking a raw 500.
+      if (isWarehouseNegativeViolation(error)) {
+        throw new BadRequestException({ code: 'STOCK_SHORT_IN_WAREHOUSE', message: `Not enough stock in the selected warehouse: ${before.quantity.toFixed(MONEY_SCALE)} available, ` +
+            `${quantity.abs().toFixed(MONEY_SCALE)} requested.` });
+      }
+      throw error;
+    }
 
     return {
       quantity: after.quantity,

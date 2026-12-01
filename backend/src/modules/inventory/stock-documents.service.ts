@@ -1482,12 +1482,18 @@ export class StockDocumentsService {
           if (receiptCost) {
             unitCost = receiptCost;
           } else if (typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
+            // Locked like the branch balance above: a receipt posting into the
+            // same shelf between this read and the ledger's own locked write
+            // would otherwise move the average after this line was priced, and
+            // the transfer would carry a cost the shelf no longer holds. The
+            // lock order stays warehouse row, then branch row, then shelf row,
+            // the same order the reversal path takes.
             const sourceShelf = await this.ledger.position(tx, {
               companyId,
               branchId: document.fromBranchId as string,
               warehouseId: fromWarehouseId,
               itemId: line.itemId,
-            });
+            }, { forUpdate: true });
             unitCost = sourceShelf.quantity.isZero()
               ? (availableQty.isZero() ? line.unitCost : availableValue.div(availableQty).toDecimalPlaces(MONEY_SCALE))
               : sourceShelf.unitCost.toDecimalPlaces(MONEY_SCALE);

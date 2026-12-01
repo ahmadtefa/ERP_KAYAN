@@ -279,6 +279,7 @@ function makeHarness(seed: Movement[], allowNegativeStock: boolean) {
     post: jest.fn(async (_tx: unknown, _request: unknown) => ({ id: 'j1', entryNumber: 'JE-1' })),
     reverse: jest.fn(async () => ({})),
   };
+  const ledger = fakeLedger();
   const service = new StockDocumentsService(
     prisma as never,
     { next: jest.fn(async () => 'ST-000001') } as never,
@@ -290,7 +291,7 @@ function makeHarness(seed: Movement[], allowNegativeStock: boolean) {
     settings as never,
     warehouses,
     { assertPostable: jest.fn() } as never,
-    fakeLedger() as never);
+    ledger as never);
   jest.spyOn(service, 'findOne').mockResolvedValue({ id: 'doc-1' } as never);
 
   return {
@@ -298,6 +299,7 @@ function makeHarness(seed: Movement[], allowNegativeStock: boolean) {
     prisma,
     tx,
     posting,
+    ledger,
     state: {
       movements: () => movements,
       warehouseQuantity: (w: string) => warehouseQuantity(w, MILK),
@@ -356,6 +358,14 @@ describe('warehouse-level negative stock guard on transfer posting', () => {
     expect(h.state.branchBalance().toFixed(4)).toBe('20.0000'); // branch total preserved
     const refs = h.state.movements().slice(-2).map((m) => m.referenceType);
     expect(refs).toEqual(['STOCK_TRANSFER_OUT', 'STOCK_TRANSFER_IN']);
+    // The source shelf's average is read under its row lock: a receipt posting
+    // into the same shelf between the read and the ledger's locked write would
+    // otherwise move the average after this line was priced.
+    expect(h.ledger.position).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ warehouseId: W_SRC, itemId: MILK }),
+      { forUpdate: true },
+    );
   });
 
   it('2. insufficient warehouse stock (4 vs 5) is rejected and leaves no movement or balance change', async () => {
