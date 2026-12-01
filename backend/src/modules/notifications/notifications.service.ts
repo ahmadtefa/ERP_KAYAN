@@ -796,7 +796,7 @@ export class NotificationsService {
       ? null
       : (input.permission ?? kind?.permission ?? null);
     const recipientUserId = input.recipientUserId ?? null;
-    const repeatAfterHours = Math.max(Number(setting?.repeatAfterHours ?? 24), 1);
+    const repeatAfterHours = Math.max(Number(setting?.repeatAfterHours ?? kind?.repeatAfterHours ?? 24), 1);
 
     // How long a still-true fact stays quiet. The row is not duplicated; it is
     // re-opened once the setting's interval has passed, so a warning nobody
@@ -1005,10 +1005,10 @@ export class NotificationsService {
             titleEn: `Expired lot ${lot.batchNumber} of ${lot.item.nameEn}`,
             titleAr: `دفعة منتهية ${lot.batchNumber} من ${lot.item.nameAr}`,
             bodyEn:
-              `${lot.remainingQuantity} still on the shelf, worth ${value.toFixed(2)}. ` +
+              `${lot.remainingQuantity} still on the shelf. ` +
               'It may not be sold until it is written off.',
             bodyAr:
-              `المتبقي ${lot.remainingQuantity} بقيمة ${value.toFixed(2)}. ` +
+              `المتبقي ${lot.remainingQuantity} على الرف. ` +
               'لا يجوز بيعه حتى يتم إعدامه.',
             dedupe: dedupeKey({ type: STOCK_EXPIRED, entityId: lot.id }),
           });
@@ -1598,8 +1598,8 @@ export class NotificationsService {
           actionPath: `/inventory/stock?warehouse=${balance.warehouseId}&item=${balance.itemId}`,
           titleEn: `${balance.item.nameEn} has an impossible balance`,
           titleAr: `${balance.item.nameAr} له رصيد غير منطقي`,
-          bodyEn: `Warehouse ${balance.warehouse.code}: quantity ${balance.quantity}, value ${balance.value}.`,
-          bodyAr: `المخزن ${balance.warehouse.code}: الكمية ${balance.quantity} والقيمة ${balance.value}.`,
+          bodyEn: `Warehouse ${balance.warehouse.code}: quantity ${balance.quantity}.`,
+          bodyAr: `المخزن ${balance.warehouse.code}: الكمية ${balance.quantity}.`,
           dedupe,
         });
         raised += 1;
