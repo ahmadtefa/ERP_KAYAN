@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -757,11 +759,64 @@ export class BackupService {
         throw error;
       }
       await this.maintenance.waitForBusinessRequests();
-      return await this.performRestore(file, requesterCompanyId, options);
+      try {
+        await this.assertNoIdsHeldByOtherCompany(file, requesterCompanyId);
+        return await this.performRestore(file, requesterCompanyId, options);
+      } catch (error) {
+        throw this.readableRestoreError(error);
+      }
     } finally {
       await lock?.end().catch(() => {});
       if (!journalUnsafe) this.maintenance.end();
     }
+  }
+
+  /// A restore keeps the ids in the file. When another company on this installation already holds one of
+  /// them (the same file restored into two companies, for example) the insert would fail halfway; say so
+  /// before anything is deleted.
+  private async assertNoIdsHeldByOtherCompany(file: BackupFile, requesterCompanyId: string): Promise<void> {
+    for (const spec of TABLES) {
+      if (spec.scope !== 'company') continue;
+      const ids = (file.tables?.[spec.model] ?? []).map((row) => row.id).filter((id): id is string => typeof id === 'string');
+      if (ids.length === 0) continue;
+      const delegate = this.delegate(this.prisma as unknown as RestoreClient, spec.model);
+      if (typeof delegate?.findMany !== 'function') continue;
+      for (let i = 0; i < ids.length; i += 5000) {
+        const held = await delegate.findMany({
+          where: { id: { in: ids.slice(i, i + 5000) }, companyId: { not: requesterCompanyId } },
+          select: { id: true },
+          take: 1,
+        });
+        if (Array.isArray(held) && held.length > 0) {
+          this.logger.warn(`The restore file shares ids with another company in table ${spec.model}.`);
+          throw new ConflictException({
+            code: 'BACKUP_RESTORE_DATA_CONFLICT',
+            message: 'The file holds records that already exist in another company on this installation. Nothing was changed. Use a backup taken from this company, or a file that was not restored into another company.',
+          });
+        }
+      }
+    }
+  }
+
+  /// An unexpected database error inside the restore transaction used to reach the person as a bare
+  /// HTTP 500. The transaction has rolled back, so nothing changed; say that and say what to do.
+  /// The real cause goes to the server log (error class and database code, never the data).
+  private readableRestoreError(error: unknown): unknown {
+    if (error instanceof HttpException) return error;
+    const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
+    // Busy server, deadlock and closed-transaction errors keep their own readable handling in the error filter.
+    if (code === 'P2028' || code === 'P2024' || code === 'P2034') return error;
+    // Plain errors with their own readable text (row-count checks, storage) keep their behaviour; only
+    // raw database errors are turned into the reviewed sentence.
+    const isDatabaseError = error instanceof Prisma.PrismaClientKnownRequestError
+      || error instanceof Prisma.PrismaClientUnknownRequestError;
+    if (!isDatabaseError) return error;
+    const meta = error instanceof Prisma.PrismaClientKnownRequestError ? JSON.stringify(error.meta ?? {}).slice(0, 300) : '';
+    this.logger.error(`Company restore failed and was rolled back: ${error instanceof Error ? error.name : 'unknown'} ${code ?? ''} ${meta}`.trim());
+    if (code === 'P2002' || code === 'P2003') {
+      return new ConflictException({ code: 'BACKUP_RESTORE_DATA_CONFLICT', message: 'The backup holds records that clash with records already in this installation (another company, or data this file does not cover). Nothing was changed.' });
+    }
+    return new ConflictException({ code: 'BACKUP_RESTORE_FAILED', message: 'The restore could not be completed and was rolled back. Nothing was changed.' });
   }
 
   private async holdAdvisoryLock() {

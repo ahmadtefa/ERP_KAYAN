@@ -265,6 +265,24 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     }
   });
 
+  it('restores a company file into its own company while others exist, and refuses a demo file whose ids another company holds, readably and before changing anything', async () => {
+    // (1) A real backup of this company goes back into this company although another company exists.
+    const own = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
+    const result = await service.restore(own, companyId, { replace: true });
+    expect(result.replaced).toBe(true);
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: otherCustomerId } })).nameEn).toBe('Other customer');
+
+    // (2) A demo-style file (fixed ids, code DEMO) is accepted by any company by design. Its ids now belong
+    // to this company, so the other company cannot take it: a clear refusal, nothing deleted.
+    const demo = JSON.parse(JSON.stringify(own)) as BackupFile;
+    demo.companyCode = 'DEMO';
+    await expect(service.restore(demo, otherCompanyId, { replace: true })).rejects.toMatchObject({
+      response: { code: 'BACKUP_RESTORE_DATA_CONFLICT' },
+    });
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: otherCustomerId } })).nameEn).toBe('Other customer');
+    expect(await prisma.customer.findUnique({ where: { id: customerId } })).not.toBeNull();
+  });
+
   it('restores saved values instead of later changes, isolates other companies and rolls back invalid data', async () => {
     const existingRestoreAudits = await prisma.auditLog.count({ where: { companyId, entity: 'company_json_backup', action: 'RESTORE_REPLACE' } });
     const snapshot = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;

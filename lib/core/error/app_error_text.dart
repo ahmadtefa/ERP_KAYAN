@@ -344,6 +344,14 @@ class AppErrorMessageResolver {
   /// status only; the sentence is reviewed, the server detail is never shown
   /// (it can name files, folders and original errors).
   static const _backupRefusals = <String, ({int status, List<String> text})>{
+    'BACKUP_RESTORE_DATA_CONFLICT': (status: 409, text: [
+      'الملف فيه سجلات تتعارض مع سجلات موجودة بالفعل على هذا الجهاز، غالبًا لأن نفس الملف استُعيد قبل ذلك في شركة أخرى. لم يتغير شيء. استعد الملف في الشركة التي أُخذ منها، أو استخدم نسخة أخذتها من هذه الشركة.',
+      'The file holds records that clash with records already on this installation, usually because the same file was restored into another company before. Nothing was changed. Restore it in the company it came from, or use a backup taken from this company.',
+    ]),
+    'BACKUP_RESTORE_FAILED': (status: 409, text: [
+      'تعذّر إكمال الاستعادة وتم التراجع عنها بالكامل. لم يتغير شيء. أعد المحاولة، وإن تكرر ذلك فاحتفظ بالملف وتواصل مع الدعم.',
+      'The restore could not be completed and was rolled back. Nothing was changed. Try again; if it repeats, keep the file and contact support.',
+    ]),
     'BACKUP_DELETE_LAST': (status: 409, text: [
       'هذه آخر نسخة احتياطية على الخادم، وحذفها لا يترك طريقًا للرجوع. أنشئ نسخة احتياطية أخرى أولًا ثم احذف هذه.',
       'This is the last backup on the server, and deleting it would leave no way back. Create another backup first, then delete this one.',

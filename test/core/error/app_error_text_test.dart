@@ -282,7 +282,7 @@ void main() {
       });
       test('backup and restore refusals show reviewed guidance for their own status only, never the detail (arabic=$arabic)', () {
         const expected = <String, int>{
-          'BACKUP_DELETE_LAST': 409, 'BACKUP_DELETE_IN_USE': 409, 'FULL_BACKUP_INCOMPLETE': 503,
+          'BACKUP_DELETE_LAST': 409, 'BACKUP_DELETE_IN_USE': 409, 'BACKUP_RESTORE_DATA_CONFLICT': 409, 'BACKUP_RESTORE_FAILED': 409, 'FULL_BACKUP_INCOMPLETE': 503,
           'FULL_BACKUP_FAILURE_NOT_RECORDED': 503, 'FULL_RESTORE_UNAVAILABLE': 503, 'RESTORE_FAILED_RECOVERY_FAILED': 503,
         };
         expected.forEach((code, status) {

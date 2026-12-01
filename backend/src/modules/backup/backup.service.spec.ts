@@ -1050,6 +1050,17 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       expect(txMock.$queryRawUnsafe.mock.calls.filter((call: any[]) => !/information_schema|pg_constraint/.test(String(call[0])))).toHaveLength(0);
     });
 
+    test('refuses readably, before deleting, when another company already holds an id from the file', async () => {
+      const backup = minimalBackup();
+      backup.tables.customer = [{ id: 'cust-held-elsewhere', companyId: COMPANY_ID }];
+      backup.counts.customer = 1;
+      (prismaMock as any).customer = { ...(prismaMock as any).customer, findMany: jest.fn(async () => [{ id: 'cust-held-elsewhere' }]) };
+      await expect(service.restore(backup, COMPANY_ID, { replace: true })).rejects.toMatchObject({
+        response: { code: 'BACKUP_RESTORE_DATA_CONFLICT' },
+      });
+      expect(txMock.customer.deleteMany).not.toHaveBeenCalled();
+    });
+
     test('rejects a database insert count mismatch rather than reporting rows as restored', async () => {
       txMock.user.createMany.mockResolvedValueOnce({ count: 0 });
       await expect(service.restore(minimalBackup(), COMPANY_ID, { replace: true })).rejects.toThrow(/restored row count.*user/i);
