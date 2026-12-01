@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import { resolve, relative, sep } from 'node:path';
 
 const root = resolve(process.cwd(), 'src');
@@ -27,6 +27,8 @@ if (files.length === 0) {
 }
 
 const jest = resolve(process.cwd(), 'node_modules/jest/bin/jest.js');
+const jsonDir = resolve(process.env.KAYAN_JEST_JSON_DIR ?? '/tmp/kayan-jest-json');
+mkdirSync(jsonDir, { recursive: true });
 const batches = Math.ceil(files.length / batchSize);
 console.log(`Running all ${files.length} Jest spec files in ${batches} sequential batches of at most ${batchSize}.`);
 
@@ -37,7 +39,18 @@ for (let index = 0; index < batches; index += 1) {
 
   const result = spawnSync(
     process.execPath,
-    [jest, '--runInBand', '--runTestsByPath', ...batch],
+    [
+      jest,
+      '--runInBand',
+      '--runTestsByPath',
+      // One JSON report per batch, so a later step can prove which suites
+      // actually executed instead of trusting a green exit code: a suite whose
+      // tests are all skipped still prints PASS.
+      '--json',
+      '--outputFile',
+      resolve(process.env.KAYAN_JEST_JSON_DIR ?? '/tmp/kayan-jest-json', `batch-${index + 1}.json`),
+      ...batch,
+    ],
     { stdio: 'inherit', env: process.env },
   );
   if (result.error) {

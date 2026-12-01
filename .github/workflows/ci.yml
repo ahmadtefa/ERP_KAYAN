@@ -1,7 +1,11 @@
 name: ERP KAYAN CI
 
-# Legacy full suite includes tests that create and sign test licences.
-# Retained for review; do not dispatch until signing is moved to an approved VM.
+# The full suite is run by hand, not on every push: it builds the API, migrates
+# and seeds real PostgreSQL databases, and its licence tests create and sign
+# throwaway test licences, so it is dispatched deliberately rather than on each
+# commit. It is the gate when it is dispatched - a run is only green if every
+# job in it is green and the silent-skip step below proves the real-database
+# suites actually executed.
 on:
   workflow_dispatch:
     inputs:
@@ -54,6 +58,25 @@ jobs:
       # this job proves it is set: a per-step value made that proof fail every
       # time while the suites themselves ran.
       NODE_OPTIONS: --experimental-vm-modules
+      # Every real-PostgreSQL suite is gated on one of these and used to skip
+      # silently when it was unset: a green job that proved nothing about the
+      # SQL those suites exist to check. They run against the migrated scratch
+      # database the batch step points DATABASE_URL at, and the silent-skip step
+      # below fails the job if any of them still skips.
+      KAYAN_APPROVALS_PG: '1'
+      KAYAN_AGING_PG: '1'
+      KAYAN_AUTH_PASSWORD_PG: '1'
+      KAYAN_AUTH_SESSION_PG: '1'
+      KAYAN_BARRIER_PG: '1'
+      KAYAN_COMPANY_BACKUP_PG: '1'
+      KAYAN_COMPANY_ISOLATION_PG: '1'
+      KAYAN_DASHBOARD_PG: '1'
+      KAYAN_EIGHT_DIGIT_PG: '1'
+      KAYAN_MASTER_DATA_BACKUP_PG: '1'
+      KAYAN_RATE_LIMIT_PG: '1'
+      KAYAN_TX_LIFETIME_PG: '1'
+      KAYAN_WAREHOUSE_ACCESS_PG: '1'
+      KAYAN_BACKUP_DIR: ${{ runner.temp }}/kayan-backups
     defaults:
       run:
         working-directory: backend
@@ -132,6 +155,14 @@ jobs:
         run: |
           summary=$(grep -hE "^(Test Suites|Tests):" /tmp/kayan-jest.log 2>/dev/null | tr '\n' ' | ')
           echo "::notice title=Unit tests::${summary:-summary not captured}"
+      # Jest prints PASS for a suite whose tests are all skipped and exits 0, so
+      # a green log does not prove the real-database suites ran. This reads the
+      # per-batch JSON reports and fails, naming the suite, when a PostgreSQL
+      # suite skipped or a Flutter-over-HTTP test skipped without being on the
+      # explained list in the script.
+      - name: Prove no real-database or Flutter-over-HTTP suite skipped quietly
+        if: always()
+        run: node scripts/check-no-silent-skips.mjs
       # A green run means nothing if the real-database suites merely skipped.
       # This reads the log and fails when the PGlite counts are absent, so the
       # silent-skip failure mode cannot come back through a flag change.
