@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { roleCodeFor } from '../accounting/account-map.service';
+import { companyToday, dayInZone } from '../../common/time/company-today';
 import { FixedAssetsService } from '../fixed-assets/fixed-assets.service';
 import { PartyReconciliationService } from './party-reconciliation.service';
 
@@ -70,9 +71,15 @@ export class ReconciliationCenterService {
   ) {}
 
   async center(companyId: string, query: { asOf?: string; branchId?: string }) {
+    // The default day is the company's own calendar day, not the UTC day. Every
+    // posting date in the system is a company day, so reading the window from
+    // UTC left anything posted between local midnight and UTC midnight outside
+    // it: in Cairo a reversal dated today sat a day after an as-of of
+    // yesterday, and the centre reported an inventory difference the books did
+    // not have. A caller that names a day still gets exactly that day.
     const asOf = query.asOf
       ? query.asOf.slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
+      : await companyToday(this.prisma as never, companyId).catch(() => dayInZone(null));
 
     const [receivables, payables, inventory, fixedAssets] = await Promise.all([
       this.partySection(companyId, 'receivables', asOf, query.branchId),

@@ -3,6 +3,7 @@ import { InvoiceDocumentType, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { roleCodeFor } from '../accounting/account-map.service';
+import { companyToday, dayInZone } from '../../common/time/company-today';
 
 const MONEY_SCALE = 4;
 const money = (value: Prisma.Decimal) => value.toFixed(MONEY_SCALE);
@@ -51,9 +52,12 @@ export class PartyReconciliationService {
     branchId?: string,
   ) {
     const isReceivable = side === 'receivables';
+    // The default day is the company's own calendar day: a document posted
+    // after local midnight is dated today, and a window read from the UTC day
+    // would leave it outside the reconciliation until UTC caught up.
     const asOf = asOfInput
       ? new Date(`${asOfInput.slice(0, 10)}T00:00:00.000Z`)
-      : new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+      : new Date(`${await companyToday(this.prisma as never, companyId).catch(() => dayInZone(null))}T00:00:00.000Z`);
 
     const controlCode = await roleCodeFor(
       this.prisma, companyId, isReceivable ? 'accountsReceivable' : 'accountsPayable',
