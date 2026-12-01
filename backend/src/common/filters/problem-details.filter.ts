@@ -53,6 +53,14 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       'is already matched to reconciliation',
     );
 
+    // The non-negative balance constraints are the same kind of database
+    // backstop: they fire only when a writer (including a company that
+    // switched on the allow-negative setting) drives a balance below zero,
+    // which is a readable business refusal, not an opaque 500.
+    const isNegativeBalanceConstraint = isPrismaDatabaseError && (
+      exceptionText.includes('warehouse_stock_balances_quantity_nonnegative') ||
+      exceptionText.includes('stock_balances_quantity_nonnegative'));
+
     const rawStatus =
       typeof exception === 'object' && exception !== null && 'status' in exception
         ? Number((exception as { status?: unknown }).status)
@@ -64,7 +72,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       ? HttpStatus.CONFLICT
       : isVoucherClaimTrigger
         ? HttpStatus.CONFLICT
-        : isClosedPeriodTrigger
+        : isClosedPeriodTrigger || isNegativeBalanceConstraint
         ? HttpStatus.BAD_REQUEST
         : requestTooLarge
         ? HttpStatus.PAYLOAD_TOO_LARGE
@@ -101,6 +109,11 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       detail =
         'The fiscal period covering this date is closed, so nothing can be posted into it. ' +
         'Use a date in an open period instead.';
+    } else if (isNegativeBalanceConstraint) {
+      detail =
+        'هذه الحركة تجعل رصيد المخزون أقل من صفر، ولا يسمح النظام بذلك. راجع الكمية أو حركات المخزن ثم أعد المحاولة؛ لم يُحفظ شيء. / ' +
+        'This movement would take a stock balance below zero, which the system does not allow. Review the quantity or the warehouse movements, then try again; nothing was saved.';
+      extra = { code: 'STOCK_SHORT_IN_WAREHOUSE' };
     } else if (requestTooLarge) {
       // Keep the bounded-upload explanation above; do not expose parser text.
     } else if (status === HttpStatus.INTERNAL_SERVER_ERROR && exception instanceof HttpException) {

@@ -50,7 +50,11 @@ services:
       - "3000:3000"
     volumes:
       - company_uploads:/app/uploads
-    command: sh -c "npx prisma migrate deploy && node dist/src/main.js"
+    # The project's own migrator, not `prisma migrate deploy`: the Prisma
+    # WASM engine cannot apply this project's PL/pgSQL migrations (see
+    # backend/scripts/migrate-deploy.mjs), and this script names the failing
+    # migration in the log before the API is kept from starting.
+    command: sh -c "node scripts/apply-migrations.mjs && node dist/src/main.js"
 
 volumes:
   db_data:

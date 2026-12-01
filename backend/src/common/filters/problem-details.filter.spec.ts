@@ -206,6 +206,32 @@ describe('ProblemDetailsFilter', () => {
     expect(body.detail).not.toContain('23514');
   });
 
+  it('turns the non-negative balance backstop into a readable 400 with the warehouse code', () => {
+    const response = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const host = {
+      switchToHttp: () => ({ getResponse: () => response }),
+    } as any;
+    const error = new Prisma.PrismaClientUnknownRequestError(
+      'Raw query failed. Code: `23514`. Message: `new row for relation ' +
+        '"warehouse_stock_balances" violates check constraint ' +
+        '"warehouse_stock_balances_quantity_nonnegative"`',
+      { clientVersion: 'test' },
+    );
+
+    new ProblemDetailsFilter().catch(error, host);
+
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.BAD_REQUEST);
+    const body = response.json.mock.calls[0][0];
+    expect(body.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(body.code).toBe('STOCK_SHORT_IN_WAREHOUSE');
+    expect(body.detail).toContain('below zero');
+    expect(body.detail).not.toContain('23514');
+    expect(body.detail).not.toContain('warehouse_stock_balances_quantity_nonnegative');
+  });
+
   it('turns the voucher-claim database backstop into a readable 409', () => {
     const response = {
       status: jest.fn().mockReturnThis(),

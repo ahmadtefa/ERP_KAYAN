@@ -357,6 +357,19 @@ const vmReady =
     await documents.post(COMPANY, USER,id);await documents.reverse(COMPANY,USER,id);
     expect({a:await shelf(SHELF),b:await shelf(SHELF_W2),w1:await wh(WAREHOUSE),w2:await wh(WAREHOUSE_2),l1:await lot(WAREHOUSE),l2:await lot(WAREHOUSE_2)}).toEqual(before);
   });
+  it('database refuses a warehouse balance written below zero', async () => {
+    // The warehouse ledger's non-negative rule is the branch ledger's
+    // database backstop one level down: no writer, including one that
+    // bypasses the service, can leave a warehouse holding less than zero.
+    await expect(
+      db.exec(`
+        INSERT INTO warehouse_stock_balances
+          ("companyId", "branchId", "warehouseId", "itemId", "quantity", "value", "updatedAt")
+        VALUES ('${COMPANY}', '${BRANCH}', '${WAREHOUSE}', '${ITEM}', '-1', '0', now());
+      `),
+    ).rejects.toThrow(/warehouse_stock_balances_quantity_nonnegative/);
+  });
+
   it('database trigger refuses a reversal whose movements land in a closed period', async () => {
     const id = await draft({ batchId: await batch(), storageLocationId: SHELF, toStorageLocationId: SHELF_W2 });
     await documents.post(COMPANY, USER, id);
