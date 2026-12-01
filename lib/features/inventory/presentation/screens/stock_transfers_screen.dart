@@ -1570,7 +1570,8 @@ class _TransferActionDialogState extends State<_TransferActionDialog>
           TextField(controller: reason, enabled: !sending && !uncertain)
         else
           Text(_effect()),
-        if (submissionMessage != null) Text(submissionMessage!),
+        if (submissionMessage != null || uncertain)
+          Text(submissionMessage ?? unconfirmedMessage(widget.ar)),
       ],
     ),
     actions: [
@@ -1599,6 +1600,12 @@ class _TransferActionDialogState extends State<_TransferActionDialog>
 mixin _RetainedTransferSubmission<T extends StatefulWidget> on State<T> {
   bool sending = false, uncertain = false;
   String? submissionMessage;
+
+  /// What a dialog says when an earlier attempt is still unconfirmed. Chosen
+  /// where it is displayed, so the Arabic screen shows Arabic.
+  String unconfirmedMessage(bool arabic) => arabic
+      ? 'قد تكون العملية نُفّذت. الإدخالات المحفوظة محظورة حتى التحقق من الطلب الأصلي. أعد تحميل التحويل أو اطلب من المدير التحقق من العملية الأصلية.'
+      : 'The operation may have completed. Saved entries remain blocked. Refresh the transfer or ask the administrator to verify the original operation.';
   Future<void> submitLines(
     List<Json> lines,
     Future<void> Function(List<Json>) send,
@@ -1654,7 +1661,8 @@ class _QuantityDialogState extends State<_QuantityDialog>
   void initState() {
     super.initState();
     uncertain = widget.pending != null;
-    if (uncertain) submissionMessage = "The operation may have completed. Saved entries remain blocked. Refresh the transfer or ask the administrator to verify the original operation.";
+    // The sentence is chosen at display time (unconfirmedMessage), never a
+    // hard-coded English line on an Arabic screen.
     controllers = widget.lines.map((line) {
       final dispatched = double.tryParse('${line['dispatchedQuantity']}') ?? 0;
       final received = double.tryParse('${line['receivedQuantity']}') ?? 0;
@@ -1739,10 +1747,10 @@ class _QuantityDialogState extends State<_QuantityDialog>
       ),
     ),
     actions: [
-      if (submissionMessage != null)
+      if (submissionMessage != null || uncertain)
         Padding(
           padding: const EdgeInsets.all(8),
-          child: Text(submissionMessage!),
+          child: Text(submissionMessage ?? unconfirmedMessage(widget.ar)),
         ),
       TextButton(
         onPressed: sending ? null : () => Navigator.pop(context),
@@ -1827,7 +1835,7 @@ class _SettlementDialogState extends State<_SettlementDialog>
       (_) => TextEditingController(),
     );
     uncertain = widget.pending != null;
-    if (uncertain) submissionMessage = 'The operation may have completed. Saved entries remain blocked. Refresh the transfer or ask the administrator to verify the original operation.';
+    // The sentence is chosen at display time (unconfirmedMessage).
     for (var i = 0; i < widget.lines.length; i++) {
       final draft = widget.pending
           ?.where((p) => p['lineId'] == widget.lines[i]['id'])
@@ -1900,10 +1908,10 @@ class _SettlementDialogState extends State<_SettlementDialog>
       ),
     ),
     actions: [
-      if (submissionMessage != null)
+      if (submissionMessage != null || uncertain)
         Padding(
           padding: const EdgeInsets.all(8),
-          child: Text(submissionMessage!),
+          child: Text(submissionMessage ?? unconfirmedMessage(widget.ar)),
         ),
       TextButton(
         onPressed: sending ? null : () => Navigator.pop(context),
