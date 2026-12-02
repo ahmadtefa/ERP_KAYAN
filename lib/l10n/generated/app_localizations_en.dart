@@ -80,6 +80,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openingBalancesTitle => 'Opening balances';
 
   @override
+  String get itemThresholds => 'Item limits';
+
+  @override
   String get reviewOpeningBalances => 'Review opening balances';
 
   @override

@@ -230,6 +230,12 @@ abstract class AppLocalizations {
   /// **'Opening balances'**
   String get openingBalancesTitle;
 
+  /// No description provided for @itemThresholds.
+  ///
+  /// In en, this message translates to:
+  /// **'Item limits'**
+  String get itemThresholds;
+
   /// No description provided for @reviewOpeningBalances.
   ///
   /// In en, this message translates to:

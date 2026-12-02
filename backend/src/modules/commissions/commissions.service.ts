@@ -5,7 +5,18 @@ import { randomUUID } from 'crypto';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PostingService } from '../accounting/posting.service';
-import { CommissionError, commissionPiasters, invoiceBasis, money, parseRate, payoutTotal, rateToPercent } from './commission-rules';
+import {
+  achievementScaled,
+  CommissionError,
+  commissionPiasters,
+  invoiceBasis,
+  money,
+  parseRate,
+  parseTierFrom,
+  payoutTotal,
+  rateToPercent,
+  tierRate,
+} from './commission-rules';
 
 function fail(field: string, message: string, code = 'VALIDATION'): never {
   throw new BadRequestException({ code, message, field });
@@ -26,7 +37,18 @@ const dateOf = (field: string, v: unknown): string => {
   return s;
 };
 
-type Rep = { id: string; nameEn: string; nameAr: string; ratePercent: Prisma.Decimal; active: boolean };
+type Rep = { id: string; nameEn: string; nameAr: string; ratePercent: Prisma.Decimal; monthlyTarget: Prisma.Decimal; active: boolean; customerCount?: number };
+type Tier = { id: string; fromPercent: Prisma.Decimal; ratePercent: Prisma.Decimal };
+
+/** A target in pounds, as the numeric the column stores: 0 or more, up to 4 decimals. */
+function targetOf(field: string, value: unknown): string {
+  const text = String(value ?? '').trim();
+  const s = text === '' ? '0' : text;
+  if (!/^\d{1,15}(\.\d{1,4})?$/.test(s)) fail(field, 'Enter a monthly target of 0 or more');
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0) fail(field, 'Enter a monthly target of 0 or more');
+  return n.toFixed(4);
+}
 
 @Injectable()
 export class CommissionsService {
@@ -37,12 +59,23 @@ export class CommissionsService {
   ) {}
 
   private repView(r: Rep) {
-    return { id: r.id, nameEn: r.nameEn, nameAr: r.nameAr, ratePercent: Number(r.ratePercent), active: r.active };
+    return {
+      id: r.id,
+      nameEn: r.nameEn,
+      nameAr: r.nameAr,
+      ratePercent: Number(r.ratePercent),
+      monthlyTarget: Number(r.monthlyTarget ?? 0),
+      customerCount: r.customerCount ?? 0,
+      active: r.active,
+    };
   }
 
   async listReps(companyId: string) {
     const rows = await this.prisma.$queryRaw<Rep[]>(Prisma.sql`
-      SELECT id, "nameEn", "nameAr", "ratePercent", active FROM sales_reps WHERE "companyId" = ${companyId}::uuid ORDER BY active DESC, "nameEn"`);
+      SELECT r.id, r."nameEn", r."nameAr", r."ratePercent", r."monthlyTarget", r.active,
+             (SELECT count(*) FROM customers c
+               WHERE c."companyId" = r."companyId" AND c."salesRepId" = r.id AND c."deletedAt" IS NULL)::int AS "customerCount"
+        FROM sales_reps r WHERE r."companyId" = ${companyId}::uuid ORDER BY r.active DESC, r."nameEn"`);
     return { items: rows.map((r) => this.repView(r)) };
   }
 
@@ -55,46 +88,234 @@ export class CommissionsService {
     return { nameEn, nameAr };
   }
 
-  async createRep(companyId: string, userId: string, input: { nameEn?: string; nameAr?: string; ratePercent?: unknown }) {
+  async createRep(companyId: string, userId: string, input: { nameEn?: string; nameAr?: string; ratePercent?: unknown; monthlyTarget?: unknown }) {
     const { nameEn, nameAr } = this.names(input);
     const rate = rules('ratePercent', () => parseRate(input.ratePercent));
+    const target = targetOf('monthlyTarget', input.monthlyTarget);
     const id = randomUUID();
     try {
       await this.prisma.$executeRaw(Prisma.sql`
-        INSERT INTO sales_reps (id,"companyId","nameEn","nameAr","ratePercent") VALUES (${id}::uuid, ${companyId}::uuid, ${nameEn}, ${nameAr}, ${rateToPercent(rate)})`);
+        INSERT INTO sales_reps (id,"companyId","nameEn","nameAr","ratePercent","monthlyTarget") VALUES (${id}::uuid, ${companyId}::uuid, ${nameEn}, ${nameAr}, ${rateToPercent(rate)}, ${target}::numeric)`);
     } catch (error) {
       if (String((error as Error).message).includes('sales_reps_name')) {
         throw new ConflictException({ code: 'REP_DUPLICATE', message: 'A rep with that name already exists', field: 'nameEn' });
       }
       throw error;
     }
-    await this.audit.record({ companyId, userId, action: 'REP_CREATE', entity: 'sales_reps', entityId: id, after: { nameEn, ratePercent: rateToPercent(rate) } });
+    await this.audit.record({ companyId, userId, action: 'REP_CREATE', entity: 'sales_reps', entityId: id, after: { nameEn, ratePercent: rateToPercent(rate), monthlyTarget: Number(target) } });
     return { id };
   }
 
   /** A new rate applies to documents assigned from now on. Entries already made keep the rate they were made with. */
-  async updateRep(companyId: string, userId: string, id: string, input: { nameEn?: string; nameAr?: string; ratePercent?: unknown; active?: boolean }) {
+  async updateRep(companyId: string, userId: string, id: string, input: { nameEn?: string; nameAr?: string; ratePercent?: unknown; monthlyTarget?: unknown; active?: boolean }) {
     const [cur] = await this.prisma.$queryRaw<Rep[]>(Prisma.sql`
-      SELECT id, "nameEn", "nameAr", "ratePercent", active FROM sales_reps WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
+      SELECT id, "nameEn", "nameAr", "ratePercent", "monthlyTarget", active FROM sales_reps WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
     if (!cur) throw new NotFoundException({ code: 'REP_NOT_FOUND', message: 'That rep does not exist' });
     const { nameEn, nameAr } = this.names({ nameEn: input.nameEn ?? cur.nameEn, nameAr: input.nameAr ?? cur.nameAr });
     const rate = input.ratePercent === undefined ? rateToPercent(parseRate(String(cur.ratePercent))) : rateToPercent(rules('ratePercent', () => parseRate(input.ratePercent)));
+    const target = input.monthlyTarget === undefined ? Number(cur.monthlyTarget ?? 0).toFixed(4) : targetOf('monthlyTarget', input.monthlyTarget);
     const active = input.active === undefined ? cur.active : !!input.active;
     try {
       await this.prisma.$executeRaw(Prisma.sql`
-        UPDATE sales_reps SET "nameEn" = ${nameEn}, "nameAr" = ${nameAr}, "ratePercent" = ${rate}, active = ${active}, "updatedAt" = now() WHERE id = ${id}::uuid`);
+        UPDATE sales_reps SET "nameEn" = ${nameEn}, "nameAr" = ${nameAr}, "ratePercent" = ${rate}, "monthlyTarget" = ${target}::numeric, active = ${active}, "updatedAt" = now() WHERE id = ${id}::uuid`);
     } catch (error) {
       if (String((error as Error).message).includes('sales_reps_name')) {
         throw new ConflictException({ code: 'REP_DUPLICATE', message: 'A rep with that name already exists', field: 'nameEn' });
       }
       throw error;
     }
-    await this.audit.record({ companyId, userId, action: 'REP_UPDATE', entity: 'sales_reps', entityId: id, after: { nameEn, ratePercent: rate, active } });
+    // A target or a flat rate change re-prices what is still unpaid, so the
+    // bands apply to the whole period the way the screen shows them.
+    if (target !== Number(cur.monthlyTarget ?? 0).toFixed(4) || rate !== rateToPercent(parseRate(String(cur.ratePercent)))) {
+      await this.repriceRep(this.prisma, companyId, id);
+    }
+    await this.audit.record({ companyId, userId, action: 'REP_UPDATE', entity: 'sales_reps', entityId: id, after: { nameEn, ratePercent: rate, monthlyTarget: Number(target), active } });
     return { id };
   }
 
+  // ---------------------------------------------------------------- bands
+
+  private tierView(t: Tier) {
+    return { id: t.id, fromPercent: Number(t.fromPercent), ratePercent: Number(t.ratePercent) };
+  }
+
+  async listTiers(companyId: string) {
+    const rows = await this.prisma.$queryRaw<Tier[]>(Prisma.sql`
+      SELECT id, "fromPercent", "ratePercent" FROM commission_tiers WHERE "companyId" = ${companyId}::uuid ORDER BY "fromPercent"`);
+    return { items: rows.map((t) => this.tierView(t)) };
+  }
+
+  async createTier(companyId: string, userId: string, input: { fromPercent?: unknown; ratePercent?: unknown }) {
+    const from = rules('fromPercent', () => parseTierFrom(input.fromPercent));
+    const rate = rules('ratePercent', () => parseRate(input.ratePercent));
+    const id = randomUUID();
+    try {
+      await this.prisma.$executeRaw(Prisma.sql`
+        INSERT INTO commission_tiers (id,"companyId","fromPercent","ratePercent") VALUES (${id}::uuid, ${companyId}::uuid, ${rateToPercent(from)}, ${rateToPercent(rate)})`);
+    } catch (error) {
+      if (String((error as Error).message).includes('commission_tiers_from')) {
+        throw new ConflictException({ code: 'TIER_DUPLICATE', message: 'A band with that achievement already exists', field: 'fromPercent' });
+      }
+      throw error;
+    }
+    await this.audit.record({ companyId, userId, action: 'COMMISSION_TIER_CREATE', entity: 'commission_tiers', entityId: id, after: { fromPercent: rateToPercent(from), ratePercent: rateToPercent(rate) } });
+    return { id };
+  }
+
+  async updateTier(companyId: string, userId: string, id: string, input: { fromPercent?: unknown; ratePercent?: unknown }) {
+    const [cur] = await this.prisma.$queryRaw<Tier[]>(Prisma.sql`
+      SELECT id, "fromPercent", "ratePercent" FROM commission_tiers WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
+    if (!cur) throw new NotFoundException({ code: 'TIER_NOT_FOUND', message: 'That band does not exist' });
+    const from = input.fromPercent === undefined ? Number(cur.fromPercent) : rateToPercent(rules('fromPercent', () => parseTierFrom(input.fromPercent)));
+    const rate = input.ratePercent === undefined ? Number(cur.ratePercent) : rateToPercent(rules('ratePercent', () => parseRate(input.ratePercent)));
+    try {
+      await this.prisma.$executeRaw(Prisma.sql`
+        UPDATE commission_tiers SET "fromPercent" = ${from}, "ratePercent" = ${rate}, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
+    } catch (error) {
+      if (String((error as Error).message).includes('commission_tiers_from')) {
+        throw new ConflictException({ code: 'TIER_DUPLICATE', message: 'A band with that achievement already exists', field: 'fromPercent' });
+      }
+      throw error;
+    }
+    await this.repriceCompany(companyId);
+    await this.audit.record({ companyId, userId, action: 'COMMISSION_TIER_UPDATE', entity: 'commission_tiers', entityId: id, after: { fromPercent: from, ratePercent: rate } });
+    return { id };
+  }
+
+  async deleteTier(companyId: string, userId: string, id: string) {
+    const [cur] = await this.prisma.$queryRaw<Tier[]>(Prisma.sql`
+      SELECT id, "fromPercent", "ratePercent" FROM commission_tiers WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
+    if (!cur) throw new NotFoundException({ code: 'TIER_NOT_FOUND', message: 'That band does not exist' });
+    await this.prisma.$executeRaw(Prisma.sql`DELETE FROM commission_tiers WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
+    await this.repriceCompany(companyId);
+    await this.audit.record({ companyId, userId, action: 'COMMISSION_TIER_DELETE', entity: 'commission_tiers', entityId: id, before: this.tierView(cur) });
+    return { removed: true };
+  }
+
+  // ------------------------------------------------------- accrual and rate
+
   /**
-   * Puts a posted sales invoice under a rep. A credit note takes the rep and rate
+   * A rep with a monthly target earns by band: the band reached by the month's
+   * sales sets the rate, and that rate applies to every sale of the month. So
+   * the unpaid entries of the month are re-priced together whenever one of them
+   * changes. A rep without a target keeps the flat rate recorded when each
+   * entry was made, which is what the earlier behaviour was.
+   */
+  private async repriceRep(db: Prisma.TransactionClient, companyId: string, repId: string, months?: string[]) {
+    const [rep] = await db.$queryRaw<{ monthlyTarget: Prisma.Decimal; ratePercent: Prisma.Decimal }[]>(Prisma.sql`
+      SELECT "monthlyTarget", "ratePercent" FROM sales_reps WHERE id = ${repId}::uuid AND "companyId" = ${companyId}::uuid`);
+    if (!rep) return;
+    const targetP = Math.round(Number(rep.monthlyTarget ?? 0) * 100);
+    if (targetP <= 0) return;
+    const tiers = await db.$queryRaw<Tier[]>(Prisma.sql`
+      SELECT id, "fromPercent", "ratePercent" FROM commission_tiers WHERE "companyId" = ${companyId}::uuid ORDER BY "fromPercent"`);
+    const bands = tiers.map((t) => ({ from: Math.round(Number(t.fromPercent) * 10000), rate: Math.round(Number(t.ratePercent) * 10000) }));
+    const monthRows = await db.$queryRaw<{ m: string }[]>(Prisma.sql`
+      SELECT DISTINCT to_char(date_trunc('month', "documentDate"), 'YYYY-MM') AS m
+        FROM commission_entries
+       WHERE "companyId" = ${companyId}::uuid AND "repId" = ${repId}::uuid AND status = 'ACCRUED'
+       ${months && months.length ? Prisma.sql`AND to_char(date_trunc('month', "documentDate"), 'YYYY-MM') IN (${Prisma.join(months)})` : Prisma.empty}`);
+    for (const { m } of monthRows) {
+      const rows = await db.$queryRaw<{ id: string; basis: Prisma.Decimal }[]>(Prisma.sql`
+        SELECT id, basis FROM commission_entries
+         WHERE "companyId" = ${companyId}::uuid AND "repId" = ${repId}::uuid AND status = 'ACCRUED'
+           AND date_trunc('month', "documentDate") = ${`${m}-01`}::date`);
+      if (rows.length === 0) continue;
+      const basisP = rows.reduce((s, r) => s + Math.round(Number(r.basis) * 100), 0);
+      const rate = tierRate(bands, achievementScaled(basisP, targetP));
+      for (const r of rows) {
+        const amountP = commissionPiasters(Math.round(Number(r.basis) * 100), rate);
+        await db.$executeRaw(Prisma.sql`
+          UPDATE commission_entries SET "ratePercent" = ${rateToPercent(rate)}, amount = ${money(amountP)}::numeric WHERE id = ${r.id}::uuid`);
+      }
+    }
+  }
+
+  private async repriceCompany(companyId: string) {
+    const reps = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT id FROM sales_reps WHERE "companyId" = ${companyId}::uuid AND "monthlyTarget" > 0`);
+    for (const r of reps) await this.repriceRep(this.prisma, companyId, r.id);
+  }
+
+  /**
+   * Puts every posted document of a rep-linked customer under that rep, and a
+   * credit note under the rep of the invoice it returns, without anyone having
+   * to assign them. Safe to run on every read: an entry is made once.
+   */
+  async syncAuto(companyId: string) {
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO commission_entries (id, "companyId", "repId", "salesInvoiceId", kind, "documentDate", basis, "ratePercent", amount)
+      SELECT gen_random_uuid(), inv."companyId", c."salesRepId", inv.id, 'SALE', inv."invoiceDate",
+             inv."totalAmount" - inv."taxAmount", r."ratePercent",
+             round((inv."totalAmount" - inv."taxAmount") * r."ratePercent" / 100, 2)
+        FROM sales_invoices inv
+        JOIN customers c ON c.id = inv."customerId"
+        JOIN sales_reps r ON r.id = c."salesRepId"
+       WHERE inv."companyId" = ${companyId}::uuid AND inv."deletedAt" IS NULL AND inv.status = 'POSTED'
+         AND inv."documentType" = 'INVOICE' AND c."salesRepId" IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM commission_entries ce WHERE ce."salesInvoiceId" = inv.id)
+      ON CONFLICT ("salesInvoiceId") DO NOTHING`);
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO commission_entries (id, "companyId", "repId", "salesInvoiceId", kind, "documentDate", basis, "ratePercent", amount)
+      SELECT gen_random_uuid(), inv."companyId", orig."repId", inv.id, 'RETURN', inv."invoiceDate",
+             -abs(inv."totalAmount" - inv."taxAmount"), r."ratePercent",
+             round(-abs(inv."totalAmount" - inv."taxAmount") * r."ratePercent" / 100, 2)
+        FROM sales_invoices inv
+        JOIN commission_entries orig ON orig."salesInvoiceId" = inv."originalInvoiceId"
+        JOIN sales_reps r ON r.id = orig."repId"
+       WHERE inv."companyId" = ${companyId}::uuid AND inv."deletedAt" IS NULL AND inv.status = 'POSTED'
+         AND inv."documentType" = 'CREDIT_NOTE'
+         AND NOT EXISTS (SELECT 1 FROM commission_entries ce WHERE ce."salesInvoiceId" = inv.id)
+      ON CONFLICT ("salesInvoiceId") DO NOTHING`);
+    await this.repriceCompany(companyId);
+  }
+
+  /**
+   * What each rep earned in a month: the target, the month's sales before VAT,
+   * how much of the target that is, the band's rate and the commission, split
+   * into what is due and what was paid. Sales and commission come from the same
+   * entries, so the figures add up with the ledger underneath.
+   */
+  async summary(companyId: string, monthRaw?: string) {
+    const month = String(monthRaw ?? '').trim() || new Date().toISOString().slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail('month', 'Choose a month as YYYY-MM');
+    await this.syncAuto(companyId);
+    const rows = await this.prisma.$queryRaw<{
+      id: string; nameEn: string; nameAr: string; monthlyTarget: Prisma.Decimal; ratePercent: Prisma.Decimal; active: boolean;
+      customerCount: number; basis: Prisma.Decimal; due: Prisma.Decimal; paid: Prisma.Decimal; documents: number;
+    }[]>(Prisma.sql`
+      SELECT r.id, r."nameEn", r."nameAr", r."monthlyTarget", r."ratePercent", r.active,
+             (SELECT count(*) FROM customers c
+               WHERE c."companyId" = r."companyId" AND c."salesRepId" = r.id AND c."deletedAt" IS NULL)::int AS "customerCount",
+             COALESCE((SELECT sum(ce.basis) FROM commission_entries ce
+                        WHERE ce."companyId" = r."companyId" AND ce."repId" = r.id AND to_char(ce."documentDate", 'YYYY-MM') = ${month}), 0) AS basis,
+             COALESCE((SELECT sum(ce.amount) FROM commission_entries ce
+                        WHERE ce."companyId" = r."companyId" AND ce."repId" = r.id AND ce.status = 'ACCRUED' AND to_char(ce."documentDate", 'YYYY-MM') = ${month}), 0) AS due,
+             COALESCE((SELECT sum(ce.amount) FROM commission_entries ce
+                        WHERE ce."companyId" = r."companyId" AND ce."repId" = r.id AND ce.status = 'PAID' AND to_char(ce."documentDate", 'YYYY-MM') = ${month}), 0) AS paid,
+             (SELECT count(*) FROM commission_entries ce
+               WHERE ce."companyId" = r."companyId" AND ce."repId" = r.id AND to_char(ce."documentDate", 'YYYY-MM') = ${month})::int AS documents
+        FROM sales_reps r WHERE r."companyId" = ${companyId}::uuid ORDER BY r.active DESC, r."nameEn"`);
+    const tiers = await this.prisma.$queryRaw<Tier[]>(Prisma.sql`
+      SELECT id, "fromPercent", "ratePercent" FROM commission_tiers WHERE "companyId" = ${companyId}::uuid ORDER BY "fromPercent"`);
+    const bands = tiers.map((t) => ({ from: Math.round(Number(t.fromPercent) * 10000), rate: Math.round(Number(t.ratePercent) * 10000) }));
+    const items = rows.map((r) => {
+      const target = Number(r.monthlyTarget ?? 0);
+      const basis = Number(r.basis);
+      const achievement = target > 0 ? achievementScaled(Math.round(basis * 100), Math.round(target * 100)) / 10000 : null;
+      const rate = target > 0 ? tierRate(bands, Math.round((achievement ?? 0) * 10000)) / 10000 : Number(r.ratePercent);
+      return {
+        repId: r.id, repEn: r.nameEn, repAr: r.nameAr, active: r.active,
+        monthlyTarget: target, customerCount: r.customerCount, documents: r.documents,
+        basis, achievementPercent: achievement, ratePercent: rate,
+        commission: Number(r.due) + Number(r.paid), due: Number(r.due), paid: Number(r.paid),
+      };
+    });
+    const sum = (k: 'basis' | 'commission' | 'due' | 'paid') => Math.round(items.reduce((s, i) => s + i[k], 0) * 100) / 100;
+    return { month, items, totals: { basis: sum('basis'), commission: sum('commission'), due: sum('due'), paid: sum('paid') } };
+  }
+
+  /** Puts a posted sales invoice under a rep. A credit note takes the rep and rate
    * of the invoice it returns and records a negative entry; its rep cannot be chosen.
    */
   async assign(companyId: string, userId: string, input: { salesInvoiceId?: string; repId?: string }) {
@@ -130,7 +351,12 @@ export class CommissionsService {
       await tx.$executeRaw(Prisma.sql`
         INSERT INTO commission_entries (id,"companyId","repId","salesInvoiceId",kind,"documentDate",basis,"ratePercent",amount,"createdBy")
         VALUES (${id}::uuid, ${companyId}::uuid, ${repId}::uuid, ${doc.id}::uuid, ${kind}, ${doc.invoiceDate}, ${money(basis)}::numeric, ${rateToPercent(rate)}, ${money(amountP)}::numeric, ${userId}::uuid)`);
-      return { id, kind, amount: money(amountP), basis: money(basis), ratePercent: rateToPercent(rate) };
+      // A rep on a target earns by band, so this document can change the rate of
+      // every unpaid document of the same month. Re-price them together.
+      await this.repriceRep(tx, companyId, repId, [doc.invoiceDate.toISOString().slice(0, 7)]);
+      const [saved] = await tx.$queryRaw<{ ratePercent: Prisma.Decimal; amount: Prisma.Decimal }[]>(Prisma.sql`
+        SELECT "ratePercent", amount FROM commission_entries WHERE id = ${id}::uuid`);
+      return { id, kind, amount: money(Math.round(Number(saved.amount) * 100)), basis: money(basis), ratePercent: Number(saved.ratePercent) };
     });
     await this.audit.record({ companyId, userId, action: 'COMMISSION_ASSIGN', entity: 'sales_invoices', entityId: String(input.salesInvoiceId), after: result });
     return result;
@@ -139,8 +365,8 @@ export class CommissionsService {
   /** An entry can be taken off only while it is unpaid. A sale cannot go while its credit note's entry stands. */
   async removeEntry(companyId: string, userId: string, id: string) {
     await this.prisma.$transaction(async (tx) => {
-      const [e] = await tx.$queryRaw<{ id: string; status: string; kind: string; salesInvoiceId: string }[]>(Prisma.sql`
-        SELECT id, status, kind, "salesInvoiceId" FROM commission_entries WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`);
+      const [e] = await tx.$queryRaw<{ id: string; status: string; kind: string; salesInvoiceId: string; repId: string; documentDate: Date }[]>(Prisma.sql`
+        SELECT id, status, kind, "salesInvoiceId", "repId", "documentDate" FROM commission_entries WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`);
       if (!e) throw new NotFoundException({ code: 'COMMISSION_NOT_FOUND', message: 'That commission entry does not exist' });
       if (e.status === 'PAID') throw new ConflictException({ code: 'COMMISSION_PAID', message: 'This commission was already paid out and cannot be removed' });
       if (e.kind === 'SALE') {
@@ -149,12 +375,14 @@ export class CommissionsService {
         if (ret) throw new ConflictException({ code: 'COMMISSION_HAS_RETURN', message: 'A return of this invoice carries commission. Remove that entry first.' });
       }
       await tx.$executeRaw(Prisma.sql`DELETE FROM commission_entries WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
+      await this.repriceRep(tx, companyId, e.repId, [e.documentDate.toISOString().slice(0, 7)]);
     });
     await this.audit.record({ companyId, userId, action: 'COMMISSION_REMOVE', entity: 'commission_entries', entityId: id });
     return { removed: true };
   }
 
   async listEntries(companyId: string, query: { repId?: string; status?: string; from?: string; to?: string }) {
+    await this.syncAuto(companyId);
     const parts: Prisma.Sql[] = [Prisma.sql`WHERE ce."companyId" = ${companyId}::uuid`];
     if (query.repId) parts.push(Prisma.sql`AND ce."repId" = ${query.repId}::uuid`);
     if (query.status) {
@@ -214,6 +442,7 @@ export class CommissionsService {
     if (input.expenseAccountId === input.fundingAccountId) fail('fundingAccountId', 'The two accounts must be different', 'COMMISSION_ACCOUNT_SAME');
     const expenseAccountId = input.expenseAccountId;
     const fundingAccountId = input.fundingAccountId;
+    await this.syncAuto(companyId);
     const out = await this.prisma.$transaction(async (tx) => {
       const accounts = await tx.$queryRaw<{ id: string; type: string; code: string; nameEn: string; isPostable: boolean; isActive: boolean }[]>(Prisma.sql`
         SELECT id, type::text AS type, code, "nameEn", "isPostable", "isActive" FROM accounts

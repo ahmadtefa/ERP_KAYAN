@@ -90,6 +90,27 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
       }
       if (!mounted) return;
     }
+    // The rep a customer buys through, so their invoices earn the commission
+    // without anyone assigning them. Hidden when the user cannot see reps.
+    List<FieldOption> repOptions = const [];
+    if (_isCustomer) {
+      try {
+        final reps = await ref.read(apiClientProvider).getList('/commissions/reps');
+        repOptions = [
+          for (final r in reps)
+            if (r['active'] != false)
+              FieldOption(
+                text(r, 'id'),
+                isArabic
+                    ? text(r, 'nameAr', fallback: text(r, 'nameEn'))
+                    : text(r, 'nameEn', fallback: text(r, 'nameAr')),
+              ),
+        ];
+      } catch (_) {
+        repOptions = const [];
+      }
+      if (!mounted) return;
+    }
     final fields = <FieldSpec>[
       if (!isEdit)
         FieldSpec('code', l10n.accountCode, maxLength: 30, required: true),
@@ -124,6 +145,19 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
           kind: FieldKind.decimal,
           helper: l10n.creditLimitNote,
         ),
+      if (_isCustomer && repOptions.isNotEmpty)
+        FieldSpec(
+          'salesRepId',
+          isArabic ? 'المندوب' : 'Sales rep',
+          kind: FieldKind.select,
+          options: [
+            FieldOption('none', isArabic ? 'بدون مندوب' : 'No rep'),
+            ...repOptions,
+          ],
+          helper: isArabic
+              ? 'فواتير هذا العميل تُسجَّل عمولتها للمندوب تلقائيًا.'
+              : "This customer's invoices earn the rep's commission automatically.",
+        ),
       if (_isCustomer) ...customerTermFields(isArabic: isArabic),
       FieldSpec(
         'notes',
@@ -142,9 +176,18 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
           ? (_isCustomer ? l10n.editCustomer : l10n.editSupplier)
           : (_isCustomer ? l10n.newCustomer : l10n.newSupplier),
       fields: fields,
-      initial: _isCustomer ? {...?existing, ...termInitialFrom(existing, defaultMethod: lastMethod)} : existing,
+      initial: _isCustomer
+          ? {
+              ...?existing,
+              ...termInitialFrom(existing, defaultMethod: lastMethod),
+              'salesRepId': existing?['salesRepId'] ?? 'none',
+            }
+          : existing,
       onSubmit: (rawDraft) async {
         final draft = _isCustomer ? termDraftToBody(rawDraft, isArabic: isArabic) : rawDraft;
+        if (_isCustomer && draft.containsKey('salesRepId')) {
+          draft['salesRepId'] = draft['salesRepId'] == 'none' ? null : draft['salesRepId'];
+        }
         final client = ref.read(apiClientProvider);
         try {
           if (isEdit) {

@@ -79,6 +79,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get openingBalancesTitle => 'الأرصدة الافتتاحية';
 
   @override
+  String get itemThresholds => 'حدود الأصناف';
+
+  @override
   String get reviewOpeningBalances => 'مراجعة الأرصدة الافتتاحية';
 
   @override

@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -40,6 +41,8 @@ export class UpdatePartyDto {
 }
 
 export class CreateCustomerDto extends CreatePartyDto {
+  /// The sales rep this customer buys through. Omitted or null means none.
+  @IsOptional() @IsUUID() salesRepId?: string | null;
   /// One of the 12 payment-term methods; omitted means the one the company chose last.
   @IsOptional() @IsIn([...PAYMENT_TERM_METHODS]) paymentTermMethod?: string;
   /// The settings the method needs. Checked in the service.
@@ -49,6 +52,8 @@ export class CreateCustomerDto extends CreatePartyDto {
 }
 
 export class UpdateCustomerDto extends UpdatePartyDto {
+  /// The sales rep this customer buys through. Omitted keeps it, null clears it.
+  @IsOptional() @IsUUID() salesRepId?: string | null;
   /// One of the 12 payment-term methods; omitted means the one the company chose last.
   @IsOptional() @IsIn([...PAYMENT_TERM_METHODS]) paymentTermMethod?: string;
   /// The settings the method needs. Checked in the service.

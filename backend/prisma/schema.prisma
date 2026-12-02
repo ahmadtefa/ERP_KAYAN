@@ -1598,6 +1598,10 @@ model Customer {
   /// selling price is used.
   priceListId String? @db.Uuid
 
+  /// The sales rep this customer buys through. Their posted invoices earn that
+  /// rep's commission without being assigned by hand.
+  salesRepId String? @db.Uuid
+
   isActive Boolean @default(true)
   notes    String?
 
@@ -1617,6 +1621,7 @@ model Customer {
 
   @@unique([companyId, code])
   @@index([companyId, nameEn])
+  @@index([companyId, salesRepId])
   @@map("customers")
 }
 

@@ -11,19 +11,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'test_harness.dart';
 
 class _RowsApi extends ApiClient {
-  _RowsApi(this.rows)
+  _RowsApi(this.rows, this.summary)
     : super(
         AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
         FakeTokenStore(),
       );
 
   final Map<String, List<Map<String, dynamic>>> rows;
+  final Map<String, dynamic> summary;
 
   @override
   Future<List<Map<String, dynamic>>> getList(
     String path, {
     Map<String, dynamic>? query,
   }) async => rows[path] ?? const [];
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async => summary;
 
   @override
   Future<Map<String, dynamic>> getObject(
@@ -70,29 +77,56 @@ Future<void> _pump(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('a commission row shows the date and the money as figures', (
+  testWidgets('the settings show the target, and the commission the band rate', (
     tester,
   ) async {
     final api = _RowsApi({
-      '/commissions/entries': [
+      '/commissions/reps': [
         {
-          'id': 'e1',
-          'invoiceNumber': 'INV-1',
-          'documentDate': '2026-02-03',
-          'repEn': 'Rep',
-          'basis': '1000',
-          'ratePercent': '5',
-          'amount': '50',
-          'status': 'ACCRUED',
-          'kind': 'SALE',
+          'id': 'r1',
+          'nameEn': 'Ali',
+          'nameAr': 'علي',
+          'ratePercent': '2.5',
+          'monthlyTarget': '500000',
+          'customerCount': 4,
+          'active': true,
         },
       ],
+      '/commissions/tiers': [
+        {'id': 't1', 'fromPercent': '50', 'ratePercent': '1'},
+      ],
+    }, {
+      'month': '2026-03',
+      'items': [
+        {
+          'repId': 'r1',
+          'repEn': 'Ali',
+          'repAr': 'علي',
+          'monthlyTarget': 500000,
+          'customerCount': 4,
+          'documents': 3,
+          'basis': 310000,
+          'achievementPercent': 62,
+          'ratePercent': 1,
+          'commission': 3100,
+          'due': 3100,
+          'paid': 0,
+        },
+      ],
+      'totals': {'basis': 310000, 'commission': 3100, 'due': 3100, 'paid': 0},
     });
     await _pump(tester, api, const CommissionsScreen());
 
-    expect(find.textContaining('February 3, 2026'), findsOneWidget);
-    expect(find.textContaining('1,000.00'), findsWidgets);
-    expect(find.textContaining('50.00'), findsWidgets);
+    // Settings first: the rep with the target the bands are measured against.
+    expect(find.text('Ali'), findsWidgets);
+    expect(find.textContaining('500,000.00'), findsWidgets);
+    expect(find.textContaining('62%'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('commission-section-1')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('62%'), findsWidgets);
+    expect(find.textContaining('3,100.00'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

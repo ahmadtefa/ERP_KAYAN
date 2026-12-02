@@ -1,4 +1,16 @@
-import { commissionPiasters, CommissionError, invoiceBasis, money, parseRate, payoutTotal, rateToPercent, toPiasters } from './commission-rules';
+import {
+  achievementScaled,
+  commissionPiasters,
+  CommissionError,
+  invoiceBasis,
+  money,
+  parseRate,
+  parseTierFrom,
+  payoutTotal,
+  rateToPercent,
+  tierRate,
+  toPiasters,
+} from './commission-rules';
 
 describe('commission rules', () => {
   it('parses rates strictly', () => {
@@ -30,6 +42,37 @@ describe('commission rules', () => {
     expect(toPiasters('12.34')).toBe(1234);
     expect(toPiasters('-5')).toBe(-500);
     expect(() => toPiasters('1.2.3')).toThrow(CommissionError);
+  });
+
+  it('reads band starts strictly', () => {
+    expect(parseTierFrom('25')).toBe(250000);
+    expect(parseTierFrom('0')).toBe(0);
+    expect(parseTierFrom('1000')).toBe(10_000_000);
+    expect(parseTierFrom('12.5')).toBe(125000);
+    for (const bad of ['', '-1', '1000.0001', 'abc', '1,5', null]) expect(() => parseTierFrom(bad)).toThrow(CommissionError);
+  });
+  it('measures how much of the target was reached', () => {
+    expect(achievementScaled(31000000, 50000000)).toBe(620000); // 310,000 of 500,000 = 62%
+    expect(achievementScaled(1000000, 1000000)).toBe(1000000); // exactly the target = 100%
+    expect(achievementScaled(2000000, 1000000)).toBe(2000000); // double the target = 200%
+    expect(achievementScaled(0, 1000000)).toBe(0);
+    expect(achievementScaled(1000000, 0)).toBe(0); // no target, no achievement
+    expect(achievementScaled(-5000, 1000000)).toBe(-5000); // returns bring it below zero
+  });
+  it('applies the band reached to all of the sales', () => {
+    const bands = [
+      { from: 0, rate: 0 },
+      { from: 250000, rate: 5000 }, // 25% -> 0.5%
+      { from: 500000, rate: 10000 }, // 50% -> 1%
+      { from: 1000000, rate: 20000 }, // 100% -> 2%
+    ];
+    expect(tierRate(bands, 100000)).toBe(0); // 10% reaches only the first band
+    expect(tierRate(bands, 250000)).toBe(5000); // exactly 25%
+    expect(tierRate(bands, 499999)).toBe(5000);
+    expect(tierRate(bands, 620000)).toBe(10000); // 62% -> 1%
+    expect(tierRate(bands, 1500000)).toBe(20000); // 150% -> 2%
+    expect(tierRate([], 620000)).toBe(0); // no bands, nothing earned
+    expect(tierRate([{ from: 250000, rate: 5000 }], 100000)).toBe(0); // below the first band
   });
   it('nets returns in a payout and refuses zero or negative', () => {
     expect(payoutTotal([{ id: 'a', amountPiasters: 5000 }, { id: 'b', amountPiasters: -1000 }])).toBe(4000);

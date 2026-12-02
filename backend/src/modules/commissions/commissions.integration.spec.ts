@@ -100,12 +100,14 @@ const vmReady =
     expect(r).toMatchObject({ amount: '50.00', ratePercent: 10 });
   });
 
-  it('lists entries and what is still unassigned', async () => {
+  it('lists entries, and takes a return back by itself once its invoice has a rep', async () => {
     const e = await svc.listEntries(COMPANY, { repId: rep });
-    expect(e.items).toHaveLength(3);
-    expect(e.totals).toEqual({ accrued: 72.5, paid: 0 });
+    // SI-1, CN-1, SI-2, and CN-2 which is taken back automatically because the
+    // invoice it returns, SI-2, now carries commission.
+    expect(e.items).toHaveLength(4);
+    expect(e.totals).toEqual({ accrued: 67.5, paid: 0 });
     const u = await svc.unassigned(COMPANY, {});
-    expect(u.items.map((i) => i.invoiceNumber)).toEqual(['CN-2']);
+    expect(u.items.map((i) => i.invoiceNumber)).toEqual([]);
   });
 
   it('refuses removing a sale while its return carries commission', async () => {
@@ -118,17 +120,17 @@ const vmReady =
     await expect(svc.payout(COMPANY, USER, BRANCH, { ...ACCOUNTS, repId: rep, from: '2026-04-01', to: '2026-04-30' })).rejects.toMatchObject({ response: { field: 'from' } });
     await expect(svc.payout(COMPANY, USER, BRANCH, { ...ACCOUNTS, repId: rep, from: '2026-03-31', to: '2026-03-01' })).rejects.toMatchObject({ response: { field: 'from' } });
     const p = await svc.payout(COMPANY, USER, BRANCH, { ...ACCOUNTS, repId: rep, from: '2026-03-01', to: '2026-03-31', note: 'March' });
-    expect(p).toMatchObject({ amount: '72.50', entries: 3 });
+    expect(p).toMatchObject({ amount: '67.50', entries: 4 });
     const lines = await prisma.$queryRawUnsafe(`SELECT l."accountId", l.debit::text AS debit, l.credit::text AS credit, e.status::text AS status, e."sourceType", e."sourceId"
       FROM journal_lines l JOIN journal_entries e ON e.id = l."journalEntryId" WHERE e.id = '${p.journalEntryId}' ORDER BY l.debit DESC`);
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toMatchObject({ accountId: ACC_EXP, debit: '72.5000', status: 'POSTED', sourceType: 'COMMISSION_PAYOUT', sourceId: p.id });
-    expect(lines[1]).toMatchObject({ accountId: ACC_CASH, credit: '72.5000' });
+    expect(lines[0]).toMatchObject({ accountId: ACC_EXP, debit: '67.5000', status: 'POSTED', sourceType: 'COMMISSION_PAYOUT', sourceId: p.id });
+    expect(lines[1]).toMatchObject({ accountId: ACC_CASH, credit: '67.5000' });
     const [link] = await prisma.$queryRawUnsafe(`SELECT "journalEntryId" FROM commission_payouts WHERE id = '${p.id}'`);
     expect(link.journalEntryId).toBe(p.journalEntryId);
     await expect(svc.payout(COMPANY, USER, BRANCH, { ...ACCOUNTS, repId: rep, from: '2026-03-01', to: '2026-03-31' })).rejects.toMatchObject({ response: { field: 'from' } });
     const e = await svc.listEntries(COMPANY, { repId: rep, status: 'PAID' });
-    expect(e.items).toHaveLength(3);
+    expect(e.items).toHaveLength(4);
     await expect(svc.removeEntry(COMPANY, USER, e.items[0].id)).rejects.toMatchObject({ response: { code: 'COMMISSION_PAID' } });
     expect((await svc.listPayouts(COMPANY)).items).toHaveLength(1);
   });

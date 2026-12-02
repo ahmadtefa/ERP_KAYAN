@@ -56,3 +56,45 @@ export function payoutTotal(entries: PayoutEntry[]): number {
   if (total <= 0) throw new CommissionError('Returns cancel the commission for that period, so there is nothing to pay', 'COMMISSION_RETURNS_CANCEL');
   return total;
 }
+
+/**
+ * A band's starting achievement, from 0 to 1000 percent of the target, as an
+ * integer of 1/10000 percent. Above 100 is a rep who beat the target.
+ */
+export function parseTierFrom(input: unknown): number {
+  const text = String(input ?? '').trim();
+  if (!/^\d{1,4}(\.\d{1,4})?$/.test(text)) throw new CommissionError('Enter an achievement from 0 to 1000 (up to 4 decimals)');
+  const scaled = Math.round(Number(text) * 10000);
+  if (scaled > 10_000_000) throw new CommissionError('Enter an achievement from 0 to 1000 (up to 4 decimals)');
+  return scaled;
+}
+
+/** How much of the target a basis reached, as an integer of 1/10000 percent. */
+export function achievementScaled(basisPiasters: number, targetPiasters: number): number {
+  if (targetPiasters <= 0) return 0;
+  const num = BigInt(basisPiasters) * 1_000_000n;
+  const den = BigInt(targetPiasters);
+  const neg = num < 0n;
+  const abs = neg ? -num : num;
+  const q = (abs * 2n + den) / (den * 2n);
+  return Number(neg ? -q : q);
+}
+
+export interface TierBand { from: number; rate: number }
+
+/**
+ * The rate of the band the achievement falls in: the band with the largest
+ * starting achievement not above it. Below the first band, nothing is earned.
+ * The rate is applied to all of the rep's sales for the period.
+ */
+export function tierRate(bands: TierBand[], achievement: number): number {
+  let chosen = 0;
+  let best = -1;
+  for (const b of bands) {
+    if (b.from <= achievement && b.from > best) {
+      best = b.from;
+      chosen = b.rate;
+    }
+  }
+  return chosen;
+}

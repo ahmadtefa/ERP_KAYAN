@@ -32,6 +32,7 @@ type PartyRow = {
   taxNumber: string | null;
   address: string | null;
   creditLimit?: Prisma.Decimal | null;
+  salesRepId?: string | null;
   paymentTermMethod?: string | null;
   paymentTermConfig?: unknown;
   isActive: boolean;
@@ -730,6 +731,9 @@ export class PartiesService {
     if (kind === 'customer' && dto.creditLimit !== undefined) {
       data.creditLimit = this.money(dto.creditLimit, 'creditLimit');
     }
+    if (kind === 'customer' && dto.salesRepId !== undefined) {
+      data.salesRepId = await this.repFor(companyId, dto.salesRepId);
+    }
     let chosenMethod: string | null = null;
     if (kind === 'customer') {
       const method = (dto.paymentTermMethod as string | undefined) ?? (await this.lastTermMethod(companyId));
@@ -788,6 +792,9 @@ export class PartiesService {
     }
     if (kind === 'customer' && dto.creditLimit !== undefined) {
       data.creditLimit = this.money(dto.creditLimit, 'creditLimit');
+    }
+    if (kind === 'customer' && dto.salesRepId !== undefined) {
+      data.salesRepId = await this.repFor(companyId, dto.salesRepId);
     }
     if (dto.paymentTermDays !== undefined) {
       data.paymentTermDays = this.paymentTerm(dto.paymentTermDays);
@@ -919,6 +926,17 @@ export class PartiesService {
     return d;
   }
 
+  /// The rep a customer is put under: an active rep of this company, or none.
+  private async repFor(companyId: string, value: unknown): Promise<string | null> {
+    const raw = value === null || value === undefined ? '' : String(value).trim();
+    if (!raw) return null;
+    const [rep] = await this.prisma.$queryRaw<{ id: string; active: boolean }[]>(Prisma.sql`
+      SELECT id, active FROM sales_reps WHERE id = ${raw}::uuid AND "companyId" = ${companyId}::uuid`);
+    if (!rep) throw fieldErrorsOf({ salesRepId: 'هذا المندوب غير موجود' });
+    if (!rep.active) throw fieldErrorsOf({ salesRepId: 'هذا المندوب متوقف' });
+    return rep.id;
+  }
+
   private toResponse(row: PartyRow) {
     return {
       id: row.id,
@@ -937,6 +955,7 @@ export class PartiesService {
         row.creditLimit !== undefined && row.creditLimit !== null
           ? row.creditLimit.toFixed(MONEY_SCALE)
           : undefined,
+      salesRepId: row.salesRepId ?? null,
       isActive: row.isActive,
       notes: row.notes,
       createdAt: row.createdAt.toISOString(),

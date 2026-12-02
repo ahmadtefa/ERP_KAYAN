@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../../core/json/amount_format.dart';
 
 import '../../../app/theme/design_tokens.dart';
+import '../../../core/json/amount_format.dart';
 import '../../../core/json/json_utils.dart';
 import '../../../shared/widgets/form_sheet.dart';
 import '../../../shared/widgets/records_table.dart';
@@ -12,26 +12,28 @@ import '../../auth/presentation/providers/auth_providers.dart';
 import '../../common/presentation/providers/resource_providers.dart';
 import '../../common/presentation/screens/module_scaffold.dart';
 
-/// Sales-rep commissions: the reps and their rates, what each posted invoice
-/// earned, the invoices still without a rep, and what has been paid out.
-final commissionEntriesProvider = AsyncNotifierProvider<CommissionEntriesController, List<Json>>(CommissionEntriesController.new);
+/// Sales-rep commissions, in two sections the way the business asked for them:
+/// the settings (each rep's monthly target and the achievement bands) and the
+/// commission itself (what each rep earned in a month, and paying it out).
 final commissionRepsProvider = AsyncNotifierProvider<CommissionRepsController, List<Json>>(CommissionRepsController.new);
-final commissionUnassignedProvider = AsyncNotifierProvider<CommissionUnassignedController, List<Json>>(CommissionUnassignedController.new);
+final commissionTiersProvider = AsyncNotifierProvider<CommissionTiersController, List<Json>>(CommissionTiersController.new);
 final commissionPayoutsProvider = AsyncNotifierProvider<CommissionPayoutsController, List<Json>>(CommissionPayoutsController.new);
+final commissionUnassignedProvider = AsyncNotifierProvider<CommissionUnassignedController, List<Json>>(CommissionUnassignedController.new);
 
-class CommissionEntriesController extends JsonListController {
-  @override
-  String get resourcePath => '/commissions/entries';
-}
+/// One month's earnings, straight from the server: the target, the sales before
+/// VAT, how much of the target that is, the band's rate and the commission.
+final commissionSummaryProvider = FutureProvider.autoDispose.family<Json, String>((ref, month) {
+  return ref.read(apiClientProvider).get('/commissions/summary?month=$month');
+});
 
 class CommissionRepsController extends JsonListController {
   @override
   String get resourcePath => '/commissions/reps';
 }
 
-class CommissionUnassignedController extends JsonListController {
+class CommissionTiersController extends JsonListController {
   @override
-  String get resourcePath => '/commissions/unassigned';
+  String get resourcePath => '/commissions/tiers';
 }
 
 class CommissionPayoutsController extends JsonListController {
@@ -39,29 +41,30 @@ class CommissionPayoutsController extends JsonListController {
   String get resourcePath => '/commissions/payouts';
 }
 
-/// What a payout of the unpaid entries would come to, in piasters, sales net of
-/// returns. The server works the real figure; this is only the preview.
-int unpaidNetPiasters(List<Json> entries, {String? repId}) {
-  var total = 0;
-  for (final e in entries) {
-    if (text(e, 'status') != 'ACCRUED') continue;
-    if (repId != null && text(e, 'repId') != repId) continue;
-    final amount = e['amount'];
-    final value = amount is num ? amount.toDouble() : double.tryParse('$amount') ?? 0;
-    total += (value * 100).round();
-  }
-  return total;
+class CommissionUnassignedController extends JsonListController {
+  @override
+  String get resourcePath => '/commissions/unassigned';
 }
 
-String piastersText(int piasters) => (piasters / 100).toStringAsFixed(2);
+/// A percentage as a reader says it: 62, 0.5, 1.25.
+String percentText(Object? value) {
+  final n = value is num ? value.toDouble() : double.tryParse('$value');
+  if (n == null) return '—';
+  final text = n.toStringAsFixed(4);
+  return '${text.replaceFirst(RegExp(r'\.?0+$'), '')}%';
+}
+
+String moneyText(Object? value) => formatAmount(asString(value));
+
+String _monthKey(DateTime month) => '${month.year}-${month.month.toString().padLeft(2, '0')}';
+String _monthFirst(DateTime month) => '${_monthKey(month)}-01';
+String _monthLast(DateTime month) => '${_monthKey(month)}-${DateTime(month.year, month.month + 1, 0).day.toString().padLeft(2, '0')}';
 
 /// A date the way a reader says it: 3 فبراير 2026, or 3 February 2026.
 String _dateLabel(BuildContext context, String raw) {
   final parsed = DateTime.tryParse(raw);
   if (parsed == null) return raw;
-  return DateFormat.yMMMMd(
-    Localizations.localeOf(context).toLanguageTag(),
-  ).format(parsed);
+  return DateFormat.yMMMMd(Localizations.localeOf(context).toLanguageTag()).format(parsed);
 }
 
 class CommissionsScreen extends ConsumerStatefulWidget {
@@ -72,30 +75,36 @@ class CommissionsScreen extends ConsumerStatefulWidget {
 }
 
 class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
-  String _view = 'entries';
+  /// 0 is the settings, 1 is the commission.
+  int _section = 0;
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
 
   bool get _arabic => Localizations.localeOf(context).languageCode == 'ar';
 
   String _name(Json r, {String en = 'nameEn', String ar = 'nameAr'}) =>
       _arabic ? text(r, ar, fallback: text(r, en)) : text(r, en, fallback: text(r, ar));
 
+  bool get _canManage => ref.watch(currentUserProvider)?.can('commissions.manage') ?? false;
+
   void _reloadAll() {
-    ref.invalidate(commissionEntriesProvider);
     ref.invalidate(commissionRepsProvider);
-    ref.invalidate(commissionUnassignedProvider);
+    ref.invalidate(commissionTiersProvider);
     ref.invalidate(commissionPayoutsProvider);
+    ref.invalidate(commissionUnassignedProvider);
+    ref.invalidate(commissionSummaryProvider);
+  }
+
+  void _reloadCommission() {
+    ref.invalidate(commissionUnassignedProvider);
+    ref.invalidate(commissionSummaryProvider);
+  }
+
+  void _shiftMonth(int months) {
+    setState(() => _month = DateTime(_month.year, _month.month + months));
   }
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(currentUserProvider);
-    final canManage = user?.can('commissions.manage') ?? false;
-    final labels = {
-      'entries': _arabic ? 'العمولات' : 'Commissions',
-      'reps': _arabic ? 'المندوبون' : 'Reps',
-      'unassigned': _arabic ? 'فواتير بلا مندوب' : 'Invoices without a rep',
-      'payouts': _arabic ? 'المصروف' : 'Paid out',
-    };
     return ModuleScaffold(
       title: _arabic ? 'عمولات المندوبين' : 'Sales-rep commissions',
       eyebrow: _arabic ? 'المبيعات' : 'Sales',
@@ -103,17 +112,26 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          if (canManage && _view == 'reps')
+          if (_canManage && _section == 0)
             FilledButton.icon(
+              key: const ValueKey('commission-new-rep'),
               onPressed: () => _repForm(null),
-              icon: const Icon(Icons.add, size: 18),
+              icon: const Icon(Icons.person_add_alt_outlined, size: 18),
               label: Text(_arabic ? 'مندوب جديد' : 'New rep'),
             ),
-          if (canManage && _view == 'entries')
-            FilledButton.icon(
-              onPressed: _payout,
-              icon: const Icon(Icons.payments_outlined, size: 18),
-              label: Text(_arabic ? 'صرف عمولة' : 'Pay out'),
+          if (_canManage && _section == 1)
+            OutlinedButton.icon(
+              key: const ValueKey('commission-unassigned'),
+              onPressed: _showUnassigned,
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: Text(_arabic ? 'فواتير بلا مندوب' : 'Invoices without a rep'),
+            ),
+          if (_section == 1)
+            OutlinedButton.icon(
+              key: const ValueKey('commission-payouts'),
+              onPressed: _showPayouts,
+              icon: const Icon(Icons.history, size: 18),
+              label: Text(_arabic ? 'سجل الصرف' : 'Paid out'),
             ),
           IconButton(
             tooltip: _arabic ? 'تحديث' : 'Refresh',
@@ -126,150 +144,261 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            child: Row(
               children: [
-                for (final v in labels.entries)
-                  ChoiceChip(
-                    key: ValueKey('commission-view-${v.key}'),
-                    label: Text(v.value),
-                    selected: _view == v.key,
-                    onSelected: (_) => setState(() => _view = v.key),
+                for (final entry in [
+                  (0, _arabic ? 'الإعدادات' : 'Settings', Icons.tune),
+                  (1, _arabic ? 'العمولة' : 'Commission', Icons.payments_outlined),
+                ])
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: ChoiceChip(
+                      key: ValueKey('commission-section-${entry.$1}'),
+                      avatar: Icon(entry.$3, size: 18),
+                      label: Text(entry.$2),
+                      selected: _section == entry.$1,
+                      onSelected: (_) => setState(() => _section = entry.$1),
+                    ),
                   ),
               ],
             ),
           ),
-          Expanded(child: switch (_view) {
-            'reps' => _reps(canManage),
-            'unassigned' => _unassigned(canManage),
-            'payouts' => _payouts(),
-            _ => _entries(),
-          }),
+          Expanded(child: _section == 0 ? _settings() : _commission()),
         ],
       ),
     );
   }
 
-  Widget _entries() {
-    final async = ref.watch(commissionEntriesProvider);
-    return AsyncStateView<List<Json>>(
-      value: async,
-      onRetry: () => ref.read(commissionEntriesProvider.notifier).reload(),
-      isEmpty: (rows) => rows.isEmpty,
-      emptyMessage: _arabic ? 'لا توجد عمولات بعد. اربط فاتورة بمندوب من تبويب «فواتير بلا مندوب».' : 'No commissions yet. Put an invoice under a rep from "Invoices without a rep".',
-      data: (rows) => RecordsTable(
-        rows: rows,
-        columns: [
-          ColumnSpec(_arabic ? 'المستند' : 'Document', value: (r) => text(r, 'invoiceNumber'), emphasise: true),
-          ColumnSpec(_arabic ? 'التاريخ' : 'Date', value: (r) => _dateLabel(context, text(r, 'documentDate'))),
-          ColumnSpec(_arabic ? 'المندوب' : 'Rep', value: (r) => _name(r, en: 'repEn', ar: 'repAr')),
-          ColumnSpec(_arabic ? 'قبل الضريبة' : 'Before VAT', value: (r) => formatAmount(asString(r['basis']))),
-          ColumnSpec(_arabic ? 'النسبة %' : 'Rate %', value: (r) => '${r['ratePercent']}'),
-          ColumnSpec(
-            _arabic ? 'العمولة' : 'Commission',
-            value: (r) => formatAmount(asString(r['amount'])),
-            tone: (r) => text(r, 'kind') == 'RETURN' ? AppTone.warning : AppTone.neutral,
-          ),
-          ColumnSpec(
-            _arabic ? 'الحالة' : 'Status',
-            value: (r) => text(r, 'status') == 'PAID' ? (_arabic ? 'مصروفة' : 'Paid') : (_arabic ? 'مستحقة' : 'Due'),
-            tone: (r) => text(r, 'status') == 'PAID' ? AppTone.success : AppTone.neutral,
-          ),
-        ],
-        actions: (row) => [
-          if ((ref.read(currentUserProvider)?.can('commissions.manage') ?? false) && text(row, 'status') == 'ACCRUED')
-            IconButton(
-              key: ValueKey('commission-remove-${text(row, 'id')}'),
-              tooltip: _arabic ? 'إزالة من المندوب' : 'Take off the rep',
-              icon: const Icon(Icons.link_off, size: 20),
-              onPressed: () => _remove(row),
+  // ------------------------------------------------------------- settings
+
+  Widget _settings() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(flex: 3, child: _reps()),
+        const Divider(height: 1),
+        Expanded(flex: 3, child: _tiers()),
+      ],
+    );
+  }
+
+  Widget _sectionHeader(String title, String subtitle, {Widget? action}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleMedium),
+                if (subtitle.isNotEmpty)
+                  Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+              ],
             ),
+          ),
+          ?action,
         ],
       ),
     );
   }
 
-  Widget _reps(bool canManage) {
+  Widget _reps() {
     final async = ref.watch(commissionRepsProvider);
-    return AsyncStateView<List<Json>>(
-      value: async,
-      onRetry: () => ref.read(commissionRepsProvider.notifier).reload(),
-      isEmpty: (rows) => rows.isEmpty,
-      emptyMessage: _arabic ? 'لا يوجد مندوبون. أضف مندوبًا بنسبة عمولته.' : 'No reps yet. Add a rep with a commission rate.',
-      data: (rows) => RecordsTable(
-        rows: rows,
-        columns: [
-          ColumnSpec(_arabic ? 'المندوب' : 'Rep', value: _name, emphasise: true),
-          ColumnSpec(_arabic ? 'النسبة %' : 'Rate %', value: (r) => '${r['ratePercent']}'),
-          ColumnSpec(
-            _arabic ? 'الحالة' : 'Status',
-            value: (r) => r['active'] == false ? (_arabic ? 'متوقف' : 'Inactive') : (_arabic ? 'يعمل' : 'Active'),
-            tone: (r) => r['active'] == false ? AppTone.neutral : AppTone.success,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeader(
+          _arabic ? 'المندوبون والمستهدف' : 'Reps and their target',
+          _arabic
+              ? 'المستهدف الشهري لكل مندوب، وعدد العملاء المرتبطين به. بلا مستهدف تُطبق النسبة الثابتة.'
+              : 'Each rep\'s monthly target and how many customers buy through them. With no target the flat rate applies.',
+        ),
+        Expanded(
+          child: AsyncStateView<List<Json>>(
+            value: async,
+            onRetry: () => ref.read(commissionRepsProvider.notifier).reload(),
+            isEmpty: (rows) => rows.isEmpty,
+            emptyMessage: _arabic ? 'لا يوجد مندوبون. أضف مندوبًا بمستهدفه الشهري.' : 'No reps yet. Add a rep with their monthly target.',
+            data: (rows) => RecordsTable(
+              rows: rows,
+              columns: [
+                ColumnSpec(_arabic ? 'المندوب' : 'Rep', value: _name, emphasise: true),
+                ColumnSpec(_arabic ? 'المستهدف الشهري' : 'Monthly target', value: (r) => moneyText(r['monthlyTarget']), numeric: true),
+                ColumnSpec(_arabic ? 'العملاء' : 'Customers', value: (r) => '${r['customerCount'] ?? 0}', numeric: true),
+                ColumnSpec(_arabic ? 'النسبة الثابتة' : 'Flat rate', value: (r) => percentText(r['ratePercent']), numeric: true),
+                ColumnSpec(
+                  _arabic ? 'الحالة' : 'Status',
+                  value: (r) => r['active'] == false ? (_arabic ? 'متوقف' : 'Inactive') : (_arabic ? 'يعمل' : 'Active'),
+                  tone: (r) => r['active'] == false ? AppTone.neutral : AppTone.success,
+                ),
+              ],
+              actions: (row) => [
+                if (_canManage)
+                  IconButton(
+                    key: ValueKey('rep-edit-${text(row, 'id')}'),
+                    tooltip: _arabic ? 'تعديل' : 'Edit',
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: () => _repForm(row),
+                  ),
+              ],
+            ),
           ),
-        ],
-        actions: (row) => [
-          if (canManage)
-            IconButton(
-              key: ValueKey('rep-edit-${text(row, 'id')}'),
-              tooltip: _arabic ? 'تعديل' : 'Edit',
-              icon: const Icon(Icons.edit_outlined, size: 20),
-              onPressed: () => _repForm(row),
-            ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _unassigned(bool canManage) {
-    final async = ref.watch(commissionUnassignedProvider);
-    return AsyncStateView<List<Json>>(
-      value: async,
-      onRetry: () => ref.read(commissionUnassignedProvider.notifier).reload(),
-      isEmpty: (rows) => rows.isEmpty,
-      emptyMessage: _arabic ? 'كل المستندات المرحّلة لها مندوب.' : 'Every posted document has a rep.',
-      data: (rows) => RecordsTable(
-        rows: rows,
-        columns: [
-          ColumnSpec(_arabic ? 'المستند' : 'Document', value: (r) => text(r, 'invoiceNumber'), emphasise: true),
-          ColumnSpec(_arabic ? 'النوع' : 'Type', value: (r) => text(r, 'documentType') == 'CREDIT_NOTE' ? (_arabic ? 'إشعار دائن' : 'Credit note') : (_arabic ? 'فاتورة' : 'Invoice')),
-          ColumnSpec(_arabic ? 'التاريخ' : 'Date', value: (r) => text(r, 'invoiceDate')),
-          ColumnSpec(_arabic ? 'العميل' : 'Customer', value: (r) => _name(r, en: 'customerEn', ar: 'customerAr')),
-          ColumnSpec(_arabic ? 'قبل الضريبة' : 'Before VAT', value: (r) => formatAmount(asString(r['basis']))),
-        ],
-        actions: (row) => [
-          if (canManage)
-            IconButton(
-              key: ValueKey('commission-assign-${text(row, 'id')}'),
-              tooltip: text(row, 'documentType') == 'CREDIT_NOTE' ? (_arabic ? 'خصم من مندوب الفاتورة' : 'Take back from the invoice rep') : (_arabic ? 'ربط بمندوب' : 'Put under a rep'),
-              icon: const Icon(Icons.person_add_alt_outlined, size: 20),
-              onPressed: () => _assign(row),
+  Widget _tiers() {
+    final async = ref.watch(commissionTiersProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeader(
+          _arabic ? 'شرائح العمولة' : 'Commission bands',
+          _arabic
+              ? 'نسبة تحقيق المستهدف ← نسبة العمولة. النسبة المقابلة للشريحة تُطبق على كل مبيعات الشهر.'
+              : 'Achievement of the target -> commission rate. The rate of the band reached applies to all the month\'s sales.',
+          action: _canManage
+              ? TextButton.icon(
+                  key: const ValueKey('commission-new-tier'),
+                  onPressed: _tierForm,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(_arabic ? 'شريحة' : 'Band'),
+                )
+              : null,
+        ),
+        Expanded(
+          child: AsyncStateView<List<Json>>(
+            value: async,
+            onRetry: () => ref.read(commissionTiersProvider.notifier).reload(),
+            isEmpty: (rows) => rows.isEmpty,
+            emptyMessage: _arabic
+                ? 'لا توجد شرائح. أضف شريحة مثل 50% ← 1%.'
+                : 'No bands yet. Add one such as 50% -> 1%.',
+            data: (rows) => RecordsTable(
+              rows: rows,
+              columns: [
+                ColumnSpec(_arabic ? 'عند تحقيق' : 'At achievement', value: (r) => percentText(r['fromPercent']), numeric: true, emphasise: true),
+                ColumnSpec(_arabic ? 'العمولة' : 'Commission', value: (r) => percentText(r['ratePercent']), numeric: true),
+              ],
+              actions: (row) => [
+                if (_canManage)
+                  IconButton(
+                    key: ValueKey('tier-edit-${text(row, 'id')}'),
+                    tooltip: _arabic ? 'تعديل' : 'Edit',
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: () => _tierForm(row),
+                  ),
+                if (_canManage)
+                  IconButton(
+                    key: ValueKey('tier-delete-${text(row, 'id')}'),
+                    tooltip: _arabic ? 'حذف' : 'Delete',
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    onPressed: () => _deleteTier(row),
+                  ),
+              ],
             ),
-        ],
-      ),
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _payouts() {
-    final async = ref.watch(commissionPayoutsProvider);
-    return AsyncStateView<List<Json>>(
-      value: async,
-      onRetry: () => ref.read(commissionPayoutsProvider.notifier).reload(),
-      isEmpty: (rows) => rows.isEmpty,
-      emptyMessage: _arabic ? 'لم تُصرف عمولات بعد.' : 'Nothing has been paid out yet.',
-      data: (rows) => RecordsTable(
-        rows: rows,
-        columns: [
-          ColumnSpec(_arabic ? 'المندوب' : 'Rep', value: (r) => _name(r, en: 'repEn', ar: 'repAr'), emphasise: true),
-          ColumnSpec(_arabic ? 'من' : 'From', value: (r) => text(r, 'from')),
-          ColumnSpec(_arabic ? 'إلى' : 'To', value: (r) => text(r, 'to')),
-          ColumnSpec(_arabic ? 'المبلغ' : 'Amount', value: (r) => formatAmount(asString(r['amount']))),
-          ColumnSpec(_arabic ? 'عدد المستندات' : 'Documents', value: (r) => '${r['entryCount']}'),
-          ColumnSpec(_arabic ? 'ملاحظة' : 'Note', value: (r) => text(r, 'note')),
-        ],
-      ),
+  // ----------------------------------------------------------- commission
+
+  Widget _commission() {
+    final month = _monthKey(_month);
+    final async = ref.watch(commissionSummaryProvider(month));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Row(
+            children: [
+              IconButton(
+                key: const ValueKey('commission-month-prev'),
+                tooltip: _arabic ? 'الشهر السابق' : 'Previous month',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: () => _shiftMonth(-1),
+              ),
+              Text(
+                DateFormat.yMMMM(Localizations.localeOf(context).toLanguageTag()).format(_month),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              IconButton(
+                key: const ValueKey('commission-month-next'),
+                tooltip: _arabic ? 'الشهر التالي' : 'Next month',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () => _shiftMonth(1),
+              ),
+              const Spacer(),
+              if (async.value != null)
+                Text(
+                  _arabic
+                      ? 'المستحق: ${moneyText(async.value!['totals']?['due'])}'
+                      : 'Due: ${moneyText(async.value!['totals']?['due'])}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: AsyncStateView<Json>(
+            value: async,
+            onRetry: () => ref.invalidate(commissionSummaryProvider(month)),
+            data: (data) {
+              final rows = (data['items'] as List? ?? const []).cast<Json>();
+              if (rows.isEmpty) {
+                return Center(
+                  child: Text(_arabic ? 'لا يوجد مندوبون بعد.' : 'No reps yet.'),
+                );
+              }
+              return RecordsTable(
+                rows: rows,
+                columns: [
+                  ColumnSpec(_arabic ? 'المندوب' : 'Rep', value: _name, emphasise: true),
+                  ColumnSpec(_arabic ? 'المستهدف' : 'Target', value: (r) => moneyText(r['monthlyTarget']), numeric: true),
+                  ColumnSpec(_arabic ? 'المبيعات قبل الضريبة' : 'Sales before VAT', value: (r) => moneyText(r['basis']), numeric: true),
+                  ColumnSpec(
+                    _arabic ? 'التحقيق' : 'Achieved',
+                    value: (r) => r['achievementPercent'] == null ? (_arabic ? 'بلا مستهدف' : 'No target') : percentText(r['achievementPercent']),
+                    numeric: true,
+                  ),
+                  ColumnSpec(_arabic ? 'نسبة العمولة' : 'Rate', value: (r) => percentText(r['ratePercent']), numeric: true),
+                  ColumnSpec(_arabic ? 'العمولة' : 'Commission', value: (r) => moneyText(r['commission']), numeric: true),
+                  ColumnSpec(
+                    _arabic ? 'المستحق' : 'Due',
+                    value: (r) => moneyText(r['due']),
+                    numeric: true,
+                    tone: (r) => (r['due'] is num && (r['due'] as num) > 0) ? AppTone.success : AppTone.neutral,
+                  ),
+                ],
+                actions: (row) => [
+                  IconButton(
+                    key: ValueKey('commission-documents-${text(row, 'repId')}'),
+                    tooltip: _arabic ? 'المستندات' : 'Documents',
+                    icon: const Icon(Icons.receipt_long_outlined, size: 20),
+                    onPressed: () => _showRepDocuments(row),
+                  ),
+                  if (_canManage && row['due'] is num && (row['due'] as num) > 0)
+                    IconButton(
+                      key: ValueKey('commission-pay-${text(row, 'repId')}'),
+                      tooltip: _arabic ? 'صرف العمولة' : 'Pay the commission',
+                      icon: const Icon(Icons.payments_outlined, size: 20),
+                      onPressed: () => _payout(row),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
+
+  // --------------------------------------------------------------- forms
 
   Future<void> _repForm(Json? rep) async {
     final editing = rep != null;
@@ -279,18 +408,32 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
       submitLabel: _arabic ? 'حفظ' : 'Save',
       initial: rep == null
           ? const <String, dynamic>{}
-          : <String, dynamic>{'nameEn': text(rep, 'nameEn'), 'nameAr': text(rep, 'nameAr'), 'ratePercent': '${rep['ratePercent']}', 'active': rep['active'] != false},
+          : <String, dynamic>{
+              'nameEn': text(rep, 'nameEn'),
+              'nameAr': text(rep, 'nameAr'),
+              'ratePercent': '${rep['ratePercent']}',
+              'monthlyTarget': '${rep['monthlyTarget'] ?? 0}',
+              'active': rep['active'] != false,
+            },
       fields: [
         FieldSpec('nameEn', _arabic ? 'الاسم بالإنجليزية' : 'Name in English', required: true, maxLength: 120),
         FieldSpec('nameAr', _arabic ? 'الاسم بالعربية' : 'Name in Arabic', required: true, maxLength: 120),
         FieldSpec(
+          'monthlyTarget',
+          _arabic ? 'المستهدف الشهري' : 'Monthly target',
+          kind: FieldKind.decimal,
+          helper: _arabic
+              ? 'مبيعات الشهر قبل الضريبة التي يقاس عليها تحقيق المستهدف. صفر يعني بلا مستهدف.'
+              : 'The month\'s sales before VAT the achievement is measured against. Zero means no target.',
+        ),
+        FieldSpec(
           'ratePercent',
-          _arabic ? 'نسبة العمولة %' : 'Commission rate %',
+          _arabic ? 'النسبة الثابتة %' : 'Flat rate %',
           kind: FieldKind.decimal,
           required: true,
           helper: _arabic
-              ? 'من 0 إلى 100. التغيير يسري على المستندات التي تُربط بعده فقط.'
-              : 'From 0 to 100. A change applies only to documents put under the rep afterwards.',
+              ? 'تُستخدم فقط إذا لم يُحدَّد مستهدف. مع المستهدف تحدد النسبة شريحة التحقيق.'
+              : 'Used only when no target is set. With a target, the band sets the rate.',
         ),
         if (editing) FieldSpec('active', _arabic ? 'يعمل' : 'Active', kind: FieldKind.toggle),
       ],
@@ -299,10 +442,11 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
           'nameEn': text(values, 'nameEn').trim(),
           'nameAr': text(values, 'nameAr').trim(),
           'ratePercent': text(values, 'ratePercent').trim(),
+          'monthlyTarget': text(values, 'monthlyTarget').trim().isEmpty ? '0' : text(values, 'monthlyTarget').trim(),
           if (editing) 'active': values['active'] == true,
         };
         final api = ref.read(apiClientProvider);
-        if (rep != null) {
+        if (editing) {
           await api.put('/commissions/reps/${text(rep, 'id')}', body: body);
         } else {
           await api.post('/commissions/reps', body: body);
@@ -312,45 +456,145 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
     if (saved != null && mounted) {
       showMessage(context, _arabic ? 'تم الحفظ.' : 'Saved.');
       ref.invalidate(commissionRepsProvider);
+      _reloadCommission();
     }
   }
 
-  Future<List<FieldOption>> _repOptions({bool activeOnly = true}) async {
-    final reps = await ref.read(apiClientProvider).getList('/commissions/reps');
-    return [
-      for (final r in reps)
-        if (!activeOnly || r['active'] != false) FieldOption(text(r, 'id'), '${_name(r)}  (${r['ratePercent']}%)'),
-    ];
+  Future<void> _tierForm([Json? tier]) async {
+    final editing = tier != null;
+    final saved = await showFormSheet(
+      context,
+      title: editing ? (_arabic ? 'تعديل الشريحة' : 'Edit the band') : (_arabic ? 'شريحة جديدة' : 'New band'),
+      submitLabel: _arabic ? 'حفظ' : 'Save',
+      initial: tier == null
+          ? const <String, dynamic>{}
+          : <String, dynamic>{'fromPercent': '${tier['fromPercent']}', 'ratePercent': '${tier['ratePercent']}'},
+      fields: [
+        FieldSpec(
+          'fromPercent',
+          _arabic ? 'عند تحقيق % من المستهدف' : 'At achievement % of the target',
+          kind: FieldKind.decimal,
+          required: true,
+          helper: _arabic ? 'مثال: 50 يعني نصف المستهدف. يمكن أن يزيد على 100.' : 'For example 50 is half the target. It can go above 100.',
+        ),
+        FieldSpec(
+          'ratePercent',
+          _arabic ? 'نسبة العمولة %' : 'Commission rate %',
+          kind: FieldKind.decimal,
+          required: true,
+          helper: _arabic ? 'تُطبق على كل مبيعات الشهر عند بلوغ هذه الشريحة.' : 'Applied to all the month\'s sales once this band is reached.',
+        ),
+      ],
+      onSubmit: (values) async {
+        final body = {
+          'fromPercent': text(values, 'fromPercent').trim(),
+          'ratePercent': text(values, 'ratePercent').trim(),
+        };
+        final api = ref.read(apiClientProvider);
+        if (editing) {
+          await api.put('/commissions/tiers/${text(tier, 'id')}', body: body);
+        } else {
+          await api.post('/commissions/tiers', body: body);
+        }
+      },
+    );
+    if (saved != null && mounted) {
+      showMessage(context, _arabic ? 'تم الحفظ.' : 'Saved.');
+      ref.invalidate(commissionTiersProvider);
+      _reloadCommission();
+    }
   }
 
-  Future<void> _assign(Json row) async {
-    final isReturn = text(row, 'documentType') == 'CREDIT_NOTE';
-    if (isReturn) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(_arabic ? 'خصم عمولة المرتجع؟' : 'Take back the commission?'),
-          content: Text(_arabic
-              ? 'تُخصم عمولة ${text(row, 'invoiceNumber')} من مندوب الفاتورة الأصلية وبنسبته وقت البيع.'
-              : 'The commission on ${text(row, 'invoiceNumber')} is taken back from the original invoice rep at the rate used then.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(_arabic ? 'إلغاء' : 'Cancel')),
-            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(_arabic ? 'تأكيد' : 'Confirm')),
-          ],
+  Future<void> _deleteTier(Json tier) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_arabic ? 'حذف الشريحة؟' : 'Delete the band?'),
+        content: Text(
+          _arabic
+              ? 'تُحذف شريحة ${percentText(tier['fromPercent'])}، وتُعاد تسعير العمولات غير المصروفة على الشرائح الباقية.'
+              : 'The ${percentText(tier['fromPercent'])} band is removed and unpaid commissions are re-priced on the bands that remain.',
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(_arabic ? 'إلغاء' : 'Cancel')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(_arabic ? 'حذف' : 'Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ref.read(apiClientProvider).delete('/commissions/tiers/${text(tier, 'id')}');
+      if (!mounted) return;
+      showMessage(context, _arabic ? 'تم الحذف.' : 'Deleted.');
+      ref.invalidate(commissionTiersProvider);
+      _reloadCommission();
+    } catch (error) {
+      if (mounted) showMessage(context, error, error: true);
+    }
+  }
+
+  Future<void> _showRepDocuments(Json rep) async {
+    final repId = text(rep, 'repId');
+    List<Json> entries;
+    try {
+      entries = await ref.read(apiClientProvider).getList(
+        '/commissions/entries',
+        query: {'repId': repId, 'from': _monthFirst(_month), 'to': _monthLast(_month)},
       );
-      if (ok != true || !mounted) return;
-      try {
-        await ref.read(apiClientProvider).post('/commissions/assign', body: {'salesInvoiceId': text(row, 'id')});
-        if (!mounted) return;
-        showMessage(context, _arabic ? 'تم خصم العمولة.' : 'The commission was taken back.');
-        ref.invalidate(commissionEntriesProvider);
-        ref.invalidate(commissionUnassignedProvider);
-      } catch (error) {
-        if (mounted) showMessage(context, error, error: true);
-      }
+    } catch (error) {
+      if (mounted) showMessage(context, error, error: true);
       return;
     }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_arabic ? 'مستندات ${_name(rep)}' : '${_name(rep)} documents'),
+        content: SizedBox(
+          width: 720,
+          height: 420,
+          child: entries.isEmpty
+              ? Center(child: Text(_arabic ? 'لا توجد مستندات في هذا الشهر.' : 'No documents this month.'))
+              : SingleChildScrollView(
+                  child: DataTable(
+                    columns: [
+                      DataColumn(label: Text(_arabic ? 'المستند' : 'Document')),
+                      DataColumn(label: Text(_arabic ? 'التاريخ' : 'Date')),
+                      DataColumn(label: Text(_arabic ? 'قبل الضريبة' : 'Before VAT'), numeric: true),
+                      DataColumn(label: Text(_arabic ? 'النسبة' : 'Rate'), numeric: true),
+                      DataColumn(label: Text(_arabic ? 'العمولة' : 'Commission'), numeric: true),
+                      DataColumn(label: Text(_arabic ? 'الحالة' : 'Status')),
+                    ],
+                    rows: [
+                      for (final e in entries)
+                        DataRow(cells: [
+                          DataCell(Text(text(e, 'invoiceNumber'))),
+                          DataCell(Text(_dateLabel(context, text(e, 'documentDate')))),
+                          DataCell(Text(moneyText(e['basis']))),
+                          DataCell(Text(percentText(e['ratePercent']))),
+                          DataCell(Text(moneyText(e['amount']))),
+                          DataCell(Text(text(e, 'status') == 'PAID' ? (_arabic ? 'مصروفة' : 'Paid') : (_arabic ? 'مستحقة' : 'Due'))),
+                        ]),
+                    ],
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(_arabic ? 'إغلاق' : 'Close')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showUnassigned() async {
+    List<Json> rows;
+    try {
+      rows = await ref.read(apiClientProvider).getList('/commissions/unassigned');
+    } catch (error) {
+      if (mounted) showMessage(context, error, error: true);
+      return;
+    }
+    if (!mounted) return;
     List<FieldOption> reps;
     try {
       reps = await _repOptions();
@@ -358,11 +602,131 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
       if (mounted) showMessage(context, error, error: true);
       return;
     }
-    if (reps.isEmpty) {
-      if (mounted) showMessage(context, _arabic ? 'أضف مندوبًا أولًا من تبويب «المندوبون».' : 'Add a rep first, in the "Reps" view.', error: true);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_arabic ? 'فواتير بلا مندوب' : 'Invoices without a rep'),
+        content: SizedBox(
+          width: 760,
+          height: 440,
+          child: rows.isEmpty
+              ? Center(child: Text(_arabic ? 'كل المستندات المرحّلة لها مندوب.' : 'Every posted document has a rep.'))
+              : SingleChildScrollView(
+                  child: DataTable(
+                    columns: [
+                      DataColumn(label: Text(_arabic ? 'المستند' : 'Document')),
+                      DataColumn(label: Text(_arabic ? 'التاريخ' : 'Date')),
+                      DataColumn(label: Text(_arabic ? 'العميل' : 'Customer')),
+                      DataColumn(label: Text(_arabic ? 'قبل الضريبة' : 'Before VAT'), numeric: true),
+                      DataColumn(label: Text('')),
+                    ],
+                    rows: [
+                      for (final row in rows)
+                        DataRow(cells: [
+                          DataCell(Text(text(row, 'invoiceNumber'))),
+                          DataCell(Text(_dateLabel(context, text(row, 'invoiceDate')))),
+                          DataCell(Text(_name(row, en: 'customerEn', ar: 'customerAr'))),
+                          DataCell(Text(moneyText(row['basis']))),
+                          DataCell(
+                            IconButton(
+                              key: ValueKey('commission-assign-${text(row, 'id')}'),
+                              tooltip: text(row, 'documentType') == 'CREDIT_NOTE'
+                                  ? (_arabic ? 'خصم من مندوب الفاتورة' : 'Take back from the invoice rep')
+                                  : (_arabic ? 'ربط بمندوب' : 'Put under a rep'),
+                              icon: const Icon(Icons.person_add_alt_outlined, size: 20),
+                              onPressed: () async {
+                                Navigator.of(dialogContext).pop();
+                                await _assign(row, reps);
+                              },
+                            ),
+                          ),
+                        ]),
+                    ],
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(_arabic ? 'إغلاق' : 'Close')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPayouts() async {
+    List<Json> rows;
+    try {
+      rows = await ref.read(apiClientProvider).getList('/commissions/payouts');
+    } catch (error) {
+      if (mounted) showMessage(context, error, error: true);
       return;
     }
     if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_arabic ? 'سجل صرف العمولات' : 'Commission payouts'),
+        content: SizedBox(
+          width: 760,
+          height: 420,
+          child: rows.isEmpty
+              ? Center(child: Text(_arabic ? 'لم تُصرف عمولات بعد.' : 'Nothing has been paid out yet.'))
+              : SingleChildScrollView(
+                  child: DataTable(
+                    columns: [
+                      DataColumn(label: Text(_arabic ? 'المندوب' : 'Rep')),
+                      DataColumn(label: Text(_arabic ? 'من' : 'From')),
+                      DataColumn(label: Text(_arabic ? 'إلى' : 'To')),
+                      DataColumn(label: Text(_arabic ? 'المبلغ' : 'Amount'), numeric: true),
+                      DataColumn(label: Text(_arabic ? 'المستندات' : 'Documents'), numeric: true),
+                      DataColumn(label: Text(_arabic ? 'ملاحظة' : 'Note')),
+                    ],
+                    rows: [
+                      for (final r in rows)
+                        DataRow(cells: [
+                          DataCell(Text(_name(r, en: 'repEn', ar: 'repAr'))),
+                          DataCell(Text(text(r, 'from'))),
+                          DataCell(Text(text(r, 'to'))),
+                          DataCell(Text(moneyText(r['amount']))),
+                          DataCell(Text('${r['entryCount']}')),
+                          DataCell(Text(text(r, 'note'))),
+                        ]),
+                    ],
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(_arabic ? 'إغلاق' : 'Close')),
+        ],
+      ),
+    );
+  }
+
+  Future<List<FieldOption>> _repOptions({bool activeOnly = true}) async {
+    final reps = await ref.read(apiClientProvider).getList('/commissions/reps');
+    return [
+      for (final r in reps)
+        if (!activeOnly || r['active'] != false) FieldOption(text(r, 'id'), _name(r)),
+    ];
+  }
+
+  Future<void> _assign(Json row, List<FieldOption> reps) async {
+    final isReturn = text(row, 'documentType') == 'CREDIT_NOTE';
+    if (isReturn) {
+      try {
+        await ref.read(apiClientProvider).post('/commissions/assign', body: {'salesInvoiceId': text(row, 'id')});
+        if (!mounted) return;
+        showMessage(context, _arabic ? 'تم خصم العمولة.' : 'The commission was taken back.');
+        _reloadCommission();
+      } catch (error) {
+        if (mounted) showMessage(context, error, error: true);
+      }
+      return;
+    }
+    if (reps.isEmpty) {
+      if (mounted) showMessage(context, _arabic ? 'أضف مندوبًا أولًا من «الإعدادات».' : 'Add a rep first, in Settings.', error: true);
+      return;
+    }
     final saved = await showFormSheet(
       context,
       title: _arabic ? 'ربط ${text(row, 'invoiceNumber')} بمندوب' : 'Put ${text(row, 'invoiceNumber')} under a rep',
@@ -374,44 +738,11 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
     );
     if (saved != null && mounted) {
       showMessage(context, _arabic ? 'تم تسجيل العمولة.' : 'The commission was recorded.');
-      ref.invalidate(commissionEntriesProvider);
-      ref.invalidate(commissionUnassignedProvider);
+      _reloadCommission();
     }
   }
 
-  Future<void> _remove(Json row) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(_arabic ? 'إزالة العمولة؟' : 'Take this commission off?'),
-        content: Text(_arabic ? 'يعود المستند ${text(row, 'invoiceNumber')} إلى «فواتير بلا مندوب».' : '${text(row, 'invoiceNumber')} goes back to "Invoices without a rep".'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(_arabic ? 'إلغاء' : 'Cancel')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(_arabic ? 'إزالة' : 'Take off')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      await ref.read(apiClientProvider).delete('/commissions/entries/${text(row, 'id')}');
-      if (!mounted) return;
-      showMessage(context, _arabic ? 'تمت الإزالة.' : 'Taken off.');
-      ref.invalidate(commissionEntriesProvider);
-      ref.invalidate(commissionUnassignedProvider);
-    } catch (error) {
-      if (mounted) showMessage(context, error, error: true);
-    }
-  }
-
-  Future<void> _payout() async {
-    List<FieldOption> reps;
-    try {
-      reps = await _repOptions(activeOnly: false);
-    } catch (error) {
-      if (mounted) showMessage(context, error, error: true);
-      return;
-    }
-    if (!mounted) return;
+  Future<void> _payout(Json rep) async {
     List<Json> accounts;
     try {
       accounts = await ref.read(apiClientProvider).getList('/accounting/chart-of-accounts');
@@ -425,13 +756,15 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
             if (flag(a, 'isPostable') && flag(a, 'isActive') && types.contains(text(a, 'type')))
               FieldOption(text(a, 'id'), '${text(a, 'code')} — ${_arabic ? text(a, 'nameAr') : text(a, 'nameEn')}'),
         ];
-    final entries = ref.read(commissionEntriesProvider).value ?? const <Json>[];
     final saved = await showFormSheet(
       context,
-      title: _arabic ? 'صرف عمولة مندوب' : 'Pay out a rep',
+      title: _arabic ? 'صرف عمولة ${_name(rep)}' : 'Pay ${_name(rep)}',
       submitLabel: _arabic ? 'صرف' : 'Pay out',
+      initial: {
+        'from': _monthFirst(_month),
+        'to': _monthLast(_month),
+      },
       fields: [
-        FieldSpec('repId', _arabic ? 'المندوب' : 'Rep', kind: FieldKind.select, required: true, options: reps),
         FieldSpec('from', _arabic ? 'من تاريخ' : 'From', kind: FieldKind.date, required: true),
         FieldSpec(
           'to',
@@ -439,8 +772,8 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
           kind: FieldKind.date,
           required: true,
           helper: _arabic
-              ? 'تُصرف كل العمولات المستحقة في الفترة، بعد خصم المرتجعات. المستحق الآن: ${piastersText(unpaidNetPiasters(entries))}. يُسجَّل قيد يومية تلقائيًا بتاريخ اليوم.'
-              : 'Pays every due commission in the period, net of returns. Due now: ${piastersText(unpaidNetPiasters(entries))}. A journal entry is posted automatically, dated today.',
+              ? 'يُصرف المستحق في الفترة بعد خصم المرتجعات. المستحق في الشهر: ${moneyText(rep['due'])}. يُسجَّل قيد يومية تلقائيًا بتاريخ اليوم.'
+              : 'Pays what is due in the period, net of returns. Due this month: ${moneyText(rep['due'])}. A journal entry is posted automatically, dated today.',
         ),
         FieldSpec('expenseAccountId', _arabic ? 'حساب مصروف العمولات (مدين)' : 'Commission expense account (debit)',
             kind: FieldKind.select, required: true, options: accountOptions({'EXPENSE'})),
@@ -450,7 +783,7 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
       ],
       onSubmit: (values) async {
         await ref.read(apiClientProvider).post('/commissions/payouts', body: {
-          'repId': text(values, 'repId'),
+          'repId': text(rep, 'repId'),
           'from': text(values, 'from'),
           'to': text(values, 'to'),
           'expenseAccountId': text(values, 'expenseAccountId'),
@@ -461,7 +794,7 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
     );
     if (saved != null && mounted) {
       showMessage(context, _arabic ? 'تم تسجيل الصرف.' : 'The payout was recorded.');
-      _reloadAll();
+      _reloadCommission();
     }
   }
 }
