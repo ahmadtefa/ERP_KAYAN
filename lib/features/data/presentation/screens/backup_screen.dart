@@ -14,6 +14,13 @@ import '../providers/data_providers.dart';
 import '../widgets/auto_backup_section.dart';
 import '../widgets/full_backup_section.dart';
 
+/// How the restore panel asks the person for a file. A provider so a widget
+/// test can hand it a file without a native dialog; the program uses the real
+/// picker.
+final backupFilePickerProvider = Provider<Future<PickedFile?> Function()>(
+  (ref) => () => pickFile(extensions: ['.json']),
+);
+
 /// Copying the company's books out, and putting a copy back.
 ///
 /// The screen is deliberately two separate halves. Taking a copy is safe and
@@ -162,7 +169,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   Future<void> _choose() async {
     PickedFile? picked;
     try {
-      picked = await pickFile(extensions: ['.json']);
+      picked = await ref.read(backupFilePickerProvider)();
     } catch (error) {
       if (!mounted) return;
       setState(() => _failure = describeApiError(error, isArabic: _ar));
