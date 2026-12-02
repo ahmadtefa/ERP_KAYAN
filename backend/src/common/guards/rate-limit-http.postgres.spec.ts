@@ -35,7 +35,10 @@ const run = process.env.KAYAN_RATE_LIMIT_PG === '1';
     ]}) class FixtureModule {}
     app=await NestFactory.create(FixtureModule,{logger:false});app.setGlobalPrefix('api/v1');
     await app.listen(0,'127.0.0.1');base=await app.getUrl();prisma=app.get(PrismaService);jwt=app.get(JwtService);
-    await prisma.company.create({data:{id:companyId,isActive:false,deletedAt:new Date(),code:`QUOTA-${companyId}`,nameEn:'Synthetic quota fixture',nameAr:'اختبار الصلاحيات'}});
+    // The company must be open: JwtAuthGuard closes sign-in for a suspended or retired
+    // company, so an inactive fixture would turn every expected 200 into a 401 and make
+    // the 401 cases below pass for the wrong reason.
+    await prisma.company.create({data:{id:companyId,isActive:true,deletedAt:null,code:`QUOTA-${companyId}`,nameEn:'Synthetic quota fixture',nameAr:'اختبار الصلاحيات'}});
     for(let index=0;index<5;index++) {
       const id=randomUUID(),hash=randomUUID().replace(/-/g,'').repeat(2);
       await prisma.user.create({data:{id,companyId,username:`quota-${id}`,fullNameEn:'Synthetic',fullNameAr:'تجريبي',passwordHash:'unused'}});
