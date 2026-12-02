@@ -2307,8 +2307,18 @@ export class StockDocumentsService {
           // visible in the books, and the document says so in its notes.
           let reversalUnitCost = original.unitCost;
           let reversalTotalCost = original.totalCost;
-          if (!wasOut && target.warehouseId &&
-              typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
+          // Only a receipt's own reversal is capped this way, and only while the
+          // shelf still holds the goods. A transfer carries the exact cost it
+          // arrived with back to where it came from (its own lot and cost rules
+          // govern it), and goods that have been issued away are still refused
+          // with the shelf value named - the cap must not turn that refusal into
+          // a quiet write-down.
+          const averageCapped =
+            !wasOut &&
+            document.kind !== StockDocumentKind.TRANSFER &&
+            Boolean(target.warehouseId) &&
+            typeof (this.ledger as unknown as { position?: unknown }).position === 'function';
+          if (averageCapped) {
             // The lock order is the posting order: branch row, then shelf row.
             await this.ledger.position(tx, { companyId, branchId, itemId: line.itemId }, { forUpdate: true });
             const shelf = await this.ledger.position(tx, {
@@ -2317,7 +2327,7 @@ export class StockDocumentsService {
               warehouseId: target.warehouseId,
               itemId: line.itemId,
             }, { forUpdate: true });
-            if (shelf.quantity.greaterThan(0)) {
+            if (shelf.quantity.greaterThan(0) && shelf.quantity.greaterThanOrEqualTo(line.quantity.abs())) {
               const averageShare = shelf.value
                 .mul(line.quantity.abs())
                 .div(shelf.quantity)
