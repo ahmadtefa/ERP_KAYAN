@@ -2276,15 +2276,15 @@ export class StockDocumentsService {
           }
           // Putting back goods a document took out returns the cost it left at:
           // that is the value that left the shelf, and it mixes back at its own
-          // price. Taking goods back OUT is different. A receipt reversed after
-          // its goods were issued must give back what the shelf holds now, not
-          // the price the receipt paid: 10 at 10.00 and 10 at 20.00 (average
-          // 15.00), issue 5, then reverse the second receipt - paying the shelf
-          // back at 20.00 leaves 5 units worth 25.00, an average of 5.00, below
-          // every price that was ever paid. It can even empty the shelf with a
-          // negative value, which the ledger then silently zeroes. So an OUT
-          // leg is priced at the shelf's own current average, and the last unit
-          // carries the whole shelf value with it.
+          // price. Taking goods back OUT is different: the value removed is the
+          // value that came in with the document, so a reversal restores the
+          // shelf exactly. That exact restore is possible only while the shelf
+          // still holds at least that value. Once the goods have been issued or
+          // the shelf has been revalued below it, removing the original cost
+          // would drive the shelf's value below zero, which the ledger then
+          // zeroes silently - the books would lose the difference with no
+          // movement to explain it. Such a reversal is refused instead, and
+          // nothing is written.
           let reversalUnitCost = original.unitCost;
           let reversalTotalCost = original.totalCost;
           if (!wasOut && target.warehouseId &&
@@ -2297,12 +2297,14 @@ export class StockDocumentsService {
               warehouseId: target.warehouseId,
               itemId: line.itemId,
             }, { forUpdate: true });
-            if (shelf.quantity.greaterThan(0)) {
-              const priced = this.ledger.issuePrice(shelf, line.quantity.abs());
-              reversalTotalCost = priced.value.toDecimalPlaces(MONEY_SCALE);
-              reversalUnitCost = line.quantity.isZero()
-                ? reversalUnitCost
-                : reversalTotalCost.div(line.quantity.abs()).toDecimalPlaces(MONEY_SCALE);
+            if (reversalTotalCost.greaterThan(shelf.value)) {
+              throw new BadRequestException({
+                code: 'STOCK_DOC_REVERSE_VALUE_SHORT',
+                message:
+                  `لا يمكن عكس المستند ${document.documentNumber} (سطر ${line.lineNumber}): البضاعة التي أدخلها هذا المستند إلى المخزن لم تبقَ بقيمتها، فقيمة المخزن الآن ${shelf.value.toFixed(MONEY_SCALE)} وهي أقل من ${reversalTotalCost.toFixed(MONEY_SCALE)} اللازمة لإرجاع الحساب كما كان. لم يتغير أي رصيد؛ راجع المحاسب، أو صحّح بالصرف أو التسوية أولاً ثم أعد المحاولة. / ` +
+                  `Cannot reverse document ${document.documentNumber} (line ${line.lineNumber}): the goods this document brought in no longer hold their value - the warehouse now carries ${shelf.value.toFixed(MONEY_SCALE)}, less than the ${reversalTotalCost.toFixed(MONEY_SCALE)} the exact reversal needs. No balance changed; ask the accountant, or correct it with an issue or an adjustment first, then reverse.`,
+                errors: { lineNumber: String(line.lineNumber) },
+              });
             }
           }
           await this.move(tx, {
