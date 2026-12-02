@@ -162,6 +162,31 @@ interface TableSpec {
 /// The order of this list is the order rows are written: everything a row
 /// points at comes before it. Restoring in any other order breaks a foreign
 /// key, which is exactly what a half-restore looks like.
+/// Rows every installation creates when a company is set up: the branch it
+/// starts in, its roles and their permissions, its first user, its fiscal
+/// periods, its settings and its numbering. They are not the company's own
+/// books - a company file replaces them wholesale - and a refusal based on
+/// them would leave a brand-new installation with no company a demo file could
+/// ever be restored into, which is the opposite of what the refusal is for.
+const SETUP_ONLY_MODELS = new Set([
+  'branch',
+  'role',
+  'rolePermission',
+  'user',
+  'userRole',
+  'userBranch',
+  'fiscalPeriod',
+  // The first-run setup opens one warehouse (with its shelves) and one cost
+  // centre, so a company that has just been created is not empty by these
+  // counts either.
+  'warehouse',
+  'storageLocation',
+  'costCenter',
+  'companySetting',
+  'documentSequence',
+  'auditLog',
+]);
+
 export const TABLES: TableSpec[] = [
   // Insert parents before dependants. Restore deletes this list in reverse,
   // so every foreign-key dependant is removed before its parent.
@@ -944,6 +969,20 @@ export class BackupService {
         await this.lockBusinessTables(tx);
         const existing = await this.countExisting(requesterCompanyId, tx);
         hasData = Object.values(existing).some((count) => count > 0);
+        // What "already holds books" means for the demo refusal: the records a
+        // person enters, not the structure setup creates. The chart of accounts
+        // counts as setup only while nothing has been posted to it - an account
+        // with a single entry behind it is a book, and a book is what the demo
+        // file must never replace.
+        const hasEntries =
+          (existing.journalEntry ?? 0) > 0 || (existing.journalLine ?? 0) > 0;
+        const booksHeld = Object.entries(existing).filter(
+          ([model, count]) =>
+            count > 0 &&
+            !SETUP_ONLY_MODELS.has(model) &&
+            !(model === 'account' && !hasEntries),
+        );
+        const holdsBooks = booksHeld.length > 0;
         const missingTablesWithLiveData = Object.entries(existing)
           .filter(([model, count]) => count > 0 && !Array.isArray(file.tables[model]) && !Array.isArray(file.rawTables?.[model]))
           .map(([model]) => model);
@@ -956,11 +995,11 @@ export class BackupService {
         // the same data. A demo file would replace real accounts, entries,
         // documents and stock with a stranger's sample books, and no amount of
         // confirming makes that the right thing to do on this screen.
-        if (hasData && !fileIsThisCompanysOwn) {
+        if (holdsBooks && !fileIsThisCompanysOwn) {
           throw new BadRequestException({
             code: 'BACKUP_DEMO_OVER_REAL_DATA',
             message:
-              `This file is not this company's own backup - it is a demo file or belongs to another company - and this company already holds data (${describe(existing)}). ` +
+              `This file is not this company's own backup - it is a demo file or belongs to another company - and this company already holds data (${describe(Object.fromEntries(booksHeld))}). ` +
               "Restoring it here would replace real books with the file's, so it is refused. Nothing was changed. " +
               'To try a restore, sign in to an empty company or create a new one and restore the file there.',
           });
@@ -1049,6 +1088,26 @@ export class BackupService {
         // would break the foreign key and roll the whole restore back. Drop
         // the link and keep the row — exactly what the nullable key and the
         // purge's detachUserLinks already do for live rows.
+        // The chart's numbering scheme is company state the accounts have to
+        // agree with: a file's accounts carry the codes its own scheme allows,
+        // and the trigger that enforces the 2/4/6/8 rule reads the company row.
+        // It has to be set before the accounts go in, not after - a LEGACY
+        // chart restored into a company still marked EIGHT_DIGIT is refused by
+        // that trigger, and the whole restore rolls back with a check
+        // violation the screen can only report as "could not be completed".
+        if (file.companyProfile) {
+          const schemeUpdate = restoredCodeScheme(
+            file.companyProfile.accountCodeScheme,
+            file.tables.account ?? [],
+          );
+          if (schemeUpdate.accountCodeScheme) {
+            await tx.company.update({
+              where: { id: requesterCompanyId },
+              data: schemeUpdate,
+            });
+          }
+        }
+
         const fileUserIds = new Set((file.tables.user ?? []).map((row) => String(row.id)));
         for (const spec of TABLES) {
           const rows = file.tables[spec.model] ?? [];
@@ -1143,7 +1202,6 @@ export class BackupService {
               logoData: logo?.data ?? null,
               logoMime: logo?.mime ?? null,
               logoPath: null,
-              ...restoredCodeScheme(profile.accountCodeScheme, file.tables.account ?? []),
             },
           });
         }

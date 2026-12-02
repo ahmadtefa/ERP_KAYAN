@@ -291,6 +291,7 @@ async function main() {
   let jsonBytes = null;
   let name = '';
   let before = null;
+  let foreignFixtureBytes = null;
   let token = '';
 
   try {
@@ -408,6 +409,13 @@ async function main() {
     // The actual company JSON export route remains unchanged.
     jsonParsed.companyCode = 'DEMO';
     jsonBytes = Buffer.from(JSON.stringify(jsonParsed, null, 2), 'utf8');
+    // The same file with an id that belongs to no company here: this is what a
+    // demo file looks like on somebody else's installation, and it is the shape
+    // the refusal has to be proven against.
+    foreignFixtureBytes = Buffer.from(
+      JSON.stringify({ ...jsonParsed, companyId: '00000000-0000-4000-8000-000000000000' }, null, 2),
+      'utf8',
+    );
     check(
       'the company JSON backup is portable across fresh KAYAN installations',
       jsonParsed.format === 'kayan-backup' &&
@@ -528,58 +536,127 @@ async function main() {
       `debits ${booksOf(after).debit} (backed up ${booksOf(before).debit}), difference ${booksOf(after).difference}`,
     );
 
-    // ── 6b. test restoring the company JSON backup via /backup/restore ───
-    const { existsSync, readFileSync } = await import('node:fs');
-    const committedDemoJsonPath = join(
-      backendDir,
-      '..',
-      'demo-data',
-      'kayan-company-backup-demo.json',
-    );
-    const jsonToRestore = existsSync(committedDemoJsonPath)
-      ? readFileSync(committedDemoJsonPath)
-      : jsonBytes;
-    const jsonForm = new FormData();
-    jsonForm.append('replace', 'true');
-    jsonForm.append(
-      'file',
-      new Blob([jsonToRestore], { type: 'application/json' }),
-      'kayan-company-backup-demo.json',
-    );
-    const jsonRestoreRes = await fetch(`${restoreBase}/backup/restore?replace=true`, {
+    // ── 6b. the demo fixture over a company that holds books: refused ───
+    // The fixture carries companyCode=DEMO, so it is not this company's own
+    // backup. Restoring it over the demo books that were just put back would
+    // replace them with a stranger's sample data, so the route must refuse it
+    // outright and leave the company exactly as it was.
+    // The file restored here is this build's own export carrying a foreign
+    // company id, not the copy checked into demo-data: that one was written in
+    // October and the schema has moved since, so it tests the old file rather
+    // than the one this build hands out.
+    const jsonToRestore = foreignFixtureBytes;
+    const demoFixtureForm = () => {
+      const form = new FormData();
+      form.append('replace', 'true');
+      form.append(
+        'file',
+        new Blob([jsonToRestore], { type: 'application/json' }),
+        'kayan-company-backup-demo.json',
+      );
+      return form;
+    };
+    const refused = await fetch(`${restoreBase}/backup/restore?replace=true`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${signedIn}` },
-      body: jsonForm,
+      body: demoFixtureForm(),
     });
-    const jsonRestoreBody = await jsonRestoreRes.json().catch(() => null);
+    const refusedBody = await refused.json().catch(() => null);
     check(
-      'the company JSON backup restores cleanly through the company restore route',
-      (jsonRestoreRes.status === 200 || jsonRestoreRes.status === 201) &&
-        jsonRestoreBody?.companyId != null,
-      `HTTP ${jsonRestoreRes.status}, total written=${jsonRestoreBody?.total ?? 0}` +
-        // The server's own account of the failure, so a red run says why
-        // instead of only that it was red. The log carries no secrets.
-        (jsonRestoreRes.status >= 400
-          ? `\n  server said: ${serverLogTail(restore.log())}`
-          : ''),
+      'a demo file is refused over a company that already holds books, and nothing is written',
+      refused.status === 400 &&
+        refusedBody?.code === 'BACKUP_DEMO_OVER_REAL_DATA' &&
+        refusedBody?.total == null,
+      `HTTP ${refused.status}, code ${refusedBody?.code ?? 'none'}, total written=${refusedBody?.total ?? 0}`,
     );
-
-    const demoLoginAfterJson = await loginAs(restoreBase);
-    check(
-      'demo login succeeds after importing demo-data/kayan-company-backup-demo.json',
-      Boolean(demoLoginAfterJson),
-    );
-
-    const afterJson = await fetch(
+    const untouched = await fetch(
       `${restoreBase}/reports/trial-balance?from=2000-01-01&to=2099-12-31`,
-      { headers: { Authorization: `Bearer ${demoLoginAfterJson || signedIn}` } },
-    ).then((response) => response.json());
+      { headers: { Authorization: `Bearer ${signedIn}` } },
+    )
+      .then((response) => response.json())
+      .catch(() => null);
     check(
-      'the books balance after restoring from company JSON backup',
-      Number(booksOf(afterJson).difference) === 0 &&
-        Number(booksOf(afterJson).debit) > 0,
-      `debits ${booksOf(afterJson).debit}, difference ${booksOf(afterJson).difference}`,
+      'the refused restore left the books exactly as they were',
+      Number(booksOf(untouched).debit) === Number(booksOf(before).debit) &&
+        Number(booksOf(untouched).difference) === 0,
+      `debits ${booksOf(untouched).debit} (before ${booksOf(before).debit}), difference ${booksOf(untouched).difference}`,
     );
+
+    // ── 6c. the same fixture into an empty company: allowed ─────────────
+    // This is the path the refusal itself points at: a company that has just
+    // been set up holds its branch, roles, user and chart, and nothing else.
+    // That is setup, not books, so the file may open it.
+    const jsonUrl = process.env.KAYAN_JSON_RESTORE_URL ?? `${RESTORE_URL}_json`;
+    await recreateDatabase(jsonUrl);
+    await migrate(jsonUrl);
+    const jsonPort = 3997;
+    const jsonBase = `http://127.0.0.1:${jsonPort}/api/v1`;
+    const jsonApi = startApi(jsonPort, jsonUrl, backupDir);
+    try {
+      if (!(await waitForApi(jsonBase))) {
+        throw new Error(`the empty-company API did not start:\n${jsonApi.log()}`);
+      }
+      const jsonSetup = await fetch(`${jsonBase}/setup/initial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyCode: 'JSON-CI',
+          companyNameEn: 'Empty restore target',
+          companyNameAr: 'شركة فارغة للاسترجاع',
+          facilityKind: 'HEADQUARTERS',
+          unitCode: 'MAIN',
+          unitNameEn: 'Head Office',
+          unitNameAr: 'المركز الرئيسي',
+          adminUsername: 'json-ci',
+          adminPassword: 'CI-Json-Password-12345',
+          seedChartOfAccounts: true,
+        }),
+      });
+      if (!jsonSetup.ok) {
+        throw new Error(
+          `Empty-company first-run setup failed: HTTP ${jsonSetup.status} ${await jsonSetup.text()}`,
+        );
+      }
+      const jsonToken = await loginAs(jsonBase, 'json-ci', 'CI-Json-Password-12345');
+      if (!jsonToken) throw new Error('The empty company administrator could not sign in');
+      const jsonRestoreRes = await fetch(`${jsonBase}/backup/restore?replace=true`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jsonToken}` },
+        body: demoFixtureForm(),
+      });
+      const jsonRestoreBody = await jsonRestoreRes.json().catch(() => null);
+      check(
+        'the company JSON backup restores cleanly into an empty company',
+        (jsonRestoreRes.status === 200 || jsonRestoreRes.status === 201) &&
+          jsonRestoreBody?.companyId != null,
+        `HTTP ${jsonRestoreRes.status}, total written=${jsonRestoreBody?.total ?? 0}` +
+          // The refusal itself, not only the server's log lines: a red run has
+          // to say which rule stopped it and what the server told the screen.
+          (jsonRestoreRes.status >= 400
+            ? `\n  refused with: ${JSON.stringify(jsonRestoreBody)?.slice(0, 600)}` +
+              `\n  server said: ${serverLogTail(jsonApi.log())}`
+            : ''),
+      );
+
+      const demoLoginAfterJson = await loginAs(jsonBase);
+      check(
+        'demo login succeeds after importing demo-data/kayan-company-backup-demo.json',
+        Boolean(demoLoginAfterJson),
+      );
+
+      const afterJson = await fetch(
+        `${jsonBase}/reports/trial-balance?from=2000-01-01&to=2099-12-31`,
+        { headers: { Authorization: `Bearer ${demoLoginAfterJson || jsonToken}` } },
+      ).then((response) => response.json());
+      check(
+        'the books balance after restoring from company JSON backup',
+        Number(booksOf(afterJson).difference) === 0 &&
+          Number(booksOf(afterJson).debit) > 0,
+        `debits ${booksOf(afterJson).debit}, difference ${booksOf(afterJson).difference}`,
+      );
+    } finally {
+      jsonApi.child.kill('SIGTERM');
+    }
   } finally {
     restore.child.kill('SIGTERM');
   }
