@@ -1400,17 +1400,32 @@ export class LicensingService implements OnModuleInit {
     if (store.lastSeenAt) lastSeenCandidates.push(new Date(store.lastSeenAt));
     if (dbRow?.lastSeenAt) lastSeenCandidates.push(dbRow.lastSeenAt);
 
+    // Rows that came in with a restored company file carry the clock of the
+    // machine that made the file. They are not evidence about this machine, so
+    // anything at or before the restore baseline is ignored.
+    const baseline = store.dataClockBaselineAt
+      ? new Date(store.dataClockBaselineAt).getTime()
+      : 0;
+    const dataCandidates: Date[] = [];
     const newestEvent = await this.prisma.licenseEvent.findFirst({
       orderBy: { occurredAt: 'desc' },
       select: { occurredAt: true },
     });
-    if (newestEvent?.occurredAt) lastSeenCandidates.push(newestEvent.occurredAt);
+    if (newestEvent?.occurredAt) dataCandidates.push(newestEvent.occurredAt);
 
     const newestUser = await this.prisma.user.findFirst({
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true },
     });
-    if (newestUser?.createdAt) lastSeenCandidates.push(newestUser.createdAt);
+    if (newestUser?.createdAt) dataCandidates.push(newestUser.createdAt);
+    const ownLastSeen = lastSeenCandidates.reduce<Date | null>(
+      (latest, candidate) =>
+        !latest || candidate.getTime() > latest.getTime() ? candidate : latest,
+      null,
+    );
+    for (const c of dataCandidates) {
+      if (c.getTime() > baseline) lastSeenCandidates.push(c);
+    }
 
     const lastSeen = lastSeenCandidates.reduce<Date | null>(
       (latest, candidate) =>
@@ -1449,7 +1464,9 @@ export class LicensingService implements OnModuleInit {
     this.store.update((state) => {
       state.clockSuspects = suspects;
       state.clockState = tampered ? 'TAMPERED' : 'WARNING';
-      state.lastSeenAt = lastSeen.toISOString();
+      // Keep the watermark to what this machine itself observed; a data row
+      // must never move it into the future.
+      if (ownLastSeen) state.lastSeenAt = ownLastSeen.toISOString();
     });
 
     if (tampered) {
@@ -1484,6 +1501,33 @@ export class LicensingService implements OnModuleInit {
       this.logger.warn(`Clock check: ${note}`);
     }
     this.lastStatus = null;
+  }
+
+  /**
+   * Called after a company file is restored. Rows that came with the file are
+   * stamped by the machine that made it, which may be ahead of this one. Record
+   * their newest timestamp so they are not read as a rolled-back clock.
+   */
+  async acceptRestoredDataClock(): Promise<void> {
+    if (!this.ensureReadyUnlessBootstrapping()) return;
+    const times: number[] = [];
+    const ev = await this.prisma.licenseEvent.findFirst({
+      orderBy: { occurredAt: 'desc' }, select: { occurredAt: true },
+    });
+    if (ev?.occurredAt) times.push(ev.occurredAt.getTime());
+    const us = await this.prisma.user.findFirst({
+      orderBy: { createdAt: 'desc' }, select: { createdAt: true },
+    });
+    if (us?.createdAt) times.push(us.createdAt.getTime());
+    const prev = this.store.current.dataClockBaselineAt;
+    if (prev) times.push(new Date(prev).getTime());
+    if (!times.length) return;
+    const next = new Date(Math.max(...times)).toISOString();
+    if (next === prev) return;
+    this.store.update((state) => {
+      state.dataClockBaselineAt = next;
+    });
+    this.lastClockCheck = 0;
   }
 
   private advance(now: Date): void {

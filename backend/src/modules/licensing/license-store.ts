@@ -47,6 +47,11 @@ export interface LicenseTrustState {
   clockState: ClockState;
   /** Moments at which the clock looked rolled back. */
   clockSuspects: string[];
+  /**
+   * Newest timestamp carried by rows that arrived through a restore. Data
+   * rows older than this are not evidence of this machine's clock.
+   */
+  dataClockBaselineAt?: string | null;
   /** Set once an administrator/installer chose a mode; it outranks a missing key. */
   enforcement: EnforcementMode | null;
   publicKeyFingerprint: string | null;

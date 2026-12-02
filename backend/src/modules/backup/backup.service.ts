@@ -1276,6 +1276,9 @@ export class BackupService {
     // outside it, so a restore cannot hand seats back. Reconcile anyway: it
     // records the restore in the licence history and proves the counters did
     // not move.
+    await this.licensing?.acceptRestoredDataClock?.().catch((error: Error) => {
+      this.logger.warn(`The restored data clock could not be recorded: ${error.message}`);
+    });
     await this.licensing.reconcile().catch((error: Error) => {
       this.logger.warn(
         `The licence could not be reconciled after the restore: ${error.message}`,

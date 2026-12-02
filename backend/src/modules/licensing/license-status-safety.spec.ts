@@ -297,3 +297,33 @@ describe('licence state safety without signing', () => {
     expect(await guard.canActivate(context('/backup'))).toBe(true);
   });
 });
+
+describe('restored data and the clock check', () => {
+  it('does not read a restored user stamped ahead of this clock as a rolled-back clock', async () => {
+    const { service, db, row, store } = setup();
+    // The company file came from a machine whose clock was an hour ahead.
+    const ahead = new Date(now.getTime() + 3_600_000);
+    db.user.findFirst.mockResolvedValue({ createdAt: ahead });
+    await service.acceptRestoredDataClock();
+    expect(store.current.dataClockBaselineAt).toBe(ahead.toISOString());
+    for (let i = 0; i < 5; i += 1) await service.runClockCheck(true);
+    expect(store.current.clockState).toBe('OK');
+    expect(store.current.clockSuspects).toEqual([]);
+    expect(row.status).toBe('ACTIVE');
+    expect(db.licenseEvent.create).not.toHaveBeenCalled();
+    expect(store.current.lastSeenAt).toBe(now.toISOString());
+  });
+  it('still catches a clock rolled back behind what this machine itself saw', async () => {
+    const { service, row, store } = setup();
+    store.current.lastSeenAt = new Date(now.getTime() + 5 * 24 * 3_600_000).toISOString();
+    row.lastSeenAt = new Date(store.current.lastSeenAt);
+    await service.runClockCheck(true);
+    expect(store.current.clockState).toBe('TAMPERED');
+  });
+  it('without the restore baseline a future-stamped user is still flagged (old behaviour kept for normal data)', async () => {
+    const { service, db, store } = setup();
+    db.user.findFirst.mockResolvedValue({ createdAt: new Date(now.getTime() + 3_600_000) });
+    await service.runClockCheck(true);
+    expect(store.current.clockState).toBe('WARNING');
+  });
+});
