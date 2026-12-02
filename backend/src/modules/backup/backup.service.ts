@@ -1570,7 +1570,7 @@ export class BackupService {
     // database correct). Dates arrive as text and have to become dates again.
     let prepared = rows.map((row) => {
       const clean: Record<string, unknown> = { ...row };
-      if (spec.scope === 'company' || (spec.model === 'userProfilePhoto' && 'companyId' in clean)) clean.companyId = companyId;
+      if (spec.scope === 'company' || ((spec.model === 'userProfilePhoto' || spec.model === 'itemImage') && 'companyId' in clean)) clean.companyId = companyId;
       // New cost fields default to the historical line value when a v1
       // purchase backup predates explicit landed-cost storage.
       if (spec.model === 'purchaseInvoice') {
