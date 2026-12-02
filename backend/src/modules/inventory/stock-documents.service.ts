@@ -2162,6 +2162,17 @@ export class StockDocumentsService {
         where: { companyId, referenceId: document.id, referenceType: { in: originalTypes } },
       });
       const usedOriginals = new Set<string>();
+      // Value the reversal gives up because the shelf no longer carries the
+      // original cost. It is posted on its own account, never absorbed into the
+      // stock value, and the document records which lines were valued at the
+      // current average.
+      let valuationRecovery = new Prisma.Decimal(0);
+      const valuedAtAverage: Array<{
+        lineNumber: number;
+        original: Prisma.Decimal;
+        book: Prisma.Decimal;
+        recovered: Prisma.Decimal;
+      }> = [];
 
       for (const line of document.lines) {
         const targets =
@@ -2277,14 +2288,23 @@ export class StockDocumentsService {
           // Putting back goods a document took out returns the cost it left at:
           // that is the value that left the shelf, and it mixes back at its own
           // price. Taking goods back OUT is different: the value removed is the
-          // value that came in with the document, so a reversal restores the
-          // shelf exactly. That exact restore is possible only while the shelf
-          // still holds at least that value. Once the goods have been issued or
-          // the shelf has been revalued below it, removing the original cost
-          // would drive the shelf's value below zero, which the ledger then
-          // zeroes silently - the books would lose the difference with no
-          // movement to explain it. Such a reversal is refused instead, and
-          // nothing is written.
+          // value that came in with the document.
+          //
+          // That original value can only be returned while the shelf still
+          // carries it. Once the goods have been issued, or a cheaper receipt
+          // has pulled the average down, insisting on the original price drives
+          // the shelf's average below every price that was ever paid: 10 units
+          // at 10 and 10 at 20 average 15, an issue of 5 leaves 15 units worth
+          // 225, and reversing the 200 receipt would leave 5 units worth 25 - an
+          // average of 5 for goods that never cost less than 10, and every later
+          // issue priced from nothing.
+          //
+          // The book therefore gives up what the shelf actually carries for
+          // these units - its current average times the quantity - and the rest
+          // of the original cost is a valuation recovery on the
+          // inventory-difference account, the same treatment a purchase return
+          // already uses. The stock value stays honest, the difference is
+          // visible in the books, and the document says so in its notes.
           let reversalUnitCost = original.unitCost;
           let reversalTotalCost = original.totalCost;
           if (!wasOut && target.warehouseId &&
@@ -2297,8 +2317,29 @@ export class StockDocumentsService {
               warehouseId: target.warehouseId,
               itemId: line.itemId,
             }, { forUpdate: true });
-            // A shelf that carries no value at all has nothing to lose: the
-            // check is about value that exists and would be destroyed.
+            if (shelf.quantity.greaterThan(0)) {
+              const averageShare = shelf.value
+                .mul(line.quantity.abs())
+                .div(shelf.quantity)
+                .toDecimalPlaces(MONEY_SCALE);
+              if (averageShare.lessThan(reversalTotalCost)) {
+                const recovered = reversalTotalCost.minus(averageShare);
+                valuationRecovery = valuationRecovery.plus(recovered);
+                valuedAtAverage.push({
+                  lineNumber: line.lineNumber,
+                  original: reversalTotalCost,
+                  book: averageShare.greaterThan(0) ? averageShare : new Prisma.Decimal(0),
+                  recovered,
+                });
+                reversalTotalCost = averageShare.greaterThan(0) ? averageShare : new Prisma.Decimal(0);
+                reversalUnitCost = line.quantity.abs().isZero()
+                  ? new Prisma.Decimal(0)
+                  : reversalTotalCost.div(line.quantity.abs()).toDecimalPlaces(MONEY_SCALE);
+              }
+            }
+            // The refusal stays for the case the shelf genuinely cannot give the
+            // value back at all (it carries no value, or less than the capped
+            // figure needs), so nothing is driven below zero.
             if (shelf.value.greaterThan(0) && reversalTotalCost.greaterThan(shelf.value)) {
               throw new BadRequestException({
                 code: 'STOCK_DOC_REVERSE_VALUE_SHORT',
@@ -2482,6 +2523,59 @@ export class StockDocumentsService {
           `Reversal of stock document ${document.documentNumber}`,
         );
       }
+
+      // The original entry gave back the original cost. The stock book gave back
+      // only what the shelf carried for those units. The difference is the value
+      // the reversal could not return to the goods, and it is posted here on the
+      // inventory-difference account rather than left as a gap between the stock
+      // figure and the ledger.
+      if (valuationRecovery.greaterThan(0)) {
+        const recoveryAccounts = await this.accounts.resolve(tx, companyId, [
+          'inventory',
+          'inventoryDifference',
+        ]);
+        await this.posting.post(tx, {
+          companyId,
+          branchId: document.branchId,
+          userId,
+          entryDate: document.documentDate,
+          description: `Reversal valuation recovery ${document.documentNumber}`,
+          // Its own source type: the document's own entry already holds
+          // (STOCK_DOCUMENT, document.id), and one document may only post one
+          // entry of a kind. This is the second, separate entry the reversal
+          // needs to keep the goods' value and the ledger in step.
+          sourceType: 'REVERSAL_VALUATION',
+          sourceId: document.id,
+          sourceNumber: document.documentNumber,
+          lines: [
+            {
+              accountId: recoveryAccounts.inventory,
+              debit: valuationRecovery,
+              description: 'Reversal valued at the shelf average: value the shelf still carries',
+            },
+            {
+              accountId: recoveryAccounts.inventoryDifference,
+              credit: valuationRecovery,
+              description: 'Reversal valuation recovery: original cost above the shelf average',
+            },
+          ],
+        });
+        const linesText = valuedAtAverage
+          .map(
+            (entry) =>
+              `سطر ${entry.lineNumber}: ${entry.original.toFixed(MONEY_SCALE)} ← ${entry.book.toFixed(MONEY_SCALE)}`,
+          )
+          .join('، ');
+        const note =
+          `عُكس هذا المستند بتكلفة متوسط الرف الحالي لا بالتكلفة الأصلية، لأن البضاعة لم تبقَ بقيمتها الأصلية: ${linesText}. ` +
+          `الفرق ${valuationRecovery.toFixed(MONEY_SCALE)} سُجّل على حساب فروق تقييم المخزون ولم يُخفَ في قيمة المخزون. / ` +
+          `Reversed at the shelf's current average rather than the original cost, because the goods no longer hold their original value: ${linesText}. ` +
+          `The difference of ${valuationRecovery.toFixed(MONEY_SCALE)} is posted to inventory differences, not absorbed into the stock value.`;
+        await tx.stockDocument.update({
+          where: { id },
+          data: { notes: document.notes ? `${document.notes}\n${note}` : note },
+        });
+      }
       await this.auditInTx(tx, {
         companyId, userId, action: 'REVERSE', entity: 'stock_documents', entityId: id,
         // A reversal with no content cannot be told apart from any other
@@ -2495,7 +2589,20 @@ export class StockDocumentsService {
             storageLocationId: (line as { storageLocationId?: string | null }).storageLocationId ?? null,
           })),
         },
-        after: { documentNumber: document.documentNumber, status: 'REVERSED' },
+        after: {
+          documentNumber: document.documentNumber,
+          status: 'REVERSED',
+          ...(valuationRecovery.greaterThan(0)
+            ? {
+                valuedAtShelfAverage: valuedAtAverage.map((entry) => ({
+                  lineNumber: entry.lineNumber,
+                  originalCost: entry.original.toFixed(MONEY_SCALE),
+                  bookCost: entry.book.toFixed(MONEY_SCALE),
+                })),
+                valuationRecovery: valuationRecovery.toFixed(MONEY_SCALE),
+              }
+            : {}),
+        },
       }, );
     }, { maxWait: 10000, timeout: 30000 });
 

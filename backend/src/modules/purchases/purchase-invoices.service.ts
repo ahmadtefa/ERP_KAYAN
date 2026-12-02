@@ -1039,6 +1039,16 @@ export class PurchaseInvoicesService {
       // Receipt movements already matched to an earlier line of this reversal,
       // so two lines of one item (same shelf, same size) take two different receipts.
       const usedReceipts = new Set<string>();
+      // What the reversal cannot give back because the shelf no longer carries
+      // the original cost. It is posted on the inventory-difference account, and
+      // the invoice records which lines were valued at the current average.
+      let valuationRecovery = new Prisma.Decimal(0);
+      const valuedAtAverage: Array<{
+        lineNumber: number;
+        original: Prisma.Decimal;
+        book: Prisma.Decimal;
+        recovered: Prisma.Decimal;
+      }> = [];
       for (const line of invoice.lines) {
         if (!line.itemId) {
           throw new BadRequestException({ code: 'PURCHASE_LINE_NO_ITEM', message: 'A purchase invoice line has no item, so its stock cannot be returned' });
@@ -1078,6 +1088,45 @@ export class PurchaseInvoicesService {
           allowNegative: false,
           reference: invoice.invoiceNumber,
         });
+
+        // The receipt went in at its original cost; the reversal takes goods
+        // back out of a shelf that may no longer carry that cost. Once part of
+        // the goods has been issued, or a cheaper receipt has pulled the average
+        // down, removing the original cost drives the shelf's average below
+        // every price that was ever paid (10 at 10 and 10 at 20 average 15; an
+        // issue of 5 leaves 15 units worth 225; reversing the 200 receipt would
+        // leave 5 units worth 25 - an average of 5).
+        //
+        // The book therefore gives up what the shelf actually carries for these
+        // units - its current average times the quantity - and the rest of the
+        // original cost is a valuation recovery on the inventory-difference
+        // account, exactly as a purchase return already treats it.
+        let bookCost = inventoryCostTotal;
+        if (warehouseId) {
+          const shelf = await this.ledger.position(tx, {
+            companyId,
+            branchId: invoice.branchId,
+            warehouseId,
+            itemId: line.itemId,
+          }, { forUpdate: true });
+          if (shelf.quantity.greaterThan(0)) {
+            const averageShare = shelf.value
+              .mul(line.quantity)
+              .div(shelf.quantity)
+              .toDecimalPlaces(MONEY_SCALE);
+            if (averageShare.lessThan(bookCost)) {
+              const recovered = bookCost.minus(averageShare);
+              valuationRecovery = valuationRecovery.plus(recovered);
+              valuedAtAverage.push({
+                lineNumber: line.lineNumber,
+                original: bookCost,
+                book: averageShare.greaterThan(0) ? averageShare : new Prisma.Decimal(0),
+                recovered,
+              });
+              bookCost = averageShare.greaterThan(0) ? averageShare : new Prisma.Decimal(0);
+            }
+          }
+        }
 
         // The receipt went into a lot and onto a shelf; the reversal takes it
         // from exactly those, or says plainly why it cannot.
@@ -1169,8 +1218,8 @@ export class PurchaseInvoicesService {
             movementDate: companyTodayDate(),
             direction: StockDirection.OUT,
             quantity: line.quantity,
-            unitCost: inventoryCostTotal.div(line.quantity).toDecimalPlaces(MONEY_SCALE),
-            totalCost: inventoryCostTotal,
+            unitCost: bookCost.div(line.quantity).toDecimalPlaces(MONEY_SCALE),
+            totalCost: bookCost,
             referenceType: 'PURCHASE_INVOICE_REVERSAL',
             referenceId: invoice.id,
             referenceNumber: invoice.invoiceNumber,
@@ -1188,7 +1237,7 @@ export class PurchaseInvoicesService {
           warehouseId,
           itemId: line.itemId,
           quantity: line.quantity.negated(),
-          value: inventoryCostTotal.negated(),
+          value: bookCost.negated(),
         });
       }
 
@@ -1203,9 +1252,73 @@ export class PurchaseInvoicesService {
         original.id,
         `Reversal of purchase invoice ${invoice.invoiceNumber}`,
       );
+
+      // The original entry gives back the original cost; the stock book gives
+      // back only what the shelf carried. The difference is posted here, on the
+      // inventory-difference account, so the stock figure and the ledger cannot
+      // drift apart by a value nobody can point at.
+      if (valuationRecovery.greaterThan(0)) {
+        const recoveryAccounts = await this.accounts.resolve(tx, companyId, [
+          'inventory',
+          'inventoryDifference',
+        ]);
+        await this.posting.post(tx, {
+          companyId,
+          branchId: invoice.branchId,
+          userId,
+          entryDate: invoice.invoiceDate,
+          description: `Reversal valuation recovery ${invoice.invoiceNumber}`,
+          // Its own source type: the invoice's own entry already holds
+          // (PURCHASE_INVOICE, invoice.id), and one document may only post one
+          // entry of a kind. This is the second, separate entry the reversal
+          // needs to keep the goods' value and the ledger in step.
+          sourceType: 'REVERSAL_VALUATION',
+          sourceId: invoice.id,
+          sourceNumber: invoice.invoiceNumber,
+          lines: [
+            {
+              accountId: recoveryAccounts.inventory,
+              debit: valuationRecovery,
+              description: 'Reversal valued at the shelf average: value the shelf still carries',
+            },
+            {
+              accountId: recoveryAccounts.inventoryDifference,
+              credit: valuationRecovery,
+              description: 'Reversal valuation recovery: original cost above the shelf average',
+            },
+          ],
+        });
+        const linesText = valuedAtAverage
+          .map(
+            (entry) =>
+              `سطر ${entry.lineNumber}: ${entry.original.toFixed(MONEY_SCALE)} ← ${entry.book.toFixed(MONEY_SCALE)}`,
+          )
+          .join('، ');
+        const note =
+          `عُكس هذا المستند بتكلفة متوسط الرف الحالي لا بالتكلفة الأصلية، لأن البضاعة لم تبقَ بقيمتها الأصلية: ${linesText}. ` +
+          `الفرق ${valuationRecovery.toFixed(MONEY_SCALE)} سُجّل على حساب فروق تقييم المخزون ولم يُخفَ في قيمة المخزون. / ` +
+          `Reversed at the shelf's current average rather than the original cost, because the goods no longer hold their original value: ${linesText}. ` +
+          `The difference of ${valuationRecovery.toFixed(MONEY_SCALE)} is posted to inventory differences, not absorbed into the stock value.`;
+        await tx.purchaseInvoice.update({
+          where: { id },
+          data: { notes: invoice.notes ? `${invoice.notes}\n${note}` : note },
+        });
+      }
       await this.audit.recordRequired({
         companyId, userId, action: 'REVERSE', entity: 'purchase_invoices', entityId: id,
-        after: { reversalJournalNumber: reversal.entryNumber },
+        after: {
+          reversalJournalNumber: reversal.entryNumber,
+          ...(valuationRecovery.greaterThan(0)
+            ? {
+                valuedAtShelfAverage: valuedAtAverage.map((entry) => ({
+                  lineNumber: entry.lineNumber,
+                  originalCost: entry.original.toFixed(MONEY_SCALE),
+                  bookCost: entry.book.toFixed(MONEY_SCALE),
+                })),
+                valuationRecovery: valuationRecovery.toFixed(MONEY_SCALE),
+              }
+            : {}),
+        },
       }, tx);
     }, { maxWait: 10000, timeout: 30000 });
 

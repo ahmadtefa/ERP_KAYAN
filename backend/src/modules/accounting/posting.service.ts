@@ -58,6 +58,10 @@ export interface PostingRequest {
     /// against inventory differences, like the stock vouchers.
     | 'LOT_RECEIPT'
     | 'LOT_ISSUE'
+    /// The second entry a reversal needs when the goods no longer hold their
+    /// original value: the difference between what the original entry gave
+    /// back and what the shelf could return, on inventory differences.
+    | 'REVERSAL_VALUATION'
     | 'MANUAL';
   sourceId: string;
   sourceNumber: string;
