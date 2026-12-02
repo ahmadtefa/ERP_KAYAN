@@ -2297,7 +2297,9 @@ export class StockDocumentsService {
               warehouseId: target.warehouseId,
               itemId: line.itemId,
             }, { forUpdate: true });
-            if (reversalTotalCost.greaterThan(shelf.value)) {
+            // A shelf that carries no value at all has nothing to lose: the
+            // check is about value that exists and would be destroyed.
+            if (shelf.value.greaterThan(0) && reversalTotalCost.greaterThan(shelf.value)) {
               throw new BadRequestException({
                 code: 'STOCK_DOC_REVERSE_VALUE_SHORT',
                 message:
