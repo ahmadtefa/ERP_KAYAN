@@ -472,6 +472,32 @@ export class StockTakesService {
         },
         select: { itemId: true, quantity: true, value: true },
       });
+      // A count of an item the shelf does not hold yet has no average to price
+      // from, and a surplus entered at zero would drag the item's average down
+      // and book no cost of goods on the next issue. Such a line is priced from
+      // the cost that was actually paid for the item last; with nothing paid yet,
+      // from its catalogue purchase price; with neither, zero as before.
+      const emptyShelfCost = new Map<string, Prisma.Decimal>();
+      const costOfEmptyShelf = async (itemId: string) => {
+        const known = emptyShelfCost.get(itemId);
+        if (known) return known;
+        const last = await tx.stockMovement.findFirst({
+          where: { companyId, itemId, unitCost: { gt: 0 } },
+          orderBy: { createdAt: 'desc' },
+          select: { unitCost: true },
+        });
+        const item = last
+          ? null
+          : await tx.item.findFirst({ where: { id: itemId, companyId }, select: { purchasePrice: true } });
+        const cost = last
+          ? last.unitCost
+          : item?.purchasePrice
+            ? new Prisma.Decimal(item.purchasePrice)
+            : new Prisma.Decimal(0);
+        emptyShelfCost.set(itemId, cost);
+        return cost;
+      };
+
       // Stock the book holds with no lot. A lot-controlled item can carry
       // quantity its lots do not cover (an old receipt, an import); skipping
       // the whole item would drop that stock from the count silently, so it
@@ -483,7 +509,7 @@ export class StockTakesService {
       for (const balance of balances) {
         if (lotItems.has(balance.itemId)) {
           const unitCost = balance.quantity.isZero()
-            ? new Prisma.Decimal(0)
+            ? await costOfEmptyShelf(balance.itemId)
             : balance.value.div(balance.quantity).toDecimalPlaces(MONEY_SCALE);
           const onShelves = located(balance.itemId, null);
           const unbatched = balance.quantity.minus(lotRemainder.get(balance.itemId) ?? new Prisma.Decimal(0));
@@ -498,7 +524,7 @@ export class StockTakesService {
           continue;
         }
         const unitCost = balance.quantity.isZero()
-          ? new Prisma.Decimal(0)
+          ? await costOfEmptyShelf(balance.itemId)
           : balance.value.div(balance.quantity).toDecimalPlaces(MONEY_SCALE);
         const onShelves = located(balance.itemId, null);
         for (const row of onShelves) {
@@ -539,7 +565,7 @@ export class StockTakesService {
         });
         if (!item) throw new BadRequestException({ code: 'STOCKTAKE_ITEM_MISSING', message: 'A counted item does not exist' });
         await tx.stockTakeLine.create({
-          data: { sessionId: session.id, itemId, systemQuantity: 0, unitCost: 0 },
+          data: { sessionId: session.id, itemId, systemQuantity: 0, unitCost: await costOfEmptyShelf(itemId) },
         });
       }
 
