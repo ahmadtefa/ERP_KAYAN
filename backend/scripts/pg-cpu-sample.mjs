@@ -87,8 +87,12 @@ function isClientBackend(cmdline) {
 }
 
 function snapshot() {
-  let backendTicks = 0;
-  let backends = 0;
+  // Per-process, not a single total: a backend that exits between two samples
+  // takes its accumulated ticks out of the total, and the difference then goes
+  // negative - which is how a run once reported -22% of a core for the spike
+  // stage. Keeping the per-pid figures lets each process be differenced against
+  // itself, and a pid that is gone simply stops contributing.
+  const backendTicksByPid = new Map();
   let auxiliaryTicks = 0;
   let postmaster = false;
   for (const entry of readdirSync('/proc')) {
@@ -100,8 +104,7 @@ function snapshot() {
     if (isClientBackend(cmdline)) {
       const stat = readProcStat(pid);
       if (!stat) continue;
-      backendTicks += stat.utime + stat.stime;
-      backends += 1;
+      backendTicksByPid.set(pid, stat.utime + stat.stime);
     } else if (cmdline.startsWith('postgres: ')) {
       const stat = readProcStat(pid);
       if (!stat) continue;
@@ -110,7 +113,7 @@ function snapshot() {
       postmaster = true;
     }
   }
-  return { backendTicks, backends, auxiliaryTicks, postmaster, system: readSystemCpu() };
+  return { backendTicksByPid, auxiliaryTicks, postmaster, system: readSystemCpu() };
 }
 
 const samples = [];
@@ -119,7 +122,13 @@ let timer;
 
 function takeSample() {
   const now = snapshot();
-  const ticks = now.backendTicks - previous.backendTicks;
+  // A backend present in both samples contributes what it used in between. One
+  // that appeared during the interval (a fresh connection) is forked inside the
+  // window, so its whole lifetime falls in this sample and counts in full.
+  let ticks = 0;
+  for (const [pid, total] of now.backendTicksByPid) {
+    ticks += Math.max(0, total - (previous.backendTicksByPid.get(pid) ?? 0));
+  }
   const seconds = intervalMs / 1000;
   const systemDelta = now.system.total - previous.system.total;
   const idleDelta = now.system.idle - previous.system.idle;
@@ -128,7 +137,7 @@ function takeSample() {
     backendPctOneCore: (ticks / TICKS_PER_SECOND / seconds) * 100,
     auxiliaryPctOneCore: (auxiliaryTicks / TICKS_PER_SECOND / seconds) * 100,
     systemBusyPct: systemDelta > 0 ? ((systemDelta - idleDelta) / systemDelta) * 100 : 0,
-    backends: now.backends,
+    backends: now.backendTicksByPid.size,
   });
   previous = now;
 }
