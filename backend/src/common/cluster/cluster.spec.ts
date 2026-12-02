@@ -20,7 +20,9 @@ describe('worker count', () => {
 describe('connections stay under the server limit', () => {
   it('a single process keeps the defaults', () => expect(perWorkerPools(1, {})).toEqual({}));
   it('the total of all workers never passes 80', () => {
-    for (const n of [2, 3, 4, 8, 16, 32]) {
+    // 2 to 6 are the counts the installer writes (one per core, one core left
+    // to PostgreSQL, capped at six); the larger ones cover a hand-set value.
+    for (const n of [2, 3, 4, 5, 6, 8, 16, 32]) {
       const p = perWorkerPools(n, {});
       expect(n * (Number(p.PG_POOL_MAX) + Number(p.BARRIER_POOL_MAX))).toBeLessThanOrEqual(Math.max(80, n * 4));
       expect(Number(p.PG_POOL_MAX)).toBeGreaterThanOrEqual(2);

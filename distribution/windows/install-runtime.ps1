@@ -1262,12 +1262,37 @@ if (-not $clusterExists) {
   Set-Stage 'configuring the isolated restore-rehearsal account'
   Set-RestoreAdministrator -Values $settings -PostgresPassword $dbPassword
   Add-LicenceSettings $settings
+  # Size the API to the machine this installer found. Each worker is a Node
+  # process and a Node process runs JavaScript on one core, so the count comes
+  # from the core count: one core is left to PostgreSQL and the desktop shell,
+  # and it never goes past six, because past that the database - not the API -
+  # is what limits a shop. The value is written as a setting so the operator
+  # can read it and change it; KAYAN_WORKERS in the environment still wins over
+  # this file at run time. The pools are divided by the API itself
+  # (perWorkerPools) so that workers * (query pool + barrier pool) stays under
+  # PostgreSQL's max_connections.
+  $machineCores = [Environment]::ProcessorCount
+  $apiWorkers = [Math]::Max(1, [Math]::Min(6, $machineCores - 1))
+  $settings['KAYAN_WORKERS'] = [string]$apiWorkers
+  Write-RuntimeMarker ('KAYAN-WORKERS cores=' + $machineCores + ' workers=' + $apiWorkers)
   Save-UserSettings $settings
   if ($preparedDatabase) {
     Write-RuntimeMarker ('KAYAN-COMPANY-NEW-DATABASE-READY ' + $preparedDatabase)
   } else {
     [void](Invoke-DatabasePrepare $settings $companyCount)
   }
+}
+
+# A computer that already has its database takes the upgrade path above and
+# never rewrites the settings, so the worker count is written here as well.
+# Only when the file does not already name one: a value the operator set by
+# hand outlives every later run of Setup.
+if ($clusterExists -and $settings.Count -gt 0 -and -not $settings['KAYAN_WORKERS']) {
+  $machineCores = [Environment]::ProcessorCount
+  $apiWorkers = [Math]::Max(1, [Math]::Min(6, $machineCores - 1))
+  $settings['KAYAN_WORKERS'] = [string]$apiWorkers
+  Write-RuntimeMarker ('KAYAN-WORKERS cores=' + $machineCores + ' workers=' + $apiWorkers)
+  Save-UserSettings $settings
 }
 
 if (-not (Test-Path -LiteralPath $UserSettingsPath)) { throw 'Per-user runtime settings were not created.' }

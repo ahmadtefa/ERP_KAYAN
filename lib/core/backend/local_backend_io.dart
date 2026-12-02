@@ -1637,11 +1637,21 @@ JWT_REFRESH_TTL=1209600
 
   /// The environment for the child process. The port always comes from the
   /// shell, because the shell is what picked a free one.
-  Map<String, String> asEnvironment(int chosenPort) => {
-    ..._values,
-    'PORT': '$chosenPort',
-    'HOST': _values['HOST'] ?? _defaults['HOST']!,
-  };
+  ///
+  /// KAYAN_WORKERS is the exception to "the settings file decides": the
+  /// installer writes the worker count it sized to this machine, and a
+  /// KAYAN_WORKERS set in the environment beats it, so support can change the
+  /// count for one run without editing the protected settings file.
+  Map<String, String> asEnvironment(int chosenPort) {
+    final environmentWorkers = Platform.environment['KAYAN_WORKERS'];
+    return {
+      ..._values,
+      if (environmentWorkers != null && environmentWorkers.trim().isNotEmpty)
+        'KAYAN_WORKERS': environmentWorkers.trim(),
+      'PORT': '$chosenPort',
+      'HOST': _values['HOST'] ?? _defaults['HOST']!,
+    };
+  }
 
   String? get databaseUrl => _values['DATABASE_URL'];
 
