@@ -169,10 +169,39 @@ function serviceFor(db: PGlite) {
     },
   };
 
+  // The last cost paid for an item, read from the table the service reads: an
+  // empty shelf is priced from it (571-4), and this file counts a shelf that
+  // holds nothing.
+  const stockMovement = {
+    findFirst: async ({ where }: any) => {
+      const rows = await db.query<Record<string, any>>(
+        `SELECT "unitCost"::text AS "unitCost" FROM stock_movements
+          WHERE "companyId" = $1 AND "itemId" = $2 AND "unitCost" > 0
+          ORDER BY "createdAt" DESC LIMIT 1`,
+        [where.companyId, where.itemId],
+      );
+      const row = rows.rows[0];
+      return row ? { unitCost: new Prisma.Decimal(row.unitCost) } : null;
+    },
+  };
+  const item = {
+    ...(base.item ?? {}),
+    findFirst: async ({ where }: any) => {
+      const rows = await db.query<Record<string, any>>(
+        `SELECT "purchasePrice"::text AS "purchasePrice" FROM items
+          WHERE id = $1 AND "companyId" = $2`,
+        [where.id, where.companyId],
+      );
+      return rows.rows[0] ?? null;
+    },
+  };
+
   const prisma = {
     ...base,
     stockTakeSession,
     stockTakeLine,
+    stockMovement,
+    item,
     $transaction: async (work: (client: unknown) => unknown) => work(prisma),
   };
   const service = new StockTakesService(

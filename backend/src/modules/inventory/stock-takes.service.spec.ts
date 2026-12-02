@@ -204,6 +204,11 @@ describe('stock takes', () => {
       warehouseStockBalance: {
         findMany: jest.fn(async ({ where }: any) => state.balances.filter((row) => matches(row, where))),
       },
+      // An empty shelf is priced from the last cost actually paid for the item
+      // (571-4). These fixtures carry no receipts, so there is no last cost to
+      // read and the line keeps the zero this file expects; the pricing itself
+      // is proven against PostgreSQL in stock-takes.empty-shelf-cost.integration.spec.ts.
+      stockMovement: { findFirst: jest.fn(async () => null) },
       item: {
         findFirst: jest.fn(async ({ where }: any) => state.items.find((item) => matches(item, where)) ?? null),
         findMany: jest.fn(async ({ where }: any) => state.items.filter((item) => matches(item, where))),
