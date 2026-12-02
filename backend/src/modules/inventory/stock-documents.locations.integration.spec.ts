@@ -433,25 +433,33 @@ const vmReady =
     await batches.receive(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE_2,itemId:ITEM,batchNumber:'L1',quantity:2,unitCost:20,storageLocationId:SHELF_W2,expiryDate:'2027-02-01'});const before={b:await lot(WAREHOUSE_2),w:await wh(WAREHOUSE_2),s:await shelf(SHELF_W2)};const refusal=await failure(documents.reverse(COMPANY,USER,id));if(refusal){expect((refusal as {code:string}).code).toBe('STOCK_DOC_REVERSE_LOT_COST_UNPROVABLE');expect({b:await lot(WAREHOUSE_2),w:await wh(WAREHOUSE_2),s:await shelf(SHELF_W2)}).toEqual(before);expect((await one(db,`SELECT status FROM stock_documents WHERE id=$1`,[id])).status).toBe('POSTED');return;}
     const b=await lot(WAREHOUSE_2);expect(Number(b.r)).toBe(7);expect(Number(b.c)).toBeCloseTo(10,3);expect(await wh(WAREHOUSE_2)).toEqual({q:'7.0000',v:'70.0000'});
   });
-  it('reversing a receipt whose goods were issued away is refused, with the shelf value named and nothing written',async()=>{
+  it('reversing a receipt whose goods left the receiving shelf is refused, with the shelf named and nothing written',async()=>{
     // Warehouse 2 holds 5 at 6.00 (30.00). A receipt of 1 at 100.00 brings it to
-    // 6 units and 130.00; 5 units are then issued at the shelf average, which
-    // leaves 1 unit worth 21.67. Reversing the receipt would have to remove
-    // 100.00 from a shelf that holds 21.67 - the ledger would zero the value and
-    // the difference would vanish with no movement to explain it. So it is
-    // refused instead, and every balance is left exactly as it was.
+    // 6 units and 130.00; 5.5 units then leave the receiving shelf for another
+    // location, so the warehouse still holds them and that shelf keeps half a
+    // unit. Reversing the receipt has to take one whole unit off the shelf the
+    // line names, and the shelf does not hold one, so the current-average
+    // valuation cannot cap it. The reversal is refused and every balance is left
+    // exactly as it was, rather than driving the shelf below zero.
+    //
+    // The value-short refusal stays behind this one for the case where the
+    // quantity is on the shelf and the value is not; here the shelf guard answers
+    // first, which is why the code asserted below is the shelf's.
     const lot2=(await one(db,`SELECT id FROM item_batches WHERE "warehouseId"=$1 AND "batchNumber"='L1'`,[WAREHOUSE_2])).id;
     const receipt=await documents.create(COMPANY,BRANCH,USER,{kind:'adjustment',documentDate:'2026-11-25',toWarehouseId:WAREHOUSE_2,lines:[{itemId:ITEM,quantity:1,unitCost:100,batchId:lot2,storageLocationId:SHELF_W2}]} as never) as unknown as {id:string};
     await documents.post(COMPANY,USER,receipt.id);
     expect(Number((await wh(WAREHOUSE_2)).v)).toBeCloseTo(130,2);
-    const drain=await documents.create(COMPANY,BRANCH,USER,{kind:'write_off',documentDate:'2026-11-25',toWarehouseId:WAREHOUSE_2,branchId:BRANCH,reason:'damaged',lines:[{itemId:ITEM,quantity:-5,batchId:lot2,storageLocationId:SHELF_W2}]} as never) as unknown as {id:string};
-    await documents.approve(COMPANY,APPROVER,drain.id);
-    await documents.post(COMPANY,APPROVER,drain.id);
-    expect(await shelf(SHELF_W2)).toBe(1);
-    expect(Number((await wh(WAREHOUSE_2)).v)).toBeCloseTo(130/6,2);
+    // The goods leave that shelf: 5.5 of the 6 units move to another location in
+    // the same warehouse, so the warehouse still holds them and the shelf the
+    // receipt line names holds half a unit worth about 10.83.
+    const other='dddddddd-dddd-4ddd-8ddd-dddddddddddd';await db.query(`INSERT INTO storage_locations (id,"companyId","branchId","warehouseId",kind,code,"nameEn","nameAr","isActive","updatedAt") VALUES ($1,$2,$3,$4,'SHELF','E-01','E','E',true,now())`,[other,COMPANY,BRANCH,WAREHOUSE_2]);
+    const locs=new StorageLocationsService(pglitePrisma(db) as never,{record:async()=>undefined} as never);
+    await locs.move(COMPANY,USER,{fromLocationId:SHELF_W2,toLocationId:other,itemId:ITEM,batchId:lot2,quantity:5.5,reason:'synthetic move'},null);
+    expect(await shelf(SHELF_W2)).toBe(0.5);
+    expect(Number((await wh(WAREHOUSE_2)).v)).toBeCloseTo(130,2);
     const before={w:await wh(WAREHOUSE_2),a:await shelf(SHELF_W2),l:await lot(WAREHOUSE_2)};
     const err=await failure(documents.reverse(COMPANY,USER,receipt.id));
-    expect(err?.code).toBe('STOCK_DOC_REVERSE_VALUE_SHORT');
+    expect(err?.code).toBe('STOCK_DOC_REVERSE_LOT_SHELF_SHORT');
     expect(String(err?.message)).toContain('لم يتغير أي رصيد');
     expect(String(err?.message)).toContain('راجع المحاسب');
     expect({w:await wh(WAREHOUSE_2),a:await shelf(SHELF_W2),l:await lot(WAREHOUSE_2)}).toEqual(before);
