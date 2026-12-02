@@ -339,6 +339,43 @@ export class ImportService {
         aliases: ['price', 'sellingprice', 'سعرالبيع'],
       },
       {
+        key: 'purchaseprice',
+        labelEn: 'Purchase price',
+        labelAr: 'سعر الشراء',
+        example: '100.00',
+        decimal: true,
+        aliases: ['cost', 'buyprice', 'سعرالشراء'],
+      },
+      {
+        // The category is named by its code, the same way the file names an
+        // item: a name is not unique and a code is. The example is empty
+        // because a category that does not exist in this company would make
+        // the template itself fail to import.
+        key: 'category',
+        labelEn: 'Category code',
+        labelAr: 'كود التصنيف',
+        example: '',
+        maxLength: 30,
+        aliases: ['category', 'تصنيف'],
+      },
+      {
+        key: 'barcode',
+        labelEn: 'Barcode',
+        labelAr: 'الباركود',
+        example: '6281000123456',
+        maxLength: 50,
+        aliases: ['ean', 'باركود'],
+      },
+      {
+        // The level at which the item shows on the "needs ordering" report.
+        key: 'reorderlevel',
+        labelEn: 'Reorder level',
+        labelAr: 'حد إعادة الطلب',
+        example: '5',
+        decimal: true,
+        aliases: ['reorder', 'minstock', 'حدإعادةالطلب'],
+      },
+      {
         key: 'taxrate',
         labelEn: 'Tax rate %',
         labelAr: 'نسبة الضريبة %',
@@ -366,11 +403,15 @@ export class ImportService {
   }
 
   /// The spreadsheet a user downloads, fills in and uploads back.
-  async template(kind: ImportKind, companyId?: string): Promise<Buffer> {
+  async template(kind: ImportKind, companyId?: string, options?: { mayWritePurchasePrice?: boolean }): Promise<Buffer> {
     const eight = companyId
       ? (await loadAccountCodeScheme(this.prisma as never, companyId)) === 'EIGHT_DIGIT'
       : false;
-    const fields = this.fields(kind).map((field) => {
+    const fields = this.fields(kind)
+      // A column the caller cannot write is not offered: the template would
+      // invite a value the import then refuses.
+      .filter((field) => field.key !== 'purchaseprice' || options?.mayWritePurchasePrice === true)
+      .map((field) => {
       if (!eight || kind !== 'chart-of-accounts') return field;
       // An eight digit company's example row must itself be importable.
       if (field.key === 'code') return { ...field, example: '05020106' };
@@ -516,7 +557,16 @@ export class ImportService {
     companyId: string,
     userId: string,
     file: { originalname: string; buffer: Buffer },
-    options: { dryRun: boolean; mode: Mode; clearBlankTaxRates?: boolean },
+    options: {
+      dryRun: boolean;
+      mode: Mode;
+      clearBlankTaxRates?: boolean;
+      /// Whether this caller may write what the goods cost the company. The
+      /// import writes the same catalogue the item screen writes, and the screen
+      /// shows that price only to a caller holding purchases.price.read; a file
+      /// is not a way around it.
+      mayWritePurchasePrice?: boolean;
+    },
     branchId: string | null = null,
     canImportAcrossBranches = false,
   ): Promise<ImportReport> {
@@ -613,6 +663,11 @@ export class ImportService {
     const existing = await this.existingCodes(kind, companyId);
     const retired = await this.retiredCodes(kind, companyId);
 
+    // The category codes this company has, resolved once: a file that names a
+    // category the company does not have is a row error, never a silent "no
+    // category".
+    const categories = kind === 'items' ? await this.categoryIdsByCode(companyId) : new Map<string, string>();
+
     const seenInFile = new Set<string>();
     const writes: Array<(tx: Prisma.TransactionClient) => Promise<void>> = [];
 
@@ -641,6 +696,16 @@ export class ImportService {
               message: `${field.labelEn} is required`,
             });
           }
+          continue;
+        }
+
+        if (kind === 'items' && field.key === 'purchaseprice' && options.mayWritePurchasePrice !== true) {
+          errors.push({
+            row: row.rowNumber,
+            column: field.labelEn,
+            message: 'ليس لديك صلاحية كتابة سعر الشراء بالاستيراد. اطلب من مدير النظام منحها لدورك، أو احذف العمود من الملف. / ' +
+              'Missing permission: purchases.price.read. You cannot write a purchase price through the import; remove the column or ask an administrator for the permission.',
+          });
           continue;
         }
 
@@ -745,6 +810,20 @@ export class ImportService {
         continue;
       }
 
+      if (kind === 'items' && values.category) {
+        const categoryId = categories.get(values.category.toLowerCase());
+        if (!categoryId) {
+          errors.push({
+            row: row.rowNumber,
+            column: 'Category code',
+            message: `التصنيف «${values.category}» غير موجود في هذه الشركة. أنشئه من شاشة التصنيفات، أو اكتب كودًا موجودًا، ثم أعد الرفع. / ` +
+              `No category with code "${values.category}" in this company. Create it, or use an existing code, and upload again.`,
+          });
+          continue;
+        }
+        values.categoryid = categoryId;
+      }
+
       if (!exists && !values.nameen && !values.namear) {
         errors.push({
           row: row.rowNumber,
@@ -765,7 +844,7 @@ export class ImportService {
         preview.push({ row: row.rowNumber, code: rowCode, action: 'updated' });
         if (!options.dryRun) {
           writes.push((tx) =>
-            this.updateOne(tx, kind, companyId, rowCode, values, changes, existing.get(rowCodeKey)),
+            this.updateOne(tx, kind, companyId, rowCode, values, changes, existing.get(rowCodeKey), values.categoryid),
           );
         }
       } else {
@@ -773,7 +852,7 @@ export class ImportService {
         preview.push({ row: row.rowNumber, code: rowCode, action: 'created' });
         if (!options.dryRun) {
           writes.push((tx) =>
-            this.createOne(tx, kind, companyId, values),
+            this.createOne(tx, kind, companyId, values, values.categoryid),
           );
         }
       }
@@ -1562,6 +1641,48 @@ export class ImportService {
     return new Set(rows.map((row) => (kind === 'items' ? row.code.toLowerCase() : row.code)));
   }
 
+  /// The company's category codes, lowercased, so a file can name a category
+  /// the way it names an item.
+  private async categoryIdsByCode(companyId: string): Promise<Map<string, string>> {
+    const rows = await this.prisma.itemCategory.findMany({
+      where: { companyId, deletedAt: null },
+      select: { id: true, code: true },
+    });
+    const map = new Map<string, string>();
+    for (const row of rows) {
+      const key = row.code.trim().toLowerCase();
+      if (!map.has(key)) map.set(key, row.id);
+    }
+    return map;
+  }
+
+  /// A barcode belongs to one item. The screen refuses to hand one that is
+  /// already taken; the file must refuse it too, or a scan resolves to
+  /// whichever row was written last.
+  private async assertBarcodeFree(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    barcode: string,
+    itemId: string | null,
+  ): Promise<void> {
+    const taken = await tx.item.findFirst({
+      where: {
+        companyId,
+        barcode,
+        deletedAt: null,
+        ...(itemId ? { id: { not: itemId } } : {}),
+      },
+      select: { code: true },
+    });
+    if (!taken) return;
+    throw new BadRequestException({
+      code: 'BARCODE_TAKEN_ITEM',
+      params: { barcode, code: taken.code },
+      message: `الباركود ${barcode} مسجّل بالفعل على الصنف ${taken.code}. احذفه من ذلك الصنف أو اكتب باركودًا آخر، ثم أعد الرفع. / ` +
+        `Barcode ${barcode} is already assigned to item ${taken.code}. Remove it there or use another barcode, then upload again.`,
+    });
+  }
+
   private async existingCodes(
     kind: ImportKind,
     companyId: string,
@@ -1614,6 +1735,7 @@ export class ImportService {
     kind: ImportKind,
     companyId: string,
     values: Record<string, string>,
+    categoryId?: string,
   ): Promise<void> {
     // Both names are NOT NULL in the database. A file that carries only one of
     // them still imports: the name it has is used for both, which is what a
@@ -1622,6 +1744,7 @@ export class ImportService {
     const englishName = values.nameen || values.namear;
 
     if (kind === 'items') {
+      if (values.barcode) await this.assertBarcodeFree(tx, companyId, values.barcode, null);
       const created = await tx.item.create({
         data: {
           companyId,
@@ -1632,6 +1755,12 @@ export class ImportService {
           // the same; after the first movement the unit is locked (530).
           unit: values.unit ?? 'unit',
           salePrice: this.decimal(values.saleprice) ?? new Prisma.Decimal(0),
+          // Null means "no catalogue price is known", not a zero cost: the
+          // ledger never values stock from this column.
+          purchasePrice: this.decimal(values.purchaseprice) ?? null,
+          reorderLevel: this.decimal(values.reorderlevel) ?? new Prisma.Decimal(0),
+          barcode: values.barcode ?? null,
+          categoryId: categoryId ?? null,
           taxRate: this.decimal(values.taxrate) ?? null,
           isStockTracked: this.boolean(values.isstocktracked) ?? true,
           notes: values.notes ?? null,
@@ -1695,6 +1824,7 @@ export class ImportService {
     values: Record<string, string>,
     changes?: ImportChange[],
     recordId?: string,
+    categoryId?: string,
   ): Promise<void> {
     if (kind === 'items') {
       const current = await tx.item.findFirst({
@@ -1708,6 +1838,10 @@ export class ImportService {
           nameAr: true,
           unit: true,
           salePrice: true,
+          purchasePrice: true,
+          reorderLevel: true,
+          barcode: true,
+          categoryId: true,
           taxRate: true,
           isStockTracked: true,
           notes: true,
@@ -1742,6 +1876,17 @@ export class ImportService {
       if (values.saleprice !== undefined) {
         data.salePrice = this.decimal(values.saleprice);
       }
+      if (values.purchaseprice !== undefined) {
+        data.purchasePrice = this.decimal(values.purchaseprice);
+      }
+      if (values.reorderlevel !== undefined) {
+        data.reorderLevel = this.decimal(values.reorderlevel);
+      }
+      if (values.barcode !== undefined) {
+        await this.assertBarcodeFree(tx, companyId, values.barcode, current.id);
+        data.barcode = values.barcode;
+      }
+      if (categoryId) data.category = { connect: { id: categoryId } };
       if (values.taxrate !== undefined) data.taxRate = this.decimal(values.taxrate);
       if (values.isstocktracked !== undefined) {
         data.isStockTracked = this.boolean(values.isstocktracked);

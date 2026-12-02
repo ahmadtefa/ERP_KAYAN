@@ -1,3 +1,4 @@
+import { canReadPurchasePrice } from '../../common/auth/cost-visibility';
 import {
   BadRequestException,
   Controller,
@@ -70,7 +71,9 @@ export class ImportController {
     // Either the read grant or the manage grant may fetch the blank sheet.
     this.allowed(user, [TEMPLATE_PERMISSION[slug], PERMISSION[slug]]);
 
-    const body = await this.service.template(slug, user.companyId);
+    const body = await this.service.template(slug, user.companyId, {
+      mayWritePurchasePrice: canReadPurchasePrice(user),
+    });
     response.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -128,6 +131,9 @@ export class ImportController {
       // used to zero every rate it did not carry, and nobody saw it until a tax
       // report did.
       clearBlankTaxRates: slug === 'items' && query.clearBlankTaxRates === 'true',
+      // The same grant the item screen asks for before it shows what the goods
+      // cost the company.
+      mayWritePurchasePrice: canReadPurchasePrice(user),
     }, user.branchId, user.isSuperAdmin);
   }
 

@@ -21,6 +21,7 @@ describe('ImportService', () => {
       customer: { findMany: async () => [], create: async () => ({}) },
       supplier: { findMany: async () => [], create: async () => ({}) },
       item: { findMany: async () => [], create: async () => ({}) },
+      itemCategory: { findMany: async () => [] },
       openingBalance: { findFirst: async () => null },
       branch: { findFirst: async () => ({ id: BRANCH, code: 'HQ', isActive: true }) },
       warehouse: { findFirst: async () => null },
@@ -58,7 +59,9 @@ describe('ImportService', () => {
   it('reads back the template it writes, with nothing to correct', async () => {
     const importer = service();
     for (const kind of IMPORT_KINDS) {
-      const buffer = await importer.template(kind);
+      // The template a caller with the cost grant downloads; the round trip is
+      // the same file the screen hands out.
+      const buffer = await importer.template(kind, undefined, { mayWritePurchasePrice: true });
       expect(buffer.length).toBeGreaterThan(0);
 
       const report = await importer.run(
@@ -66,7 +69,7 @@ describe('ImportService', () => {
         COMPANY,
         USER,
         { originalname: `${kind}.xlsx`, buffer },
-        { dryRun: true, mode: 'insert' },
+        { dryRun: true, mode: 'insert', mayWritePurchasePrice: true },
         kind === 'opening-balances' ? BRANCH : null,
       );
 
@@ -199,6 +202,7 @@ describe('ImportService', () => {
       customer: { findMany: jest.fn(async () => []), create: rootCreate },
       supplier: { findMany: jest.fn(async () => []) },
       item: { findMany: jest.fn(async () => []) },
+      itemCategory: { findMany: jest.fn(async () => []) },
       $transaction: jest.fn(async (callback: (client: unknown) => unknown) => callback(tx)),
     };
     const importer = new ImportService(

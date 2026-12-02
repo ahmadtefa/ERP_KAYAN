@@ -28,6 +28,7 @@ function fixture() {
     purchaseOrderLine:{count:jest.fn(async () => 0)},
     itemBatch:{count:jest.fn(async () => 0)}};
   const prisma = {item:{findMany:jest.fn(async () => [{id:'i1',code:'I1'},{id:'i2',code:'I2'}])},
+    itemCategory:{findMany:jest.fn(async () => [])},
     $transaction:jest.fn(async (fn:(arg:typeof tx)=>unknown) => fn(tx))};
   const service = new ImportService(prisma as never,{record:jest.fn(),recordRequired:jest.fn()} as never,{} as never);
   const run = (csv:string, options:Record<string,unknown>) => service.run('items',company,user,

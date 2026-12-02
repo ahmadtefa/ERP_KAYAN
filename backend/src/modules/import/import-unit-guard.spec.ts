@@ -66,6 +66,7 @@ function fixture(options: {
     item: {
       findMany: jest.fn(async () => options.items.map((row) => ({ id: row.id, code: row.code }))),
     },
+    itemCategory: { findMany: jest.fn(async () => []) },
     $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   const audit = { record: jest.fn(async () => {}), recordRequired };
