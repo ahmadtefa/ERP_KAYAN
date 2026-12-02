@@ -736,6 +736,12 @@ jobs:
             sleep 2
           done
           cat /tmp/kayan-k6-health.json
+          # What the numbers belong to: the machine this ran on, the worker count
+          # the API was asked for, and the worker count it actually started.
+          echo "runner cores: $(nproc)"
+          echo "KAYAN_WORKERS asked for: ${KAYAN_WORKERS:-1}"
+          grep -o 'Starting [0-9]* API workers' /tmp/kayan-k6-api.log | head -1 || true
+          echo "API processes alive: $(ps -eo args --no-headers | grep -c '[d]ist/main')"
       - name: Create synthetic customers, items and draft invoices
         working-directory: tools/k6
         env:
@@ -753,24 +759,32 @@ jobs:
       - name: Load script (100 sessions)
         working-directory: tools/k6
         run: |
-          k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 -e VUS=100 --summary-export=/tmp/k6-load.json load.js
+          # PostgreSQL's own backend CPU is sampled for the length of this stage,
+          # from /proc, backends only (the postmaster is excluded).
+          node ../scripts/pg-cpu-sample.mjs --label load -- k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 -e VUS=100 --summary-export=/tmp/k6-load.json load.js
       - name: Stress script (50 to 400 sessions)
         if: always()
         working-directory: tools/k6
         run: |
-          k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 --summary-export=/tmp/k6-stress.json stress.js
+          # PostgreSQL's own backend CPU is sampled for the length of this stage,
+          # from /proc, backends only (the postmaster is excluded).
+          node ../scripts/pg-cpu-sample.mjs --label stress -- k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 --summary-export=/tmp/k6-stress.json stress.js
       - name: Spike script (10 to 100 sessions)
         if: always()
         working-directory: tools/k6
         run: |
-          k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 --summary-export=/tmp/k6-spike.json spike.js
+          # PostgreSQL's own backend CPU is sampled for the length of this stage,
+          # from /proc, backends only (the postmaster is excluded).
+          node ../scripts/pg-cpu-sample.mjs --label spike -- k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 --summary-export=/tmp/k6-spike.json spike.js
       # the write path at the same session count as the load stage: invoice posting is the figure
       # the shopkeeper reacts to, and it is only comparable when it runs at the same concurrency
       - name: Posting script (100 sessions, invoice posting)
         if: always()
         working-directory: tools/k6
         run: |
-          k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 -e VUS=100 -e DURATION=60s --summary-export=/tmp/k6-post.json post.js
+          # PostgreSQL's own backend CPU is sampled for the length of this stage,
+          # from /proc, backends only (the postmaster is excluded).
+          node ../scripts/pg-cpu-sample.mjs --label post -- k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 -e VUS=100 -e DURATION=60s --summary-export=/tmp/k6-post.json post.js
       - name: API log when a step failed
         if: failure()
         run: tail -n 200 /tmp/kayan-k6-api.log
