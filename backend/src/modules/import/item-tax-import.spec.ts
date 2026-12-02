@@ -35,12 +35,19 @@ function fixture() {
   return {run,updates,creates,prisma};
 }
 describe('item tax spreadsheet safety',()=>{
-  it('keeps a missing column and defaults blank cells to zero',async()=>{
+  it('keeps a missing column, and leaves a blank cell alone unless the owner asks to clear it',async()=>{
     const f=fixture();
     await f.run('Code,Name (English),Name (Arabic)\nI1,A,أ\n',{});
     expect(f.updates.mock.calls[0][0].data).not.toHaveProperty('taxRate');
-    await f.run('Code,Name (English),Name (Arabic),Tax rate %\nI1,A,أ,  \n',{});
-    expect(String(f.updates.mock.calls[1][0].data.taxRate)).toBe('0');
+    // A blank cell means "leave the rate that is there". A file exported and
+    // re-imported used to zero every rate it did not carry.
+    const kept=await f.run('Code,Name (English),Name (Arabic),Tax rate %\nI1,A,أ,  \n',{});
+    expect(f.updates.mock.calls[1][0].data).not.toHaveProperty('taxRate');
+    expect(kept.clearedBlankTaxRates).toBe(0);
+    // Asking for it explicitly still writes the zero, and says how many it cleared.
+    const cleared=await f.run('Code,Name (English),Name (Arabic),Tax rate %\nI1,A,أ,  \n',{clearBlankTaxRates:true});
+    expect(String(f.updates.mock.calls[2][0].data.taxRate)).toBe('0');
+    expect(cleared.clearedBlankTaxRates).toBe(1);
   });
   it('reports blank cells converted to zero and supports explicit preservation',async()=>{
     const f=fixture();

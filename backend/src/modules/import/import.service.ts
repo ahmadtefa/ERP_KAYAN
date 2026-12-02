@@ -632,7 +632,7 @@ export class ImportService {
         if (!value) {
           if (kind === 'items' && field.key === 'taxrate') {
             blankTaxCell = true;
-            if (options.clearBlankTaxRates !== false) values.taxrate = '0';
+            if (options.clearBlankTaxRates === true) values.taxrate = '0';
           }
           if (field.required) {
             errors.push({
@@ -760,7 +760,7 @@ export class ImportService {
       if (!exists && blankTaxCell) delete values.taxrate;
 
       if (exists) {
-        if (blankTaxCell && options.clearBlankTaxRates !== false) clearedBlankTaxRates += 1;
+        if (blankTaxCell && options.clearBlankTaxRates === true) clearedBlankTaxRates += 1;
         updated += 1;
         preview.push({ row: row.rowNumber, code: rowCode, action: 'updated' });
         if (!options.dryRun) {
@@ -799,7 +799,7 @@ export class ImportService {
             after: {
               fileName: file.originalname,
               mode: options.mode,
-              ...(kind === 'items' ? { clearBlankTaxRates: options.clearBlankTaxRates !== false, clearedBlankTaxRates } : {}),
+              ...(kind === 'items' ? { clearBlankTaxRates: options.clearBlankTaxRates === true, clearedBlankTaxRates } : {}),
               created,
               updated,
               skipped,

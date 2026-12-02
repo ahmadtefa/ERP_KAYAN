@@ -521,7 +521,7 @@ class ImportController extends Notifier<ImportState> {
   );
 
   void chooseFile(PickedFile? file) => state = state.copyWith(
-    clearBlankTaxRates: true,
+    clearBlankTaxRates: false,
     file: file,
     clearFile: file == null,
     clearReport: true,
@@ -543,7 +543,7 @@ class ImportState {
   const ImportState({
     this.kind = ImportKind.customers,
     this.mode = ImportMode.insert,
-    this.clearBlankTaxRates = true,
+    this.clearBlankTaxRates = false,
     this.file,
     this.busy = false,
     this.report,
@@ -611,7 +611,7 @@ class DataService {
     required PickedFile file,
     required ImportMode mode,
     required bool dryRun,
-    bool clearBlankTaxRates = true,
+    bool clearBlankTaxRates = false,
   }) async {
     final form = FormData.fromMap({
       'file': MultipartFile.fromBytes(file.bytes, filename: file.name),

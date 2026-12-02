@@ -123,7 +123,11 @@ export class ImportController {
     return this.service.run(slug, user.companyId, user.userId, file, {
       dryRun: query.dryRun === 'true' || query.dryRun === '1',
       mode: query.mode === 'upsert' ? 'upsert' : 'insert',
-      clearBlankTaxRates: slug === 'items' && (query.clearBlankTaxRates === undefined || query.clearBlankTaxRates === 'true'),
+      // Off unless the file's owner asks for it: a blank cell means "leave the rate
+      // that is there", never "set it to zero". A file exported and re-imported
+      // used to zero every rate it did not carry, and nobody saw it until a tax
+      // report did.
+      clearBlankTaxRates: slug === 'items' && query.clearBlankTaxRates === 'true',
     }, user.branchId, user.isSuperAdmin);
   }
 

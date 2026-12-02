@@ -38,6 +38,16 @@ describe('spreadsheet import authorization', () => {
     expect(run.mock.calls[1][4]).toEqual(expect.objectContaining({ clearBlankTaxRates: false }));
   });
 
+  it('leaves a blank tax cell alone unless the request asks to clear it', async () => {
+    const run = jest.fn().mockResolvedValue({ updated: 1 });
+    const controller = new ImportController({ run } as any);
+    const actor = { ...user, permissions: [...user.permissions, 'inventory.items.create', 'inventory.items.update'] };
+    await controller.upload(actor, 'items', file, { mode: 'upsert' });
+    expect(run.mock.calls[0][4]).toEqual(expect.objectContaining({ clearBlankTaxRates: false }));
+    await controller.upload(actor, 'items', file, { mode: 'upsert', clearBlankTaxRates: 'true' });
+    expect(run.mock.calls[1][4]).toEqual(expect.objectContaining({ clearBlankTaxRates: true }));
+  });
+
   describe('template download', () => {
     const response = () => ({
       setHeader: jest.fn(),
