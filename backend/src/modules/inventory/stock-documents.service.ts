@@ -1543,8 +1543,10 @@ export class StockDocumentsService {
             lineCost: line.unitCost,
             transitLotCost,
           });
+          let totalCost: Prisma.Decimal;
           if (receiptCost) {
             unitCost = receiptCost;
+            totalCost = unitCost.mul(line.quantity).toDecimalPlaces(MONEY_SCALE);
           } else if (typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
             // Locked like the branch balance above: a receipt posting into the
             // same shelf between this read and the ledger's own locked write
@@ -1558,15 +1560,32 @@ export class StockDocumentsService {
               warehouseId: fromWarehouseId,
               itemId: line.itemId,
             }, { forUpdate: true });
-            unitCost = sourceShelf.quantity.isZero()
-              ? (availableQty.isZero() ? line.unitCost : availableValue.div(availableQty).toDecimalPlaces(MONEY_SCALE))
-              : sourceShelf.unitCost.toDecimalPlaces(MONEY_SCALE);
+            if (sourceShelf.quantity.greaterThan(0)) {
+              // The value leaves at the shelf's own average, at the six decimals
+              // the average is kept in, and it is rounded once - on the total.
+              // Rounding the unit cost to the money scale first and then
+              // multiplying loses value on a large quantity: 30000 units at
+              // 3.333333 leave 99999.0000 instead of 100000, so the shelf that
+              // empties keeps a fils of valuation and the one that fills is
+              // short. The last unit also has to carry the whole shelf value,
+              // which is what issuePrice does.
+              const priced = this.ledger.issuePrice(sourceShelf, line.quantity);
+              totalCost = priced.value.toDecimalPlaces(MONEY_SCALE);
+              unitCost = line.quantity.isZero()
+                ? line.unitCost
+                : totalCost.div(line.quantity).toDecimalPlaces(MONEY_SCALE);
+            } else {
+              unitCost = availableQty.isZero()
+                ? line.unitCost
+                : availableValue.div(availableQty).toDecimalPlaces(MONEY_SCALE);
+              totalCost = unitCost.mul(line.quantity).toDecimalPlaces(MONEY_SCALE);
+            }
           } else {
             unitCost = availableQty.isZero()
               ? line.unitCost
               : availableValue.div(availableQty).toDecimalPlaces(MONEY_SCALE);
+            totalCost = unitCost.mul(line.quantity).toDecimalPlaces(MONEY_SCALE);
           }
-          const totalCost = unitCost.mul(line.quantity).toDecimalPlaces(MONEY_SCALE);
 
           // The line keeps the cost it moved at, so the printed document and
           // the movements it produced always agree.
@@ -1820,6 +1839,14 @@ export class StockDocumentsService {
           // The transfer settlement's write-off is the marked exception above.
           if (!keepStatedCost) unitCost = averageCost;
           await tx.stockDocumentLine.update({ where: { id: line.id }, data: { unitCost, totalCost: unitCost.mul(quantity.abs()).toDecimalPlaces(MONEY_SCALE) } });
+        } else if (quantity.greaterThan(0) && unitCost.isZero() && !keepStatedCost) {
+          // Goods that appear on a shelf with no cost attached - the surplus a
+          // stock count finds on an item the books do not carry yet - must not
+          // enter at zero: a zero receipt drags the shelf average down, and
+          // every later issue then leaves at that lower cost. They enter at what
+          // the books already know the item is worth.
+          const known = await this.knownUnitCost(tx, companyId, document.branchId, toWarehouseId, line.itemId, averageCost);
+          if (known.greaterThan(0)) unitCost = known;
         }
 
         if (quantity.isZero()) continue;
@@ -2247,6 +2274,37 @@ export class StockDocumentsService {
               });
             }
           }
+          // Putting back goods a document took out returns the cost it left at:
+          // that is the value that left the shelf, and it mixes back at its own
+          // price. Taking goods back OUT is different. A receipt reversed after
+          // its goods were issued must give back what the shelf holds now, not
+          // the price the receipt paid: 10 at 10.00 and 10 at 20.00 (average
+          // 15.00), issue 5, then reverse the second receipt - paying the shelf
+          // back at 20.00 leaves 5 units worth 25.00, an average of 5.00, below
+          // every price that was ever paid. It can even empty the shelf with a
+          // negative value, which the ledger then silently zeroes. So an OUT
+          // leg is priced at the shelf's own current average, and the last unit
+          // carries the whole shelf value with it.
+          let reversalUnitCost = original.unitCost;
+          let reversalTotalCost = original.totalCost;
+          if (!wasOut && target.warehouseId &&
+              typeof (this.ledger as unknown as { position?: unknown }).position === 'function') {
+            // The lock order is the posting order: branch row, then shelf row.
+            await this.ledger.position(tx, { companyId, branchId, itemId: line.itemId }, { forUpdate: true });
+            const shelf = await this.ledger.position(tx, {
+              companyId,
+              branchId,
+              warehouseId: target.warehouseId,
+              itemId: line.itemId,
+            }, { forUpdate: true });
+            if (shelf.quantity.greaterThan(0)) {
+              const priced = this.ledger.issuePrice(shelf, line.quantity.abs());
+              reversalTotalCost = priced.value.toDecimalPlaces(MONEY_SCALE);
+              reversalUnitCost = line.quantity.isZero()
+                ? reversalUnitCost
+                : reversalTotalCost.div(line.quantity.abs()).toDecimalPlaces(MONEY_SCALE);
+            }
+          }
           await this.move(tx, {
             companyId,
             branchId,
@@ -2258,8 +2316,8 @@ export class StockDocumentsService {
             enteredQuantity: line.unitQuantity,
             unitFactor: line.unitFactor,
             baseUnitName: line.unitName ?? 'unit',
-            unitCost: original.unitCost,
-            totalCost: original.totalCost,
+            unitCost: reversalUnitCost,
+            totalCost: reversalTotalCost,
             referenceType: 'STOCK_DOCUMENT_REVERSAL',
             referenceId: document.id,
             referenceNumber: document.documentNumber,
@@ -2662,6 +2720,53 @@ export class StockDocumentsService {
       moved = moved.plus(allocation.quantity);
     }
     return moved;
+  }
+
+  /// The cost to value goods that arrive with no price of their own.
+  ///
+  /// Read from the books only: this pile's own average when it holds stock,
+  /// then the last cost the item was actually received at, then the branch
+  /// average. The catalogue purchase price is deliberately not consulted - it is
+  /// a line-entry suggestion, never a valuation - and zero is returned only when
+  /// nothing in the books knows the item at all.
+  private async knownUnitCost(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    branchId: string,
+    warehouseId: string | null,
+    itemId: string,
+    branchAverage: Prisma.Decimal,
+  ): Promise<Prisma.Decimal> {
+    const ledger = this.ledger as unknown as Partial<StockLedgerService> | undefined;
+    if (warehouseId && typeof ledger?.position === 'function') {
+      const pile = await ledger.position(tx, { companyId, branchId, warehouseId, itemId });
+      if (pile.quantity.greaterThan(0)) return pile.unitCost.toDecimalPlaces(MONEY_SCALE);
+    }
+    const history = (tx as unknown as {
+      itemCostHistory?: { findFirst?: unknown };
+    }).itemCostHistory;
+    if (history && typeof history.findFirst === 'function') {
+      const findFirst = history.findFirst as (args: unknown) => Promise<{ unitCostAfter: Prisma.Decimal } | null>;
+      const last = await findFirst({
+        where: { companyId, itemId, ...(warehouseId ? { warehouseId } : {}) },
+        orderBy: { occurredAt: 'desc' },
+        select: { unitCostAfter: true },
+      });
+      if (last && last.unitCostAfter.greaterThan(0)) {
+        return last.unitCostAfter.toDecimalPlaces(MONEY_SCALE);
+      }
+      if (warehouseId) {
+        const anywhere = await findFirst({
+          where: { companyId, itemId },
+          orderBy: { occurredAt: 'desc' },
+          select: { unitCostAfter: true },
+        });
+        if (anywhere && anywhere.unitCostAfter.greaterThan(0)) {
+          return anywhere.unitCostAfter.toDecimalPlaces(MONEY_SCALE);
+        }
+      }
+    }
+    return branchAverage;
   }
 
   private async move(
