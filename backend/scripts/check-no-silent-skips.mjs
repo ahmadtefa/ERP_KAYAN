@@ -17,10 +17,13 @@ import { resolve } from 'node:path';
 const dir = resolve(process.env.KAYAN_JEST_JSON_DIR ?? '/tmp/kayan-jest-json');
 
 /// Real-PostgreSQL suites that cannot run in this job, each with its reason.
-/// The job sets every KAYAN_*_PG gate, so every other one is expected to run.
-const POSTGRES_ALLOWED = new Map([
-  ['approvals.postgres.spec.ts', 'borrows the installation\'s live seeded company, and this job seeds after the unit batch'],
-]);
+/// The job sets every KAYAN_*_PG gate, and since every real-database suite now
+/// runs alone on a freshly migrated database, no suite needs an exemption:
+/// approvals.postgres.spec.ts used to be listed here because it borrowed the
+/// installation's live seeded company, and it now creates its own company when
+/// the database is empty. A new entry is still a decision that has to be
+/// explained, never a convenience.
+const POSTGRES_ALLOWED = new Map();
 
 /// Tests that drive a real Flutter app over HTTP (KAYAN_*_UI). They need a
 /// device, a built app and a live API in one process, which this job does not

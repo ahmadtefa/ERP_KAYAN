@@ -29,7 +29,9 @@ describe('stock document response cost visibility', () => {
         for (const allowed of [false,true]) {
           const response = await fetch(`http://127.0.0.1:${port}/inventory/stock-documents${path}`, {
             method, headers:{'content-type':'application/json','x-cost':allowed ? 'yes' : 'no'},
-            ...(method === 'POST' ? {body:'{}'} : {}),
+            // A stock-document create needs an idempotency key; this test is
+            // about cost visibility on every route, so the key is fixed.
+            ...(method === 'POST' ? {body:JSON.stringify({idempotencyKey:`cost-visibility-${path || 'create'}-${String(allowed)}`})} : {}),
           });
           expect(response.ok).toBe(true);
           expect((await response.json() as {lines:Array<{unitCost:string | null}>}).lines[0].unitCost)

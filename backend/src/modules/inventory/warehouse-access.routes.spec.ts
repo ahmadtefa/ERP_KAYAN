@@ -148,6 +148,9 @@ describe('warehouse grants are enforced on the warehouse routes', () => {
   });
 
   describe('the stock-document route', () => {
+    // Every stock-document create needs an idempotency key so a retry cannot
+    // book a second document; these cases are about grants, so the key is fixed.
+    const KEY = 'warehouse-access-routes-key';
     function documentsService() {
       const calls: string[] = [];
       const service = {
@@ -180,13 +183,13 @@ describe('warehouse grants are enforced on the warehouse routes', () => {
       const body = { kind: 'WRITE_OFF', toWarehouseId: STORE_A, reason: 'spillage', lines: [] };
       const adjustOnly = { ...user(), permissions: ['inventory.stock.adjust'] } as AuthUser;
       // The warehouse check awaits the service, so a refusal arrives as a rejected promise.
-      await expect((async () => controller.create(adjustOnly, body, undefined))()).rejects.toBeInstanceOf(ForbiddenException);
+      await expect((async () => controller.create(adjustOnly, body, KEY))()).rejects.toBeInstanceOf(ForbiddenException);
       expect(calls).toEqual([]);
       const writeOffOnly = { ...user(), permissions: ['inventory.writeoff.create'] } as AuthUser;
-      await expect((async () => controller.create(writeOffOnly, body, undefined))()).resolves.toBeDefined();
+      await expect((async () => controller.create(writeOffOnly, body, KEY))()).resolves.toBeDefined();
       // A storekeeper allowed to write off is still not allowed to adjust other documents.
       await expect(
-        (async () => controller.create(writeOffOnly, { kind: 'ADJUSTMENT', toWarehouseId: STORE_A, lines: [] }, undefined))(),
+        (async () => controller.create(writeOffOnly, { kind: 'ADJUSTMENT', toWarehouseId: STORE_A, lines: [] }, KEY))(),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 

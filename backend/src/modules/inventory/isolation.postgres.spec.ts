@@ -167,7 +167,7 @@ const run = process.env.KAYAN_WAREHOUSE_ACCESS_PG === '1';
     });
 
     it('does not find this company item through the other company scope', async () => {
-      const warehouseService = new WarehouseService(prisma, { record: async () => {} } as never);
+      const warehouseService = new WarehouseService(prisma, { record: async () => {}, recordRequired: async () => {} } as never);
       await expect(warehouseService.findOne(randomUUID(), warehouseA)).rejects.toMatchObject({ status: 404 });
     });
   });
@@ -263,7 +263,7 @@ const run = process.env.KAYAN_WAREHOUSE_ACCESS_PG === '1';
         },
       });
       await prisma.userBranch.create({ data: { userId, branchId: branchA } });
-      const access = new WarehouseAccessService(prisma, { record: async () => {} } as never);
+      const access = new WarehouseAccessService(prisma, { record: async () => {}, recordRequired: async () => {} } as never);
       await access.setForUser(companyId, userId, userId, [{ warehouseId: warehouseA }]);
       // An empty grant list means "every warehouse". A person who was
       // restricted must not be able to hand themselves that.

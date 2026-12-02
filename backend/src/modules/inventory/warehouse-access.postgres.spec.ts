@@ -48,7 +48,7 @@ const run = process.env.KAYAN_WAREHOUSE_ACCESS_PG === '1';
       id: userId, companyId, username: `wa-${suffix}`, fullNameEn: 'Test', fullNameAr: 'اختبار', passwordHash: 'not-a-login',
     } });
     await prisma.userBranch.create({ data: { userId, branchId: branchA } });
-    service = new WarehouseAccessService(prisma, { record: async () => {} } as never);
+    service = new WarehouseAccessService(prisma, { record: async () => {}, recordRequired: async () => {} } as never);
   });
 
   afterAll(async () => {

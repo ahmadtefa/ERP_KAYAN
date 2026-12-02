@@ -65,13 +65,17 @@ describe('stock voucher workflow HTTP permissions', () => {
       expect(service.updateVoucher).toHaveBeenCalledWith('company','branch','user','doc',{},false);
 
       service.create.mockClear();
+      // The voucher create is a stock-document create, so it needs an
+      // idempotency key: a retry must not book a second voucher.
       const create = (permissions:string) => fetch(`http://127.0.0.1:${port}/inventory/stock-documents/vouchers`,
-        {method:'POST',headers:{'x-permissions':permissions,'content-type':'application/json'},body:JSON.stringify({voucherKind:'ISSUE'})});
+        {method:'POST',headers:{'x-permissions':permissions,'content-type':'application/json','idempotency-key':'voucher-permissions-key'},body:JSON.stringify({voucherKind:'ISSUE'})});
       expect((await create('inventory.stock.read')).status).toBe(403);
       expect(service.create).not.toHaveBeenCalled();
       expect((await create('inventory.stock.voucher.create')).status).toBe(201);
+      // The controller hands the idempotency key on to the service inside the
+      // body, so a retry with the same key returns the same voucher.
       expect(service.create).toHaveBeenCalledWith('company','branch','user',
-        {voucherKind:'ISSUE',kind:'ADJUSTMENT'},false);
+        {voucherKind:'ISSUE',kind:'ADJUSTMENT',idempotencyKey:'voucher-permissions-key'},false);
 
       {
         service.post.mockClear();

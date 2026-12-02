@@ -30,16 +30,29 @@ const jest = resolve(process.cwd(), 'node_modules/jest/bin/jest.js');
 const jsonDir = resolve(process.env.KAYAN_JEST_JSON_DIR ?? '/tmp/kayan-jest-json');
 mkdirSync(jsonDir, { recursive: true });
 
-/// A group of real-database suites refuses any database whose name is not
-/// erp_kayan_acceptance, so that a mistake can never point them at a real
-/// installation. They run one file per batch against that database; everything
-/// else runs against the job's own scratch database.
+/// Three kinds of suite, three kinds of isolation.
+///
+/// 1. Suites that never open a database: batched, twelve files at a time, on
+///    the job's scratch database (which they do not use).
+/// 2. Suites that open a real connection themselves (`new PrismaService()`):
+///    one file per batch, each on a freshly migrated database. They create
+///    their own company, and the product allows exactly one active company per
+///    database (the partial unique index Company_one_active_company_idx, raised
+///    by enforce_company_switch()), so a shared database makes the second such
+///    suite fail on a constraint that has nothing to do with the code under
+///    test. Fixed ids and fixed codes across suites fail the same way.
+/// 3. Suites that refuse any database whose name is not erp_kayan_acceptance,
+///    so that a mistake can never point them at a real installation: one file
+///    per batch on that database, also freshly migrated for each file.
 const needsAcceptanceDb = (file) => readFileSync(file, 'utf8').includes('erp_kayan_acceptance');
+const opensRealDatabase = (file) => readFileSync(file, 'utf8').includes('new PrismaService(');
 const guarded = files.filter(needsAcceptanceDb);
-const rest = files.filter((file) => !needsAcceptanceDb(file));
+const isolated = files.filter((file) => !needsAcceptanceDb(file) && opensRealDatabase(file));
+const shared = files.filter((file) => !needsAcceptanceDb(file) && !opensRealDatabase(file));
 const plan = [];
-for (let index = 0; index < rest.length; index += batchSize) plan.push({ files: rest.slice(index, index + batchSize), acceptance: false });
-for (const file of guarded) plan.push({ files: [file], acceptance: true });
+for (let index = 0; index < shared.length; index += batchSize) plan.push({ files: shared.slice(index, index + batchSize), acceptance: false, reset: false });
+for (const file of isolated) plan.push({ files: [file], acceptance: false, reset: true });
+for (const file of guarded) plan.push({ files: [file], acceptance: true, reset: true });
 
 const acceptanceUrl = (() => {
   const url = process.env.DATABASE_URL;
@@ -57,7 +70,19 @@ if (guarded.length > 0 && !acceptanceUrl) {
   process.exit(1);
 }
 const batches = plan.length;
-console.log(`Running all ${files.length} Jest spec files in ${batches} sequential batches (${guarded.length} of them against erp_kayan_acceptance, one file each).`);
+console.log(
+  `Running all ${files.length} Jest spec files in ${batches} sequential batches: ` +
+    `${shared.length} database-free files in batches of ${batchSize}, ` +
+    `${isolated.length} real-database suite(s) one per batch on a freshly migrated database, ` +
+    `${guarded.length} acceptance-database suite(s) one per batch on a freshly migrated erp_kayan_acceptance.`,
+);
+const resetDatabase = (databaseUrl) => {
+  const result = spawnSync(process.execPath, [resolve(process.cwd(), 'scripts', 'reset-test-database.mjs'), '--quiet'], {
+    stdio: 'inherit',
+    env: { ...process.env, DATABASE_URL: databaseUrl },
+  });
+  return result.status === 0;
+};
 
 /// Every batch runs even when one fails: a run that stops at the first red
 /// batch hides every suite after it, and a suite that never ran is worse than a
@@ -65,8 +90,25 @@ console.log(`Running all ${files.length} Jest spec files in ${batches} sequentia
 const failed = [];
 for (let index = 0; index < batches; index += 1) {
   const batch = plan[index].files;
-  console.log(`\n=== Jest batch ${index + 1}/${batches}: ${batch.length} spec files ===`);
+  const target = plan[index].acceptance ? acceptanceUrl : process.env.DATABASE_URL;
+  console.log(
+    `\n=== Jest batch ${index + 1}/${batches}: ${batch.length} spec file${batch.length === 1 ? '' : 's'}` +
+      `${plan[index].reset ? ' on a freshly migrated database' : ''} ===`,
+  );
   for (const file of batch) console.log(`  ${relative(process.cwd(), file).split(sep).join('/')}`);
+
+  if (plan[index].reset) {
+    if (!target) {
+      console.error(`Jest batch ${index + 1} needs a database to reset, but none is configured.`);
+      failed.push(index + 1);
+      continue;
+    }
+    if (!resetDatabase(target)) {
+      console.error(`Jest batch ${index + 1}/${batches} could not start: the database reset failed.`);
+      failed.push(index + 1);
+      continue;
+    }
+  }
 
   const result = spawnSync(
     process.execPath,
@@ -114,6 +156,7 @@ writeFileSync(
       plan: plan.map((entry, index) => ({
         batch: index + 1,
         acceptance: entry.acceptance,
+        reset: entry.reset,
         files: entry.files.map((f) => relative(process.cwd(), f).split(sep).join('/')),
       })),
     },
