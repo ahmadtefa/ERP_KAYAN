@@ -2313,12 +2313,11 @@ export class StockDocumentsService {
           // govern it), and goods that have been issued away are still refused
           // with the shelf value named - the cap must not turn that refusal into
           // a quiet write-down.
-          const averageCapped =
+          const shelfReadable =
             !wasOut &&
-            document.kind !== StockDocumentKind.TRANSFER &&
             Boolean(target.warehouseId) &&
             typeof (this.ledger as unknown as { position?: unknown }).position === 'function';
-          if (averageCapped) {
+          if (shelfReadable) {
             // The lock order is the posting order: branch row, then shelf row.
             await this.ledger.position(tx, { companyId, branchId, itemId: line.itemId }, { forUpdate: true });
             const shelf = await this.ledger.position(tx, {
@@ -2327,7 +2326,14 @@ export class StockDocumentsService {
               warehouseId: target.warehouseId,
               itemId: line.itemId,
             }, { forUpdate: true });
-            if (shelf.quantity.greaterThan(0) && shelf.quantity.greaterThanOrEqualTo(line.quantity.abs())) {
+            // The cap is for a receipt whose goods are still on the shelf. A
+            // transfer has its own exact-cost rules, and goods that have been
+            // issued away are refused below rather than written down quietly.
+            const mayCap =
+              document.kind !== StockDocumentKind.TRANSFER &&
+              shelf.quantity.greaterThan(0) &&
+              shelf.quantity.greaterThanOrEqualTo(line.quantity.abs());
+            if (mayCap) {
               const averageShare = shelf.value
                 .mul(line.quantity.abs())
                 .div(shelf.quantity)
