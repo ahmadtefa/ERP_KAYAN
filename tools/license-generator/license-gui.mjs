@@ -116,6 +116,31 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
       </div>
       <div class="msg" id="create-licence-msg" style="display:none"></div>
     </div>
+
+    <div class="card" id="edit-licence-card" style="background:#fffaf0">
+      <h2>تعديل ترخيص مسجَّل — Edit a registered licence</h2>
+      <div class="note">اختر الترخيص من القائمة أدناه (حقل «الترخيص»)، ثم عدّل الحقول التي تريدها واضغط «حفظ التعديل». لا يمكن خفض حد المستخدمين عن عدد الحسابات المستخدمة. التعديل يغيّر سجل الأداة فقط؛ لتغيير البرنامج أصدر بعده مفتاح SEATS (سقف) أو تجديد وأدخله في شاشة الترخيص. — Edits the register only. Then issue a SEATS (cap) or RENEWAL key and enter it in the program.</div>
+      <div class="row">
+        <div>
+          <label for="edit-ref">المرجع / الملاحظة — reference</label>
+          <input id="edit-ref" maxlength="160">
+          <label for="edit-label">اسم الشركة (لتراخيص الشركات فقط) — company label</label>
+          <input id="edit-label" maxlength="80">
+        </div>
+        <div>
+          <label for="edit-seats">حد المستخدمين — seat limit</label>
+          <input id="edit-seats" type="number" min="1" step="1" dir="ltr">
+        </div>
+        <div>
+          <label for="edit-term-months">مدة الترخيص بالشهور — term in months</label>
+          <input id="edit-term-months" type="number" min="1" max="1200" step="1" dir="ltr">
+        </div>
+      </div>
+      <div class="actions">
+        <button class="secondary" id="edit-licence">حفظ التعديل — save changes</button>
+      </div>
+      <div class="msg" id="edit-licence-msg" style="display:none"></div>
+    </div>
     <div class="row">
       <div>
         <label>نوع المفتاح — operation</label>
@@ -323,6 +348,10 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
     var licence = selectedLicence();
     if (!licence) return;
     $('seats').value = licence.seats;
+    $('edit-seats').value = licence.seats;
+    $('edit-ref').value = licence.ref || '';
+    $('edit-label').value = licence.companyLabel || '';
+    $('edit-term-months').value = licence.term === null ? '' : (licence.termDays ? '' : licence.term);
     $('used').value = licence.seatsUsed;
     $('term').value = licence.term === null ? 'P' : licence.termDays ? licence.termDays + 'd' : (licence.term % 12 === 0 ? (licence.term / 12) + 'y' : licence.term + 'm');
   }
@@ -443,6 +472,33 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
     if (type === 'TRANSFER') body.used = Number($('used').value);
     return body;
   }
+
+  $('edit-licence').addEventListener('click', function () {
+    var id = $('licence').value;
+    if (!id) {
+      show($('edit-licence-msg'), 'اختر الترخيص أولًا. — Select a licence first.', 'bad');
+      return;
+    }
+    var seats = Number($('edit-seats').value);
+    if (!Number.isSafeInteger(seats) || seats < 1) {
+      show($('edit-licence-msg'), 'حد المستخدمين يجب أن يكون عددًا صحيحًا لا يقل عن 1. — Seat limit must be a whole number of at least 1.', 'bad');
+      return;
+    }
+    var body = { licenceId: id, seats: seats, ref: $('edit-ref').value.trim() };
+    var label = $('edit-label').value.trim();
+    var l = selectedLicence();
+    if (label || (l && l.companyRef)) body.label = label;
+    if ($('edit-term-months').value.trim()) body.term = $('edit-term-months').value.trim() + 'm';
+    api('/api/licence-update', body).then(function (payload) {
+      return refresh().then(function () {
+        $('licence').value = id;
+        onLicenceChange();
+        show($('edit-licence-msg'), 'تم حفظ التعديل: ' + payload.licence.seats + ' مستخدم. الآن أصدر مفتاح SEATS بسقف ' + payload.licence.seats + ' وأدخله في البرنامج. — Saved. Now issue a SEATS key with cap ' + payload.licence.seats + ' and enter it in the program.', 'ok');
+      });
+    }).catch(function (error) {
+      show($('edit-licence-msg'), error.message, 'bad');
+    });
+  });
 
   $('create-licence').addEventListener('click', function () {
     if (!state.hasKey) {
@@ -663,6 +719,7 @@ export async function startGui({
   const routes = {
     'GET /api/state': () => api.state(),
     'POST /api/licence-create': (body) => api.createLicence(body),
+    'POST /api/licence-update': (body) => api.updateLicence(body),
     'POST /api/issue': (body) => api.issueKey(body),
     'POST /api/verify': (body) => api.verifyKey(body.key),
     'POST /api/request': (body) => api.inspectRequest(body.code),

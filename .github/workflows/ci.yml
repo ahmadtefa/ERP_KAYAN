@@ -1212,7 +1212,7 @@ jobs:
         working-directory: tools/license-generator/sea
         run: npm ci
       - name: Source tests (synthetic in-memory key only)
-        run: node --test tools/license-generator/memory-flow.test.mjs tools/license-generator/product-almarwa.test.mjs
+        run: node --test tools/license-generator/memory-flow.test.mjs tools/license-generator/product-almarwa.test.mjs tools/license-generator/licence-edit.test.mjs
       - name: Package KAYAN-Key-Generator.exe
         working-directory: tools/license-generator/sea
         run: node build.mjs --target win32-x64 --out "$env:GITHUB_WORKSPACE\dist\key-generator"

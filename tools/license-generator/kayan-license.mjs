@@ -1111,35 +1111,43 @@ function findKey(register, id) {
   return key;
 }
 
-function commandSetLicence(args) {
+/**
+ * Edits the register entry of an existing licence: seats, term, expiry,
+ * recorded used count, note and (company licences) label. Safe by rule: the
+ * seat limit can never be set below the used accounts. It changes only the
+ * tool's register; the program changes only when a key is entered, so the next
+ * SEATS / RENEWAL / ACTIVATION key issued carries the edited values.
+ */
+function updateLicence(input) {
   const { privateKey } = requireKeys();
   const register = loadRegister(privateKey);
-  const licence = requireLicence(register, args.licence);
-  if (args.expires !== undefined) {
-    if (args.expires === 'never' || args.expires === true) {
-      licence.expiresAt = null;
+  const licence = requireLicence(register, input.licenceId);
+  const has = (v) => v !== undefined && v !== null && v !== '';
+  const changes = {};
+  if (has(input.expires)) {
+    if (input.expires === 'never' || input.expires === true) {
+      changes.expiresAt = null;
     } else {
-      const date = new Date(String(args.expires));
+      const date = new Date(String(input.expires));
       if (Number.isNaN(date.getTime())) refuse('--expires must be a date, e.g. 2027-05-01.');
-      licence.expiresAt = date.toISOString();
+      changes.expiresAt = date.toISOString();
     }
   }
-  if (args.used !== undefined) {
-    const used = requiredInt(args.used, '--used');
-    if (used > licence.seats) {
-      refuse(
-        `--used ${used} is above the recorded limit ${licence.seats}; correct --seats first.`,
-      );
-    }
-    licence.seatsUsed = used;
+  const used = has(input.used) ? requiredInt(input.used, '--used') : licence.seatsUsed;
+  const seats = has(input.seats) ? requireSeatCount(input.seats, '--seats') : licence.seats;
+  if (seats < used) {
+    refuse(`The seat limit ${seats} is below the ${used} seat(s) in use. A limit cannot go below the used accounts.`);
   }
-  if (args.seats !== undefined) {
-    const seats = requireSeatCount(args.seats, '--seats');
-    if (seats < licence.seatsUsed) {
-      refuse(`--seats ${seats} is below the ${licence.seatsUsed} seat(s) in use.`);
-    }
-    licence.seats = seats;
+  const term = has(input.term) ? parseTerm(input.term) : null;
+  if (has(input.label) && !licence.companyRef) {
+    refuse('A label exists only on company licences (registered with --company).');
   }
+  if (Object.prototype.hasOwnProperty.call(changes, 'expiresAt')) licence.expiresAt = changes.expiresAt;
+  licence.seats = seats;
+  licence.seatsUsed = used;
+  if (term) setLicenceTerm(licence, term);
+  if (has(input.ref)) licence.ref = String(input.ref).slice(0, 160);
+  if (has(input.label)) licence.companyLabel = String(input.label).slice(0, 80);
   licence.updatedAt = new Date().toISOString();
   saveRegister(privateKey, register);
   audit({
@@ -1147,10 +1155,24 @@ function commandSetLicence(args) {
     licenseId: licence.licenseId,
     seats: licence.seats,
     seatsUsed: licence.seatsUsed,
+    term: licence.term,
     expiresAt: licence.expiresAt,
     result: 'updated',
   });
-  console.log(`Updated ${licence.licenseId}: expires ${licence.expiresAt ?? 'never'}, seats ${licence.seats}, used ${licence.seatsUsed}.`);
+  return { licence };
+}
+
+function commandSetLicence(args) {
+  const { licence } = updateLicence({
+    licenceId: args.licence,
+    expires: args.expires,
+    used: args.used,
+    seats: args.seats,
+    term: args.term,
+    ref: args.ref,
+    label: args.label,
+  });
+  console.log(`Updated ${licence.licenseId}: expires ${licence.expiresAt ?? 'never'}, seats ${licence.seats}, used ${licence.seatsUsed}, term ${termLabel(licence.term, licence.termDays)}.`);
 }
 
 function verifyKeyText(key) {
@@ -1232,6 +1254,7 @@ function commandHelp() {
   public-key [--base64url]            print the value the product installs
   licence create --ref TEXT --seats N --term 1y
   licence set --licence L [--expires DATE|never] [--seats N] [--used N]
+                      [--term 1y] [--ref TEXT] [--label TEXT]
   gui [--port N] [--no-browser]       open the operator window (also: no command)
   version                             print the tool version
   issue activation --licence L [--machine KM-... | --request KYNREQ1...]
@@ -1351,6 +1374,17 @@ function guiApi() {
         term: body?.term,
         company: Boolean(body?.company),
         label: typeof body?.label === 'string' ? body.label : null,
+      });
+      return { licence };
+    },
+    updateLicence: (body) => {
+      const { licence } = updateLicence({
+        licenceId: body?.licenceId,
+        seats: body?.seats,
+        term: body?.term,
+        ref: body?.ref,
+        label: typeof body?.label === 'string' ? body.label : undefined,
+        expires: body?.expires,
       });
       return { licence };
     },
@@ -1524,6 +1558,7 @@ export {
   parseTerm,
   addMonths,
   createLicence,
+  updateLicence,
   issueKey,
   verifyKeyText,
   markUsed,
