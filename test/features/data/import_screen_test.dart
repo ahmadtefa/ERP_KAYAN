@@ -103,6 +103,11 @@ void main() {
 
       final option = find.byType(CheckboxListTile);
       await tester.ensureVisible(option);
+      // Clearing a blank cell is opt-in: the box starts unticked, so a file
+      // exported and re-imported does not zero every rate it did not carry.
+      expect(tester.widget<CheckboxListTile>(option).value, isFalse);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
       expect(tester.widget<CheckboxListTile>(option).value, isTrue);
       await tester.tap(find.text('Read it without saving'));
       await tester.pumpAndSettle();

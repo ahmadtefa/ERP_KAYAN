@@ -101,7 +101,7 @@ void main() {
       expect(container.read(importControllerProvider).readyToCommit, isFalse);
     });
 
-    test('changing blank item tax policy invalidates preview and a new file defaults to zero', () {
+    test('changing blank item tax policy invalidates preview, and a new file leaves the rate alone', () {
       final controller = container.read(importControllerProvider.notifier);
       controller.chooseKind(ImportKind.items);
       controller.chooseFile(file('items.xlsx'));
@@ -112,7 +112,8 @@ void main() {
       expect(container.read(importControllerProvider).readyToCommit, isFalse);
       controller.succeeded(report());
       controller.chooseFile(file('another.xlsx'));
-      expect(container.read(importControllerProvider).clearBlankTaxRates, isTrue);
+      // A blank cell means "leave the rate that is there"; clearing it is opt-in.
+      expect(container.read(importControllerProvider).clearBlankTaxRates, isFalse);
       expect(container.read(importControllerProvider).readyToCommit, isFalse);
     });
 
