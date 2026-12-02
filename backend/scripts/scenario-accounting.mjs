@@ -758,6 +758,10 @@ async function main() {
       kind: 'ADJUSTMENT',
       documentDate: today,
       reason: 'Broken in the store',
+      // Every created stock document carries a request key, so a retry after a
+      // dropped connection returns this same document instead of writing the
+      // loss off twice.
+      idempotencyKey: `scenario-writeoff-${stamp}`,
       lines: [{ itemId: itemA.id, quantity: '-1' }],
     },
   });

@@ -287,6 +287,7 @@ async function main() {
       kind: 'ADJUSTMENT',
       documentDate: today,
       reason: 'Opening the shelf',
+      idempotencyKey: `scenario-centre-opening-${stamp}`,
       costCenterId: project.id,
       lines: [{ itemId: item.id, quantity: '5.0000', unitCost: '20.0000' }],
     },
@@ -304,6 +305,9 @@ async function main() {
       kind: 'TRANSFER',
       documentDate: today,
       fromBranchId: undefined,
+      // Refused on purpose below: the key is sent so the refusal is the cost
+      // center rule, not a missing request key.
+      idempotencyKey: `scenario-centre-transfer-${stamp}`,
       costCenterId: project.id,
       lines: [{ itemId: item.id, quantity: '1.0000', unitCost: '20.0000' }],
     },
