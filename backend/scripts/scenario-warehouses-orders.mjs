@@ -288,6 +288,10 @@ async function main() {
       fromWarehouseId: warehouseB.id,
       toWarehouseId: warehouseA.id,
       reason: `scenario transfer ${stamp}`,
+      // Every created stock document carries a request key, so a retry after a
+      // dropped connection returns this same document instead of moving the
+      // goods twice.
+      idempotencyKey: `scenario-transfer-${stamp}`,
       lines: [{ itemId: item.id, quantity: '4.0000' }],
     },
   });
