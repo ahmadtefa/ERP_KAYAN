@@ -8,10 +8,28 @@ function fixture() {
   // A created item also gets its factor-1 base-unit row, so the double has to
   // carry the table the item path writes.
   const unitCreates = jest.fn(async (_args: {data: Record<string, unknown>}) => ({}));
-  const tx = {item:{updateMany:updates,create:creates},itemUnit:{create:unitCreates}};
+  // The update path reads the record before writing it (history check, audit
+  // trail), so the double carries the item it is updating and the tables the
+  // history check asks about.
+  const current:Record<string,unknown> = {id:'i1',code:'I1',nameEn:'A',nameAr:'أ',unit:'piece',salePrice:null,taxRate:null,isStockTracked:true,notes:null};
+  const tx = {item:{updateMany:updates,update:updates,create:creates,
+      findFirst:jest.fn(async () => current)},
+    itemUnit:{create:unitCreates,updateMany:jest.fn(async () => ({count:1}))},
+    stockMovement:{count:jest.fn(async () => 0)},
+    stockBalance:{findFirst:jest.fn(async () => null)},
+    stockDocumentLine:{count:jest.fn(async () => 0)},
+    salesInvoiceLine:{count:jest.fn(async () => 0)},
+    purchaseInvoiceLine:{count:jest.fn(async () => 0)},
+    stockTransferLine:{count:jest.fn(async () => 0)},
+    stockTakeLine:{count:jest.fn(async () => 0)},
+    openingBalanceLine:{count:jest.fn(async () => 0)},
+    quotationLine:{count:jest.fn(async () => 0)},
+    salesOrderLine:{count:jest.fn(async () => 0)},
+    purchaseOrderLine:{count:jest.fn(async () => 0)},
+    itemBatch:{count:jest.fn(async () => 0)}};
   const prisma = {item:{findMany:jest.fn(async () => [{id:'i1',code:'I1'},{id:'i2',code:'I2'}])},
     $transaction:jest.fn(async (fn:(arg:typeof tx)=>unknown) => fn(tx))};
-  const service = new ImportService(prisma as never,{record:jest.fn()} as never,{} as never);
+  const service = new ImportService(prisma as never,{record:jest.fn(),recordRequired:jest.fn()} as never,{} as never);
   const run = (csv:string, options:Record<string,unknown>) => service.run('items',company,user,
     {originalname:'items.csv',buffer:Buffer.from(csv)}, {dryRun:false,mode:'upsert',...options} as never);
   return {run,updates,creates,prisma};

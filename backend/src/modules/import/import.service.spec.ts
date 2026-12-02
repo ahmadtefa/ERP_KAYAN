@@ -50,7 +50,7 @@ describe('ImportService', () => {
   function service() {
     return new ImportService(
       prisma() as never,
-      { record: async () => {} } as never,
+      { record: async () => {}, recordRequired: async () => {} } as never,
       openingBalances() as never,
     );
   }
@@ -154,7 +154,7 @@ describe('ImportService', () => {
         create: async () => ({}),
       },
     };
-    const importer = new ImportService(base as never, { record: async () => {} } as never, openingBalances() as never);
+    const importer = new ImportService(base as never, { record: async () => {}, recordRequired: async () => {} } as never, openingBalances() as never);
     const csv = 'Code,Name (English),Name (Arabic)\n'
       + 'it-1,Copy,نقخة\n'
       + 'A1,First,أول\n'
@@ -203,7 +203,7 @@ describe('ImportService', () => {
     };
     const importer = new ImportService(
       root,
-      { record: async () => {} } as never,
+      { record: async () => {}, recordRequired: async () => {} } as never,
       openingBalances() as never,
     );
     const report = await importer.run(
@@ -287,7 +287,7 @@ describe('ImportService', () => {
     };
     const root:any = {account:{findMany:jest.fn(async()=>[parent])},
       $transaction:jest.fn(async(fn:(client:unknown)=>unknown)=>fn(tx))};
-    const importer = new ImportService(root,{record:jest.fn()} as never,openingBalances() as never);
+    const importer = new ImportService(root,{record:jest.fn(),recordRequired:jest.fn()} as never,openingBalances() as never);
     const csv = 'Code,Name (English),Name (Arabic),Account type,Parent code,Can receive postings,Active\n'
       + '101,Child,فرعي,ASSET,100,yes,yes\n';
     await expect(importer.run('chart-of-accounts',COMPANY,USER,
@@ -322,7 +322,7 @@ describe('ImportService', () => {
     };
     const importer = new ImportService(
       root,
-      { record: async () => {} } as never,
+      { record: async () => {}, recordRequired: async () => {} } as never,
       { create: createDraft } as never,
     );
     const csv = 'As-of date,Branch code,Account code,Debit,Credit\n'
@@ -375,7 +375,7 @@ describe('ImportService', () => {
       },
       $transaction: jest.fn(async (callback: (client: unknown) => unknown) => callback({})),
     };
-    const importer = new ImportService(root, { record: async () => {} } as never, opening as never);
+    const importer = new ImportService(root, { record: async () => {}, recordRequired: async () => {} } as never, opening as never);
     const csv = 'As-of date,Branch code,Warehouse code,Account code,Debit,Credit,Description\n'
       + '2026-01-01,,,1101,1000,0,Opening cash\n'
       + '2026-01-01,,,3101,0,1000,Opening capital\n';
@@ -432,7 +432,7 @@ describe('ImportService', () => {
     };
     const importer = new ImportService(
       root,
-      { record: async () => {} } as never,
+      { record: async () => {}, recordRequired: async () => {} } as never,
       { create: createDraft } as never,
     );
     const csv = 'As-of date,Branch code,Account code,Debit,Credit,Item code,Opening quantity,Unit cost\n'
@@ -469,7 +469,7 @@ describe('ImportService', () => {
       customer: { findMany: async () => [] },
       supplier: { findMany: async () => [] },
     };
-    const importer = new ImportService(root, { record: async () => {} } as never, { create: createDraft } as never);
+    const importer = new ImportService(root, { record: async () => {}, recordRequired: async () => {} } as never, { create: createDraft } as never);
     const csv = 'As-of date,Account code,Debit,Credit\n'
       + '2026-01-01,1101,1000,0\n'
       + '2026-01-01,3101,0,900\n';

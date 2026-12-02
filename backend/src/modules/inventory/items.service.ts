@@ -17,6 +17,10 @@ import { AccountMapService } from '../accounting/account-map.service';
 import { PostingService } from '../accounting/posting.service';
 import { toLatinDigits } from '../import/tabular';
 import { isValidEan13, randomInternalBarcode } from './barcode';
+import {
+  assertBaseUnitMayChange as assertBaseUnitHistoryMayChange,
+  assertStockTrackingMayChange,
+} from './base-unit-history';
 import { companyToday } from '../../common/time/company-today';
 
 const MONEY_SCALE = 4;
@@ -830,10 +834,8 @@ export class ItemsService {
     const deactivating = dto.isActive === false && before.isActive;
     if (deactivating) await this.assertNoStockOnHand(id);
     if (dto.isStockTracked !== undefined && dto.isStockTracked !== before.isStockTracked) {
-      const moved = await this.prisma.stockBalance.findFirst({ where: { itemId: id }, select: { quantity: true } });
-      if (moved) {
-        throw new BadRequestException({ code: 'ITEM_TRACKING_LOCKED', message: 'Stock tracking cannot be changed for an item that has stock records. Create a new item instead.' });
-      }
+      // Same rule, and the same message, as the import path: both write the flag.
+      await assertStockTrackingMayChange(this.prisma, companyId, id);
     }
     if (dto.categoryId) await this.assertCategoryInCompany(companyId, String(dto.categoryId));
 
@@ -1103,13 +1105,11 @@ export class ItemsService {
   /**
    * Refuses a base-unit rename that would re-interpret stock already recorded.
    *
-   * The stored quantity has no unit of its own: it is "how many base units".
-   * Renaming the base turns the same 5 into five of something else, in every
-   * document and every report, without touching a single number. So it is
-   * refused as soon as the item has any history - a movement, a non-zero
-   * balance, or a saved document line - and the message names the way out:
-   * add a packing unit instead, or correct the stock through a counted
-   * adjustment that the ledger can be read against.
+   * The rule itself lives in base-unit-history.ts, because the spreadsheet
+   * import writes `items.unit` too and must refuse exactly the same cases: a
+   * file is not a way around the screen. The message names the way out - add a
+   * packing unit instead, or correct the stock through a counted adjustment
+   * that the ledger can be read against.
    */
   private async assertBaseUnitMayChange(
     companyId: string,
@@ -1117,60 +1117,7 @@ export class ItemsService {
     fromUnit: string,
     toUnit: string,
   ) {
-    const zero = new Prisma.Decimal(0);
-    const [
-      movements,
-      balance,
-      stockLines,
-      salesLines,
-      purchaseLines,
-      transferLines,
-      countLines,
-      openingLines,
-      orderLines,
-      lots,
-    ] = await Promise.all([
-        this.prisma.stockMovement.count({ where: { companyId, itemId } }),
-        this.prisma.stockBalance.findFirst({
-          where: {
-            companyId,
-            itemId,
-            OR: [{ quantity: { not: zero } }, { value: { not: zero } }],
-          },
-          // stock_balances is keyed by (company, branch, item): there is no
-          // surrogate id, and finding the row at all is the answer.
-          select: { quantity: true },
-        }),
-        this.prisma.stockDocumentLine.count({ where: { itemId } }),
-        this.prisma.salesInvoiceLine.count({ where: { itemId } }),
-        this.prisma.purchaseInvoiceLine.count({ where: { itemId } }),
-        // A quantity written in the base unit is re-read in the new unit just
-        // as a movement is, so every document that carries one counts: a
-        // transfer, a counted quantity, an opening balance, an order line, and
-        // the lot a batch-controlled item was received under.
-        this.prisma.stockTransferLine.count({ where: { itemId } }),
-        this.prisma.stockTakeLine.count({ where: { itemId } }),
-        this.prisma.openingBalanceLine.count({ where: { itemId } }),
-        this.prisma.quotationLine.count({ where: { itemId } })
-          .then(async (quotes) =>
-            quotes +
-            (await this.prisma.salesOrderLine.count({ where: { itemId } })) +
-            (await this.prisma.purchaseOrderLine.count({ where: { itemId } })),
-          ),
-        this.prisma.itemBatch.count({ where: { itemId } }),
-      ]);
-
-    const documentLines =
-      stockLines + salesLines + purchaseLines + transferLines + countLines + openingLines + orderLines + lots;
-    const history = movements + (balance ? 1 : 0) + documentLines;
-    if (history === 0) return;
-
-    throw new BadRequestException({ code: 'ITEMS_ASSERT_BASE_UNIT_MAY_CHANGE_E131', message: `لا يمكن تغيير وحدة الأساس للصنف من "${fromUnit}" إلى "${toUnit}" لأنه مسجّل عليه ` +
-        `${movements} حركة مخزنية و${documentLines} سطرًا في مستندات` +
-        `${balance ? ' ورصيد قائم' : ''}. تغيير الوحدة سيعيد تفسير الكميات القديمة دون أن تتغيّر أرقامها. ` +
-        'أضف وحدة تعبئة جديدة بدلًا من ذلك، أو صحّح الكميات بتسوية جرد مرحّلة. / ' +
-        'The base unit of an item with recorded stock cannot be renamed: it would re-read existing ' +
-        'quantities in a different unit. Add a packing unit instead, or correct the stock with a posted count.' });
+    await assertBaseUnitHistoryMayChange(this.prisma, companyId, itemId, fromUnit, toUnit);
   }
 
   /**

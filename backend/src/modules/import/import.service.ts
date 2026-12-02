@@ -19,6 +19,18 @@ import {
   Sheet,
   toLatinDigits,
 } from './tabular';
+import { assertBaseUnitMayChange, assertStockTrackingMayChange } from '../inventory/base-unit-history';
+
+/// One record the file changed, with both sides of every value it moved.
+export interface ImportChange {
+  code: string;
+  fields: Record<string, { before: string | null; after: string | null }>;
+}
+
+/// How many changed records the audit trail keeps. The counts stay exact; the
+/// list is what a person reads, so it is capped rather than allowed to grow
+/// into a file dump.
+const IMPORT_AUDIT_CHANGES = 200;
 
 export type ImportKind =
   | 'customers'
@@ -593,6 +605,8 @@ export class ImportService {
     let updated = 0;
     let skipped = 0;
     let clearedBlankTaxRates = 0;
+    // What each updated record actually changed, for the audit trail.
+    const changes: ImportChange[] = [];
 
     // Existing records, so a file can be re-uploaded without inventing
     // duplicates.
@@ -751,7 +765,7 @@ export class ImportService {
         preview.push({ row: row.rowNumber, code: rowCode, action: 'updated' });
         if (!options.dryRun) {
           writes.push((tx) =>
-            this.updateOne(tx, kind, companyId, rowCode, values),
+            this.updateOne(tx, kind, companyId, rowCode, values, changes, existing.get(rowCodeKey)),
           );
         }
       } else {
@@ -771,23 +785,31 @@ export class ImportService {
       // A big file takes longer than the default five seconds; it is still one transaction, so it lands whole or not at all.
       await this.prisma.$transaction(async (tx) => {
         for (const write of writes) await write(tx);
+        // The trail is part of the import, not a follow-up to it. Written after
+        // the transaction, a failed record left the rows changed with nothing
+        // saying who changed them; written inside it, the import lands with its
+        // record or not at all.
+        await this.audit.recordRequired(
+          {
+            companyId,
+            userId,
+            action: 'IMPORT',
+            entity: kind,
+            entityId: null,
+            after: {
+              fileName: file.originalname,
+              mode: options.mode,
+              ...(kind === 'items' ? { clearBlankTaxRates: options.clearBlankTaxRates !== false, clearedBlankTaxRates } : {}),
+              created,
+              updated,
+              skipped,
+              changedTotal: changes.length,
+              changed: changes.slice(0, IMPORT_AUDIT_CHANGES),
+            },
+          },
+          tx,
+        );
       }, { timeout: 10 * 60_000, maxWait: 30_000 });
-
-      await this.audit.record({
-        companyId,
-        userId,
-        action: 'IMPORT',
-        entity: kind,
-        entityId: null,
-        after: {
-          fileName: file.originalname,
-          mode: options.mode,
-          ...(kind === 'items' ? { clearBlankTaxRates: options.clearBlankTaxRates !== false, clearedBlankTaxRates } : {}),
-          created,
-          updated,
-          skipped,
-        },
-      });
     } else if (!options.dryRun && errors.length > 0) {
       // A commit is all-or-nothing even if some other rows are valid. The
       // preview already carries the valid-row counts; this response states
@@ -1659,37 +1681,64 @@ export class ImportService {
 
   /// Only updates supplied values. An explicit blank tax cell can also supply
   /// zero, according to the import policy used when preparing the row.
+  ///
+  /// The row is matched to its record by id, from the map the preview already
+  /// built: two old items whose codes differ only in case must not both take
+  /// it. The record is read before it is written - the history check needs the
+  /// unit it is about to replace, and the trail needs the values it is about to
+  /// overwrite.
   private async updateOne(
     tx: Prisma.TransactionClient,
     kind: ImportKind,
     companyId: string,
     code: string,
     values: Record<string, string>,
+    changes?: ImportChange[],
+    recordId?: string,
   ): Promise<void> {
     if (kind === 'items') {
-      const data: Prisma.ItemUpdateManyMutationInput = {};
+      const current = await tx.item.findFirst({
+        where: recordId
+          ? { id: recordId }
+          : { companyId, code: { equals: code, mode: 'insensitive' } },
+        select: {
+          id: true,
+          code: true,
+          nameEn: true,
+          nameAr: true,
+          unit: true,
+          salePrice: true,
+          taxRate: true,
+          isStockTracked: true,
+          notes: true,
+        },
+      });
+      if (!current) {
+        throw new BadRequestException({
+          code: 'IMPORT_ROW_VANISHED',
+          message: `Item ${code} no longer exists. Nothing was saved; run the preview again.`,
+          params: { code },
+        });
+      }
+
+      // The item screen refuses these two changes once stock exists (the unit would re-read every stored
+      // quantity; tracking would orphan the balances). A spreadsheet must not be a way around that, so the
+      // rule is the screen's own, from base-unit-history.ts: both paths refuse the same cases, with the
+      // same message, and the item code in it.
+      const unitMoved = Boolean(values.unit) && values.unit !== current.unit;
+      const trackingMoved =
+        values.isstocktracked !== undefined && this.boolean(values.isstocktracked) !== current.isStockTracked;
+      if (unitMoved) {
+        await assertBaseUnitMayChange(tx, companyId, current.id, current.unit, values.unit, code);
+      }
+      if (trackingMoved) {
+        await assertStockTrackingMayChange(tx, companyId, current.id, code);
+      }
+
+      const data: Prisma.ItemUpdateInput = {};
       if (values.nameen) data.nameEn = values.nameen;
       if (values.namear) data.nameAr = values.namear;
       if (values.unit) data.unit = values.unit;
-      // The item screen refuses these two changes once stock exists (the unit would re-read every stored
-      // quantity; tracking would orphan the balances). A spreadsheet must not be a way around that.
-      if (values.unit || values.isstocktracked !== undefined) {
-        const current = await tx.item.findFirst({ where: { companyId, code: { equals: code, mode: 'insensitive' } }, select: { id: true, unit: true, isStockTracked: true } });
-        if (current) {
-          const unitChanges = Boolean(values.unit) && values.unit !== current.unit;
-          const trackChanges = values.isstocktracked !== undefined && this.boolean(values.isstocktracked) !== current.isStockTracked;
-          if (unitChanges || trackChanges) {
-            const used = await tx.stockMovement.count({ where: { companyId, itemId: current.id } });
-            if (used > 0) {
-              throw new BadRequestException({
-                code: 'IMPORT_ITEM_HAS_STOCK',
-                message: `Item ${code} has stock movements, so its base unit and stock tracking cannot be changed by import`,
-                params: { code },
-              });
-            }
-          }
-        }
-      }
       if (values.saleprice !== undefined) {
         data.salePrice = this.decimal(values.saleprice);
       }
@@ -1698,7 +1747,25 @@ export class ImportService {
         data.isStockTracked = this.boolean(values.isstocktracked);
       }
       if (values.notes) data.notes = values.notes;
-      await tx.item.updateMany({ where: { companyId, code: { equals: code, mode: 'insensitive' } }, data });
+
+      // The factor-1 row names the same unit as the item. Renaming one without
+      // the other leaves the units screen, the packing table and the scan
+      // resolver reading the old name for stock that is now counted in the new
+      // one.
+      if (unitMoved) {
+        await tx.itemUnit.updateMany({
+          where: { itemId: current.id, factor: new Prisma.Decimal(1) },
+          data: { unit: values.unit },
+        });
+      }
+
+      await tx.item.update({ where: { id: current.id }, data });
+      this.collectChanges(
+        changes,
+        current.code,
+        current as unknown as Record<string, unknown>,
+        data as Record<string, unknown>,
+      );
       return;
     }
 
@@ -1716,15 +1783,77 @@ export class ImportService {
     }
 
     if (table === 'customer') {
-      await tx.customer.updateMany({
-        where: { companyId, code },
-        data: data as Prisma.CustomerUpdateManyMutationInput,
+      const current = await tx.customer.findFirst({
+        where: recordId ? { id: recordId } : { companyId, code },
+        select: {
+          id: true,
+          nameEn: true,
+          nameAr: true,
+          phone: true,
+          email: true,
+          taxNumber: true,
+          address: true,
+          notes: true,
+          creditLimit: true,
+        },
       });
+      if (!current) {
+        throw new BadRequestException({
+          code: 'IMPORT_ROW_VANISHED',
+          message: `Customer ${code} no longer exists. Nothing was saved; run the preview again.`,
+          params: { code },
+        });
+      }
+      await tx.customer.update({ where: { id: current.id }, data: data as Prisma.CustomerUpdateInput });
+      this.collectChanges(changes, code, current as unknown as Record<string, unknown>, data);
     } else {
-      await tx.supplier.updateMany({
-        where: { companyId, code },
-        data: data as Prisma.SupplierUpdateManyMutationInput,
+      const current = await tx.supplier.findFirst({
+        where: recordId ? { id: recordId } : { companyId, code },
+        select: {
+          id: true,
+          nameEn: true,
+          nameAr: true,
+          phone: true,
+          email: true,
+          taxNumber: true,
+          address: true,
+          notes: true,
+        },
       });
+      if (!current) {
+        throw new BadRequestException({
+          code: 'IMPORT_ROW_VANISHED',
+          message: `Supplier ${code} no longer exists. Nothing was saved; run the preview again.`,
+          params: { code },
+        });
+      }
+      await tx.supplier.update({ where: { id: current.id }, data: data as Prisma.SupplierUpdateInput });
+      this.collectChanges(changes, code, current as unknown as Record<string, unknown>, data);
     }
+  }
+
+  /// The fields a row actually changes, for the import's audit record.
+  ///
+  /// A trail that says only "updated: 40" cannot answer "who changed this
+  /// price, and from what". The trail carries the record code and both sides of
+  /// every value it moved; a large file is capped by the caller so the record
+  /// stays readable.
+  private collectChanges(
+    changes: ImportChange[] | undefined,
+    code: string,
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+  ): void {
+    if (!changes) return;
+    const text = (value: unknown): string | null =>
+      value === null || value === undefined ? null : String(value);
+    const fields: Record<string, { before: string | null; after: string | null }> = {};
+    for (const [key, next] of Object.entries(after)) {
+      if (next === undefined) continue;
+      const from = text(before[key]);
+      const to = text(next);
+      if (from !== to) fields[key] = { before: from, after: to };
+    }
+    if (Object.keys(fields).length > 0) changes.push({ code, fields });
   }
 }
