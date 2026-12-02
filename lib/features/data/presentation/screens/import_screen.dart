@@ -80,6 +80,10 @@ class ImportScreen extends ConsumerWidget {
                         value: ImportKind.openingBalances,
                         child: Text(l10n.openingBalancesTitle),
                       ),
+                      DropdownMenuItem(
+                        value: ImportKind.itemThresholds,
+                        child: Text(l10n.itemThresholds),
+                      ),
                     ],
                     onChanged: state.busy
                         ? null

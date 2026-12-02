@@ -22,6 +22,7 @@
   "dashboard": "Dashboard",
   "chartOfAccounts": "Chart of Accounts",
   "openingBalancesTitle": "Opening balances",
+  "itemThresholds": "Item limits",
   "reviewOpeningBalances": "Review opening balances",
   "noOpeningBalanceDocuments": "No opening-balance drafts yet",
   "openingBalanceDraftHint": "Imported opening balances are drafts until you review and post them.",

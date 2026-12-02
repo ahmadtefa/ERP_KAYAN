@@ -22,6 +22,7 @@
   "dashboard": "لوحة التحكم",
   "chartOfAccounts": "دليل الحسابات",
   "openingBalancesTitle": "الأرصدة الافتتاحية",
+  "itemThresholds": "حدود الأصناف",
   "reviewOpeningBalances": "مراجعة الأرصدة الافتتاحية",
   "noOpeningBalanceDocuments": "لا توجد مسودات أرصدة افتتاحية بعد",
   "openingBalanceDraftHint": "الأرصدة المستوردة تبقى مسودات حتى تراجعها وترحّلها.",

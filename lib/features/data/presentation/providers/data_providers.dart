@@ -437,7 +437,8 @@ enum ImportKind {
   suppliers,
   items,
   chartOfAccounts,
-  openingBalances;
+  openingBalances,
+  itemThresholds;
 
   /// The name the API uses.
   String get slug => switch (this) {
@@ -446,11 +447,15 @@ enum ImportKind {
     ImportKind.items => 'items',
     ImportKind.chartOfAccounts => 'chart-of-accounts',
     ImportKind.openingBalances => 'opening-balances',
+    ImportKind.itemThresholds => 'item-thresholds',
   };
 
+  /// Thresholds are always matched to an item and a warehouse, so they are
+  /// written the upsert way by nature: the file sets the limits of a pair.
   bool get supportsUpsert => this == ImportKind.customers ||
       this == ImportKind.suppliers ||
-      this == ImportKind.items;
+      this == ImportKind.items ||
+      this == ImportKind.itemThresholds;
 }
 
 /// What happens to a record the file carries that already exists.
