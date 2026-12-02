@@ -130,4 +130,46 @@ const vmReady =
     expect(document?.notes ?? '').toContain('متوسط الرف الحالي');
     expect(document?.notes ?? '').toContain('50.0000');
   });
+
+  it('a movement that empties the shelf while carrying out more value than it holds is refused, not silently zeroed', async () => {
+    const receipt = await draft('zero-receipt-000001', '10', '10');
+    await service.post(COMPANY, USER, receipt.id);
+    expect(await shelf()).toEqual({ quantity: 10, value: 100 });
+
+    // Ten units leave at 20 each: more value than the shelf holds. The quantity
+    // reaches zero, so the old guard never ran and the shelf's value was set to
+    // zero - a loss of 100 that reached no account.
+    const ledger = new StockLedgerService();
+    let refusal: { response?: { code?: string } } | null = null;
+    try {
+      await prisma.$transaction((tx) =>
+        ledger.post(tx as never, {
+          companyId: COMPANY, branchId: BRANCH, warehouseId: WAREHOUSE, itemId: ITEM,
+          quantity: '-10', value: '-200',
+        } as never),
+      );
+    } catch (error) {
+      refusal = error as { response?: { code?: string } };
+    }
+    expect(refusal?.response?.code).toBe('STOCK_VALUE_NEGATIVE');
+    // Nothing moved: the shelf still carries what it carried.
+    expect(await shelf()).toEqual({ quantity: 10, value: 100 });
+  });
+
+  it('still lets an emptied shelf round to nothing', async () => {
+    const receipt = await draft('zero-receipt-000002', '3', '0.3333');
+    await service.post(COMPANY, USER, receipt.id);
+    // Three units worth 0.9999 leave against a value of 1.0000: the shelf empties
+    // a hundredth of a unit short, which is rounding, not a loss.
+    const ledger = new StockLedgerService();
+    await prisma.$transaction((tx) =>
+      ledger.post(tx as never, {
+        companyId: COMPANY, branchId: BRANCH, warehouseId: WAREHOUSE, itemId: ITEM,
+        quantity: '-3', value: '-1',
+      } as never),
+    );
+    const after = await shelf();
+    expect(after.quantity).toBe(0);
+    expect(after.value).toBe(0);
+  });
 });
