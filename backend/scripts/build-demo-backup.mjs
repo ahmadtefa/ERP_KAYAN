@@ -66,11 +66,23 @@ const BUILD_COMMIT =
   })();
 process.env.KAYAN_BUILD_COMMIT = BUILD_COMMIT;
 const PG_RESTORE = process.env.PG_RESTORE ?? 'pg_restore';
+
+/// A sibling database on the same server: the suffix goes on the database name
+/// itself, never on the end of the URL string. Appending to the string lands
+/// after the `schema` parameter Prisma carries, so two names that were meant to
+/// be different collapse into one database. That is how the empty-company
+/// restore once ran against the database the rehearsal was already using.
+function siblingDatabaseUrl(url, suffix) {
+  const parsed = new URL(url);
+  parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}${suffix}`;
+  return parsed.toString();
+}
+
 const DEMO_URL =
   process.env.DATABASE_URL ??
   'postgresql://kayan:kayan@127.0.0.1:5432/erp_kayan_demo';
-const RESTORE_URL = process.env.KAYAN_RESTORE_URL ?? `${DEMO_URL}_restore`;
-const BARE_URL = process.env.KAYAN_BARE_URL ?? `${DEMO_URL}_bare`;
+const RESTORE_URL = process.env.KAYAN_RESTORE_URL ?? siblingDatabaseUrl(DEMO_URL, '_restore');
+const BARE_URL = process.env.KAYAN_BARE_URL ?? siblingDatabaseUrl(DEMO_URL, '_bare');
 const OUT_DIR = process.env.OUT_DIR ?? join(backendDir, 'dist-demo');
 
 const results = [];
@@ -115,17 +127,28 @@ const databaseName = (url) =>
   new URL(url).pathname.replace(/^\//, '').split('?')[0];
 const serverOf = (url) => url.slice(0, url.indexOf(new URL(url).pathname));
 
+
+
 async function recreateDatabase(url) {
   const name = databaseName(url);
   const maintenance =
     process.env.ADMIN_DATABASE_URL ?? `${serverOf(url)}/postgres`;
+  // A database that still has a connection open cannot be dropped, and the
+  // CREATE then fails with "already exists" - an error that names the wrong
+  // cause. Close the connections first, then drop, then create.
   await run(
     PSQL,
-    [psqlUrl(maintenance), '-c', `DROP DATABASE IF EXISTS "${name}"`],
-    {
+    [
+      psqlUrl(maintenance),
+      '-c',
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${name}' AND pid <> pg_backend_pid()`,
+    ],
+    { env: process.env },
+  ).catch(() => {
+    /* no permission to look: the DROP below reports what actually failed */
+  });
+  await run(PSQL, [psqlUrl(maintenance), '-c', `DROP DATABASE IF EXISTS "${name}"`], {
     env: process.env,
-  }).catch(() => {
-    /* it was not there, which is fine */
   });
   await run(PSQL, [psqlUrl(maintenance), '-c', `CREATE DATABASE "${name}"`], {
     env: process.env,
@@ -586,7 +609,8 @@ async function main() {
     // This is the path the refusal itself points at: a company that has just
     // been set up holds its branch, roles, user and chart, and nothing else.
     // That is setup, not books, so the file may open it.
-    const jsonUrl = process.env.KAYAN_JSON_RESTORE_URL ?? `${RESTORE_URL}_json`;
+    const jsonUrl =
+      process.env.KAYAN_JSON_RESTORE_URL ?? siblingDatabaseUrl(RESTORE_URL, '_json');
     await recreateDatabase(jsonUrl);
     await migrate(jsonUrl);
     const jsonPort = 3997;
