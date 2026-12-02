@@ -37,7 +37,8 @@ export type ImportKind =
   | 'suppliers'
   | 'items'
   | 'chart-of-accounts'
-  | 'opening-balances';
+  | 'opening-balances'
+  | 'item-thresholds';
 
 export const IMPORT_KINDS: ImportKind[] = [
   'customers',
@@ -45,6 +46,7 @@ export const IMPORT_KINDS: ImportKind[] = [
   'items',
   'chart-of-accounts',
   'opening-balances',
+  'item-thresholds',
 ];
 
 type Mode = 'insert' | 'upsert';
@@ -93,6 +95,9 @@ export interface ImportReport {
   validRows: number;
   /// Existing items whose blank tax cells will be cleared with explicit opt-in.
   clearedBlankTaxRates?: number;
+  /// What the file did that a count cannot say, in both languages: a per-warehouse
+  /// reorder point that replaces the item's own figure, for instance.
+  notes?: string[];
   /// The opening-balance draft created by a committed workbook.
   draft?: { id: string; documentNumber: string; status: string };
 }
@@ -115,6 +120,56 @@ export class ImportService {
   // ───────────────────────────────────────────────────── the columns
 
   private fields(kind: ImportKind): FieldSpec[] {
+    if (kind === 'item-thresholds') {
+      // The numbers the limits screen edits, per item per warehouse. An item
+      // imported without them still appears on the reorder report through its
+      // own reorderLevel; this file is the per-warehouse rule that report
+      // prefers.
+      return [
+        {
+          key: 'itemcode',
+          labelEn: 'Item code',
+          labelAr: 'كود الصنف',
+          required: true,
+          example: 'IT-100',
+          maxLength: 30,
+          aliases: ['item', 'code', 'كودالصنف'],
+        },
+        {
+          key: 'warehousecode',
+          labelEn: 'Warehouse code',
+          labelAr: 'كود المخزن',
+          required: true,
+          example: 'W1',
+          maxLength: 30,
+          aliases: ['warehouse', 'store', 'كودالمخزن'],
+        },
+        {
+          key: 'minquantity',
+          labelEn: 'Minimum',
+          labelAr: 'الحد الأدنى',
+          example: '5',
+          decimal: true,
+          aliases: ['min', 'minimumquantity', 'الحدالأدنى'],
+        },
+        {
+          key: 'reorderquantity',
+          labelEn: 'Reorder point',
+          labelAr: 'نقطة إعادة الطلب',
+          example: '10',
+          decimal: true,
+          aliases: ['reorder', 'reorderpoint', 'نقطةإعادةالطلب'],
+        },
+        {
+          key: 'maxquantity',
+          labelEn: 'Maximum',
+          labelAr: 'الحد الأقصى',
+          example: '100',
+          decimal: true,
+          aliases: ['max', 'maximumquantity', 'الحدالأقصى'],
+        },
+      ];
+    }
     if (kind === 'chart-of-accounts') {
       return [
         {
@@ -592,6 +647,9 @@ export class ImportService {
     if (kind === 'chart-of-accounts') {
       return this.runChartOfAccounts(companyId, userId, file.originalname, sheet, options);
     }
+    if (kind === 'item-thresholds') {
+      return this.runItemThresholds(companyId, userId, file.originalname, sheet, options);
+    }
     if (kind === 'opening-balances') {
       return this.runOpeningBalances(
         companyId,
@@ -914,6 +972,244 @@ export class ImportService {
       unknownColumns,
       validRows: created + updated,
       clearedBlankTaxRates,
+    };
+  }
+
+  // ───────────────────────────────────────────── per-warehouse thresholds
+
+  /// Minimum, reorder point and maximum, per item per warehouse: the numbers the
+  /// limits screen edits and the reorder report prints.
+  ///
+  /// The item's own `reorderLevel` is a company-wide figure the older reports
+  /// read. Where both exist for the same item and warehouse, the per-warehouse
+  /// row is what the report reads, so the report says so instead of leaving two
+  /// numbers to disagree quietly.
+  ///
+  /// An unknown warehouse or item code is a row error naming the code, never a
+  /// skip: a file that quietly leaves rows out is a file nobody can trust. A row
+  /// for a pair that has no settings yet creates them, because a company
+  /// importing thresholds before anyone has opened the screen is the normal case.
+  private async runItemThresholds(
+    companyId: string,
+    userId: string,
+    fileName: string,
+    sheet: Sheet,
+    options: { dryRun: boolean; mode: Mode },
+  ): Promise<ImportReport> {
+    const parsed = this.parseSpecialRows(sheet, 'item-thresholds');
+    const errors: RowError[] = [...parsed.errors];
+
+    const [itemRows, warehouseRows] = await Promise.all([
+      this.prisma.item.findMany({
+        where: { companyId, deletedAt: null },
+        select: { id: true, code: true, reorderLevel: true },
+      }),
+      this.prisma.warehouse.findMany({
+        where: { companyId, deletedAt: null },
+        select: { id: true, code: true },
+      }),
+    ]);
+    const items = new Map(itemRows.map((row) => [row.code.trim().toLowerCase(), row]));
+    const warehouses = new Map(warehouseRows.map((row) => [row.code.trim().toLowerCase(), row]));
+
+    const seen = new Set<string>();
+    const rows: Array<{
+      rowNumber: number;
+      itemId: string;
+      warehouseId: string;
+      itemCode: string;
+      warehouseCode: string;
+      min: Prisma.Decimal;
+      reorder: Prisma.Decimal;
+      max: Prisma.Decimal;
+      supersedesItemLevel: string | null;
+    }> = [];
+
+    for (const row of parsed.rows) {
+      const itemCode = (row.values.itemcode ?? '').trim();
+      const warehouseCode = (row.values.warehousecode ?? '').trim();
+      const item = items.get(itemCode.toLowerCase());
+      if (!item) {
+        errors.push({
+          row: row.rowNumber,
+          column: 'Item code',
+          message: `لا يوجد صنف بالكود «${itemCode}» في هذه الشركة. أنشئه من شاشة الأصناف أو اكتب كودًا موجودًا، ثم أعد الرفع. / ` +
+            `No item with code "${itemCode}" in this company. Create it, or use an existing code, and upload again.`,
+        });
+        continue;
+      }
+      const warehouse = warehouses.get(warehouseCode.toLowerCase());
+      if (!warehouse) {
+        errors.push({
+          row: row.rowNumber,
+          column: 'Warehouse code',
+          message: `لا يوجد مخزن بالكود «${warehouseCode}» في هذه الشركة. أنشئه من شاشة المخازن أو اكتب كودًا موجودًا، ثم أعد الرفع. / ` +
+            `No warehouse with code "${warehouseCode}" in this company. Create it, or use an existing code, and upload again.`,
+        });
+        continue;
+      }
+      const pair = `${warehouse.id}:${item.id}`;
+      if (seen.has(pair)) {
+        errors.push({
+          row: row.rowNumber,
+          column: 'Item code',
+          message: `الصنف «${itemCode}» مكرر للمخزن «${warehouseCode}» في هذا الملف. اجمع حدوده في صف واحد ثم أعد الرفع. / ` +
+            `Item "${itemCode}" appears more than once for warehouse "${warehouseCode}" in this file. Keep one row per item and warehouse.`,
+        });
+        continue;
+      }
+      seen.add(pair);
+
+      const min = new Prisma.Decimal(row.values.minquantity ?? '0');
+      const reorder = new Prisma.Decimal(row.values.reorderquantity ?? '0');
+      const max = new Prisma.Decimal(row.values.maxquantity ?? '0');
+      const negative = [
+        ['الحد الأدنى', min],
+        ['نقطة إعادة الطلب', reorder],
+        ['الحد الأقصى', max],
+      ] as const;
+      const below = negative.find(([, value]) => value.lessThan(0));
+      if (below) {
+        errors.push({
+          row: row.rowNumber,
+          column: below[0],
+          message: `${below[0]} لا يكون أقل من صفر. / A limit cannot be negative.`,
+        });
+        continue;
+      }
+      if (max.greaterThan(0) && max.lessThan(min)) {
+        errors.push({
+          row: row.rowNumber,
+          column: 'Maximum',
+          message: 'الحد الأقصى أقل من الحد الأدنى. / The maximum is below the minimum.',
+        });
+        continue;
+      }
+      if (max.greaterThan(0) && reorder.greaterThan(max)) {
+        errors.push({
+          row: row.rowNumber,
+          column: 'Reorder point',
+          message: 'نقطة إعادة الطلب أعلى من الحد الأقصى. / The reorder point is above the maximum.',
+        });
+        continue;
+      }
+
+      rows.push({
+        rowNumber: row.rowNumber,
+        itemId: item.id,
+        warehouseId: warehouse.id,
+        itemCode: item.code,
+        warehouseCode: warehouse.code,
+        min,
+        reorder,
+        max,
+        // The report reads the per-warehouse row first, so a reorder point here
+        // outranks the item's own figure. The preview says which figure it
+        // replaces, and with what.
+        supersedesItemLevel:
+          reorder.greaterThan(0) && !item.reorderLevel.equals(reorder)
+            ? item.reorderLevel.toFixed(4)
+            : null,
+      });
+    }
+
+    const existingRows = rows.length === 0
+      ? []
+      : await this.prisma.itemWarehouseSetting.findMany({
+          where: {
+            companyId,
+            OR: rows.map((row) => ({ warehouseId: row.warehouseId, itemId: row.itemId })),
+          },
+          select: { warehouseId: true, itemId: true },
+        });
+    const existingPairs = new Set(existingRows.map((row) => `${row.warehouseId}:${row.itemId}`));
+
+    let created = 0;
+    let updated = 0;
+    const preview: RowOutcome[] = [];
+    const notes: string[] = [];
+    for (const row of rows) {
+      const exists = existingPairs.has(`${row.warehouseId}:${row.itemId}`);
+      if (exists) updated += 1;
+      else created += 1;
+      preview.push({
+        row: row.rowNumber,
+        code: `${row.itemCode} / ${row.warehouseCode}`,
+        action: exists ? 'updated' : 'created',
+      });
+      if (row.supersedesItemLevel) {
+        notes.push(
+          `الصنف ${row.itemCode} في المخزن ${row.warehouseCode}: نقطة إعادة الطلب ${row.reorder.toFixed(4)} تحل محل حد إعادة الطلب العام ${row.supersedesItemLevel}، وهذا ما يقرأه تقرير إعادة الطلب. / ` +
+            `Item ${row.itemCode} in warehouse ${row.warehouseCode}: the reorder point ${row.reorder.toFixed(4)} replaces the company-wide reorder level ${row.supersedesItemLevel}, which is what the reorder report reads.`,
+        );
+      }
+    }
+
+    if (!options.dryRun && errors.length === 0 && rows.length > 0) {
+      await this.prisma.$transaction(async (tx) => {
+        for (const row of rows) {
+          const data = {
+            minQuantity: row.min,
+            reorderQuantity: row.reorder,
+            maxQuantity: row.max,
+            updatedBy: userId,
+          };
+          await tx.itemWarehouseSetting.upsert({
+            where: { warehouseId_itemId: { warehouseId: row.warehouseId, itemId: row.itemId } },
+            create: {
+              companyId,
+              warehouseId: row.warehouseId,
+              itemId: row.itemId,
+              ...data,
+            },
+            update: data,
+          });
+        }
+        await this.audit.recordRequired(
+          {
+            companyId,
+            userId,
+            action: 'IMPORT',
+            entity: 'item_warehouse_settings',
+            entityId: null,
+            after: {
+              fileName,
+              created,
+              updated,
+              rows: rows.slice(0, IMPORT_AUDIT_CHANGES).map((row) => ({
+                item: row.itemCode,
+                warehouse: row.warehouseCode,
+                min: row.min.toFixed(4),
+                reorder: row.reorder.toFixed(4),
+                max: row.max.toFixed(4),
+              })),
+            },
+          },
+          tx,
+        );
+      }, { timeout: 10 * 60_000, maxWait: 30_000 });
+    } else if (!options.dryRun && errors.length > 0) {
+      created = 0;
+      updated = 0;
+      preview.length = 0;
+      notes.length = 0;
+    }
+
+    return {
+      kind: 'item-thresholds',
+      dryRun: options.dryRun,
+      mode: options.mode,
+      fileName,
+      totalRows: sheet.rows.length,
+      created,
+      updated,
+      skipped: 0,
+      errors,
+      preview: preview.slice(0, 50),
+      unknownColumns: parsed.unknownColumns,
+      validRows: created + updated,
+      clearedBlankTaxRates: 0,
+      notes: notes.slice(0, 50),
     };
   }
 

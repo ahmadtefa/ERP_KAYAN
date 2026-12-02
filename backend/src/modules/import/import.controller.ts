@@ -40,6 +40,8 @@ const PERMISSION: Record<ImportKind, string> = {
   items: 'inventory.items.create',
   'chart-of-accounts': 'accounting.accounts.create',
   'opening-balances': 'accounting.openingbalances.manage',
+  // The same grant the limits screen asks for before it saves a threshold.
+  'item-thresholds': 'inventory.warehouses.manage',
 };
 
 /// Downloading a blank template writes nothing, so for opening balances it is
@@ -110,6 +112,7 @@ export class ImportController {
         customers: 'parties.customers.update',
         suppliers: 'parties.suppliers.update',
         items: 'inventory.items.update',
+        'item-thresholds': 'inventory.warehouses.manage',
       };
       const needed = updatePermission[slug];
       if (needed && !user.permissions.includes(needed)) {

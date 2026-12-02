@@ -59,6 +59,9 @@ describe('ImportService', () => {
   it('reads back the template it writes, with nothing to correct', async () => {
     const importer = service();
     for (const kind of IMPORT_KINDS) {
+      // The thresholds file names an item and a warehouse, which a blank
+      // company does not have; its round trip is proven in import-thresholds.spec.ts.
+      if (kind === 'item-thresholds') continue;
       // The template a caller with the cost grant downloads; the round trip is
       // the same file the screen hands out.
       const buffer = await importer.template(kind, undefined, { mayWritePurchasePrice: true });
