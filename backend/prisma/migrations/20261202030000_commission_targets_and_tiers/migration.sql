@@ -2,8 +2,10 @@
 -- (achievement % of the target -> commission rate %), and the rep a customer
 -- belongs to so an invoice earns its commission without being assigned by hand.
 
-ALTER TABLE sales_reps ADD COLUMN "monthlyTarget" numeric(19,4) NOT NULL DEFAULT 0;
-ALTER TABLE sales_reps ADD CONSTRAINT sales_reps_target_nonnegative CHECK ("monthlyTarget" >= 0);
+-- Nullable on purpose: a restore file written before this column existed has to
+-- load into this schema, and a rep with no target is the same as a target of 0.
+ALTER TABLE sales_reps ADD COLUMN "monthlyTarget" numeric(19,4) DEFAULT 0;
+ALTER TABLE sales_reps ADD CONSTRAINT sales_reps_target_nonnegative CHECK ("monthlyTarget" IS NULL OR "monthlyTarget" >= 0);
 
 -- The rep a customer buys through. Null means the customer has no rep, and an
 -- invoice of theirs is put under one by hand as before.
