@@ -52,4 +52,22 @@ describe('restored accounts take licence seats', () => {
     await make(reserve).seatRestoredAccounts(tx(['u1', 'u2']), 'c');
     expect(reserve).not.toHaveBeenCalled();
   });
+
+  it('says exactly what to do when this company has no activation key', async () => {
+    const reserve = jest.fn(async () => {
+      throw new ForbiddenException({ code: 'LICENSE_NOT_FOUND_FOR_COMPANY', detail: 'none' });
+    });
+    await expect(make(reserve).seatRestoredAccounts(tx([]), 'c')).rejects.toMatchObject({
+      response: { code: 'BACKUP_RESTORE_COMPANY_NOT_LICENSED' },
+    });
+  });
+
+  it('names the number of users in the file when the seats run out', async () => {
+    const reserve = jest.fn(async () => {
+      throw new ForbiddenException({ code: 'LICENSE_SEATS_EXHAUSTED', detail: 'full', license: { limit: 1, used: 1, available: 0 } });
+    });
+    await expect(make(reserve).seatRestoredAccounts(tx([]), 'c')).rejects.toMatchObject({
+      response: { code: 'BACKUP_RESTORE_SEATS_EXCEEDED', license: { usersInFile: 2, limit: 1 } },
+    });
+  });
 });

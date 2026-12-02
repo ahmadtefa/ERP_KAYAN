@@ -186,8 +186,12 @@ const Map<String, List<String>> guardSettingsRefusals = {
     'عدد المقاعد في هذا المفتاح أقل من الحسابات المستخدمة فعلاً، والحساب المحذوف لا يُرجع مقعده. اطلب من المورّد مفتاحاً يغطي عدد الحسابات الحالي على الأقل. لم يتغير شيء.',
     'The seat count in this key is lower than the accounts already in use, and a removed account never returns its seat. Ask the supplier for a key that covers at least the current number of accounts. Nothing changed.',
   ],
+  'BACKUP_RESTORE_COMPANY_NOT_LICENSED': [
+    'هذه الشركة ليس لها مفتاح تفعيل على هذا الجهاز، فلا يمكن استعادة مستخدميها. من شاشة الترخيص أدخل مفتاح تفعيل هذه الشركة (الذي تُصدره أنت من أداة الترخيص)، ثم أعد الاستعادة. لم تُستعد أي بيانات.',
+    'This company has no activation key on this computer, so its users cannot be restored. On the licence screen enter this company\'s activation key, then restore again. Nothing was restored.',
+  ],
   'BACKUP_RESTORE_SEATS_EXCEEDED': [
-    'ملف النسخة يحوي حسابات مستخدمين أكثر مما يسمح به الترخيص، فلم تُستعد أي بيانات. اطلب من المورّد مفتاح مقاعد إضافية وطبّقه من شاشة الترخيص، ثم أعد الاستعادة. لم يتغير شيء.',
+    'ملف النسخة يحوي حسابات مستخدمين أكثر من عدد مقاعد الترخيص (عدد المستخدمين في الملف يظهر في شاشة فحص الملف)، فلم تُستعد أي بيانات. اطلب من المورّد مفتاح مقاعد إضافية وطبّقه من شاشة الترخيص، ثم أعد الاستعادة. لم يتغير شيء.',
     'The backup file holds more user accounts than the licence allows, so nothing was restored. Ask the supplier for a seats key, apply it on the licence screen, and restore again. Nothing changed.',
   ],
   'LICENSE_V2_UNAVAILABLE': [

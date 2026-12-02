@@ -471,11 +471,19 @@ export class BackupService {
           idempotencyKey: `user-restore:${account.id}`,
         });
       } catch (error) {
-        const code = (error as { response?: { code?: string } })?.response?.code;
+        const response = (error as { response?: { code?: string; license?: { limit?: number } } })?.response;
+        const code = response?.code;
+        if (code === 'LICENSE_NOT_FOUND_FOR_COMPANY') {
+          throw new ForbiddenException({
+            code: 'BACKUP_RESTORE_COMPANY_NOT_LICENSED',
+            detail: 'This company has no activation key on this computer, so its users cannot be restored. Apply this company\'s activation key on the licence screen, then restore again. Nothing was restored.',
+          });
+        }
         if (code !== 'LICENSE_SEATS_EXHAUSTED') throw error;
         throw new ForbiddenException({
           code: 'BACKUP_RESTORE_SEATS_EXCEEDED',
-          detail: 'The backup holds more user accounts than the licence allows. Nothing was restored.',
+          detail: `The backup holds ${accounts.length} user account(s) but the licence allows ${response?.license?.limit ?? 'fewer'}. Nothing was restored.`,
+          license: { usersInFile: accounts.length, limit: response?.license?.limit ?? null },
         });
       }
     }
@@ -1303,6 +1311,7 @@ export class BackupService {
         file.companyId === requesterCompanyId ||
         (company?.code != null && file.companyCode === company.code) ||
         file.companyCode === 'DEMO',
+      usersInFile: (file.tables?.user ?? []).filter((row) => !(row as { deletedAt?: unknown }).deletedAt).length,
       contains: file.counts ?? {},
       current: await this.countExisting(requesterCompanyId),
       omitted: OMITTED,
