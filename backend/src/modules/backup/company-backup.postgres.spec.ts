@@ -283,8 +283,7 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     expect(result.replaced).toBe(true);
     expect((await prisma.customer.findUniqueOrThrow({ where: { id: otherCustomerId } })).nameEn).toBe('Other customer');
 
-    // (2) A demo-style file (fixed ids, code DEMO) is accepted by any company by design. Its ids now belong
-    // to this company, so the other company cannot take it: a clear refusal, nothing deleted.
+    // (2) A demo-style file whose ids another company holds is refused readably, before anything is deleted.
     const demo = JSON.parse(JSON.stringify(own)) as BackupFile;
     demo.companyCode = 'DEMO';
     await expect(service.restore(demo, otherCompanyId, { replace: true })).rejects.toMatchObject({
@@ -292,6 +291,36 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     });
     expect((await prisma.customer.findUniqueOrThrow({ where: { id: otherCustomerId } })).nameEn).toBe('Other customer');
     expect(await prisma.customer.findUnique({ where: { id: customerId } })).not.toBeNull();
+  });
+
+  it('refuses a demo file on a company that already holds books, whatever the caller confirms, and leaves it untouched', async () => {
+    // The demo file is the one Ahmed is given to try a restore with. Its code is
+    // DEMO, so it belongs to no company and the restore lets it into an empty
+    // one. On a company that already holds books it must stop, not ask twice.
+    const demoFile = JSON.parse(
+      await readFile(join(__dirname, 'fixtures', 'company-restore-test-1.json'), 'utf8'),
+    ) as BackupFile;
+    expect(demoFile.companyCode).toBe('DEMO');
+    const before = await prisma.customer.findMany({
+      where: { companyId },
+      select: { id: true, nameEn: true },
+      orderBy: { id: 'asc' },
+    });
+    expect(before.length).toBeGreaterThan(0);
+
+    await expect(service.restore(demoFile, companyId, { replace: true })).rejects.toMatchObject({
+      response: { code: 'BACKUP_DEMO_OVER_REAL_DATA' },
+    });
+
+    // Nothing was touched: the same rows are still there after the refusal.
+    expect(
+      await prisma.customer.findMany({ where: { companyId }, select: { id: true, nameEn: true }, orderBy: { id: 'asc' } }),
+    ).toEqual(before);
+
+    // The company's own backup is still allowed over it: that is the case the
+    // confirm-and-continue path exists for.
+    const own = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
+    await expect(service.restore(own, companyId, { replace: true })).resolves.toMatchObject({ replaced: true });
   });
 
   it('restores the two delivered multi-company test files into two active companies in sequence', async () => {
@@ -429,7 +458,7 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
       // The restore moves the company onto the file's eight-digit scheme...
       expect((await prisma.company.findUniqueOrThrow({ where: { id: firstId } })).accountCodeScheme).toBe('EIGHT_DIGIT');
       // ...and restoring into that eight-digit company again works (the failure Ahmed met).
-      expect((await service.restore(fileA, firstId, { replace: true })).replaced).toBe(true);
+      expect((await service.restore({ ...fileA, companyId: firstId } as BackupFile, firstId, { replace: true })).replaced).toBe(true);
       const second = await service.restore(fileB, secondId, { replace: true });
       expect(second.total).toBeGreaterThan(30000);
       expect(await prisma.customer.count({ where: { companyId: firstId } })).toBe(fileA.counts.customer);

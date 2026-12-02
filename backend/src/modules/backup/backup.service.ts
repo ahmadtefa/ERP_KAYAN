@@ -896,6 +896,14 @@ export class BackupService {
       file.companyCode === company.code ||
       file.companyCode === 'DEMO';
 
+    // A demo file belongs to no company, which is what lets it open a company
+    // that is still empty - and what makes it destructive on one that is not.
+    // This is the strict test: the file is this company's own backup only if it
+    // carries this company's id or this company's code. The demo allowance
+    // above is deliberately not part of it.
+    const fileIsThisCompanysOwn =
+      file.companyId === requesterCompanyId || file.companyCode === company.code;
+
     if (!isMatch) {
       throw new BadRequestException({ code: 'BACKUP_OTHER_COMPANY', message: 'This backup belongs to another company. Sign in to that company and restore it there.' });
     }
@@ -941,6 +949,21 @@ export class BackupService {
           .map(([model]) => model);
         if (missingTablesWithLiveData.length > 0) {
           throw new BadRequestException({ code: 'BACKUP_MISSING_TABLES', message: `This backup is missing tables that currently contain company data: ${missingTablesWithLiveData.join(', ')}. Create a new company backup with the current version before replacing data. Nothing was changed.` });
+        }
+        // A demo file over a company that already holds books is refused, not
+        // confirmed: the confirm-and-continue path below exists for the
+        // company's own backup, where the person is replacing their data with
+        // the same data. A demo file would replace real accounts, entries,
+        // documents and stock with a stranger's sample books, and no amount of
+        // confirming makes that the right thing to do on this screen.
+        if (hasData && !fileIsThisCompanysOwn) {
+          throw new BadRequestException({
+            code: 'BACKUP_DEMO_OVER_REAL_DATA',
+            message:
+              `This file is not this company's own backup - it is a demo file or belongs to another company - and this company already holds data (${describe(existing)}). ` +
+              "Restoring it here would replace real books with the file's, so it is refused. Nothing was changed. " +
+              'To try a restore, sign in to an empty company or create a new one and restore the file there.',
+          });
         }
         if (hasData && !options.replace) {
           throw new BadRequestException({ code: 'BACKUP_WOULD_REPLACE', message: `This company already holds data (${describe(existing)}). Confirm that you want to replace it to restore over it.` });

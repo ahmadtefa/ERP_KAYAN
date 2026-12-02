@@ -21,6 +21,10 @@ const Map<String, List<String>> backupRefusals = {
     'الشركة فيها بيانات حاليًا، والاستعادة ستستبدلها. أكّد أنك تريد الاستبدال لتكمل، أو ألغِ العملية. لم يتغير شيء.',
     'The company already holds data, and restoring will replace it. Confirm that you want to replace it to continue, or cancel. Nothing changed.',
   ],
+  'BACKUP_DEMO_OVER_REAL_DATA': [
+    'هذا الملف ليس نسخة هذه الشركة: هو نسخة تجريبية أو نسخة شركة أخرى، والشركة فيها بيانات حقيقية بالفعل. لا يمكن استعادته عليها لأن ذلك يستبدل حساباتك وقيودك ومستنداتك ومخزونك ببيانات الملف. لتجربة الاستعادة، ادخل إلى شركة فارغة أو أنشئ شركة جديدة واستعد الملف فيها. لم يتغير شيء.',
+    "This file is not this company's own backup: it is a demo file or another company's. The company already holds real data, and restoring the file here would replace your accounts, entries, documents and stock with the file's. To try a restore, sign in to an empty company or create a new one and restore the file there. Nothing changed.",
+  ],
   'BACKUP_NOT_KAYAN': [
     'هذا الملف ليس نسخة احتياطية من البرنامج. اختر ملفًا نزّلته من شاشة النسخ الاحتياطي. لم يتغير شيء.',
     'This file is not a backup made by the program. Choose a file you downloaded from the backup screen. Nothing changed.',
