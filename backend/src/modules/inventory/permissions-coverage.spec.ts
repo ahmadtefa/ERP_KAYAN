@@ -36,7 +36,10 @@ function routesOf(file: string): Route[] {
     let end = index + 1;
     while (end < lines.length && !/^\s*@(Get|Post|Put|Patch|Delete)\(/.test(lines[end])) end += 1;
     found.push({
-      file: file.slice(ROOT.length + 1),
+      // Always with forward slashes: the guard table below is keyed that way,
+      // and on Windows the separator is a backslash, which made every entry in
+      // it miss and the test fail on a route that is really guarded.
+      file: file.slice(ROOT.length + 1).replaceAll('\\', '/'),
       line: index + 1,
       method: match[1].toUpperCase(),
       path: match[2].replace(/['"]/g, '').trim(),
