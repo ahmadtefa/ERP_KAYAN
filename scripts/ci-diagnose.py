@@ -26,10 +26,18 @@ FAILURE_MARKERS = re.compile(
     r'Which: .*|^\s*test/.*\.dart:\d+:\d+|^════|'
     r'overflowed by|^The relevant error-causing widget was|^\s*Row|^\s*Column'
 )
+# The child prints UTF-8 (Arabic test names, file paths). Windows would decode it
+# with the console code page and stop the run with a UnicodeDecodeError that says
+# nothing about the tests, so both directions are pinned to UTF-8.
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 command = [shutil.which(sys.argv[1]) or sys.argv[1], *sys.argv[2:]]
 if sys.platform == 'win32' and command[0].lower().endswith(('.bat', '.cmd')):
     command = ['cmd.exe', '/d', '/c', *command]
-process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+process = subprocess.Popen(
+    command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    text=True, encoding='utf-8', errors='replace',
+)
 assert process.stdout is not None
 for line in process.stdout:
     line = re.sub(r'''postgres(?:ql)?://[^\s"']+''', '[DATABASE URL REDACTED]', line, flags=re.IGNORECASE)
