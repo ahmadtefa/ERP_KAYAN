@@ -5,8 +5,8 @@ import { AgingService } from './aging.service';
 // Needs a scratch PostgreSQL with migrations: KAYAN_AGING_PG=1 DATABASE_URL=<scratch db>.
 const run = process.env.KAYAN_AGING_PG === '1';
 (run ? describe : describe.skip)('paged aging equals the legacy report', () => {
-  const prisma = new PrismaClient({ adapter: createPgAdapter() });
-  const service = new AgingService(prisma as any);
+  let prisma: PrismaClient;
+  let service: AgingService;
   const company = 'c0000000-0000-4000-8000-0000000a9100';
   const br1 = 'b0000000-0000-4000-8000-0000000a9101';
   const br2 = 'b0000000-0000-4000-8000-0000000a9102';
@@ -49,6 +49,8 @@ const run = process.env.KAYAN_AGING_PG === '1';
 
   beforeAll(async () => {
     if(process.env.NODE_ENV !== 'test' || new URL(process.env.DATABASE_URL ?? '').pathname !== '/erp_kayan_acceptance') throw new Error('Isolated acceptance database required');
+    prisma = new PrismaClient({ adapter: createPgAdapter() });
+    service = new AgingService(prisma as any);
     await cleanup();
     await prisma.company.create({ data: { id: company, isActive:false, deletedAt:new Date(), code: 'AGP', nameEn: 'Aging paged', nameAr: 'تقادم' } });
     for (const [bid, code] of [[br1, 'AG1'], [br2, 'AG2']]) {
