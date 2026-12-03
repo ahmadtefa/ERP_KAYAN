@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../operations/ops_auto_create.dart';
@@ -13,6 +15,7 @@ import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/form_sheet.dart';
+import '../../../../shared/widgets/load_more_bar.dart';
 import '../../../../shared/widgets/records_table.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -42,6 +45,7 @@ class PartiesScreen extends ConsumerStatefulWidget {
 
 class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   String _query = '';
+  Timer? _searchTimer;
   bool _busy = false;
   final _exitRelay = DraftExitRelay();
   late final DraftExitGuard _exitGuard;
@@ -57,6 +61,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     final key = widget.navigationKey;
     if (key != null) _exitGuard.unregister(key, _exitRelay.canLeave);
     super.dispose();
@@ -289,7 +294,19 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         children: [
           SearchField(
             hint: l10n.searchParties,
-            onChanged: (value) => setState(() => _query = value.trim()),
+            onChanged: (value) {
+              final typed = value.trim();
+              setState(() => _query = typed);
+              // The server answers the search, so a company with a thousand
+              // customers is not downloaded in full before the first row shows.
+              _searchTimer?.cancel();
+              _searchTimer = Timer(const Duration(milliseconds: 300), () {
+                if (!mounted) return;
+                ref
+                    .read(_provider.notifier)
+                    .applyFilters({if (typed.isNotEmpty) 'q': typed});
+              });
+            },
           ),
           if (_canCreate)
             FilledButton.icon(
@@ -312,7 +329,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         onRetry: () => ref.read(_provider.notifier).reload(),
         isEmpty: (rows) => _filter(rows).isEmpty,
         emptyMessage: _isCustomer ? l10n.noCustomers : l10n.noSuppliers,
-        data: (rows) => RecordsTable(
+        data: (rows) => _withMore(rows, RecordsTable(
           rows: _filter(rows),
           columns: [
             ColumnSpec(
@@ -375,8 +392,26 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               onPressed: _busy ? null : () => _toggleActive(row),
             ),
           ],
-        ),
+        )),
       ),
+    );
+  }
+
+  /// The table, with the "show more" line under it when the server holds more
+  /// rows than the page on screen.
+  Widget _withMore(List<Json> rows, Widget table) {
+    final notifier = ref.read(_provider.notifier);
+    if (!notifier.hasMore) return table;
+    return Column(
+      children: [
+        Expanded(child: table),
+        LoadMoreBar(
+          shown: rows.length,
+          total: notifier.total,
+          arabic: Localizations.localeOf(context).languageCode == 'ar',
+          onLoadMore: notifier.loadMore,
+        ),
+      ],
     );
   }
 

@@ -1,5 +1,6 @@
 import 'item_locations_screen.dart';
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/form_sheet.dart';
+import '../../../../shared/widgets/load_more_bar.dart';
 import '../../../../shared/widgets/records_table.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -36,6 +38,15 @@ import '../../../../core/text/search_text.dart';
 class ItemsController extends JsonListController {
   @override
   String get resourcePath => '/inventory/items';
+
+  /// The catalogue is read one page at a time. A shop with a few thousand
+  /// items used to wait for every one of them, in sixteen requests, before the
+  /// first row appeared.
+  @override
+  bool get paged => true;
+
+  @override
+  int get pageSize => 100;
 
   @override
   Map<String, dynamic> get resourceQuery => const {'includeInactive': 'true'};
@@ -82,6 +93,7 @@ class ItemsScreen extends ConsumerStatefulWidget {
 
 class _ItemsScreenState extends ConsumerState<ItemsScreen> {
   String _query = '';
+  Timer? _searchTimer;
   bool _busy = false;
   final _exitRelay = DraftExitRelay();
   late final DraftExitGuard _exitGuard;
@@ -97,6 +109,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     final key = widget.navigationKey;
     if (key != null) _exitGuard.unregister(key, _exitRelay.canLeave);
     super.dispose();
@@ -938,7 +951,20 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         children: [
           SearchField(
             hint: l10n.searchItems,
-            onChanged: (value) => setState(() => _query = value.trim()),
+            onChanged: (value) {
+              final typed = value.trim();
+              setState(() => _query = typed);
+              // The search is answered by the server, so typing asks the
+              // catalogue for a page of matches instead of filtering a copy of
+              // the whole catalogue held in memory.
+              _searchTimer?.cancel();
+              _searchTimer = Timer(const Duration(milliseconds: 300), () {
+                if (!mounted) return;
+                ref
+                    .read(itemsListProvider.notifier)
+                    .applyFilters({if (typed.isNotEmpty) 'q': typed});
+              });
+            },
           ),
           FilledButton.icon(
             onPressed: _busy ? null : () => _save(),
@@ -981,7 +1007,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               pictures = thumbnails.value ?? const {};
             }
           }
-          return RecordsTable(
+          return _withMore(visible, RecordsTable(
             rows: visible,
             columns: [
               ColumnSpec(
@@ -1084,9 +1110,27 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                 onPressed: _busy ? null : () => _toggleActive(row),
               ),
             ],
-          );
+          ));
         },
       ),
+    );
+  }
+
+  /// The table, with the "show more" line under it when the server holds more
+  /// rows than the page on screen.
+  Widget _withMore(List<Json> rows, Widget table) {
+    final notifier = ref.read(itemsListProvider.notifier);
+    if (!notifier.hasMore) return table;
+    return Column(
+      children: [
+        Expanded(child: table),
+        LoadMoreBar(
+          shown: rows.length,
+          total: notifier.total,
+          arabic: Localizations.localeOf(context).languageCode == 'ar',
+          onLoadMore: notifier.loadMore,
+        ),
+      ],
     );
   }
 

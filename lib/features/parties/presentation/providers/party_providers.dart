@@ -34,6 +34,14 @@ class CustomersController extends JsonListController {
   @override
   String get resourcePath => '/parties/customers';
 
+  /// One page at a time: a company with a thousand customers used to wait for
+  /// all of them before the first row appeared.
+  @override
+  bool get paged => true;
+
+  @override
+  int get pageSize => 100;
+
   @override
   Map<String, dynamic> get resourceQuery => const {'includeInactive': 'true'};
 }
@@ -41,6 +49,14 @@ class CustomersController extends JsonListController {
 class SuppliersController extends JsonListController {
   @override
   String get resourcePath => '/parties/suppliers';
+
+  /// One page at a time: a company with a thousand customers used to wait for
+  /// all of them before the first row appeared.
+  @override
+  bool get paged => true;
+
+  @override
+  int get pageSize => 100;
 
   @override
   Map<String, dynamic> get resourceQuery => const {'includeInactive': 'true'};
