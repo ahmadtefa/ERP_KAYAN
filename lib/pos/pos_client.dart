@@ -14,10 +14,10 @@ import 'sale_queue.dart';
 /// failure is reported, and the next attempt sends them again with the same
 /// keys, which is what makes a lost answer harmless.
 class PosClient {
-  PosClient({required ApiClient api, required this.deviceCode, this.batchSize = 50})
-      : _api = api;
+  PosClient({required this.api, required this.deviceCode, this.batchSize = 50});
 
-  final ApiClient _api;
+  /// The connection the till sends its sales through.
+  final ApiClient api;
 
   /// The till's own code, part of every batch key so two machines can never
   /// produce the same one.
@@ -40,7 +40,7 @@ class PosClient {
 
     Map<String, dynamic> answer;
     try {
-      answer = await _api.post('/pos/sales', body: {
+      answer = await api.post('/pos/sales', body: {
         'batchKey': batchKey,
         'sales': batch.map((sale) => sale.toRequest()).toList(growable: false),
       });
@@ -73,13 +73,13 @@ class PosClient {
     final query = <String, dynamic>{
       if (since != null) 'since': since.toUtc().toIso8601String(),
     };
-    return _api.get('/pos/bootstrap', query: query.isEmpty ? null : query);
+    return api.get('/pos/bootstrap', query: query.isEmpty ? null : query);
   }
 
   /// Asks the server what became of sales the till is unsure about.
   Future<List<PosSaleResult>> status(List<String> clientKeys) async {
     if (clientKeys.isEmpty) return const <PosSaleResult>[];
-    final answer = await _api.get('/pos/sales/status', query: {'keys': clientKeys.join(',')});
+    final answer = await api.get('/pos/sales/status', query: {'keys': clientKeys.join(',')});
     final results = (answer['sales'] as List<dynamic>?) ?? const <dynamic>[];
     return results
         .map((raw) => PosSaleResult.fromJson(raw as Map<String, dynamic>))
