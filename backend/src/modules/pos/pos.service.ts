@@ -1,0 +1,807 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
+
+import * as argon2 from 'argon2';
+
+import { AuditService } from '../../common/audit/audit.service';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
+import { StockDocumentsService } from '../inventory/stock-documents.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { POS_STOCK_DIFFERENCE } from '../notifications/notification-kinds';
+import { SalesInvoicesService } from '../sales/sales-invoices.service';
+import type { CreateSalesInvoiceDto } from '../sales/dto/sales-invoice.dto';
+import type { PairPosDeviceDto, PosSaleDto, RegisterPosDeviceDto, SyncPosSalesDto } from './dto/pos.dto';
+
+/// The device role. It may do exactly one thing: talk to the point-of-sale
+/// routes. Every document a sale produces is raised by this service, not by
+/// the machine's own token, so a till that is stolen can sell and nothing else.
+export const POS_DEVICE_ROLE = 'POS_DEVICE';
+
+/// How long the administrator's one-time pairing code stays usable.
+const PAIRING_MINUTES = 30;
+
+/// The till's own money, per sale, after the server has had its say.
+export interface PosSaleResult {
+  clientKey: string;
+  status: 'SYNCED' | 'HELD' | 'REFUSED';
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  /// Machine-readable reason for a held or refused sale.
+  reason: string | null;
+  message: string | null;
+}
+
+interface DeviceRow {
+  id: string;
+  companyId: string;
+  branchId: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  warehouseId: string;
+  cashAccountId: string;
+  customerId: string;
+  userId: string;
+  allowOverIssue: boolean;
+  revokedAt: Date | null;
+}
+
+@Injectable()
+export class PosService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sales: SalesInvoicesService,
+    private readonly stockDocuments: StockDocumentsService,
+    private readonly notifications: NotificationsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // ─────────────────────────────────────────────────────────── devices ──
+
+  /// Configures a till: the shelf it sells from, the box its cash lands in,
+  /// the cash customer its invoices are raised against, and the account it
+  /// signs in as. Returns the one-time pairing code and nothing else: the
+  /// password is handed over when the machine pairs, so it is never left in a
+  /// screen somebody screenshots.
+  async register(companyId: string, actorId: string, dto: RegisterPosDeviceDto) {
+    const branchId = dto.branchId ?? (await this.branchOfActor(companyId, actorId));
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, companyId, deletedAt: null },
+      select: { id: true, isActive: true, nameAr: true, nameEn: true },
+    });
+    if (!branch) throw new BadRequestException({ code: 'POS_BRANCH_MISSING', message: 'الفرع غير موجود. / The branch does not exist.' });
+    if (!branch.isActive) throw new BadRequestException({ code: 'POS_BRANCH_INACTIVE', message: 'الفرع موقوف. / The branch is inactive.' });
+
+    const warehouse = await this.prisma.warehouse.findFirst({
+      where: { id: dto.warehouseId, companyId, branchId, deletedAt: null },
+      select: { id: true, isActive: true, code: true },
+    });
+    if (!warehouse) {
+      throw new BadRequestException({ code: 'POS_WAREHOUSE_MISSING', message: 'المخزن غير موجود في هذا الفرع. / That warehouse is not in this branch.' });
+    }
+    if (!warehouse.isActive) throw new BadRequestException({ code: 'POS_WAREHOUSE_INACTIVE', message: 'المخزن موقوف. / The warehouse is inactive.' });
+
+    const cashAccount = await this.prisma.cashAccount.findFirst({
+      where: { id: dto.cashAccountId, companyId, deletedAt: null },
+      select: { id: true, isActive: true, code: true, branchId: true },
+    });
+    if (!cashAccount) throw new BadRequestException({ code: 'POS_CASH_ACCOUNT_MISSING', message: 'الخزينة غير موجودة. / That cash account does not exist.' });
+    if (!cashAccount.isActive) throw new BadRequestException({ code: 'POS_CASH_ACCOUNT_INACTIVE', message: 'الخزينة موقوفة. / That cash account is inactive.' });
+    if (cashAccount.branchId && cashAccount.branchId !== branchId) {
+      throw new BadRequestException({ code: 'POS_CASH_ACCOUNT_OTHER_BRANCH', message: 'الخزينة تابعة لفرع آخر. / That cash account belongs to another branch.' });
+    }
+
+    const code = dto.code.trim().toUpperCase();
+    const taken = await this.prisma.posDevice.findFirst({ where: { companyId, code }, select: { id: true } });
+    if (taken) throw new ConflictException({ code: 'POS_DEVICE_CODE_TAKEN', message: `كود الجهاز ${code} مستخدم بالفعل. / Device code ${code} is already in use.` });
+
+    const shelfTaken = await this.prisma.posDevice.findFirst({
+      where: { companyId, warehouseId: dto.warehouseId },
+      select: { code: true },
+    });
+    if (shelfTaken) {
+      throw new ConflictException({
+        code: 'POS_WAREHOUSE_TAKEN',
+        message: `المخزن مربوط بالفعل بالجهاز ${shelfTaken.code}. لكل جهاز مخزنه الخاص. / That warehouse already belongs to device ${shelfTaken.code}: every till keeps its own shelf.`,
+      });
+    }
+
+    // The role has to exist before the account can hold it. This adds any
+    // catalogue role the company is missing and never touches an existing one.
+    await addMissingCatalogueRoles(this.prisma, companyId);
+    const role = await this.prisma.role.findFirst({
+      where: { companyId, code: POS_DEVICE_ROLE, deletedAt: null },
+      select: { id: true },
+    });
+    if (!role) {
+      throw new BadRequestException({
+        code: 'POS_ROLE_MISSING',
+        message: 'دور جهاز نقاط البيع غير موجود في هذه الشركة. أعد المحاولة بعد تحديث الأدوار. / The POS device role is missing from this company; refresh the roles and try again.',
+      });
+    }
+
+    const pairingCode = randomBytes(4).toString('hex').toUpperCase();
+    const username = `pos-${code.toLowerCase()}`;
+    const clash = await this.prisma.user.findFirst({ where: { companyId, username }, select: { id: true } });
+    if (clash) {
+      throw new ConflictException({ code: 'POS_USERNAME_TAKEN', message: `اسم المستخدم ${username} مستخدم بالفعل. / The username ${username} is already taken.` });
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const customer = await tx.customer.create({
+        data: {
+          companyId,
+          code: `POS-${code}`,
+          nameAr: `عميل نقدي - ${dto.nameAr}`,
+          nameEn: `Cash customer - ${dto.nameEn}`,
+          paymentTermDays: 0,
+        },
+        select: { id: true },
+      });
+
+      const user = await tx.user.create({
+        data: {
+          companyId,
+          username,
+          fullNameAr: `جهاز ${dto.nameAr}`,
+          fullNameEn: `Till ${dto.nameEn}`,
+          // A password is set at pairing, not here. Until the machine pairs it
+          // holds a value nobody knows, which cannot be guessed or used.
+          passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), { type: argon2.argon2id }),
+          isActive: true,
+        },
+        select: { id: true },
+      });
+
+      await tx.userBranch.create({ data: { userId: user.id, branchId } });
+      await tx.userRole.create({ data: { userId: user.id, roleId: role.id, companyId, branchId } });
+
+      const device = await tx.posDevice.create({
+        data: {
+          companyId,
+          branchId,
+          code,
+          nameAr: dto.nameAr,
+          nameEn: dto.nameEn,
+          warehouseId: dto.warehouseId,
+          cashAccountId: dto.cashAccountId,
+          customerId: customer.id,
+          userId: user.id,
+          allowOverIssue: dto.allowOverIssue ?? true,
+          pairingCodeHash: this.hash(pairingCode),
+          pairingExpiresAt: new Date(Date.now() + PAIRING_MINUTES * 60_000),
+          createdBy: actorId,
+        },
+        select: { id: true, code: true, nameAr: true, nameEn: true, warehouseId: true, cashAccountId: true, customerId: true, userId: true, allowOverIssue: true, branchId: true },
+      });
+      return { device, username };
+    });
+
+    await this.audit.record({
+      companyId,
+      userId: actorId,
+      action: 'CREATE',
+      entity: 'pos_devices',
+      entityId: created.device.id,
+      after: { code, warehouseId: dto.warehouseId, cashAccountId: dto.cashAccountId },
+    });
+
+    return {
+      device: created.device,
+      username: created.username,
+      pairingCode,
+      pairingExpiresAt: new Date(Date.now() + PAIRING_MINUTES * 60_000).toISOString(),
+    };
+  }
+
+  /// The machine hands back the one-time code and receives the account it
+  /// signs in with. Pairing sets a fresh password every time, so re-pairing is
+  /// also how a till whose credentials are lost is recovered - and how a
+  /// stolen machine is locked out of its old session.
+  async pair(dto: PairPosDeviceDto) {
+    const deviceCode = dto.deviceCode.trim().toUpperCase();
+    const candidates = await this.prisma.posDevice.findMany({
+      where: { code: deviceCode, pairingCodeHash: { not: null }, pairingExpiresAt: { gt: new Date() } },
+      select: { id: true, companyId: true, userId: true, revokedAt: true, pairingCodeHash: true },
+    });
+    const wanted = this.hash(dto.pairingCode.trim().toUpperCase());
+    const device = candidates.find((row) => row.pairingCodeHash === wanted);
+    if (!device) {
+      throw new BadRequestException({
+        code: 'POS_PAIRING_INVALID',
+        message: 'كود التهيئة غير صحيح أو انتهت صلاحيته. اطلب كودًا جديدًا من شاشة الأجهزة. / The pairing code is wrong or has expired; ask for a new one on the devices screen.',
+      });
+    }
+    if (device.revokedAt) {
+      throw new BadRequestException({ code: 'POS_DEVICE_REVOKED', message: 'هذا الجهاز ملغى. / This device has been revoked.' });
+    }
+
+    const user = await this.prisma.user.findFirst({
+      where: { id: device.userId, isActive: true, deletedAt: null },
+      select: { id: true, username: true },
+    });
+    if (!user) throw new BadRequestException({ code: 'POS_DEVICE_USER_INACTIVE', message: 'حساب الجهاز موقوف. / The device account is inactive.' });
+
+    const password = randomBytes(18).toString('base64url');
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash: await argon2.hash(password, { type: argon2.argon2id }),
+          failedLoginCount: 0,
+          lockedUntil: null,
+          tokenVersion: { increment: 1 },
+        },
+      }),
+      // One code, one pairing: the code is spent the moment it works.
+      this.prisma.posDevice.update({
+        where: { id: device.id },
+        data: { pairingCodeHash: null, pairingExpiresAt: null },
+      }),
+    ]);
+
+    await this.audit.record({
+      companyId: device.companyId,
+      action: 'LOGIN',
+      entity: 'pos_devices',
+      entityId: device.id,
+      after: { paired: true },
+    });
+
+    return { username: user.username, password, deviceId: device.id };
+  }
+
+  async revoke(companyId: string, actorId: string, deviceId: string) {
+    const device = await this.prisma.posDevice.findFirst({
+      where: { id: deviceId, companyId },
+      select: { id: true, userId: true, code: true, revokedAt: true },
+    });
+    if (!device) throw new NotFoundException({ code: 'POS_DEVICE_NOT_FOUND', message: 'الجهاز غير موجود. / The device does not exist.' });
+    if (device.revokedAt) return { id: device.id, revoked: true };
+
+    await this.prisma.$transaction([
+      this.prisma.posDevice.update({ where: { id: device.id }, data: { revokedAt: new Date(), revokedBy: actorId, pairingCodeHash: null } }),
+      // The account stops signing in and every session it holds dies with it.
+      this.prisma.user.update({ where: { id: device.userId }, data: { isActive: false, tokenVersion: { increment: 1 } } }),
+      this.prisma.refreshToken.updateMany({ where: { userId: device.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+
+    await this.audit.record({ companyId, userId: actorId, action: 'DELETE', entity: 'pos_devices', entityId: device.id, after: { code: device.code, revoked: true } });
+    return { id: device.id, revoked: true };
+  }
+
+  async list(companyId: string, branchId: string | null) {
+    const rows = await this.prisma.posDevice.findMany({
+      where: { companyId, ...(branchId ? { branchId } : {}) },
+      orderBy: { code: 'asc' },
+      select: {
+        id: true, code: true, nameAr: true, nameEn: true, branchId: true, warehouseId: true,
+        cashAccountId: true, allowOverIssue: true, lastSeenAt: true, lastSyncAt: true, revokedAt: true,
+      },
+    });
+    return { rows };
+  }
+
+  // ───────────────────────────────────────────────────────── bootstrap ──
+
+  /// Everything the till needs to sell with no network: the catalogue, the
+  /// shelf it sells from, the box the cash lands in, and the rules it must
+  /// obey. `since` returns only what changed, which is what a machine that was
+  /// switched off for a week needs.
+  async bootstrap(companyId: string, userId: string, since?: string) {
+    const device = await this.deviceOf(userId, companyId);
+    const sinceDate = since ? new Date(since) : null;
+    if (since && Number.isNaN(sinceDate?.getTime())) {
+      throw new BadRequestException({ code: 'POS_SINCE_INVALID', message: 'since is not a valid date. / since ليست تاريخًا صحيحًا.' });
+    }
+
+    const items = await this.prisma.item.findMany({
+      where: {
+        companyId,
+        ...(sinceDate ? { updatedAt: { gt: sinceDate } } : {}),
+      },
+      orderBy: { code: 'asc' },
+      select: {
+        id: true, code: true, barcode: true, nameAr: true, nameEn: true, unit: true,
+        salePrice: true, taxRate: true, isStockTracked: true, isActive: true, deletedAt: true, updatedAt: true,
+      },
+    });
+
+    const balances = await this.prisma.warehouseStockBalance.findMany({
+      where: { companyId, warehouseId: device.warehouseId },
+      select: { itemId: true, quantity: true },
+    });
+
+    const company = await this.prisma.company.findFirst({
+      where: { id: companyId },
+      select: { nameAr: true, nameEn: true, currency: true },
+    });
+
+    return {
+      device: {
+        id: device.id, code: device.code, nameAr: device.nameAr, nameEn: device.nameEn,
+        warehouseId: device.warehouseId, cashAccountId: device.cashAccountId,
+        customerId: device.customerId, allowOverIssue: device.allowOverIssue,
+      },
+      company: { nameAr: company?.nameAr ?? '', nameEn: company?.nameEn ?? '', currency: company?.currency ?? 'EGP' },
+      /// What the shelf held when the machine last asked. A snapshot, not a
+      /// promise: the till keeps selling and the difference is settled at sync.
+      stock: balances.map((row) => ({ itemId: row.itemId, quantity: row.quantity.toFixed(4) })),
+      items: items.map((row) => ({
+        id: row.id,
+        code: row.code,
+        barcode: row.barcode,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        unit: row.unit,
+        salePrice: row.salePrice.toFixed(4),
+        taxRate: row.taxRate === null ? null : row.taxRate.toFixed(4),
+        isStockTracked: row.isStockTracked,
+        isActive: row.isActive && row.deletedAt === null,
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      serverTime: new Date().toISOString(),
+    };
+  }
+
+  // ──────────────────────────────────────────────────────────── sales ──
+
+  /// Takes a batch of sales from one machine.
+  ///
+  /// Every sale carries its own key, so this is safe to call again with the
+  /// same batch: a sale already recorded comes back with the same answer and
+  /// nothing is booked twice. A sale that cannot become an invoice is held,
+  /// not dropped, because the customer has already paid and walked out.
+  async syncSales(companyId: string, userId: string, dto: SyncPosSalesDto) {
+    const device = await this.deviceOf(userId, companyId);
+
+    await this.recordBatch(companyId, device, dto);
+
+    const results: PosSaleResult[] = [];
+    for (const sale of dto.sales) {
+      results.push(await this.syncOne(companyId, device, userId, sale));
+    }
+
+    const counts = {
+      received: results.length,
+      synced: results.filter((row) => row.status === 'SYNCED').length,
+      held: results.filter((row) => row.status === 'HELD').length,
+      refused: results.filter((row) => row.status === 'REFUSED').length,
+    };
+    await this.prisma.posSyncBatch.updateMany({
+      where: { companyId, deviceId: device.id, batchKey: dto.batchKey },
+      data: counts,
+    });
+    await this.prisma.posDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date(), lastSyncAt: new Date() } });
+
+    return { batchKey: dto.batchKey, ...counts, sales: results };
+  }
+
+  /// What happened to the sales the machine is unsure about. A till that lost
+  /// the connection mid-request asks this before it resends anything.
+  async status(companyId: string, userId: string, keys: string[]) {
+    const device = await this.deviceOf(userId, companyId);
+    const wanted = keys.map((key) => key.trim()).filter(Boolean).slice(0, 200);
+    const rows = await this.prisma.posSale.findMany({
+      where: { companyId, deviceId: device.id, clientKey: { in: wanted } },
+      select: { clientKey: true, status: true, invoiceId: true, reason: true, message: true },
+    });
+    const invoices = rows.length
+      ? await this.prisma.salesInvoice.findMany({
+          where: { companyId, id: { in: rows.map((row) => row.invoiceId).filter((id): id is string => Boolean(id)) } },
+          select: { id: true, invoiceNumber: true },
+        })
+      : [];
+    const numberById = new Map(invoices.map((row) => [row.id, row.invoiceNumber]));
+    return {
+      sales: rows.map((row) => ({
+        clientKey: row.clientKey,
+        status: row.status,
+        invoiceId: row.invoiceId,
+        invoiceNumber: row.invoiceId ? numberById.get(row.invoiceId) ?? null : null,
+        reason: row.reason,
+        message: row.message,
+      })),
+    };
+  }
+
+  // ─────────────────────────────────────────────────────────── internals ──
+
+  private async syncOne(companyId: string, device: DeviceRow, userId: string, sale: PosSaleDto): Promise<PosSaleResult> {
+    const payloadHash = this.hash(this.canonical(sale));
+
+    const seen = await this.prisma.posSale.findUnique({
+      where: { companyId_deviceId_clientKey: { companyId, deviceId: device.id, clientKey: sale.clientKey } },
+      select: { status: true, invoiceId: true, reason: true, message: true, payloadHash: true },
+    });
+    if (seen) {
+      if (seen.payloadHash !== payloadHash) {
+        throw new ConflictException({
+          code: 'POS_CLIENT_KEY_REUSED',
+          message: `البيعة ${sale.clientKey} وصلت بمحتوى مختلف عن المرة السابقة. راجع الجهاز. / Sale ${sale.clientKey} arrived with different content than before; check the till.`,
+        });
+      }
+      return this.resultFor(companyId, sale.clientKey, seen);
+    }
+
+    const total = this.saleTotal(sale);
+
+    // A sale the shelf cannot cover: the money is real either way, so the
+    // company's policy decides whether it posts with a recorded difference or
+    // waits for a person. Nothing is dropped.
+    const shortfalls = await this.shortfalls(companyId, device, sale);
+    if (shortfalls.length > 0 && !device.allowOverIssue) {
+      return this.hold(companyId, device, sale, total, 'STOCK_SHORT', this.shortMessage(shortfalls, false));
+    }
+
+    if (shortfalls.length > 0) {
+      try {
+        await this.coverShortfall(companyId, device, userId, sale, shortfalls);
+      } catch (error) {
+        return this.hold(companyId, device, sale, total, this.codeOf(error, 'STOCK_ADJUST_FAILED'), this.messageOf(error, 'تعذر تسجيل فرق المخزون. / The stock difference could not be recorded.'));
+      }
+    }
+
+    let invoiceId: string;
+    let invoiceNumber: string;
+    try {
+      const created = await this.createInvoice(companyId, device, userId, sale);
+      invoiceId = created.id;
+      invoiceNumber = created.invoiceNumber;
+    } catch (error) {
+      const code = this.codeOf(error, 'POS_INVOICE_FAILED');
+      if (code === 'POS_CLIENT_KEY_REUSED') throw error;
+      // A sale whose invoice could not be raised is refused, not held: sending
+      // it again would fail the same way. The till shows the reason.
+      return this.refuse(companyId, device, sale, total, code, this.messageOf(error, 'تعذر إنشاء الفاتورة. / The invoice could not be created.'));
+    }
+
+    try {
+      await this.sales.post(companyId, userId, invoiceId, true, undefined, { mayDiscloseBalance: true, mayReadStock: true, mayReadInvoice: true }, null);
+    } catch (error) {
+      // The invoice exists as a draft: the money is recorded, the posting is
+      // not. A person fixes the cause (a closed period, a lot that needs a
+      // reason) and posts it from the KAYAN screen.
+      return this.hold(companyId, device, sale, total, this.codeOf(error, 'POS_POST_FAILED'), this.messageOf(error, 'الفاتورة محفوظة كمسودة ولم تُرحّل. / The invoice is saved as a draft and was not posted.'), invoiceId);
+    }
+
+    const result: PosSaleResult = { clientKey: sale.clientKey, status: 'SYNCED', invoiceId, invoiceNumber, reason: null, message: null };
+    await this.remember(companyId, device, sale, total, payloadHash, result);
+    return result;
+  }
+
+  private async createInvoice(companyId: string, device: DeviceRow, userId: string, sale: PosSaleDto) {
+    const dto = {
+      invoiceDate: sale.invoiceDate,
+      customerId: device.customerId,
+      warehouseId: device.warehouseId,
+      notes: sale.notes,
+      discountType: sale.discountType,
+      discountPercent: sale.discountPercent,
+      discountAmount: sale.discountAmount,
+      lines: sale.lines.map((line) => ({
+        itemId: line.itemId,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        taxRate: line.taxRate,
+        unitName: line.unitName,
+        discountPercent: line.discountPercent,
+        discountAmount: line.discountAmount,
+      })),
+    } as unknown as CreateSalesInvoiceDto;
+
+    try {
+      const invoice = await this.prisma.$transaction(async (tx) => {
+        const created = await this.sales.createInTransaction(companyId, device.branchId, userId, dto, tx, undefined, {
+          stockCheck: { mayReadStock: true },
+        });
+        // The key is written in the same transaction as the invoice: a crash
+        // between the two would otherwise lose the record that this sale was
+        // already booked, and the retry would book it again.
+        return tx.salesInvoice.update({
+          where: { id: created.id },
+          data: {
+            posDeviceId: device.id,
+            clientKey: sale.clientKey,
+            clientKeyHash: this.hash(this.canonical(dto)),
+            posReceiptNumber: sale.receiptNumber ?? null,
+            posSoldAt: sale.soldAt ? new Date(sale.soldAt) : null,
+          },
+          select: { id: true, invoiceNumber: true },
+        });
+      });
+      return invoice;
+    } catch (error) {
+      // Two retries racing: the unique key decides, and the loser reads the
+      // winner's invoice instead of raising a second one.
+      if (this.isUniqueViolation(error)) {
+        const existing = await this.prisma.salesInvoice.findFirst({
+          where: { companyId, posDeviceId: device.id, clientKey: sale.clientKey },
+          select: { id: true, invoiceNumber: true },
+        });
+        if (existing) return existing;
+        throw new ConflictException({ code: 'POS_CLIENT_KEY_REUSED', message: `البيعة ${sale.clientKey} مسجلة بالفعل. / Sale ${sale.clientKey} is already recorded.` });
+      }
+      throw error;
+    }
+  }
+
+  /// What the shelf is missing for this sale, per item. Only stock-tracked
+  /// items count: a service line has nothing to issue.
+  private async shortfalls(companyId: string, device: DeviceRow, sale: PosSaleDto) {
+    const wanted = new Map<string, Prisma.Decimal>();
+    for (const line of sale.lines) {
+      const quantity = new Prisma.Decimal(line.quantity || '0');
+      if (!quantity.isPositive()) continue;
+      wanted.set(line.itemId, (wanted.get(line.itemId) ?? new Prisma.Decimal(0)).plus(quantity));
+    }
+    if (wanted.size === 0) return [];
+
+    const items = await this.prisma.item.findMany({
+      where: { id: { in: [...wanted.keys()] }, companyId, deletedAt: null },
+      select: { id: true, code: true, nameAr: true, isStockTracked: true, purchasePrice: true },
+    });
+    const tracked = items.filter((item) => item.isStockTracked);
+    if (tracked.length === 0) return [];
+
+    const balances = await this.prisma.warehouseStockBalance.findMany({
+      where: { companyId, warehouseId: device.warehouseId, itemId: { in: tracked.map((item) => item.id) } },
+      select: { itemId: true, quantity: true, value: true },
+    });
+    const byItem = new Map(balances.map((row) => [row.itemId, row]));
+
+    const short: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal }> = [];
+    for (const item of tracked) {
+      const need = wanted.get(item.id) ?? new Prisma.Decimal(0);
+      const have = byItem.get(item.id)?.quantity ?? new Prisma.Decimal(0);
+      if (need.greaterThan(have)) {
+        const row = byItem.get(item.id);
+        // The cost the shelf averages, so the adjustment does not invent a
+        // valuation: a shelf with nothing on it falls back to the item's own
+        // purchase price, and zero only when neither is known.
+        const unitCost = row && row.quantity.isPositive()
+          ? row.value.dividedBy(row.quantity).toDecimalPlaces(4)
+          : item.purchasePrice ?? new Prisma.Decimal(0);
+        short.push({ itemId: item.id, code: item.code, nameAr: item.nameAr, quantity: need.minus(have), unitCost });
+      }
+    }
+    return short;
+  }
+
+  /// Books the missing quantity on the till's own shelf, so the sale that
+  /// follows is a normal sale of stock that is really there. The difference
+  /// lands on فروق المخزون, and the owner is told.
+  private async coverShortfall(
+    companyId: string,
+    device: DeviceRow,
+    userId: string,
+    sale: PosSaleDto,
+    shortfalls: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal }>,
+  ) {
+    const document = await this.stockDocuments.create(
+      companyId,
+      device.branchId,
+      userId,
+      {
+        kind: 'ADJUSTMENT',
+        branchId: device.branchId,
+        toWarehouseId: device.warehouseId,
+        documentDate: sale.invoiceDate,
+        reason: `POS ${device.code} sold more than the shelf held (${sale.clientKey})`,
+        notes: `فرق مخزون من نقطة البيع ${device.code} عند مزامنة البيعة ${sale.clientKey}`,
+        // One adjustment per sale: a replayed batch finds the document it
+        // already made instead of adding the quantity twice.
+        idempotencyKey: `pos-oversell-${sale.clientKey}`,
+        lines: shortfalls.map((row) => ({
+          itemId: row.itemId,
+          quantity: row.quantity.toFixed(4),
+          unitCost: row.unitCost.toFixed(4),
+        })),
+      },
+      true,
+      { idempotencyKey: `pos-oversell-${sale.clientKey}`, statedLineCost: true },
+    );
+
+    await this.stockDocuments.post(companyId, userId, document.id, true);
+
+    for (const row of shortfalls) {
+      await this.notifications.raiseSafely({
+        companyId,
+        branchId: device.branchId,
+        warehouseId: device.warehouseId,
+        type: POS_STOCK_DIFFERENCE,
+        titleAr: `فرق مخزون من نقطة البيع ${device.code}`,
+        titleEn: `Stock difference from till ${device.code}`,
+        bodyAr: `${row.code} ${row.nameAr}: الكاشير باع ${row.quantity.toFixed(4)} أكثر من رصيد المخزن، وسُجّل الفرق في مستند تسوية.`,
+        bodyEn: `${row.code} ${row.nameAr}: the till sold ${row.quantity.toFixed(4)} more than the shelf held; the difference was recorded as a stock adjustment.`,
+        entityType: 'PosDevice',
+        entityId: device.id,
+        entityRef: device.code,
+        actionPath: '/inventory/stock-documents',
+        dedupe: `pos-stock-difference:${device.id}:${row.itemId}:${sale.invoiceDate.slice(0, 10)}`,
+      });
+    }
+  }
+
+  private async hold(
+    companyId: string,
+    device: DeviceRow,
+    sale: PosSaleDto,
+    total: Prisma.Decimal,
+    reason: string,
+    message: string,
+    invoiceId?: string,
+  ): Promise<PosSaleResult> {
+    const result: PosSaleResult = { clientKey: sale.clientKey, status: 'HELD', invoiceId: invoiceId ?? null, invoiceNumber: null, reason, message };
+    await this.remember(companyId, device, sale, total, this.hash(this.canonical(sale)), result);
+    return result;
+  }
+
+  private async refuse(
+    companyId: string,
+    device: DeviceRow,
+    sale: PosSaleDto,
+    total: Prisma.Decimal,
+    reason: string,
+    message: string,
+  ): Promise<PosSaleResult> {
+    const result: PosSaleResult = { clientKey: sale.clientKey, status: 'REFUSED', invoiceId: null, invoiceNumber: null, reason, message };
+    await this.remember(companyId, device, sale, total, this.hash(this.canonical(sale)), result);
+    return result;
+  }
+
+  private async remember(
+    companyId: string,
+    device: DeviceRow,
+    sale: PosSaleDto,
+    total: Prisma.Decimal,
+    payloadHash: string,
+    result: PosSaleResult,
+  ) {
+    try {
+      await this.prisma.posSale.create({
+        data: {
+          companyId,
+          deviceId: device.id,
+          clientKey: sale.clientKey,
+          payloadHash,
+          status: result.status,
+          invoiceId: result.invoiceId,
+          reason: result.reason,
+          message: result.message,
+          soldAt: sale.soldAt ? new Date(sale.soldAt) : new Date(sale.invoiceDate),
+          totalAmount: total,
+        },
+      });
+    } catch (error) {
+      if (!this.isUniqueViolation(error)) throw error;
+      // Another request recorded this sale first. Its answer is the truth.
+    }
+  }
+
+  private async resultFor(
+    companyId: string,
+    clientKey: string,
+    row: { status: string; invoiceId: string | null; reason: string | null; message: string | null },
+  ): Promise<PosSaleResult> {
+    const invoice = row.invoiceId
+      ? await this.prisma.salesInvoice.findFirst({ where: { companyId, id: row.invoiceId }, select: { invoiceNumber: true } })
+      : null;
+    return {
+      clientKey,
+      status: row.status as PosSaleResult['status'],
+      invoiceId: row.invoiceId,
+      invoiceNumber: invoice?.invoiceNumber ?? null,
+      reason: row.reason,
+      message: row.message,
+    };
+  }
+
+  private async recordBatch(companyId: string, device: DeviceRow, dto: SyncPosSalesDto) {
+    try {
+      await this.prisma.posSyncBatch.create({
+        data: {
+          companyId,
+          deviceId: device.id,
+          batchKey: dto.batchKey,
+          payloadHash: this.hash(this.canonical(dto.sales.map((sale) => sale.clientKey))),
+          received: dto.sales.length,
+        },
+      });
+    } catch (error) {
+      if (!this.isUniqueViolation(error)) throw error;
+      // A resent batch keeps its one row; the per-sale keys decide what is new.
+    }
+  }
+
+  private async deviceOf(userId: string, companyId: string): Promise<DeviceRow> {
+    const device = await this.prisma.posDevice.findFirst({
+      where: { userId, companyId },
+      select: {
+        id: true, companyId: true, branchId: true, code: true, nameAr: true, nameEn: true,
+        warehouseId: true, cashAccountId: true, customerId: true, userId: true, allowOverIssue: true, revokedAt: true,
+      },
+    });
+    if (!device) {
+      throw new BadRequestException({
+        code: 'POS_DEVICE_UNKNOWN',
+        message: 'هذا الحساب ليس جهاز نقطة بيع. / This account is not a point-of-sale device.',
+      });
+    }
+    if (device.revokedAt) {
+      throw new BadRequestException({ code: 'POS_DEVICE_REVOKED', message: 'هذا الجهاز ملغى. / This device has been revoked.' });
+    }
+    return device;
+  }
+
+  private async branchOfActor(companyId: string, actorId: string): Promise<string> {
+    const row = await this.prisma.userBranch.findFirst({
+      where: { userId: actorId, branch: { companyId, deletedAt: null } },
+      select: { branchId: true },
+      orderBy: { branchId: 'asc' },
+    });
+    if (!row) {
+      throw new BadRequestException({ code: 'POS_BRANCH_REQUIRED', message: 'حدد الفرع عند تسجيل الجهاز. / Name the branch when registering a device.' });
+    }
+    return row.branchId;
+  }
+
+  private saleTotal(sale: PosSaleDto): Prisma.Decimal {
+    let total = new Prisma.Decimal(0);
+    for (const line of sale.lines) {
+      const quantity = new Prisma.Decimal(line.quantity || '0');
+      const price = new Prisma.Decimal(line.unitPrice || '0');
+      total = total.plus(quantity.mul(price));
+    }
+    return total.toDecimalPlaces(4);
+  }
+
+  private shortMessage(
+    shortfalls: Array<{ code: string; nameAr: string; quantity: Prisma.Decimal }>,
+    posted: boolean,
+  ): string {
+    const list = shortfalls.map((row) => `${row.code} ${row.nameAr} (${row.quantity.toFixed(4)})`).join('، ');
+    return posted
+      ? `سُجّل فرق مخزون: ${list}`
+      : `البيعة معلّقة: الكمية أكبر من رصيد مخزن الجهاز — ${list}. راجع الجرد أو اسمح بالبيع فوق المخزون. / Held: the sale is more than the shelf holds — ${list}.`;
+  }
+
+  private hash(value: string): string {
+    return createHash('sha256').update(value).digest('hex');
+  }
+
+  /// A stable string for the same content, whatever order the JSON keys
+  /// arrive in: the fingerprint is only useful if it does not depend on it.
+  private canonical(value: unknown): string {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+    if (Array.isArray(value)) return `[${value.map((entry) => this.canonical(entry)).join(',')}]`;
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, entry]) => `${JSON.stringify(key)}:${this.canonical(entry)}`);
+    return `{${entries.join(',')}}`;
+  }
+
+  private isUniqueViolation(error: unknown): boolean {
+    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+  }
+
+  private codeOf(error: unknown, fallback: string): string {
+    const response = (error as { getResponse?: () => unknown })?.getResponse?.();
+    if (response && typeof response === 'object' && typeof (response as { code?: unknown }).code === 'string') {
+      return (response as { code: string }).code;
+    }
+    return fallback;
+  }
+
+  private messageOf(error: unknown, fallback: string): string {
+    const response = (error as { getResponse?: () => unknown })?.getResponse?.();
+    if (response && typeof response === 'object' && typeof (response as { message?: unknown }).message === 'string') {
+      return (response as { message: string }).message;
+    }
+    if (error instanceof Error && error.message) return error.message;
+    return fallback;
+  }
+}

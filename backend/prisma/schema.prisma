@@ -1997,8 +1997,27 @@ model SalesInvoice {
   /// makes a second conversion impossible even under two simultaneous clicks.
   sourceQuotation Quotation?
 
+  // ── point of sale ────────────────────────────────────────────────────
+  //
+  // A till raises the same invoice a person would, so it carries the same
+  // accounting. What it adds is where it came from and how to recognise a
+  // retry: the device names itself, keeps its own receipt number for the
+  // paper in the customer's hand, and sends one client key per sale so a
+  // batch resent after a dropped connection is not booked twice. The unique
+  // key below is the guard itself, not a comment about one.
+  posDeviceId String? @db.Uuid
+  clientKey   String? @db.VarChar(120)
+  /// Fingerprint of the sale's own content, so the same key with different
+  /// numbers is refused instead of silently accepted.
+  clientKeyHash    String?   @db.VarChar(64)
+  posReceiptNumber String?   @db.VarChar(40)
+  /// When the till rang the sale. The invoice date stays the business day it
+  /// was sold on; this is the clock of the machine that sold it.
+  posSoldAt DateTime?
+
   @@unique([companyId, salesOrderId, orderConversionKey], map: "sales_invoice_order_conversion_key")
   @@unique([companyId, invoiceNumber])
+  @@unique([companyId, posDeviceId, clientKey], map: "sales_invoice_pos_client_key")
   @@index([companyId, invoiceDate])
   @@index([companyId, status])
   @@index([companyId, customerId, invoiceDate])
@@ -3478,4 +3497,100 @@ model ItemImage {
 
   @@index([companyId])
   @@map("item_images")
+}
+
+/// One till. A device is a configuration row, not a login: it names the
+/// branch, warehouse, cash box and cash customer a sale from that machine
+/// belongs to, and the user the machine signs in as.
+///
+/// The id columns are plain UUIDs on purpose: the device is read on every
+/// sync and validated against the company it belongs to, and keeping the
+/// core tables free of a relation they do not need means a warehouse or a
+/// cash box can still be retired the way it is today.
+model PosDevice {
+  id        String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  branchId  String @db.Uuid
+  /// The code the person reads on the machine and types when pairing.
+  code   String @db.VarChar(24)
+  nameAr String @db.VarChar(80)
+  nameEn String @db.VarChar(80)
+
+  /// Everything a sale from this till lands on.
+  warehouseId   String @db.Uuid
+  cashAccountId String @db.Uuid
+  customerId    String @db.Uuid
+  /// The account the machine signs in as (role POS_DEVICE).
+  userId String @db.Uuid
+
+  /// A sale larger than the warehouse holds: true posts it and books the
+  /// shortfall as a stock difference; false holds it for a person.
+  allowOverIssue Boolean @default(true)
+
+  /// One-time pairing code, stored hashed and cleared the moment it is used.
+  pairingCodeHash  String?   @db.VarChar(64)
+  pairingExpiresAt DateTime?
+
+  lastSeenAt DateTime?
+  lastSyncAt DateTime?
+  revokedAt  DateTime?
+  revokedBy  String?   @db.Uuid
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+
+  /// Two tills may not sell from the same shelf: their counts would drift
+  /// apart and neither could be reconciled on its own.
+  @@unique([companyId, code])
+  @@unique([companyId, warehouseId])
+  @@index([companyId, branchId])
+  @@index([userId])
+  @@map("pos_devices")
+}
+
+/// One sale as the till sent it: the idempotency record, the outcome, and
+/// what to tell the machine the next time it asks.
+model PosSale {
+  id        String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  deviceId  String @db.Uuid
+  /// `<device code>-<till sequence>`, chosen on the machine before printing.
+  clientKey   String @db.VarChar(120)
+  payloadHash String @db.VarChar(64)
+  /// SYNCED (it became an invoice), HELD (a person must decide) or
+  /// REFUSED (it can never become an invoice as sent).
+  status    String  @db.VarChar(16)
+  invoiceId String? @db.Uuid
+  /// Machine-readable reason code for a held or refused sale.
+  reason  String? @db.VarChar(64)
+  message String?
+  /// The device's own clock and the money, kept even when no invoice exists
+  /// yet so the till's figures are never lost.
+  soldAt      DateTime
+  totalAmount Decimal  @db.Decimal(19, 4)
+  receivedAt  DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([companyId, deviceId, clientKey])
+  @@index([companyId, status])
+  @@map("pos_sales")
+}
+
+/// One sync request. Kept so a disputed sale can be traced to the batch it
+/// arrived in, and so a machine that keeps failing is visible.
+model PosSyncBatch {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  deviceId  String   @db.Uuid
+  batchKey  String   @db.VarChar(120)
+  payloadHash String @db.VarChar(64)
+  received  Int      @default(0)
+  synced    Int      @default(0)
+  held      Int      @default(0)
+  refused   Int      @default(0)
+  receivedAt DateTime @default(now())
+
+  @@unique([companyId, deviceId, batchKey])
+  @@map("pos_sync_batches")
 }

@@ -1,0 +1,78 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
+
+/// A till is configured once, by a person, from the KAYAN screen.
+export class RegisterPosDeviceDto {
+  /// What the person reads on the machine and types when pairing: POS-01.
+  @IsString() @Length(2, 24) @Matches(/^[A-Za-z0-9-]+$/) code!: string;
+  @IsString() @Length(1, 80) nameAr!: string;
+  @IsString() @Length(1, 80) nameEn!: string;
+  /// The shelf this till sells from. One till per shelf.
+  @IsUUID() warehouseId!: string;
+  /// The box its cash lands in at the end of the shift.
+  @IsUUID() cashAccountId!: string;
+  /// Omitted: the branch the person registering is working in.
+  @IsOptional() @IsUUID() branchId?: string;
+  /// A sale larger than the shelf holds: true posts it and books the
+  /// difference, false holds it for a person. Omitted means true.
+  @IsOptional() @IsBoolean() allowOverIssue?: boolean;
+}
+
+export class PairPosDeviceDto {
+  @IsString() @Length(2, 24) deviceCode!: string;
+  /// The one-time code the administrator read off the KAYAN screen.
+  @IsString() @Length(6, 64) pairingCode!: string;
+}
+
+export class PosSaleLineDto {
+  @IsUUID() itemId!: string;
+  /// A string, like every other quantity in this program: no binary floating
+  /// point rounding happens before the server sees the figure.
+  @IsString() quantity!: string;
+  /// Omitted: the item's own selling price decides.
+  @IsOptional() @IsString() unitPrice?: string;
+  @IsOptional() @IsString() taxRate?: string;
+  @IsOptional() @IsString() unitName?: string;
+  @IsOptional() @IsString() discountPercent?: string;
+  @IsOptional() @IsString() discountAmount?: string;
+}
+
+export class PosSaleDto {
+  /// `<device code>-<till sequence>`, chosen on the machine before printing.
+  /// This is what makes a resent batch safe.
+  @IsString() @Length(1, 120) clientKey!: string;
+  /// The number printed on the customer's receipt.
+  @IsOptional() @IsString() @MaxLength(40) receiptNumber?: string;
+  /// The business day the sale belongs to.
+  @IsDateString() invoiceDate!: string;
+  /// The till's own clock, kept beside the invoice date.
+  @IsOptional() @IsDateString() soldAt?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosSaleLineDto)
+  lines!: PosSaleLineDto[];
+  @IsOptional() @IsIn(['PERCENT', 'AMOUNT']) discountType?: string;
+  @IsOptional() @IsString() discountPercent?: string;
+  @IsOptional() @IsString() discountAmount?: string;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+}
+
+export class SyncPosSalesDto {
+  /// One key per sync request, so a request replayed after a timeout is
+  /// recognised instead of counted twice.
+  @IsString() @Length(1, 120) batchKey!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosSaleDto)
+  sales!: PosSaleDto[];
+}

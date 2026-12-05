@@ -1,0 +1,72 @@
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { PairPosDeviceDto, RegisterPosDeviceDto, SyncPosSalesDto } from './dto/pos.dto';
+import { PosService } from './pos.service';
+
+/// Point of sale.
+///
+/// Two audiences, two grants. A person configures machines (`pos.devices.manage`)
+/// and never sells through this module. A machine holds `pos.device` and can do
+/// nothing else: it reads its catalogue, sends the sales it rang, and asks what
+/// happened to them.
+@Controller('pos')
+export class PosController {
+  constructor(private readonly service: PosService) {}
+
+  // ────────────────────────────────────────────────── configuration ──
+
+  @Get('devices')
+  @RequirePermissions('pos.devices.manage')
+  list(@CurrentUser() user: AuthUser) {
+    return this.service.list(user.companyId, user.isSuperAdmin ? null : user.branchId);
+  }
+
+  @Post('devices')
+  @RequirePermissions('pos.devices.manage')
+  register(@CurrentUser() user: AuthUser, @Body() dto: RegisterPosDeviceDto) {
+    return this.service.register(user.companyId, user.userId, dto);
+  }
+
+  @Post('devices/:id/revoke')
+  @RequirePermissions('pos.devices.manage')
+  revoke(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.revoke(user.companyId, user.userId, id);
+  }
+
+  // ─────────────────────────────────────────────────────── pairing ──
+
+  /// The machine has no session yet, so this route cannot need one. It needs
+  /// the one-time code the administrator read off the KAYAN screen instead.
+  @Public()
+  @Post('pair')
+  pair(@Body() dto: PairPosDeviceDto) {
+    return this.service.pair(dto);
+  }
+
+  // ──────────────────────────────────────────────────── the till ──
+
+  @Get('bootstrap')
+  @RequirePermissions('pos.device')
+  bootstrap(@CurrentUser() user: AuthUser, @Query('since') since?: string) {
+    return this.service.bootstrap(user.companyId, user.userId, since);
+  }
+
+  @Post('sales')
+  @RequirePermissions('pos.device')
+  sync(@CurrentUser() user: AuthUser, @Body() dto: SyncPosSalesDto) {
+    return this.service.syncSales(user.companyId, user.userId, dto);
+  }
+
+  @Get('sales/status')
+  @RequirePermissions('pos.device')
+  status(@CurrentUser() user: AuthUser, @Query('keys') keys?: string) {
+    const list = String(keys ?? '')
+      .split(',')
+      .map((key) => key.trim())
+      .filter(Boolean);
+    return this.service.status(user.companyId, user.userId, list);
+  }
+}

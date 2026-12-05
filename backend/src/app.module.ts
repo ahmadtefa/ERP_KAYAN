@@ -43,6 +43,7 @@ import { InventoryModule } from './modules/inventory/inventory.module';
 import { MasterDataBackupModule } from './modules/master-data-backup/master-data-backup.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PartiesModule } from './modules/parties/parties.module';
+import { PosModule } from './modules/pos/pos.module';
 import { PurchasesModule } from './modules/purchases/purchases.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { ReturnsModule } from './modules/returns/returns.module';
@@ -86,6 +87,8 @@ import { SearchModule } from './modules/search/search.module';
     // top bar can count; registered here or the scheduler never runs.
     NotificationsModule,
     SalesModule,
+    // Point of sale: a till's sale is a sales invoice, raised by this module.
+    PosModule,
     PurchasesModule,
     ReportsModule,
     ReturnsModule,

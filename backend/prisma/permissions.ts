@@ -276,5 +276,9 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['notifications.manage', 'Configure notification rules', 'إعداد قواعد التنبيهات', 'notifications'],
   ['sales.invoices.export', 'Export sales documents', 'تصدير مستندات البيع', 'sales'],
   ['purchases.invoices.export', 'Export purchase documents', 'تصدير مستندات الشراء', 'purchases'],
-  ['reports.export', 'Export reports', 'تصدير التقارير', 'reports']
+  ['reports.export', 'Export reports', 'تصدير التقارير', 'reports'],
+  // Point of sale. Configuring machines is a person's job; `pos.device` is
+  // what a till's own account holds, and it reaches nothing else.
+  ['pos.devices.manage', 'Register and revoke point-of-sale devices', 'تسجيل وإلغاء أجهزة نقاط البيع', 'pos'],
+  ['pos.device', 'Sell from a point-of-sale device', 'البيع من جهاز نقطة بيع', 'pos']
 ];

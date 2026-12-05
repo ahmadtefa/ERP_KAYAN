@@ -384,6 +384,16 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
     seeded: true,
   },
   {
+    code: 'POS_DEVICE',
+    nameEn: 'Point-of-sale device',
+    nameAr: 'جهاز نقطة بيع',
+    descriptionEn: 'The account a till signs in as: it sends the sales it rang and reads its own catalogue. It cannot open a screen, change a price, see a customer or post a document itself.',
+    descriptionAr: 'الحساب اللي بيدخل بيه جهاز الكاشير: يبعت البيوع اللي عملها ويقرأ كتالوجه. مايفتحش شاشات ولا يغيّر سعر ولا يشوف عميل ولا يرحّل مستند بنفسه.',
+    category: 'SALES',
+    permissions: ['pos.device'],
+    seeded: true,
+  },
+  {
     code: 'STOCK_AUDITOR',
     nameEn: 'Stock auditor',
     nameAr: 'مسؤول جرد',

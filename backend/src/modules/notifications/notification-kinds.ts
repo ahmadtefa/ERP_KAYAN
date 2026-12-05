@@ -61,6 +61,10 @@ export const PAYABLE_OVERDUE = 'PAYABLE_OVERDUE';
 /// A shelf whose quantity or value has gone negative, or a movement the ledger
 /// cannot explain: the state a person should look at before it compounds.
 export const STOCK_ABNORMAL = 'STOCK_ABNORMAL';
+/// A till sold more than its own shelf held. The money is real and the sale is
+/// already posted, so this is not a refusal: it is the sentence that explains
+/// why the shelf and the books disagreed.
+export const POS_STOCK_DIFFERENCE = 'POS_STOCK_DIFFERENCE';
 /// Operations that alter the company itself (a restore, a reset). Sign-in,
 /// sign-out and changes to who may do what live in the administration screen,
 /// not here.
@@ -290,6 +294,15 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
     entityType: 'WarehouseStockBalance',
     repeatAfterHours: 12,
   },
+  // ── a sale the shelf could not cover ───────────────────────────────────
+  {
+    type: POS_STOCK_DIFFERENCE,
+    module: 'inventory',
+    severity: 'WARNING',
+    permission: 'inventory.stock.read',
+    entityType: 'PosDevice',
+    repeatAfterHours: 24,
+  },
   // ── operations that alter the company itself ───────────────────────────
   {
     type: ADMIN_ALERT,
@@ -310,6 +323,7 @@ export const STOCK_KINDS = [
   STOCK_ABOVE_MAXIMUM,
   STOCK_EXPIRED_WRITE_OFF_PENDING,
   STOCK_ABNORMAL,
+  POS_STOCK_DIFFERENCE,
 ] as const;
 
 const BY_TYPE = new Map(NOTIFICATION_KINDS.map((kind) => [kind.type, kind]));
