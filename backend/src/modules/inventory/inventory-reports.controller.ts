@@ -206,12 +206,6 @@ export class InventoryReportsController {
     return user.isSuperAdmin || user.permissions.includes('inventory.barcodes.manage');
   }
 
-  @Get('reports/data-quality')
-  @RequirePermissions('inventory.items.read')
-  dataQuality(@CurrentUser() user: AuthUser) {
-    return this.service.dataQuality(user.companyId);
-  }
-
   @Get('reports/valuation')
   @RequirePermissions('inventory.stock.read')
   valuation(

@@ -62,6 +62,7 @@ export class InventoryAnalysisService {
         { slug: 'cost-by-warehouse', titleEn: 'Warehouse cost report', titleAr: 'تقرير تكلفة المخزون', filters: ['warehouseId'] },
         { slug: 'reconciliation', titleEn: 'Stock against the ledger', titleAr: 'مطابقة المخزون مع الحسابات', filters: ['branchId'] },
         { slug: 'audit-trail', titleEn: 'Inventory audit trail', titleAr: 'سجل تدقيق المخزون', filters: ['from', 'to'] },
+        { slug: 'data-quality', titleEn: 'Item data quality', titleAr: 'جودة بيانات الأصناف', filters: [] },
       ],
     };
   }
@@ -108,9 +109,100 @@ export class InventoryAnalysisService {
         return this.reconciliation(companyId, filter, scope);
       case 'audit-trail':
         return this.auditTrail(companyId, filter);
+      case 'data-quality':
+        return this.dataQuality(companyId);
       default:
         throw new BadRequestException({ code: 'REPORT_UNKNOWN', message: `Unknown report: ${slug}` });
     }
+  }
+
+  /// What a person should fix in the catalogue before the shop trades on it,
+  /// named rather than counted away:
+  ///  - the same barcode on two different things: the till scans it and sells
+  ///    whichever it finds first;
+  ///  - an active item with no selling price: every margin and price report
+  ///    reads zero for it;
+  ///  - an active item with no category: it drops out of every report grouped
+  ///    by category;
+  ///  - a stock-tracked item with no known cost: its valuation comes from its
+  ///    documents, and nothing says the cost is missing.
+  /// Read-only. It decides nothing and changes nothing.
+  private async dataQuality(companyId: string) {
+    const items = await this.prisma.item.findMany({
+      where: { companyId, deletedAt: null },
+      select: {
+        id: true, code: true, nameEn: true, nameAr: true, unit: true, barcode: true, salePrice: true,
+        purchasePrice: true, isStockTracked: true, categoryId: true, isActive: true,
+        units: { select: { unit: true, barcode: true } },
+      },
+      orderBy: { code: 'asc' },
+    });
+
+    type Entry = { itemId: string; code: string; nameAr: string; nameEn: string; unit: string };
+    const seen = new Map<string, Entry[]>();
+    const note = (raw: string | null | undefined, row: Entry) => {
+      const barcode = (raw ?? '').trim();
+      if (!barcode) return; // an empty barcode is not a duplicate, it is no barcode
+      const list = seen.get(barcode) ?? [];
+      if (!list.some((r) => r.itemId === row.itemId && r.unit === row.unit)) list.push(row);
+      seen.set(barcode, list);
+    };
+    for (const item of items) {
+      const row: Entry = { itemId: item.id, code: item.code, nameAr: item.nameAr, nameEn: item.nameEn, unit: item.unit };
+      note(item.barcode, row);
+      for (const unit of item.units) note(unit.barcode, { ...row, unit: unit.unit });
+    }
+
+    const duplicates = [...seen.entries()]
+      .filter(([, rows]) => rows.length > 1)
+      .map(([barcode, rows]) => ({ barcode, count: rows.length, items: rows.slice(0, 20) }));
+
+    const active = items.filter((item) => item.isActive);
+    const noSalePrice = active.filter((item) => item.salePrice.isZero());
+    const noCategory = active.filter((item) => !item.categoryId);
+    // No known cost is not the same as a cost of zero: a stock-tracked item
+    // with no purchase price is valued from its documents, and a report that
+    // shows nothing for it hides the gap until the valuation is read.
+    const noCost = active.filter((item) => item.isStockTracked && (item.purchasePrice === null || item.purchasePrice.isZero()));
+
+    const cut = <T>(list: T[]) => list.slice(0, 200);
+    const duplicateBarcodes = cut(duplicates);
+    const salePriceRows = cut(noSalePrice);
+    const categoryRows = cut(noCategory);
+    const costRows = cut(noCost);
+    const brief = (item: (typeof items)[number]) => ({ itemId: item.id, code: item.code, nameAr: item.nameAr, nameEn: item.nameEn, unit: item.unit });
+    const name = (item: { nameAr: string; nameEn: string }) => item.nameAr || item.nameEn;
+
+    // One row per thing to fix, so the reports screen can list them as a table
+    // and the CSV export carries the same rows the screen shows.
+    const rows: Array<Record<string, unknown>> = [];
+    for (const duplicate of duplicateBarcodes) {
+      for (const entry of duplicate.items) {
+        rows.push({ kind: 'duplicateBarcode', itemCode: entry.code, itemName: name(entry), unit: entry.unit, barcode: duplicate.barcode, copies: duplicate.count });
+      }
+    }
+    for (const item of salePriceRows) rows.push({ kind: 'noSalePrice', itemCode: item.code, itemName: name(item), unit: item.unit });
+    for (const item of categoryRows) rows.push({ kind: 'noCategory', itemCode: item.code, itemName: name(item), unit: item.unit });
+    for (const item of costRows) rows.push({ kind: 'noCost', itemCode: item.code, itemName: name(item), unit: item.unit });
+
+    const truncated =
+      duplicates.length > 200 || noSalePrice.length > 200 || noCategory.length > 200 || noCost.length > 200;
+
+    return {
+      slug: 'data-quality',
+      rows,
+      totals: {
+        duplicateBarcodes: duplicates.length,
+        noSalePrice: noSalePrice.length,
+        noCategory: noCategory.length,
+        noCost: noCost.length,
+      },
+      duplicateBarcodes,
+      noSalePrice: salePriceRows.map(brief),
+      noCategory: categoryRows.map(brief),
+      noCost: costRows.map(brief),
+      truncated,
+    };
   }
 
   // ────────────────────────────────────────────────────────────── readings

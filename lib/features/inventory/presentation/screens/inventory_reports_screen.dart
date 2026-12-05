@@ -331,6 +331,22 @@ class _InventoryReportsScreenState
     'rows': ['الصفوف', 'Rows'],
     'date': ['التاريخ', 'Date'],
     'status': ['الحالة', 'Status'],
+    'kind': ['المشكلة', 'Problem'],
+    'barcode': ['الباركود', 'Barcode'],
+    'copies': ['عدد الأصناف', 'Items'],
+    'duplicateBarcodes': ['باركود مكرر', 'Duplicate barcodes'],
+    'noSalePrice': ['بدون سعر بيع', 'No sale price'],
+    'noCategory': ['بدون تصنيف', 'No category'],
+    'noCost': ['بدون تكلفة معروفة', 'No known cost'],
+  };
+
+  /// The data quality report sends a machine value per row so the same answer
+  /// serves both languages; the screen is what names it.
+  static const _kinds = <String, List<String>>{
+    'duplicateBarcode': ['باركود مكرر', 'Duplicate barcode'],
+    'noSalePrice': ['بدون سعر بيع', 'No sale price'],
+    'noCategory': ['بدون تصنيف', 'No category'],
+    'noCost': ['بدون تكلفة معروفة', 'No known cost'],
   };
 
   /// A readable heading: the known ones in the chosen language, otherwise the
@@ -351,6 +367,10 @@ class _InventoryReportsScreenState
   /// Money keeps two decimals; quantities keep what they need but never
   /// fewer than two, so 125.5000 reads 125.50.
   String _shown(String key, String? raw) {
+    if (key == 'kind' && raw != null) {
+      final known = _kinds[raw];
+      if (known != null) return known[_arabic ? 0 : 1];
+    }
     if (raw == null || !_longDecimal.hasMatch(raw)) return raw ?? '';
     final lower = key.toLowerCase();
     final isMoney = lower.contains('value') || lower.contains('cost') ||

@@ -195,6 +195,7 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['inventory.reports.cost-by-warehouse.read', 'View inventory cost by warehouse report', 'عرض تقرير المخزون cost by warehouse', 'inventory'],
   ['inventory.reports.reconciliation.read', 'View inventory reconciliation report', 'عرض تقرير المخزون reconciliation', 'inventory'],
   ['inventory.reports.audit-trail.read', 'View inventory audit trail report', 'عرض تقرير المخزون audit trail', 'inventory'],
+  ['inventory.reports.data-quality.read', 'View the item data quality report', 'عرض تقرير جودة بيانات الأصناف', 'inventory'],
   ['inventory.reports.print', 'Print inventory reports', 'طباعة تقارير المخزون', 'inventory'],
   ['admin.backup.restore', 'Restore backups', 'استعادة النسخ الاحتياطية', 'admin'],
   ['admin.users.password', 'Reset other users passwords', 'إعادة تعيين كلمات مرور المستخدمين', 'admin'],
