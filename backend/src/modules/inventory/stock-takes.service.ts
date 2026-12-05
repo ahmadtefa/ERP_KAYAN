@@ -209,7 +209,10 @@ export class StockTakesService {
         ...line,
         assignmentQuantity: moved.toFixed(MONEY_SCALE),
         realVarianceQuantity: real.toFixed(MONEY_SCALE),
-        varianceKind: variance === 0 ? 'MATCH' : moved === 0 ? 'VARIANCE' : real === 0 ? 'ASSIGNMENT' : 'MIXED',
+        // A line nobody counted is not a match: its quantity was never
+        // checked, so calling it a match would report a clean shelf the
+        // counter never looked at.
+        varianceKind: line.countedQuantity === null ? 'UNCOUNTED' : variance === 0 ? 'MATCH' : moved === 0 ? 'VARIANCE' : real === 0 ? 'ASSIGNMENT' : 'MIXED',
       };
     });
     const netVarianceValue = classified.reduce(
@@ -228,6 +231,24 @@ export class StockTakesService {
         .toFixed(MONEY_SCALE),
       countedLines: lines.filter((line) => line.countedQuantity !== null).length,
       totalLines: lines.length,
+      // A partial count is allowed: the lines nobody counted keep the quantity
+      // they had and post no difference. They are listed on their own so the
+      // reviewer and the printed sheet can see what was left out.
+      uncountedCount: classified.filter((line) => line.countedQuantity === null).length,
+      // Built from the classified lines, so a blind count that withholds the
+      // system quantity withholds it here too: the section names what was not
+      // counted without telling the counter the answer.
+      uncountedLines: classified
+        .filter((line) => line.countedQuantity === null)
+        .map((line) => ({
+          lineId: line.id,
+          itemId: line.itemId,
+          itemCode: line.itemCode,
+          itemNameEn: line.itemNameEn,
+          itemNameAr: line.itemNameAr,
+          unit: line.unit,
+          ...(line.systemQuantity !== undefined ? { systemQuantity: line.systemQuantity } : {}),
+        })),
     };
   }
 
@@ -740,6 +761,10 @@ export class StockTakesService {
         confirmOverwrite?: boolean;
       }>;
       finish?: boolean;
+      /// A partial count is allowed. Finishing while lines are uncounted is
+      /// still refused unless the counter has seen how many and agreed, so a
+      /// stray tap cannot send a half-counted sheet for review.
+      confirmUncounted?: boolean;
     },
     scope: WarehouseScope = null,
   ) {
@@ -904,8 +929,12 @@ export class StockTakesService {
         const uncounted = await tx.stockTakeLine.count({
           where: { sessionId: session.id, countedQuantity: null },
         });
-        if (uncounted > 0) {
-          throw new BadRequestException({ code: 'STOCKTAKE_UNCOUNTED_LINES', message: `Cannot finish this count: ${uncounted} line(s) have not been counted.` });
+        if (uncounted > 0 && dto.confirmUncounted !== true) {
+          throw new BadRequestException({
+            code: 'STOCKTAKE_UNCOUNTED_LINES',
+            message: `Cannot finish this count: ${uncounted} line(s) have not been counted. / فيه ${uncounted} سطر ما اتعدّش. أكّد إنك عايز تكمّل للمراجعة والأصناف دي هتفضل زي ما هي.`,
+            params: { uncounted },
+          });
         }
         await tx.stockTakeSession.update({
           where: { id: session.id },
@@ -922,6 +951,7 @@ export class StockTakesService {
           lines: written,
           submitted: dto.lines.length,
           finished: Boolean(dto.finish),
+          uncountedAtFinish: dto.finish ? await tx.stockTakeLine.count({ where: { sessionId: session.id, countedQuantity: null } }) : undefined,
           recounts: recounts.slice(0, 200),
           ...(recounts.length > 200 ? { recountsTotal: recounts.length } : {}),
         },

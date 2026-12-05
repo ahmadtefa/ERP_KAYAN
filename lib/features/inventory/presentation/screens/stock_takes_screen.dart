@@ -1355,12 +1355,9 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
       final id = text(line, 'id');
       final raw = _counts[id] ?? text(line, 'countedQuantity');
       if (raw.trim().isEmpty) {
-        if (finish) {
-          errors[id] = _t(
-            'أدخل الكمية المعدودة قبل الإنهاء.',
-            'Enter the counted quantity before finishing.',
-          );
-        }
+        // A partial count is allowed: a line nobody counted keeps the quantity
+        // it had and posts no difference. It is counted below, and the person
+        // is told how many before the sheet goes for review.
         continue;
       }
       // One rule for every quantity in the app: at most four decimal places,
@@ -1407,15 +1404,115 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
       return;
     }
     _payloadLineIds = ids;
+    var confirmUncounted = false;
+    if (finish) {
+      final uncounted = listOf(_session['lines']).where((line) {
+        final id = text(line, 'id');
+        final typed = _counts[id];
+        if (typed != null && typed.trim().isNotEmpty) return false;
+        return text(line, 'countedQuantity').trim().isEmpty;
+      }).length;
+      if (uncounted > 0) {
+        final agreed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(_t('إنهاء جرد جزئي', 'Finish a partial count')),
+            content: Text(
+              _t(
+                'فيه $uncounted صنف/سطر ما اتعدّوش. لو كمّلت، الأصناف دي تفضل بكمياتها زي ما هي وما تظهرش كفروق، وبتتكتب في قسم «أصناف لم تُعدّ» في المراجعة وفي المستند المطبوع. تكمّل للمراجعة؟',
+                '$uncounted line(s) were not counted. If you finish, those items keep their quantity, are not shown as differences, and are listed under "Items not counted" in the review and on the printed sheet. Send it for review?',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(_t('رجوع للعد', 'Back to counting')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(_t('إنهاء وإرسال', 'Finish and send')),
+              ),
+            ],
+          ),
+        );
+        if (agreed != true) return;
+        confirmUncounted = true;
+      }
+    }
     await _act(
       'count',
-      body: {'lines': payload, 'finish': finish},
+      body: {
+        'lines': payload,
+        'finish': finish,
+        if (confirmUncounted) 'confirmUncounted': true,
+      },
       success: finish
           ? _t(
               'تم إنهاء العد وإرساله للمراجعة.',
               'Count finished and sent for review.',
             )
           : _t('تم حفظ العد.', 'Count saved.'),
+    );
+  }
+
+  /// The lines nobody counted. A partial count is allowed, so these keep the
+  /// quantity they had and post no difference; the reviewer has to see which
+  /// ones they are, and the printed sheet carries the same list.
+  Widget _uncountedSection() {
+    final rows = listOf(_session['uncountedLines']);
+    final count =
+        int.tryParse(text(_session, 'uncountedCount', fallback: '0')) ??
+        rows.length;
+    final style = Theme.of(context).textTheme.bodySmall;
+    Widget cell(String value, int flex, {bool header = false}) => Expanded(
+      flex: flex,
+      child: Text(
+        value,
+        style: header
+            ? style?.copyWith(fontWeight: FontWeight.bold)
+            : style,
+      ),
+    );
+    String name(Json row) => _ar
+        ? text(row, 'itemNameAr', fallback: text(row, 'itemNameEn'))
+        : text(row, 'itemNameEn', fallback: text(row, 'itemNameAr'));
+    return Card(
+      key: const ValueKey('stock-take-uncounted'),
+      child: ExpansionTile(
+        initiallyExpanded: text(_session, 'status').toUpperCase() == 'REVIEW',
+        title: Text(_t('أصناف لم تُعدّ ($count)', 'Items not counted ($count)')),
+        subtitle: Text(
+          _t(
+            'تفضل بكمياتها كما هي، ولا تُحسب فروقًا.',
+            'They keep their quantity and are not counted as differences.',
+          ),
+        ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Row(
+              children: [
+                cell(_t('كود الصنف', 'Item code'), 2, header: true),
+                cell(_t('الصنف', 'Item'), 5, header: true),
+                cell(_t('الوحدة', 'Unit'), 2, header: true),
+                cell(_t('الكمية النظامية', 'System quantity'), 2, header: true),
+              ],
+            ),
+          ),
+          for (final row in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              child: Row(
+                children: [
+                  cell(text(row, 'itemCode'), 2),
+                  cell(name(row), 5),
+                  cell(text(row, 'unit'), 2),
+                  cell(text(row, 'systemQuantity', fallback: '—'), 2),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -1470,6 +1567,8 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                   ),
               ],
             ),
+            if ((int.tryParse(text(_session, 'uncountedCount', fallback: '0')) ?? 0) > 0)
+              _uncountedSection(),
             const SizedBox(height: 8),
             // Scanning a shelf label finds the line it belongs to and raises
             // its count by one, so the counter never hunts for a row in a long
