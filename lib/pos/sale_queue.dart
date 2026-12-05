@@ -1,0 +1,190 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'pos_models.dart';
+
+/// The sales the till has rung and the server has not accepted yet.
+///
+/// It lives in a file, not in memory: a till is switched off at the end of the
+/// day, and a sale that existed only in RAM would be a sale the shop cannot
+/// prove. Every write replaces the file atomically, so a power cut leaves the
+/// previous state rather than half of a new one.
+///
+/// Order matters: sales are sent oldest first, so the day's figures arrive in
+/// the order they were rung even after a long disconnection.
+class SaleQueue {
+  SaleQueue._(this._file, this._entries);
+
+  /// Opens the queue at [file], creating an empty one when the file is absent
+  /// or unreadable. A corrupt file is kept beside the new one rather than
+  /// deleted: it is the only copy of somebody's takings.
+  static Future<SaleQueue> open(File file) async {
+    var entries = <PosQueueEntry>[];
+    if (await file.exists()) {
+      try {
+        final decoded = jsonDecode(await file.readAsString());
+        final raw = (decoded as Map<String, dynamic>)['sales'] as List<dynamic>? ?? const <dynamic>[];
+        entries = raw
+            .map((entry) => PosQueueEntry.fromJson(entry as Map<String, dynamic>))
+            .toList();
+      } on Object {
+        final aside = File('${file.path}.unreadable-${DateTime.now().millisecondsSinceEpoch}');
+        try {
+          await file.copy(aside.path);
+        } on Object {
+          // Losing the copy is bad; refusing to start the till is worse.
+        }
+        entries = <PosQueueEntry>[];
+      }
+    }
+    final queue = SaleQueue._(file, entries);
+    await queue._save();
+    return queue;
+  }
+
+  final File _file;
+  final List<PosQueueEntry> _entries;
+
+  /// Sales the server has never answered for, oldest first.
+  ///
+  /// A sale the server held or refused is deliberately not here: it has an
+  /// answer, and sending it again would only repeat it. It waits for a person
+  /// instead, in [needingAttention].
+  List<PosSale> get pending => _entries
+      .where((entry) => entry.status == 'PENDING')
+      .map((entry) => entry.sale)
+      .toList(growable: false);
+
+  /// Sales the server refused, or is holding for a person. They stay until
+  /// someone deals with them: dropping them would hide money.
+  List<PosQueueEntry> get needingAttention =>
+      _entries.where((entry) => entry.needsPerson).toList(growable: false);
+
+  /// How many sales the server has not answered for. This is the number the
+  /// connection bar shows.
+  int get unsentCount => pending.length;
+
+  /// How many sales are waiting for a person to decide.
+  int get attentionCount => needingAttention.length;
+
+  /// Adds a rung sale. A key that is already queued is not queued twice.
+  Future<void> add(PosSale sale) async {
+    if (_entries.any((entry) => entry.sale.clientKey == sale.clientKey)) return;
+    _entries.add(PosQueueEntry(sale: sale));
+    await _save();
+  }
+
+  /// Records what the server answered for one sale.
+  ///
+  /// A synced sale keeps its place in the file with its invoice number, so the
+  /// till can answer "where is receipt 41?" a week later; it is simply no
+  /// longer pending.
+  Future<void> applyResult(PosSaleResult result) async {
+    final index = _entries.indexWhere((entry) => entry.sale.clientKey == result.clientKey);
+    if (index < 0) return;
+    _entries[index] = _entries[index].withResult(result);
+    await _save();
+  }
+
+  /// Forgets settled sales older than [before]. Called once a day, never in
+  /// the middle of a shift.
+  Future<void> prune({required DateTime before}) async {
+    _entries.removeWhere((entry) => entry.settled && entry.settledAt != null && entry.settledAt!.isBefore(before));
+    await _save();
+  }
+
+  Future<void> _save() async {
+    final parent = _file.parent;
+    if (!await parent.exists()) await parent.create(recursive: true);
+    final body = jsonEncode({
+      'version': 1,
+      'sales': _entries.map((entry) => entry.toJson()).toList(growable: false),
+    });
+    final temporary = File('${_file.path}.tmp');
+    await temporary.writeAsString(body, flush: true);
+    await temporary.rename(_file.path);
+  }
+}
+
+/// One queued sale and what became of it.
+class PosQueueEntry {
+  PosQueueEntry({
+    required this.sale,
+    this.status = 'PENDING',
+    this.invoiceId,
+    this.invoiceNumber,
+    this.reason,
+    this.message,
+    this.settledAt,
+  });
+
+  factory PosQueueEntry.fromJson(Map<String, dynamic> json) => PosQueueEntry(
+        sale: PosSale.fromJson(json['sale'] as Map<String, dynamic>),
+        status: '${json['status'] ?? 'PENDING'}',
+        invoiceId: json['invoiceId'] as String?,
+        invoiceNumber: json['invoiceNumber'] as String?,
+        reason: json['reason'] as String?,
+        message: json['message'] as String?,
+        settledAt: DateTime.tryParse('${json['settledAt'] ?? ''}'),
+      );
+
+  final PosSale sale;
+  final String status;
+  final String? invoiceId;
+  final String? invoiceNumber;
+  final String? reason;
+  final String? message;
+  final DateTime? settledAt;
+
+  bool get settled => status == 'SYNCED';
+  bool get needsPerson => status == 'HELD' || status == 'REFUSED';
+
+  PosQueueEntry withResult(PosSaleResult result) => PosQueueEntry(
+        sale: sale,
+        status: result.status,
+        invoiceId: result.invoiceId,
+        invoiceNumber: result.invoiceNumber,
+        reason: result.reason,
+        message: result.message,
+        settledAt: result.isSettled ? DateTime.now() : null,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'sale': sale.toJson(),
+        'status': status,
+        if (invoiceId != null) 'invoiceId': invoiceId,
+        if (invoiceNumber != null) 'invoiceNumber': invoiceNumber,
+        if (reason != null) 'reason': reason,
+        if (message != null) 'message': message,
+        if (settledAt != null) 'settledAt': settledAt!.toIso8601String(),
+      };
+}
+
+/// What one sync attempt did.
+class SyncOutcome {
+  const SyncOutcome({
+    required this.sent,
+    required this.synced,
+    required this.held,
+    required this.refused,
+    this.failure,
+  });
+
+  const SyncOutcome.offline()
+      : sent = 0,
+        synced = 0,
+        held = 0,
+        refused = 0,
+        failure = null;
+
+  final int sent;
+  final int synced;
+  final int held;
+  final int refused;
+
+  /// Set when the request itself failed: the sales are still queued and will
+  /// be sent again. A failed request is not a refused sale.
+  final String? failure;
+
+  bool get anything => synced + held + refused > 0;
+}
