@@ -2,7 +2,9 @@ import {
   BadRequestException,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
+import * as argon2 from 'argon2';
 import * as childProcess from 'child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -203,8 +205,9 @@ describe('FullBackupService guards', () => {
       try {
         const listed = await service.list();
         expect(listed.map((f) => f.name)).toContain(legacyName);
-        const read = await service.read(legacyName);
-        expect(read.data.subarray(0, 5).toString('latin1')).toBe('PGDMP');
+        const found = await service.locate(legacyName);
+        expect(found.size).toBe(9);
+        expect(found.path.endsWith(legacyName)).toBe(true);
       } finally {
         rm(join(legacyDir, legacyName), { force: true });
         if (madeDir) rm(legacyDir, { recursive: true, force: true });
@@ -286,16 +289,52 @@ describe('FullBackupService guards', () => {
   });
 
   describe('restore', () => {
-    it('refuses to run without an explicit confirmation', async () => {
-      const service = serviceWithEnv(temporaryDir('kayan-backups-'));
+    const ok = { password: 'right-pw', confirmation: 'RESTORE' };
+    async function withAdmin(dir: string, isSuperAdmin = true) {
+      process.env.KAYAN_BACKUP_DIR = dir;
+      const passwordHash = await argon2.hash('right-pw');
+      const findFirst = jest.fn(async () => ({
+        id: 'u1',
+        username: 'owner',
+        passwordHash,
+        isSuperAdmin,
+      }));
+      const service = new FullBackupService(
+        { user: { findFirst } } as any,
+        { record: async () => {} } as any,
+        { begin() {}, end() {}, isActive: false, status: {} } as any,
+      );
+      return service;
+    }
+
+    it('refuses to run without the typed word', async () => {
+      const service = await withAdmin(temporaryDir('kayan-backups-'));
       await expect(
-        service.restore({ confirm: false }, 'u1'),
+        service.restore({ password: 'right-pw', confirmation: 'restore' }, 'u1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.restore({ password: 'right-pw' }, 'u1'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
+    it('refuses a wrong or missing password, and a non-super administrator', async () => {
+      const dir = temporaryDir('kayan-backups-');
+      const service = await withAdmin(dir);
+      await expect(
+        service.restore({ password: 'nope', confirmation: 'RESTORE', fileName: 'x.dump' }, 'u1'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(
+        service.restore({ confirmation: 'RESTORE', fileName: 'x.dump' }, 'u1'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      const notSuper = await withAdmin(dir, false);
+      await expect(
+        notSuper.restore({ ...ok, fileName: 'x.dump' }, 'u1'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
     it('refuses to run with no file at all', async () => {
-      const service = serviceWithEnv(temporaryDir('kayan-backups-'));
-      await expect(service.restore({ confirm: true }, 'u1')).rejects.toBeInstanceOf(
+      const service = await withAdmin(temporaryDir('kayan-backups-'));
+      await expect(service.restore({ ...ok }, 'u1')).rejects.toBeInstanceOf(
         BadRequestException,
       );
     });
@@ -336,7 +375,7 @@ describe('FullBackupService guards', () => {
 
     it('a missing backup file is a 404, not a crash', async () => {
       const service = serviceWithEnv(temporaryDir('kayan-backups-'));
-      await expect(service.read('kayan-full-2026-01-01-00-00-00.dump')).rejects.toBeInstanceOf(
+      await expect(service.locate('kayan-full-2026-01-01-00-00-00.dump')).rejects.toBeInstanceOf(
         NotFoundException,
       );
       await expect(
@@ -547,13 +586,18 @@ describe('FullBackupService guards', () => {
     it('refuses a second restore while one is already running', async () => {
       const dir = temporaryDir('kayan-backups-');
       fakeTools(dir);
+      const passwordHash = await argon2.hash('right-pw');
       const service = new FullBackupService(
-        {} as any,
+        {
+          user: {
+            findFirst: async () => ({ id: 'u1', username: 'owner', passwordHash, isSuperAdmin: true }),
+          },
+        } as any,
         { record: async () => {} } as any,
         { begin() {}, end() {}, isActive: true, status: {} } as any,
       );
       await expect(
-        service.restore({ confirm: true, fileName: 'x.dump' }, 'u1'),
+        service.restore({ password: 'right-pw', confirmation: 'RESTORE', fileName: 'x.dump' }, 'u1'),
       ).rejects.toThrow(/already running/);
     });
   });

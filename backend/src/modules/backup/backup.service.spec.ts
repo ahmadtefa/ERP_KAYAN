@@ -725,22 +725,39 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       expect(auditData.afterJson.accessReconciled.superAdminPromoted).toBeNull();
     });
 
-    test('promotes the restored ADMIN account only when no super administrator remains', async () => {
+    test('promotes only the person who ran the restore, and only when no super administrator remains', async () => {
       txMock.permission.findMany.mockResolvedValue([]);
       txMock.role.findMany.mockResolvedValue([{ id: 'role-admin', code: 'ADMIN' }]);
       txMock.user.count.mockResolvedValue(0);
-      txMock.userRole.findFirst.mockResolvedValue({
-        user: { id: 'user-admin', username: 'admin' },
+      txMock.user.findFirst = jest.fn().mockResolvedValue({ id: 'user-me', username: 'me' });
+
+      await service.restore(emptyBackup(), COMPANY_ID, {
+        replace: true,
+        actorUserId: 'user-me',
+        actorUsername: 'me',
       });
 
-      await service.restore(emptyBackup(), COMPANY_ID, { replace: true });
-
       expect(txMock.user.update).toHaveBeenCalledWith({
-        where: { id: 'user-admin' },
+        where: { id: 'user-me' },
         data: { isSuperAdmin: true },
       });
       const auditData = txMock.auditLog.create.mock.calls.at(-1)[0].data;
-      expect(auditData.afterJson.accessReconciled.superAdminPromoted).toBe('admin');
+      expect(auditData.afterJson.accessReconciled.superAdminPromoted).toBe('me');
+    });
+
+    test('promotes nobody when the restore was not run by a super administrator', async () => {
+      txMock.permission.findMany.mockResolvedValue([]);
+      txMock.role.findMany.mockResolvedValue([{ id: 'role-admin', code: 'ADMIN' }]);
+      txMock.user.count.mockResolvedValue(0);
+      txMock.user.findFirst = jest.fn();
+
+      await service.restore(emptyBackup(), COMPANY_ID, {
+        replace: true,
+        actorUserId: 'user-me',
+        actorUsername: null,
+      });
+
+      expect(txMock.user.update).not.toHaveBeenCalled();
     });
 
     test('never promotes anyone while a super administrator still exists', async () => {
@@ -750,7 +767,6 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
 
       await service.restore(emptyBackup(), COMPANY_ID, { replace: true });
 
-      expect(txMock.userRole.findFirst).not.toHaveBeenCalled();
       expect(txMock.user.update).not.toHaveBeenCalled();
     });
   });

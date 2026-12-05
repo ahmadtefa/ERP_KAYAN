@@ -33,13 +33,14 @@ import { Prisma } from '@prisma/client';
  *     company with *no* super administrator, installation-level screens
  *     (program reset, full-database backup) become unreachable forever —
  *     there is no screen that can grant the flag back. In that case only,
- *     the earliest active account holding the ADMIN system role — the
- *     backup's own administrator — is promoted, and the promotion is
- *     written into the restore's audit record by the caller.
+ *     the account of the person who performed the restore (and nobody
+ *     else) is promoted, and the promotion is written into the restore's
+ *     audit record by the caller. With no performer given, nobody is.
  */
 export async function reconcileRestoredAccess(
   tx: Prisma.TransactionClient,
   companyId: string,
+  performedBy?: { userId: string; username: string },
 ): Promise<{ grantsAdded: number; superAdminPromoted: string | null }> {
   const catalogue = await tx.permission.findMany({
     select: { id: true, code: true, module: true },
@@ -88,25 +89,25 @@ export async function reconcileRestoredAccess(
   const superAdmins = await tx.user.count({
     where: { companyId, isSuperAdmin: true, isActive: true, deletedAt: null },
   });
-  if (superAdmins === 0) {
-    const adminRole = roles.find((role) => role.code === 'ADMIN');
-    const link = adminRole
-      ? await tx.userRole.findFirst({
-          where: {
-            companyId,
-            roleId: adminRole.id,
-            user: { isActive: true, deletedAt: null },
-          },
-          select: { user: { select: { id: true, username: true } } },
-          orderBy: { user: { createdAt: 'asc' } },
-        })
-      : null;
-    if (link?.user) {
+  if (superAdmins === 0 && performedBy) {
+    // Only the person who ran the restore, and only if they came through it
+    // as an active account of this company. Nobody else is promoted on the
+    // strength of a file: whoever is named in a backup did not ask for this.
+    const self = await tx.user.findFirst({
+      where: {
+        companyId,
+        isActive: true,
+        deletedAt: null,
+        OR: [{ id: performedBy.userId }, { username: performedBy.username }],
+      },
+      select: { id: true, username: true },
+    });
+    if (self) {
       await tx.user.update({
-        where: { id: link.user.id },
+        where: { id: self.id },
         data: { isSuperAdmin: true },
       });
-      superAdminPromoted = link.user.username;
+      superAdminPromoted = self.username;
     }
   }
 

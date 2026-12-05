@@ -139,6 +139,7 @@ export class BackupController {
     return this.service.restore(parsed, user.companyId, {
       replace: query.replace === 'true' || body?.replace === true,
       actorUserId: user.userId,
+      actorUsername: user.isSuperAdmin ? user.username : null,
       ipAddress: request.ip ?? null,
       userAgent: request.headers['user-agent'] ?? null,
     });

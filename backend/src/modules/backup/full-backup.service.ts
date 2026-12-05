@@ -4,14 +4,16 @@ import {
   Logger,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
+import * as argon2 from 'argon2';
 import { execFile } from 'child_process';
 import { existsSync, readdirSync } from 'fs';
 import { homedir } from 'os';
 import {
+  copyFile,
   mkdir,
   open,
-  readFile,
   readdir,
   stat,
   unlink,
@@ -74,11 +76,19 @@ export interface FullBackupFile {
 
 export interface RestoreOptions {
   /// The uploaded file, when the user picked one from their machine.
-  uploaded?: { buffer: Buffer; originalName: string };
+  /// The file the person picked: already on disk (the upload is streamed
+  /// to a temporary file, never held in memory) or, for callers that have
+  /// one, a buffer.
+  uploaded?: { path?: string; buffer?: Buffer; originalName: string };
   /// Or a file already sitting in the backup folder on the server.
   fileName?: string;
-  confirm: boolean;
+  /// The administrator's own password, checked here, as for a reset.
+  password?: string;
+  /// The word the screen made them type. Must be exactly RESTORE.
+  confirmation?: string;
 }
+
+export const RESTORE_CONFIRMATION_WORD = 'RESTORE';
 
 export interface BackupVerification {
   name: string;
@@ -416,13 +426,16 @@ export class FullBackupService {
     return files.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   }
 
-  async read(name: string): Promise<{ data: Buffer; name: string }> {
+  /// Where a backup file is and how big it is, for a download or a restore
+  /// to stream from. The file is never loaded into memory.
+  async locate(name: string): Promise<{ path: string; size: number; name: string }> {
     const path = this.safePath(name);
     if (!existsSync(path)) {
       throw new NotFoundException(`No backup file named "${name}" on this server`);
     }
     try {
-      return { data: await readFile(path), name };
+      const info = await stat(path);
+      return { path, size: info.size, name };
     } catch (error) {
       throw new ServiceUnavailableException(
         `The backup file "${name}" could not be read ` +
@@ -511,7 +524,6 @@ export class FullBackupService {
 
   /// The same check, for bytes that were uploaded rather than read from disk.
   private async verifyUploaded(
-    buffer: Buffer,
     label: string,
     pgRestore: string,
     stagingPath: string,
@@ -568,12 +580,33 @@ export class FullBackupService {
    * before production data is touched — every step of it is deliberate.
    */
   async restore(options: RestoreOptions, userId: string) {
-    if (!options.confirm) {
+    // Replacing the whole database is guarded like a reset: the word, and
+    // the administrator's own password, both checked on this side.
+    if (options.confirmation !== RESTORE_CONFIRMATION_WORD) {
       throw new BadRequestException(
-        'A full restore replaces the whole database. Send confirm=true to say ' +
-          'you understand that.',
+        `A full restore replaces the whole database. Type ${RESTORE_CONFIRMATION_WORD} ` +
+          'to confirm. Nothing was changed.',
       );
     }
+    const me = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+      select: { id: true, username: true, passwordHash: true, isSuperAdmin: true },
+    });
+    let passwordOk = false;
+    if (me && me.isSuperAdmin && options.password) {
+      try {
+        passwordOk = await argon2.verify(me.passwordHash, options.password);
+      } catch {
+        passwordOk = false;
+      }
+    }
+    if (!me || !passwordOk) {
+      this.logger.warn(`Full restore refused for user ${userId}: password not accepted`);
+      throw new UnauthorizedException(
+        'The password is not correct. Nothing was changed.',
+      );
+    }
+    const performer = { userId: me.id, username: me.username };
 
     // Two restores at once would each take a safety copy of the other's
     // half-written database. The switch is the same one that blocks writes
@@ -585,22 +618,46 @@ export class FullBackupService {
       );
     }
 
-    // 1. The file itself, before anything else happens.
-    let buffer: Buffer;
+    // 1. The file itself, before anything else happens. Only its first
+    //    bytes and its size are read here; the rest is streamed by copy.
+    let sourcePath: string | null = null;
+    let sourceBuffer: Buffer | null = null;
     let label: string;
-    if (options.uploaded?.buffer?.length) {
-      buffer = options.uploaded.buffer;
+    let uploadedTemp: string | null = null;
+    if (options.uploaded?.path) {
+      sourcePath = options.uploaded.path;
+      uploadedTemp = options.uploaded.path;
+      label = options.uploaded.originalName || 'uploaded file';
+    } else if (options.uploaded?.buffer?.length) {
+      sourceBuffer = options.uploaded.buffer;
       label = options.uploaded.originalName || 'uploaded file';
     } else if (options.fileName) {
-      const read = await this.read(options.fileName);
-      buffer = read.data;
-      label = read.name;
+      const located = await this.locate(options.fileName);
+      sourcePath = located.path;
+      label = located.name;
     } else {
       throw new BadRequestException(
         'Choose a backup file to restore: either upload one or name one on this server.',
       );
     }
-    this.assertCustomDump(buffer, label);
+    try {
+      if (sourceBuffer) {
+        this.assertCustomDump(sourceBuffer, label);
+      } else {
+        const info = await stat(sourcePath as string);
+        const head = Buffer.alloc(5);
+        const handle = await open(sourcePath as string, 'r');
+        try {
+          await handle.read(head, 0, 5, 0);
+        } finally {
+          await handle.close();
+        }
+        this.assertDumpHead(head, info.size, label);
+      }
+    } catch (error) {
+      if (uploadedTemp) await unlink(uploadedTemp).catch(() => {});
+      throw error;
+    }
 
     // Only now are the tools needed — a bad request is a bad request even on
     // a machine without PostgreSQL tools.
@@ -609,8 +666,10 @@ export class FullBackupService {
     const dir = await this.ensureBackupDir();
     const staging = join(dir, `.restore-staging-${Date.now()}.dump`);
     try {
-      await writeFile(staging, buffer);
+      if (sourceBuffer) await writeFile(staging, sourceBuffer);
+      else await copyFile(sourcePath as string, staging);
     } catch (error) {
+      if (uploadedTemp) await unlink(uploadedTemp).catch(() => {});
       throw new ServiceUnavailableException(
         `The upload could not be written to "${dir}" ` +
           `(${(error as Error).message}). Set KAYAN_BACKUP_DIR to a folder ` +
@@ -623,7 +682,6 @@ export class FullBackupService {
       //     truncated download or a file from a foreign database before any
       //     database is involved at all.
       const entries = await this.verifyUploaded(
-        buffer,
         label,
         tools.pgRestore as string,
         staging,
@@ -734,7 +792,7 @@ export class FullBackupService {
       // instead of failing the request.
       let accessRepair: unknown = null;
       try {
-        accessRepair = await this.reconcileRestoredCompanies();
+        accessRepair = await this.reconcileRestoredCompanies(performer);
       } catch (repairError) {
         this.logger.error(
           `Post-restore access repair failed: ${(repairError as Error).message}`,
@@ -765,6 +823,7 @@ export class FullBackupService {
       };
     } finally {
       await unlink(staging).catch(() => {});
+      if (uploadedTemp) await unlink(uploadedTemp).catch(() => {});
       this.maintenance.end();
     }
   }
@@ -773,7 +832,10 @@ export class FullBackupService {
    * Runs the shared post-restore access repair for every company the
    * archive brought back (a full archive can hold more than one).
    */
-  private async reconcileRestoredCompanies(): Promise<{
+  private async reconcileRestoredCompanies(performer: {
+    userId: string;
+    username: string;
+  }): Promise<{
     companies: number;
     grantsAdded: number;
     superAdminPromoted: string[];
@@ -786,7 +848,7 @@ export class FullBackupService {
     const superAdminPromoted: string[] = [];
     for (const company of companies) {
       const repaired = await this.prisma.$transaction((tx) =>
-        reconcileRestoredAccess(tx, company.id),
+        reconcileRestoredAccess(tx, company.id, performer),
       );
       grantsAdded += repaired.grantsAdded;
       if (repaired.superAdminPromoted) {
@@ -1033,20 +1095,26 @@ export class FullBackupService {
   }
 
   private assertCustomDump(buffer: Buffer, label: string): void {
-    if (buffer.length === 0) {
+    this.assertDumpHead(buffer.subarray(0, 5), buffer.length, label);
+  }
+
+  /// The same checks from what is known without reading the whole file: its
+  /// first bytes and its size.
+  private assertDumpHead(head: Buffer, size: number, label: string): void {
+    if (size === 0) {
       throw new BadRequestException('The backup file is empty.');
     }
-    if (buffer.length > MAX_UPLOAD_BYTES) {
+    if (size > MAX_UPLOAD_BYTES) {
       throw new BadRequestException('The backup file is larger than 2 GB.');
     }
-    const isJson = buffer[0] === 0x7b /* '{' */ || label.toLowerCase().endsWith('.json');
+    const isJson = head[0] === 0x7b /* '{' */ || label.toLowerCase().endsWith('.json');
     if (isJson) {
       throw new BadRequestException(
         `الملف "${label}" هو ملف نسخة احتياطية لبيانات الشركة بصيغة JSON، وليس ملف أرشيف PostgreSQL (.dump). ` +
           'لاستعادة ملف JSON، يرجى استخدام قسم "استعادة بيانات الشركة" (/api/v1/backup/restore).',
       );
     }
-    if (!buffer.subarray(0, 5).equals(CUSTOM_MAGIC)) {
+    if (!head.subarray(0, 5).equals(CUSTOM_MAGIC)) {
       throw new BadRequestException(
         `الملف "${label}" ليس ملف أرشيف PostgreSQL صالحاً بصيغة Custom Format (.dump). ` +
           'يرجى اختيار ملف .dump صالح تم إنشاؤه عبر pg_dump.',

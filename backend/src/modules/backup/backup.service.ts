@@ -61,6 +61,10 @@ export interface BackupFile {
 export interface RestoreOptions {
   replace: boolean;
   actorUserId?: string | null;
+  /// Set only when a super administrator is the one restoring: the one
+  /// account that may be promoted if the file leaves nobody who can reach
+  /// the installation-level screens.
+  actorUsername?: string | null;
   ipAddress?: string | null;
   userAgent?: string | null;
 }
@@ -585,7 +589,13 @@ export class BackupService {
         // super administrator at all, which silently disables the reset and
         // full-backup screens. Reconcile access with the *current* program
         // before anyone signs in to the restored data.
-        const access = await reconcileRestoredAccess(tx, requesterCompanyId);
+        const access = await reconcileRestoredAccess(
+          tx,
+          requesterCompanyId,
+          options.actorUserId && options.actorUsername
+            ? { userId: options.actorUserId, username: options.actorUsername }
+            : undefined,
+        );
 
         // The purge is recorded now that the accounts are back, and what was
         // put back is written right after it. Both live where the restore
