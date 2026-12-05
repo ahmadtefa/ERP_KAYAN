@@ -81,6 +81,10 @@ class SaleQueue {
   /// connection bar shows.
   int get unsentCount => pending.length;
 
+  /// Every sale the file remembers, sent or not. The till numbers its next
+  /// receipt from this, so numbers keep rising across restarts.
+  int get totalCount => _entries.length;
+
   /// How many sales are waiting for a person to decide.
   int get attentionCount => needingAttention.length;
 
