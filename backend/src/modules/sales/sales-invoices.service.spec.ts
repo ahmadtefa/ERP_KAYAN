@@ -46,6 +46,7 @@ describe('SalesInvoicesService.reverse', () => {
     invoiceNumber: 'SI-0001',
     status: InvoiceStatus.POSTED,
     journalEntryId: JOURNAL_ID,
+    paidAmount: new Prisma.Decimal(0),
     lines,
   });
   const originalJournal = {
@@ -56,6 +57,44 @@ describe('SalesInvoicesService.reverse', () => {
     totalCredit: new Prisma.Decimal(0),
     lines: [],
   };
+
+  it('refuses to reverse an invoice that already has receipts allocated to it', async () => {
+    const tx = { salesInvoice: { updateMany: jest.fn(), count: jest.fn() } };
+    const prisma = {
+      salesInvoice: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ ...invoice(), paidAmount: new Prisma.Decimal(40) }),
+      },
+      journalEntry: { findFirst: jest.fn().mockResolvedValue(originalJournal) },
+      $transaction: jest.fn(async (work: (client: unknown) => unknown) => work(tx)),
+    };
+    const { service } = serviceWith(prisma, tx);
+    await expect(service.reverse(COMPANY_ID, USER_ID, INVOICE_ID)).rejects.toThrow(
+      /reverse the receipts/i,
+    );
+    expect(tx.salesInvoice.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('closes the race: the claim itself only matches an unpaid invoice', async () => {
+    const tx = {
+      salesInvoice: { updateMany: jest.fn().mockResolvedValue({ count: 0 }), count: jest.fn() },
+    };
+    const prisma = {
+      salesInvoice: { findFirst: jest.fn().mockResolvedValue(invoice()) },
+      journalEntry: { findFirst: jest.fn().mockResolvedValue(originalJournal) },
+      $transaction: jest.fn(async (work: (client: unknown) => unknown) => work(tx)),
+    };
+    const { service } = serviceWith(prisma, tx);
+    await expect(service.reverse(COMPANY_ID, USER_ID, INVOICE_ID)).rejects.toThrow(
+      /receipts allocated/i,
+    );
+    expect(tx.salesInvoice.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ paidAmount: { lte: 0 } }),
+      }),
+    );
+  });
 
   it('refuses to reverse a source invoice while a posted sales return is active', async () => {
     const tx = {

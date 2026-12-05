@@ -625,6 +625,11 @@ export class SalesInvoicesService {
     if (!invoice.journalEntryId) {
       throw new BadRequestException('This invoice has no journal entry to reverse');
     }
+    if (invoice.paidAmount.greaterThan(0)) {
+      throw new BadRequestException(
+        `This invoice has receipts allocated to it (${invoice.paidAmount.toFixed(2)} paid). Reverse the receipts allocated to this invoice first.`,
+      );
+    }
 
     const original = await this.prisma.journalEntry.findFirst({
       where: { id: invoice.journalEntryId, companyId },
@@ -641,12 +646,22 @@ export class SalesInvoicesService {
     }
 
     const journal = await this.prisma.$transaction(async (tx) => {
+      // paidAmount is part of the claim itself, so a receipt posted a moment
+      // ago cannot slip in between the check above and this write.
       const claimedInvoice = await tx.salesInvoice.updateMany({
-        where: { id: invoice.id, companyId, status: InvoiceStatus.POSTED, deletedAt: null },
+        where: {
+          id: invoice.id,
+          companyId,
+          status: InvoiceStatus.POSTED,
+          deletedAt: null,
+          paidAmount: { lte: 0 },
+        },
         data: { status: InvoiceStatus.REVERSED },
       });
       if (claimedInvoice.count !== 1) {
-        throw new BadRequestException('This invoice has already been reversed');
+        throw new BadRequestException(
+          'This invoice has receipts allocated to it or was already reversed. Reverse the receipts allocated to this invoice first.',
+        );
       }
       const activeReturns = await tx.salesInvoice.count({
         where: {
