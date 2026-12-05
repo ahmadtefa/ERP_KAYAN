@@ -55,10 +55,11 @@ function build(options: {
   item?: Record<string, unknown>;
   seen?: Record<string, unknown> | null;
   postError?: unknown;
+  invoiceError?: unknown;
 } = {}) {
   const tx = {
     salesInvoice: {
-      update: jest.fn(async () => ({ id: 'inv-1', invoiceNumber: 'SI-000001' })),
+      update: jest.fn(async () => ({ id: 'inv-1', invoiceNumber: 'SI-000001', totalAmount: D('500') })),
     },
   };
 
@@ -92,7 +93,7 @@ function build(options: {
         id: 'inv-1',
         invoiceNumber: 'SI-000001',
         totalAmount: D(500),
-        lines: [{ quantity: D(5), unitPrice: D(100) }],
+        lines: [{ itemId: 'item-1', quantity: D(5), unitPrice: D(100) }],
       })),
       findMany: jest.fn(async () => []),
     },
@@ -105,6 +106,7 @@ function build(options: {
   const sales = {
     createInTransaction: jest.fn((...args: unknown[]) => {
       void args;
+      if (options.invoiceError) return Promise.reject(options.invoiceError);
       return Promise.resolve({ id: 'inv-1', invoiceNumber: 'SI-000001' });
     }),
     post: jest.fn(async () => {
@@ -115,6 +117,7 @@ function build(options: {
   const stockDocuments = {
     create: jest.fn(async () => ({ id: 'doc-1' })),
     post: jest.fn(async () => ({ id: 'doc-1' })),
+    reverse: jest.fn(async () => ({ id: 'doc-1-reversed' })),
   };
   const notifications = { raiseSafely: jest.fn(async () => undefined) };
   const audit = { record: jest.fn(async () => undefined) };
@@ -158,7 +161,8 @@ describe('a sale from a till', () => {
     const { service, prisma, audit, sales } = build({
       seen: { status: 'SYNCED', invoiceId: 'inv-1', reason: null, message: null, payloadHash: 'a-different-fingerprint' },
     });
-    const result = await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+    const different = sale({ lines: [{ itemId: 'item-1', quantity: '3', unitPrice: '100.0000' }] });
+    const result = await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [different] });
 
     expect(result.sales[0]).toMatchObject({ status: 'REFUSED', reason: 'POS_CLIENT_KEY_REUSED', invoiceId: 'inv-1' });
     // One refused sale does not fail the rest of the batch.
@@ -168,14 +172,15 @@ describe('a sale from a till', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           refusedAttempts: { increment: 1 },
-          lastRefusedHash: hashOf(sale()),
+          lastRefusedHash: hashOf(different),
           lastRefusedBy: USER,
           lastRefusedAt: expect.any(Date),
         }),
       }),
     );
     const trail = prisma.posSale.update.mock.calls[0][0] as { data: { lastRefusedDiff: string } };
-    expect(trail.data.lastRefusedDiff).toContain('total 500.00 vs 500.00');
+    // What differed, not just that something did.
+    expect(trail.data.lastRefusedDiff).toContain('quantity 5.0000 vs 3.0000');
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ entity: 'pos_sales', userId: USER }));
     // Nothing is booked, posted or reversed by a refusal.
     expect(sales.createInTransaction).not.toHaveBeenCalled();
@@ -347,6 +352,71 @@ describe('revoking a till', () => {
       expect.objectContaining({ data: expect.objectContaining({ isActive: false }) }),
     );
     expect(prisma.refreshToken.updateMany).toHaveBeenCalled();
+  });
+});
+
+
+describe('a sale whose invoice never appears', () => {
+  // The stock adjustment exists so the shelf can cover the sale. Stock added
+  // for an invoice that does not exist is a phantom the next stocktake chases.
+  it('reverses the adjustment instead of leaving phantom stock', async () => {
+    const { service, stockDocuments, prisma } = build({ invoiceError: codedError('PERIOD_CLOSED', 'الفترة مقفولة') });
+    const result = await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+
+    expect(stockDocuments.create).toHaveBeenCalledTimes(1);
+    expect(stockDocuments.reverse).toHaveBeenCalledWith(COMPANY, USER, 'doc-1', true, BRANCH);
+    expect(result.sales[0].status).toBe('REFUSED');
+    expect(prisma.posSale.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'REFUSED' }) }),
+    );
+  });
+
+  it('holds the sale for a person when the reversal itself fails', async () => {
+    const { service, stockDocuments } = build({ invoiceError: codedError('PERIOD_CLOSED', 'الفترة مقفولة') });
+    stockDocuments.reverse.mockRejectedValueOnce(new Error('posting refused'));
+    const result = await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+
+    expect(result.sales[0]).toMatchObject({ status: 'HELD', reason: 'STOCK_REVERSE_FAILED' });
+  });
+});
+
+describe('one wrong sale in a batch', () => {
+  it('does not stop the sales beside it', async () => {
+    const { service, sales, prisma } = build();
+    sales.createInTransaction.mockRejectedValue(codedError('POS_CLIENT_KEY_REUSED', 'مسجلة بالفعل'));
+    const result = await service.syncSales(COMPANY, USER, {
+      batchKey: 'b1',
+      sales: [sale({ clientKey: 'POS-01-000001' }), sale({ clientKey: 'POS-01-000002' })],
+    });
+
+    expect(result.sales).toHaveLength(2);
+    expect(result.sales.map((row) => row.status)).toEqual(['REFUSED', 'REFUSED']);
+    expect(prisma.posSale.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('stores the invoice total, not the sum of the lines', async () => {
+    const { service, prisma, tx } = build();
+    tx.salesInvoice.update.mockResolvedValueOnce({ id: 'inv-1', invoiceNumber: 'SI-000001', totalAmount: D('471.50') });
+    await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+
+    expect(prisma.posSale.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ totalAmount: D('471.50') }) }),
+    );
+  });
+});
+
+describe('guessing a pairing code', () => {
+  it('is stopped after ten wrong codes for one machine', async () => {
+    const prisma = { posDevice: { findMany: jest.fn(async () => []) } };
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never);
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await expect(service.pair({ deviceCode: 'POS-09', pairingCode: 'WRONGCODE1' }, '10.0.0.5')).rejects.toMatchObject({
+        response: { code: 'POS_PAIRING_INVALID' },
+      });
+    }
+    await expect(service.pair({ deviceCode: 'POS-09', pairingCode: 'WRONGCODE1' }, '10.0.0.5')).rejects.toMatchObject({
+      response: { code: 'POS_PAIRING_THROTTLED' },
+    });
   });
 });
 

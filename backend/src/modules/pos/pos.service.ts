@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -48,6 +48,68 @@ interface DeviceRow {
   revokedAt: Date | null;
 }
 
+/// Attempts at one machine name, and from one address, over a sliding window.
+///
+/// Kept in memory on purpose: the pairing route is public, the code is twelve
+/// characters and short-lived, and a restart clearing the counters is worth
+/// not putting a table between a cashier and a till that will not pair.
+class PairingThrottle {
+  constructor(
+    private readonly windowMinutes = 15,
+    private readonly perDevice = 10,
+    private readonly perAddress = 30,
+  ) {}
+
+  private readonly byDevice = new Map<string, number[]>();
+  private readonly byAddress = new Map<string, number[]>();
+
+  check(deviceCode: string, clientIp?: string): void {
+    this.prune();
+    if ((this.byDevice.get(deviceCode)?.length ?? 0) >= this.perDevice) {
+      throw new HttpException(
+        {
+          code: 'POS_PAIRING_THROTTLED',
+          message:
+            'محاولات كثيرة لهذا الجهاز. انتظر ربع ساعة ثم اطلب كودًا جديدًا من شاشة الأجهزة. / ' +
+            'Too many attempts for this machine; wait fifteen minutes and ask for a new code.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (clientIp && (this.byAddress.get(clientIp)?.length ?? 0) >= this.perAddress) {
+      throw new HttpException(
+        {
+          code: 'POS_PAIRING_THROTTLED',
+          message: 'محاولات كثيرة من هذا العنوان. انتظر قليلًا ثم أعد المحاولة. / Too many attempts from this address; wait a little and try again.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  failed(deviceCode: string, clientIp?: string): void {
+    const now = Date.now();
+    this.byDevice.set(deviceCode, [...(this.byDevice.get(deviceCode) ?? []), now]);
+    if (clientIp) this.byAddress.set(clientIp, [...(this.byAddress.get(clientIp) ?? []), now]);
+  }
+
+  cleared(deviceCode: string, clientIp?: string): void {
+    this.byDevice.delete(deviceCode);
+    if (clientIp) this.byAddress.delete(clientIp);
+  }
+
+  private prune(): void {
+    const cutoff = Date.now() - this.windowMinutes * 60_000;
+    for (const map of [this.byDevice, this.byAddress]) {
+      for (const [key, times] of [...map.entries()]) {
+        const kept = times.filter((at) => at > cutoff);
+        if (kept.length === 0) map.delete(key);
+        else map.set(key, kept);
+      }
+    }
+  }
+}
+
 @Injectable()
 export class PosService {
   constructor(
@@ -57,6 +119,9 @@ export class PosService {
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
   ) {}
+
+  /// Pairing attempts, kept in memory: see PairingThrottle.
+  private readonly pairingThrottle = new PairingThrottle();
 
   // ─────────────────────────────────────────────────────────── devices ──
 
@@ -122,7 +187,9 @@ export class PosService {
       });
     }
 
-    const pairingCode = randomBytes(4).toString('hex').toUpperCase();
+    // Twelve characters from six random bytes: 48 bits, which makes guessing
+    // a code during its short life hopeless rather than merely slow.
+    const pairingCode = randomBytes(6).toString('hex').toUpperCase();
     const username = `pos-${code.toLowerCase()}`;
     const clash = await this.prisma.user.findFirst({ where: { companyId, username }, select: { id: true } });
     if (clash) {
@@ -200,8 +267,12 @@ export class PosService {
   /// signs in with. Pairing sets a fresh password every time, so re-pairing is
   /// also how a till whose credentials are lost is recovered - and how a
   /// stolen machine is locked out of its old session.
-  async pair(dto: PairPosDeviceDto) {
+  async pair(dto: PairPosDeviceDto, clientIp?: string) {
     const deviceCode = dto.deviceCode.trim().toUpperCase();
+    // A pairing code is a password on a public route. Two limits, both cheap:
+    // one per machine name and one per caller, so a script cannot walk through
+    // codes from one address or spread the attempt across many.
+    this.pairingThrottle.check(deviceCode, clientIp);
     const candidates = await this.prisma.posDevice.findMany({
       where: { code: deviceCode, pairingCodeHash: { not: null }, pairingExpiresAt: { gt: new Date() } },
       select: { id: true, companyId: true, userId: true, revokedAt: true, pairingCodeHash: true },
@@ -209,14 +280,17 @@ export class PosService {
     const wanted = this.hash(dto.pairingCode.trim().toUpperCase());
     const device = candidates.find((row) => row.pairingCodeHash === wanted);
     if (!device) {
+      this.pairingThrottle.failed(deviceCode, clientIp);
       throw new BadRequestException({
         code: 'POS_PAIRING_INVALID',
         message: 'كود التهيئة غير صحيح أو انتهت صلاحيته. اطلب كودًا جديدًا من شاشة الأجهزة. / The pairing code is wrong or has expired; ask for a new one on the devices screen.',
       });
     }
     if (device.revokedAt) {
+      this.pairingThrottle.failed(deviceCode, clientIp);
       throw new BadRequestException({ code: 'POS_DEVICE_REVOKED', message: 'هذا الجهاز ملغى. / This device has been revoked.' });
     }
+    this.pairingThrottle.cleared(deviceCode, clientIp);
 
     const user = await this.prisma.user.findFirst({
       where: { id: device.userId, isActive: true, deletedAt: null },
@@ -423,36 +497,60 @@ export class PosService {
       return this.resultFor(companyId, sale.clientKey, seen);
     }
 
-    const total = this.saleTotal(sale);
+    // The till's own arithmetic, used only while no invoice exists: a held or
+    // refused sale has no ledger amount, and inventing one with discounts and
+    // tax guessed here would put a figure in the report that no document
+    // supports. Once the invoice exists, its total is what is stored.
+    const tillTotal = this.tillTotal(sale);
 
     // A sale the shelf cannot cover: the money is real either way, so the
     // company's policy decides whether it posts with a recorded difference or
     // waits for a person. Nothing is dropped.
     const shortfalls = await this.shortfalls(companyId, device, sale);
     if (shortfalls.length > 0 && !device.allowOverIssue) {
-      return this.hold(companyId, device, sale, total, 'STOCK_SHORT', this.shortMessage(shortfalls, false));
+      return this.hold(companyId, device, sale, tillTotal, 'STOCK_SHORT', this.shortMessage(shortfalls, false));
     }
 
+    // The adjustment exists so the shelf can cover the sale. If the invoice is
+    // never raised, the adjustment must go too: stock added for a sale that
+    // does not exist is a phantom, and the next stocktake would chase it.
+    let coveredDocumentId: string | null = null;
     if (shortfalls.length > 0) {
       try {
-        await this.coverShortfall(companyId, device, userId, sale, shortfalls);
+        coveredDocumentId = await this.coverShortfall(companyId, device, userId, sale, shortfalls);
       } catch (error) {
-        return this.hold(companyId, device, sale, total, this.codeOf(error, 'STOCK_ADJUST_FAILED'), this.messageOf(error, 'تعذر تسجيل فرق المخزون. / The stock difference could not be recorded.'));
+        return this.hold(companyId, device, sale, tillTotal, this.codeOf(error, 'STOCK_ADJUST_FAILED'), this.messageOf(error, 'تعذر تسجيل فرق المخزون. / The stock difference could not be recorded.'));
       }
     }
 
     let invoiceId: string;
     let invoiceNumber: string;
+    let bookedTotal = tillTotal;
     try {
       const created = await this.createInvoice(companyId, device, userId, sale);
       invoiceId = created.id;
       invoiceNumber = created.invoiceNumber;
+      bookedTotal = created.totalAmount;
     } catch (error) {
       const code = this.codeOf(error, 'POS_INVOICE_FAILED');
-      if (code === 'POS_CLIENT_KEY_REUSED') throw error;
+      let reversed = true;
+      if (coveredDocumentId) {
+        reversed = await this.undoStockAdjustment(companyId, device, userId, coveredDocumentId);
+      }
+      if (!reversed) {
+        // The shelf was topped up for a sale that was not booked and the
+        // reversal failed. A person must see this, not the till.
+        return this.hold(companyId, device, sale, tillTotal, 'STOCK_REVERSE_FAILED',
+          'البيعة لم تُسجَّل، وتعذّر عكس تسوية المخزون التي سُجّلت لها. راجع حركة المخزن. / The sale was not booked and the stock adjustment made for it could not be reversed; check the stock documents.');
+      }
+      if (code === 'POS_CLIENT_KEY_REUSED') {
+        // One till sending a key twice with different content must not stop
+        // the other sales in the same batch.
+        return this.refuse(companyId, device, sale, tillTotal, code, this.messageOf(error, 'البيعة مسجلة بمحتوى مختلف. / The sale is recorded with different content.'));
+      }
       // A sale whose invoice could not be raised is refused, not held: sending
       // it again would fail the same way. The till shows the reason.
-      return this.refuse(companyId, device, sale, total, code, this.messageOf(error, 'تعذر إنشاء الفاتورة. / The invoice could not be created.'));
+      return this.refuse(companyId, device, sale, tillTotal, code, this.messageOf(error, 'تعذر إنشاء الفاتورة. / The invoice could not be created.'));
     }
 
     try {
@@ -461,11 +559,11 @@ export class PosService {
       // The invoice exists as a draft: the money is recorded, the posting is
       // not. A person fixes the cause (a closed period, a lot that needs a
       // reason) and posts it from the KAYAN screen.
-      return this.hold(companyId, device, sale, total, this.codeOf(error, 'POS_POST_FAILED'), this.messageOf(error, 'الفاتورة محفوظة كمسودة ولم تُرحّل. / The invoice is saved as a draft and was not posted.'), invoiceId);
+      return this.hold(companyId, device, sale, bookedTotal, this.codeOf(error, 'POS_POST_FAILED'), this.messageOf(error, 'الفاتورة محفوظة كمسودة ولم تُرحّل. / The invoice is saved as a draft and was not posted.'), invoiceId);
     }
 
     const result: PosSaleResult = { clientKey: sale.clientKey, status: 'SYNCED', invoiceId, invoiceNumber, reason: null, message: null };
-    await this.remember(companyId, device, sale, total, payloadHash, result);
+    await this.remember(companyId, device, sale, bookedTotal, payloadHash, result);
     return result;
   }
 
@@ -507,7 +605,7 @@ export class PosService {
             posReceiptNumber: sale.receiptNumber ?? null,
             posSoldAt: sale.soldAt ? new Date(sale.soldAt) : null,
           },
-          select: { id: true, invoiceNumber: true },
+          select: { id: true, invoiceNumber: true, totalAmount: true },
         });
       });
       return invoice;
@@ -517,9 +615,19 @@ export class PosService {
       if (this.isUniqueViolation(error)) {
         const existing = await this.prisma.salesInvoice.findFirst({
           where: { companyId, posDeviceId: device.id, clientKey: sale.clientKey },
-          select: { id: true, invoiceNumber: true },
+          select: { id: true, invoiceNumber: true, totalAmount: true, clientKeyHash: true },
         });
-        if (existing) return existing;
+        if (existing) {
+          // Same key and the same content: the other request booked it, and
+          // this one returns the same answer instead of a second invoice.
+          if (existing.clientKeyHash === this.hash(this.canonical(dto))) {
+            return { id: existing.id, invoiceNumber: existing.invoiceNumber, totalAmount: existing.totalAmount };
+          }
+          throw new ConflictException({
+            code: 'POS_CLIENT_KEY_REUSED',
+            message: `البيعة ${sale.clientKey} مسجلة بالفعل بمحتوى مختلف. / Sale ${sale.clientKey} is already recorded with different content.`,
+          });
+        }
         throw new ConflictException({ code: 'POS_CLIENT_KEY_REUSED', message: `البيعة ${sale.clientKey} مسجلة بالفعل. / Sale ${sale.clientKey} is already recorded.` });
       }
       throw error;
@@ -577,7 +685,7 @@ export class PosService {
     userId: string,
     sale: PosSaleDto,
     shortfalls: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal }>,
-  ) {
+  ): Promise<string> {
     const document = await this.stockDocuments.create(
       companyId,
       device.branchId,
@@ -620,6 +728,18 @@ export class PosService {
         actionPath: '/inventory/stock-documents',
         dedupe: `pos-stock-difference:${device.id}:${row.itemId}:${sale.invoiceDate.slice(0, 10)}`,
       });
+    }
+    return document.id;
+  }
+
+  /// Reverses a stock adjustment this module made, and says whether it worked.
+  /// A failure here is not swallowed: the caller turns it into a held sale.
+  private async undoStockAdjustment(companyId: string, device: DeviceRow, userId: string, documentId: string): Promise<boolean> {
+    try {
+      await this.stockDocuments.reverse(companyId, userId, documentId, true, device.branchId);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -681,27 +801,58 @@ export class PosService {
 
   /// What differs between the sale already booked under this key and the one
   /// that arrived now, in a sentence short enough for a log line.
+  ///
+  /// It compares quantities and prices item by item, never totals: the invoice
+  /// carries discounts and tax and the till's request does not, so two totals
+  /// side by side would disagree even when nothing is wrong.
   private async describeDifference(companyId: string, invoiceId: string | null, sale: PosSaleDto): Promise<string> {
-    const incomingLines = sale.lines.length;
-    const incomingTotal = this.saleTotal(sale).toFixed(2);
+    const incoming = new Map<string, { quantity: Prisma.Decimal; price: Prisma.Decimal }>();
+    for (const line of sale.lines) {
+      const previous = incoming.get(line.itemId);
+      const quantity = new Prisma.Decimal(line.quantity || '0');
+      incoming.set(line.itemId, {
+        quantity: (previous?.quantity ?? new Prisma.Decimal(0)).plus(quantity),
+        price: new Prisma.Decimal(line.unitPrice || '0'),
+      });
+    }
     if (!invoiceId) {
-      return `no invoice was booked under this key; the refused content had ${incomingLines} line(s) and a total of ${incomingTotal}`;
+      return `no invoice was booked under this key; the refused content had ${sale.lines.length} line(s): ` +
+        [...incoming.entries()].map(([itemId, row]) => `${itemId} x${row.quantity.toFixed(4)} @${row.price.toFixed(2)}`).join(', ');
     }
     const booked = await this.prisma.salesInvoice.findFirst({
       where: { id: invoiceId, companyId },
-      select: { totalAmount: true, lines: { select: { quantity: true, unitPrice: true } } },
+      select: { lines: { select: { itemId: true, quantity: true, unitPrice: true } } },
     });
     if (!booked) {
-      return `the booked invoice could not be read; the refused content had ${incomingLines} line(s) and a total of ${incomingTotal}`;
+      return `the booked invoice could not be read; the refused content had ${sale.lines.length} line(s)`;
     }
-    const bookedLines = booked.lines ?? [];
-    const bookedQty = bookedLines.reduce((sum, line) => sum.plus(line.quantity), new Prisma.Decimal(0));
-    const incomingQty = sale.lines.reduce((sum, line) => sum.plus(new Prisma.Decimal(line.quantity || '0')), new Prisma.Decimal(0));
-    const parts = [
-      `total ${new Prisma.Decimal(booked.totalAmount ?? 0).toFixed(2)} vs ${incomingTotal}`,
-      `lines ${bookedLines.length} vs ${incomingLines}`,
-      `quantity ${bookedQty.toFixed(4)} vs ${incomingQty.toFixed(4)}`,
-    ];
+    const bookedByItem = new Map<string, { quantity: Prisma.Decimal; price: Prisma.Decimal }>();
+    for (const line of booked.lines ?? []) {
+      // A line that names no item is text: it has no identity to compare, so
+      // it is grouped under one key rather than dropped.
+      const itemId = line.itemId ?? 'text-line';
+      const previous = bookedByItem.get(itemId);
+      bookedByItem.set(itemId, {
+        quantity: (previous?.quantity ?? new Prisma.Decimal(0)).plus(line.quantity),
+        price: line.unitPrice,
+      });
+    }
+    const parts: string[] = [];
+    for (const itemId of new Set([...bookedByItem.keys(), ...incoming.keys()])) {
+      const was = bookedByItem.get(itemId);
+      const now = incoming.get(itemId);
+      if (!was || !now) {
+        parts.push(`${itemId} ${was ? 'was booked' : 'is new'}`);
+        continue;
+      }
+      if (!was.quantity.equals(now.quantity)) {
+        parts.push(`${itemId} quantity ${was.quantity.toFixed(4)} vs ${now.quantity.toFixed(4)}`);
+      }
+      if (!was.price.equals(now.price)) {
+        parts.push(`${itemId} price ${was.price.toFixed(2)} vs ${now.price.toFixed(2)}`);
+      }
+    }
+    if (parts.length === 0) return 'the same items, quantities and prices; the difference is elsewhere in the request';
     return parts.join('; ');
   }
 
@@ -858,7 +1009,10 @@ export class PosService {
     return row.branchId;
   }
 
-  private saleTotal(sale: PosSaleDto): Prisma.Decimal {
+  /// Quantity times price, line by line. The shop's own figure for a sale that
+  /// has no invoice yet - never a ledger amount, because it carries no discount
+  /// and no tax.
+  private tillTotal(sale: PosSaleDto): Prisma.Decimal {
     let total = new Prisma.Decimal(0);
     for (const line of sale.lines) {
       const quantity = new Prisma.Decimal(line.quantity || '0');

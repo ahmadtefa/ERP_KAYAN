@@ -28,11 +28,16 @@ class SaleQueue {
             .map((entry) => PosQueueEntry.fromJson(entry as Map<String, dynamic>))
             .toList();
       } on Object {
+        // The file is the only copy of somebody's takings. If it cannot be set
+        // aside, the till refuses to start rather than write over it.
         final aside = File('${file.path}.unreadable-${DateTime.now().millisecondsSinceEpoch}');
         try {
           await file.copy(aside.path);
-        } on Object {
-          // Losing the copy is bad; refusing to start the till is worse.
+        } on Object catch (error) {
+          throw StateError(
+            'ملف طابور البيع تالف وتعذّر نسخه جانبًا، فلن يُكتب فوقه. / '
+            'The sale queue file is unreadable and could not be copied aside, so it will not be overwritten: $error',
+          );
         }
         entries = <PosQueueEntry>[];
       }
@@ -44,6 +49,18 @@ class SaleQueue {
 
   final File _file;
   final List<PosQueueEntry> _entries;
+
+  /// One writer at a time. Two sales rung in the same instant - a scanner and a
+  /// button - must not each read the list, add their own line and write it
+  /// back, because the second write would erase the first sale.
+  Future<void> _tail = Future<void>.value();
+  int _writes = 0;
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final result = _tail.then((_) => action());
+    _tail = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   /// Sales the server has never answered for, oldest first.
   ///
@@ -68,30 +85,30 @@ class SaleQueue {
   int get attentionCount => needingAttention.length;
 
   /// Adds a rung sale. A key that is already queued is not queued twice.
-  Future<void> add(PosSale sale) async {
-    if (_entries.any((entry) => entry.sale.clientKey == sale.clientKey)) return;
-    _entries.add(PosQueueEntry(sale: sale));
-    await _save();
-  }
+  Future<void> add(PosSale sale) => _serialized(() async {
+        if (_entries.any((entry) => entry.sale.clientKey == sale.clientKey)) return;
+        _entries.add(PosQueueEntry(sale: sale));
+        await _save();
+      });
 
   /// Records what the server answered for one sale.
   ///
   /// A synced sale keeps its place in the file with its invoice number, so the
   /// till can answer "where is receipt 41?" a week later; it is simply no
   /// longer pending.
-  Future<void> applyResult(PosSaleResult result) async {
-    final index = _entries.indexWhere((entry) => entry.sale.clientKey == result.clientKey);
-    if (index < 0) return;
-    _entries[index] = _entries[index].withResult(result);
-    await _save();
-  }
+  Future<void> applyResult(PosSaleResult result) => _serialized(() async {
+        final index = _entries.indexWhere((entry) => entry.sale.clientKey == result.clientKey);
+        if (index < 0) return;
+        _entries[index] = _entries[index].withResult(result);
+        await _save();
+      });
 
   /// Forgets settled sales older than [before]. Called once a day, never in
   /// the middle of a shift.
-  Future<void> prune({required DateTime before}) async {
-    _entries.removeWhere((entry) => entry.settled && entry.settledAt != null && entry.settledAt!.isBefore(before));
-    await _save();
-  }
+  Future<void> prune({required DateTime before}) => _serialized(() async {
+        _entries.removeWhere((entry) => entry.settled && entry.settledAt != null && entry.settledAt!.isBefore(before));
+        await _save();
+      });
 
   Future<void> _save() async {
     final parent = _file.parent;
@@ -100,7 +117,10 @@ class SaleQueue {
       'version': 1,
       'sales': _entries.map((entry) => entry.toJson()).toList(growable: false),
     });
-    final temporary = File('${_file.path}.tmp');
+    // A name nobody else can pick: two writers, or two instances of the till,
+    // must never share a temporary file and rename half of each other's work.
+    _writes++;
+    final temporary = File('${_file.path}.tmp-$pid-$_writes-${DateTime.now().microsecondsSinceEpoch}');
     await temporary.writeAsString(body, flush: true);
     await temporary.rename(_file.path);
   }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
 
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -42,8 +42,10 @@ export class PosController {
   /// the one-time code the administrator read off the KAYAN screen instead.
   @Public()
   @Post('pair')
-  pair(@Body() dto: PairPosDeviceDto) {
-    return this.service.pair(dto);
+  pair(@Body() dto: PairPosDeviceDto, @Req() request: { ip?: string }) {
+    // The caller's address is part of the attempt limit: one address cannot
+    // walk through codes for every machine in the company.
+    return this.service.pair(dto, request.ip);
   }
 
   // ──────────────────────────────────────────────────── the till ──
