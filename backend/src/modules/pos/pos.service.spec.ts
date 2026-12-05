@@ -30,6 +30,7 @@ function deviceRow(overrides: Record<string, unknown> = {}) {
     nameEn: 'Till 1',
     warehouseId: WAREHOUSE,
     cashAccountId: 'cash-1',
+    bankAccountId: 'bank-1',
     customerId: CUSTOMER,
     userId: USER,
     allowOverIssue: true,
@@ -56,6 +57,8 @@ function build(options: {
   seen?: Record<string, unknown> | null;
   postError?: unknown;
   invoiceError?: unknown;
+  /// Which receipt the cash module refuses: by the account it is posted to.
+  failReceiptOn?: string;
 } = {}) {
   const tx = {
     salesInvoice: {
@@ -79,6 +82,7 @@ function build(options: {
         return Promise.resolve({});
       }),
     },
+    cashVoucher: { findFirst: jest.fn(async () => null) },
     posSyncBatch: { create: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
     item: {
       findMany: jest.fn(async () => [
@@ -121,6 +125,20 @@ function build(options: {
   };
   const notifications = { raiseSafely: jest.fn(async () => undefined) };
   const audit = { record: jest.fn(async () => undefined) };
+  let voucherCount = 0;
+  const cashVouchers = {
+    create: jest.fn(async (...args: unknown[]) => {
+      const dto = args[3] as { cashAccountId: string };
+      if (options.failReceiptOn && dto.cashAccountId === options.failReceiptOn) {
+        throw codedError('CASH_ACCOUNT_INACTIVE', 'That cash account is inactive');
+      }
+      voucherCount += 1;
+      return { id: `rv-${voucherCount}` };
+    }),
+    post: jest.fn(async () => ({})),
+    cancelDraft: jest.fn(async () => undefined),
+    reverse: jest.fn(async () => ({})),
+  };
 
   const service = new PosService(
     prisma as never,
@@ -128,8 +146,9 @@ function build(options: {
     stockDocuments as never,
     notifications as never,
     audit as never,
+    cashVouchers as never,
   );
-  return { service, prisma, sales, stockDocuments, notifications, audit, tx };
+  return { service, prisma, sales, stockDocuments, notifications, audit, tx, cashVouchers };
 }
 
 const codedError = (code: string, message = 'refused') =>
@@ -307,7 +326,7 @@ describe('pairing a till', () => {
       ),
     };
     const audit = { record: jest.fn(async () => undefined) };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, audit as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, audit as never, {} as never);
 
     const answer = await service.pair({ deviceCode: 'pos-01', pairingCode: 'abc12345' });
     expect(answer.username).toBe('pos-pos-01');
@@ -325,7 +344,7 @@ describe('pairing a till', () => {
         ]),
       },
     };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never);
     await expect(service.pair({ deviceCode: 'POS-01', pairingCode: 'WRONGCODE' })).rejects.toMatchObject({
       response: { code: 'POS_PAIRING_INVALID' },
     });
@@ -345,7 +364,7 @@ describe('revoking a till', () => {
         typeof input === 'function' ? (input as (t: unknown) => unknown)({}) : Promise.all(input as Array<Promise<unknown>>),
       ),
     };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never);
 
     await expect(service.revoke(COMPANY, 'admin-1', DEVICE)).resolves.toEqual({ id: DEVICE, revoked: true });
     expect(prisma.user.update).toHaveBeenCalledWith(
@@ -408,7 +427,7 @@ describe('one wrong sale in a batch', () => {
 describe('guessing a pairing code', () => {
   it('is stopped after ten wrong codes for one machine', async () => {
     const prisma = { posDevice: { findMany: jest.fn(async () => []) } };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never);
     for (let attempt = 0; attempt < 10; attempt += 1) {
       await expect(service.pair({ deviceCode: 'POS-09', pairingCode: 'WRONGCODE1' }, '10.0.0.5')).rejects.toMatchObject({
         response: { code: 'POS_PAIRING_INVALID' },
@@ -439,3 +458,102 @@ function canonical(value: unknown): string {
     .map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`);
   return `{${entries.join(',')}}`;
 }
+
+
+/// The money side of a sale: each synced sale settles its own invoice with a
+/// receipt per payment part. The invoice total is 500 in these tests.
+describe('settling a sale with the cash box and the bank', () => {
+  const paid = (overrides: Record<string, unknown> = {}) => sale({ cashAmount: '300', cardAmount: '200', ...overrides });
+
+  it('posts the card part to the bank account and the rest to the cash account', async () => {
+    const t = build();
+    const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [paid()] });
+
+    expect(result.sales[0]).toMatchObject({ status: 'SYNCED', invoiceId: 'inv-1' });
+    expect(t.cashVouchers.create).toHaveBeenCalledTimes(2);
+    const [cashCall, cardCall] = t.cashVouchers.create.mock.calls.map((call) => call[3]);
+    expect(cashCall).toMatchObject({
+      kind: 'RECEIPT',
+      cashAccountId: 'cash-1',
+      amount: '300.0000',
+      customerId: CUSTOMER,
+      allocations: [{ salesInvoiceId: 'inv-1', amount: '300.0000' }],
+    });
+    expect(cardCall).toMatchObject({
+      kind: 'RECEIPT',
+      cashAccountId: 'bank-1',
+      amount: '200.0000',
+      allocations: [{ salesInvoiceId: 'inv-1', amount: '200.0000' }],
+    });
+    expect(t.cashVouchers.post).toHaveBeenCalledTimes(2);
+    expect(t.prisma.posSale.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ settledAt: expect.any(Date) }) }),
+    );
+  });
+
+  it('settles a card-only sale entirely on the bank account', async () => {
+    const t = build();
+    await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [paid({ cashAmount: '0', cardAmount: '500' })] });
+    expect(t.cashVouchers.create).toHaveBeenCalledTimes(1);
+    expect(t.cashVouchers.create.mock.calls[0][3]).toMatchObject({ cashAccountId: 'bank-1', amount: '500.0000' });
+  });
+
+  it('uses the invoice total for the cash part when the till total differed', async () => {
+    const t = build();
+    await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [paid({ cashAmount: '290', cardAmount: '200' })] });
+    expect(t.cashVouchers.create.mock.calls[0][3]).toMatchObject({ cashAccountId: 'cash-1', amount: '300.0000' });
+  });
+
+  it('keeps no receipt half-posted: when the card receipt fails the cash receipt is reversed and the sale stays unsent', async () => {
+    const t = build({ failReceiptOn: 'bank-1' });
+    const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [paid()] });
+
+    // The invoice stays booked; the till is told to keep the sale and resend.
+    expect(result.sales[0]).toMatchObject({ status: 'SETTLING', invoiceId: 'inv-1', reason: 'CASH_ACCOUNT_INACTIVE' });
+    expect(t.cashVouchers.reverse).toHaveBeenCalledTimes(1);
+    expect(t.cashVouchers.reverse.mock.calls[0][2]).toBe('rv-1');
+    expect(t.prisma.posSale.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ settledAt: expect.any(Date) }) }),
+    );
+  });
+
+  it('finishes the receipts on the resend without booking a second invoice', async () => {
+    const t = build({
+      seen: { status: 'SYNCED', invoiceId: 'inv-1', reason: null, message: null, payloadHash: hashOf(paid()), cashVoucherId: null, cardVoucherId: null, settledAt: null },
+    });
+    const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b2', sales: [paid()] });
+    expect(result.sales[0]).toMatchObject({ status: 'SYNCED' });
+    expect(t.sales.createInTransaction).not.toHaveBeenCalled();
+    expect(t.cashVouchers.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not post a receipt twice once the sale is settled', async () => {
+    const t = build({
+      seen: { status: 'SYNCED', invoiceId: 'inv-1', reason: null, message: null, payloadHash: hashOf(paid()), cashVoucherId: 'rv-1', cardVoucherId: 'rv-2', settledAt: new Date() },
+    });
+    const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b3', sales: [paid()] });
+    expect(result.sales[0]).toMatchObject({ status: 'SYNCED' });
+    expect(t.cashVouchers.create).not.toHaveBeenCalled();
+  });
+
+  it('waits, without losing the sale, when a card part has no bank account to land on', async () => {
+    const t = build({ device: deviceRow({ bankAccountId: null }) });
+    const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [paid()] });
+    expect(result.sales[0]).toMatchObject({ status: 'SETTLING', reason: 'POS_BANK_ACCOUNT_MISSING' });
+    expect(t.cashVouchers.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses to settle a card amount larger than the invoice', async () => {
+    const t = build();
+    const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [paid({ cardAmount: '600' })] });
+    expect(result.sales[0]).toMatchObject({ status: 'SETTLING', reason: 'POS_CARD_EXCEEDS_TOTAL' });
+    expect(t.cashVouchers.create).not.toHaveBeenCalled();
+  });
+
+  it('leaves a sale with no payment figures exactly as before', async () => {
+    const t = build();
+    const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+    expect(result.sales[0]).toMatchObject({ status: 'SYNCED' });
+    expect(t.cashVouchers.create).not.toHaveBeenCalled();
+  });
+});

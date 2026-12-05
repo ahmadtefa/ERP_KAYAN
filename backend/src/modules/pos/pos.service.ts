@@ -7,6 +7,7 @@ import * as argon2 from 'argon2';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ROLE_CATALOGUE } from '../../../prisma/role-catalogue';
+import { CashVouchersService } from '../cash/cash-vouchers.service';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { POS_STOCK_DIFFERENCE } from '../notifications/notification-kinds';
@@ -25,7 +26,9 @@ const PAIRING_MINUTES = 30;
 /// The till's own money, per sale, after the server has had its say.
 export interface PosSaleResult {
   clientKey: string;
-  status: 'SYNCED' | 'HELD' | 'REFUSED';
+  /// SETTLING: the invoice exists and is posted, but its receipts could not be
+  /// posted yet. Not final: the till keeps the sale and sends it again.
+  status: 'SYNCED' | 'HELD' | 'REFUSED' | 'SETTLING';
   invoiceId: string | null;
   invoiceNumber: string | null;
   /// Machine-readable reason for a held or refused sale.
@@ -42,6 +45,7 @@ interface DeviceRow {
   nameEn: string;
   warehouseId: string;
   cashAccountId: string;
+  bankAccountId: string | null;
   customerId: string;
   userId: string;
   allowOverIssue: boolean;
@@ -118,6 +122,7 @@ export class PosService {
     private readonly stockDocuments: StockDocumentsService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly cashVouchers: CashVouchersService,
   ) {}
 
   private async ensureDeviceRole(companyId: string): Promise<{ id: string } | null> {
@@ -182,6 +187,19 @@ export class PosService {
     });
     if (!cashAccount) throw new BadRequestException({ code: 'POS_CASH_ACCOUNT_MISSING', message: 'الخزينة غير موجودة. / That cash account does not exist.' });
     if (!cashAccount.isActive) throw new BadRequestException({ code: 'POS_CASH_ACCOUNT_INACTIVE', message: 'الخزينة موقوفة. / That cash account is inactive.' });
+    if (dto.bankAccountId) {
+      const bank = await this.prisma.cashAccount.findFirst({
+        where: { id: dto.bankAccountId, companyId, deletedAt: null },
+        select: { id: true, isActive: true, kind: true, branchId: true },
+      });
+      if (!bank || bank.kind !== 'BANK') {
+        throw new BadRequestException({ code: 'POS_BANK_ACCOUNT_MISSING', message: 'حساب البنك غير موجود أو ليس حساب بنك. / That bank account does not exist or is not a bank account.' });
+      }
+      if (!bank.isActive) throw new BadRequestException({ code: 'POS_BANK_ACCOUNT_INACTIVE', message: 'حساب البنك موقوف. / That bank account is inactive.' });
+      if (bank.branchId && bank.branchId !== branchId) {
+        throw new BadRequestException({ code: 'POS_BANK_ACCOUNT_BRANCH', message: 'حساب البنك تابع لفرع آخر. / That bank account belongs to another branch.' });
+      }
+    }
     if (cashAccount.branchId && cashAccount.branchId !== branchId) {
       throw new BadRequestException({ code: 'POS_CASH_ACCOUNT_OTHER_BRANCH', message: 'الخزينة تابعة لفرع آخر. / That cash account belongs to another branch.' });
     }
@@ -259,6 +277,7 @@ export class PosService {
           nameEn: dto.nameEn,
           warehouseId: dto.warehouseId,
           cashAccountId: dto.cashAccountId,
+          bankAccountId: dto.bankAccountId ?? null,
           customerId: customer.id,
           userId: user.id,
           allowOverIssue: dto.allowOverIssue ?? true,
@@ -266,7 +285,7 @@ export class PosService {
           pairingExpiresAt: new Date(Date.now() + PAIRING_MINUTES * 60_000),
           createdBy: actorId,
         },
-        select: { id: true, code: true, nameAr: true, nameEn: true, warehouseId: true, cashAccountId: true, customerId: true, userId: true, allowOverIssue: true, branchId: true },
+        select: { id: true, code: true, nameAr: true, nameEn: true, warehouseId: true, cashAccountId: true, bankAccountId: true, customerId: true, userId: true, allowOverIssue: true, branchId: true },
       });
       return { device, username };
     });
@@ -513,13 +532,22 @@ export class PosService {
 
     const seen = await this.prisma.posSale.findUnique({
       where: { companyId_deviceId_clientKey: { companyId, deviceId: device.id, clientKey: sale.clientKey } },
-      select: { status: true, invoiceId: true, reason: true, message: true, payloadHash: true },
+      select: {
+        status: true, invoiceId: true, reason: true, message: true, payloadHash: true,
+        cashVoucherId: true, cardVoucherId: true, settledAt: true,
+      },
     });
     if (seen) {
       if (seen.payloadHash !== payloadHash) {
         return this.recordRefusedReuse(companyId, device, userId, sale, payloadHash, seen);
       }
-      return this.resultFor(companyId, sale.clientKey, seen);
+      const answer = await this.resultFor(companyId, sale.clientKey, seen);
+      // A sale whose invoice is booked but whose receipts are not: this
+      // arrival is the retry that finishes them.
+      if (seen.status === 'SYNCED' && seen.invoiceId && !seen.settledAt && this.hasPayment(sale)) {
+        return this.settle(companyId, device, userId, sale, answer, seen);
+      }
+      return answer;
     }
 
     // The till's own arithmetic, used only while no invoice exists: a held or
@@ -589,7 +617,146 @@ export class PosService {
 
     const result: PosSaleResult = { clientKey: sale.clientKey, status: 'SYNCED', invoiceId, invoiceNumber, reason: null, message: null };
     await this.remember(companyId, device, sale, bookedTotal, payloadHash, result);
-    return result;
+    if (!this.hasPayment(sale)) return result;
+    return this.settle(companyId, device, userId, sale, result, { cashVoucherId: null, cardVoucherId: null, settledAt: null });
+  }
+
+  private hasPayment(sale: PosSaleDto): boolean {
+    return new Prisma.Decimal(sale.cardAmount || '0').plus(new Prisma.Decimal(sale.cashAmount || '0')).greaterThan(0);
+  }
+
+  /// Posts the receipts that settle a booked invoice: the card part to the
+  /// device's bank account and the rest to its cash account. A failure here
+  /// never undoes the invoice and never blocks the till: the answer is
+  /// SETTLING, the till keeps the sale queued, and the next sync tries again.
+  private async settle(
+    companyId: string,
+    device: DeviceRow,
+    userId: string,
+    sale: PosSaleDto,
+    answer: PosSaleResult,
+    state: { cashVoucherId: string | null; cardVoucherId: string | null; settledAt: Date | null },
+  ): Promise<PosSaleResult> {
+    if (state.settledAt) return answer;
+    try {
+      await this.postReceipts(companyId, device, userId, sale, answer.invoiceId as string, state);
+      return answer;
+    } catch (error) {
+      return {
+        ...answer,
+        status: 'SETTLING',
+        reason: this.codeOf(error, 'POS_SETTLEMENT_FAILED'),
+        message: this.messageOf(error, 'الفاتورة اتسجلت لكن سند القبض لسه ماتسجلش. هيتحاول تاني تلقائيًا. / The invoice is booked but its receipt is not posted yet; it will be tried again.'),
+      };
+    }
+  }
+
+  private async postReceipts(
+    companyId: string,
+    device: DeviceRow,
+    userId: string,
+    sale: PosSaleDto,
+    invoiceId: string,
+    state: { cashVoucherId: string | null; cardVoucherId: string | null },
+  ) {
+    const invoice = await this.prisma.salesInvoice.findFirst({
+      where: { id: invoiceId, companyId },
+      select: { totalAmount: true },
+    });
+    if (!invoice) {
+      throw new BadRequestException({ code: 'POS_INVOICE_MISSING', message: 'الفاتورة غير موجودة. / The invoice does not exist.' });
+    }
+    const total = new Prisma.Decimal(invoice.totalAmount);
+    const card = new Prisma.Decimal(sale.cardAmount || '0');
+    if (card.greaterThan(total)) {
+      throw new BadRequestException({
+        code: 'POS_CARD_EXCEEDS_TOTAL',
+        message: `مبلغ الكارت ${card.toFixed(2)} أكبر من إجمالي الفاتورة ${total.toFixed(2)}. / The card amount ${card.toFixed(2)} is more than the invoice total ${total.toFixed(2)}.`,
+      });
+    }
+    // The invoice total decides: card as charged, cash the remainder, so the
+    // two receipts always settle exactly the invoice.
+    const cash = total.minus(card);
+    if (card.greaterThan(0) && !device.bankAccountId) {
+      throw new BadRequestException({
+        code: 'POS_BANK_ACCOUNT_MISSING',
+        message: 'الجهاز مالوش حساب بنك لمبلغ الكارت. حدد حساب بنك للجهاز في كيان. / This till has no bank account for the card part; set one on the device in KAYAN.',
+      });
+    }
+
+    const reference = (part: string) => `${sale.clientKey}:${part}`.slice(0, 120);
+    const key = { companyId_deviceId_clientKey: { companyId, deviceId: device.id, clientKey: sale.clientKey } };
+    const made: Array<'cash' | 'card'> = [];
+    try {
+      if (cash.greaterThan(0) && !state.cashVoucherId) {
+        state.cashVoucherId = await this.receipt(companyId, device, userId, sale, invoiceId, device.cashAccountId, cash, reference('CASH'));
+        made.push('cash');
+        await this.prisma.posSale.update({ where: key, data: { cashVoucherId: state.cashVoucherId, cashAmount: cash, cardAmount: card } });
+      }
+      if (card.greaterThan(0) && !state.cardVoucherId) {
+        state.cardVoucherId = await this.receipt(companyId, device, userId, sale, invoiceId, device.bankAccountId as string, card, reference('CARD'));
+        made.push('card');
+        await this.prisma.posSale.update({ where: key, data: { cardVoucherId: state.cardVoucherId } });
+      }
+    } catch (error) {
+      // Nothing half-posted: a receipt this attempt posted is reversed when
+      // its partner failed. If even that fails, its id stays on the sale so
+      // the retry reuses it instead of posting a second one.
+      for (const part of made) {
+        const id = part === 'cash' ? state.cashVoucherId : state.cardVoucherId;
+        if (!id) continue;
+        try {
+          await this.cashVouchers.reverse(companyId, userId, id, 'POS settlement failed; reversed so the sale can be retried');
+          if (part === 'cash') state.cashVoucherId = null; else state.cardVoucherId = null;
+          await this.prisma.posSale.update({ where: key, data: part === 'cash' ? { cashVoucherId: null } : { cardVoucherId: null } });
+        } catch {
+          // kept on purpose
+        }
+      }
+      throw error;
+    }
+    await this.prisma.posSale.update({ where: key, data: { settledAt: new Date(), cashAmount: cash, cardAmount: card } });
+  }
+
+  private async receipt(
+    companyId: string,
+    device: DeviceRow,
+    userId: string,
+    sale: PosSaleDto,
+    invoiceId: string,
+    cashAccountId: string,
+    amount: Prisma.Decimal,
+    reference: string,
+  ): Promise<string> {
+    // A receipt posted by an earlier attempt whose id was never saved (the
+    // process died between the two) is found by its reference, not repeated.
+    const earlier = await this.prisma.cashVoucher.findFirst({
+      where: { companyId, reference, deletedAt: null, status: 'POSTED' as never },
+      select: { id: true },
+    });
+    if (earlier) return earlier.id;
+    const created = await this.cashVouchers.create(companyId, device.branchId, userId, {
+      kind: 'RECEIPT',
+      cashAccountId,
+      voucherDate: sale.invoiceDate,
+      amount: amount.toFixed(4),
+      customerId: device.customerId,
+      reference,
+      description: `POS ${device.code} ${sale.receiptNumber ?? sale.clientKey}`,
+      allocations: [{ salesInvoiceId: invoiceId, amount: amount.toFixed(4) }],
+    });
+    const id = (created as { id: string }).id;
+    try {
+      await this.cashVouchers.post(companyId, userId, id);
+    } catch (error) {
+      try {
+        await this.cashVouchers.cancelDraft(companyId, userId, id);
+      } catch {
+        // a leftover draft is visible on the vouchers screen
+      }
+      throw error;
+    }
+    return id;
   }
 
   private async createInvoice(companyId: string, device: DeviceRow, userId: string, sale: PosSaleDto) {
@@ -665,7 +832,7 @@ export class PosService {
     const wanted = new Map<string, Prisma.Decimal>();
     for (const line of sale.lines) {
       const quantity = new Prisma.Decimal(line.quantity || '0');
-      if (!quantity.isPositive()) continue;
+      if (!quantity.greaterThan(0)) continue;
       wanted.set(line.itemId, (wanted.get(line.itemId) ?? new Prisma.Decimal(0)).plus(quantity));
     }
     if (wanted.size === 0) return [];
@@ -692,7 +859,7 @@ export class PosService {
         // The cost the shelf averages, so the adjustment does not invent a
         // valuation: a shelf with nothing on it falls back to the item's own
         // purchase price, and zero only when neither is known.
-        const unitCost = row && row.quantity.isPositive()
+        const unitCost = row && row.quantity.greaterThan(0)
           ? row.value.dividedBy(row.quantity).toDecimalPlaces(4)
           : item.purchasePrice ?? new Prisma.Decimal(0);
         short.push({ itemId: item.id, code: item.code, nameAr: item.nameAr, quantity: need.minus(have), unitCost });
@@ -1007,7 +1174,7 @@ export class PosService {
       where: { userId, companyId },
       select: {
         id: true, companyId: true, branchId: true, code: true, nameAr: true, nameEn: true,
-        warehouseId: true, cashAccountId: true, customerId: true, userId: true, allowOverIssue: true, revokedAt: true,
+        warehouseId: true, cashAccountId: true, bankAccountId: true, customerId: true, userId: true, allowOverIssue: true, revokedAt: true,
       },
     });
     if (!device) {

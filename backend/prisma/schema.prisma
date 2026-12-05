@@ -3519,6 +3519,9 @@ model PosDevice {
   /// Everything a sale from this till lands on.
   warehouseId   String @db.Uuid
   cashAccountId String @db.Uuid
+  /// Where the card part of a sale lands (a bank cash account). Optional: a
+  /// till that only takes cash does not need one.
+  bankAccountId String? @db.Uuid
   customerId    String @db.Uuid
   /// The account the machine signs in as (role POS_DEVICE).
   userId String @db.Uuid
@@ -3569,6 +3572,14 @@ model PosSale {
   /// yet so the till's figures are never lost.
   soldAt      DateTime
   totalAmount Decimal  @db.Decimal(19, 4)
+  /// How the customer paid, as the till sent it, and the receipts that settle
+  /// the invoice. A sale with no amounts is not settled by the till; with
+  /// amounts it is settled once `settledAt` is set.
+  cashAmount    Decimal?  @db.Decimal(19, 4)
+  cardAmount    Decimal?  @db.Decimal(19, 4)
+  cashVoucherId String?   @db.Uuid
+  cardVoucherId String?   @db.Uuid
+  settledAt     DateTime?
   /// A second arrival of the same key with different content is refused, not
   /// booked. The refusal is kept on the same row because the key is unique:
   /// how many times it happened, the fingerprint of the refused content, a

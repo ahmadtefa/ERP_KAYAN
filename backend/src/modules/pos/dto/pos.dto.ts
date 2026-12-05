@@ -30,6 +30,10 @@ export class RegisterPosDeviceDto {
   /// A sale larger than the shelf holds: true posts it and books the
   /// difference, false holds it for a person. Omitted means true.
   @IsOptional() @IsBoolean() allowOverIssue?: boolean;
+  /// Where the card part of a sale lands: a bank cash account. Omitted means
+  /// this till takes cash only, and a sale with a card part waits until one
+  /// is set.
+  @IsOptional() @IsUUID() bankAccountId?: string;
 }
 
 export class PairPosDeviceDto {
@@ -67,6 +71,13 @@ export class PosSaleDto {
   @IsOptional() @IsString() discountPercent?: string;
   @IsOptional() @IsString() discountAmount?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  /// How the customer paid: the card part, as the card machine charged it.
+  /// The cash part is whatever the invoice total leaves, so the two always
+  /// settle exactly the invoice.
+  @IsOptional() @IsString() @Matches(/^\d{1,12}(\.\d{1,4})?$/) cardAmount?: string;
+  /// What the till kept in the drawer. Informational: the server settles the
+  /// invoice total minus the card part in cash.
+  @IsOptional() @IsString() @Matches(/^\d{1,12}(\.\d{1,4})?$/) cashAmount?: string;
 }
 
 export class SyncPosSalesDto {

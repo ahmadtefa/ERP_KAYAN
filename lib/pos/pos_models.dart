@@ -87,9 +87,8 @@ class PosSale {
 
   /// How the customer paid, kept on the till: the cash that stays in the
   /// drawer and the amount that went through the card machine. They add up to
-  /// [total]. These are NOT in [toRequest] yet: the server does not take them
-  /// until it learns to book card sales on the bank account, and sending a
-  /// field it does not know would make it refuse the sale.
+  /// [total]. Both go to the server, which posts a receipt for each part:
+  /// the card part to the till's bank account, the rest to its cash account.
   final String? cashAmount;
   final String? cardAmount;
 
@@ -103,13 +102,13 @@ class PosSale {
         if (soldAt.isNotEmpty) 'soldAt': soldAt,
         'lines': lines.map((line) => line.toRequest()).toList(growable: false),
         if (notes != null && notes!.isNotEmpty) 'notes': notes,
+        if (cashAmount != null) 'cashAmount': cashAmount,
+        if (cardAmount != null) 'cardAmount': cardAmount,
       };
 
   Map<String, dynamic> toJson() => {
         ...toRequest(),
         'lines': lines.map((line) => line.toJson()).toList(growable: false),
-        if (cashAmount != null) 'cashAmount': cashAmount,
-        if (cardAmount != null) 'cardAmount': cardAmount,
       };
 }
 

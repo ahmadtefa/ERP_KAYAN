@@ -129,4 +129,37 @@ void main() {
     // 0.10 * 3 three times is 0.9000000000000001 in binary floating point.
     expect(ticket.total.compareTo(Decimal.parse('0.9')), 0);
   });
+
+  test('a sale whose receipts are not posted yet stays pending and is sent again', () async {
+    final queue = await SaleQueue.open(file);
+    await queue.add(sale('POS-01-000001'));
+    await queue.applyResult(const PosSaleResult(
+      clientKey: 'POS-01-000001',
+      status: 'SETTLING',
+      invoiceId: 'inv-1',
+      invoiceNumber: 'SI-000001',
+      reason: 'POS_BANK_ACCOUNT_MISSING',
+    ));
+    expect(queue.unsentCount, 1);
+    expect(queue.attentionCount, 0);
+
+    await queue.applyResult(const PosSaleResult(clientKey: 'POS-01-000001', status: 'SYNCED', invoiceId: 'inv-1'));
+    expect(queue.unsentCount, 0);
+  });
+
+  test('the payment split travels to the server with the sale', () {
+    final ticket = PosSale(
+      clientKey: 'POS-01-000010',
+      receiptNumber: 'R-10',
+      invoiceDate: '2026-12-05',
+      soldAt: '2026-12-05T10:00:00.000Z',
+      cashAmount: '100',
+      cardAmount: '187.5',
+      lines: [PosLine(itemId: 'item-1', code: 'IT-1', nameAr: 'صنف', quantity: '1', unitPrice: '287.50')],
+    );
+    final request = ticket.toRequest();
+    expect(request['cashAmount'], '100');
+    expect(request['cardAmount'], '187.5');
+    expect(PosSale.fromJson(ticket.toJson()).cardAmount, '187.5');
+  });
 }

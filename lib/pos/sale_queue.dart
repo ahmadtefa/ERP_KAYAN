@@ -163,9 +163,12 @@ class PosQueueEntry {
   bool get settled => status == 'SYNCED';
   bool get needsPerson => status == 'HELD' || status == 'REFUSED';
 
+  /// SETTLING means the invoice is booked but its receipts are not posted yet:
+  /// the sale stays pending and is sent again, with the reason kept for the
+  /// screen. Every other answer is final.
   PosQueueEntry withResult(PosSaleResult result) => PosQueueEntry(
         sale: sale,
-        status: result.status,
+        status: result.status == 'SETTLING' ? 'PENDING' : result.status,
         invoiceId: result.invoiceId,
         invoiceNumber: result.invoiceNumber,
         reason: result.reason,
