@@ -545,8 +545,15 @@ class LocalBackend {
   );
 
   /// Turns what a person typed ("192.168.1.20", "pc-office:3000",
-  /// "http://192.168.1.20:3000") into `http://host:port`, or null when it
-  /// cannot be an address. The port defaults to 3000.
+  /// "http://192.168.1.20:3000", "https://erp.example.com") into an address, or
+  /// null when it cannot be an address.
+  ///
+  /// A typed port is always kept. Without one: `http` means this program's
+  /// default port 3000 on the office network, while `https` means the ordinary
+  /// HTTPS port, because an address on the internet that someone had to write
+  /// by hand ("https://company.example.com") is a reverse proxy or a relay,
+  /// never this program's 3000. Appending 3000 to such an address produced
+  /// "cannot reach the main computer" for a server that was answering fine.
   static String? normalizeServerAddress(String raw) {
     var text = raw.trim();
     if (text.isEmpty || text.contains(RegExp(r'\s'))) return null;
@@ -555,9 +562,14 @@ class LocalBackend {
     if (uri == null || uri.host.isEmpty) return null;
     if (uri.scheme != 'http' && uri.scheme != 'https') return null;
     if (uri.path.isNotEmpty && uri.path != '/') return null;
-    final port = uri.hasPort ? uri.port : 3000;
+    final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
+    if (!uri.hasPort) {
+      if (uri.scheme == 'https') return 'https://$host';
+      return 'http://$host:3000';
+    }
+    final port = uri.port;
     if (port < 1 || port > 65535) return null;
-    return '${uri.scheme}://${uri.host.contains(':') ? '[${uri.host}]' : uri.host}:$port';
+    return '${uri.scheme}://$host:$port';
   }
 
   /// The server address this machine is a client of, or null when it runs its
@@ -605,9 +617,11 @@ class LocalBackend {
 
   static String _remoteUnreachable(String address) =>
       'تعذّر الاتصال بالجهاز الرئيسي على $address. تأكد أن الجهاز الرئيسي يعمل وأن البرنامج مفتوح عليه، '
-      'وأن العنوان صحيح، وأن الجهازين على نفس الشبكة وأن جدار الحماية يسمح بالمنفذ، ثم أعد المحاولة. / '
+      'وأن العنوان صحيح، ثم أعد المحاولة. إن كان العنوان على الشبكة المحلية فتحقّق أيضًا أن الجهازين على نفس الشبكة '
+      'وأن جدار الحماية يسمح بالمنفذ؛ وإن كان عنوانًا على الإنترنت فتحقّق أن النفق أو الخادم الوسيط متصل. / '
       'Could not reach the main computer at $address. Check that the main computer is on with the program running, '
-      'that the address is correct, that both computers are on the same network and that the firewall allows the port, then try again.';
+      'and that the address is correct, then try again. On a local address also check that both computers are on the '
+      'same network and that the firewall allows the port; on an internet address check that the tunnel or the relay is connected.';
 
   static Future<LocalBackendStatus> _connectToRemote(String address) async {
     var health = await _healthAt(address);
