@@ -363,12 +363,22 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('المروه', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w600)),
-                    Text('KAYAN · كاشير', style: TextStyle(color: Color(0xFFB9C6D8), fontSize: 13)),
-                  ],
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'المروه',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        'KAYAN · كاشير',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Color(0xFFB9C6D8), fontSize: 13),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
