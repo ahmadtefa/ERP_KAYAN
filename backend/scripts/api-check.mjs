@@ -173,7 +173,8 @@ async function main() {
 
   // ───────────────────────────────────────────── 5. refuse a bad upload
   const form = new FormData();
-  form.append('confirm', 'true');
+  form.append('password', PASSWORD);
+  form.append('confirmation', 'RESTORE');
   form.append('file', new Blob(['this is not a dump at all']), 'bogus.dump');
   const refused = await call('/backup/full/restore', { method: 'POST', body: form });
   check(
@@ -183,20 +184,22 @@ async function main() {
   );
 
   const noConfirm = new FormData();
+  noConfirm.append('password', PASSWORD);
   noConfirm.append('file', new Blob([bytes]), 'restored.dump');
   const unconfirmed = await call('/backup/full/restore', {
     method: 'POST',
     body: noConfirm,
   });
   check(
-    'a restore without confirm=true is refused',
+    'a restore without the typed word RESTORE is refused',
     unconfirmed.status === 400,
     unconfirmed.data?.detail ?? `status ${unconfirmed.status}`,
   );
 
   // ───────────────────────────────────────────────────────── 6. restore
   const upload = new FormData();
-  upload.append('confirm', 'true');
+  upload.append('password', PASSWORD);
+  upload.append('confirmation', 'RESTORE');
   upload.append('file', new Blob([bytes]), 'restored.dump');
   const restored = await call('/backup/full/restore', {
     method: 'POST',

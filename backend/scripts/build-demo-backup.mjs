@@ -409,7 +409,8 @@ async function main() {
     if (!targetToken) throw new Error('Destination administrator could not sign in before the full restore');
 
     const form = new FormData();
-    form.append('confirm', 'true');
+    form.append('password', 'CI-Restore-Password-12345');
+    form.append('confirmation', 'RESTORE');
     form.append('file', new Blob([bytes]), name || 'kayan-demo.dump');
     const response = await fetch(`${restoreBase}/backup/full/restore`, {
       method: 'POST',

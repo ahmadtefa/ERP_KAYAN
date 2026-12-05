@@ -1359,7 +1359,7 @@ async function main() {
 
     const restored = await api('/backup/full/restore', {
       method: 'POST',
-      json: { fileName: name, confirm: true },
+      json: { fileName: name, password: PASSWORD, confirmation: 'RESTORE' },
     });
     check(
       'the backup can be restored, and the restore reports what it put back',
