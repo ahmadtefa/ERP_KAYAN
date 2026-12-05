@@ -145,6 +145,36 @@ export async function toXlsx(
     }
   }
 
+  // Extra blocks: their own heading, their own header row, their own rows.
+  for (const section of table.sections ?? []) {
+    sheet.addRow([]);
+    const sectionTitle = sheet.addRow([
+      lang === 'ar' ? section.titleAr : section.titleEn,
+    ]);
+    sectionTitle.font = { bold: true, size: 12 };
+    sheet.mergeCells(sectionTitle.number, 1, sectionTitle.number, columnCount);
+    const sectionHeader = sheet.addRow(
+      section.columns.map((column) => (lang === 'ar' ? column.labelAr : column.labelEn)),
+    );
+    sectionHeader.font = { bold: true };
+    sectionHeader.eachCell((cell) => {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF7' } };
+      cell.border = { bottom: { style: 'thin', color: { argb: 'FF9AA7B8' } } };
+    });
+    for (const row of section.rows) {
+      sheet.addRow(
+        section.columns.map((column) => {
+          const raw = row[column.key];
+          if (column.numeric) {
+            const parsed = numberOf(raw);
+            if (parsed !== null) return parsed;
+          }
+          return textOf(raw);
+        }),
+      );
+    }
+  }
+
   // Dates are shown the way a person writes them, and flags are centred.
   const dateColumns = table.columns
     .map((column, index) => ({ column, index: index + 1 }))
@@ -276,6 +306,17 @@ export function toCsv(
     lines.push(csvRow([lang === 'ar' ? total.labelAr : total.labelEn, total.value]));
   }
 
+  for (const section of table.sections ?? []) {
+    lines.push('');
+    lines.push(csvRow([lang === 'ar' ? section.titleAr : section.titleEn]));
+    lines.push(
+      csvRow(section.columns.map((c) => (lang === 'ar' ? c.labelAr : c.labelEn))),
+    );
+    for (const row of section.rows) {
+      lines.push(csvRow(section.columns.map((c) => textOf(row[c.key]))));
+    }
+  }
+
   if (table.notes.length) {
     lines.push('');
     for (const note of table.notes) {
@@ -370,6 +411,40 @@ export function toPrintHtml(
     )
     .join('');
 
+  const sectionsHtml = (table.sections ?? [])
+    .map((section) => {
+      const sectionHead = section.columns
+        .map(
+          (column) =>
+            `<th class="${column.numeric ? 'num' : ''}">${
+              rtl ? column.labelAr : column.labelEn
+            }</th>`,
+        )
+        .join('');
+      const sectionBody = section.rows
+        .map(
+          (row) =>
+            '<tr>' +
+            section.columns
+              .map((column) => {
+                const raw = textOf(row[column.key]);
+                const value = escapeHtml(
+                  column.numeric && !isCounterColumn(column) ? printNumber(raw) : raw,
+                );
+                return `<td class="${column.numeric ? 'num' : ''}"${column.numeric ? ' dir="ltr"' : ''}>${value || '—'}</td>`;
+              })
+              .join('') +
+            '</tr>',
+        )
+        .join('');
+      return `<h2 class="section-title">${escapeHtml(rtl ? section.titleAr : section.titleEn)}</h2>
+    <table>
+      <thead><tr>${sectionHead}</tr></thead>
+      <tbody>${sectionBody || `<tr><td colspan="${section.columns.length}">${rtl ? 'لا توجد بيانات' : 'No data'}</td></tr>`}</tbody>
+    </table>`;
+    })
+    .join('');
+
   const notes = table.notes
     .map((note) => `<li>${escapeHtml(rtl ? note.ar : note.en)}</li>`)
     .join('');
@@ -414,6 +489,7 @@ export function toPrintHtml(
   tbody tr:nth-child(even) { background: #fafbfd; }
   .num { text-align: ${rtl ? 'left' : 'right'}; font-variant-numeric: tabular-nums; white-space: nowrap; unicode-bidi: isolate; }
   tfoot th, tfoot td { background: #f0f3f8; font-weight: 700; }
+  .section-title { font-size: 15px; margin: 20px 0 6px; }
   .notes { margin-top: 14px; font-size: 12px; color: #666; }
   .notes ul { margin: 6px 0 0; padding-inline-start: 18px; }
   .stamp { margin-top: 18px; font-size: 11px; color: #888; }
@@ -464,6 +540,7 @@ export function toPrintHtml(
       }</td></tr>`}</tbody>
       ${totals ? `<tfoot>${totals}</tfoot>` : ''}
     </table>
+    ${sectionsHtml}
     ${notes ? `<div class="notes"><ul>${notes}</ul></div>` : ''}
     <div class="stamp">${rtl ? 'أُنشئ في' : 'Generated'} ${stamp}</div>
     <div class="print-foot">${escapeHtml(companyName)} — ${escapeHtml(title)} — ${stamp}</div>

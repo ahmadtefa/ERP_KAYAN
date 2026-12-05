@@ -366,6 +366,17 @@ export function stockTakeVarianceTable(report: {
     surplusValue?: string | null;
     netValue?: string | null;
   };
+  /// Lines nobody counted, in a partial count. They keep their quantity and
+  /// post no difference, so they are printed apart from the differences
+  /// instead of being left out of the sheet the reviewer signs.
+  uncounted?: Array<{
+    documentNumber?: string | null;
+    itemCode?: string | null;
+    itemNameEn?: string | null;
+    itemNameAr?: string | null;
+    unit?: string | null;
+    systemQuantity?: string | null;
+  }>;
 }): ReportTable {
   const columns = [
     { key: 'documentNumber', labelEn: 'Count', labelAr: 'الجرد', width: 14 },
@@ -441,6 +452,14 @@ export function stockTakeVarianceTable(report: {
     });
   }
 
+  const uncountedRows = (report.uncounted ?? []).map((row) => ({
+    documentNumber: row.documentNumber ?? '',
+    itemCode: row.itemCode ?? '',
+    itemName: row.itemNameEn || row.itemNameAr || '',
+    unit: row.unit ?? '',
+    systemQuantity: row.systemQuantity ?? '',
+  }));
+
   return {
     slug: 'stock-take-variance',
     titleEn: 'Stock-take differences',
@@ -450,5 +469,21 @@ export function stockTakeVarianceTable(report: {
     rows,
     totals,
     notes: [],
+    sections: uncountedRows.length
+      ? [
+          {
+            titleEn: 'Items not counted',
+            titleAr: 'أصناف لم تُعدّ',
+            columns: [
+              { key: 'documentNumber', labelEn: 'Count', labelAr: 'الجرد', width: 14 },
+              { key: 'itemCode', labelEn: 'Item code', labelAr: 'كود الصنف', width: 14 },
+              { key: 'itemName', labelEn: 'Item', labelAr: 'الصنف', width: 30 },
+              { key: 'unit', labelEn: 'Unit', labelAr: 'الوحدة', width: 12 },
+              { key: 'systemQuantity', labelEn: 'System quantity', labelAr: 'الكمية النظامية', numeric: true, width: 14 },
+            ],
+            rows: uncountedRows,
+          },
+        ]
+      : [],
   };
 }

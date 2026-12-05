@@ -115,6 +115,22 @@ export function applyPriceVisibility<T extends ReportTable>(
       for (const key of Object.keys(next)) if (hiddenKeys.has(key) || hidden(key, '')) delete next[key];
       return next;
     }),
+    // A second block on the sheet is the same kind of table: a cost column in
+    // it hides by the same rule, or the block becomes a way round the rule.
+    sections: source.sections?.map((section) => {
+      const sectionHidden = new Set(section.columns
+        .filter(column => hidden(column.key, column.labelEn + ' ' + column.labelAr))
+        .map(column => column.key));
+      return {
+        ...section,
+        columns: section.columns.filter((column) => !sectionHidden.has(column.key)),
+        rows: section.rows.map((row) => {
+          const next = { ...row };
+          for (const key of Object.keys(next)) if (sectionHidden.has(key)) delete next[key];
+          return next;
+        }),
+      };
+    }),
     totals: source.totals.filter((total) => {
       const labels = total.labelEn + ' ' + total.labelAr;
       if ((!showSalePrice || !showCost) && PROFIT_LABEL.test(labels)) return false;

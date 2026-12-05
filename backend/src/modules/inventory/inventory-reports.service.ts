@@ -1053,7 +1053,15 @@ export class InventoryReportsService {
     const sessionIds = [...new Set(documents.map((d) => (d as { stockTakeSessionId?: string | null }).stockTakeSessionId).filter((v): v is string => !!v))];
     const sessionLines = sessionIds.length === 0 ? [] : await this.prisma.stockTakeLine.findMany({
       where: { sessionId: { in: sessionIds } },
-      select: { sessionId: true, itemId: true, batchId: true, storageLocationId: true, countedQuantity: true },
+      select: {
+        sessionId: true,
+        itemId: true,
+        batchId: true,
+        storageLocationId: true,
+        countedQuantity: true,
+        systemQuantity: true,
+        item: { select: { code: true, nameEn: true, nameAr: true, unit: true } },
+      },
     });
     const countedBySession = new Map(sessionLines.map((l) => [`${l.sessionId}|${l.itemId}|${l.batchId ?? ''}|${l.storageLocationId ?? ''}`, l.countedQuantity]));
 
@@ -1113,6 +1121,31 @@ export class InventoryReportsService {
       }
     }
 
+    // A partial count is allowed, so a posted count can carry lines nobody
+    // counted. They moved no stock and are not differences, but the reviewer
+    // and the signed sheet have to name them.
+    const uncountedBySession = new Map<string, Array<{ itemCode: string; itemNameEn: string; itemNameAr: string; unit: string; systemQuantity: string }>>();
+    for (const line of sessionLines) {
+      if (line.countedQuantity !== null && line.countedQuantity !== undefined) continue;
+      const list = uncountedBySession.get(line.sessionId) ?? [];
+      list.push({
+        itemCode: line.item.code,
+        itemNameEn: line.item.nameEn,
+        itemNameAr: line.item.nameAr,
+        unit: line.item.unit,
+        systemQuantity: line.systemQuantity.toFixed(MONEY_SCALE),
+      });
+      uncountedBySession.set(line.sessionId, list);
+    }
+    const uncounted: Array<{ documentNumber: string; itemCode: string; itemNameEn: string; itemNameAr: string; unit: string; systemQuantity: string }> = [];
+    for (const document of documents) {
+      const sessionId = (document as { stockTakeSessionId?: string | null }).stockTakeSessionId;
+      if (!sessionId) continue;
+      for (const line of uncountedBySession.get(sessionId) ?? []) {
+        uncounted.push({ documentNumber: document.documentNumber, ...line });
+      }
+    }
+
     const zero = new Prisma.Decimal(0);
     let shortageQuantity = zero;
     let surplusQuantity = zero;
@@ -1129,6 +1162,7 @@ export class InventoryReportsService {
     }
 
     return {
+      uncounted,
       rows: rows.map((row) => ({
         documentId: row.documentId,
         documentNumber: row.documentNumber,

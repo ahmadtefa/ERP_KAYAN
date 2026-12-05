@@ -36,6 +36,17 @@ export interface TableMeta {
   value: string;
 }
 
+/// A second block on the same sheet: its own heading, its own columns, its
+/// own rows. Used where a document has a part that is not a difference - a
+/// stock take lists the items nobody counted beside the differences, and the
+/// printed sheet has to carry the same list the screen shows.
+export interface ReportSection {
+  titleEn: string;
+  titleAr: string;
+  columns: TableColumn[];
+  rows: Array<Record<string, unknown>>;
+}
+
 export interface ReportTable {
   slug: string;
   titleEn: string;
@@ -47,4 +58,6 @@ export interface ReportTable {
   rows: Array<Record<string, unknown>>;
   totals: TableTotal[];
   notes: Array<{ en: string; ar: string }>;
+  /// Optional extra blocks printed under the main table. Absent means none.
+  sections?: ReportSection[];
 }
