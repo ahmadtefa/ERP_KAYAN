@@ -340,6 +340,12 @@ export class CashVouchersService {
           if (voucher.kind !== CashVoucherKind.RECEIPT) {
             throw new BadRequestException('A sales invoice can only be settled by a receipt');
           }
+          // Two vouchers posted at the same moment must not both see the same
+          // balance: take the invoice row first, so the second one waits and
+          // then reads the balance the first one left.
+          await tx.$queryRaw(Prisma.sql`
+            SELECT id FROM sales_invoices WHERE id = ${allocation.salesInvoiceId}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE
+          `);
           const invoice = await tx.salesInvoice.findFirst({
             where: { id: allocation.salesInvoiceId, companyId, deletedAt: null },
             select: {
@@ -384,6 +390,12 @@ export class CashVouchersService {
           if (voucher.kind !== CashVoucherKind.PAYMENT) {
             throw new BadRequestException('A purchase invoice can only be settled by a payment');
           }
+          // Two vouchers posted at the same moment must not both see the same
+          // balance: take the invoice row first, so the second one waits and
+          // then reads the balance the first one left.
+          await tx.$queryRaw(Prisma.sql`
+            SELECT id FROM purchase_invoices WHERE id = ${allocation.purchaseInvoiceId}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE
+          `);
           const invoice = await tx.purchaseInvoice.findFirst({
             where: { id: allocation.purchaseInvoiceId, companyId, deletedAt: null },
             select: {

@@ -50,6 +50,7 @@ describe('CashVouchersService allocation validation', () => {
     purchaseInvoices?: any[];
   } = {}) {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
       cashVoucher: {
         create: jest.fn().mockResolvedValue({ id: 'voucher-1', voucherNumber: 'RC-0001' }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -354,6 +355,24 @@ describe('CashVouchersService allocation validation', () => {
       BadRequestException,
     );
     expect(tx.salesInvoice.update).not.toHaveBeenCalled();
+  });
+
+  it('locks the invoice row before reading its balance when posting', async () => {
+    const { service, prisma, tx } = buildService();
+    prisma.cashVoucher.findFirst.mockResolvedValue(draftVoucher());
+    const order: string[] = [];
+    tx.$queryRaw.mockImplementation(async () => {
+      order.push('lock');
+      return [{ id: 'locked' }];
+    });
+    tx.salesInvoice.findFirst.mockImplementation(async () => {
+      order.push('read');
+      return { ...salesInvoice, status: InvoiceStatus.DRAFT };
+    });
+    await expect(service.post(companyId, userId, 'voucher-1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(order.slice(0, 2)).toEqual(['lock', 'read']);
   });
 
   it('refuses to post a draft that settles an invoice nobody has posted yet', async () => {
