@@ -122,15 +122,32 @@ describe('POST /auth/login outcomes', () => {
     }
   });
 
-  it('refuses an account that is still locked', async () => {
+  it('answers a locked account exactly like a wrong password', async () => {
     jest.mocked(argon2.verify).mockResolvedValue(true);
     const { service } = build({
       lockedUntil: new Date(Date.now() + 5 * 60_000),
     });
     await expect(service.login('admin', 'correct-password')).rejects.toMatchObject({
       status: 401,
-      message: expect.stringContaining('locked'),
+      message: 'Invalid username or password',
     });
+  });
+
+  it('stops answering an address that keeps failing, even with the right password', async () => {
+    jest.mocked(argon2.verify).mockResolvedValue(false);
+    const { service } = build();
+    for (let i = 0; i < 20; i++) {
+      await expect(service.login('admin', 'wrong', '203.0.113.9')).rejects.toBeDefined();
+    }
+    jest.mocked(argon2.verify).mockResolvedValue(true);
+    await expect(service.login('admin', 'correct-password', '203.0.113.9')).rejects.toMatchObject({
+      status: 401,
+      message: 'Invalid username or password',
+    });
+    // another address is unaffected by the first one's failures
+    await expect(
+      service.login('admin', 'correct-password', '198.51.100.2'),
+    ).resolves.toBeDefined();
   });
 
   it('rejects a dead refresh token and an expired one', async () => {

@@ -14,6 +14,8 @@ import {
 } from '../../common/download-ticket';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
+import { LoginThrottle } from './login-throttle';
+
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
 
@@ -39,12 +41,19 @@ export class AuthService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly throttle = new LoginThrottle();
+
   async login(
     username: string,
     password: string,
     ip?: string,
     userAgent?: string,
   ) {
+    // The same words as every other failure: a blocked address learns
+    // nothing about why, and a locked account looks like a wrong password.
+    if (this.throttle.isBlocked(ip)) {
+      throw new UnauthorizedException('Invalid username or password');
+    }
     const user = await this.prisma.user.findUnique({
       where: { username },
       include: {
@@ -78,6 +87,7 @@ export class AuthService {
         ipAddress: ip ?? null,
         userAgent: userAgent ?? null,
       });
+      this.throttle.recordFailure(ip);
       throw invalid;
     }
 
@@ -85,14 +95,14 @@ export class AuthService {
       this.logger.warn(
         `Sign-in refused for "${username}": locked until ${user.lockedUntil.toISOString()}`,
       );
-      throw new UnauthorizedException(
-        'Account temporarily locked after repeated failed sign-ins',
-      );
+      this.throttle.recordFailure(ip);
+      throw invalid;
     }
 
     const passwordOk = await argon2.verify(user.passwordHash, password);
     if (!passwordOk) {
       this.logger.warn(`Sign-in refused for "${username}": wrong password`);
+      this.throttle.recordFailure(ip);
       // Increment in the database so simultaneous failed logins cannot
       // overwrite one another's counters with the same stale value.
       const updated = await this.prisma.user.update({
@@ -119,6 +129,8 @@ export class AuthService {
       });
       throw invalid;
     }
+
+    this.throttle.clear(ip);
 
     // A user may only receive grants assigned in their own company. Shared
     // system roles are allowed, but deleted or cross-company roles are ignored.
