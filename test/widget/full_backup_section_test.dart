@@ -51,7 +51,8 @@ class _FakeFullBackupService extends FullBackupService {
   Future<Map<String, dynamic>> restore({
     PickedFile? file,
     String? fileName,
-    required bool confirm,
+    required String password,
+    required String confirmation,
   }) async => const {};
 }
 
