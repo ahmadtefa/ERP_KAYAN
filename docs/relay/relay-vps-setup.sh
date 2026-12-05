@@ -55,7 +55,10 @@ say "1/8  Packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq wireguard wireguard-tools nginx certbot python3-certbot-nginx \
-  ufw curl dnsutils ca-certificates openssl jq >/dev/null
+  ufw curl dnsutils ca-certificates openssl jq unattended-upgrades >/dev/null
+# Security updates install themselves; a relay that stops patching is a relay
+# that eventually belongs to someone else.
+dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
 ok "wireguard, nginx, certbot, ufw installed"
 
 say "2/8  Tunnel network"
@@ -114,6 +117,19 @@ cat > /etc/nginx/conf.d/kayan-relay.conf <<'EOF'
 limit_req_zone $binary_remote_addr zone=kayan:10m rate=20r/s;
 limit_conn_zone $binary_remote_addr zone=kayan_conn:10m;
 server_tokens off;
+
+# Anything that is not one of the configured customers gets nothing at all.
+# Without this block nginx would hand an unknown Host to whichever customer's
+# site happens to be first, which shows one company's program to a stranger.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+    return 444;
+}
 EOF
 rm -f /etc/nginx/sites-enabled/default
 nginx -t >/dev/null || die "nginx rejected its own configuration; run: nginx -t"

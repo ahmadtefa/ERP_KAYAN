@@ -8,6 +8,8 @@
 #   relay-ctl revoke <name>        cut the customer off now and remove the site
 #   relay-ctl list                 every customer, address, certificate state
 #   relay-ctl status               tunnel peers as the kernel sees them
+#   relay-ctl health [--minutes 10]  exits non-zero when a tunnel is silent or a
+#                                  certificate is close to expiring (use from cron)
 #
 # Reads /etc/kayan-relay/config, written by relay-vps-setup.sh.
 
@@ -285,6 +287,42 @@ cmd_revoke() {
   warn "certificate kept (certbot certificates). Remove it with: certbot delete --cert-name $fqdn"
 }
 
+cmd_health() {
+  local minutes=10
+  while [ $# -gt 0 ]; do
+    case "$1" in --minutes) minutes="${2:-10}"; shift 2 ;; *) die "unknown option: $1" ;; esac
+  done
+  local problems=0 f name fqdn pub hs age
+  shopt -s nullglob
+  for f in "$CLIENT_DIR"/*.json; do
+    name="$(jq -r .name "$f")"; fqdn="$(jq -r .fqdn "$f")"
+    pub="$(jq -r .publicKey "$f")"
+    hs="$(wg show "$WG_INTERFACE" latest-handshakes 2>/dev/null | awk -v k="$pub" '$1==k {print $2}' || true)"
+    age=999999
+    [ -n "${hs:-}" ] && [ "$hs" != "0" ] && age=$(( $(date +%s) - hs ))
+    if [ "$age" -gt $(( minutes * 60 )) ]; then
+      printf 'PROBLEM tunnel silent: %s (%s), last handshake %s minutes ago\n' \
+        "$name" "$fqdn" "$(( age / 60 ))"
+      problems=$((problems + 1))
+    fi
+    if [ -f "/etc/letsencrypt/live/$fqdn/cert.pem" ]; then
+      local end days
+      end="$(openssl x509 -enddate -noout -in "/etc/letsencrypt/live/$fqdn/cert.pem" | cut -d= -f2)"
+      days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+      if [ "$days" -lt 14 ]; then
+        printf 'PROBLEM certificate expires in %s days: %s\n' "$days" "$fqdn"
+        problems=$((problems + 1))
+      fi
+    else
+      printf 'PROBLEM no certificate found for %s\n' "$fqdn"
+      problems=$((problems + 1))
+    fi
+  done
+  shopt -u nullglob
+  [ "$problems" -eq 0 ] && { echo "all customers reachable, certificates in date"; return 0; }
+  return 1
+}
+
 cmd_list() {
   say "Customers"
   local f name fqdn ip
@@ -323,5 +361,6 @@ case "${1:-}" in
   revoke)  shift; cmd_revoke "$@" ;;
   list)    cmd_list ;;
   status)  cmd_status ;;
+  health)  shift; cmd_health "$@" ;;
   *) sed -n '2,16p' "$0"; exit 1 ;;
 esac
