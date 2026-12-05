@@ -47,25 +47,36 @@ class CashTender {
     return value;
   }
 
-  /// True when the customer has handed over at least the total.
+  /// True when the cash alone covers the total.
   bool isEnough(String typed) {
     final value = parse(typed);
     return value != null && value >= total;
   }
 
   /// The change to give back, or null while nothing valid is typed or while
-  /// the amount is short. Never negative.
+  /// the cash is short (then the rest is card). Never negative.
   Decimal? change(String typed) {
     final value = parse(typed);
     if (value == null || value < total) return null;
     return value - total;
   }
 
-  /// What is still missing while the amount is short, otherwise null.
-  Decimal? shortBy(String typed) {
+  /// What goes on the card when the cash does not cover the total: the rest
+  /// of the sale, as the Almarwa Lite screen does. Zero cash means the whole
+  /// total is card. Null while nothing valid is typed or when the cash covers
+  /// the total.
+  Decimal? cardRemainder(String typed) {
     final value = parse(typed);
     if (value == null || value >= total) return null;
     return total - value;
+  }
+
+  /// The cash that stays in the drawer: what was typed, but never more than
+  /// the total (the change goes back to the customer). Null when unreadable.
+  Decimal? cashKept(String typed) {
+    final value = parse(typed);
+    if (value == null) return null;
+    return value > total ? total : value;
   }
 
   /// The text a shortcut button puts in the field. Index 0 is the exact

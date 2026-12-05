@@ -17,11 +17,22 @@ void main() {
     expect(tender.isEnough('287.50'), isTrue);
   });
 
-  test('a short amount has no change and says how much is missing', () {
+  test('short cash has no change and the rest goes on the card', () {
     expect(tender.change('200'), isNull);
     expect(tender.isEnough('200'), isFalse);
-    expect(tender.shortBy('200'), Decimal.parse('87.50'));
-    expect(tender.shortBy('300'), isNull);
+    expect(tender.cardRemainder('200'), Decimal.parse('87.50'));
+    expect(tender.cashKept('200'), Decimal.parse('200'));
+    expect(tender.cardRemainder('300'), isNull);
+  });
+
+  test('zero cash means the whole total is card', () {
+    expect(tender.cardRemainder('0'), Decimal.parse('287.50'));
+    expect(tender.cashKept('0'), Decimal.zero);
+  });
+
+  test('cash kept in the drawer never exceeds the total', () {
+    expect(tender.cashKept('300'), Decimal.parse('287.50'));
+    expect(tender.cashKept(''), isNull);
   });
 
   test('Arabic digits and the Arabic decimal mark are read', () {
