@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { InvoiceStatus, Prisma } from '@prisma/client';
+import { CashAccountKind, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -157,6 +157,47 @@ export class CashTransfersService {
       });
       if (claimed.count !== 1) {
         throw new BadRequestException('This transfer has just been posted by someone else.');
+      }
+
+      // The accounts were checked when the draft was made; a draft can wait
+      // days. Look again now, and take the source row so two transfers out
+      // of the same box cannot both see the same money.
+      const locked = await tx.$queryRaw<Array<{ id: string; kind: CashAccountKind }>>(Prisma.sql`
+        SELECT id, kind FROM cash_accounts
+         WHERE id IN (${transfer.fromCashAccountId}::uuid, ${transfer.toCashAccountId}::uuid)
+           AND "companyId" = ${companyId}::uuid
+           AND "deletedAt" IS NULL AND "isActive" = true
+         ORDER BY id
+         FOR UPDATE
+      `);
+      const lockedIds = new Set(locked.map((row) => row.id));
+      if (!lockedIds.has(transfer.fromCashAccountId)) {
+        throw new BadRequestException(
+          `The source cash account ${transfer.fromCashAccount.code} is no longer active. Nothing was posted.`,
+        );
+      }
+      if (!lockedIds.has(transfer.toCashAccountId)) {
+        throw new BadRequestException(
+          `The destination cash account ${transfer.toCashAccount.code} is no longer active. Nothing was posted.`,
+        );
+      }
+      const source = locked.find((row) => row.id === transfer.fromCashAccountId);
+      if (source?.kind === CashAccountKind.CASH) {
+        const held = await tx.$queryRaw<Array<{ net: Prisma.Decimal | null }>>(Prisma.sql`
+          SELECT COALESCE(SUM(l.debit - l.credit), 0) AS net
+            FROM journal_lines l
+            JOIN journal_entries e ON e.id = l."journalEntryId"
+           WHERE e."companyId" = ${companyId}::uuid
+             AND e.status IN ('POSTED', 'REVERSED')
+             AND l."accountId" = ${transfer.fromCashAccount.accountId}::uuid
+        `);
+        const net = new Prisma.Decimal(held[0]?.net ?? 0);
+        if (net.lessThan(transfer.amount)) {
+          throw new BadRequestException(
+            `The cash box ${transfer.fromCashAccount.code} holds ${net.toFixed(MONEY_SCALE)}; ` +
+              `${transfer.amount.toFixed(MONEY_SCALE)} cannot be moved out of it.`,
+          );
+        }
       }
 
       const entry = await this.posting.post(tx, {
