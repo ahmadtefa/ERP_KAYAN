@@ -17,6 +17,7 @@ import {
   slowMovingTable,
   stockDocumentTable,
   stockTakeVarianceTable,
+  uncountedItemsSection,
 } from './inventory-print';
 import { InventoryReportsService } from './inventory-reports.service';
 import { resolveInventoryReportAccess, type InventoryReportAccess } from './inventory-report-access';
@@ -192,6 +193,35 @@ export class InventoryPrintController {
       }
     }
     const table = stockDocumentTable(document as never);
+    // A count document printed for a partial count names the items nobody
+    // counted, in the same block the screen and the variance report show.
+    const link = await this.prisma.stockDocument.findFirst({
+      where: { id, companyId: user.companyId },
+      select: { kind: true, stockTakeSessionId: true },
+    });
+    if (link?.kind === 'COUNT' && link.stockTakeSessionId) {
+      const uncounted = await this.prisma.stockTakeLine.findMany({
+        where: { sessionId: link.stockTakeSessionId, countedQuantity: null },
+        select: {
+          systemQuantity: true,
+          item: { select: { code: true, nameEn: true, nameAr: true, unit: true } },
+        },
+        orderBy: { item: { code: 'asc' } },
+      });
+      if (uncounted.length) {
+        const block = uncountedItemsSection(
+          uncounted.map((line) => ({
+            itemCode: line.item.code,
+            itemNameEn: line.item.nameEn,
+            itemNameAr: line.item.nameAr,
+            unit: line.item.unit,
+            systemQuantity: line.systemQuantity.toFixed(4),
+          })),
+          false,
+        );
+        table.sections = [...(table.sections ?? []), ...block];
+      }
+    }
     return this.redact(user, table, this.costSafeQuery(query, access), 'stock-document');
   }
 

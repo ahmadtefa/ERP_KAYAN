@@ -1,4 +1,4 @@
-import type { ReportTable } from '../export/report-table';
+import type { ReportSection, ReportTable } from '../export/report-table';
 
 /// The printable shape of a stock document and of the inventory reports.
 ///
@@ -339,6 +339,53 @@ export function reorderTable(report: {
 /// on the shelf ("4 cartons"), followed by the base figure the ledger holds, so
 /// the two can be checked against each other on paper. The variance value is a
 /// cost and carries a key the shared redaction recognises.
+/// Lines nobody counted, as a block of their own. A partial count is allowed,
+/// so a posted count can carry lines with no counted quantity: they moved no
+/// stock and are not differences, but the sheet a reviewer signs has to name
+/// them the way the screen does.
+export function uncountedItemsSection(
+  rows: Array<{
+    documentNumber?: string | null;
+    itemCode?: string | null;
+    itemNameEn?: string | null;
+    itemNameAr?: string | null;
+    unit?: string | null;
+    systemQuantity?: string | null;
+  }>,
+  withDocumentColumn = true,
+): ReportSection[] {
+  if (rows.length === 0) return [];
+  const columns: ReportSection['columns'] = withDocumentColumn
+    ? [{ key: 'documentNumber', labelEn: 'Count', labelAr: 'الجرد', width: 14 }]
+    : [];
+  columns.push(
+    { key: 'itemCode', labelEn: 'Item code', labelAr: 'كود الصنف', width: 14 },
+    { key: 'itemName', labelEn: 'Item', labelAr: 'الصنف', width: 30 },
+    { key: 'unit', labelEn: 'Unit', labelAr: 'الوحدة', width: 12 },
+    {
+      key: 'systemQuantity',
+      labelEn: 'System quantity',
+      labelAr: 'الكمية النظامية',
+      numeric: true,
+      width: 14,
+    },
+  );
+  return [
+    {
+      titleEn: 'Items not counted',
+      titleAr: 'أصناف لم تُعدّ',
+      columns,
+      rows: rows.map((row) => ({
+        documentNumber: row.documentNumber ?? '',
+        itemCode: row.itemCode ?? '',
+        itemName: row.itemNameEn || row.itemNameAr || '',
+        unit: row.unit ?? '',
+        systemQuantity: row.systemQuantity ?? '',
+      })),
+    },
+  ];
+}
+
 export function stockTakeVarianceTable(report: {
   rows: Array<{
     documentNumber?: string | null;
@@ -452,14 +499,6 @@ export function stockTakeVarianceTable(report: {
     });
   }
 
-  const uncountedRows = (report.uncounted ?? []).map((row) => ({
-    documentNumber: row.documentNumber ?? '',
-    itemCode: row.itemCode ?? '',
-    itemName: row.itemNameEn || row.itemNameAr || '',
-    unit: row.unit ?? '',
-    systemQuantity: row.systemQuantity ?? '',
-  }));
-
   return {
     slug: 'stock-take-variance',
     titleEn: 'Stock-take differences',
@@ -469,21 +508,6 @@ export function stockTakeVarianceTable(report: {
     rows,
     totals,
     notes: [],
-    sections: uncountedRows.length
-      ? [
-          {
-            titleEn: 'Items not counted',
-            titleAr: 'أصناف لم تُعدّ',
-            columns: [
-              { key: 'documentNumber', labelEn: 'Count', labelAr: 'الجرد', width: 14 },
-              { key: 'itemCode', labelEn: 'Item code', labelAr: 'كود الصنف', width: 14 },
-              { key: 'itemName', labelEn: 'Item', labelAr: 'الصنف', width: 30 },
-              { key: 'unit', labelEn: 'Unit', labelAr: 'الوحدة', width: 12 },
-              { key: 'systemQuantity', labelEn: 'System quantity', labelAr: 'الكمية النظامية', numeric: true, width: 14 },
-            ],
-            rows: uncountedRows,
-          },
-        ]
-      : [],
+    sections: uncountedItemsSection(report.uncounted ?? []),
   };
 }

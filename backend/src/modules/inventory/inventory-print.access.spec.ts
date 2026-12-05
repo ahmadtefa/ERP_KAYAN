@@ -42,12 +42,20 @@ describe("inventory report print scope", () => {
     kind: 'RECEIPT', documentNumber: 'R-1', documentDate: '2026-01-01',
     toWarehouseId: warehouseId, lines: [],
   })) };
+  // The printed count document reads the session behind the document to name
+  // the items nobody counted, so the fake carries those two reads.
+  const prisma = {
+    stockDocument: {
+      findFirst: jest.fn(async (): Promise<unknown> => ({ kind: 'RECEIPT', stockTakeSessionId: null })),
+    },
+    stockTakeLine: { findMany: jest.fn(async (): Promise<unknown[]> => []) },
+  };
   const controller = new InventoryPrintController(
     reports as unknown as InventoryReportsService,
     documents as never,
     {} as never,
     printSettings as never,
-    {} as never,
+    prisma as never,
   );
   const restrictedUser: AuthUser = {
     companyId: "company-1",
@@ -107,6 +115,27 @@ describe("inventory report print scope", () => {
     const warehouseUser = { ...restrictedUser, permissions: ['inventory.stock.read'] };
     await expect(privateController.stockDocumentTableFor(warehouseUser, 'doc-1', {})).resolves.toBeDefined();
     expect(documents.findOne).toHaveBeenCalledWith('company-1', 'doc-1', false, undefined, [warehouseId], [branchId]);
+  });
+
+  it("prints the items nobody counted on a partial count's document", async () => {
+    prisma.stockDocument.findFirst.mockResolvedValueOnce({ kind: 'COUNT', stockTakeSessionId: 'session-1' });
+    prisma.stockTakeLine.findMany.mockResolvedValueOnce([
+      { systemQuantity: { toFixed: () => '14.0000' }, item: { code: 'B-9', nameEn: 'Tea', nameAr: 'شاي', unit: 'علبة' } },
+    ]);
+    const table = (await privateController.stockDocumentTableFor(restrictedUser, 'doc-1', {})) as {
+      sections?: Array<{ titleAr: string; columns: Array<{ key: string }>; rows: Array<Record<string, unknown>> }>;
+    };
+    expect(table.sections?.[0].titleAr).toBe('أصناف لم تُعدّ');
+    // A document sheet already names its own count, so the block does not repeat it.
+    expect(table.sections?.[0].columns.map((column) => column.key)).toEqual([
+      'itemCode', 'itemName', 'unit', 'systemQuantity',
+    ]);
+    expect(table.sections?.[0].rows[0]).toMatchObject({ itemCode: 'B-9', systemQuantity: '14.0000' });
+  });
+
+  it("adds no block to a document that is not a count", async () => {
+    const table = (await privateController.stockDocumentTableFor(restrictedUser, 'doc-1', {})) as { sections?: unknown };
+    expect(table.sections ?? []).toEqual([]);
   });
 
   it("requires valuation permission and print permission independently", async () => {
