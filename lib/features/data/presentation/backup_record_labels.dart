@@ -75,6 +75,9 @@ const Map<String, List<String>> backupRecordLabels = {
   'fixedAsset': ['الأصول الثابتة', 'fixed assets'],
   'depreciationRun': ['عمليات الإهلاك', 'depreciation runs'],
   'assetDepreciation': ['إهلاك الأصول', 'asset depreciation'],
+  'posDevice': ['أجهزة الكاشير', 'cashier devices'],
+  'posSale': ['مبيعات الكاشير', 'cashier sales'],
+  'posSyncBatch': ['دفعات مزامنة الكاشير', 'cashier sync batches'],
   'documentSequence': ['تسلسل المستندات', 'document sequences'],
   'auditLog': ['سجل التدقيق', 'audit trail'],
 };
