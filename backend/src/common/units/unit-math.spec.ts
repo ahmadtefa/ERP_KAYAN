@@ -239,4 +239,22 @@ describe('allowFraction is enforced', () => {
     expect(() => run('2.5')).toThrow(/whole/);
     expect(run('2').baseQuantity.toString()).toBe('24');
   });
+
+  it('applies the same rule to a line that names no unit, because that is the base unit', () => {
+    const units = [{ id: 'u1', unit: 'قطعة', factor: '1', isActive: true, allowFraction: false }];
+    const run = (q: string) =>
+      resolveUnitSelection({ lineLabel: 'Line 2', enteredQuantity: new Prisma.Decimal(q), baseUnitName: 'قطعة', units });
+    expect(() => run('2.5')).toThrow(/whole/);
+    expect(run('3').baseQuantity.toString()).toBe('3');
+  });
+
+  it('leaves a base unit that allows fractions, or has no row at all, exactly as it was', () => {
+    const fractional = [{ id: 'u1', unit: 'كيلو', factor: '1', isActive: true, allowFraction: true }];
+    expect(
+      resolveUnitSelection({ lineLabel: 'Line 3', enteredQuantity: new Prisma.Decimal('2.5'), baseUnitName: 'كيلو', units: fractional }).baseQuantity.toString(),
+    ).toBe('2.5');
+    expect(
+      resolveUnitSelection({ lineLabel: 'Line 4', enteredQuantity: new Prisma.Decimal('2.5'), baseUnitName: 'كيلو', units: [] }).baseQuantity.toString(),
+    ).toBe('2.5');
+  });
 });

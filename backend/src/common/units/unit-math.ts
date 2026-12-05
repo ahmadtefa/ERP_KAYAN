@@ -164,6 +164,17 @@ export function resolveUnitSelection(input: {
   const requestedId = normaliseLabel(input.requestedUnitId);
 
   if (!requestedId && !requestedName) {
+    // A line that names no unit is written in the item's base unit, and the
+    // base unit can carry its own "whole quantities only" row. A counter who
+    // types 2.5 pieces of something sold by the piece is as wrong as one who
+    // types 2.5 cartons, so the same rule applies here. An item with no row
+    // for its base unit keeps the behaviour it had before units existed.
+    const baseRow = units.find(
+      (candidate) => normaliseLabel(candidate.unit).toLowerCase() === normaliseLabel(baseUnitName).toLowerCase(),
+    );
+    if (baseRow && baseRow.allowFraction === false && !enteredQuantity.isInteger()) {
+      throw new BadRequestException({ code: 'UNIT_WHOLE_ONLY', message: `${lineLabel}: unit "${baseRow.unit}" allows whole quantities only; enter a whole number / هذه الوحدة تُعدّ بأعداد صحيحة فقط؛ أدخل عددًا صحيحًا` });
+    }
     return {
       snapshot: { unitName: null, unitFactor: null, unitQuantity: null },
       baseQuantity: enteredQuantity,
