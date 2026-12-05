@@ -194,6 +194,11 @@ model User {
   lockedUntil      DateTime?
   lastLoginAt      DateTime?
 
+  /// Fingerprint of the cashier's badge code (see common/security/badge-code.ts).
+  /// Null means no badge. Replacing or clearing it never touches the password.
+  badgeCodeHash String?   @db.VarChar(64)
+  badgeSetAt    DateTime?
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   createdBy String?
@@ -212,6 +217,7 @@ model User {
 
   @@unique([companyId, username])
   @@unique([companyId, email])
+  @@unique([companyId, badgeCodeHash], map: "users_company_badge_key")
   @@index([companyId])
   @@map("users")
 }
@@ -3580,6 +3586,10 @@ model PosSale {
   cashVoucherId String?   @db.Uuid
   cardVoucherId String?   @db.Uuid
   settledAt     DateTime?
+  /// Who rang the sale and which shift it belongs to, as the till recorded
+  /// them when the sale was made (so an offline sale keeps both).
+  cashierUserId String?   @db.Uuid
+  shiftId       String?   @db.VarChar(64)
   /// A second arrival of the same key with different content is refused, not
   /// booked. The refusal is kept on the same row because the key is unique:
   /// how many times it happened, the fingerprint of the refused content, a
@@ -3594,6 +3604,7 @@ model PosSale {
 
   @@unique([companyId, deviceId, clientKey])
   @@index([companyId, status])
+  @@index([companyId, deviceId, shiftId])
   @@map("pos_sales")
 }
 

@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Delete,
   UploadedFile,
@@ -23,6 +24,7 @@ import {
   CreateUserDto,
   ListUsersDto,
   PreviewUserPermissionsDto,
+  SetBadgeDto,
   UpdateUserDto,
 } from './dto/user.dto';
 import { UsersService } from './users.service';
@@ -123,6 +125,14 @@ export class UsersController {
       user.isSuperAdmin,
       user.permissions,
     );
+  }
+
+  // A badge is a way to sign in at a till, so setting one needs the same two
+  // permissions as setting a password.
+  @Put(':id/badge')
+  @RequirePermissions('admin.users.manage', 'admin.users.password')
+  setBadge(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SetBadgeDto) {
+    return this.users.setBadge(user.companyId, user.userId, id, dto.code ?? null);
   }
 
   @Post(':id/deactivate')

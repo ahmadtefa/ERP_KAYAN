@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AuthModule } from '../auth/auth.module';
 import { CashModule } from '../cash/cash.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -12,7 +13,7 @@ import { PosService } from './pos.service';
 /// company allows it to do, and hands the document to the services that
 /// already know how to raise and post it.
 @Module({
-  imports: [CashModule, SalesModule, InventoryModule, NotificationsModule],
+  imports: [AuthModule, CashModule, SalesModule, InventoryModule, NotificationsModule],
   controllers: [PosController],
   providers: [PosService],
   exports: [PosService],

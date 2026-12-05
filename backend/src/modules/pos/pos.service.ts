@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -6,6 +6,8 @@ import * as argon2 from 'argon2';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { badgeHash } from '../../common/security/badge-code';
+import { AuthService } from '../auth/auth.service';
 import { ROLE_CATALOGUE } from '../../../prisma/role-catalogue';
 import { CashVouchersService } from '../cash/cash-vouchers.service';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
@@ -13,7 +15,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { POS_STOCK_DIFFERENCE } from '../notifications/notification-kinds';
 import { SalesInvoicesService } from '../sales/sales-invoices.service';
 import type { CreateSalesInvoiceDto } from '../sales/dto/sales-invoice.dto';
-import type { PairPosDeviceDto, PosSaleDto, RegisterPosDeviceDto, SyncPosSalesDto } from './dto/pos.dto';
+import type { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, PosSaleDto, RegisterPosDeviceDto, SyncPosSalesDto } from './dto/pos.dto';
 
 /// The device role. It may do exactly one thing: talk to the point-of-sale
 /// routes. Every document a sale produces is raised by this service, not by
@@ -126,6 +128,42 @@ class PairingThrottle {
   }
 }
 
+/// Wrong sign-ins at one till over a short window. In memory on purpose, like
+/// the pairing limit: a scanner that fires at random cannot walk through codes.
+class CashierThrottle {
+  private readonly failures = new Map<string, number[]>();
+
+  constructor(private readonly windowMinutes = 5, private readonly limit = 8) {}
+
+  check(deviceCode: string): void {
+    const cutoff = Date.now() - this.windowMinutes * 60_000;
+    const kept = (this.failures.get(deviceCode) ?? []).filter((at) => at > cutoff);
+    this.failures.set(deviceCode, kept);
+    if (kept.length >= this.limit) {
+      throw new HttpException(
+        {
+          code: 'POS_SIGNIN_THROTTLED',
+          message: 'محاولات دخول كثيرة غلط على الجهاز ده. استنى دقايق وحاول تاني. / Too many wrong sign-ins on this till; wait a few minutes.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  failed(deviceCode: string): void {
+    this.failures.set(deviceCode, [...(this.failures.get(deviceCode) ?? []), Date.now()]);
+  }
+
+  cleared(deviceCode: string): void {
+    this.failures.delete(deviceCode);
+  }
+}
+
+/// What a till is allowed to do to stock, as grants on its own account.
+/// Given as ordinary user permissions so KAYAN's permissions screen can take
+/// them away like any other.
+export const POS_RECEIVING_PERMISSIONS = ['inventory.stock.read', 'inventory.stock.voucher.create', 'inventory.stock.voucher.post'] as const;
+
 @Injectable()
 export class PosService {
   constructor(
@@ -135,7 +173,10 @@ export class PosService {
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
     private readonly cashVouchers: CashVouchersService,
+    private readonly auth: AuthService,
   ) {}
+
+  private readonly cashierThrottle = new CashierThrottle();
 
   private async ensureDeviceRole(companyId: string): Promise<{ id: string } | null> {
     const found = await this.prisma.role.findFirst({
@@ -278,6 +319,7 @@ export class PosService {
       });
 
       await tx.userBranch.create({ data: { userId: user.id, branchId } });
+      await this.grantOwnWarehouse(tx, companyId, user.id, dto.warehouseId);
       await tx.userRole.create({ data: { userId: user.id, roleId: role.id, companyId, branchId } });
 
       const device = await tx.posDevice.create({
@@ -414,6 +456,123 @@ export class PosService {
     return { rows };
   }
 
+  /// The till's account may see and receive into its own warehouse and no
+  /// other: one warehouse-access row (which makes the account restricted to
+  /// it) plus ordinary user permissions for the receiving documents.
+  private async grantOwnWarehouse(
+    tx: Pick<Prisma.TransactionClient, 'userWarehouseAccess' | 'permission' | 'userPermission'>,
+    companyId: string,
+    userId: string,
+    warehouseId: string,
+  ): Promise<void> {
+    await tx.userWarehouseAccess.create({
+      data: { companyId, userId, warehouseId, canView: true, canReceive: true, canIssue: true, canTransfer: false, canCount: false, canApprove: false, canSeeCost: false },
+    });
+    const permissions = await tx.permission.findMany({ where: { code: { in: [...POS_RECEIVING_PERMISSIONS] } }, select: { id: true } });
+    for (const permission of permissions) {
+      await tx.userPermission.create({
+        data: { userId, permissionId: permission.id, isDenied: false, reason: 'POS till: receives into its own warehouse' },
+      });
+    }
+  }
+
+  /// Tills registered before this existed get the same grants once, the first
+  /// time they ask for their catalogue. A till that already has a warehouse
+  /// row is left exactly as the administrator set it.
+  private async ensureOwnWarehouse(companyId: string, device: DeviceRow): Promise<void> {
+    const have = await this.prisma.userWarehouseAccess.count({ where: { companyId, userId: device.userId } });
+    if (have > 0) return;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.grantOwnWarehouse(tx, companyId, device.userId, device.warehouseId);
+      });
+    } catch (error) {
+      if (!this.isUniqueViolation(error)) throw error;
+    }
+  }
+
+  // ───────────────────────────────────────────────────── cashier sign-in ──
+
+  /// A real KAYAN account, checked by the same sign-in the program uses (same
+  /// lockout, same audit). The session it opens is closed at once: the till
+  /// only needs to know who is at the counter, and it keeps working on its own
+  /// account.
+  async cashierSignIn(companyId: string, deviceUserId: string, dto: PosCashierSignInDto, clientIp?: string) {
+    const device = await this.deviceOf(deviceUserId, companyId);
+    this.cashierThrottle.check(device.code);
+    const company = await this.prisma.company.findFirst({ where: { id: companyId }, select: { code: true } });
+    let opened: { refreshToken: string; user: { id: string } };
+    try {
+      opened = (await this.auth.login(dto.username.trim(), dto.password, company?.code ?? undefined, clientIp, 'KAYAN till')) as never;
+    } catch (error) {
+      this.cashierThrottle.failed(device.code);
+      throw error;
+    }
+    try {
+      await this.auth.logout(opened.user.id, opened.refreshToken);
+    } catch {
+      // the session expires by itself; the sign-in already succeeded
+    }
+    const cashier = await this.cashierById(companyId, device, opened.user.id);
+    if (!cashier) {
+      this.cashierThrottle.failed(device.code);
+      throw new UnauthorizedException({
+        code: 'POS_CASHIER_NOT_ALLOWED',
+        message: 'الحساب ده مش تابع لفرع الجهاز ده. / This account does not belong to this till\'s branch.',
+      });
+    }
+    this.cashierThrottle.cleared(device.code);
+    return cashier;
+  }
+
+  /// A scanned badge. Unknown code: a plain refusal, nobody signed in.
+  async cashierBadge(companyId: string, deviceUserId: string, dto: PosCashierBadgeDto) {
+    const device = await this.deviceOf(deviceUserId, companyId);
+    this.cashierThrottle.check(device.code);
+    const user = await this.prisma.user.findFirst({
+      where: { companyId, badgeCodeHash: badgeHash(companyId, dto.code), isActive: true, deletedAt: null, id: { not: device.userId } },
+      select: { id: true },
+    });
+    const cashier = user ? await this.cashierById(companyId, device, user.id) : null;
+    if (!cashier) {
+      this.cashierThrottle.failed(device.code);
+      throw new NotFoundException({
+        code: 'POS_BADGE_UNKNOWN',
+        message: 'الكود ده مش معروف. جرّب تاني أو ادخل باسم المستخدم. / This badge is not known; try again or sign in with a username.',
+      });
+    }
+    this.cashierThrottle.cleared(device.code);
+    return cashier;
+  }
+
+  private async cashierById(companyId: string, device: DeviceRow, userId: string) {
+    const row = await this.prisma.user.findFirst({
+      where: {
+        id: userId, companyId, isActive: true, deletedAt: null,
+        branches: { some: { branchId: device.branchId } },
+      },
+      select: { id: true, username: true, fullNameAr: true, fullNameEn: true },
+    });
+    if (!row || row.id === device.userId) return null;
+    return { userId: row.id, username: row.username, nameAr: row.fullNameAr, nameEn: row.fullNameEn };
+  }
+
+  /// The badges this till can check with no network: fingerprints only.
+  private async cashierRoster(companyId: string, device: DeviceRow) {
+    const rows = await this.prisma.user.findMany({
+      where: {
+        companyId, isActive: true, deletedAt: null, badgeCodeHash: { not: null },
+        id: { not: device.userId },
+        branches: { some: { branchId: device.branchId } },
+      },
+      select: { id: true, username: true, fullNameAr: true, fullNameEn: true, badgeCodeHash: true },
+      orderBy: { username: 'asc' },
+    });
+    return rows.map((row) => ({
+      userId: row.id, username: row.username, nameAr: row.fullNameAr, nameEn: row.fullNameEn, badgeHash: row.badgeCodeHash,
+    }));
+  }
+
   // ───────────────────────────────────────────────────────── bootstrap ──
 
   /// Everything the till needs to sell with no network: the catalogue, the
@@ -422,6 +581,7 @@ export class PosService {
   /// switched off for a week needs.
   async bootstrap(companyId: string, userId: string, since?: string) {
     const device = await this.deviceOf(userId, companyId);
+    await this.ensureOwnWarehouse(companyId, device);
     const sinceDate = since ? new Date(since) : null;
     if (since && Number.isNaN(sinceDate?.getTime())) {
       throw new BadRequestException({ code: 'POS_SINCE_INVALID', message: 'since is not a valid date. / since ليست تاريخًا صحيحًا.' });
@@ -455,6 +615,7 @@ export class PosService {
         warehouseId: device.warehouseId, cashAccountId: device.cashAccountId,
         customerId: device.customerId, allowOverIssue: device.allowOverIssue,
       },
+      cashiers: await this.cashierRoster(companyId, device),
       company: { nameAr: company?.nameAr ?? '', nameEn: company?.nameEn ?? '', currency: company?.currency ?? 'EGP' },
       /// What the shelf held when the machine last asked. A snapshot, not a
       /// promise: the till keeps selling and the difference is settled at sync.
@@ -1192,6 +1353,8 @@ export class PosService {
           message: result.message,
           soldAt: sale.soldAt ? new Date(sale.soldAt) : new Date(sale.invoiceDate),
           totalAmount: total,
+          cashierUserId: sale.cashierUserId ?? null,
+          shiftId: sale.shiftId ?? null,
         },
       });
     } catch (error) {

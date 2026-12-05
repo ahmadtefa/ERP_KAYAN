@@ -3,7 +3,7 @@ import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
-import { PairPosDeviceDto, RegisterPosDeviceDto, SyncPosSalesDto } from './dto/pos.dto';
+import { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, RegisterPosDeviceDto, SyncPosSalesDto } from './dto/pos.dto';
 import { PosService } from './pos.service';
 
 /// Point of sale.
@@ -54,6 +54,18 @@ export class PosController {
   @RequirePermissions('pos.device')
   bootstrap(@CurrentUser() user: AuthUser, @Query('since') since?: string) {
     return this.service.bootstrap(user.companyId, user.userId, since);
+  }
+
+  @Post('cashier/sign-in')
+  @RequirePermissions('pos.device')
+  cashierSignIn(@CurrentUser() user: AuthUser, @Body() dto: PosCashierSignInDto, @Req() request: { ip?: string }) {
+    return this.service.cashierSignIn(user.companyId, user.userId, dto, request.ip);
+  }
+
+  @Post('cashier/badge')
+  @RequirePermissions('pos.device')
+  cashierBadge(@CurrentUser() user: AuthUser, @Body() dto: PosCashierBadgeDto) {
+    return this.service.cashierBadge(user.companyId, user.userId, dto);
   }
 
   @Post('sales')

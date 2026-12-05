@@ -8,6 +8,7 @@ import {
 import * as argon2 from 'argon2';
 
 import { AuditService } from '../../common/audit/audit.service';
+import { BADGE_CODE_PATTERN, badgeHash } from '../../common/security/badge-code';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { LicensingService } from '../licensing/licensing.service';
 import { Prisma } from '@prisma/client';
@@ -378,6 +379,49 @@ export class UsersService {
   ///
   /// A password change that leaves old refresh tokens alive keeps an attacker
   /// signed in, so the sessions are cut here.
+  /// Sets, replaces or clears the badge a cashier scans at a till. A new code
+  /// replaces the old one at once (a lost badge stops working the moment it is
+  /// replaced) and nothing else about the account changes: not the password,
+  /// not the sessions. A code already held by another person is refused
+  /// without saying who.
+  async setBadge(companyId: string, actorId: string, id: string, code: string | null) {
+    const user = await this.prisma.user.findFirst({ where: { id, companyId, deletedAt: null }, select: { id: true, badgeCodeHash: true } });
+    if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
+    const typed = code === null ? null : code.trim();
+    if (typed !== null && !BADGE_CODE_PATTERN.test(typed)) {
+      throw new BadRequestException({
+        code: 'BADGE_CODE_INVALID',
+        message: 'كود الباج من 4 إلى 64 حرف: حروف إنجليزي وأرقام وعلامات . _ - فقط. / A badge code is 4 to 64 characters: letters, digits and . _ - only.',
+      });
+    }
+    try {
+      await this.prisma.user.update({
+        where: { id },
+        data: {
+          badgeCodeHash: typed === null ? null : badgeHash(companyId, typed),
+          badgeSetAt: typed === null ? null : new Date(),
+          updatedBy: actorId,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException({
+          code: 'BADGE_CODE_TAKEN',
+          message: 'الكود ده مستخدم مع حد تاني. اختار كود تاني. / That code is already used by someone else; choose another.',
+        });
+      }
+      throw error;
+    }
+    await this.audit.record({
+      companyId,
+      userId: actorId,
+      action: typed === null ? 'user.badge_cleared' : user.badgeCodeHash ? 'user.badge_replaced' : 'user.badge_set',
+      entity: 'users',
+      entityId: id,
+    });
+    return { id, hasBadge: typed !== null };
+  }
+
   async changePassword(
     companyId: string,
     actorId: string,
@@ -787,6 +831,8 @@ export class UsersService {
       isSuperAdmin: user.isSuperAdmin,
       lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
       lockedUntil: user.lockedUntil?.toISOString() ?? null,
+      /// Whether a till badge is set. The code itself is never stored or returned.
+      hasBadge: user.badgeCodeHash != null,
       roles: (user.userRoles ?? []).map((ur) => ({
         id: ur.role.id,
         code: ur.role.code,

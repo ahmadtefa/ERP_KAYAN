@@ -61,6 +61,11 @@ function build(options: {
   failReceiptOn?: string;
   /// Customers that already exist in the company, by phone.
   customers?: Array<{ id: string; phone: string | null }>;
+  /// The account a badge or a sign-in resolves to in the device's branch.
+  cashier?: Record<string, unknown> | null;
+  roster?: Array<Record<string, unknown>>;
+  warehouseRows?: number;
+  loginError?: unknown;
 } = {}) {
   const customers = [...(options.customers ?? [])];
   const tx = {
@@ -90,6 +95,17 @@ function build(options: {
       const like = String(query.values[1]).slice(1);
       return customers.filter((c) => (c.phone ?? '').replace(/\D/g, '').endsWith(like));
     }),
+    user: {
+      findFirst: jest.fn(async () => {
+        if (options.cashier === null) return null;
+        return options.cashier ?? { id: 'cashier-1', username: 'mahmoud', fullNameAr: 'محمود', fullNameEn: 'Mahmoud' };
+      }),
+      findMany: jest.fn(async () => options.roster ?? []),
+      update: jest.fn(async () => ({})),
+    },
+    userWarehouseAccess: { count: jest.fn(async () => options.warehouseRows ?? 1), create: jest.fn(async () => ({})) },
+    permission: { findMany: jest.fn(async () => [{ id: 'p-read' }, { id: 'p-create' }, { id: 'p-post' }]) },
+    userPermission: { create: jest.fn(async () => ({})) },
     customer: {
       create: jest.fn(async (args: { data: { phone: string } }) => {
         const row = { id: `cust-new-${customers.length + 1}`, phone: args.data.phone };
@@ -122,6 +138,8 @@ function build(options: {
       typeof input === 'function' ? (input as (t: typeof tx) => unknown)(tx) : Promise.all(input as Array<Promise<unknown>>),
     ),
   };
+
+  Object.assign(tx, { userWarehouseAccess: prisma.userWarehouseAccess, permission: prisma.permission, userPermission: prisma.userPermission });
 
   const sales = {
     createInTransaction: jest.fn((...args: unknown[]) => {
@@ -159,6 +177,14 @@ function build(options: {
     }),
   };
 
+  const auth = {
+    login: jest.fn(async (...args: unknown[]) => {
+      if (options.loginError) throw options.loginError;
+      void args;
+      return { accessToken: 'a', refreshToken: 'r', user: { id: 'cashier-1' } };
+    }),
+    logout: jest.fn(async () => undefined),
+  };
   const service = new PosService(
     prisma as never,
     sales as never,
@@ -166,8 +192,9 @@ function build(options: {
     notifications as never,
     audit as never,
     cashVouchers as never,
+    auth as never,
   );
-  return { service, prisma, sales, stockDocuments, notifications, audit, tx, cashVouchers };
+  return { service, prisma, sales, auth, stockDocuments, notifications, audit, tx, cashVouchers };
 }
 
 const codedError = (code: string, message = 'refused') =>
@@ -345,7 +372,7 @@ describe('pairing a till', () => {
       ),
     };
     const audit = { record: jest.fn(async () => undefined) };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, audit as never, {} as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, audit as never, {} as never, {} as never);
 
     const answer = await service.pair({ deviceCode: 'pos-01', pairingCode: 'abc12345' });
     expect(answer.username).toBe('pos-pos-01');
@@ -363,7 +390,7 @@ describe('pairing a till', () => {
         ]),
       },
     };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never);
     await expect(service.pair({ deviceCode: 'POS-01', pairingCode: 'WRONGCODE' })).rejects.toMatchObject({
       response: { code: 'POS_PAIRING_INVALID' },
     });
@@ -383,7 +410,7 @@ describe('revoking a till', () => {
         typeof input === 'function' ? (input as (t: unknown) => unknown)({}) : Promise.all(input as Array<Promise<unknown>>),
       ),
     };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never);
 
     await expect(service.revoke(COMPANY, 'admin-1', DEVICE)).resolves.toEqual({ id: DEVICE, revoked: true });
     expect(prisma.user.update).toHaveBeenCalledWith(
@@ -446,7 +473,7 @@ describe('one wrong sale in a batch', () => {
 describe('guessing a pairing code', () => {
   it('is stopped after ten wrong codes for one machine', async () => {
     const prisma = { posDevice: { findMany: jest.fn(async () => []) } };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never);
     for (let attempt = 0; attempt < 10; attempt += 1) {
       await expect(service.pair({ deviceCode: 'POS-09', pairingCode: 'WRONGCODE1' }, '10.0.0.5')).rejects.toMatchObject({
         response: { code: 'POS_PAIRING_INVALID' },
@@ -640,5 +667,100 @@ describe('the optional customer phone on a till sale', () => {
     const r = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale({ customerPhone: '01001234567' })] });
     expect(r.sales[0].status).toBe('SYNCED');
     expect(invoiceCustomer(t)).toBe(CUSTOMER);
+  });
+});
+
+describe('a cashier at the till', () => {
+  it('a known badge signs the cashier in', async () => {
+    const t = build();
+    const cashier = await t.service.cashierBadge(COMPANY, USER, { code: 'EMP-0042' });
+    expect(cashier).toEqual({ userId: 'cashier-1', username: 'mahmoud', nameAr: 'محمود', nameEn: 'Mahmoud' });
+    // The lookup is by fingerprint, in this company, active accounts only.
+    const where = (t.prisma.user.findFirst.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0].where;
+    expect(where).toMatchObject({ companyId: COMPANY, isActive: true, deletedAt: null });
+    expect(JSON.stringify(where)).not.toContain('EMP-0042');
+  });
+
+  it('an unknown badge says so and signs nobody in', async () => {
+    const t = build({ cashier: null });
+    await expect(t.service.cashierBadge(COMPANY, USER, { code: 'NOPE-0000' })).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_BADGE_UNKNOWN' }),
+    });
+  });
+
+  it('a scanner firing at random is stopped after a few wrong codes', async () => {
+    const t = build({ cashier: null });
+    for (let i = 0; i < 8; i += 1) await t.service.cashierBadge(COMPANY, USER, { code: `NOPE-${i}000` }).catch(() => undefined);
+    await expect(t.service.cashierBadge(COMPANY, USER, { code: 'NOPE-9000' })).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_SIGNIN_THROTTLED' }),
+    });
+  });
+
+  it('a password sign-in goes through the program\'s own sign-in and closes the session it opened', async () => {
+    const t = build();
+    const cashier = await t.service.cashierSignIn(COMPANY, USER, { username: 'mahmoud', password: 'secret-pass-1' }, '10.0.0.5');
+    expect(cashier.userId).toBe('cashier-1');
+    expect(t.auth.login).toHaveBeenCalledTimes(1);
+    expect(t.auth.logout).toHaveBeenCalledWith('cashier-1', 'r');
+  });
+
+  it('a wrong password is refused by that same sign-in and nothing is returned', async () => {
+    const t = build({ loginError: Object.assign(new Error('Invalid username or password'), { status: 401 }) });
+    await expect(t.service.cashierSignIn(COMPANY, USER, { username: 'mahmoud', password: 'bad' })).rejects.toThrow('Invalid username or password');
+    expect(t.auth.logout).not.toHaveBeenCalled();
+  });
+
+  it('a valid account from another branch cannot sit at this till', async () => {
+    const t = build({ cashier: null });
+    await expect(t.service.cashierSignIn(COMPANY, USER, { username: 'other', password: 'secret-pass-1' })).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_CASHIER_NOT_ALLOWED' }),
+    });
+  });
+
+  it('the catalogue carries the badge fingerprints so a scan works with no network, and no password hashes', async () => {
+    const t = build({ item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) }, roster: [{ id: 'cashier-1', username: 'mahmoud', fullNameAr: 'محمود', fullNameEn: 'Mahmoud', badgeCodeHash: 'abc123' }] });
+    const answer = (await t.service.bootstrap(COMPANY, USER)) as unknown as { cashiers: Array<Record<string, unknown>> };
+    expect(answer.cashiers).toEqual([{ userId: 'cashier-1', username: 'mahmoud', nameAr: 'محمود', nameEn: 'Mahmoud', badgeHash: 'abc123' }]);
+    expect(JSON.stringify(answer.cashiers)).not.toMatch(/passwordHash/);
+  });
+
+  it('every sale keeps its cashier and shift, also when it arrives late', async () => {
+    const t = build();
+    await t.service.syncSales(COMPANY, USER, {
+      batchKey: 'late',
+      sales: [sale({ soldAt: '2026-12-04T22:00:00.000Z', cashierUserId: 'cashier-1', shiftId: 'POS-01-S-20261204-2200' })],
+    });
+    expect(t.prisma.posSale.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ cashierUserId: 'cashier-1', shiftId: 'POS-01-S-20261204-2200' }) }),
+    );
+  });
+
+  it('a sale with no cashier or shift is still booked', async () => {
+    const t = build();
+    const r = await t.service.syncSales(COMPANY, USER, { batchKey: 'b', sales: [sale()] });
+    expect(r.sales[0].status).toBe('SYNCED');
+  });
+});
+
+describe('what a till may do to stock', () => {
+  it('a till with no warehouse row is limited to its own warehouse, once, with removable permissions', async () => {
+    const t = build({ item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) }, warehouseRows: 0 });
+    await t.service.bootstrap(COMPANY, USER);
+    expect(t.prisma.userWarehouseAccess.create).toHaveBeenCalledTimes(1);
+    expect(t.prisma.userWarehouseAccess.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: USER, warehouseId: WAREHOUSE, canView: true, canReceive: true, canTransfer: false, canApprove: false, canSeeCost: false }),
+    });
+    expect(t.prisma.permission.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { code: { in: ['inventory.stock.read', 'inventory.stock.voucher.create', 'inventory.stock.voucher.post'] } } }),
+    );
+    // ordinary user permissions, so the permissions screen can take them away
+    expect(t.prisma.userPermission.create).toHaveBeenCalledTimes(3);
+  });
+
+  it('a till the administrator already set up is left exactly as he set it', async () => {
+    const t = build({ item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) }, warehouseRows: 1 });
+    await t.service.bootstrap(COMPANY, USER);
+    expect(t.prisma.userWarehouseAccess.create).not.toHaveBeenCalled();
+    expect(t.prisma.userPermission.create).not.toHaveBeenCalled();
   });
 });

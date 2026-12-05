@@ -87,6 +87,11 @@ export class ChangePasswordDto {
   @IsString() @MinLength(12) @MaxLength(200) password!: string;
 }
 
+/// The badge code a scanner types, or null to remove the badge.
+export class SetBadgeDto {
+  @IsOptional() @ValidateIf((_o, value) => value !== null) @IsString() @MaxLength(80) code?: string | null;
+}
+
 export class ListUsersDto {
   @IsOptional() @IsString() @MaxLength(100) q?: string;
   @IsOptional() @IsBoolean() @Type(() => Boolean) includeInactive?: boolean;

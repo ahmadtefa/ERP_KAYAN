@@ -75,6 +75,10 @@ export class PosSaleDto {
   /// offline lands on the right customer when it syncs. Empty: the till's
   /// walk-in customer.
   @IsOptional() @IsString() @MaxLength(40) customerPhone?: string;
+  /// Who rang the sale and the shift it was made in, as the till recorded
+  /// them at the time. Both are optional: a sale is never refused for them.
+  @IsOptional() @IsUUID() cashierUserId?: string;
+  @IsOptional() @IsString() @Length(1, 64) shiftId?: string;
   /// How the customer paid: the card part, as the card machine charged it.
   /// The cash part is whatever the invoice total leaves, so the two always
   /// settle exactly the invoice.
@@ -90,4 +94,15 @@ export class SyncPosSalesDto {
   @IsString() @Length(1, 120) batchKey!: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosSaleDto)
   sales!: PosSaleDto[];
+}
+
+/// A cashier signs in on a till with a real KAYAN account.
+export class PosCashierSignInDto {
+  @IsString() @Length(1, 120) username!: string;
+  @IsString() @Length(1, 200) password!: string;
+}
+
+/// ... or scans a badge.
+export class PosCashierBadgeDto {
+  @IsString() @Length(1, 80) code!: string;
 }
