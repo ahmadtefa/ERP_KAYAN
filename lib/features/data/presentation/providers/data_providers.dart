@@ -567,23 +567,24 @@ class FullBackupService {
 
   /// Restores the whole database from a file on the server or an upload.
   ///
-  /// [confirm] must be true — the screen makes the person type the
-  /// confirmation before it sends this.
+  /// Like a reset, the server wants the administrator's own password and the
+  /// typed word, and checks both itself. They go in the body only.
   Future<Map<String, dynamic>> restore({
     PickedFile? file,
     String? fileName,
-    required bool confirm,
+    required String password,
+    required String confirmation,
   }) async {
     final form = FormData.fromMap({
       if (file != null)
         'file': MultipartFile.fromBytes(file.bytes, filename: file.name),
       'fileName': ?fileName,
-      'confirm': confirm,
+      'password': password,
+      'confirmation': confirmation,
     });
     final response = await _dio.post<Map<String, dynamic>>(
       '$_path/restore',
       data: form,
-      queryParameters: {'confirm': confirm},
       // Uploading an archive and restoring it (rehearsal + safety copy +
       // restore + checks) is the longest operation in the program.
       options: Options(

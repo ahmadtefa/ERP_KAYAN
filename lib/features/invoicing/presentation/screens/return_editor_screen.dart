@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/error/failure.dart';
+import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/state_views.dart';
@@ -62,6 +63,15 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
       line.dispose();
     }
     super.dispose();
+  }
+
+  /// What the original invoice has already been paid, when that is more than
+  /// nothing: a return against it can leave money owed back to the payer.
+  Decimal? get _alreadyPaid {
+    final invoice = _invoice;
+    if (invoice == null) return null;
+    final paid = Decimal.tryParse(amount(invoice, 'paidAmount'));
+    return paid != null && paid > Decimal.zero ? paid : null;
   }
 
   String _formatDate(DateTime date) =>
@@ -256,6 +266,38 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
                     ),
                   ),
                 ),
+                if (_alreadyPaid != null) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            color: Theme.of(context).colorScheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              widget.kind.isSales
+                                  ? 'هذه الفاتورة سُدِّد منها ${formatAmount(_alreadyPaid!.toString())}. '
+                                      'قد يستحق العميل ردّ مبلغ بعد هذا المرتجع: المرتجع لا يردّ النقدية تلقائيًا، '
+                                      'فسجّل سند صرف إن لزم.'
+                                  : 'هذه الفاتورة سُدِّد منها ${formatAmount(_alreadyPaid!.toString())}. '
+                                      'قد يستحق لك المورد ردّ مبلغ بعد هذا المرتجع: '
+                                      'المرتجع لا يستردّ النقدية تلقائيًا، فسجّل سند قبض إن لزم.',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextField(
                   controller: _reason,

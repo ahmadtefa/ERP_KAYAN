@@ -164,6 +164,7 @@ class _ResetDialogState extends State<_ResetDialog> {
   bool _busy = false;
   String? _failure;
   bool _warned = false;
+  bool _acceptCompanyOnly = false;
 
   @override
   void dispose() {
@@ -195,6 +196,7 @@ class _ResetDialogState extends State<_ResetDialog> {
           .reset(
             password: _password.text,
             confirmation: _word.text.trim(),
+            acceptCompanyOnlyBackup: _acceptCompanyOnly,
           );
       if (!mounted) return;
       Navigator.of(context).pop(result);
@@ -303,6 +305,18 @@ class _ResetDialogState extends State<_ResetDialog> {
                 ),
               ),
               onChanged: (_) => setState(() {}),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _acceptCompanyOnly,
+              onChanged: _busy
+                  ? null
+                  : (value) =>
+                        setState(() => _acceptCompanyOnly = value ?? false),
+              title: const Text(
+                'إذا تعذّرت النسخة الكاملة لقاعدة البيانات، اقبل نسخة بيانات الشركة فقط (أصغر، ولا تشمل كل شيء)',
+              ),
             ),
             if (_failure != null) ...[
               const SizedBox(height: 12),

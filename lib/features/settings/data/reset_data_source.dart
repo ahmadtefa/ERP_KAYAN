@@ -77,10 +77,18 @@ class ResetDataSource {
   Future<ResetResult> reset({
     required String password,
     required String confirmation,
+    bool acceptCompanyOnlyBackup = false,
   }) async {
     final data = await _client.post(
       _path,
-      body: <String, dynamic>{'password': password, 'confirmation': confirmation},
+      body: <String, dynamic>{
+        'password': password,
+        'confirmation': confirmation,
+        // Off unless the person ticked it: the server stops when the full
+        // database backup fails, and only this lets it go on with the
+        // smaller company-only file.
+        if (acceptCompanyOnlyBackup) 'acceptCompanyOnlyBackup': true,
+      },
     );
     return ResetResult(
       backupFile: '${data['backupFile'] ?? ''}',

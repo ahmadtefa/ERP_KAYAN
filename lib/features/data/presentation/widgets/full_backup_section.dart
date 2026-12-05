@@ -199,6 +199,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
     if (warned != true || !mounted) return;
 
     final wordController = TextEditingController();
+    final passwordController = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -207,6 +208,12 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(l10n.confirmFullRestoreBody),
+            const SizedBox(height: 12),
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              decoration: InputDecoration(labelText: l10n.password),
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: wordController,
@@ -220,15 +227,18 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
             child: Text(l10n.cancel),
           ),
           FilledButton(
-            // The button only agrees when the person typed the word.
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(wordController.text.trim() == 'RESTORE'),
+            // The button only agrees when the person typed the word and
+            // their password; the server checks both again.
+            onPressed: () => Navigator.of(dialogContext).pop(
+              wordController.text.trim() == 'RESTORE' &&
+                  passwordController.text.isNotEmpty,
+            ),
             child: Text(l10n.restoreFullDatabase),
           ),
         ],
       ),
     );
+    final password = passwordController.text;
     if (confirmed != true || !mounted) return;
 
     setState(() {
@@ -240,7 +250,8 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       await ref.read(fullBackupServiceProvider).restore(
         file: file,
         fileName: fileName,
-        confirm: true,
+        password: password,
+        confirmation: 'RESTORE',
       );
       if (!mounted) return;
       setState(() => _notice = l10n.restoreFullDone);
