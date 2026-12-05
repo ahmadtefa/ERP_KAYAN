@@ -349,6 +349,14 @@ export const TABLES: TableSpec[] = [
   { model: 'fixedAsset', scope: 'company' },
   { model: 'depreciationRun', scope: 'company' },
   { model: 'assetDepreciation', scope: 'company' },
+  // The tills: a device points at its warehouse, cash account, customer and
+  // sign-in user, all written above; a till sale and a sync batch point at the
+  // device. A restored company keeps its paired tills and their sale records,
+  // so a till that comes back online is not seen as new and its sales are not
+  // booked twice.
+  { model: 'posDevice', scope: 'company' },
+  { model: 'posSale', scope: 'company' },
+  { model: 'posSyncBatch', scope: 'company' },
   { model: 'documentSequence', scope: 'company' },
   { model: 'auditLog', scope: 'company' },
 ];
