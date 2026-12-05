@@ -418,10 +418,7 @@ export class PosService {
     });
     if (seen) {
       if (seen.payloadHash !== payloadHash) {
-        throw new ConflictException({
-          code: 'POS_CLIENT_KEY_REUSED',
-          message: `البيعة ${sale.clientKey} وصلت بمحتوى مختلف عن المرة السابقة. راجع الجهاز. / Sale ${sale.clientKey} arrived with different content than before; check the till.`,
-        });
+        return this.recordRefusedReuse(companyId, device, userId, sale, payloadHash, seen);
       }
       return this.resultFor(companyId, sale.clientKey, seen);
     }
@@ -473,11 +470,12 @@ export class PosService {
   }
 
   private async createInvoice(companyId: string, device: DeviceRow, userId: string, sale: PosSaleDto) {
+    const priceNote = await this.priceDifferenceNote(companyId, sale);
     const dto = {
       invoiceDate: sale.invoiceDate,
       customerId: device.customerId,
       warehouseId: device.warehouseId,
-      notes: sale.notes,
+      notes: [sale.notes, priceNote].filter(Boolean).join('\n') || null,
       discountType: sale.discountType,
       discountPercent: sale.discountPercent,
       discountAmount: sale.discountAmount,
@@ -623,6 +621,118 @@ export class PosService {
         dedupe: `pos-stock-difference:${device.id}:${row.itemId}:${sale.invoiceDate.slice(0, 10)}`,
       });
     }
+  }
+
+  /// A second arrival of the same key with different content.
+  ///
+  /// The key is unique, so this cannot become a second row and must not become
+  /// a second invoice: the till's own numbering has already been used, and the
+  /// money behind the first invoice is real. The refusal is recorded on the
+  /// sale - how many times, the fingerprint of the refused content, what
+  /// differed, who sent it and when - and the till is told which sale it was,
+  /// so the cashier can look at the machine rather than at a batch error. The
+  /// refused content itself is not stored: a fingerprint and a summary are
+  /// enough to find it on the device, and storing it would put a second,
+  /// unbooked set of figures next to the real one.
+  private async recordRefusedReuse(
+    companyId: string,
+    device: DeviceRow,
+    userId: string,
+    sale: PosSaleDto,
+    payloadHash: string,
+    seen: { status: string; invoiceId: string | null; reason: string | null; message: string | null },
+  ): Promise<PosSaleResult> {
+    const difference = await this.describeDifference(companyId, seen.invoiceId, sale);
+    try {
+      await this.prisma.posSale.update({
+        where: { companyId_deviceId_clientKey: { companyId, deviceId: device.id, clientKey: sale.clientKey } },
+        data: {
+          refusedAttempts: { increment: 1 },
+          lastRefusedHash: payloadHash,
+          lastRefusedDiff: difference.slice(0, 500),
+          lastRefusedAt: new Date(),
+          lastRefusedBy: userId,
+        },
+      });
+      await this.audit.record({
+        companyId,
+        userId,
+        action: 'UPDATE',
+        entity: 'pos_sales',
+        entityId: seen.invoiceId ?? undefined,
+        after: { clientKey: sale.clientKey, deviceCode: device.code, refusedHash: payloadHash, difference },
+      });
+    } catch {
+      // The refusal stands even if the trail could not be written: telling the
+      // till "refused" is the important half, and the audit log has its own
+      // record of the attempt.
+    }
+    return {
+      clientKey: sale.clientKey,
+      status: 'REFUSED',
+      invoiceId: seen.invoiceId,
+      invoiceNumber: null,
+      reason: 'POS_CLIENT_KEY_REUSED',
+      message:
+        `البيعة ${sale.clientKey} وصلت بمحتوى مختلف عن المرة السابقة، فلم تُسجَّل. راجع الجهاز. / ` +
+        `Sale ${sale.clientKey} arrived with different content than the first time and was not booked; check the till.`,
+    };
+  }
+
+  /// What differs between the sale already booked under this key and the one
+  /// that arrived now, in a sentence short enough for a log line.
+  private async describeDifference(companyId: string, invoiceId: string | null, sale: PosSaleDto): Promise<string> {
+    const incomingLines = sale.lines.length;
+    const incomingTotal = this.saleTotal(sale).toFixed(2);
+    if (!invoiceId) {
+      return `no invoice was booked under this key; the refused content had ${incomingLines} line(s) and a total of ${incomingTotal}`;
+    }
+    const booked = await this.prisma.salesInvoice.findFirst({
+      where: { id: invoiceId, companyId },
+      select: { totalAmount: true, lines: { select: { quantity: true, unitPrice: true } } },
+    });
+    if (!booked) {
+      return `the booked invoice could not be read; the refused content had ${incomingLines} line(s) and a total of ${incomingTotal}`;
+    }
+    const bookedLines = booked.lines ?? [];
+    const bookedQty = bookedLines.reduce((sum, line) => sum.plus(line.quantity), new Prisma.Decimal(0));
+    const incomingQty = sale.lines.reduce((sum, line) => sum.plus(new Prisma.Decimal(line.quantity || '0')), new Prisma.Decimal(0));
+    const parts = [
+      `total ${new Prisma.Decimal(booked.totalAmount ?? 0).toFixed(2)} vs ${incomingTotal}`,
+      `lines ${bookedLines.length} vs ${incomingLines}`,
+      `quantity ${bookedQty.toFixed(4)} vs ${incomingQty.toFixed(4)}`,
+    ];
+    return parts.join('; ');
+  }
+
+  /// The lines whose price on the till is not the price on the server.
+  ///
+  /// The sale is booked at the price the customer was told, because that is the
+  /// money that changed hands, and the difference is written on the invoice so
+  /// a person can see why the report and the shelf disagree.
+  private async priceDifferenceNote(companyId: string, sale: PosSaleDto): Promise<string | null> {
+    const ids = [...new Set(sale.lines.map((line) => line.itemId))];
+    if (ids.length === 0) return null;
+    const items = await this.prisma.item.findMany({
+      where: { companyId, id: { in: ids } },
+      select: { id: true, code: true, nameAr: true, salePrice: true },
+    });
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const parts: string[] = [];
+    for (const line of sale.lines) {
+      const item = byId.get(line.itemId);
+      if (!item) continue;
+      const tillPrice = new Prisma.Decimal(line.unitPrice || '0');
+      const serverPrice = item.salePrice;
+      if (!serverPrice || tillPrice.equals(serverPrice)) continue;
+      const difference = tillPrice.minus(serverPrice);
+      parts.push(
+        `${item.code} ${item.nameAr}: سعر الجهاز ${tillPrice.toFixed(2)} مقابل ${serverPrice.toFixed(2)} على الخادم (فرق ${difference.toFixed(2)} للوحدة) / ` +
+          `till price ${tillPrice.toFixed(2)} against ${serverPrice.toFixed(2)} on the server (${difference.toFixed(2)} per unit)`,
+      );
+    }
+    if (parts.length === 0) return null;
+    return `فرق سعر البيع عند المزامنة / Selling price at sync: ${parts.join(' | ')}`;
   }
 
   private async hold(

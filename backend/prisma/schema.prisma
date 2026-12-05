@@ -3569,6 +3569,15 @@ model PosSale {
   /// yet so the till's figures are never lost.
   soldAt      DateTime
   totalAmount Decimal  @db.Decimal(19, 4)
+  /// A second arrival of the same key with different content is refused, not
+  /// booked. The refusal is kept on the same row because the key is unique:
+  /// how many times it happened, the fingerprint of the refused content, a
+  /// short summary of what differed, and who was signed in when it arrived.
+  refusedAttempts Int       @default(0)
+  lastRefusedHash String?   @db.VarChar(64)
+  lastRefusedDiff String?   @db.VarChar(500)
+  lastRefusedAt   DateTime?
+  lastRefusedBy   String?   @db.Uuid
   receivedAt  DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

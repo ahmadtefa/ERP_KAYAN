@@ -73,18 +73,27 @@ function build(options: {
       findUnique: jest.fn(async () => options.seen ?? null),
       findMany: jest.fn(async () => []),
       create: jest.fn(async () => ({})),
+      update: jest.fn((...args: unknown[]) => {
+        void args;
+        return Promise.resolve({});
+      }),
     },
     posSyncBatch: { create: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
     item: {
       findMany: jest.fn(async () => [
-        options.item ?? { id: 'item-1', code: 'IT-1', nameAr: 'صنف', isStockTracked: true, purchasePrice: null },
+        options.item ?? { id: 'item-1', code: 'IT-1', nameAr: 'صنف', isStockTracked: true, purchasePrice: null, salePrice: D(100) },
       ]),
     },
     warehouseStockBalance: {
       findMany: jest.fn(async () => options.stock ?? [{ itemId: 'item-1', quantity: D(2), value: D(100) }]),
     },
     salesInvoice: {
-      findFirst: jest.fn(async () => ({ id: 'inv-1', invoiceNumber: 'SI-000001' })),
+      findFirst: jest.fn(async () => ({
+        id: 'inv-1',
+        invoiceNumber: 'SI-000001',
+        totalAmount: D(500),
+        lines: [{ quantity: D(5), unitPrice: D(100) }],
+      })),
       findMany: jest.fn(async () => []),
     },
     company: { findFirst: jest.fn(async () => ({ nameAr: 'شركة', nameEn: 'Co', currency: 'EGP' })) },
@@ -94,7 +103,10 @@ function build(options: {
   };
 
   const sales = {
-    createInTransaction: jest.fn(async () => ({ id: 'inv-1', invoiceNumber: 'SI-000001' })),
+    createInTransaction: jest.fn((...args: unknown[]) => {
+      void args;
+      return Promise.resolve({ id: 'inv-1', invoiceNumber: 'SI-000001' });
+    }),
     post: jest.fn(async () => {
       if (options.postError) throw options.postError;
       return { id: 'inv-1' };
@@ -114,7 +126,7 @@ function build(options: {
     notifications as never,
     audit as never,
   );
-  return { service, prisma, sales, stockDocuments, notifications, tx };
+  return { service, prisma, sales, stockDocuments, notifications, audit, tx };
 }
 
 const codedError = (code: string, message = 'refused') =>
@@ -140,11 +152,55 @@ describe('a sale from a till', () => {
     expect(replay.sales.createInTransaction).not.toHaveBeenCalled();
   });
 
-  it('is refused when the same key arrives with different content', async () => {
-    const { service } = build({ seen: { status: 'SYNCED', invoiceId: 'inv-1', reason: null, message: null, payloadHash: 'a-different-fingerprint' } });
-    await expect(service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] })).rejects.toMatchObject({
-      response: { code: 'POS_CLIENT_KEY_REUSED' },
+  // Scenario 2 of the sync sheet: the same key with different content is
+  // refused and recorded, and the invoice already booked is left alone.
+  it('is refused and recorded when the same key arrives with different content', async () => {
+    const { service, prisma, audit, sales } = build({
+      seen: { status: 'SYNCED', invoiceId: 'inv-1', reason: null, message: null, payloadHash: 'a-different-fingerprint' },
     });
+    const result = await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+
+    expect(result.sales[0]).toMatchObject({ status: 'REFUSED', reason: 'POS_CLIENT_KEY_REUSED', invoiceId: 'inv-1' });
+    // One refused sale does not fail the rest of the batch.
+    expect(result.sales[0].message).toContain('محتوى مختلف');
+    // The trail: how many, which content, what differed, who and when.
+    expect(prisma.posSale.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          refusedAttempts: { increment: 1 },
+          lastRefusedHash: hashOf(sale()),
+          lastRefusedBy: USER,
+          lastRefusedAt: expect.any(Date),
+        }),
+      }),
+    );
+    const trail = prisma.posSale.update.mock.calls[0][0] as { data: { lastRefusedDiff: string } };
+    expect(trail.data.lastRefusedDiff).toContain('total 500.00 vs 500.00');
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ entity: 'pos_sales', userId: USER }));
+    // Nothing is booked, posted or reversed by a refusal.
+    expect(sales.createInTransaction).not.toHaveBeenCalled();
+    expect(sales.post).not.toHaveBeenCalled();
+    expect(prisma.posSale.create).not.toHaveBeenCalled();
+  });
+
+  // Scenario 6 of the sync sheet: a sale that has been synced cannot be undone
+  // from the till. There is no cancel route at all, and sending the sale again
+  // answers with the same invoice instead of raising a credit note.
+  it('cannot be cancelled from the till once it is synced', async () => {
+    const { service, prisma, sales, stockDocuments } = build({
+      seen: { status: 'SYNCED', invoiceId: 'inv-1', reason: null, message: null, payloadHash: hashOf(sale()) },
+    });
+    const result = await service.syncSales(COMPANY, USER, { batchKey: 'b2', sales: [sale()] });
+
+    expect(result.sales[0]).toMatchObject({ status: 'SYNCED', invoiceId: 'inv-1' });
+    expect(sales.createInTransaction).not.toHaveBeenCalled();
+    expect(sales.post).not.toHaveBeenCalled();
+    expect(stockDocuments.create).not.toHaveBeenCalled();
+    expect(prisma.posSale.create).not.toHaveBeenCalled();
+    // The service offers no way to void a synced sale: the reversal belongs to
+    // the KAYAN screen, where a credit note is a document a person signs.
+    const methodNames = Object.getOwnPropertyNames(Object.getPrototypeOf(service));
+    expect(methodNames.filter((name) => /cancel|void|reverse/i.test(name))).toEqual([]);
   });
 
   it('posts with a recorded difference when the shelf is short and the company allows it', async () => {
@@ -192,6 +248,24 @@ describe('a sale from a till', () => {
 
     expect(result.sales[0]).toMatchObject({ status: 'HELD', reason: 'PERIOD_CLOSED', invoiceId: 'inv-1' });
     expect(result.sales[0].message).toContain('الفترة مقفولة');
+  });
+
+  // Scenario 5 of the sync sheet: the customer was told the till's price, so
+  // the till's price is what is booked, and the difference is written down.
+  it('books the till price and notes where it differs from the server', async () => {
+    const { service, sales } = build({
+      item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', isStockTracked: true, purchasePrice: null, salePrice: D(130) },
+    });
+    await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+
+    const dto = sales.createInTransaction.mock.calls[0][3] as {
+      lines: Array<{ unitPrice: string }>;
+      notes: string;
+    };
+    expect(dto.lines[0].unitPrice).toBe('100.0000');
+    expect(dto.notes).toContain('فرق سعر البيع');
+    expect(dto.notes).toContain('100.00');
+    expect(dto.notes).toContain('130.00');
   });
 
   it('never treats a service line as a shortfall', async () => {
