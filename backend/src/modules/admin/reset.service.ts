@@ -160,6 +160,7 @@ export class ResetService {
     confirmation: string,
     ipAddress?: string,
     userAgent?: string,
+    acceptCompanyOnlyBackup = false,
   ): Promise<ResetResult> {
     const started = Date.now();
 
@@ -242,8 +243,18 @@ export class ResetService {
           };
         } catch (dumpError) {
           this.logger.warn(
-            `Full database pg_dump failed (${(dumpError as Error).message}), attempting company-level JSON backup before reset...`,
+            `Full database pg_dump failed (${(dumpError as Error).message}).`,
           );
+          // The company-only JSON file does not hold every table, so it is
+          // never a silent stand-in for the full dump: the administrator
+          // has to say, knowing that, that it is enough.
+          if (!acceptCompanyOnlyBackup) {
+            throw new ServiceUnavailableException(
+              `The full database backup failed (${(dumpError as Error).message}). ` +
+                'The reset was stopped and nothing was deleted. Fix the backup tools and try again, ' +
+                'or confirm that a company-only backup is enough.',
+            );
+          }
           if (this.companyBackups) {
             verified = await this.createAndVerifyCompanyBackup(
               me.companyId,
@@ -256,15 +267,16 @@ export class ResetService {
             );
           }
         }
-      } else if (this.companyBackups) {
+      } else if (this.companyBackups && acceptCompanyOnlyBackup) {
         verified = await this.createAndVerifyCompanyBackup(
           me.companyId,
           me.company?.code,
         );
       } else {
         throw new ServiceUnavailableException(
-          'No backup mechanism is available on this installation. ' +
-            'The reset was abandoned and nothing was deleted.',
+          'The full database backup tools are not available on this installation. ' +
+            'The reset was abandoned and nothing was deleted. ' +
+            'Install them, or confirm that a company-only backup is enough.',
         );
       }
 

@@ -55,6 +55,7 @@ export class ResetController {
       dto.confirmation,
       request.ip ?? undefined,
       request.headers['user-agent'] ?? undefined,
+      dto.acceptCompanyOnlyBackup === true,
     );
   }
 }

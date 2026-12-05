@@ -1,4 +1,4 @@
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 /// The confirmation the screen makes the administrator type.
 ///
@@ -19,4 +19,10 @@ export class ResetCompanyDataDto {
   @IsString()
   @MaxLength(32)
   confirmation!: string;
+
+  /// Only when the full database backup cannot be made: the administrator
+  /// accepts a company-only JSON backup instead. Off unless sent.
+  @IsOptional()
+  @IsBoolean()
+  acceptCompanyOnlyBackup?: boolean;
 }

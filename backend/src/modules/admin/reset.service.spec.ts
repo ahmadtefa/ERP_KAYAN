@@ -526,7 +526,7 @@ describe('ResetService', () => {
     expect(preview.counts.users).toBe(0);
   });
 
-  it('creates a private, verified company JSON safety backup when full backup tools are unavailable', async () => {
+  it('creates a private, verified company JSON safety backup when full backup tools are unavailable and the administrator accepted that', async () => {
     const backupDir = await mkdtemp(join(tmpdir(), 'kayan-reset-backup-'));
     try {
       const noToolsBackups = {
@@ -543,6 +543,9 @@ describe('ResetService', () => {
         admin(),
         'pw',
         'RESET',
+        undefined,
+        undefined,
+        true,
       );
       expect(result.reset).toBe(true);
       expect(result.backupFile).toMatch(/\.json$/);
@@ -555,6 +558,45 @@ describe('ResetService', () => {
     } finally {
       await rm(backupDir, { recursive: true, force: true });
     }
+  });
+
+  it('stops, and deletes nothing, when pg_dump fails and the weaker backup was not accepted', async () => {
+    const failing = {
+      capabilities: async () => ({ available: true }),
+      createFull: async () => {
+        throw new Error('pg_dump exited 1');
+      },
+      verify: async () => {
+        throw new Error('unused');
+      },
+      ensureBackupDir: async () => '/tmp/kayan-spec-backups',
+    };
+    const companyBackups = mockCompanyBackups(true);
+    const created = jest.spyOn(companyBackups, 'create');
+    await expect(
+      service({ backups: failing as never, companyBackups }).reset(admin(), 'pw', 'RESET'),
+    ).rejects.toThrow(/nothing was deleted/);
+    expect(deletions).toEqual([]);
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it('stops when the full backup tools are missing and the weaker backup was not accepted', async () => {
+    const none = {
+      capabilities: async () => ({ available: false }),
+      createFull: async () => {
+        throw new Error('x');
+      },
+      verify: async () => {
+        throw new Error('x');
+      },
+      ensureBackupDir: async () => '/tmp/kayan-spec-backups',
+    };
+    await expect(
+      service({ backups: none as never, companyBackups: mockCompanyBackups(true) }).reset(
+        admin(), 'pw', 'RESET',
+      ),
+    ).rejects.toThrow(ServiceUnavailableException);
+    expect(deletions).toEqual([]);
   });
 
   it('aborts and deletes nothing when both full backup and company backup fail', async () => {
