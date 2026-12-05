@@ -56,6 +56,13 @@ export class PosController {
     return this.service.bootstrap(user.companyId, user.userId, since);
   }
 
+  /// The customer a cashier is naming, for a credit sale or a named receipt.
+  @Get('customers')
+  @RequirePermissions('pos.device')
+  customers(@CurrentUser() user: AuthUser, @Query('q') q?: string) {
+    return this.pos.findCustomers(user.companyId, user.userId, q ?? '');
+  }
+
   @Post('cashier/sign-in')
   @RequirePermissions('pos.device')
   cashierSignIn(@CurrentUser() user: AuthUser, @Body() dto: PosCashierSignInDto, @Req() request: { ip?: string }) {

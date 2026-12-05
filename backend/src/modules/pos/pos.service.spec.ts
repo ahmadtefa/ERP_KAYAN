@@ -63,6 +63,8 @@ function build(options: {
   customers?: Array<{ id: string; phone: string | null }>;
   /// The account a badge or a sign-in resolves to in the device's branch.
   cashier?: Record<string, unknown> | null;
+  /// Customers the company has, as the till would read them.
+  customerRows?: Array<Record<string, unknown>>;
   roster?: Array<Record<string, unknown>>;
   warehouseRows?: number;
   loginError?: unknown;
@@ -93,7 +95,8 @@ function build(options: {
     // The lookup compares digits only, in SQL; the mock does the same.
     $queryRaw: jest.fn(async (query: { values: unknown[] }) => {
       const like = String(query.values[1]).slice(1);
-      return customers.filter((c) => (c.phone ?? '').replace(/\D/g, '').endsWith(like));
+      const pool = [...customers, ...(options.customerRows ?? [])];
+      return pool.filter((c) => String(c.phone ?? '').replace(/\D/g, '').includes(like));
     }),
     user: {
       findFirst: jest.fn(async () => {
@@ -107,6 +110,23 @@ function build(options: {
     permission: { findMany: jest.fn(async () => [{ id: 'p-read' }, { id: 'p-create' }, { id: 'p-post' }]) },
     userPermission: { create: jest.fn(async () => ({})) },
     customer: {
+      // The till reads the customers it may name on a sale, and finds one by
+      // a phone typed with spaces or without them.
+      findMany: jest.fn(async (args?: { where?: { OR?: Array<Record<string, { contains?: string; in?: string[] }>> } }) => {
+        const rows = options.customerRows ?? [];
+        const or = args?.where?.OR;
+        if (!or) return rows;
+        return rows.filter((row) =>
+          or.some((entry) => {
+            if (entry.id?.in) return entry.id.in.includes(String(row.id));
+            if (entry.phone?.contains) return String(row.phone ?? '').replace(/\D/g, '').includes(entry.phone.contains);
+            if (entry.code?.contains) return String(row.code ?? '').toLowerCase().includes(entry.code.contains.toLowerCase());
+            if (entry.nameAr?.contains) return String(row.nameAr ?? '').includes(entry.nameAr.contains);
+            if (entry.nameEn?.contains) return String(row.nameEn ?? '').toLowerCase().includes(entry.nameEn.contains.toLowerCase());
+            return false;
+          }),
+        );
+      }),
       create: jest.fn(async (args: { data: { phone: string } }) => {
         const row = { id: `cust-new-${customers.length + 1}`, phone: args.data.phone };
         customers.push(row);
@@ -731,6 +751,38 @@ describe('a cashier at the till', () => {
     const answer = (await t.service.bootstrap(COMPANY, USER)) as unknown as { cashiers: Array<Record<string, unknown>> };
     expect(answer.cashiers).toEqual([{ userId: 'cashier-1', username: 'mahmoud', nameAr: 'محمود', nameEn: 'Mahmoud', badgeHash: 'abc123' }]);
     expect(JSON.stringify(answer.cashiers)).not.toMatch(/passwordHash/);
+  });
+
+  it('the till carries the customers it may name on a sale, and finds one by a phone typed with spaces', async () => {
+    const t = build({
+      item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) },
+      customerRows: [
+        { id: 'cust-1', code: 'C-1', nameAr: 'أحمد', nameEn: 'Ahmed', phone: '0100 123 4567', isActive: true, creditLimit: D(5000), paymentTermDays: 30, updatedAt: new Date('2026-12-01') },
+        { id: 'cust-2', code: 'C-2', nameAr: 'منى', nameEn: 'Mona', phone: '0111 999 8888', isActive: true, creditLimit: D(0), paymentTermDays: 0, updatedAt: new Date('2026-12-01') },
+      ],
+    });
+    const boot = (await t.service.bootstrap(COMPANY, USER)) as unknown as { customers: Array<Record<string, unknown>> };
+    expect(boot.customers.map((row) => row.id)).toEqual(['cust-1', 'cust-2']);
+    expect(boot.customers[0]).toMatchObject({ code: 'C-1', phone: '0100 123 4567', creditLimit: '5000.0000', paymentTermDays: 30 });
+
+    // The office saves "0100 123 4567"; the counter types 01001234567.
+    const found = (await t.service.findCustomers(COMPANY, USER, '01001234567')) as unknown as { customers: Array<Record<string, unknown>> };
+    expect(found.customers.map((row) => row.id)).toEqual(['cust-1']);
+  });
+
+  it('a lookup that finds nobody says so, and never invents a walk-in', async () => {
+    const t = build({ customerRows: [] });
+    const found = (await t.service.findCustomers(COMPANY, USER, '01001234567')) as unknown as { customers: unknown[] };
+    expect(found.customers).toEqual([]);
+    expect(t.prisma.customer.create).not.toHaveBeenCalled();
+  });
+
+  it('a lookup too short to be a phone is refused before the database is read', async () => {
+    const t = build();
+    await expect(t.service.findCustomers(COMPANY, USER, '01')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_CUSTOMER_LOOKUP_TERM' }),
+    });
+    expect(t.prisma.customer.findMany).not.toHaveBeenCalled();
   });
 
   it('every sale keeps its cashier and shift, also when it arrives late', async () => {

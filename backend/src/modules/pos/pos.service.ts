@@ -573,6 +573,42 @@ export class PosService {
     }));
   }
 
+  /// The customers a till may name on a sale: enough to find one at the
+  /// counter and to print the name on the receipt. `since` returns only what
+  /// changed, the same as the catalogue, so a machine that was off for a week
+  /// catches up without downloading every customer again.
+  private async customerRoster(companyId: string, sinceDate: Date | null) {
+    const rows = await this.prisma.customer.findMany({
+      where: {
+        companyId,
+        ...(sinceDate ? { updatedAt: { gt: sinceDate } } : {}),
+      },
+      orderBy: { code: 'asc' },
+      select: {
+        id: true,
+        code: true,
+        nameAr: true,
+        nameEn: true,
+        phone: true,
+        isActive: true,
+        creditLimit: true,
+        paymentTermDays: true,
+        updatedAt: true,
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      nameAr: row.nameAr,
+      nameEn: row.nameEn,
+      phone: row.phone,
+      isActive: row.isActive,
+      creditLimit: row.creditLimit.toFixed(4),
+      paymentTermDays: row.paymentTermDays,
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  }
+
   // ───────────────────────────────────────────────────────── bootstrap ──
 
   /// Everything the till needs to sell with no network: the catalogue, the
@@ -616,6 +652,7 @@ export class PosService {
         customerId: device.customerId, allowOverIssue: device.allowOverIssue,
       },
       cashiers: await this.cashierRoster(companyId, device),
+      customers: await this.customerRoster(companyId, sinceDate),
       company: { id: companyId, nameAr: company?.nameAr ?? '', nameEn: company?.nameEn ?? '', currency: company?.currency ?? 'EGP' },
       /// What the shelf held when the machine last asked. A snapshot, not a
       /// promise: the till keeps selling and the difference is settled at sync.
@@ -634,6 +671,71 @@ export class PosService {
         updatedAt: row.updatedAt.toISOString(),
       })),
       serverTime: new Date().toISOString(),
+    };
+  }
+
+  /// Finds the customer a cashier is naming, by phone, code or name.
+  ///
+  /// A credit sale needs a real customer, and the person at the counter has a
+  /// phone number, not a code. The phone is compared on its digits, so a
+  /// number typed with spaces, dashes or a country code still finds the
+  /// customer the office saved. No match is an empty list, never a walk-in
+  /// invented on the spot.
+  async findCustomers(companyId: string, userId: string, term: string) {
+    await this.deviceOf(userId, companyId);
+    const typed = (term ?? '').trim();
+    const digits = typed.replace(/\D/g, '');
+    if (typed.length < 3 && digits.length < 3) {
+      throw new BadRequestException({
+        code: 'POS_CUSTOMER_LOOKUP_TERM',
+        message: 'Type at least three characters of the phone, code or name. / اكتب ٣ حروف على الأقل من التليفون أو الكود أو الاسم.',
+      });
+    }
+    // The phone is matched on its digits only, in the database, so a number
+    // saved as "0100 123 4567" is found by "01001234567" - the same rule the
+    // returned-sale lookup uses.
+    const phoneIds = digits.length >= 3
+      ? (await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+          SELECT c."id" FROM "customers" c
+          WHERE c."companyId" = ${companyId}::uuid AND c."deletedAt" IS NULL AND c."phone" IS NOT NULL
+            AND regexp_replace(c."phone", '[^0-9]', '', 'g') LIKE ${'%' + digits}
+          ORDER BY c."createdAt" ASC LIMIT 20`)).map((row) => row.id)
+      : [];
+    const rows = await this.prisma.customer.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        OR: [
+          ...(phoneIds.length ? [{ id: { in: phoneIds } }] : []),
+          { code: { contains: typed, mode: 'insensitive' as const } },
+          { nameAr: { contains: typed } },
+          { nameEn: { contains: typed, mode: 'insensitive' as const } },
+        ],
+      },
+      orderBy: { code: 'asc' },
+      take: 20,
+      select: {
+        id: true,
+        code: true,
+        nameAr: true,
+        nameEn: true,
+        phone: true,
+        isActive: true,
+        creditLimit: true,
+        paymentTermDays: true,
+      },
+    });
+    return {
+      customers: rows.map((row) => ({
+        id: row.id,
+        code: row.code,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        phone: row.phone,
+        isActive: row.isActive,
+        creditLimit: row.creditLimit.toFixed(4),
+        paymentTermDays: row.paymentTermDays,
+      })),
     };
   }
 
