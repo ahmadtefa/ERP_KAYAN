@@ -1073,7 +1073,7 @@ void main() {
   });
 
   testWidgets(
-    'finish requires all frozen lines while save allows a partial count',
+    'finish asks before leaving lines uncounted while save allows a partial count',
     (tester) async {
       final api = _StockTakesApi();
       (api.detail['lines'] as List).add({
@@ -1103,13 +1103,7 @@ void main() {
         ),
         '0',
       );
-      await tester.tap(find.text('Finish & review'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Enter the counted quantity before finishing.'),
-        findsOneWidget,
-      );
-      expect(api.posts, isEmpty);
+      // A partial count is allowed: saving sends the lines that were counted.
       await tester.tap(find.text('Save count'));
       await tester.pumpAndSettle();
       expect(api.bodies['/inventory/stock-takes/st-1/count'], {
@@ -1117,6 +1111,28 @@ void main() {
           {'lineId': 'line-1', 'countedQuantity': 0.0},
         ],
         'finish': false,
+      });
+      // Finishing with a line nobody counted asks first, and names how many.
+      await tester.tap(find.text('Finish & review'));
+      await tester.pumpAndSettle();
+      expect(find.text('Finish a partial count'), findsOneWidget);
+      expect(find.textContaining('1 line(s) were not counted'), findsOneWidget);
+      await tester.tap(find.text('Back to counting'));
+      await tester.pumpAndSettle();
+      expect(
+        api.posts.where((path) => path.endsWith('/count')),
+        hasLength(1),
+      );
+      await tester.tap(find.text('Finish & review'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish and send'));
+      await tester.pumpAndSettle();
+      expect(api.bodies['/inventory/stock-takes/st-1/count'], {
+        'lines': [
+          {'lineId': 'line-1', 'countedQuantity': 0.0},
+        ],
+        'finish': true,
+        'confirmUncounted': true,
       });
     },
   );
