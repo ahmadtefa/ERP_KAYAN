@@ -21,7 +21,10 @@ import { ConfigService } from '@nestjs/config';
 ///
 /// Note for deployment: behind a reverse proxy every request arrives from the
 /// proxy's address, so the proxy must be configured to forward the real client
-/// address (X-Forwarded-For) and this server started with TRUST_PROXY=true.
+/// address (X-Forwarded-For) and this server was told to trust a proxy -
+/// either KAYAN_TRUST_PROXY, the name main.ts uses to install Express's trust
+/// proxy, or the older TRUST_PROXY=true switch. One deployment must not be
+/// able to satisfy one half and not the other.
 /// Without that, one abusive client would use up everyone's allowance.
 @Injectable()
 export class RateLimitGuard implements CanActivate {
@@ -122,13 +125,26 @@ export class RateLimitGuard implements CanActivate {
     socket?: { remoteAddress?: string };
     headers: Record<string, string | string[] | undefined>;
   }): string {
-    if (this.config.get<string>('TRUST_PROXY', 'false') === 'true') {
+    if (this.trustsProxy()) {
       const forwarded = request.headers['x-forwarded-for'];
       const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
       const first = value?.split(',')[0]?.trim();
       if (first) return first;
     }
     return request.ip ?? request.socket?.remoteAddress ?? 'unknown';
+  }
+
+  /// Whether a forwarded address may be believed.
+  ///
+  /// main.ts installs Express's `trust proxy` from KAYAN_TRUST_PROXY, so audit
+  /// rows and request.ip already see the real caller. If this guard read only
+  /// the older TRUST_PROXY switch, an installation behind the relay would log
+  /// the right address and still count every customer against the proxy's
+  /// allowance - one bucket for everybody, which is a limit that fails open.
+  private trustsProxy(): boolean {
+    const configured = (this.config.get<string>('KAYAN_TRUST_PROXY') ?? '').trim();
+    if (configured.length > 0) return true;
+    return this.config.get<string>('TRUST_PROXY', 'false') === 'true';
   }
 
   /// Drops expired windows so the map cannot grow without bound.

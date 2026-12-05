@@ -110,6 +110,18 @@ describe('RateLimitGuard', () => {
     expect(() => guard.canActivate(context('/x', '10.0.0.1', headers).context)).toThrow(HttpException);
   });
 
+  it('believes the forwarded address when KAYAN_TRUST_PROXY names a proxy', () => {
+    // The relay and the reverse proxy are configured with KAYAN_TRUST_PROXY,
+    // which is what main.ts hands to Express. The limit must count the caller,
+    // not the proxy, or every customer shares one allowance.
+    const guard = guardFor({ RATE_LIMIT_MAX: 1, KAYAN_TRUST_PROXY: '10.77.0.1' });
+    const first = { 'x-forwarded-for': '198.51.100.7, 10.77.0.1' };
+    const second = { 'x-forwarded-for': '198.51.100.8, 10.77.0.1' };
+    expect(guard.canActivate(context('/x', '10.77.0.1', first).context)).toBe(true);
+    expect(guard.canActivate(context('/x', '10.77.0.1', second).context)).toBe(true);
+    expect(() => guard.canActivate(context('/x', '10.77.0.1', first).context)).toThrow(HttpException);
+  });
+
   it('can be switched off by configuration', () => {
     const guard = guardFor({ RATE_LIMIT_MAX: 1, RATE_LIMIT_ENABLED: 'false' });
     for (let i = 0; i < 20; i += 1) {
