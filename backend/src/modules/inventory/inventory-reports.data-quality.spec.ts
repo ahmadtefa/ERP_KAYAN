@@ -9,7 +9,8 @@ describe('inventory data quality', () => {
   };
   const item = (over: Record<string, unknown>) => ({
     id: 'i1', code: 'A1', nameEn: 'Tea', nameAr: 'شاي', unit: 'قطعة', barcode: null,
-    salePrice: new Prisma.Decimal(10), categoryId: 'c1', isActive: true, units: [], ...over,
+    salePrice: new Prisma.Decimal(10), purchasePrice: new Prisma.Decimal(7), isStockTracked: true,
+    categoryId: 'c1', isActive: true, units: [], ...over,
   });
 
   it('names a barcode that two items share, and one that a unit shares with another item', async () => {
@@ -38,8 +39,19 @@ describe('inventory data quality', () => {
     ]).dataQuality('c');
     expect(out.noSalePrice.map((row) => row.code)).toEqual(['A2']);
     expect(out.noCategory.map((row) => row.code)).toEqual(['A3']);
-    expect(out.totals).toEqual({ duplicateBarcodes: 0, noSalePrice: 1, noCategory: 1 });
+    expect(out.totals).toEqual({ duplicateBarcodes: 0, noSalePrice: 1, noCategory: 1, noCost: 0 });
     expect(out.truncated).toBe(false);
+  });
+
+  it('names a stock-tracked item with no known cost, and leaves a service line out', async () => {
+    const out = await serviceWith([
+      item({ id: 'i1', code: 'A1', purchasePrice: null }),
+      item({ id: 'i2', code: 'A2', purchasePrice: new Prisma.Decimal(0) }),
+      item({ id: 'i3', code: 'A3', purchasePrice: new Prisma.Decimal(5) }),
+      item({ id: 'i4', code: 'A4', purchasePrice: null, isStockTracked: false }),
+    ]).dataQuality('c');
+    expect(out.noCost.map((row) => row.code)).toEqual(['A1', 'A2']);
+    expect(out.totals.noCost).toBe(2);
   });
 
   it('a clean catalogue comes back empty, not as an error', async () => {

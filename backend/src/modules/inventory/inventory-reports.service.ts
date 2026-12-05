@@ -870,7 +870,7 @@ export class InventoryReportsService {
       where: { companyId, deletedAt: null },
       select: {
         id: true, code: true, nameEn: true, nameAr: true, unit: true, barcode: true, salePrice: true,
-        categoryId: true, isActive: true,
+        purchasePrice: true, isStockTracked: true, categoryId: true, isActive: true,
         units: { select: { unit: true, barcode: true } },
       },
       orderBy: { code: 'asc' },
@@ -897,14 +897,18 @@ export class InventoryReportsService {
     const active = items.filter((item) => item.isActive);
     const noSalePrice = active.filter((item) => item.salePrice.isZero());
     const noCategory = active.filter((item) => !item.categoryId);
+    // No known cost is not the same as a cost of zero: a stock-tracked item with no purchase price at all is valued
+    // from its documents, and a report that shows nothing for it hides the gap until the valuation is read.
+    const noCost = active.filter((item) => item.isStockTracked && (item.purchasePrice === null || item.purchasePrice.isZero()));
     const brief = (item: (typeof items)[number]) => ({ itemId: item.id, code: item.code, nameAr: item.nameAr, nameEn: item.nameEn, unit: item.unit });
 
     return {
       duplicateBarcodes: duplicateBarcodes.slice(0, 200),
-      totals: { duplicateBarcodes: duplicateBarcodes.length, noSalePrice: noSalePrice.length, noCategory: noCategory.length },
+      totals: { duplicateBarcodes: duplicateBarcodes.length, noSalePrice: noSalePrice.length, noCategory: noCategory.length, noCost: noCost.length },
       noSalePrice: noSalePrice.slice(0, 200).map(brief),
       noCategory: noCategory.slice(0, 200).map(brief),
-      truncated: duplicateBarcodes.length > 200 || noSalePrice.length > 200 || noCategory.length > 200,
+      noCost: noCost.slice(0, 200).map(brief),
+      truncated: duplicateBarcodes.length > 200 || noSalePrice.length > 200 || noCategory.length > 200 || noCost.length > 200,
     };
   }
 
