@@ -1,0 +1,689 @@
+import 'dart:async';
+
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../pos_cart.dart';
+import '../pos_catalog.dart';
+import '../pos_format.dart';
+import '../pos_models.dart';
+import '../sale_queue.dart';
+import 'pos_pay_dialog.dart';
+
+/// The colours of the Almarwa Lite till, which this screen follows.
+class PosColors {
+  const PosColors._();
+
+  static const Color navy = Color(0xFF203B60);
+  static const Color navyDeep = Color(0xFF182D4B);
+  static const Color primary = Color(0xFF1D5CD6);
+  static const Color soft = Color(0xFFE9F0FD);
+  static const Color background = Color(0xFFF4F4F5);
+  static const Color money = Color(0xFF1B7F3B);
+  static const Color mute = Color(0xFF6B7280);
+}
+
+/// The theme the till uses: Lite's blue and green, the bundled Arabic font.
+ThemeData posTheme() {
+  final scheme = ColorScheme.fromSeed(seedColor: PosColors.primary).copyWith(
+    primary: PosColors.primary,
+    onPrimary: Colors.white,
+    primaryContainer: PosColors.soft,
+    onPrimaryContainer: PosColors.navy,
+    surface: Colors.white,
+    surfaceContainerLowest: PosColors.background,
+  );
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    fontFamily: 'IBMPlexSansArabic',
+    scaffoldBackgroundColor: PosColors.background,
+  );
+}
+
+/// The sales screen of the cashier till.
+///
+/// It follows the Almarwa Lite sales screen: scan field on top, item table,
+/// a column with the big total and the green pay button, a payment window
+/// with a typed cash field. It takes everything it needs as arguments, so it
+/// runs the same against the real server and in a test.
+class PosCashierScreen extends StatefulWidget {
+  const PosCashierScreen({
+    super.key,
+    required this.catalog,
+    required this.deviceCode,
+    required this.cashierName,
+    required this.onSale,
+    required this.pendingCount,
+    this.sync,
+    this.syncEvery = const Duration(seconds: 30),
+    this.startSequence = 1,
+    this.clock,
+  });
+
+  final PosCatalog catalog;
+
+  /// The till's own code, part of every sale key and receipt number.
+  final String deviceCode;
+  final String cashierName;
+
+  /// Keeps a finished sale (the queue file). If it throws, the sale stays on
+  /// the screen and nothing is lost.
+  final Future<void> Function(PosSale sale) onSale;
+
+  /// How many sales wait to be sent.
+  final int Function() pendingCount;
+
+  /// Sends the waiting sales. Null runs the till with no synchronisation.
+  final Future<SyncOutcome> Function()? sync;
+  final Duration syncEvery;
+
+  /// The number the first receipt of this run gets.
+  final int startSequence;
+  /// The time source; tests give a fixed one. Null means the real clock.
+  final DateTime Function()? clock;
+
+  @override
+  State<PosCashierScreen> createState() => _PosCashierScreenState();
+}
+
+class _PosCashierScreenState extends State<PosCashierScreen> {
+  PosCart _cart = PosCart();
+  final List<PosCart> _held = <PosCart>[];
+  final TextEditingController _scan = TextEditingController();
+  final FocusNode _focus = FocusNode();
+  List<PosItem> _results = const <PosItem>[];
+  Timer? _timer;
+  bool? _online;
+  DateTime? _lastSync;
+  bool _syncing = false;
+  late int _sequence = widget.startSequence;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.sync != null) {
+      _timer = Timer.periodic(widget.syncEvery, (_) => unawaited(_runSync()));
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_runSync()));
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _scan.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runSync() async {
+    final sync = widget.sync;
+    if (sync == null || _syncing) return;
+    _syncing = true;
+    try {
+      final outcome = await sync();
+      if (!mounted) return;
+      setState(() {
+        _online = outcome.failure == null;
+        if (_online ?? false) _lastSync = _now();
+      });
+    } on Object {
+      if (mounted) setState(() => _online = false);
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  void _refocus() => _focus.requestFocus();
+
+  void _addItem(PosItem item) {
+    setState(() {
+      _cart.add(item);
+      _scan.clear();
+      _results = const <PosItem>[];
+    });
+    _refocus();
+  }
+
+  void _submit(String text) {
+    final exact = widget.catalog.exact(text);
+    if (exact != null) {
+      _addItem(exact);
+      return;
+    }
+    final found = widget.catalog.search(text);
+    if (found.length == 1) {
+      _addItem(found.first);
+      return;
+    }
+    setState(() => _results = found);
+    _refocus();
+  }
+
+  void _typing(String text) {
+    setState(() => _results = widget.catalog.search(text));
+  }
+
+  Future<void> _pay() async {
+    if (_cart.isEmpty) return;
+    final payment = await showDialog<PosPayment>(
+      context: context,
+      builder: (_) => PosPayDialog(total: _cart.total),
+    );
+    if (payment == null || !mounted) {
+      _refocus();
+      return;
+    }
+    final now = _now();
+    final sequence = _sequence;
+    final sale = PosSale(
+      clientKey: '${widget.deviceCode}-${now.microsecondsSinceEpoch}-$sequence',
+      receiptNumber: '${widget.deviceCode}-${sequence.toString().padLeft(6, '0')}',
+      invoiceDate: _dateOf(now),
+      soldAt: now.toUtc().toIso8601String(),
+      lines: _cart.toSaleLines(),
+      cashAmount: payment.cash.toString(),
+      cardAmount: payment.card.toString(),
+    );
+    try {
+      await widget.onSale(sale);
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          key: Key('saveFailed'),
+          content: Text('تعذر حفظ البيعة على الجهاز. الفاتورة لسه على الشاشة، جرّب الدفع تاني.'),
+        ),
+      );
+      _refocus();
+      return;
+    }
+    _sequence = sequence + 1;
+    if (!mounted) return;
+    await _showDone(sale, payment);
+    if (!mounted) return;
+    setState(() {
+      _cart = PosCart();
+      _results = const <PosItem>[];
+    });
+    _refocus();
+    unawaited(_runSync());
+  }
+
+  String _dateOf(DateTime when) {
+    final local = when.toLocal();
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)}';
+  }
+
+  Future<void> _showDone(PosSale sale, PosPayment payment) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('تمت البيعة ${sale.receiptNumber}', key: const Key('doneTitle')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('الإجمالي: ${posMoney(sale.total)}', style: const TextStyle(fontSize: 18)),
+            Text('كاش: ${posMoney(payment.cash)}   كارت: ${posMoney(payment.card)}'),
+            const SizedBox(height: 12),
+            const Text('الباقي للعميل'),
+            Text(
+              posMoney(payment.change),
+              key: const Key('doneChange'),
+              style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: PosColors.money),
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            key: const Key('saleDone'),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('تمام'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _hold() {
+    if (_cart.isEmpty) return;
+    setState(() {
+      _held.add(_cart);
+      _cart = PosCart();
+    });
+    _refocus();
+  }
+
+  void _resume() {
+    if (!_cart.isEmpty || _held.isEmpty) return;
+    setState(() => _cart = _held.removeLast());
+    _refocus();
+  }
+
+  Future<void> _clearAll() async {
+    if (_cart.isEmpty) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تمسح الفاتورة كلها؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('لا')),
+          FilledButton(
+            key: const Key('clearConfirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('امسح'),
+          ),
+        ],
+      ),
+    );
+    if (sure ?? false) setState(_cart.clear);
+    _refocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Theme(
+        data: posTheme(),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.f2): () => unawaited(_pay()),
+            const SingleActivator(LogicalKeyboardKey.f8): () => unawaited(_pay()),
+            const SingleActivator(LogicalKeyboardKey.f6): _hold,
+            const SingleActivator(LogicalKeyboardKey.f7): _resume,
+          },
+          child: Scaffold(
+            body: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _rail(),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_online == false) _offlineBar(),
+                              _scanBox(),
+                              const SizedBox(height: 8),
+                              Expanded(
+                                child: Card(
+                                  margin: EdgeInsets.zero,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: _results.isNotEmpty ? _resultsList() : _cartTable(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        SizedBox(width: 340, child: _summary()),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rail() {
+    return Container(
+      width: 220,
+      color: PosColors.navy,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: PosColors.navyDeep,
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  child: Image.asset(
+                    'assets/branding/almarwa-emblem.png',
+                    errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('المروه', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w600)),
+                    Text('KAYAN · كاشير', style: TextStyle(color: Color(0xFFB9C6D8), fontSize: 13)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(color: PosColors.primary, borderRadius: BorderRadius.circular(10)),
+              child: const Row(
+                children: [
+                  Icon(Icons.point_of_sale, color: Colors.white),
+                  SizedBox(width: 10),
+                  Text('البيع', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ),
+          const Spacer(),
+          Container(
+            color: PosColors.navyDeep,
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              'جهاز: ${widget.deviceCode}\nالكاشير: ${widget.cashierName}',
+              key: const Key('deviceInfo'),
+              style: const TextStyle(color: Color(0xFFB9C6D8), fontSize: 14, height: 1.7),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _offlineBar() {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('offlineBar'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(10)),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, color: scheme.onErrorContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'السيرفر مش متصل. الفاتورة محفوظة على الجهاز، هنكمل أول ما يرجع',
+              style: TextStyle(fontWeight: FontWeight.bold, color: scheme.onErrorContainer),
+            ),
+          ),
+          TextButton(
+            key: const Key('retryNow'),
+            onPressed: () => unawaited(_runSync()),
+            child: const Text('حاول دلوقتي'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusText() {
+    final pending = widget.pendingCount();
+    if (widget.sync == null) {
+      return Text('بدون مزامنة · $pending معلّقة', key: const Key('status'), style: const TextStyle(fontSize: 14, color: PosColors.mute));
+    }
+    if (_online == null) {
+      return const Text('بيتصل بالسيرفر…', key: Key('status'), style: TextStyle(fontSize: 14, color: PosColors.mute));
+    }
+    if (_online == false) {
+      return Text('غير متصل · $pending معلّقة', key: const Key('status'), style: const TextStyle(fontSize: 14, color: Color(0xFFC62828)));
+    }
+    final at = _lastSync;
+    String two(int value) => value.toString().padLeft(2, '0');
+    final when = at == null ? '' : ' · آخر مزامنة ${two(at.hour)}:${two(at.minute)}';
+    return Text('متصل$when · $pending معلّقة', key: const Key('status'), style: const TextStyle(fontSize: 14, color: PosColors.money));
+  }
+
+  Widget _scanBox() {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('scan'),
+                controller: _scan,
+                focusNode: _focus,
+                autofocus: true,
+                style: const TextStyle(fontSize: 22),
+                decoration: InputDecoration(
+                  hintText: 'امسح الباركود أو اكتب اسم الصنف ثم Enter',
+                  prefixIcon: const Icon(Icons.qr_code_scanner, size: 30),
+                  filled: true,
+                  fillColor: PosColors.background,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onChanged: _typing,
+                onSubmitted: _submit,
+              ),
+            ),
+            const SizedBox(width: 12),
+            _statusText(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _resultsList() {
+    return ListView.separated(
+      key: const Key('results'),
+      itemCount: _results.length,
+      separatorBuilder: (context, index) => const Divider(height: 1),
+      itemBuilder: (_, index) {
+        final item = _results[index];
+        return ListTile(
+          key: Key('result-${item.id}'),
+          title: Text(item.nameAr, style: const TextStyle(fontSize: 18)),
+          subtitle: Text(item.code),
+          trailing: Text(posMoney(item.price), style: const TextStyle(fontWeight: FontWeight.w600)),
+          onTap: () => _addItem(item),
+        );
+      },
+    );
+  }
+
+  Widget _cartTable() {
+    const header = TextStyle(fontWeight: FontWeight.w600, color: PosColors.navy);
+    final lines = _cart.lines;
+    return Column(
+      children: [
+        Container(
+          color: PosColors.soft,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: const Row(
+            children: [
+              Expanded(child: Text('الصنف', style: header)),
+              SizedBox(width: 200, child: Text('الكمية', style: header, textAlign: TextAlign.center)),
+              SizedBox(width: 110, child: Text('السعر', style: header, textAlign: TextAlign.center)),
+              SizedBox(width: 120, child: Text('الإجمالي', style: header, textAlign: TextAlign.center)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: lines.isEmpty
+              ? const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.shopping_cart_outlined, size: 56, color: PosColors.mute),
+                      SizedBox(height: 8),
+                      Text('الفاتورة فاضية', style: TextStyle(fontSize: 20, color: PosColors.mute)),
+                      Text('امسح باركود صنف للبدء', style: TextStyle(color: PosColors.mute)),
+                    ],
+                  ),
+                )
+              : ListView.separated(
+                  key: const Key('lines'),
+                  itemCount: lines.length,
+                  separatorBuilder: (context, index) => const Divider(height: 1),
+                  itemBuilder: (context, index) => _lineRow(lines[index], index),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _lineRow(PosCartLine line, int index) {
+    return Container(
+      color: index.isEven ? null : const Color(0xFFFAFBFC),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(
+        children: [
+          Expanded(child: Text(line.item.nameAr, style: const TextStyle(fontSize: 18), overflow: TextOverflow.ellipsis)),
+          SizedBox(
+            width: 200,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton.filledTonal(
+                  key: Key('plus-${line.item.id}'),
+                  tooltip: 'زيادة',
+                  icon: const Icon(Icons.add),
+                  onPressed: () {
+                    setState(() => _cart.setQuantity(line.item.id, line.quantity + Decimal.one));
+                    _refocus();
+                  },
+                ),
+                SizedBox(
+                  width: 52,
+                  child: Text(
+                    posQuantity(line.quantity),
+                    key: Key('qty-${line.item.id}'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton.filledTonal(
+                  key: Key('minus-${line.item.id}'),
+                  tooltip: 'نقص',
+                  icon: const Icon(Icons.remove),
+                  onPressed: () {
+                    setState(() => _cart.setQuantity(line.item.id, line.quantity - Decimal.one));
+                    _refocus();
+                  },
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: 110, child: Text(posMoney(line.item.price), textAlign: TextAlign.center)),
+          SizedBox(
+            width: 120,
+            child: Text(
+              posMoney(line.total),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summary() {
+    final has = !_cart.isEmpty;
+    final scheme = Theme.of(context).colorScheme;
+    Widget row(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [Text(label), Text(value, style: const TextStyle(fontWeight: FontWeight.w600))],
+          ),
+        );
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            margin: EdgeInsets.zero,
+            color: scheme.primary,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('الإجمالي المطلوب', style: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.85), fontSize: 16)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      posMoney(_cart.total),
+                      key: const Key('total'),
+                      style: TextStyle(color: scheme.onPrimary, fontSize: 56, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  Text('جنيه مصري', style: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.85))),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  row('عدد الأصناف', '${_cart.lines.length}'),
+                  row('المجموع', posMoney(_cart.total)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 72,
+            child: FilledButton.icon(
+              key: const Key('payBtn'),
+              style: FilledButton.styleFrom(backgroundColor: PosColors.money),
+              icon: const Icon(Icons.payments_outlined, size: 32),
+              onPressed: has ? () => unawaited(_pay()) : null,
+              label: const Text('دفع (F2)', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('holdBtn'),
+                  onPressed: has ? _hold : null,
+                  child: const Text('تعليق (F6)'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('resumeBtn'),
+                  onPressed: _held.isNotEmpty && !has ? _resume : null,
+                  child: Text('استدعاء معلّقة (${_held.length})'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            key: const Key('clearBtn'),
+            onPressed: has ? () => unawaited(_clearAll()) : null,
+            child: const Text('مسح الكل'),
+          ),
+        ],
+      ),
+    );
+  }
+}

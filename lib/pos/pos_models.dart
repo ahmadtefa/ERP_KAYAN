@@ -61,6 +61,8 @@ class PosSale {
     required this.soldAt,
     required this.lines,
     this.notes,
+    this.cashAmount,
+    this.cardAmount,
   });
 
   factory PosSale.fromJson(Map<String, dynamic> json) => PosSale(
@@ -69,6 +71,8 @@ class PosSale {
         invoiceDate: '${json['invoiceDate']}',
         soldAt: '${json['soldAt'] ?? ''}',
         notes: json['notes'] as String?,
+        cashAmount: json['cashAmount'] as String?,
+        cardAmount: json['cardAmount'] as String?,
         lines: ((json['lines'] as List<dynamic>?) ?? const <dynamic>[])
             .map((line) => PosLine.fromJson(line as Map<String, dynamic>))
             .toList(growable: false),
@@ -80,6 +84,14 @@ class PosSale {
   final String soldAt;
   final List<PosLine> lines;
   final String? notes;
+
+  /// How the customer paid, kept on the till: the cash that stays in the
+  /// drawer and the amount that went through the card machine. They add up to
+  /// [total]. These are NOT in [toRequest] yet: the server does not take them
+  /// until it learns to book card sales on the bank account, and sending a
+  /// field it does not know would make it refuse the sale.
+  final String? cashAmount;
+  final String? cardAmount;
 
   Decimal get total => lines.fold(Decimal.zero, (sum, line) => sum + line.lineTotal);
 
@@ -96,6 +108,8 @@ class PosSale {
   Map<String, dynamic> toJson() => {
         ...toRequest(),
         'lines': lines.map((line) => line.toJson()).toList(growable: false),
+        if (cashAmount != null) 'cashAmount': cashAmount,
+        if (cardAmount != null) 'cardAmount': cardAmount,
       };
 }
 
