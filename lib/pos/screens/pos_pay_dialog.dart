@@ -6,7 +6,7 @@ import '../pos_format.dart';
 
 /// How one sale was paid.
 class PosPayment {
-  const PosPayment({required this.cash, required this.card, required this.change});
+  const PosPayment({required this.cash, required this.card, required this.change, this.phone = ''});
 
   /// The cash that stays in the drawer (never more than the total).
   final Decimal cash;
@@ -16,6 +16,9 @@ class PosPayment {
 
   /// The change handed back to the customer.
   final Decimal change;
+
+  /// The customer's phone number, or empty for the walk-in customer.
+  final String phone;
 }
 
 /// The payment window, built from the Almarwa Lite one: the cursor is in the
@@ -36,6 +39,7 @@ class _PosPayDialogState extends State<PosPayDialog> {
   static const Color _amber = Color(0xFFB26A00);
 
   late final CashTender _tender = CashTender(widget.total);
+  final TextEditingController _phone = TextEditingController();
   late final TextEditingController _cash = TextEditingController(text: widget.total.toString());
 
   @override
@@ -47,6 +51,7 @@ class _PosPayDialogState extends State<PosPayDialog> {
   @override
   void dispose() {
     _cash.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
@@ -66,6 +71,7 @@ class _PosPayDialogState extends State<PosPayDialog> {
         cash: kept,
         card: _tender.cardRemainder(_cash.text) ?? Decimal.zero,
         change: _tender.change(_cash.text) ?? Decimal.zero,
+        phone: _phone.text.trim(),
       ),
     );
   }
@@ -155,6 +161,19 @@ class _PosPayDialogState extends State<PosPayDialog> {
                   onPressed: () => _set('0'),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              key: const Key('customerPhone'),
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'رقم موبايل العميل (اختياري)',
+                helperText: 'سيبه فاضي لو عميل نقدي.',
+              ),
+              onSubmitted: (_) {
+                if (typed != null) _confirm();
+              },
             ),
             const SizedBox(height: 16),
             result,

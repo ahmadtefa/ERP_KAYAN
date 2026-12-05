@@ -23,6 +23,18 @@ export const POS_DEVICE_ROLE = 'POS_DEVICE';
 /// How long the administrator's one-time pairing code stays usable.
 const PAIRING_MINUTES = 30;
 
+/// Digits of a phone number as the shop would compare them: Egypt's country
+/// code folded into the leading 0, spaces and signs gone. Null when what is
+/// left cannot be a phone number, which means "no customer number".
+export function normalizePhone(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let d = raw.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/\D/g, '');
+  if (d.startsWith('0020')) d = `0${d.slice(4)}`;
+  else if (d.startsWith('20') && d.length === 12) d = `0${d.slice(2)}`;
+  if (d.length < 7 || d.length > 15) return null;
+  return d;
+}
+
 /// The till's own money, per sale, after the server has had its say.
 export interface PosSaleResult {
   clientKey: string;
@@ -661,7 +673,7 @@ export class PosService {
   ) {
     const invoice = await this.prisma.salesInvoice.findFirst({
       where: { id: invoiceId, companyId },
-      select: { totalAmount: true },
+      select: { totalAmount: true, customerId: true },
     });
     if (!invoice) {
       throw new BadRequestException({ code: 'POS_INVOICE_MISSING', message: 'الفاتورة غير موجودة. / The invoice does not exist.' });
@@ -689,12 +701,12 @@ export class PosService {
     const made: Array<'cash' | 'card'> = [];
     try {
       if (cash.greaterThan(0) && !state.cashVoucherId) {
-        state.cashVoucherId = await this.receipt(companyId, device, userId, sale, invoiceId, device.cashAccountId, cash, reference('CASH'));
+        state.cashVoucherId = await this.receipt(companyId, device, userId, sale, invoiceId, device.cashAccountId, cash, reference('CASH'), invoice.customerId);
         made.push('cash');
         await this.prisma.posSale.update({ where: key, data: { cashVoucherId: state.cashVoucherId, cashAmount: cash, cardAmount: card } });
       }
       if (card.greaterThan(0) && !state.cardVoucherId) {
-        state.cardVoucherId = await this.receipt(companyId, device, userId, sale, invoiceId, device.bankAccountId as string, card, reference('CARD'));
+        state.cardVoucherId = await this.receipt(companyId, device, userId, sale, invoiceId, device.bankAccountId as string, card, reference('CARD'), invoice.customerId);
         made.push('card');
         await this.prisma.posSale.update({ where: key, data: { cardVoucherId: state.cardVoucherId } });
       }
@@ -727,6 +739,7 @@ export class PosService {
     cashAccountId: string,
     amount: Prisma.Decimal,
     reference: string,
+    customerId: string,
   ): Promise<string> {
     // A receipt posted by an earlier attempt whose id was never saved (the
     // process died between the two) is found by its reference, not repeated.
@@ -740,7 +753,7 @@ export class PosService {
       cashAccountId,
       voucherDate: sale.invoiceDate,
       amount: amount.toFixed(4),
-      customerId: device.customerId,
+      customerId,
       reference,
       description: `POS ${device.code} ${sale.receiptNumber ?? sale.clientKey}`,
       allocations: [{ salesInvoiceId: invoiceId, amount: amount.toFixed(4) }],
@@ -759,11 +772,64 @@ export class PosService {
     return id;
   }
 
+  /// The customer a sale is booked to. No phone number, or one that cannot be
+  /// a phone number: the till's walk-in customer, exactly as before. A number
+  /// that belongs to a customer: that customer. A new number: a new customer,
+  /// so the next sale finds him. Never throws for the phone: a sale must not
+  /// be lost because of a customer lookup.
+  private async customerFor(companyId: string, device: DeviceRow, sale: PosSaleDto, userId: string): Promise<string> {
+    const digits = normalizePhone(sale.customerPhone);
+    if (!digits) return device.customerId;
+    try {
+      const found = await this.findCustomerByPhone(companyId, digits);
+      if (found) return found;
+      try {
+        const created = await this.prisma.customer.create({
+          data: {
+            companyId,
+            code: `PH-${digits}`,
+            nameAr: `عميل ${digits}`,
+            nameEn: `Customer ${digits}`,
+            phone: digits,
+            paymentTermDays: 0,
+            createdBy: userId,
+          },
+          select: { id: true },
+        });
+        return created.id;
+      } catch (error) {
+        // Two sales with the same new number at once: the second finds the first.
+        if (!this.isUniqueViolation(error)) throw error;
+        const again = await this.findCustomerByPhone(companyId, digits);
+        if (again) return again;
+        throw error;
+      }
+    } catch {
+      return device.customerId;
+    }
+  }
+
+  /// The same lookup a returned sale uses later: one number, one customer,
+  /// whatever way it was typed (+20, 0020, spaces, dashes).
+  async findCustomerByPhone(companyId: string, digits: string): Promise<string | null> {
+    const tail = digits.slice(-9);
+    // Compared on digits only, in the database, so "010 0123 4567" and
+    // "01001234567" are one number. The JS check below is the exact test.
+    const candidates = await this.prisma.$queryRaw<Array<{ id: string; phone: string | null }>>(Prisma.sql`
+      SELECT c."id", c."phone" FROM "customers" c
+      WHERE c."companyId" = ${companyId}::uuid AND c."deletedAt" IS NULL AND c."phone" IS NOT NULL
+        AND regexp_replace(c."phone", '[^0-9]', '', 'g') LIKE ${'%' + tail}
+      ORDER BY c."createdAt" ASC LIMIT 50`);
+    const hit = candidates.find((row) => normalizePhone(row.phone) === digits);
+    return hit ? hit.id : null;
+  }
+
   private async createInvoice(companyId: string, device: DeviceRow, userId: string, sale: PosSaleDto) {
     const priceNote = await this.priceDifferenceNote(companyId, sale);
+    const customerId = await this.customerFor(companyId, device, sale, userId);
     const dto = {
       invoiceDate: sale.invoiceDate,
-      customerId: device.customerId,
+      customerId,
       warehouseId: device.warehouseId,
       notes: [sale.notes, priceNote].filter(Boolean).join('\n') || null,
       discountType: sale.discountType,

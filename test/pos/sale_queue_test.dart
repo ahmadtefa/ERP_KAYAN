@@ -162,4 +162,25 @@ void main() {
     expect(request['cardAmount'], '187.5');
     expect(PosSale.fromJson(ticket.toJson()).cardAmount, '187.5');
   });
+
+  test('a sale made offline keeps the customer phone in the queue and sends it when it syncs', () async {
+    final queue = await SaleQueue.open(file);
+    await queue.add(PosSale(
+      clientKey: 'POS-01-000020',
+      receiptNumber: 'R-20',
+      invoiceDate: '2026-12-05',
+      soldAt: '2026-12-05T08:00:00.000Z',
+      customerPhone: '01001234567',
+      lines: [PosLine(itemId: 'item-1', code: 'IT-1', nameAr: 'شاي', quantity: '1', unitPrice: '10')],
+    ));
+    await queue.add(sale('POS-01-000021'));
+
+    // The program is closed and opened again with no network in between.
+    final reopened = await SaleQueue.open(file);
+    expect(reopened.unsentCount, 2);
+    expect(reopened.pending.first.customerPhone, '01001234567');
+    expect(reopened.pending.first.toRequest()['customerPhone'], '01001234567');
+    expect(reopened.pending.last.customerPhone, isNull);
+    expect(reopened.pending.last.toRequest().containsKey('customerPhone'), isFalse);
+  });
 }

@@ -187,6 +187,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
       lines: _cart.toSaleLines(),
       cashAmount: payment.cash.toString(),
       cardAmount: payment.card.toString(),
+      customerPhone: payment.phone.isEmpty ? null : payment.phone,
     );
     try {
       await widget.onSale(sale);

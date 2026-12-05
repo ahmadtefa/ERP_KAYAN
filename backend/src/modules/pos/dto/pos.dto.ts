@@ -71,6 +71,10 @@ export class PosSaleDto {
   @IsOptional() @IsString() discountPercent?: string;
   @IsOptional() @IsString() discountAmount?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  /// Optional. The customer's phone number, kept with the sale so a sale made
+  /// offline lands on the right customer when it syncs. Empty: the till's
+  /// walk-in customer.
+  @IsOptional() @IsString() @MaxLength(40) customerPhone?: string;
   /// How the customer paid: the card part, as the card machine charged it.
   /// The cash part is whatever the invoice total leaves, so the two always
   /// settle exactly the invoice.

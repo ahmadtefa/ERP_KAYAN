@@ -63,6 +63,7 @@ class PosSale {
     this.notes,
     this.cashAmount,
     this.cardAmount,
+    this.customerPhone,
   });
 
   factory PosSale.fromJson(Map<String, dynamic> json) => PosSale(
@@ -73,6 +74,7 @@ class PosSale {
         notes: json['notes'] as String?,
         cashAmount: json['cashAmount'] as String?,
         cardAmount: json['cardAmount'] as String?,
+        customerPhone: json['customerPhone'] as String?,
         lines: ((json['lines'] as List<dynamic>?) ?? const <dynamic>[])
             .map((line) => PosLine.fromJson(line as Map<String, dynamic>))
             .toList(growable: false),
@@ -92,6 +94,11 @@ class PosSale {
   final String? cashAmount;
   final String? cardAmount;
 
+  /// Optional. The customer's phone number as the cashier typed it, kept with
+  /// the sale so a sale made offline still lands on the right customer when it
+  /// syncs. Null or empty: the till's walk-in customer. It never blocks a sale.
+  final String? customerPhone;
+
   Decimal get total => lines.fold(Decimal.zero, (sum, line) => sum + line.lineTotal);
 
   /// The shape the server's `PosSaleDto` takes.
@@ -104,6 +111,7 @@ class PosSale {
         if (notes != null && notes!.isNotEmpty) 'notes': notes,
         if (cashAmount != null) 'cashAmount': cashAmount,
         if (cardAmount != null) 'cardAmount': cardAmount,
+        if (customerPhone != null && customerPhone!.trim().isNotEmpty) 'customerPhone': customerPhone!.trim(),
       };
 
   Map<String, dynamic> toJson() => {

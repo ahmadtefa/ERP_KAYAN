@@ -59,7 +59,10 @@ function build(options: {
   invoiceError?: unknown;
   /// Which receipt the cash module refuses: by the account it is posted to.
   failReceiptOn?: string;
+  /// Customers that already exist in the company, by phone.
+  customers?: Array<{ id: string; phone: string | null }>;
 } = {}) {
+  const customers = [...(options.customers ?? [])];
   const tx = {
     salesInvoice: {
       update: jest.fn(async () => ({ id: 'inv-1', invoiceNumber: 'SI-000001', totalAmount: D('500') })),
@@ -82,6 +85,18 @@ function build(options: {
         return Promise.resolve({});
       }),
     },
+    // The lookup compares digits only, in SQL; the mock does the same.
+    $queryRaw: jest.fn(async (query: { values: unknown[] }) => {
+      const like = String(query.values[1]).slice(1);
+      return customers.filter((c) => (c.phone ?? '').replace(/\D/g, '').endsWith(like));
+    }),
+    customer: {
+      create: jest.fn(async (args: { data: { phone: string } }) => {
+        const row = { id: `cust-new-${customers.length + 1}`, phone: args.data.phone };
+        customers.push(row);
+        return { id: row.id };
+      }),
+    },
     cashVoucher: { findFirst: jest.fn(async () => null) },
     posSyncBatch: { create: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
     item: {
@@ -97,6 +112,7 @@ function build(options: {
         id: 'inv-1',
         invoiceNumber: 'SI-000001',
         totalAmount: D(500),
+        customerId: CUSTOMER,
         lines: [{ itemId: 'item-1', quantity: D(5), unitPrice: D(100) }],
       })),
       findMany: jest.fn(async () => []),
@@ -558,5 +574,71 @@ describe('settling a sale with the cash box and the bank', () => {
     const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
     expect(result.sales[0]).toMatchObject({ status: 'SYNCED' });
     expect(t.cashVouchers.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('the optional customer phone on a till sale', () => {
+  const invoiceCustomer = (t: ReturnType<typeof build>) =>
+    (t.sales.createInTransaction.mock.calls[0][3] as { customerId: string }).customerId;
+
+  it('no phone: the walk-in customer, nothing created', async () => {
+    const t = build();
+    const r = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+    expect(r.sales[0].status).toBe('SYNCED');
+    expect(invoiceCustomer(t)).toBe(CUSTOMER);
+    expect(t.prisma.customer.create).not.toHaveBeenCalled();
+    expect(t.prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('a blank or junk phone never blocks the sale and posts to the walk-in customer', async () => {
+    for (const customerPhone of ['', '   ', 'abc', '12']) {
+      const t = build();
+      const r = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale({ customerPhone })] });
+      expect(r.sales[0].status).toBe('SYNCED');
+      expect(invoiceCustomer(t)).toBe(CUSTOMER);
+      expect(t.prisma.customer.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a number that exists is that customer, however it is typed', async () => {
+    for (const customerPhone of ['01001234567', '+20 100 123 4567', '0020-100-123-4567', '٠١٠٠١٢٣٤٥٦٧']) {
+      const t = build({ customers: [{ id: 'cust-ali', phone: '010 0123 4567' }] });
+      await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale({ customerPhone })] });
+      expect(invoiceCustomer(t)).toBe('cust-ali');
+      expect(t.prisma.customer.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a new number creates a customer, and the next sale finds him', async () => {
+    const t = build();
+    await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale({ customerPhone: '01112223334' })] });
+    expect(t.prisma.customer.create).toHaveBeenCalledTimes(1);
+    expect(t.prisma.customer.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ companyId: COMPANY, phone: '01112223334', code: 'PH-01112223334' }) }),
+    );
+    const first = invoiceCustomer(t);
+    expect(first).not.toBe(CUSTOMER);
+
+    await t.service.syncSales(COMPANY, USER, { batchKey: 'b2', sales: [sale({ clientKey: 'POS-01-000002', customerPhone: '+201112223334' })] });
+    expect(t.prisma.customer.create).toHaveBeenCalledTimes(1);
+    expect((t.sales.createInTransaction.mock.calls[1][3] as { customerId: string }).customerId).toBe(first);
+  });
+
+  it('an offline sale queued with a number lands on that customer when it syncs later, receipts included', async () => {
+    const t = build({ customers: [{ id: 'cust-ali', phone: '01001234567' }] });
+    // The sale was made hours ago with no connection; the batch arrives now.
+    const queued = sale({ soldAt: '2026-12-05T08:00:00.000Z', customerPhone: '01001234567', cashAmount: '300', cardAmount: '200' });
+    const r = await t.service.syncSales(COMPANY, USER, { batchKey: 'late', sales: [queued] });
+    expect(r.sales[0].status).toBe('SYNCED');
+    expect(invoiceCustomer(t)).toBe('cust-ali');
+    expect(t.cashVouchers.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('a lookup that fails still posts the sale, to the walk-in customer', async () => {
+    const t = build();
+    t.prisma.$queryRaw.mockRejectedValue(new Error('database busy'));
+    const r = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale({ customerPhone: '01001234567' })] });
+    expect(r.sales[0].status).toBe('SYNCED');
+    expect(invoiceCustomer(t)).toBe(CUSTOMER);
   });
 });

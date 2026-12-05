@@ -118,6 +118,30 @@ void main() {
     expect(editable.focusNode.hasFocus, isTrue);
   });
 
+  testWidgets('the phone field is optional: empty books no phone, a typed number travels with the sale', (tester) async {
+    await open(tester);
+    await ringDesignInvoice(tester);
+    await tester.tap(find.byKey(const Key('payBtn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('customerPhone')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirmPay')));
+    await tester.pumpAndSettle();
+    expect(sales.single.customerPhone, isNull);
+    expect(sales.single.toRequest().containsKey('customerPhone'), isFalse);
+    await tester.tap(find.byKey(const Key('saleDone')));
+    await tester.pumpAndSettle();
+
+    await ringDesignInvoice(tester);
+    await tester.tap(find.byKey(const Key('payBtn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('customerPhone')), ' 01001234567 ');
+    await tester.tap(find.byKey(const Key('confirmPay')));
+    await tester.pumpAndSettle();
+    expect(sales, hasLength(2));
+    expect(sales.last.customerPhone, '01001234567');
+    expect(sales.last.toRequest()['customerPhone'], '01001234567');
+  });
+
   testWidgets('typing 300 shows 12.50 change at once, confirm books cash 287.50 and no card', (tester) async {
     await open(tester);
     await ringDesignInvoice(tester);
