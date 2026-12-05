@@ -137,7 +137,10 @@ function build(options: {
     }),
     post: jest.fn(async () => ({})),
     cancelDraft: jest.fn(async () => undefined),
-    reverse: jest.fn(async () => ({})),
+    reverse: jest.fn(async (...args: unknown[]) => {
+      void args;
+      return {};
+    }),
   };
 
   const service = new PosService(

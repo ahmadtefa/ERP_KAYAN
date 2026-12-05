@@ -10,16 +10,17 @@ import 'pos_storage.dart';
 /// sales screen. It shares nothing with the KAYAN application's screens, so a
 /// KAYAN copy is the same with or without it.
 class PosApp extends StatefulWidget {
-  const PosApp({super.key, PosStorage? storage}) : _storage = storage;
+  const PosApp({super.key, this.storage});
 
-  final PosStorage? _storage;
+  /// Tests give their own folder; the program uses the default one.
+  final PosStorage? storage;
 
   @override
   State<PosApp> createState() => _PosAppState();
 }
 
 class _PosAppState extends State<PosApp> {
-  late final PosStorage _storage = widget._storage ?? PosStorage(PosStorage.defaultDirectory());
+  late final PosStorage _storage = widget.storage ?? PosStorage(PosStorage.defaultDirectory());
   late Future<PosSettings?> _settings = _storage.readSettings();
 
   void _reload() => setState(() => _settings = _storage.readSettings());
