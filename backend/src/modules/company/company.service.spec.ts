@@ -166,7 +166,7 @@ describe('CompanyService', () => {
         id: 'comp-1',
         code: 'KAYAN',
         nameEn: 'Kayan ERP',
-        nameAr: 'كيان',
+        nameAr: 'المروه',
         taxId: null,
         commercialRegistration: null,
         addressEn: 'Minya',
@@ -199,7 +199,7 @@ describe('CompanyService', () => {
         id: 'comp-1',
         code: 'KAYAN',
         nameEn: 'Kayan ERP',
-        nameAr: 'كيان',
+        nameAr: 'المروه',
         currency: 'EGP',
         timezone: 'Africa/Cairo',
         isActive: true,
@@ -235,7 +235,7 @@ describe('CompanyService', () => {
 
       expect(result).toEqual({
         nameEn: 'KAYAN ERP',
-        nameAr: 'نظام كيان',
+        nameAr: 'نظام المروه',
         logoUrl: null,
       });
     });
@@ -244,7 +244,7 @@ describe('CompanyService', () => {
       (prisma.company.findMany as jest.Mock).mockResolvedValue([{
         id: 'comp-1',
         nameEn: 'Kayan Co',
-        nameAr: 'شركة كيان',
+        nameAr: 'شركة المروه',
         logoData: null,
         logoPath: 'logo.png',
         updatedAt,
@@ -254,7 +254,7 @@ describe('CompanyService', () => {
 
       expect(result).toEqual({
         nameEn: 'Kayan Co',
-        nameAr: 'شركة كيان',
+        nameAr: 'شركة المروه',
         logoUrl: `/companies/logo?v=${updatedAt.getTime()}`,
       });
     });
@@ -265,7 +265,7 @@ describe('CompanyService', () => {
       id, code: nameEn.toUpperCase(), nameEn, nameAr: nameEn, logoData: Buffer.from([1, 2, 3]), logoMime: 'image/png',
       logoPath: null, updatedAt, deletedAt: null,
     });
-    const neutral = { nameEn: 'KAYAN ERP', nameAr: 'نظام كيان', logoUrl: null };
+    const neutral = { nameEn: 'KAYAN ERP', nameAr: 'نظام المروه', logoUrl: null };
 
     it('none: neutral branding, no options, no logo', async () => {
       (prisma.company.findMany as jest.Mock).mockResolvedValue([]);
@@ -297,7 +297,7 @@ describe('CompanyService', () => {
       ]);
       await expect(service.publicBranding()).resolves.toEqual({
         nameEn: 'KAYAN ERP',
-        nameAr: 'نظام كيان',
+        nameAr: 'نظام المروه',
         logoUrl: null,
       });
       await expect(service.getLogo()).resolves.toBeNull();

@@ -133,7 +133,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
                 children: [
                   Text('تهيئة جهاز الكاشير', style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 6),
-                  const Text('الكود بتاخده من شاشة أجهزة نقاط البيع في كيان. بيشتغل مرة واحدة بس.'),
+                  const Text('الكود بتاخده من شاشة أجهزة نقاط البيع في المروه. بيشتغل مرة واحدة بس.'),
                   const SizedBox(height: 16),
                   TextField(
                     key: const Key('setupServer'),
@@ -271,7 +271,7 @@ String describePosError(Object error) {
   if (text.contains('POS_PAIRING_INVALID')) {
     return 'كود التهيئة غلط أو انتهت صلاحيته. اطلب كود جديد من شاشة الأجهزة.';
   }
-  if (text.contains('POS_DEVICE_REVOKED')) return 'الجهاز ده اتلغى من كيان.';
+  if (text.contains('POS_DEVICE_REVOKED')) return 'الجهاز ده اتلغى من المروه.';
   if (text.contains('SocketException') || text.contains('Connection') || text.contains('timeout')) {
     return 'مش قادر أوصل للسيرفر. اتأكد من العنوان ومن الشبكة.';
   }

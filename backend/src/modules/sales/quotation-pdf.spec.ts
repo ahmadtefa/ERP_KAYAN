@@ -94,7 +94,7 @@ function snapshot(
     },
     company: {
       nameEn: 'KAYAN Integrated Solutions',
-      nameAr: 'كيان للحلول المتكاملة',
+      nameAr: 'المروه للحلول المتكاملة',
       taxId: 'TAX-999-888',
       commercialRegistration: 'CR-123456',
       phone: '+20 2 1234 5678',

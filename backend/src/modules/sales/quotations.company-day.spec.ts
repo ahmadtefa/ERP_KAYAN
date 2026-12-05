@@ -238,7 +238,7 @@ describe('the snapshot a decision stores carries the decision', () => {
       company: {
         findUnique: jest.fn(async () => ({
           nameEn: 'Kayan',
-          nameAr: 'كيان',
+          nameAr: 'المروه',
           taxId: null,
           commercialRegistration: null,
           phone: null,

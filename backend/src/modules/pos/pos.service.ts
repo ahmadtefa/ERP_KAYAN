@@ -862,7 +862,7 @@ export class PosService {
     if (card.greaterThan(0) && !device.bankAccountId) {
       throw new BadRequestException({
         code: 'POS_BANK_ACCOUNT_MISSING',
-        message: 'الجهاز مالوش حساب بنك لمبلغ الكارت. حدد حساب بنك للجهاز في كيان. / This till has no bank account for the card part; set one on the device in KAYAN.',
+        message: 'الجهاز مالوش حساب بنك لمبلغ الكارت. حدد حساب بنك للجهاز في المروه. / This till has no bank account for the card part; set one on the device in KAYAN.',
       });
     }
 

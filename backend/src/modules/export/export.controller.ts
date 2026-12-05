@@ -78,7 +78,7 @@ export class ExportController {
       },
     });
     const name = lang === 'ar'
-      ? company?.nameAr || company?.nameEn || 'كيان'
+      ? company?.nameAr || company?.nameEn || 'المروه'
       : company?.nameEn || company?.nameAr || 'KAYAN';
     const address = lang === 'ar'
       ? company?.addressAr || company?.address || company?.addressEn

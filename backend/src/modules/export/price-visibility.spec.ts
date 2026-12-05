@@ -133,7 +133,7 @@ describe('applyPriceVisibility on the finished output', () => {
     const page = toPrintHtml(
       applyPriceVisibility(invoice, { showSalePrice: true, showCost: false }),
       'ar',
-      'كيان',
+      'المروه',
       { generatedAt: new Date('2026-10-27T00:00:00Z') },
     );
     expect(page).not.toContain('90.00');

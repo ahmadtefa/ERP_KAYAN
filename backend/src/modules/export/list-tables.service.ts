@@ -795,7 +795,7 @@ export class ListTablesService {
         { key: 'createdAt', labelEn: 'When', labelAr: 'التاريخ والوقت', width: 22, date: true },
         { key: 'user', labelEn: 'Who', labelAr: 'مين', width: 20 },
         { key: 'action', labelEn: 'Action', labelAr: 'الحركة', width: 18 },
-        { key: 'entity', labelEn: 'Entity', labelAr: 'الكيان', width: 20 },
+        { key: 'entity', labelEn: 'Entity', labelAr: 'الالمروه', width: 20 },
         { key: 'entityId', labelEn: 'Record', labelAr: 'السجل', width: 36 },
         { key: 'ipAddress', labelEn: 'From', labelAr: 'من جهاز', width: 18 },
       ],

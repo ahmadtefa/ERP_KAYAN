@@ -101,7 +101,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
             return {
               id: COMPANY_ID,
               code: 'KAYAN',
-              nameAr: 'شركة كيان',
+              nameAr: 'شركة المروه',
               nameEn: 'Kayan Company',
               taxId: null,
               commercialRegistration: null,
@@ -431,7 +431,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
         createdAt: new Date().toISOString(),
         companyId: COMPANY_ID,
         companyCode: 'KAYAN',
-        companyName: 'شركة كيان للحلول والتجارة',
+        companyName: 'شركة المروه للحلول والتجارة',
         counts: {
           documentSequence: 2,
         },
@@ -465,7 +465,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
         createdAt: new Date().toISOString(),
         companyId: COMPANY_ID,
         companyCode: 'KAYAN',
-        companyName: 'شركة كيان للحلول والتجارة',
+        companyName: 'شركة المروه للحلول والتجارة',
         counts: {},
         tables: {},
       };
@@ -484,7 +484,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
         createdAt: new Date().toISOString(),
         companyId: COMPANY_ID,
         companyCode: 'KAYAN',
-        companyName: 'شركة كيان للحلول والتجارة',
+        companyName: 'شركة المروه للحلول والتجارة',
         counts: {
           branch: 1,
           account: 1,
@@ -567,7 +567,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
         createdAt: new Date().toISOString(),
         companyId: COMPANY_ID,
         companyCode: 'KAYAN',
-        companyName: 'شركة كيان',
+        companyName: 'شركة المروه',
         counts: {},
         tables: {
           journalEntry: [{ id: 'entry-1', companyId: COMPANY_ID }],
@@ -600,7 +600,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
         createdAt: new Date().toISOString(),
         companyId: COMPANY_ID,
         companyCode: 'KAYAN',
-        companyName: 'شركة كيان',
+        companyName: 'شركة المروه',
         counts: {},
         // Simulate a backup from before cash accounts were part of the format.
         tables: { account: [] },
@@ -622,7 +622,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
         createdAt: new Date().toISOString(),
         companyId: COMPANY_ID,
         companyCode: 'KAYAN',
-        companyName: 'شركة كيان',
+        companyName: 'شركة المروه',
         counts: {},
         tables: {},
       }, COMPANY_ID, { replace: true });
@@ -822,7 +822,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       createdAt: new Date().toISOString(),
       companyId: COMPANY_ID,
       companyCode: 'KAYAN',
-      companyName: 'شركة كيان',
+      companyName: 'شركة المروه',
       counts: {},
       tables: {},
     });
@@ -909,7 +909,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       createdAt: new Date().toISOString(),
       companyId: COMPANY_ID,
       companyCode: 'KAYAN',
-      companyName: 'شركة كيان',
+      companyName: 'شركة المروه',
       counts: { stockTakeSession: sessions.length },
       tables: { stockTakeSession: sessions },
     });
@@ -952,7 +952,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       createdAt: new Date().toISOString(),
       companyId: COMPANY_ID,
       companyCode: 'KAYAN',
-      companyName: 'شركة كيان',
+      companyName: 'شركة المروه',
       counts,
       tables,
     });
@@ -1026,7 +1026,7 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       createdAt: new Date().toISOString(),
       companyId: COMPANY_ID,
       companyCode: 'KAYAN',
-      companyName: 'شركة كيان',
+      companyName: 'شركة المروه',
       counts: { account: 1, user: 1 },
       tables: {
         // The administrator who is signed in: the restore deletes this account

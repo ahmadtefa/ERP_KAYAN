@@ -274,7 +274,7 @@ describe('QuotationsService subject and column layout', () => {
           findUnique: jest.fn().mockResolvedValue({
             code: 'KAYAN',
             nameEn: 'Kayan',
-            nameAr: 'كيان',
+            nameAr: 'المروه',
             taxId: 'TAX-999',
             commercialRegistration: null,
             phone: null,

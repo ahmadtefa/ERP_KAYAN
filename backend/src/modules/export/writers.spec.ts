@@ -35,7 +35,7 @@ describe('export writers', () => {
 
   describe('toXlsx', () => {
     it('produces a real workbook whose cells keep their types', async () => {
-      const buffer = await toXlsx(table, 'ar', 'شركة كيان', {
+      const buffer = await toXlsx(table, 'ar', 'شركة المروه', {
         companyDetails: [
           { labelEn: 'Tax ID', labelAr: 'الرقم الضريبي', value: '123456789' },
           { labelEn: 'Phone', labelAr: 'الهاتف', value: '01000000000' },
@@ -72,7 +72,7 @@ describe('export writers', () => {
     });
 
     it('keeps the Arabic titles and company profile in the sheet', async () => {
-      const buffer = await toXlsx(table, 'ar', 'شركة كيان', {
+      const buffer = await toXlsx(table, 'ar', 'شركة المروه', {
         companyDetails: [
           { labelEn: 'Tax ID', labelAr: 'الرقم الضريبي', value: '123456789' },
           { labelEn: 'Phone', labelAr: 'الهاتف', value: '01000000000' },
@@ -88,7 +88,7 @@ describe('export writers', () => {
         });
       });
       expect(texts).toContain('ميزان المراجعة');
-      expect(texts).toContain('شركة كيان');
+      expect(texts).toContain('شركة المروه');
       expect(texts).toContain('123456789');
       expect(texts).toContain('01000000000');
     });
@@ -96,7 +96,7 @@ describe('export writers', () => {
 
   describe('toCsv', () => {
     it('writes a byte-order mark so Excel reads Arabic correctly', () => {
-      const csv = toCsv(table, 'ar', 'شركة كيان', [
+      const csv = toCsv(table, 'ar', 'شركة المروه', [
         { labelEn: 'Tax ID', labelAr: 'الرقم الضريبي', value: '123456789' },
       ]).toString('utf8');
       expect(csv.startsWith('\uFEFF')).toBe(true);
@@ -108,7 +108,7 @@ describe('export writers', () => {
 
   describe('toPrintHtml', () => {
     it('renders right-to-left Arabic with the company header', () => {
-      const html = toPrintHtml(table, 'ar', 'شركة كيان', {
+      const html = toPrintHtml(table, 'ar', 'شركة المروه', {
         logo: { data: Buffer.from('png-bytes'), mime: 'image/png' },
         companyDetails: [
           { labelEn: 'Tax ID', labelAr: 'الرقم الضريبي', value: '123456789' },
@@ -117,7 +117,7 @@ describe('export writers', () => {
       });
       expect(html).toContain('dir="rtl"');
       expect(html).toContain('ميزان المراجعة');
-      expect(html).toContain('شركة كيان');
+      expect(html).toContain('شركة المروه');
       expect(html).toContain('الرقم الضريبي');
       expect(html).toContain('123456789');
       expect(html).toContain('01000000000');

@@ -136,7 +136,7 @@ export class CompanyService {
   async publicBranding() {
     const company = await this.defaultCompany();
     if (!company) {
-      return { nameEn: 'KAYAN ERP', nameAr: 'نظام كيان', logoUrl: null };
+      return { nameEn: 'KAYAN ERP', nameAr: 'نظام المروه', logoUrl: null };
     }
     // Pre-sign-in: point at the unauthenticated sole-company route, never at
     // the by-id route, which needs a signed-in member of that company.

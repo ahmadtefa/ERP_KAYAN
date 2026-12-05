@@ -33,7 +33,7 @@ function snapshot(overrides: Partial<QuotationSnapshot> = {}): QuotationSnapshot
     },
     company: {
       nameEn: 'KAYAN Integrated Solutions',
-      nameAr: 'كيان للحلول المتكاملة',
+      nameAr: 'المروه للحلول المتكاملة',
       taxId: 'TAX-999',
       commercialRegistration: 'CR-123',
       phone: '+20 2 1234 5678',
@@ -154,7 +154,7 @@ describe('quotation document template', () => {
     expect(html).toContain('lang="ar" dir="rtl"');
     expect(html).toContain('<h2>عرض سعر</h2>');
     expect(html).toContain('QUOTATION');
-    expect(html).toContain('كيان للحلول المتكاملة');
+    expect(html).toContain('المروه للحلول المتكاملة');
     expect(html).toContain('data:image/png;base64,');
     expect(html).toContain('QT-2026-0007');
     expect(html).toContain('دلتا للهندسة');
@@ -210,7 +210,7 @@ describe('quotation document template', () => {
     );
     // The masthead is the company speaking: its name, its address, how to
     // reach it.
-    expect(header).toContain('كيان للحلول المتكاملة');
+    expect(header).toContain('المروه للحلول المتكاملة');
     expect(header).toContain('+20 2 1234 5678');
     expect(header).toContain('sales@kayan.example');
     expect(header).toContain('مدينة نصر، القاهرة');
@@ -310,7 +310,7 @@ describe('quotation document template', () => {
     // printer does with margins.
     expect(html).toContain('.page-bg { position: fixed; inset: 0;');
     // Everything the design must show on every page.
-    expect(layer).toContain('<h1>كيان للحلول المتكاملة</h1>');
+    expect(layer).toContain('<h1>المروه للحلول المتكاملة</h1>');
     expect(layer).toContain('مدينة نصر، القاهرة');
     expect(layer).toContain('<bdi>+20 2 1234 5678</bdi>');
     expect(layer).toContain('<bdi>sales@kayan.example</bdi>');
@@ -318,7 +318,7 @@ describe('quotation document template', () => {
     expect(layer).toContain('<bdi>CR-123</bdi>');
     expect(layer).toContain('هذا العرض ليس فاتورة ضريبية.');
     // The real logo, inline, and a wordmark drawn behind the text.
-    expect(layer).toContain('alt="كيان للحلول المتكاملة"');
+    expect(layer).toContain('alt="المروه للحلول المتكاملة"');
     expect(layer).toMatch(/<img src="data:image\/png;base64,/);
     expect(layer).toContain('class="watermark"');
     expect(layer).toContain('class="frame"');
