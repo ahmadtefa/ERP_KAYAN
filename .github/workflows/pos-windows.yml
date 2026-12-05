@@ -1,0 +1,68 @@
+name: POS till for Windows (early build, no install, no release)
+
+# Manual dispatch only. Builds the cashier program (lib/main_pos.dart) as a
+# plain folder and uploads it as a workflow artifact. It does not touch the
+# KAYAN installer or its workflows, creates no release and no tag. Publishing
+# an early build is a separate, deliberate step.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pos-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the till for Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.6'
+          cache: true
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze lib/main_pos.dart lib/pos
+
+      - name: Build the till
+        run: flutter build windows --release -t lib/main_pos.dart
+
+      - name: Package the folder
+        shell: powershell
+        run: |
+          $sha = $env:GITHUB_SHA.Substring(0, 8)
+          $out = "dist\KAYAN-POS-early-$sha"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item -Path 'build\windows\x64\runner\Release\*' -Destination $out -Recurse
+          @(
+            'KAYAN POS - early build',
+            '',
+            'Run erp_kayan.exe. First start asks for the server address, the device code and the pairing code from the KAYAN devices screen.',
+            'This is an early build for trying a sale. It has no installer, no receipt printing, and is not a release.'
+          ) | Set-Content -Path "$out\README.txt" -Encoding utf8
+          Compress-Archive -Path "$out\*" -DestinationPath "dist\KAYAN-POS-early-$sha-windows-x64.zip"
+          Get-FileHash "dist\KAYAN-POS-early-$sha-windows-x64.zip" -Algorithm SHA256 | Format-List
+
+      - name: Upload the zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-pos-early-windows
+          path: dist/KAYAN-POS-early-*-windows-x64.zip
+          if-no-files-found: error
