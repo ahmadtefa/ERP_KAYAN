@@ -6,7 +6,6 @@ import 'package:erp_kayan/pos/pos_models.dart';
 import 'package:erp_kayan/pos/sale_queue.dart';
 import 'package:erp_kayan/pos/screens/pos_cashier_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The cashier screen, driven the way a cashier drives it: scan, pay, type
