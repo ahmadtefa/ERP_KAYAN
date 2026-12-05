@@ -86,6 +86,9 @@ export class PosSaleDto {
   /// What the till kept in the drawer. Informational: the server settles the
   /// invoice total minus the card part in cash.
   @IsOptional() @IsString() @Matches(/^\d{1,12}(\.\d{1,4})?$/) cashAmount?: string;
+  /// The part of the bill left unpaid on the customer's account. It is neither
+  /// cash nor card: no receipt is posted for it and it stays open on the invoice.
+  @IsOptional() @IsString() @Matches(/^\d{1,12}(\.\d{1,4})?$/) creditAmount?: string;
 }
 
 export class SyncPosSalesDto {

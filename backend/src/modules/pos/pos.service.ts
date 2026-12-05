@@ -616,7 +616,7 @@ export class PosService {
         customerId: device.customerId, allowOverIssue: device.allowOverIssue,
       },
       cashiers: await this.cashierRoster(companyId, device),
-      company: { nameAr: company?.nameAr ?? '', nameEn: company?.nameEn ?? '', currency: company?.currency ?? 'EGP' },
+      company: { id: companyId, nameAr: company?.nameAr ?? '', nameEn: company?.nameEn ?? '', currency: company?.currency ?? 'EGP' },
       /// What the shelf held when the machine last asked. A snapshot, not a
       /// promise: the till keeps selling and the difference is settled at sync.
       stock: balances.map((row) => ({ itemId: row.itemId, quantity: row.quantity.toFixed(4) })),
@@ -849,7 +849,16 @@ export class PosService {
     }
     // The invoice total decides: card as charged, cash the remainder, so the
     // two receipts always settle exactly the invoice.
-    const cash = total.minus(card);
+    // A part of the bill left unpaid on the customer's account (Lite's "credit")
+    // is neither cash nor card: it stays open on the invoice.
+    const credit = new Prisma.Decimal(sale.creditAmount || '0');
+    if (card.plus(credit).greaterThan(total)) {
+      throw new BadRequestException({
+        code: 'POS_PAYMENT_EXCEEDS_TOTAL',
+        message: `الكارت ${card.toFixed(2)} مع الآجل ${credit.toFixed(2)} أكبر من إجمالي الفاتورة ${total.toFixed(2)}. / Card ${card.toFixed(2)} plus credit ${credit.toFixed(2)} is more than the invoice total ${total.toFixed(2)}.`,
+      });
+    }
+    const cash = total.minus(card).minus(credit);
     if (card.greaterThan(0) && !device.bankAccountId) {
       throw new BadRequestException({
         code: 'POS_BANK_ACCOUNT_MISSING',

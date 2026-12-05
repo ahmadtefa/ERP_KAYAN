@@ -537,6 +537,15 @@ describe('settling a sale with the cash box and the bank', () => {
     );
   });
 
+  it('a part left on the customer\'s account is not receipted: only cash and card are', async () => {
+    const t = build();
+    await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [paid({ cashAmount: '100', cardAmount: '200', creditAmount: '200' })] });
+    expect(t.cashVouchers.create).toHaveBeenCalledTimes(2);
+    const amounts = t.cashVouchers.create.mock.calls.map((call) => (call[3] as { amount: string }).amount).sort();
+    // total 500: card 200, credit 200 stays open, so the cash receipt is the 100 that is left
+    expect(amounts).toEqual(['100.0000', '200.0000']);
+  });
+
   it('settles a card-only sale entirely on the bank account', async () => {
     const t = build();
     await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [paid({ cashAmount: '0', cardAmount: '500' })] });
