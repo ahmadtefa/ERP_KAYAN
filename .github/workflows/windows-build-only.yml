@@ -123,10 +123,10 @@ jobs:
           & .\distribution\windows\build-installer.ps1 -DisposableSource
           if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
 
-          $setup = 'build\windows-installer\KAYAN-ERP-Setup.exe'
+          $setup = 'build\windows-installer\Almarwa-ERP-Setup.exe'
           if (-not (Test-Path -LiteralPath $setup)) { throw "Expected installer not found: $setup" }
           $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
-          Write-Host "::notice title=Installer SHA256::KAYAN-ERP-Setup.exe SHA256=$hash"
+          Write-Host "::notice title=Installer SHA256::Almarwa-ERP-Setup.exe SHA256=$hash"
           "path=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 

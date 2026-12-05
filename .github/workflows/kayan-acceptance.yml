@@ -575,7 +575,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Licence public key validation failed.' }
           & .\distribution\windows\build-installer.ps1 -DisposableSource -Output 'build\windows-evaluation-setup'
           if ($LASTEXITCODE -ne 0) { throw 'Setup build failed.' }
-          $setup = Get-Item -LiteralPath 'build\windows-evaluation-setup\KAYAN-ERP-Setup.exe'
+          $setup = Get-Item -LiteralPath 'build\windows-evaluation-setup\Almarwa-ERP-Setup.exe'
           $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           [ordered]@{ sourceCommit = (git rev-parse HEAD).Trim(); mode = 'product-build-unreleased'; name = $setup.Name; bytes = $setup.Length; sha256 = $hash; createdUtc = $setup.CreationTimeUtc.ToString('o') } |
             ConvertTo-Json | Set-Content -LiteralPath 'build\windows-evaluation-setup\identity.json' -Encoding utf8

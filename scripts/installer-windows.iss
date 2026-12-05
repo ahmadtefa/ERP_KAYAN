@@ -7,7 +7,7 @@
 ; This file is data, not a program: the Inno Setup compiler (ISCC) reads it and
 ; produces the single file a customer runs:
 ;
-;     KAYAN-ERP-Setup-<version>.exe
+;     Almarwa-ERP-Setup-<version>.exe
 ;
 ; The customer double-clicks that file, sees the usual Windows installer, and
 ; ends up with ERP_KAYAN in the Start menu. Nothing else is installed, nothing
@@ -44,7 +44,7 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=KAYAN-ERP-Setup-{#AppVersion}
+OutputBaseFilename=Almarwa-ERP-Setup-{#AppVersion}
 ; The KAYAN logo (Kayan.png at the repository root, rendered by
 ; tools\generate_icons.py) is the icon of the Setup file itself — the first
 ; thing a customer sees. The path is relative to this script, so it works on

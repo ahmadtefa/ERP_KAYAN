@@ -207,7 +207,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not create diagnostic public key.' }
           & .\distribution\windows\build-installer.ps1 -DisposableSource -TestSignedBuild -LicencePublicKeyPath $key
           if ($LASTEXITCODE -ne 0) { throw 'Diagnostic installer build failed.' }
-          $file = Get-Item -LiteralPath 'build/windows-installer/KAYAN-ERP-TEST-ONLY-Setup.exe'
+          $file = Get-Item -LiteralPath 'build/windows-installer/Almarwa-ERP-TEST-ONLY-Setup.exe'
           $sha = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
           Write-Output "::notice title=Diagnostic EXE::$($file.Name) bytes=$($file.Length) SHA256=$sha source=$env:GITHUB_SHA; not installable or releasable"
       # The raw executable is a one-day internal hand-off to the independent
@@ -216,7 +216,7 @@ jobs:
         if: ${{ always() && steps.diagnostic_build.outcome == 'success' }}
         shell: pwsh
         run: |
-          $file = Get-Item -LiteralPath build/windows-installer/KAYAN-ERP-TEST-ONLY-Setup.exe
+          $file = Get-Item -LiteralPath build/windows-installer/Almarwa-ERP-TEST-ONLY-Setup.exe
           [ordered]@{sourceCommit=$env:GITHUB_SHA; sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(); size=$file.Length} | ConvertTo-Json | Set-Content -LiteralPath build/windows-installer/diagnostic-evidence.json -Encoding utf8
       - name: Transfer raw non-installable diagnostic only to inspection
         if: ${{ always() && steps.diagnostic_build.outcome == 'success' }}
@@ -224,7 +224,7 @@ jobs:
         with:
           name: diagnostic-inno-raw-${{ github.sha }}
           path: |
-            build/windows-installer/KAYAN-ERP-TEST-ONLY-Setup.exe
+            build/windows-installer/Almarwa-ERP-TEST-ONLY-Setup.exe
             build/windows-installer/diagnostic-evidence.json
           if-no-files-found: error
           retention-days: 1
@@ -304,13 +304,13 @@ jobs:
           import { readFileSync } from 'node:fs';
           import { createHash } from 'node:crypto';
           const e = JSON.parse(readFileSync('diagnostic/diagnostic-evidence.json', 'utf8').replace(/^\uFEFF/, ''));
-          const b = readFileSync('diagnostic/KAYAN-ERP-TEST-ONLY-Setup.exe');
+          const b = readFileSync('diagnostic/Almarwa-ERP-TEST-ONLY-Setup.exe');
           if (e.sourceCommit !== process.env.GITHUB_SHA || e.size !== b.length || e.sha256 !== createHash('sha256').update(b).digest('hex')) throw Error('Diagnostic installer identity mismatch');
           NODE
       - name: Inspect diagnostic Inno payload before upload
         shell: bash
         run: |
-          node scripts/inspect-final-inno.mjs --artifact diagnostic/KAYAN-ERP-TEST-ONLY-Setup.exe --mode test-signed \
+          node scripts/inspect-final-inno.mjs --artifact diagnostic/Almarwa-ERP-TEST-ONLY-Setup.exe --mode test-signed \
             --extractor "$KAYAN_INNOEXTRACT" --extractor-sha256 "$KAYAN_INNOEXTRACT_SHA256" \
             --source-commit "$GITHUB_SHA" --report diagnostic/payload-verification.json
       - name: Upload inspected non-installable diagnostic only
@@ -318,7 +318,7 @@ jobs:
         with:
           name: windows-test-only-diagnostic-${{ github.sha }}
           path: |
-            diagnostic/KAYAN-ERP-TEST-ONLY-Setup.exe
+            diagnostic/Almarwa-ERP-TEST-ONLY-Setup.exe
             diagnostic/payload-verification.json
           if-no-files-found: error
           retention-days: 7

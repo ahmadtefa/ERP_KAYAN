@@ -61,9 +61,9 @@ if ($EvaluationBuild -and $TestSignedBuild) { throw 'EvaluationBuild and TestSig
 if ($EvaluationBuild -and $LicencePublicKeyPath) { throw 'An evaluation build must not be given a licence public key.' }
 $buildKind = if ($EvaluationBuild) { 'evaluation' } elseif ($TestSignedBuild) { 'test-signed' } else { 'product' }
 $setupBase = switch ($buildKind) {
-  'test-signed' { 'KAYAN-ERP-TEST-ONLY-Setup' }
-  'evaluation' { 'KAYAN-ERP-EVALUATION-ONLY-Setup' }
-  default { 'KAYAN-ERP-Setup' }
+  'test-signed' { 'Almarwa-ERP-TEST-ONLY-Setup' }
+  'evaluation' { 'Almarwa-ERP-EVALUATION-ONLY-Setup' }
+  default { 'Almarwa-ERP-Setup' }
 }
 $licencePublicKey = $null
 if (-not $EvaluationBuild) {

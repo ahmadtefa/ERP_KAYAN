@@ -47,7 +47,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Licence public key validation failed.' }
           & .\distribution\windows\build-installer.ps1 -DisposableSource -Output 'build\windows-evaluation-setup'
           if ($LASTEXITCODE -ne 0) { throw 'Setup build failed.' }
-          $setup = Get-Item -LiteralPath 'build\windows-evaluation-setup\KAYAN-ERP-Setup.exe'
+          $setup = Get-Item -LiteralPath 'build\windows-evaluation-setup\Almarwa-ERP-Setup.exe'
           $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           [ordered]@{ sourceCommit = (git rev-parse HEAD).Trim(); mode = 'product-build-unreleased'; name = $setup.Name; bytes = $setup.Length; sha256 = $hash; createdUtc = $setup.CreationTimeUtc.ToString('o') } |
             ConvertTo-Json | Set-Content -LiteralPath 'build\windows-evaluation-setup\identity.json' -Encoding utf8
@@ -120,8 +120,8 @@ jobs:
         run: |
           set -euo pipefail
           ls -l candidate
-          sha256sum candidate/KAYAN-ERP-Setup.exe
-          node scripts/inspect-final-inno.mjs --artifact candidate/KAYAN-ERP-Setup.exe --mode product \
+          sha256sum candidate/Almarwa-ERP-Setup.exe
+          node scripts/inspect-final-inno.mjs --artifact candidate/Almarwa-ERP-Setup.exe --mode product \
             --extractor "$KAYAN_INNOEXTRACT" --extractor-sha256 "$KAYAN_INNOEXTRACT_SHA256" \
             --source-commit "$GITHUB_SHA" --report candidate/payload-verification.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

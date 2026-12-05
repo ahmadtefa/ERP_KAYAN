@@ -6,13 +6,13 @@
 #endif
 #if KayanBuildKind == "product"
   #define AppName "المروه"
-  #define SetupBase "KAYAN-ERP-Setup"
+  #define SetupBase "Almarwa-ERP-Setup"
 #elif KayanBuildKind == "test-signed"
   #define AppName "المروه - TEST ONLY"
-  #define SetupBase "KAYAN-ERP-TEST-ONLY-Setup"
+  #define SetupBase "Almarwa-ERP-TEST-ONLY-Setup"
 #elif KayanBuildKind == "evaluation"
   #define AppName "المروه - EVALUATION ONLY"
-  #define SetupBase "KAYAN-ERP-EVALUATION-ONLY-Setup"
+  #define SetupBase "Almarwa-ERP-EVALUATION-ONLY-Setup"
 #else
   #error "Unknown KAYAN build kind."
 #endif

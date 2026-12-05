@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { checkTag, DECISION } from './check-release-tag.mjs';
 
-const artifact = 'release-candidate/KAYAN-ERP-Setup.exe';
+const artifact = 'release-candidate/Almarwa-ERP-Setup.exe';
 function run(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1024 * 1024, timeout: 120000 });
   if (result.error || result.status !== 0) throw new Error(`${command} failed; publication refused.`);

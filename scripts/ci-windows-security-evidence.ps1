@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable hosted Windows required' }
 $out=Join-Path $PWD 'build/security-evidence'
 New-Item -ItemType Directory -Force $out | Out-Null
-$setup=(Resolve-Path (Join-Path $CandidateDir 'KAYAN-ERP-Setup.exe')).Path
+$setup=(Resolve-Path (Join-Path $CandidateDir 'Almarwa-ERP-Setup.exe')).Path
 $hash=(Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
 $expected='feb03b03f6f5c11ca5ae6fd723f7328615627311eaca343a7c572593eca5dc2d'
 if($hash -ne $expected){throw 'Exact candidate hash mismatch'}
@@ -22,7 +22,7 @@ try {
  else {
   $before=@(Get-MpThreatDetection | Select-Object ThreatID,InitialDetectionTime,Resources)
   Start-MpScan -ScanType CustomScan -ScanPath $setup
-  $after=@(Get-MpThreatDetection | Where-Object {($_.Resources -join ' ') -like '*KAYAN-ERP-Setup.exe*'})
+  $after=@(Get-MpThreatDetection | Where-Object {($_.Resources -join ' ') -like '*Almarwa-ERP-Setup.exe*'})
   $evidence.candidateDetections=@($after | Select-Object ThreatID,InitialDetectionTime,ActionSuccess,Resources)
   $evidence.scanResult=if($after.Count -gt 0){'candidate-detection-present'}else{'completed-no-candidate-detection-reported'}
   $evidence.preexistingDetectionCount=$before.Count

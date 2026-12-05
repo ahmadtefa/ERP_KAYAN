@@ -167,13 +167,13 @@ jobs:
           if (@(git status --porcelain=v1 --untracked-files=all).Count -ne 0) { throw 'Checkout must be clean.' }
           & .\distribution\windows\build-installer.ps1 -DisposableSource
           if ($LASTEXITCODE -ne 0) { throw 'Setup build failed.' }
-          $setup = Get-Item -LiteralPath 'build/windows-installer/KAYAN-ERP-Setup.exe'
+          $setup = Get-Item -LiteralPath 'build/windows-installer/Almarwa-ERP-Setup.exe'
           $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Source: $env:EXPECTED_HEAD, bytes: $($setup.Length), SHA256: $hash"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: windows-setup-internal-${{ github.event.pull_request.head.sha || github.sha }}
-          path: build/windows-installer/KAYAN-ERP-Setup.exe
+          path: build/windows-installer/Almarwa-ERP-Setup.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -231,12 +231,12 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           NODE_OPTIONS: --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
         run: |
-          node scripts/inspect-final-inno.mjs --artifact candidate/KAYAN-ERP-Setup.exe --mode product \
+          node scripts/inspect-final-inno.mjs --artifact candidate/Almarwa-ERP-Setup.exe --mode product \
             --extractor "$KAYAN_INNOEXTRACT" --extractor-sha256 "$KAYAN_INNOEXTRACT_SHA256" \
             --source-commit "$EXPECTED_HEAD" --report candidate/payload-verification.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: KAYAN-ERP-Setup-inspected-${{ github.event.pull_request.head.sha || github.sha }}
+          name: Almarwa-ERP-Setup-inspected-${{ github.event.pull_request.head.sha || github.sha }}
           path: candidate/
           if-no-files-found: error
           retention-days: 7
@@ -266,13 +266,13 @@ jobs:
         run: node scripts/check-installer-test-environment.mjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: KAYAN-ERP-Setup-inspected-${{ github.sha }}
+          name: Almarwa-ERP-Setup-inspected-${{ github.sha }}
           path: candidate
       - name: Verify candidate provenance
         shell: pwsh
         run: |
           $report = Get-Content -LiteralPath 'candidate/payload-verification.json' -Raw | ConvertFrom-Json
-          $setup = Get-Item -LiteralPath 'candidate/KAYAN-ERP-Setup.exe'
+          $setup = Get-Item -LiteralPath 'candidate/Almarwa-ERP-Setup.exe'
           $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($report.sourceCommit -ne $env:GITHUB_SHA -or $report.installer.sha256 -ne $hash) {
             throw 'Setup hash or source mismatch.'
@@ -281,13 +281,13 @@ jobs:
         timeout-minutes: 35
         shell: pwsh
         run: |
-          & pwsh -NoLogo -NoProfile -File scripts/smoke-test-installed-windows.ps1 -SetupPath "$PWD/candidate/KAYAN-ERP-Setup.exe" -RuntimeOnly -ExpectedSourceCommit $env:GITHUB_SHA
+          & pwsh -NoLogo -NoProfile -File scripts/smoke-test-installed-windows.ps1 -SetupPath "$PWD/candidate/Almarwa-ERP-Setup.exe" -RuntimeOnly -ExpectedSourceCommit $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Installed runtime smoke failed.' }
       - name: Exercise complete removal and check neighboring files
         timeout-minutes: 45
         shell: pwsh
         run: |
-          & pwsh -NoLogo -NoProfile -File scripts/exercise-complete-uninstall.ps1 -SetupPath "$PWD/candidate/KAYAN-ERP-Setup.exe" -ReportPath "$PWD/candidate/complete-uninstall-evidence.json"
+          & pwsh -NoLogo -NoProfile -File scripts/exercise-complete-uninstall.ps1 -SetupPath "$PWD/candidate/Almarwa-ERP-Setup.exe" -ReportPath "$PWD/candidate/complete-uninstall-evidence.json"
           if ($LASTEXITCODE -ne 0) { throw 'Complete removal exercise failed.' }
       - name: Record installed runtime evidence
         shell: pwsh
@@ -295,7 +295,7 @@ jobs:
           $os = Get-CimInstance -ClassName Win32_OperatingSystem
           [ordered]@{
             sourceCommit = $env:GITHUB_SHA
-            installerSha256 = (Get-FileHash -LiteralPath 'candidate/KAYAN-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+            installerSha256 = (Get-FileHash -LiteralPath 'candidate/Almarwa-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
             os = $os.Caption
             osVersion = $os.Version
             checks = @('offline runtime smoke', 'complete uninstall')
@@ -328,13 +328,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: KAYAN-ERP-Setup-inspected-${{ github.sha }}
+          name: Almarwa-ERP-Setup-inspected-${{ github.sha }}
           path: candidate
       - name: Verify candidate provenance
         shell: pwsh
         run: |
           $report = Get-Content -LiteralPath 'candidate/payload-verification.json' -Raw | ConvertFrom-Json
-          $setup = Get-Item -LiteralPath 'candidate/KAYAN-ERP-Setup.exe'
+          $setup = Get-Item -LiteralPath 'candidate/Almarwa-ERP-Setup.exe'
           $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($report.sourceCommit -ne $env:GITHUB_SHA -or $report.installer.sha256 -ne $hash) {
             throw 'Setup hash or source mismatch.'
@@ -343,13 +343,13 @@ jobs:
         timeout-minutes: 35
         shell: pwsh
         run: |
-          & pwsh -NoLogo -NoProfile -File scripts/smoke-test-installed-windows.ps1 -SetupPath "$PWD/candidate/KAYAN-ERP-Setup.exe" -RuntimeOnly -PublicDiagnostics -ExpectedSourceCommit $env:GITHUB_SHA
+          & pwsh -NoLogo -NoProfile -File scripts/smoke-test-installed-windows.ps1 -SetupPath "$PWD/candidate/Almarwa-ERP-Setup.exe" -RuntimeOnly -PublicDiagnostics -ExpectedSourceCommit $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Installed runtime smoke failed.' }
       - name: Exercise complete removal and check neighboring files
         timeout-minutes: 45
         shell: pwsh
         run: |
-          & pwsh -NoLogo -NoProfile -File scripts/exercise-complete-uninstall.ps1 -SetupPath "$PWD/candidate/KAYAN-ERP-Setup.exe" -ReportPath "$PWD/candidate/complete-uninstall-evidence.json"
+          & pwsh -NoLogo -NoProfile -File scripts/exercise-complete-uninstall.ps1 -SetupPath "$PWD/candidate/Almarwa-ERP-Setup.exe" -ReportPath "$PWD/candidate/complete-uninstall-evidence.json"
           if ($LASTEXITCODE -ne 0) { throw 'Complete removal exercise failed.' }
       - name: Record installed runtime evidence
         shell: pwsh
@@ -357,7 +357,7 @@ jobs:
           $os = Get-CimInstance -ClassName Win32_OperatingSystem
           [ordered]@{
             sourceCommit = $env:GITHUB_SHA
-            installerSha256 = (Get-FileHash -LiteralPath 'candidate/KAYAN-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+            installerSha256 = (Get-FileHash -LiteralPath 'candidate/Almarwa-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
             os = $os.Caption
             osVersion = $os.Version
             checks = @('offline runtime smoke', 'database archive and SQL sentinel restore', 'complete uninstall')

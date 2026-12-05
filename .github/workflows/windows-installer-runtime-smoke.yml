@@ -62,17 +62,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p extracted-payload
-          "$KAYAN_INNOEXTRACT" --list --silent --exclude-temp --no-extract-unknown -- candidate/KAYAN-ERP-Setup.exe > candidate/inno-payload-list.txt
+          "$KAYAN_INNOEXTRACT" --list --silent --exclude-temp --no-extract-unknown -- candidate/Almarwa-ERP-Setup.exe > candidate/inno-payload-list.txt
           test -s candidate/inno-payload-list.txt
-          "$KAYAN_INNOEXTRACT" --extract --test --exclude-temp --no-extract-unknown --output-dir extracted-payload -- candidate/KAYAN-ERP-Setup.exe
+          "$KAYAN_INNOEXTRACT" --extract --test --exclude-temp --no-extract-unknown --output-dir extracted-payload -- candidate/Almarwa-ERP-Setup.exe
       - name: Verify runtime manifest, dependencies, key fingerprint and absence of private-key material
-        run: node scripts/verify-extracted-windows-installer.mjs --artifact candidate/KAYAN-ERP-Setup.exe --root extracted-payload --source-commit e5a57cf94656298b72f2c68386892b4e9cc73b38 --report candidate/payload-verification.json
+        run: node scripts/verify-extracted-windows-installer.mjs --artifact candidate/Almarwa-ERP-Setup.exe --root extracted-payload --source-commit e5a57cf94656298b72f2c68386892b4e9cc73b38 --report candidate/payload-verification.json
       - name: Upload payload-verified candidate (not install-tested yet)
         uses: actions/upload-artifact@v4
         with:
           name: KAYAN-ERP-Windows-x64-PAYLOAD-VERIFIED-NOT-RELEASE
           path: |
-            candidate/KAYAN-ERP-Setup.exe
+            candidate/Almarwa-ERP-Setup.exe
             candidate/payload-verification.json
             candidate/inno-payload-list.txt
           if-no-files-found: error
@@ -98,7 +98,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $expected = 'e5a57cf94656298b72f2c68386892b4e9cc73b38'
           $report = Get-Content -LiteralPath 'candidate/payload-verification.json' -Raw | ConvertFrom-Json
-          $actualHash = (Get-FileHash -LiteralPath 'candidate/KAYAN-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $actualHash = (Get-FileHash -LiteralPath 'candidate/Almarwa-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($report.sourceCommit -ne $expected) { throw "Candidate source commit mismatch: $($report.sourceCommit)" }
           if ($report.installer.sha256 -ne $actualHash) { throw "Candidate EXE SHA-256 mismatch: report=$($report.installer.sha256) actual=$actualHash" }
           $tokens = $null
@@ -109,13 +109,13 @@ jobs:
       - name: Run fresh-install runtime smoke without Internet
         shell: pwsh
         run: |
-          & pwsh -NoLogo -NoProfile -File scripts/smoke-test-installed-windows.ps1 -SetupPath "$PWD\candidate\KAYAN-ERP-Setup.exe" -RuntimeOnly -ExpectedSourceCommit 'e5a57cf94656298b72f2c68386892b4e9cc73b38'
+          & pwsh -NoLogo -NoProfile -File scripts/smoke-test-installed-windows.ps1 -SetupPath "$PWD\candidate\Almarwa-ERP-Setup.exe" -RuntimeOnly -ExpectedSourceCommit 'e5a57cf94656298b72f2c68386892b4e9cc73b38'
           if ($LASTEXITCODE -ne 0) { throw "Installed-runtime smoke failed with exit code $LASTEXITCODE" }
       - name: Write install-smoke evidence
         shell: pwsh
         run: |
           $report = Get-Content -LiteralPath 'candidate/payload-verification.json' -Raw | ConvertFrom-Json
-          $hash = (Get-FileHash -LiteralPath 'candidate/KAYAN-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hash = (Get-FileHash -LiteralPath 'candidate/Almarwa-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
           $evidence = [ordered]@{
             result = 'install-smoke-passed'
             sourceCommit = $report.sourceCommit
@@ -143,7 +143,7 @@ jobs:
         with:
           name: KAYAN-ERP-Windows-x64-INSTALL-SMOKE-PASSED-NOT-RELEASE
           path: |
-            candidate/KAYAN-ERP-Setup.exe
+            candidate/Almarwa-ERP-Setup.exe
             candidate/payload-verification.json
             candidate/inno-payload-list.txt
             candidate/installation-smoke.json

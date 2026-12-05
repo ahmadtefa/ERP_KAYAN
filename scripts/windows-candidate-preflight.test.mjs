@@ -44,7 +44,7 @@ test('preflight cannot publish, receives no secrets and uploads only the labelle
   assert.match(inspector[1], /check-fixtures\.py/);
   assert.match(inspector[1], /verify-synthetic-inno-probe\.mjs/);
   assert.match(inspector[1], /Incomplete synthetic installer was not rejected/);
-  assert.match(inspector[1], /node scripts\/inspect-final-inno\.mjs --artifact diagnostic\/KAYAN-ERP-TEST-ONLY-Setup\.exe --mode test-signed/);
+  assert.match(inspector[1], /node scripts\/inspect-final-inno\.mjs --artifact diagnostic\/Almarwa-ERP-TEST-ONLY-Setup\.exe --mode test-signed/);
   assert.match(inspector[1], /--extractor-sha256 "\$KAYAN_INNOEXTRACT_SHA256"/);
   const inspect = inspector[1].indexOf('node scripts/inspect-final-inno.mjs --artifact diagnostic/');
   const upload = inspector[1].indexOf('name: Upload inspected non-installable diagnostic only');

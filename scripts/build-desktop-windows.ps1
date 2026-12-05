@@ -16,7 +16,7 @@
         backend\node\node.exe         a Node runtime that ships with the app
 
   Beside the folder it also produces KAYAN-ERP-windows.zip, and - when Inno
-  Setup is installed on this machine - KAYAN-ERP-Setup-<version>.exe, the single
+  Setup is installed on this machine - Almarwa-ERP-Setup-<version>.exe, the single
   file a customer double-clicks. Only the build machine needs Flutter, Node and
   (optionally) Inno Setup.
 
@@ -393,7 +393,7 @@ if ($iscc) {
   & $iscc.Source "/DSourceDir=$appFolder" "/DOutputDir=$stage" `
                  (Join-Path $root "scripts\installer-windows.iss")
   if ($LASTEXITCODE -ne 0) { Fail "Inno Setup ran but did not produce the installer." }
-  $installer = Join-Path $stage "KAYAN-ERP-Setup-1.0.0.exe"
+  $installer = Join-Path $stage "Almarwa-ERP-Setup-1.0.0.exe"
   Write-Host "      installer written"
 } else {
   Write-Host "      Inno Setup is not on this machine, so no .exe installer was made."

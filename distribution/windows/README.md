@@ -83,8 +83,8 @@ or pass `-LicencePublicKeyPath`. Never give the builder a private key.
 
 `-TestSignedBuild -LicencePublicKeyPath <test-public-key>` is a diagnostic
 build; it refuses the production public key and creates a
-`KAYAN-ERP-TEST-ONLY-Setup`. `-EvaluationBuild` creates a separate
-`KAYAN-ERP-EVALUATION-ONLY-Setup`. **Both refuse installation** because the
+`Almarwa-ERP-TEST-ONLY-Setup`. `-EvaluationBuild` creates a separate
+`Almarwa-ERP-EVALUATION-ONLY-Setup`. **Both refuse installation** because the
 runtime still shares customer paths and services; labelling is not isolation.
 The manifest records `licenseBuildKind` and `licenseEnforcement`.
 

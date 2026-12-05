@@ -1,7 +1,7 @@
 # Runs the real Windows installer on the CI runner and verifies the installed local runtime.
 [CmdletBinding()]
 param(
-  [string]$SetupPath = "build\windows-installer\KAYAN-ERP-Setup.exe",
+  [string]$SetupPath = "build\windows-installer\Almarwa-ERP-Setup.exe",
   [switch]$RuntimeOnly,
   [switch]$PublicDiagnostics,
   [string]$ExpectedSourceCommit = ""
@@ -258,7 +258,7 @@ Write-Host "PASS: created pre-existing 0-ACE kayan.env to exercise broken-DACL r
 Write-Output '::notice title=Windows smoke phase::Starting initial setup on disposable runner.'
 $install = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", ("/LOG=" + $installLog)) -Wait -PassThru
 if ($install.ExitCode -ne 0) {
-  Fail ("KAYAN-ERP-Setup.exe failed with exit code $($install.ExitCode).")
+  Fail ("Almarwa-ERP-Setup.exe failed with exit code $($install.ExitCode).")
 }
 
 # The installer may launch the client through its post-install [Run] entry.

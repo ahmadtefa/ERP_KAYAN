@@ -48,6 +48,11 @@ const reviewed = [
   // no signing, install, release or deploy. Starts the API against a throwaway PostgreSQL 17
   // service with synthetic data on a hosted runner and measures speed and concurrency.
   'load-check.yml',
+  // Reviewed 2026-12-06: manual dispatch plus a push trigger narrowed to this
+  // file and the till sources on one side branch; contents:read, no secrets, no
+  // environment, no signing, install, release or deploy. It builds the cashier
+  // program as a plain folder artifact only.
+  'pos-windows.yml',
 ].sort();
 assert.deepEqual(fs.readdirSync(workflows).filter(name => /\.ya?ml$/.test(name)).sort(), reviewed, 'New or removed workflow needs a fresh safety review');
 for (const name of reviewed) {
@@ -256,7 +261,7 @@ assert.equal(runtime.steps[0].with.ref, '${{ github.sha }}');
 assert.equal(runtime.steps[0].with['persist-credentials'], false);
 const runtimeSteps = runtime.steps.map(step => step.run ?? step.with?.name ?? '');
 const guard = runtimeSteps.findIndex(step => step.includes('check-installer-test-environment'));
-const download = runtimeSteps.findIndex(step => step.includes('KAYAN-ERP-Setup-inspected-'));
+const download = runtimeSteps.findIndex(step => step.includes('Almarwa-ERP-Setup-inspected-'));
 const provenance = runtimeSteps.findIndex(step => step.includes('$report.installer.sha256 -ne $hash'));
 const smoke = runtimeSteps.findIndex(step => step.includes('smoke-test-installed-windows'));
 assert.ok(guard >= 0 && guard < download && download < provenance && provenance < smoke);

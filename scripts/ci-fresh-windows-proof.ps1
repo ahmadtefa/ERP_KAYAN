@@ -7,7 +7,7 @@ $data=Join-Path $env:ProgramData 'KAYAN-ERP'
 if ((Test-Path $root) -or (Test-Path $data) -or (Get-Service KayanERPPostgreSQL -ErrorAction SilentlyContinue)) { throw 'Existing installation refused' }
 $expected='2a018207f55f71f127ab3168976db600e11c0afa'
 $hash='feb03b03f6f5c11ca5ae6fd723f7328615627311eaca343a7c572593eca5dc2d'
-$setup=(Resolve-Path (Join-Path $CandidateDir 'KAYAN-ERP-Setup.exe')).Path
+$setup=(Resolve-Path (Join-Path $CandidateDir 'Almarwa-ERP-Setup.exe')).Path
 $identity=Get-Content (Join-Path $CandidateDir 'identity.json') -Raw | ConvertFrom-Json
 if ($identity.sourceCommit -ne $expected -or $identity.sha256 -ne $hash -or (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Candidate identity mismatch' }
 $out=Join-Path $PWD 'build/native-proof'

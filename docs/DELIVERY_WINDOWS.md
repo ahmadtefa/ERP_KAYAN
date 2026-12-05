@@ -12,7 +12,7 @@
 
 | البند | القيمة |
 | --- | --- |
-| الملف | `KAYAN-ERP-Setup-<الإصدار>-x64.exe` |
+| الملف | `Almarwa-ERP-Setup-<الإصدار>-x64.exe` |
 | البصمة SHA-256 | `78BF27CA78FE3FC4C2B3DD5DB994AE91CEC537729535827EA4FCD5DDEDE584FF` |
 | الحجم | 151,397,474 بايت (≈144 MiB) |
 | الـ Artifact | `windows-installer-inspected-internal-8dda0f2` — معرّف **14850329311** |

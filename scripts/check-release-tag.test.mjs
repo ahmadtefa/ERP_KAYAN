@@ -16,10 +16,10 @@ test('a tag that does not exist may be published', () => {
 test('a published tag is refused, and the message says why', () => {
   const verdict = decide(tag, {
     status: 200,
-    body: { tag_name: tag, assets: [{ name: 'KAYAN-ERP-Setup.exe' }] },
+    body: { tag_name: tag, assets: [{ name: 'Almarwa-ERP-Setup.exe' }] },
   });
   assert.equal(verdict.decision, DECISION.REFUSE_PUBLISHED);
-  assert.match(verdict.reason, /KAYAN-ERP-Setup\.exe/);
+  assert.match(verdict.reason, /Almarwa-ERP-Setup\.exe/);
   assert.match(verdict.reason, /Bump the version/);
 });
 

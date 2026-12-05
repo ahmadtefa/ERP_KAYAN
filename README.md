@@ -22,7 +22,7 @@ iOS, Windows, macOS, Linux and Web** from a single codebase.
 
 The built Windows copy is published as a release, so nobody has to build it to
 run it: <https://github.com/mohamedkamel78/ERP_KAYAN/releases>. The installer is
-`KAYAN-ERP-Setup-<version>-x64.exe`; the machine it lands on needs PostgreSQL and
+`Almarwa-ERP-Setup-<version>-x64.exe`; the machine it lands on needs PostgreSQL and
 nothing else. `docs/DESKTOP_WINDOWS.md` says what happens when it is opened.
 
 ## Status

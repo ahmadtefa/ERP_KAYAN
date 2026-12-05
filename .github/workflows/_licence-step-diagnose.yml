@@ -206,23 +206,23 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           New-Item -ItemType Directory -Force -Path 'build\windows-installer' | Out-Null
-          Set-Content -LiteralPath 'build\windows-installer\KAYAN-ERP-Setup.exe' -Value 'placeholder' -Encoding ASCII
+          Set-Content -LiteralPath 'build\windows-installer\Almarwa-ERP-Setup.exe' -Value 'placeholder' -Encoding ASCII
           $script = '.\scripts\smoke-test-installed-windows.ps1'
           $info = Get-Item -LiteralPath $script
           Write-Output ("::notice::L file " + $info.Length + " bytes; first line: " + ((Get-Content -LiteralPath $script -TotalCount 2) -join ' / '))
 
           $log1 = Join-Path $env:RUNNER_TEMP 'smoke-named.log'
-          & $script -SetupPath '.\build\windows-installer\KAYAN-ERP-Setup.exe' -RequireLicenceEnforcement *> $log1
+          & $script -SetupPath '.\build\windows-installer\Almarwa-ERP-Setup.exe' -RequireLicenceEnforcement *> $log1
           $l1 = (Get-Item -LiteralPath $log1).Length
           Write-Output ("::notice::L named arguments wrote " + $l1 + " bytes; exit " + $LASTEXITCODE + "; first: " + (((Get-Content -LiteralPath $log1 -TotalCount 3) -join ' | ')))
 
           $log2 = Join-Path $env:RUNNER_TEMP 'smoke-splat.log'
-          $arguments = @('-SetupPath', '.\build\windows-installer\KAYAN-ERP-Setup.exe', '-RequireLicenceEnforcement')
+          $arguments = @('-SetupPath', '.\build\windows-installer\Almarwa-ERP-Setup.exe', '-RequireLicenceEnforcement')
           & $script @arguments *> $log2
           $l2 = (Get-Item -LiteralPath $log2).Length
           Write-Output ("::notice::L array splat wrote " + $l2 + " bytes; exit " + $LASTEXITCODE + "; first: " + (((Get-Content -LiteralPath $log2 -TotalCount 3) -join ' | ')))
 
           $out3 = Join-Path $env:RUNNER_TEMP 'smoke-child.out.log'
           $err3 = Join-Path $env:RUNNER_TEMP 'smoke-child.err.log'
-          $child = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$script,'-SetupPath','.\build\windows-installer\KAYAN-ERP-Setup.exe','-RequireLicenceEnforcement') -PassThru -NoNewWindow -RedirectStandardOutput $out3 -RedirectStandardError $err3 -Wait
+          $child = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$script,'-SetupPath','.\build\windows-installer\Almarwa-ERP-Setup.exe','-RequireLicenceEnforcement') -PassThru -NoNewWindow -RedirectStandardOutput $out3 -RedirectStandardError $err3 -Wait
           Write-Output ("::notice::L child exit " + $child.ExitCode + "; stdout " + (Get-Item -LiteralPath $out3).Length + " bytes; stderr " + (Get-Item -LiteralPath $err3).Length + " bytes; stderr first: " + (((Get-Content -LiteralPath $err3 -TotalCount 5) -join ' | ')) + "; stdout first: " + (((Get-Content -LiteralPath $out3 -TotalCount 3) -join ' | ')))
