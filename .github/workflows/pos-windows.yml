@@ -1,12 +1,20 @@
 name: POS till for Windows (early build, no install, no release)
 
-# Manual dispatch only. Builds the cashier program (lib/main_pos.dart) as a
+# Runs on a manual dispatch, and on a push to the POS branch that touches the
+# till (a workflow that only exists on a side branch cannot be dispatched, so
+# the branch push is how it starts there). Builds the cashier program (lib/main_pos.dart) as a
 # plain folder and uploads it as a workflow artifact. It does not touch the
 # KAYAN installer or its workflows, creates no release and no tag. Publishing
 # an early build is a separate, deliberate step.
 
 on:
   workflow_dispatch:
+  push:
+    branches: ['instinct/kayan-pos-phase1']
+    paths:
+      - '.github/workflows/pos-windows.yml'
+      - 'lib/main_pos.dart'
+      - 'lib/pos/**'
 
 permissions:
   contents: read
