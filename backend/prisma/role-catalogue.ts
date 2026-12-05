@@ -391,7 +391,9 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
     descriptionAr: 'الحساب اللي بيدخل بيه جهاز الكاشير: يبعت البيوع اللي عملها ويقرأ كتالوجه. مايفتحش شاشات ولا يغيّر سعر ولا يشوف عميل ولا يرحّل مستند بنفسه.',
     category: 'SALES',
     permissions: ['pos.device'],
-    seeded: true,
+    // Not seeded: a KAYAN-only install must not gain a role. The till module
+    // creates it the first time a device is registered.
+    seeded: false,
   },
   {
     code: 'STOCK_AUDITOR',

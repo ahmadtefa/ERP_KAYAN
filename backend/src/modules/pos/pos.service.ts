@@ -6,7 +6,7 @@ import * as argon2 from 'argon2';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
+import { ROLE_CATALOGUE } from '../../../prisma/role-catalogue';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { POS_STOCK_DIFFERENCE } from '../notifications/notification-kinds';
@@ -120,6 +120,34 @@ export class PosService {
     private readonly audit: AuditService,
   ) {}
 
+  private async ensureDeviceRole(companyId: string): Promise<{ id: string } | null> {
+    const found = await this.prisma.role.findFirst({
+      where: { companyId, code: POS_DEVICE_ROLE, deletedAt: null },
+      select: { id: true },
+    });
+    if (found) return found;
+    const definition = ROLE_CATALOGUE.find((entry) => entry.code === POS_DEVICE_ROLE);
+    if (!definition) return null;
+    const permissions = await this.prisma.permission.findMany({
+      where: { code: { in: [...definition.permissions] } },
+      select: { id: true },
+    });
+    return this.prisma.role.create({
+      data: {
+        companyId,
+        code: definition.code,
+        nameEn: definition.nameEn,
+        nameAr: definition.nameAr,
+        descriptionEn: definition.descriptionEn,
+        descriptionAr: definition.descriptionAr,
+        category: definition.category,
+        isSystem: true,
+        rolePermissions: { create: permissions.map((permission) => ({ permissionId: permission.id })) },
+      },
+      select: { id: true },
+    });
+  }
+
   /// Pairing attempts, kept in memory: see PairingThrottle.
   private readonly pairingThrottle = new PairingThrottle();
 
@@ -173,13 +201,10 @@ export class PosService {
       });
     }
 
-    // The role has to exist before the account can hold it. This adds any
-    // catalogue role the company is missing and never touches an existing one.
-    await addMissingCatalogueRoles(this.prisma, companyId);
-    const role = await this.prisma.role.findFirst({
-      where: { companyId, code: POS_DEVICE_ROLE, deletedAt: null },
-      select: { id: true },
-    });
+    // The role has to exist before the account can hold it. It is not part of
+    // the seeded catalogue (a KAYAN-only company never gets it), so the first
+    // registered device creates it from its catalogue definition.
+    const role = await this.ensureDeviceRole(companyId);
     if (!role) {
       throw new BadRequestException({
         code: 'POS_ROLE_MISSING',
