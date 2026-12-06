@@ -947,7 +947,7 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
       return;
     }
     if (reps.isEmpty) {
-      if (mounted)
+      if (mounted) {
         showMessage(
           context,
           _arabic
@@ -955,6 +955,7 @@ class _CommissionsScreenState extends ConsumerState<CommissionsScreen> {
               : 'Add a rep first, in Settings.',
           error: true,
         );
+      }
       return;
     }
     final saved = await showFormSheet(

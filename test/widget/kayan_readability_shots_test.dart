@@ -1,7 +1,6 @@
 // Renders the readability screenshots for review when SHOT_DIR is set
 // (skipped in normal runs, exactly like the cashier shots on the Lite side).
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:erp_kayan/app/theme/app_theme.dart';

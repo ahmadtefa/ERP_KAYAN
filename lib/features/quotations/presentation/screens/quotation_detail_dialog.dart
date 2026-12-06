@@ -495,8 +495,9 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
   /// standard six otherwise. The detail screen, the printed page and the
   /// spreadsheet therefore show the same columns in the same order.
   List<Json> _layout(List<Json> stored) {
-    if (stored.isNotEmpty)
+    if (stored.isNotEmpty) {
       return stored.where((row) => row['visible'] != false).toList();
+    }
     return const <Json>[
       {'key': 'description', 'width': 4, 'visible': true},
       {'key': 'countryOfOrigin', 'width': 2, 'visible': true},

@@ -23,7 +23,6 @@ import '../../../../shared/widgets/item_choice_label.dart';
 import '../../../../shared/widgets/table_stripes.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../inventory/data/item_image_data_source.dart';
-import '../../../inventory/presentation/widgets/item_picture.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../accounting/presentation/providers/cost_center_providers.dart';

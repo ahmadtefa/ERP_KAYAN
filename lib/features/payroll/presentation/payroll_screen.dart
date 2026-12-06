@@ -102,13 +102,15 @@ List<Map<String, dynamic>>? parseBrackets(String input) {
     if (parts.length != 3) parts = cells(line.replaceAll(_thousandsComma, ''));
     if (parts.length != 3 ||
         !_plainNumber.hasMatch(parts[0]) ||
-        !_plainNumber.hasMatch(parts[2]))
+        !_plainNumber.hasMatch(parts[2])) {
       return null;
+    }
     if (parts[1].isNotEmpty && !_plainNumber.hasMatch(parts[1])) return null;
     // A closing figure that is not above the opening one is a typing slip (for example
     // "10,000,25" read as 10 / 000 / 25), so it is refused instead of saved silently.
-    if (parts[1].isNotEmpty && num.parse(parts[1]) <= num.parse(parts[0]))
+    if (parts[1].isNotEmpty && num.parse(parts[1]) <= num.parse(parts[0])) {
       return null;
+    }
     out.add({
       'from': parts[0],
       'to': parts[1].isEmpty ? null : parts[1],
@@ -977,11 +979,12 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
             );
       },
     );
-    if (saved != null && mounted)
+    if (saved != null && mounted) {
       showMessage(
         context,
         _arabic ? 'تم حفظ المرتب.' : 'The salary was saved.',
       );
+    }
   }
 
   // ---- attendance ----
@@ -1011,21 +1014,23 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
                 .read(apiClientProvider)
                 .getObject('/hr/attendance/$month'),
             builder: (context, snap) {
-              if (snap.connectionState != ConnectionState.done)
+              if (snap.connectionState != ConnectionState.done) {
                 return const Center(child: CircularProgressIndicator());
-              if (snap.hasError)
+              }
+              if (snap.hasError) {
                 return Center(
                   child: Text(
                     _arabic ? 'تعذّر تحميل الحضور. حدّث الصفحة وأعد المحاولة.' : 'Could not load attendance. Refresh the page and try again.',
                   ),
                 );
+              }
               final items = (snap.data?['items'] is List)
                   ? (snap.data!['items'] as List)
                         .whereType<Map>()
                         .map((m) => Map<String, dynamic>.from(m))
                         .toList()
                   : <Json>[];
-              if (items.isEmpty)
+              if (items.isEmpty) {
                 return Center(
                   child: Text(
                     _arabic
@@ -1033,6 +1038,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
                         : 'No employees are currently employed.',
                   ),
                 );
+              }
               return RecordsTable(
                 rows: items,
                 columns: [
@@ -1119,8 +1125,9 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
         ),
       ],
     );
-    if (saved != null && mounted)
+    if (saved != null && mounted) {
       setState(() => _attendanceMonth = text(saved, 'month').trim());
+    }
   }
 
   Future<void> _attendanceForm(String month, Json row) async {
@@ -1356,8 +1363,9 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
     return FutureBuilder<Map<String, dynamic>>(
       future: _eosFuture,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done)
+        if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
+        }
         if (snapshot.hasError) {
           return Center(
             child: Column(
@@ -2019,10 +2027,11 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
             );
       },
     );
-    if (saved != null && mounted)
+    if (saved != null && mounted) {
       showMessage(
         context,
         _arabic ? 'تم حفظ حسابات الرواتب.' : 'The payroll accounts were saved.',
       );
+    }
   }
 }
