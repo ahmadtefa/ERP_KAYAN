@@ -33,7 +33,9 @@ const vmReady =
   const query = (sql: string) => prisma.$queryRawUnsafe(sql) as Promise<Array<Record<string, any>>>;
   const mk = (kind: string, amount: string, extra: Record<string, unknown> = {}) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    vouchers.create(COMPANY, BRANCH, USER, { kind, cashAccountId: BANK_USD, voucherDate: '2026-02-10', amount, counterAccountId: INCOME, ...extra } as never) as Promise<any>;
+    vouchers.create(COMPANY, BRANCH, USER, { kind, cashAccountId: BANK_USD, voucherDate: '2026-02-10', amount, counterAccountId: INCOME, ...extra } as never,
+      // typed by a user who may approve it, as the controller sends in production
+      { canApprove: true }) as Promise<any>;
   const lines = (voucherId: string) =>
     query(`SELECT l."accountId", l.debit::text AS debit, l.credit::text AS credit
              FROM journal_lines l JOIN journal_entries e ON e.id = l."journalEntryId"

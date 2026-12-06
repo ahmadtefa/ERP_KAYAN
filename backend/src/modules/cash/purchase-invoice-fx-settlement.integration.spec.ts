@@ -50,7 +50,9 @@ const vmReady =
   };
   const payment = (cash: string, amount: string, allocations: Array<{ purchaseInvoiceId: string; amount: string }>, extra: Record<string, unknown> = {}) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    vouchers.create(COMPANY, BRANCH, USER, { kind: 'PAYMENT', cashAccountId: cash, voucherDate: '2026-03-10', amount, supplierId: SUP, allocations, ...extra } as never) as Promise<any>;
+    vouchers.create(COMPANY, BRANCH, USER, { kind: 'PAYMENT', cashAccountId: cash, voucherDate: '2026-03-10', amount, supplierId: SUP, allocations, ...extra } as never,
+      // typed by a user who may approve it, as the controller sends in production
+      { canApprove: true }) as Promise<any>;
   const lines = (voucherId: string) =>
     query(`SELECT l."accountId", l.debit::text AS debit, l.credit::text AS credit
              FROM journal_lines l JOIN journal_entries e ON e.id = l."journalEntryId"
@@ -82,7 +84,7 @@ const vmReady =
     // Money to pay from: opening receipts against other income, before any payment's date.
     for (const [cash, amount, extra] of [[BANK_USD, '1000', { exchangeRate: '50' }], [BANK_EGP, '100000', {}]] as Array<[string, string, Record<string, unknown>]>) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const funding = (await vouchers.create(COMPANY, BRANCH, USER, { kind: 'RECEIPT', cashAccountId: cash, voucherDate: '2026-03-02', amount, counterAccountId: OTHER_INCOME, ...extra } as never)) as any;
+      const funding = (await vouchers.create(COMPANY, BRANCH, USER, { kind: 'RECEIPT', cashAccountId: cash, voucherDate: '2026-03-02', amount, counterAccountId: OTHER_INCOME, ...extra } as never, { canApprove: true })) as any;
       await vouchers.post(COMPANY, USER, funding.id);
     }
   });
