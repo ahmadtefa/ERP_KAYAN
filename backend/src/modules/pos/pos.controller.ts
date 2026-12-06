@@ -4,7 +4,7 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, RegisterPosDeviceDto, SyncPosReturnsDto, SyncPosSalesDto } from './dto/pos.dto';
-import { PosService, type PosTransferInput } from './pos.service';
+import { PosService, type PosCountInput, type PosTransferInput } from './pos.service';
 
 /// Point of sale.
 ///
@@ -88,6 +88,14 @@ export class PosController {
   @RequirePermissions('pos.device')
   syncReturns(@CurrentUser() user: AuthUser, @Body() dto: SyncPosReturnsDto) {
     return this.service.syncReturns(user.companyId, user.userId, dto);
+  }
+
+  /// A stock count the till made on its own shelf. The office records it and a
+  /// manager posts it; the till never moves stock (1068 v5, 2.4).
+  @Post('counts')
+  @RequirePermissions('pos.device')
+  counts(@CurrentUser() user: AuthUser, @Body() dto: PosCountInput) {
+    return this.service.counts(user.companyId, user.userId, dto);
   }
 
   /// The till's alert centre: transfers waiting for its warehouse, and what

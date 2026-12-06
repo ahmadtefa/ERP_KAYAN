@@ -14,11 +14,21 @@ import { CashVouchersService } from '../cash/cash-vouchers.service';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
 import { StockTransfersService } from '../inventory/stock-transfers.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { POS_PRICE_CHANGED, POS_STOCK_DIFFERENCE, STOCK_TRANSFER_RECEIPT_REQUIRED } from '../notifications/notification-kinds';
+import { POS_PRICE_CHANGED, POS_STOCK_DIFFERENCE, STOCKTAKE_PENDING_APPROVAL, STOCK_TRANSFER_RECEIPT_REQUIRED } from '../notifications/notification-kinds';
 import { ReturnsService } from '../returns/returns.service';
 import { SalesInvoicesService } from '../sales/sales-invoices.service';
 import type { CreateSalesInvoiceDto } from '../sales/dto/sales-invoice.dto';
 import type { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, PosReturnDto, PosReturnLineDto, PosSaleDto, RegisterPosDeviceDto, SyncPosReturnsDto, SyncPosSalesDto } from './dto/pos.dto';
+
+/// A stock count the till made on its own shelf: what it counted, per item.
+/// The office records it as a count document and a manager posts it (1068 v5,
+/// 2.4); the till never posts stock itself.
+export interface PosCountInput {
+  idempotencyKey?: string;
+  documentDate?: string;
+  note?: string;
+  lines: Array<{ itemId: string; countedQuantity: string | number }>;
+}
 
 /// A transfer the till asks the office to make: the goods leave one warehouse
 /// and arrive at another. The till may start it from any warehouse it can see
@@ -871,6 +881,60 @@ export class PosService {
       waitsForReceipt,
       status: transfer.status,
     };
+  }
+
+  // ─────────────────────────────────────────────────────────── counts ──
+
+  /// A stock count from the till, recorded in the office (1068 v5, 2.4).
+  ///
+  /// The document is created on the till's own warehouse and left DRAFT: a
+  /// manager posts it in the office, so the difference is somebody's decision
+  /// and the till never moves stock. The key makes a resend the same document.
+  async counts(companyId: string, userId: string, dto: PosCountInput) {
+    const device = await this.deviceOf(userId, companyId);
+    const lines = (dto.lines ?? []).filter((line) => line && line.itemId);
+    if (!lines.length) {
+      throw new BadRequestException({ code: 'POS_COUNT_EMPTY', message: 'الجرد فاضي. / The count has no lines.' });
+    }
+    const documentDate = (dto.documentDate ?? new Date().toISOString()).slice(0, 10);
+    const key = dto.idempotencyKey ? `pos-count-${dto.idempotencyKey}` : `pos-count-${randomBytes(12).toString('hex')}`;
+    const document = await this.stockDocuments.create(
+      companyId,
+      device.branchId,
+      userId,
+      {
+        kind: 'COUNT',
+        branchId: device.branchId,
+        toWarehouseId: device.warehouseId,
+        documentDate,
+        notes: dto.note?.trim() || `جرد من نقطة البيع ${device.code}`,
+        idempotencyKey: key,
+        lines: lines.map((line) => {
+          const counted = String(line.countedQuantity);
+          return { itemId: line.itemId, quantity: counted, countedQuantity: counted };
+        }),
+      } as never,
+      true,
+    );
+
+    await this.notifications.raiseSafely({
+      companyId,
+      branchId: device.branchId,
+      warehouseId: device.warehouseId,
+      type: STOCKTAKE_PENDING_APPROVAL,
+      titleAr: `جرد من نقطة البيع ${device.code} مستني اعتماد`,
+      titleEn: `A stock count from till ${device.code} is waiting`,
+      bodyAr: `جرد ${document.documentNumber} على مخزن نقطة البيع، محتاج اعتماد المسؤول عشان التسوية تترحّل.`,
+      bodyEn: `Count ${document.documentNumber} on the till's warehouse needs a manager's approval before the adjustment posts.`,
+      entityType: 'stock_documents',
+      entityId: document.id,
+      entityRef: document.documentNumber,
+      actionPath: `/inventory/stock-documents/${document.id}`,
+      dedupe: `pos-count:${document.id}`,
+      permission: 'inventory.stocktake.approve',
+    });
+
+    return { documentId: document.id, documentNumber: document.documentNumber, status: 'WAITING_APPROVAL' };
   }
 
   // ────────────────────────────────────────────────────────── notices ──

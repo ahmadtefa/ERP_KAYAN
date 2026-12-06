@@ -259,6 +259,44 @@ describe('a sale from a till', () => {
     expect(replay.sales.createInTransaction).not.toHaveBeenCalled();
   });
 
+  // 1068 v5, 2.4: a count made at the till is the office's count document on
+  // the till's own warehouse, and it waits for a manager to post it.
+  it('a stock count from the till is a draft count document on its own warehouse, waiting for approval', async () => {
+    const t = build({ item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) } });
+    const answer = (await t.service.counts(COMPANY, USER, {
+      idempotencyKey: 'C-1',
+      documentDate: '2026-12-06',
+      lines: [{ itemId: 'item-1', countedQuantity: '11' }],
+    })) as unknown as { documentId: string; status: string };
+    expect(answer.status).toBe('WAITING_APPROVAL');
+    expect(t.stockDocuments.create).toHaveBeenCalledWith(
+      COMPANY,
+      BRANCH,
+      USER,
+      expect.objectContaining({
+        kind: 'COUNT',
+        toWarehouseId: WAREHOUSE,
+        idempotencyKey: 'pos-count-C-1',
+        lines: [{ itemId: 'item-1', quantity: '11', countedQuantity: '11' }],
+      }),
+      true,
+    );
+    // the till never posts stock: a manager does, in the office
+    expect(t.stockDocuments.post).not.toHaveBeenCalled();
+    const raised = (t.notifications.raiseSafely.mock.calls as unknown as Array<[Record<string, any>]>)
+      .map((call) => call[0])
+      .find((row) => row.type === 'STOCKTAKE_PENDING_APPROVAL');
+    expect(raised).toBeTruthy();
+    expect(raised!.permission).toBe('inventory.stocktake.approve');
+    expect(raised!.warehouseId).toBe(WAREHOUSE);
+  });
+
+  it('an empty count is refused before anything is written', async () => {
+    const t = build();
+    await expect(t.service.counts(COMPANY, USER, { lines: [] })).rejects.toMatchObject({ response: { code: 'POS_COUNT_EMPTY' } });
+    expect(t.stockDocuments.create).not.toHaveBeenCalled();
+  });
+
   // 1068 v5, 5.4: a sale rung offline at an older price is booked at the price
   // the customer paid, and the owner is told both prices and the difference.
   it('a sale booked at a price the office has since changed is posted and reported, never refused', async () => {
