@@ -16,7 +16,7 @@ function build(minimum: string | null) {
     companySetting: { findUnique: jest.fn(async () => ({ posMinClientVersion: minimum })) },
     posSyncBatch: { create: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
   };
-  const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never, {} as never);
+  const service = new PosService(prisma as never, {} as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never, {} as never);
   return { service, prisma };
 }
 

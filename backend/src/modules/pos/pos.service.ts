@@ -12,6 +12,7 @@ import { AuthService } from '../auth/auth.service';
 import { ROLE_CATALOGUE } from '../../../prisma/role-catalogue';
 import { CashVouchersService } from '../cash/cash-vouchers.service';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
+import { StockTransfersService } from '../inventory/stock-transfers.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { POS_STOCK_DIFFERENCE, STOCK_TRANSFER_RECEIPT_REQUIRED } from '../notifications/notification-kinds';
 import { ReturnsService } from '../returns/returns.service';
@@ -196,6 +197,7 @@ export class PosService {
     private readonly prisma: PrismaService,
     private readonly sales: SalesInvoicesService,
     private readonly stockDocuments: StockDocumentsService,
+    private readonly stockTransfers: StockTransfersService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
     private readonly cashVouchers: CashVouchersService,
@@ -839,60 +841,35 @@ export class PosService {
       });
     }
 
-    const documentDate = (dto.documentDate ?? new Date().toISOString()).slice(0, 10);
+    /// Arriving at the shop store is what needs a receipt approval (3.1, 3.2):
+    /// the balance does not move until a manager receives it in the office.
     const waitsForReceipt = to.id === device.warehouseId;
-    const idempotencyKey = dto.idempotencyKey ? `pos-transfer-${dto.idempotencyKey}` : undefined;
-    const document = await this.stockDocuments.create(
+    const transferDate = (dto.documentDate ?? new Date().toISOString()).slice(0, 10);
+    /// The office's own transfer engine does the rest: dispatch, receive
+    /// (partial receipts included, idempotent by key), settle, and the rule
+    /// that a requester cannot approve their own transfer (1068 v5, 3.7). The
+    /// till only asks for the transfer; a manager receives it in the office.
+    const transfer = await this.stockTransfers.create(
       companyId,
-      device.branchId,
       userId,
       {
-        kind: 'TRANSFER',
-        branchId: to.branchId ?? device.branchId,
-        fromBranchId: from.branchId ?? device.branchId,
-        fromWarehouseId: from.id,
-        toWarehouseId: to.id,
-        documentDate,
-        notes: dto.note ?? `تحويل من نقطة البيع ${device.code}`,
-        ...(idempotencyKey ? { idempotencyKey } : {}),
+        sourceWarehouseId: from.id,
+        destinationWarehouseId: to.id,
+        transferDate,
+        reason: dto.note?.trim() || `تحويل من نقطة البيع ${device.code}`,
+        notes: `تحويل من نقطة البيع ${device.code}`,
+        idempotencyKey: dto.idempotencyKey ? `pos-transfer-${dto.idempotencyKey}` : `pos-transfer-${randomBytes(12).toString('hex')}`,
         lines: lines.map((line) => ({ itemId: line.itemId, quantity: String(line.quantity) })),
-      } as never,
-      true,
+      },
     );
 
-    if (!waitsForReceipt) {
-      // Leaving the shop store, or between two other warehouses: the stock
-      // moves now, in one document that takes from one shelf and adds to the
-      // other, so the company's total never changes.
-      await this.stockDocuments.post(companyId, userId, document.id, true);
-    } else {
-      // Arriving at the shop store: the balance does not move until a person
-      // with the approval permission receives it (3.1, 3.2).
-      await this.notifications.raiseSafely({
-        companyId,
-        branchId: to.branchId ?? device.branchId,
-        warehouseId: to.id,
-        type: STOCK_TRANSFER_RECEIPT_REQUIRED,
-        titleAr: `استلام بضاعة لمخزن ${to.nameAr}`,
-        titleEn: `A receipt is waiting for ${to.nameEn}`,
-        bodyAr: `تحويل ${document.documentNumber} من ${from.nameAr} لمخزن ${to.nameAr}، مستني اعتماد الاستلام.`,
-        bodyEn: `Transfer ${document.documentNumber} from ${from.nameEn} to ${to.nameEn} is waiting to be received.`,
-        entityType: 'stock_documents',
-        entityId: document.id,
-        entityRef: document.documentNumber,
-        actionPath: `/inventory/stock-documents/${document.id}`,
-        dedupe: `pos-receipt:${document.id}`,
-        permission: 'inventory.stock_documents.approve',
-      });
-    }
-
     return {
-      documentId: document.id,
-      documentNumber: document.documentNumber,
+      transferId: transfer.id,
+      documentNumber: transfer.documentNumber,
       fromWarehouseId: from.id,
       toWarehouseId: to.id,
       waitsForReceipt,
-      status: waitsForReceipt ? 'WAITING_RECEIPT' : 'POSTED',
+      status: transfer.status,
     };
   }
 

@@ -59,6 +59,7 @@ import { WarehousesController } from './warehouses.controller';
     StockService,
     StockDocumentsService,
     StockTransfersService,
+    StockTransfersService,
     InventoryReportsService,
     InventoryAnalysisService,
     BarcodeLabelsService,
