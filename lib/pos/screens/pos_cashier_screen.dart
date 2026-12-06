@@ -516,21 +516,31 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     );
   }
 
+  /// «فيه {عدد} فاتورة مستنية الترحيل» بصيغ العدد المعتمدة: واحدة، فاتورتين،
+  /// ٣–١٠ فواتير، وأكتر من كده فاتورة. الرقم صفر مالوش جملة.
+  String _pendingLine(int count) {
+    if (count == 1) return 'فيه فاتورة واحدة مستنية الترحيل';
+    if (count == 2) return 'فيه فاتورتين مستنية الترحيل';
+    if (count <= 10) return 'فيه $count فواتير مستنية الترحيل';
+    return 'فيه $count فاتورة مستنية الترحيل';
+  }
+
   Widget _statusText() {
     final pending = widget.pendingCount();
+    final waiting = pending > 0 ? ' · ${_pendingLine(pending)}' : '';
     if (widget.sync == null) {
-      return Text('بدون مزامنة · $pending معلّقة', key: const Key('status'), style: const TextStyle(fontSize: 14, color: PosColors.mute));
+      return Text('بدون مزامنة$waiting', key: const Key('status'), style: const TextStyle(fontSize: 14, color: PosColors.mute));
     }
     if (_online == null) {
       return const Text('بيتصل بالسيرفر…', key: Key('status'), style: TextStyle(fontSize: 14, color: PosColors.mute));
     }
     if (_online == false) {
-      return Text('غير متصل · $pending معلّقة', key: const Key('status'), style: const TextStyle(fontSize: 14, color: Color(0xFFC62828)));
+      return Text('غير متصل$waiting', key: const Key('status'), style: const TextStyle(fontSize: 14, color: Color(0xFFC62828)));
     }
     final at = _lastSync;
     String two(int value) => value.toString().padLeft(2, '0');
     final when = at == null ? '' : ' · آخر مزامنة ${two(at.hour)}:${two(at.minute)}';
-    return Text('متصل$when · $pending معلّقة', key: const Key('status'), style: const TextStyle(fontSize: 14, color: PosColors.money));
+    return Text('متصل$when$waiting', key: const Key('status'), style: const TextStyle(fontSize: 14, color: PosColors.money));
   }
 
   /// The add bar under the table: the box, the button, and the connection
@@ -553,6 +563,9 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
                 style: const TextStyle(fontSize: 22),
                 decoration: InputDecoration(
                   hintText: 'امسح الباركود أو اكتب اسم الصنف ثم Enter',
+                  // The hint wraps instead of ending in «...» when the bar
+                  // gets narrow.
+                  hintMaxLines: 2,
                   prefixIcon: const Icon(Icons.qr_code_scanner, size: 30),
                   filled: true,
                   fillColor: scheme.surfaceContainerLowest,
@@ -577,7 +590,9 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            _statusText(),
+            // Flexible, so a long waiting line wraps instead of being cut or
+            // pushing the bar out of the screen.
+            Flexible(child: _statusText()),
           ],
         ),
       ),
@@ -801,7 +816,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
           OutlinedButton(
             key: const Key('clearBtn'),
             onPressed: has ? () => unawaited(_clearAll()) : null,
-            child: const Text('مسح الكل'),
+            child: const Text('تفريغ'),
           ),
         ],
       ),

@@ -41,7 +41,7 @@ void main() {
     ),
   ]);
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {int pending = 0}) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -53,7 +53,7 @@ void main() {
           deviceCode: 'POS-01',
           cashierName: 'محمود',
           clock: () => DateTime(2026, 12, 6, 9),
-          pendingCount: () => 0,
+          pendingCount: () => pending,
           onSale: (_) async {},
         ),
       ),
@@ -203,6 +203,32 @@ void main() {
         tester.widget<Text>(find.byKey(const Key('total'))).data,
         posMoney(Decimal.parse('75')),
       );
+    });
+  });
+
+  group('the waiting line', () {
+    Future<String> status(WidgetTester tester, int pending) async {
+      await open(tester, pending: pending);
+      return tester.widget<Text>(find.byKey(const Key('status'))).data!;
+    }
+
+    testWidgets('counts the waiting sales in the approved forms', (
+      tester,
+    ) async {
+      expect(await status(tester, 1), contains('فيه فاتورة واحدة مستنية الترحيل'));
+      expect(await status(tester, 2), contains('فيه فاتورتين مستنية الترحيل'));
+      expect(await status(tester, 5), contains('فيه 5 فواتير مستنية الترحيل'));
+      expect(await status(tester, 12), contains('فيه 12 فاتورة مستنية الترحيل'));
+    });
+
+    testWidgets('says nothing about waiting when there is none', (tester) async {
+      expect(await status(tester, 0), isNot(contains('فيه')));
+    });
+
+    testWidgets('the clear button says تفريغ, not مسح', (tester) async {
+      await open(tester);
+      expect(find.text('تفريغ'), findsOneWidget);
+      expect(find.text('مسح الكل'), findsNothing);
     });
   });
 }
