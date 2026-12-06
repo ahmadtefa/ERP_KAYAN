@@ -2265,12 +2265,18 @@ class _PolicyCheckDialogState extends ConsumerState<_PolicyCheckDialog> {
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final extra = _codes(role['extra']);
     final held = _codes(role['permissions']);
+    // Arabic counts its nouns: one, two, three to ten, then the singular again.
+    String howMany(int n) {
+      if (n == 1) return 'صلاحية واحدة';
+      if (n == 2) return 'صلاحيتين';
+      return n <= 10 ? '$n صلاحيات' : '$n صلاحية';
+    }
     final ok = await confirmAction(
       context,
       title: arabic ? 'إزالة الصلاحيات الزيادة' : 'Remove the extra permissions',
       message: arabic
-          ? 'سيتم سحب ${extra.length} صلاحية من دور ${text(role, 'nameAr')}. المستخدمون يحتفظون بالدور بباقي صلاحياته.'
-          : '${extra.length} permission(s) will be removed from ${text(role, 'code')}. Its users keep the role with the rest.',
+          ? 'سيتم سحب ${howMany(extra.length)} من دور ${text(role, 'nameAr')}. المستخدمون يحتفظون بالدور وبباقي صلاحياته.'
+          : '${extra.length} permission(s) will be removed from ${text(role, 'code')}. Its users keep the role and its remaining permissions.',
     );
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
@@ -2298,6 +2304,7 @@ class _PolicyCheckDialogState extends ConsumerState<_PolicyCheckDialog> {
       for (final role in items ?? const <Json>[])
         if (_codes(role['extra']).isNotEmpty) role,
     ];
+    final fixable = withExtra.length == 1 ? withExtra.first : null;
     Widget content;
     if (_error != null) {
       content = Text(arabic ? 'تعذّر الفحص. حاول مرة أخرى.' : 'The check failed. Try again.');
@@ -2327,14 +2334,17 @@ class _PolicyCheckDialogState extends ConsumerState<_PolicyCheckDialog> {
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               SelectableText(_codes(role['extra']).join('\n'), style: const TextStyle(fontSize: 12)),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: FilledButton(
-                  key: Key('policyFix-${text(role, 'code')}'),
-                  onPressed: _busy ? null : () => _fix(role),
-                  child: Text(arabic ? 'إزالة الزيادة' : 'Remove the extra'),
+              // one role with extras puts its button beside «إغلاق», so the two read as one row
+              if (fixable == null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton(
+                    key: Key('policyFix-${text(role, 'code')}'),
+                    style: FilledButton.styleFrom(minimumSize: const Size(140, 44)),
+                    onPressed: _busy ? null : () => _fix(role),
+                    child: Text(arabic ? 'إزالة الزيادة' : 'Remove the extra'),
+                  ),
                 ),
-              ),
             ],
           ],
         ),
@@ -2344,7 +2354,15 @@ class _PolicyCheckDialogState extends ConsumerState<_PolicyCheckDialog> {
       title: Text(arabic ? 'فحص الأدوار الأساسية' : 'Starter roles check'),
       content: SizedBox(width: 520, child: content),
       actions: [
-        TextButton(
+        if (fixable != null)
+          FilledButton(
+            key: Key('policyFix-${text(fixable, 'code')}'),
+            style: FilledButton.styleFrom(minimumSize: const Size(140, 44)),
+            onPressed: _busy ? null : () => _fix(fixable),
+            child: Text(arabic ? 'إزالة الزيادة' : 'Remove the extra'),
+          ),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(140, 44)),
           onPressed: () => Navigator.of(context).pop(),
           child: Text(arabic ? 'إغلاق' : 'Close'),
         ),
