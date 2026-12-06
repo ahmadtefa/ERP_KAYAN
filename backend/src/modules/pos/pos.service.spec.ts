@@ -252,6 +252,32 @@ describe('a sale from a till', () => {
     expect(replay.sales.createInTransaction).not.toHaveBeenCalled();
   });
 
+  // Acceptance criteria (owner, 1073 follow-up): a sale posts to the device's
+  // own warehouse, whatever the request says, and a retry does the same.
+  it('a sale that names another warehouse still posts to the device\'s own warehouse, on the first send and on a retry', async () => {
+    const t = build({ item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) } });
+    // The till's own request tries to name somebody else's shelf.
+    const body = { sales: [{ ...(sale() as unknown as Record<string, unknown>), warehouseId: 'wh-somewhere-else' }] } as never;
+    await t.service.syncSales(COMPANY, USER, body);
+    const first = t.sales.createInTransaction.mock.calls[0] as unknown as [string, string, string];
+    expect(first[0]).toBe(COMPANY);
+    expect(first[1]).toBe(BRANCH); // the device's branch, not the one the request named
+    // the shelf that is read and adjusted is the device's own
+    expect(t.prisma.warehouseStockBalance.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ warehouseId: WAREHOUSE }) }),
+    );
+    // A retried offline sale sends the same body again: it still books on the
+    // device's branch and still checks the device's own shelf, so a retry can
+    // never land on somebody else's warehouse.
+    await t.service.syncSales(COMPANY, USER, body);
+    for (const call of t.sales.createInTransaction.mock.calls as unknown as Array<[string, string, string]>) {
+      expect(call[1]).toBe(BRANCH);
+    }
+    expect(t.prisma.warehouseStockBalance.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ warehouseId: WAREHOUSE }) }),
+    );
+  });
+
   // Scenario 2 of the sync sheet: the same key with different content is
   // refused and recorded, and the invoice already booked is left alone.
   it('is refused and recorded when the same key arrives with different content', async () => {

@@ -90,6 +90,14 @@ export class PosController {
     return this.service.syncReturns(user.companyId, user.userId, dto);
   }
 
+  /// The till's alert centre: transfers waiting for its warehouse, and what
+  /// became of them. Read only - the approval itself is made in the office.
+  @Get('notices')
+  @RequirePermissions('pos.device')
+  notices(@CurrentUser() user: AuthUser) {
+    return this.service.notices(user.companyId, user.userId);
+  }
+
   /// A transfer between two warehouses of the office, asked for at the till.
   /// Arriving at the shop store waits for a receipt approval; every other pair
   /// moves at once (1068 v5, 4.1-4.4).

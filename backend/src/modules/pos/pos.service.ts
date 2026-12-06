@@ -896,6 +896,85 @@ export class PosService {
     };
   }
 
+  // ────────────────────────────────────────────────────────── notices ──
+
+  /// The transfers waiting for this till's warehouse, for its alert centre.
+  ///
+  /// Read only: the decision is made in the office by a manager account
+  /// (owner decision, 1068 v5 3.2 and 3.4), and the till shows what became of
+  /// it. A transfer cancelled in the office reads as cancelled with the 3.8
+  /// words, so nobody tries to receive goods that are no longer coming.
+  async notices(companyId: string, userId: string) {
+    const device = await this.deviceOf(userId, companyId);
+    const rows = await this.prisma.notification.findMany({
+      where: {
+        companyId,
+        warehouseId: device.warehouseId,
+        type: STOCK_TRANSFER_RECEIPT_REQUIRED,
+        status: { not: 'DISMISSED' },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true, type: true, status: true, titleAr: true, titleEn: true,
+        bodyAr: true, bodyEn: true, entityId: true, entityRef: true, createdAt: true,
+      },
+    });
+    const ids = rows.map((row) => row.entityId).filter((id): id is string => Boolean(id));
+    const documents = ids.length
+      ? await this.prisma.stockDocument.findMany({
+          where: { companyId, id: { in: ids } },
+          select: {
+            id: true, documentNumber: true, status: true, deletedAt: true,
+            fromWarehouseId: true, toWarehouseId: true, postedAt: true,
+            lines: { select: { itemId: true, quantity: true, item: { select: { code: true, nameAr: true } } } },
+          },
+        })
+      : [];
+    const byId = new Map(documents.map((doc) => [doc.id, doc]));
+
+    return {
+      warehouseId: device.warehouseId,
+      notices: rows.map((row) => {
+        const doc = row.entityId ? byId.get(row.entityId) : undefined;
+        // waiting: nothing has moved yet. received: the goods are in the shop
+        // store. cancelled: the office withdrew it and nothing will arrive.
+        const state = !doc
+          ? 'CANCELLED'
+          : doc.deletedAt || doc.status === 'REVERSED'
+            ? 'CANCELLED'
+            : doc.status === 'POSTED'
+              ? 'RECEIVED'
+              : 'WAITING';
+        return {
+          id: row.id,
+          type: row.type,
+          state,
+          documentId: doc?.id ?? row.entityId ?? null,
+          documentNumber: doc?.documentNumber ?? row.entityRef ?? null,
+          fromWarehouseId: doc?.fromWarehouseId ?? null,
+          postedAt: doc?.postedAt ?? null,
+          createdAt: row.createdAt,
+          titleAr: row.titleAr,
+          titleEn: row.titleEn,
+          bodyAr: row.bodyAr,
+          bodyEn: row.bodyEn,
+          lines: (doc?.lines ?? []).map((line) => ({
+            itemId: line.itemId,
+            code: line.item.code,
+            nameAr: line.item.nameAr,
+            quantity: line.quantity.toFixed(4),
+          })),
+          /// The words the till shows for a transfer that will not arrive.
+          messageAr: state === 'CANCELLED'
+            ? `المشكلة: التحويل ${doc?.documentNumber ?? row.entityRef ?? ''} اتلغى في المروه قبل الاعتماد، ومفيش حاجة تتعتمد.\n` +
+              'طريقة التصحيح: راجع التحويل الملغي مع المسؤول في المروه قبل تسجيل استلام جديد للبضاعة اللي وصلت.'
+            : null,
+        };
+      }),
+    };
+  }
+
   // ──────────────────────────────────────────────────────────── sales ──
 
   /// Takes a batch of sales from one machine.
