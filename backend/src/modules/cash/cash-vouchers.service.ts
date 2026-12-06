@@ -1,6 +1,7 @@
 import { branchWhere } from '../../common/auth/branch-read-scope';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -250,7 +251,7 @@ export class CashVouchersService {
       allocations?: AllocationInput[];
       exchangeRate?: string | number;
     },
-    options: { discloseBalance?: boolean; branchScope?: string[] | null } = {},
+    options: { discloseBalance?: boolean; branchScope?: string[] | null; canApprove?: boolean } = {},
   ) {
     if (!branchId) {
       throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
@@ -384,6 +385,9 @@ export class CashVouchersService {
           reference: dto.reference?.trim() || null,
           status: InvoiceStatus.DRAFT,
           createdBy: userId,
+          // A creator who cannot approve receipts and payments leaves the
+          // voucher waiting: someone else posts it, with their own credentials.
+          approvalRequired: options.canApprove === false,
           allocations: {
             create: allocations.map((allocation) => ({
               salesInvoiceId: allocation.salesInvoiceId ?? null,
@@ -424,7 +428,7 @@ export class CashVouchersService {
     companyId: string,
     userId: string,
     id: string,
-    options: { discloseBalance?: boolean; branchScope?: string[] | null } = {},
+    options: { discloseBalance?: boolean; branchScope?: string[] | null; canApprove?: boolean } = {},
   ) {
     const voucher = await this.prisma.cashVoucher.findFirst({
       where: { id, companyId, deletedAt: null, ...branchWhere(options.branchScope ?? null) },
@@ -441,6 +445,20 @@ export class CashVouchersService {
       throw new BadRequestException({ code: 'CASH_ACCOUNT_INACTIVE', message: 'That cash account is inactive' });
     }
 
+    // A voucher its creator could not approve waits for someone else. Posting it
+    // is the approval: the approver must hold cash.vouchers.approve, and it is
+    // never the user who typed the voucher (409 row 142, verbatim).
+    if (voucher.approvalRequired) {
+      const refusal =
+        'مش ممكن لمستخدم اعتماد مستند هو اللي أدخله. الاعتماد بموافقة المسؤول أو صاحب المحل على نفس الجهاز ببياناته.';
+      if (voucher.createdBy && voucher.createdBy === userId) {
+        throw new ForbiddenException({ code: 'VOUCHER_SELF_APPROVAL', message: refusal });
+      }
+      if (!options.canApprove) {
+        throw new ForbiddenException({ code: 'VOUCHER_APPROVAL_REQUIRED', message: refusal });
+      }
+    }
+
     const accounts = await this.accounts.resolve(
       this.prisma as never,
       companyId,
@@ -452,7 +470,14 @@ export class CashVouchersService {
       // update matches, and the other is told the voucher is already posted.
       const claimed = await tx.cashVoucher.updateMany({
         where: { id: voucher.id, status: InvoiceStatus.DRAFT, deletedAt: null },
-        data: { status: InvoiceStatus.POSTED, postedAt: new Date(), postedBy: userId },
+        data: {
+          status: InvoiceStatus.POSTED,
+          postedAt: new Date(),
+          postedBy: userId,
+          ...(voucher.approvalRequired
+            ? { approvedBy: userId, approvedAt: new Date(), approvalRequired: false }
+            : {}),
+        },
       });
       if (claimed.count !== 1) {
         throw new BadRequestException({ code: 'VOUCHER_POSTED_ELSEWHERE', message: 'This voucher has just been posted by someone else. Reload it to see the current state.' });
@@ -1433,6 +1458,10 @@ export class CashVouchersService {
     reference: string | null;
     journalEntryId: string | null;
     postedAt: Date | null;
+    approvalRequired?: boolean;
+    approvedBy?: string | null;
+    approvedAt?: Date | null;
+    createdBy?: string | null;
     reconciledAt: Date | null;
     createdAt: Date;
     costCenterId?: string | null;
@@ -1456,6 +1485,10 @@ export class CashVouchersService {
       costCenterId: voucher.costCenterId ?? null,
       journalEntryId: voucher.journalEntryId,
       postedAt: voucher.postedAt?.toISOString() ?? null,
+      approvalRequired: voucher.approvalRequired === true,
+      approvedBy: voucher.approvedBy ?? null,
+      approvedAt: voucher.approvedAt?.toISOString() ?? null,
+      createdBy: voucher.createdBy ?? null,
       reconciledAt: voucher.reconciledAt?.toISOString() ?? null,
       createdAt: voucher.createdAt.toISOString(),
     };

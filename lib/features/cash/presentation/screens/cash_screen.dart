@@ -14,6 +14,7 @@ import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/form_sheet.dart';
 import '../../../../shared/widgets/records_table.dart';
 import '../../../../shared/widgets/status_pill.dart';
+import '../widgets/approver_credentials_dialog.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../accounting/presentation/providers/cost_center_providers.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -489,6 +490,37 @@ class _CashScreenState extends ConsumerState<CashScreen>
     });
   }
 
+  /// Approving a receipt or payment made by someone who cannot approve it.
+  ///
+  /// The approver is another person: they type their own username and password
+  /// here, on this device, and the posting is made with their session. The
+  /// creator's own credentials are refused by the server (409 row 142).
+  Future<void> _approve(String id) async {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final credentials = await showApproverCredentialsDialog(context);
+    if (credentials == null || !mounted) return;
+    await _run(() async {
+      final api = ref.read(apiClientProvider);
+      final login = await api.post('/auth/login', body: {
+        'username': credentials.username,
+        'password': credentials.password,
+      });
+      final token = login['accessToken'];
+      if (token is! String || token.isEmpty) {
+        throw StateError(
+          isArabic ? 'السيرفر لم يعطِ جلسة دخول.' : 'The server did not give a session.',
+        );
+      }
+      await api.postAs('/cash/vouchers/$id/post', bearer: token);
+      if (mounted) {
+        showMessage(
+          context,
+          isArabic ? 'اتعمد السند واترحّل.' : 'The voucher was approved and posted.',
+        );
+      }
+    });
+  }
+
   Future<void> _cancelDraft(String id, String collection) async {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final ok = await confirmAction(
@@ -781,7 +813,9 @@ class _CashScreenState extends ConsumerState<CashScreen>
                 ),
                 ColumnSpec(
                   l10n.status,
-                  value: (r) => statusLabel(context, r),
+                  value: (r) => r['approvalRequired'] == true
+                      ? (isArabic ? 'مستني اعتماد' : 'Waiting approval')
+                      : statusLabel(context, r),
                   tone: (r) => toneForStatus(text(r, 'status')),
                 ),
               ],
@@ -827,7 +861,16 @@ class _CashScreenState extends ConsumerState<CashScreen>
                     icon: const Icon(Icons.percent_outlined, size: 20),
                     onPressed: _busy ? null : () => showVoucherWithholding(context, ref, row),
                   ),
-                if (_can('cash.vouchers.post') && text(row, 'status').toUpperCase() == 'DRAFT')
+                if (text(row, 'status').toUpperCase() == 'DRAFT' && row['approvalRequired'] == true)
+                  IconButton(
+                    key: ValueKey('voucher-approve-${text(row, 'id')}'),
+                    tooltip: isArabic ? 'اعتماد' : 'Approve',
+                    icon: const Icon(Icons.verified_outlined, size: 20),
+                    onPressed: _busy ? null : () => _approve(text(row, 'id')),
+                  ),
+                if (_can('cash.vouchers.post') &&
+                    text(row, 'status').toUpperCase() == 'DRAFT' &&
+                    row['approvalRequired'] != true)
                   IconButton(
                     tooltip: l10n.post,
                     icon: const Icon(Icons.check_circle_outline, size: 20),

@@ -143,7 +143,9 @@ class ApiClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           final token = await _tokenStore.readAccessToken();
-          if (token != null && token.isNotEmpty) {
+          // A request may carry a token of its own: approving a document is
+          // done by another person, with their credentials, in one call.
+          if (token != null && token.isNotEmpty && options.headers['Authorization'] == null) {
             options.headers['Authorization'] = 'Bearer $token';
           }
           handler.next(options);
@@ -299,6 +301,23 @@ class ApiClient {
     Map<String, dynamic>? query,
   }) async {
     return _send(() => _dio.get<dynamic>(path, queryParameters: query));
+  }
+
+  /// Posts as someone else: the approver of a document signs in with their own
+  /// credentials, and this one call carries their token. The signed-in user's
+  /// session is untouched.
+  Future<Map<String, dynamic>> postAs(
+    String path, {
+    required String bearer,
+    Object? body,
+  }) async {
+    return _write(
+      () => _dio.post<dynamic>(
+        path,
+        data: body,
+        options: Options(headers: {'Authorization': 'Bearer $bearer'}),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> patch(String path, {Object? body}) async {

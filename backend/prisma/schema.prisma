@@ -1048,6 +1048,13 @@ model CashVoucher {
   postedAt DateTime?
   postedBy String?   @db.Uuid
 
+  /// A voucher made by someone who cannot approve receipts and payments waits
+  /// here. An approver other than its creator posts it with their own
+  /// credentials on the same device; nothing is posted on the creator's word.
+  approvalRequired Boolean   @default(false)
+  approvedBy       String?   @db.Uuid
+  approvedAt       DateTime?
+
   /// Bank reconciliation: which statement run has claimed this voucher.
   reconciledAt     DateTime?
   reconciliationId String?   @db.Uuid

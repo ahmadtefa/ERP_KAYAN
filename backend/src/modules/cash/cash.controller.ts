@@ -19,6 +19,12 @@ function mayReadCashBalance(user: AuthUser): boolean {
   return user.isSuperAdmin || (user.permissions ?? []).includes('cash.accounts.read');
 }
 
+/// Approving a receipt or payment is its own permission: a clerk who may type
+/// vouchers is not thereby allowed to release them into the books.
+function mayApproveVoucher(user: AuthUser): boolean {
+  return user.isSuperAdmin || (user.permissions ?? []).includes('cash.vouchers.approve');
+}
+
 @Controller('cash')
 export class CashController {
   constructor(
@@ -119,6 +125,7 @@ export class CashController {
   createVoucher(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
     return this.vouchers.create(user.companyId, user.branchId, user.userId, body as never, {
       discloseBalance: mayReadCashBalance(user),
+      canApprove: mayApproveVoucher(user),
     });
   }
 
@@ -135,6 +142,7 @@ export class CashController {
     return this.vouchers.post(user.companyId, user.userId, id, {
       discloseBalance: mayReadCashBalance(user),
       branchScope: branchReadScope(user),
+      canApprove: mayApproveVoucher(user),
     });
   }
 

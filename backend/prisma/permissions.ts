@@ -228,6 +228,9 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['cash.vouchers.read', 'View receipts and payments', 'عرض سندات القبض والصرف', 'cash'],
   ['cash.vouchers.create', 'Create receipts and payments', 'إنشاء سندات القبض والصرف', 'cash'],
   ['cash.vouchers.post', 'Post and reverse receipts and payments', 'ترحيل وعكس سندات القبض والصرف', 'cash'],
+  // A voucher made by someone who cannot approve it waits for a manager. The
+  // approver is a different user, on the same device, with their own credentials.
+  ['cash.vouchers.approve', 'Approve receipts and payments made by another user', 'اعتماد سندات القبض والصرف المحررة من مستخدم آخر', 'cash'],
   ['cash.reconcile', 'Reconcile bank statements', 'تسوية كشوف البنك', 'cash'],
 
   ['inventory.items.delete', 'Deactivate items', 'إيقاف الأصناف', 'inventory'],
