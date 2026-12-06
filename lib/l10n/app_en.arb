@@ -868,5 +868,10 @@
   "barcodeLabelsPrintCount": "Print ({count})",
   "confirmDeactivateParty": "This party will no longer appear in pickers. Its documents and balances stay unchanged, and you can reactivate it at any time. Continue?",
   "partyStatusUpdated": "The party status was updated. It now appears in or is hidden from pickers according to its new status.",
-  "licenceTransferConfirm": "The licence will move to this device and stop working on the previous one. Make sure the previous device is no longer in use, then continue."
+  "licenceTransferConfirm": "The licence will move to this device and stop working on the previous one. Make sure the previous device is no longer in use, then continue.",
+  "badge": "Badge",
+  "badgeHelper": "The badge code the cashier scans at the till: 4 to 64 characters, Latin letters, digits or . _ - only. Leave the field empty to remove the badge.",
+  "badgeSet": "The badge was saved.",
+  "badgeCleared": "The badge was removed.",
+  "changeBadge": "Change badge"
 }

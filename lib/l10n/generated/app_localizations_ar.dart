@@ -2731,4 +2731,20 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get licenceTransferConfirm =>
       'سيتم نقل الترخيص إلى هذا الجهاز، ولن يعمل على الجهاز السابق بعد النقل. تأكد أن الجهاز السابق لم يعد مستخدمًا ثم أكمل.';
+
+  @override
+  String get badge => 'الشارة';
+
+  @override
+  String get badgeHelper =>
+      'كود الشارة اللي الكاشير بيمسحه على جهاز الكاشير: من ٤ إلى ٦٤ حرف إنجليزي أو رقم أو العلامات . _ - فقط. سيب الخانة فاضية عشان تشيل الشارة.';
+
+  @override
+  String get badgeSet => 'الشارة اتسجلت.';
+
+  @override
+  String get badgeCleared => 'الشارة اتشالت.';
+
+  @override
+  String get changeBadge => 'تغيير الشارة';
 }

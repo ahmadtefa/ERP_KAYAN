@@ -2750,4 +2750,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get licenceTransferConfirm =>
       'The licence will move to this device and stop working on the previous one. Make sure the previous device is no longer in use, then continue.';
+
+  @override
+  String get badge => 'Badge';
+
+  @override
+  String get badgeHelper =>
+      'The badge code the cashier scans at the till: 4 to 64 characters, Latin letters, digits or . _ - only. Leave the field empty to remove the badge.';
+
+  @override
+  String get badgeSet => 'The badge was saved.';
+
+  @override
+  String get badgeCleared => 'The badge was removed.';
+
+  @override
+  String get changeBadge => 'Change badge';
 }

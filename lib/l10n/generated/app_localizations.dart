@@ -5293,6 +5293,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The licence will move to this device and stop working on the previous one. Make sure the previous device is no longer in use, then continue.'**
   String get licenceTransferConfirm;
+
+  /// No description provided for @badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Badge'**
+  String get badge;
+
+  /// No description provided for @badgeHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'The badge code the cashier scans at the till: 4 to 64 characters, Latin letters, digits or . _ - only. Leave the field empty to remove the badge.'**
+  String get badgeHelper;
+
+  /// No description provided for @badgeSet.
+  ///
+  /// In en, this message translates to:
+  /// **'The badge was saved.'**
+  String get badgeSet;
+
+  /// No description provided for @badgeCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'The badge was removed.'**
+  String get badgeCleared;
+
+  /// No description provided for @changeBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Change badge'**
+  String get changeBadge;
 }
 
 class _AppLocalizationsDelegate

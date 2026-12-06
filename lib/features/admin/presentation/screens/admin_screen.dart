@@ -638,6 +638,43 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
     if (values != null && mounted) showMessage(context, l10n.passwordChanged);
   }
 
+  /// The badge the cashier scans at the till. The server keeps only its
+  /// fingerprint; an empty field removes the badge and leaves the password
+  /// alone.
+  Future<void> _changeBadge(Json row) async {
+    final l10n = context.l10n;
+    final values = await showFormSheet(
+      context,
+      exitRelay: widget.exitRelay,
+      title: '${l10n.changeBadge} — ${text(row, 'username')}',
+      fields: [
+        FieldSpec(
+          'code',
+          l10n.badge,
+          maxLength: 64,
+          helper: l10n.badgeHelper,
+        ),
+      ],
+      submitLabel: l10n.save,
+      onSubmit: (draft) async {
+        final code = (draft['code'] ?? '').toString().trim();
+        await ref
+            .read(apiClientProvider)
+            .put(
+              '/admin/users/${row['id']}/badge',
+              body: {'code': code.isEmpty ? null : code},
+            );
+      },
+    );
+    if (values == null || !mounted) return;
+    final code = (values['code'] ?? '').toString().trim();
+    final hadBadge = flag(row, 'hasBadge');
+    // Clearing an empty field changes nothing, so it says nothing.
+    if (code.isEmpty && !hadBadge) return;
+    showMessage(context, code.isEmpty ? l10n.badgeCleared : l10n.badgeSet);
+    ref.invalidate(usersListProvider);
+  }
+
   Future<void> _toggleActive(Json row) async {
     final l10n = context.l10n;
     final isActive = flag(row, 'isActive', fallback: true);
@@ -778,6 +815,12 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
               tooltip: l10n.changePassword,
               icon: const Icon(Icons.key_outlined, size: 20),
               onPressed: _busy ? null : () => _changePassword(row),
+            ),
+            IconButton(
+              key: Key('badge-${row['id']}'),
+              tooltip: l10n.changeBadge,
+              icon: const Icon(Icons.badge_outlined, size: 20),
+              onPressed: _busy ? null : () => _changeBadge(row),
             ),
             IconButton(
               tooltip: flag(row, 'isActive', fallback: true)
