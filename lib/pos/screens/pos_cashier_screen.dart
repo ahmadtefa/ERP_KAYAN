@@ -26,40 +26,40 @@ class PosColors {
   static const Color mute = Color(0xFF6B7280);
 }
 
-/// The theme the till uses: Lite's blue and green, the bundled Arabic font.
-ThemeData posTheme({bool dark = false}) {
-  // The till's two themes use the same palette as the rest of the program, so
-  // the striped rows, the selected row and the dark pair are the same values
-  // a person sees on every other screen.
-  final scheme = dark
-      ? ColorScheme.fromSeed(
-          seedColor: PosColors.primary,
-          brightness: Brightness.dark,
-        ).copyWith(
-          primary: PosColors.primary,
-          onPrimary: Colors.white,
-          primaryContainer: AppColors.darkRowSelected,
-          onPrimaryContainer: AppColors.darkText,
-          surface: AppColors.darkSurface,
-          surfaceContainerLowest: AppColors.darkBackground,
-        )
-      : ColorScheme.fromSeed(seedColor: PosColors.primary).copyWith(
+/// The till's palette: Lite's blue and green in the day, the program's dark
+/// pair at night. The striped rows, the selected row and the dark colours are
+/// the same tokens every other screen uses, so the till cannot drift.
+ColorScheme posScheme({bool dark = false}) {
+  if (!dark) {
+    return ColorScheme.fromSeed(seedColor: PosColors.primary).copyWith(
+      primary: PosColors.primary,
+      onPrimary: Colors.white,
+      primaryContainer: PosColors.soft,
+      onPrimaryContainer: PosColors.navy,
+      surface: Colors.white,
+      surfaceContainerLowest: PosColors.background,
+    );
+  }
+  return ColorScheme.fromSeed(
+    seedColor: PosColors.primary,
+    brightness: Brightness.dark,
+  ).copyWith(
     primary: PosColors.primary,
     onPrimary: Colors.white,
-    primaryContainer: PosColors.soft,
-    onPrimaryContainer: PosColors.navy,
-    surface: Colors.white,
-    surfaceContainerLowest: PosColors.background,
-  );
-  return ThemeData(
-    useMaterial3: true,
-    colorScheme: scheme,
-    fontFamily: 'IBMPlexSansArabic',
-    scaffoldBackgroundColor: dark
-        ? AppColors.darkBackground
-        : PosColors.background,
+    primaryContainer: AppColors.darkSurfaceAlt,
+    onPrimaryContainer: AppColors.darkText,
+    surface: AppColors.darkSurface,
+    surfaceContainerLowest: AppColors.darkBackground,
   );
 }
+
+/// The theme the till uses: Lite's blue and green, the bundled Arabic font.
+ThemeData posTheme({bool dark = false}) => ThemeData(
+  useMaterial3: true,
+  colorScheme: posScheme(dark: dark),
+  fontFamily: 'IBMPlexSansArabic',
+  scaffoldBackgroundColor: dark ? AppColors.darkBackground : PosColors.background,
+);
 
 /// The sales screen of the cashier till.
 ///
@@ -126,6 +126,11 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   /// The till opens light; the switch in the rail flips it, and everything on
   /// the screen follows.
   bool _dark = false;
+
+  /// The scheme of the theme this screen renders. Widgets built from this
+  /// state sit above the [Theme] widget in the tree, so [Theme.of] would
+  /// give them the app's theme instead of the till's.
+  ColorScheme _scheme = posScheme();
 
   @override
   void initState() {
@@ -329,6 +334,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _scheme = posScheme(dark: _dark);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Theme(
@@ -471,7 +477,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   }
 
   Widget _offlineBar() {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = _scheme;
     return Container(
       key: const Key('offlineBar'),
       margin: const EdgeInsets.only(bottom: 8),
@@ -517,7 +523,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   /// The add bar under the table: the box, the button, and the connection
   /// line, in one strip that never scrolls away.
   Widget _addBar() {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = _scheme;
     return Card(
       key: const Key('addBar'),
       margin: EdgeInsets.zero,
@@ -584,14 +590,14 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   }
 
   Widget _cartTable() {
-    const header = TextStyle(fontWeight: FontWeight.w600, color: PosColors.navy);
+    final header = TextStyle(fontWeight: FontWeight.w600, color: _scheme.onPrimaryContainer);
     final lines = _cart.lines;
     return Column(
       children: [
         Container(
-          color: Theme.of(context).colorScheme.primaryContainer,
+          color: _scheme.primaryContainer,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: const Row(
+          child: Row(
             children: [
               Expanded(child: Text('الصنف', style: header)),
               SizedBox(width: 200, child: Text('الكمية', style: header, textAlign: TextAlign.center)),
@@ -699,7 +705,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
 
   Widget _summary() {
     final has = !_cart.isEmpty;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = _scheme;
     Widget row(String label, String value) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(
