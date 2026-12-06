@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+
 import '../../../core/json/amount_format.dart';
 
 import '../../../app/theme/design_tokens.dart';
@@ -11,12 +12,19 @@ import '../../../shared/widgets/state_views.dart';
 import '../../auth/presentation/providers/auth_providers.dart';
 import '../../common/presentation/providers/resource_providers.dart';
 import '../../common/presentation/screens/module_scaffold.dart';
+import '../../../shared/widgets/table_stripes.dart';
 
 /// Customer installment plans: each plan splits one posted sales invoice into
 /// dated installments. Customers pay the invoice as usual; what they have paid
 /// is spread over the installments oldest first, so nothing is entered twice.
-final installmentPlansProvider = AsyncNotifierProvider<InstallmentPlansController, List<Json>>(InstallmentPlansController.new);
-final installmentOverdueProvider = AsyncNotifierProvider<InstallmentOverdueController, List<Json>>(InstallmentOverdueController.new);
+final installmentPlansProvider =
+    AsyncNotifierProvider<InstallmentPlansController, List<Json>>(
+      InstallmentPlansController.new,
+    );
+final installmentOverdueProvider =
+    AsyncNotifierProvider<InstallmentOverdueController, List<Json>>(
+      InstallmentOverdueController.new,
+    );
 
 class InstallmentPlansController extends JsonListController {
   @override
@@ -29,20 +37,20 @@ class InstallmentOverdueController extends JsonListController {
 }
 
 /// The state of one installment as a word, in the screen's language.
-String installmentStatusText(String status, {required bool arabic}) => switch (status) {
-  'PAID' => arabic ? 'مسدد' : 'Paid',
-  'PARTIAL' => arabic ? 'مسدد جزئيًا' : 'Part paid',
-  'OVERDUE' => arabic ? 'متأخر' : 'Overdue',
-  _ => arabic ? 'لم يحن موعده' : 'Not due yet',
-};
+String installmentStatusText(String status, {required bool arabic}) =>
+    switch (status) {
+      'PAID' => arabic ? 'مسدد' : 'Paid',
+      'PARTIAL' => arabic ? 'مسدد جزئيًا' : 'Part paid',
+      'OVERDUE' => arabic ? 'متأخر' : 'Overdue',
+      _ => arabic ? 'لم يحن موعده' : 'Not due yet',
+    };
 
 /// A date the way a reader says it: 3 فبراير 2026, or 3 February 2026.
 String _dateLabel(BuildContext context, String raw) {
   final parsed = DateTime.tryParse(raw);
   if (parsed == null) return raw;
-  return DateFormat.yMMMMd(
-    Localizations.localeOf(context).toLanguageTag(),
-  ).format(parsed);
+  return DateFormat.yMMMMd(Localizations.localeOf(context).toLanguageTag())
+      .format(parsed);
 }
 
 class InstallmentsScreen extends ConsumerStatefulWidget {
@@ -57,7 +65,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
 
   bool get _arabic => Localizations.localeOf(context).languageCode == 'ar';
 
-  String _customer(Json r) => _arabic ? text(r, 'customerAr', fallback: text(r, 'customerEn')) : text(r, 'customerEn', fallback: text(r, 'customerAr'));
+  String _customer(Json r) => _arabic
+      ? text(r, 'customerAr', fallback: text(r, 'customerEn'))
+      : text(r, 'customerEn', fallback: text(r, 'customerAr'));
 
   void _reloadAll() {
     ref.invalidate(installmentPlansProvider);
@@ -66,7 +76,8 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canManage = ref.watch(currentUserProvider)?.can('installments.manage') ?? false;
+    final canManage =
+        ref.watch(currentUserProvider)?.can('installments.manage') ?? false;
     return ModuleScaffold(
       title: _arabic ? 'أقساط العملاء' : 'Customer installments',
       eyebrow: _arabic ? 'المبيعات' : 'Sales',
@@ -104,7 +115,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 ),
                 ChoiceChip(
                   key: const ValueKey('installment-view-overdue'),
-                  label: Text(_arabic ? 'الأقساط المتأخرة' : 'Overdue installments'),
+                  label: Text(
+                    _arabic ? 'الأقساط المتأخرة' : 'Overdue installments',
+                  ),
                   selected: _view == 'overdue',
                   onSelected: (_) => setState(() => _view = 'overdue'),
                 ),
@@ -129,10 +142,20 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
       data: (rows) => RecordsTable(
         rows: rows,
         columns: [
-          ColumnSpec(_arabic ? 'الفاتورة' : 'Invoice', value: (r) => text(r, 'invoiceNumber'), emphasise: true),
+          ColumnSpec(
+            _arabic ? 'الفاتورة' : 'Invoice',
+            value: (r) => text(r, 'invoiceNumber'),
+            emphasise: true,
+          ),
           ColumnSpec(_arabic ? 'العميل' : 'Customer', value: _customer),
-          ColumnSpec(_arabic ? 'الإجمالي' : 'Total', value: (r) => formatAmount(asString(r['total']))),
-          ColumnSpec(_arabic ? 'المسدد' : 'Paid', value: (r) => formatAmount(asString(r['paid']))),
+          ColumnSpec(
+            _arabic ? 'الإجمالي' : 'Total',
+            value: (r) => formatAmount(asString(r['total'])),
+          ),
+          ColumnSpec(
+            _arabic ? 'المسدد' : 'Paid',
+            value: (r) => formatAmount(asString(r['paid'])),
+          ),
           ColumnSpec(
             _arabic ? 'القسط القادم' : 'Next due',
             value: (r) {
@@ -145,7 +168,10 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           ColumnSpec(
             _arabic ? 'المتأخر' : 'Overdue',
             value: (r) => formatAmount(asString(r['overdueAmount'])),
-            tone: (r) => (r['overdueCount'] is num && (r['overdueCount'] as num) > 0) ? AppTone.warning : AppTone.neutral,
+            tone: (r) =>
+                (r['overdueCount'] is num && (r['overdueCount'] as num) > 0)
+                ? AppTone.warning
+                : AppTone.neutral,
           ),
         ],
         actions: (row) => [
@@ -180,27 +206,53 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
       value: async,
       onRetry: () => ref.read(installmentOverdueProvider.notifier).reload(),
       isEmpty: (rows) => rows.isEmpty,
-      emptyMessage: _arabic ? 'لا توجد أقساط متأخرة.' : 'No installment is overdue.',
+      emptyMessage: _arabic
+          ? 'لا توجد أقساط متأخرة.'
+          : 'No installment is overdue.',
       data: (rows) => RecordsTable(
         rows: rows,
         columns: [
-          ColumnSpec(_arabic ? 'الفاتورة' : 'Invoice', value: (r) => text(r, 'invoiceNumber'), emphasise: true),
+          ColumnSpec(
+            _arabic ? 'الفاتورة' : 'Invoice',
+            value: (r) => text(r, 'invoiceNumber'),
+            emphasise: true,
+          ),
           ColumnSpec(_arabic ? 'العميل' : 'Customer', value: _customer),
-          ColumnSpec(_arabic ? 'القسط رقم' : 'Installment no.', value: (r) => '${r['no']}'),
-          ColumnSpec(_arabic ? 'تاريخ الاستحقاق' : 'Due date', value: (r) => _dateLabel(context, text(r, 'dueDate'))),
-          ColumnSpec(_arabic ? 'المتبقي' : 'Remaining', value: (r) => formatAmount(asString(r['remaining'])), tone: (r) => AppTone.warning),
-          ColumnSpec(_arabic ? 'أيام التأخير' : 'Days late', value: (r) => '${r['daysLate']}'),
+          ColumnSpec(
+            _arabic ? 'القسط رقم' : 'Installment no.',
+            value: (r) => '${r['no']}',
+          ),
+          ColumnSpec(
+            _arabic ? 'تاريخ الاستحقاق' : 'Due date',
+            value: (r) => _dateLabel(context, text(r, 'dueDate')),
+          ),
+          ColumnSpec(
+            _arabic ? 'المتبقي' : 'Remaining',
+            value: (r) => formatAmount(asString(r['remaining'])),
+            tone: (r) => AppTone.warning,
+          ),
+          ColumnSpec(
+            _arabic ? 'أيام التأخير' : 'Days late',
+            value: (r) => '${r['daysLate']}',
+          ),
         ],
       ),
     );
   }
 
   Future<void> _schedule(Json plan) async {
-    final items = (plan['items'] is List) ? (plan['items'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Json>[];
+    final items = (plan['items'] is List)
+        ? (plan['items'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+        : <Json>[];
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('${_arabic ? 'جدول أقساط الفاتورة' : 'Installments of invoice'} ${text(plan, 'invoiceNumber')}'),
+        title: Text(
+          '${_arabic ? 'جدول أقساط الفاتورة' : 'Installments of invoice'} ${text(plan, 'invoiceNumber')}',
+        ),
         content: SizedBox(
           width: 560,
           child: SingleChildScrollView(
@@ -213,20 +265,38 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 DataColumn(label: Text(_arabic ? 'المسدد' : 'Paid')),
                 DataColumn(label: Text(_arabic ? 'الحالة' : 'Status')),
               ],
-              rows: [
+              rows: TableRowTint.rows(context, [
                 for (final i in items)
-                  DataRow(cells: [
-                    DataCell(Text('${i['no']}${i['isDownPayment'] == true ? (_arabic ? ' (مقدم)' : ' (down)') : ''}')),
-                    DataCell(Text(text(i, 'dueDate'))),
-                    DataCell(Text('${i['amount']}')),
-                    DataCell(Text('${i['paid']}')),
-                    DataCell(Text(installmentStatusText(text(i, 'status'), arabic: _arabic))),
-                  ]),
-              ],
+                  DataRow(
+                    cells: [
+                      DataCell(
+                        Text(
+                          '${i['no']}${i['isDownPayment'] == true ? (_arabic ? ' (مقدم)' : ' (down)') : ''}',
+                        ),
+                      ),
+                      DataCell(Text(text(i, 'dueDate'))),
+                      DataCell(Text('${i['amount']}')),
+                      DataCell(Text('${i['paid']}')),
+                      DataCell(
+                        Text(
+                          installmentStatusText(
+                            text(i, 'status'),
+                            arabic: _arabic,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ]),
             ),
           ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(_arabic ? 'إغلاق' : 'Close'))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(_arabic ? 'إغلاق' : 'Close'),
+          ),
+        ],
       ),
     );
   }
@@ -245,7 +315,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
     }
     final saved = await showFormSheet(
       context,
-      title: editing ? (_arabic ? 'تغيير خطة التقسيط' : 'Change the installment plan') : (_arabic ? 'خطة تقسيط جديدة' : 'New installment plan'),
+      title: editing
+          ? (_arabic ? 'تغيير خطة التقسيط' : 'Change the installment plan')
+          : (_arabic ? 'خطة تقسيط جديدة' : 'New installment plan'),
       submitLabel: _arabic ? 'حفظ' : 'Save',
       initial: <String, dynamic>{
         if (editing) 'downPayment': '${plan['downPayment']}',
@@ -263,19 +335,27 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
             searchable: true,
             options: [
               for (final i in invoices)
-                if (text(i, 'status').toUpperCase() == 'POSTED' && text(i, 'documentType', fallback: 'INVOICE') == 'INVOICE')
-                  FieldOption(text(i, 'id'), '${text(i, 'invoiceNumber')}  ${text(i, 'invoiceDate')}'),
+                if (text(i, 'status').toUpperCase() == 'POSTED' &&
+                    text(i, 'documentType', fallback: 'INVOICE') == 'INVOICE')
+                  FieldOption(
+                    text(i, 'id'),
+                    '${text(i, 'invoiceNumber')}  ${text(i, 'invoiceDate')}',
+                  ),
             ],
           ),
         FieldSpec(
           'downPayment',
           _arabic ? 'الدفعة المقدمة (اختياري)' : 'Down payment (optional)',
           kind: FieldKind.decimal,
-          helper: _arabic ? 'تستحق في تاريخ الفاتورة. اتركها فارغة إن لم توجد.' : 'Due on the invoice date. Leave empty if there is none.',
+          helper: _arabic
+              ? 'تستحق في تاريخ الفاتورة. اتركها فارغة إن لم توجد.'
+              : 'Due on the invoice date. Leave empty if there is none.',
         ),
         FieldSpec(
           'count',
-          _arabic ? 'عدد الأقساط (من 2 إلى 120)' : 'Number of installments (2 to 120)',
+          _arabic
+              ? 'عدد الأقساط (من 2 إلى 120)'
+              : 'Number of installments (2 to 120)',
           kind: FieldKind.integer,
           required: true,
           minInteger: 2,
@@ -283,7 +363,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
         ),
         FieldSpec(
           'intervalMonths',
-          _arabic ? 'الفاصل بين الأقساط بالشهور (1 إلى 12)' : 'Months between installments (1 to 12)',
+          _arabic
+              ? 'الفاصل بين الأقساط بالشهور (1 إلى 12)'
+              : 'Months between installments (1 to 12)',
           kind: FieldKind.integer,
           required: true,
           minInteger: 1,
@@ -294,22 +376,35 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           _arabic ? 'تاريخ أول قسط' : 'Date of the first installment',
           kind: FieldKind.date,
           required: true,
-          helper: _arabic ? 'لا يسبق تاريخ الفاتورة. ما يبقى من القرش الأخير يُضاف للقسط الأخير.' : 'Not before the invoice date. Any odd piasters go on the last installment.',
+          helper: _arabic
+              ? 'لا يسبق تاريخ الفاتورة. ما يبقى من القرش الأخير يُضاف للقسط الأخير.'
+              : 'Not before the invoice date. Any odd piasters go on the last installment.',
         ),
       ],
       onSubmit: (values) async {
-        final invoiceId = editing ? text(plan, 'invoiceId') : text(values, 'invoiceId');
+        final invoiceId = editing
+            ? text(plan, 'invoiceId')
+            : text(values, 'invoiceId');
         final down = text(values, 'downPayment').trim();
-        await ref.read(apiClientProvider).put('/installments/invoices/$invoiceId', body: {
-          if (down.isNotEmpty) 'downPayment': down,
-          'count': int.tryParse(text(values, 'count').trim()) ?? 0,
-          'intervalMonths': int.tryParse(text(values, 'intervalMonths').trim()) ?? 1,
-          'firstDue': text(values, 'firstDue').trim(),
-        });
+        await ref
+            .read(apiClientProvider)
+            .put(
+              '/installments/invoices/$invoiceId',
+              body: {
+                if (down.isNotEmpty) 'downPayment': down,
+                'count': int.tryParse(text(values, 'count').trim()) ?? 0,
+                'intervalMonths':
+                    int.tryParse(text(values, 'intervalMonths').trim()) ?? 1,
+                'firstDue': text(values, 'firstDue').trim(),
+              },
+            );
       },
     );
     if (saved != null && mounted) {
-      showMessage(context, _arabic ? 'تم حفظ خطة التقسيط.' : 'The installment plan was saved.');
+      showMessage(
+        context,
+        _arabic ? 'تم حفظ خطة التقسيط.' : 'The installment plan was saved.',
+      );
       _reloadAll();
     }
   }
@@ -318,21 +413,36 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(_arabic ? 'إلغاء خطة التقسيط؟' : 'Remove the installment plan?'),
-        content: Text(_arabic
-            ? 'تُلغى خطة الفاتورة ${text(plan, 'invoiceNumber')} فقط. الفاتورة والمدفوعات عليها لا تتغير.'
-            : 'Only the plan of invoice ${text(plan, 'invoiceNumber')} is removed. The invoice and its payments do not change.'),
+        title: Text(
+          _arabic ? 'إلغاء خطة التقسيط؟' : 'Remove the installment plan?',
+        ),
+        content: Text(
+          _arabic
+              ? 'تُلغى خطة الفاتورة ${text(plan, 'invoiceNumber')} فقط. الفاتورة والمدفوعات عليها لا تتغير.'
+              : 'Only the plan of invoice ${text(plan, 'invoiceNumber')} is removed. The invoice and its payments do not change.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(_arabic ? 'إلغاء' : 'Cancel')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(_arabic ? 'إلغاء الخطة' : 'Remove the plan')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(_arabic ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(_arabic ? 'إلغاء الخطة' : 'Remove the plan'),
+          ),
         ],
       ),
     );
     if (ok != true) return;
     try {
-      await ref.read(apiClientProvider).delete('/installments/invoices/${text(plan, 'invoiceId')}');
+      await ref
+          .read(apiClientProvider)
+          .delete('/installments/invoices/${text(plan, 'invoiceId')}');
       if (mounted) {
-        showMessage(context, _arabic ? 'تم إلغاء الخطة.' : 'The plan was removed.');
+        showMessage(
+          context,
+          _arabic ? 'تم إلغاء الخطة.' : 'The plan was removed.',
+        );
         _reloadAll();
       }
     } catch (error) {

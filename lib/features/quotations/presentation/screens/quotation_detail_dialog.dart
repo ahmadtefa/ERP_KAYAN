@@ -1,4 +1,5 @@
 import '../../../../shared/widgets/persistent_table_scroll.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +21,7 @@ import '../../../data/presentation/providers/data_providers.dart';
 import '../providers/quotation_providers.dart';
 import 'quotation_preview_screen.dart';
 import '../quotation_status.dart';
+import '../../../../shared/widgets/table_stripes.dart';
 
 /// Opens one quotation with its tables, history and lifecycle actions.
 Future<void> showQuotationDetail(BuildContext context, {required String id}) {
@@ -120,10 +122,7 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await _act(
-      'convert',
-      successMessage: l10n.quotationConverted,
-    );
+    await _act('convert', successMessage: l10n.quotationConverted);
     // The converted quotation is still on screen, refreshed: the new invoice
     // number is shown in its header, and nothing was posted.
   }
@@ -188,7 +187,9 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                   ),
                   if (asNum(quotation['version']) != null &&
                       asNum(quotation['version'])! > 1)
-                    Chip(label: Text('${l10n.version} ${quotation['version']}')),
+                    Chip(
+                      label: Text('${l10n.version} ${quotation['version']}'),
+                    ),
                   if (text(quotation, 'snapshotAt').isNotEmpty)
                     Chip(
                       avatar: const Icon(Icons.lock_outline, size: 14),
@@ -201,69 +202,72 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 660;
                   final left = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        field(
-                          l10n.quotationNumber,
-                          text(quotation, 'quotationNumber'),
-                        ),
-                        field(l10n.quotationDate, text(quotation, 'quotationDate')),
-                        field(
-                          l10n.validUntil,
-                          text(quotation, 'validUntil').isEmpty
-                              ? '—'
-                              : text(quotation, 'validUntil'),
-                        ),
-                        field(l10n.customer, customer),
-                        if (text(quotation, 'subject').isNotEmpty)
-                          field(l10n.subject, text(quotation, 'subject')),
-                        field(
-                          l10n.currency,
-                          text(quotation, 'currency', fallback: '—'),
-                        ),
-                        field(
-                          l10n.showTaxNumberOnOffer,
-                          quotation['showTaxId'] == false
-                              ? l10n.notPrintedOnOffer
-                              : l10n.printedOnOffer,
-                        ),
-                      ],
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      field(
+                        l10n.quotationNumber,
+                        text(quotation, 'quotationNumber'),
+                      ),
+                      field(
+                        l10n.quotationDate,
+                        text(quotation, 'quotationDate'),
+                      ),
+                      field(
+                        l10n.validUntil,
+                        text(quotation, 'validUntil').isEmpty
+                            ? '—'
+                            : text(quotation, 'validUntil'),
+                      ),
+                      field(l10n.customer, customer),
+                      if (text(quotation, 'subject').isNotEmpty)
+                        field(l10n.subject, text(quotation, 'subject')),
+                      field(
+                        l10n.currency,
+                        text(quotation, 'currency', fallback: '—'),
+                      ),
+                      field(
+                        l10n.showTaxNumberOnOffer,
+                        quotation['showTaxId'] == false
+                            ? l10n.notPrintedOnOffer
+                            : l10n.printedOnOffer,
+                      ),
+                    ],
                   );
                   final right = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      field(
+                        l10n.subtotalBeforeDiscount,
+                        formatAmount(text(quotation, 'subTotal')),
+                      ),
+                      field(
+                        l10n.totalDiscounts,
+                        formatAmount(text(quotation, 'discountTotal')),
+                      ),
+                      field(
+                        l10n.finalTotal,
+                        formatAmount(text(quotation, 'totalAmount')),
+                      ),
+                      if (text(quotation, 'managerName').isNotEmpty)
+                        field(l10n.managerName, text(quotation, 'managerName')),
+                      if (text(quotation, 'responsibleName').isNotEmpty)
                         field(
-                          l10n.subtotalBeforeDiscount,
-                          formatAmount(text(quotation, 'subTotal')),
+                          l10n.responsibleName,
+                          text(quotation, 'responsibleName'),
                         ),
+                      if (text(quotation, 'responsiblePhone').isNotEmpty)
                         field(
-                          l10n.totalDiscounts,
-                          formatAmount(text(quotation, 'discountTotal')),
+                          l10n.responsiblePhone,
+                          text(quotation, 'responsiblePhone'),
                         ),
+                      if (converted is Map) ...[
                         field(
-                          l10n.finalTotal,
-                          formatAmount(text(quotation, 'totalAmount')),
+                          l10n.convertedInvoice,
+                          '${text(Map<String, dynamic>.from(converted), 'invoiceNumber')} · '
+                          '${formatAmount(text(Map<String, dynamic>.from(converted), 'totalAmount'))}',
                         ),
-                        if (text(quotation, 'managerName').isNotEmpty)
-                          field(l10n.managerName, text(quotation, 'managerName')),
-                        if (text(quotation, 'responsibleName').isNotEmpty)
-                          field(
-                            l10n.responsibleName,
-                            text(quotation, 'responsibleName'),
-                          ),
-                        if (text(quotation, 'responsiblePhone').isNotEmpty)
-                          field(
-                            l10n.responsiblePhone,
-                            text(quotation, 'responsiblePhone'),
-                          ),
-                        if (converted is Map) ...[
-                          field(
-                            l10n.convertedInvoice,
-                            '${text(Map<String, dynamic>.from(converted), 'invoiceNumber')} · '
-                                '${formatAmount(text(Map<String, dynamic>.from(converted), 'totalAmount'))}',
-                          ),
-                        ],
                       ],
+                    ],
                   );
                   return Container(
                     padding: const EdgeInsets.all(AppSpacing.lg),
@@ -307,19 +311,16 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                     label: Text(l10n.printPreview),
                   ),
                   if (canExport)
-                  OutlinedButton.icon(
+                    OutlinedButton.icon(
                       onPressed: () => runPrint(
                         context,
-                        links.quotationPrint(
-                          id: widget.id,
-                          language: language,
-                        ),
+                        links.quotationPrint(id: widget.id, language: language),
                       ),
                       icon: const Icon(Icons.print_outlined, size: 18),
                       label: Text(l10n.print),
                     ),
                   if (canExport)
-                  OutlinedButton.icon(
+                    OutlinedButton.icon(
                       onPressed: () => runDownload(
                         context,
                         links.quotationPdf(id: widget.id, language: language),
@@ -360,9 +361,7 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                       onPressed: () {
                         final router = GoRouter.of(context);
                         Navigator.of(context).pop();
-                        router.go(
-                          '${AppRoutes.quotations}/${widget.id}/edit',
-                        );
+                        router.go('${AppRoutes.quotations}/${widget.id}/edit');
                       },
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       label: Text(l10n.edit),
@@ -372,9 +371,9 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                       onPressed: _busy
                           ? null
                           : () => _act(
-                                'send',
-                                successMessage: l10n.quotationSent,
-                              ),
+                              'send',
+                              successMessage: l10n.quotationSent,
+                            ),
                       icon: const Icon(Icons.send_outlined, size: 18),
                       label: Text(l10n.sendQuotation),
                     ),
@@ -389,9 +388,9 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                       onPressed: _busy
                           ? null
                           : () => _act(
-                                'accept',
-                                successMessage: l10n.quotationAccepted,
-                              ),
+                              'accept',
+                              successMessage: l10n.quotationAccepted,
+                            ),
                       icon: const Icon(Icons.check_circle_outline, size: 18),
                       label: Text(l10n.acceptQuotation),
                     ),
@@ -399,22 +398,25 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                       onPressed: _busy
                           ? null
                           : () => _act(
-                                'reject',
-                                successMessage: l10n.quotationRejected,
-                              ),
+                              'reject',
+                              successMessage: l10n.quotationRejected,
+                            ),
                       icon: const Icon(Icons.cancel_outlined, size: 18),
                       label: Text(l10n.rejectQuotation),
                     ),
                   ],
                   if (canManage &&
-                      (status == 'sent' || status == 'accepted' || status == 'rejected' || status == 'expired'))
+                      (status == 'sent' ||
+                          status == 'accepted' ||
+                          status == 'rejected' ||
+                          status == 'expired'))
                     OutlinedButton.icon(
                       onPressed: _busy
                           ? null
                           : () => _act(
-                                'revise',
-                                successMessage: l10n.quotationRevised,
-                              ),
+                              'revise',
+                              successMessage: l10n.quotationRevised,
+                            ),
                       icon: const Icon(Icons.fork_right, size: 18),
                       label: Text(l10n.reviseQuotation),
                     ),
@@ -436,7 +438,10 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                 ),
               if (text(quotation, 'terms').isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(l10n.termsAndConditions, style: theme.textTheme.titleSmall),
+                Text(
+                  l10n.termsAndConditions,
+                  style: theme.textTheme.titleSmall,
+                ),
                 const SizedBox(height: 4),
                 Text(text(quotation, 'terms')),
               ],
@@ -490,7 +495,8 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
   /// standard six otherwise. The detail screen, the printed page and the
   /// spreadsheet therefore show the same columns in the same order.
   List<Json> _layout(List<Json> stored) {
-    if (stored.isNotEmpty) return stored.where((row) => row['visible'] != false).toList();
+    if (stored.isNotEmpty)
+      return stored.where((row) => row['visible'] != false).toList();
     return const <Json>[
       {'key': 'description', 'width': 4, 'visible': true},
       {'key': 'countryOfOrigin', 'width': 2, 'visible': true},
@@ -514,11 +520,7 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
     };
   }
 
-  String _columnLabel(
-    BuildContext context,
-    Json column,
-    String language,
-  ) {
+  String _columnLabel(BuildContext context, Json column, String language) {
     final override = language == 'ar'
         ? text(column, 'labelAr')
         : text(column, 'labelEn');
@@ -593,7 +595,7 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                       numeric: numeric.contains(text(column, 'key')),
                     ),
                 ],
-                rows: [
+                rows: TableRowTint.rows(context, [
                   for (final line in lines)
                     DataRow(
                       cells: [
@@ -602,13 +604,11 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
                         ),
                         for (final column in columns)
                           DataCell(
-                            Text(
-                              _cell(line, text(column, 'key'), language),
-                            ),
+                            Text(_cell(line, text(column, 'key'), language)),
                           ),
                       ],
                     ),
-                ],
+                ]),
               ),
             ),
           ],

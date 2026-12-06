@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'persistent_table_scroll.dart';
+import 'table_stripes.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -53,6 +54,7 @@ class ResizableTable extends StatefulWidget {
     this.onTap,
     this.actions,
     this.showToolbar = true,
+    this.isSelected,
   });
 
   final List<ResizableColumn> columns;
@@ -63,6 +65,10 @@ class ResizableTable extends StatefulWidget {
   /// Extra buttons drawn at the end of each row.
   final List<Widget> Function(Json row)? actions;
   final bool showToolbar;
+
+  /// The row the screen is currently working on, if it has one: it takes the
+  /// shared selected colour on top of the stripe.
+  final bool Function(Json row)? isSelected;
 
   @override
   State<ResizableTable> createState() => _ResizableTableState();
@@ -283,8 +289,17 @@ class _ResizableTableState extends State<ResizableTable> {
                               ],
                             ),
                           ),
-                          for (final row in widget.rows)
-                            _row(context, row, hasActions),
+                          for (
+                            var index = 0;
+                            index < widget.rows.length;
+                            index++
+                          )
+                            _row(
+                              context,
+                              widget.rows[index],
+                              hasActions,
+                              index,
+                            ),
                           if (widget.rows.isEmpty)
                             Padding(
                               padding: const EdgeInsets.all(24),
@@ -361,13 +376,20 @@ class _ResizableTableState extends State<ResizableTable> {
     );
   }
 
-  Widget _row(BuildContext context, Json row, bool hasActions) {
+  Widget _row(BuildContext context, Json row, bool hasActions, int index) {
     final theme = Theme.of(context);
     return InkWell(
       onTap: widget.onTap == null ? null : () => widget.onTap!(row),
+      hoverColor: TableRowTint.hover(context),
       child: Container(
         constraints: BoxConstraints(minHeight: _rowHeight),
         decoration: BoxDecoration(
+          // The shared stripe, with the selected row over it.
+          color: TableRowTint.of(
+            context,
+            index,
+            selected: widget.isSelected?.call(row) ?? false,
+          ),
           border: Border(
             top: BorderSide(
               color: theme.colorScheme.outlineVariant,

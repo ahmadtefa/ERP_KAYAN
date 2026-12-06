@@ -29,6 +29,7 @@ import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../../../shared/widgets/discount_kind_label.dart';
 import '../document/quotation_document.dart';
 import '../providers/quotation_providers.dart';
+import '../../../../shared/widgets/table_stripes.dart';
 
 /// The file chooser behind the letterhead button. A seam so tests can hand
 /// the editor a file without a system dialogue.
@@ -49,9 +50,8 @@ const quotationBackgroundMaxBytes = 4 * 1024 * 1024;
 String _dateLabel(BuildContext context, String raw) {
   final parsed = DateTime.tryParse(raw);
   if (parsed == null) return raw;
-  return DateFormat.yMMMMd(
-    Localizations.localeOf(context).toLanguageTag(),
-  ).format(parsed);
+  return DateFormat.yMMMMd(Localizations.localeOf(context).toLanguageTag())
+      .format(parsed);
 }
 
 class _QLineDraft {
@@ -1951,8 +1951,10 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                           applied.backgroundId == null &&
                                               _design.backgroundId != null
                                           ? applied.withLetterhead(
-                                              backgroundId: _design.backgroundId,
-                                              backgroundName: _design.backgroundName,
+                                              backgroundId:
+                                                  _design.backgroundId,
+                                              backgroundName:
+                                                  _design.backgroundName,
                                               backgroundStretch:
                                                   _design.backgroundStretch,
                                             )
@@ -2496,7 +2498,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                   numeric: column.numeric,
                 ),
             ],
-            rows: [
+            rows: TableRowTint.rows(context, [
               for (final line in table.lines)
                 DataRow(
                   cells: [
@@ -2504,7 +2506,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                       DataCell(Text(_draftCellText(column, line))),
                   ],
                 ),
-            ],
+            ]),
           ),
         ),
       ],

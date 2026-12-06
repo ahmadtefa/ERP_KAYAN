@@ -48,6 +48,12 @@ abstract final class AppColors {
   static const onNavy = Color(0xFFF7FAFF);
   static const onNavyMuted = Color(0xFFB7C6DA);
 
+  // Table rows. Two steps so a long list reads line by line instead of as a
+  // wall: the stripe is the paler step, the selected row is the accent wash
+  // that must stay visible on top of a stripe.
+  static const rowStripe = Color(0xFFF5F7FB);
+  static const rowSelected = Color(0xFFDCE8FB);
+
   // Lines.
   static const border = Color(0xFFDADCE0);
   static const borderStrong = Color(0xFFB7BBC2);
@@ -74,6 +80,8 @@ abstract final class AppColors {
   static const darkBorder = Color(0xFF536982);
   static const darkText = Color(0xFFF8FAFC);
   static const darkTextMuted = Color(0xFFCAD5E3);
+  static const darkRowStripe = Color(0xFF283A52);
+  static const darkRowSelected = Color(0xFF37547E);
 }
 
 /// The one gradient in the product: the navy frame (sidebar, drawer and
@@ -112,9 +120,8 @@ class SectionAccent {
   Color of(Brightness brightness) =>
       brightness == Brightness.dark ? darkBase : base;
 
-  Color softOf(Brightness brightness) => brightness == Brightness.dark
-      ? darkBase.withValues(alpha: 0.18)
-      : soft;
+  Color softOf(Brightness brightness) =>
+      brightness == Brightness.dark ? darkBase.withValues(alpha: 0.18) : soft;
 }
 
 /// The colour of each main section of the product. The navigation, the top
@@ -184,8 +191,10 @@ abstract final class AppSpacing {
   static const xxxl = 32.0;
 
   static const pagePadding = EdgeInsets.symmetric(horizontal: 24, vertical: 20);
-  static const compactPagePadding =
-      EdgeInsets.symmetric(horizontal: 16, vertical: 16);
+  static const compactPagePadding = EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 16,
+  );
 }
 
 /// Corner radii, from chips to dialogs.

@@ -455,6 +455,7 @@ class BarcodeScanField extends StatelessWidget {
     required this.arabic,
     this.enabled = true,
     this.autofocus = false,
+    this.focusNode,
     this.label,
     this.compact = false,
   });
@@ -464,6 +465,10 @@ class BarcodeScanField extends StatelessWidget {
   final bool arabic;
   final bool enabled;
   final bool autofocus;
+
+  /// The screen's own node, when it needs to put the cursor back in the box
+  /// after an add or a failed scan.
+  final FocusNode? focusNode;
 
   /// Overrides the default label when the screen has a narrower meaning, such
   /// as "scan to add an item" on an invoice.
@@ -479,6 +484,7 @@ class BarcodeScanField extends StatelessWidget {
     // test could not say which one it touched.
     return TextFormField(
       controller: controller,
+      focusNode: focusNode,
       enabled: enabled,
       autofocus: autofocus,
       textInputAction: TextInputAction.search,

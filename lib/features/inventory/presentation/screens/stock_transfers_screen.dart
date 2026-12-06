@@ -20,6 +20,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/barcode/barcode_scan.dart';
 import '../../../../core/text/western_digits.dart';
+import '../../../../shared/widgets/table_stripes.dart';
 
 final stockTransfersProvider =
     AsyncNotifierProvider<StockTransfersController, List<Json>>(
@@ -285,20 +286,23 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                     DataColumn(label: Text(t('بالطريق', 'In transit'))),
                     DataColumn(label: Text(t('فروق', 'Differences'))),
                   ],
-                  rows: rows
-                      .map(
-                        (row) => DataRow(
-                          cells: [
-                            DataCell(Text('${row['documentNumber']}')),
-                            DataCell(Text(_status('${row['status']}'))),
-                            DataCell(Text('${row['dispatched']}')),
-                            DataCell(Text('${row['received']}')),
-                            DataCell(Text('${row['inTransit']}')),
-                            DataCell(Text('${row['differences']}')),
-                          ],
-                        ),
-                      )
-                      .toList(),
+                  rows: TableRowTint.rows(
+                    context,
+                    rows
+                        .map(
+                          (row) => DataRow(
+                            cells: [
+                              DataCell(Text('${row['documentNumber']}')),
+                              DataCell(Text(_status('${row['status']}'))),
+                              DataCell(Text('${row['dispatched']}')),
+                              DataCell(Text('${row['received']}')),
+                              DataCell(Text('${row['inTransit']}')),
+                              DataCell(Text('${row['differences']}')),
+                            ],
+                          ),
+                        )
+                        .toList(),
+                  ),
                 ),
               ),
             ),
@@ -420,6 +424,7 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
       _destLoadedFor = null;
     }
   }
+
   void _clear(String key) {
     if (_errors.remove(key) != null) setState(() {});
   }
@@ -572,175 +577,179 @@ class _CreateTransferDialogState extends State<_CreateTransferDialog> {
                 child: SizedBox(
                   width: double.infinity,
                   child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    SizedBox(
-                      width: 270,
-                      child: DropdownButtonFormField<String>(
-                        initialValue: line.itemId,
-                        decoration: InputDecoration(
-                          labelText: t('الصنف', 'Item'),
-                          errorText: _errors['lines.$index.itemId'],
-                        ),
-                        items: _items.map((x) {
-                          final barcode = text(x, 'barcode');
-                          return DropdownMenuItem(
-                            value: text(x, 'id'),
-                            child: Text(
-                              '${text(x, 'code')} · ${ar ? text(x, 'nameAr') : text(x, 'nameEn')}${barcode.isNotEmpty ? '  [$barcode]' : ''}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (v) {
-                          _errors.remove('lines.$index.itemId');
-                          setState(() {
-                            line.itemId = v;
-                            line.batchId = null;
-                            line.unitName = null;
-                            line.sourceLocationId = null;
-                          });
-                          if (v != null) _loadSourceShelves(v);
-                        },
-                      ),
-                    ),
-                    SizedBox(
-                      width: 115,
-                      child: TextField(
-                        controller: line.quantity,
-                        onChanged: (_) => _clear('lines.$index.quantity'),
-                        inputFormatters: const [WesternDigitsFormatter()],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: t('كمية', 'Quantity'),
-                          errorText: _errors['lines.$index.quantity'],
-                        ),
-                      ),
-                    ),
-                    if (item != null)
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
                       SizedBox(
-                        width: 160,
+                        width: 270,
                         child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: line.unitName ?? text(item, 'unit'),
+                          initialValue: line.itemId,
                           decoration: InputDecoration(
-                            labelText: t('الوحدة', 'Unit'),
-                            errorText: _errors['lines.$index.unitName'],
+                            labelText: t('الصنف', 'Item'),
+                            errorText: _errors['lines.$index.itemId'],
                           ),
-                          items: selectedUnits
-                              .map(
-                                (u) => DropdownMenuItem(
-                                  value: '${u['unit'] ?? text(item, 'unit')}',
-                                  child: Text(
-                                    '${u['unit'] ?? text(item, 'unit')} × ${u['factor'] ?? 1}',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(),
+                          items: _items.map((x) {
+                            final barcode = text(x, 'barcode');
+                            return DropdownMenuItem(
+                              value: text(x, 'id'),
+                              child: Text(
+                                '${text(x, 'code')} · ${ar ? text(x, 'nameAr') : text(x, 'nameEn')}${barcode.isNotEmpty ? '  [$barcode]' : ''}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
                           onChanged: (v) {
-                            _errors.remove('lines.$index.unitName');
-                            setState(() => line.unitName = v);
+                            _errors.remove('lines.$index.itemId');
+                            setState(() {
+                              line.itemId = v;
+                              line.batchId = null;
+                              line.unitName = null;
+                              line.sourceLocationId = null;
+                            });
+                            if (v != null) _loadSourceShelves(v);
                           },
                         ),
                       ),
-                    if (lots.isNotEmpty)
                       SizedBox(
-                        width: 180,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: line.batchId,
-                          decoration: InputDecoration(
-                            labelText: t('دفعة المصدر', 'Source lot'),
+                        width: 115,
+                        child: TextField(
+                          controller: line.quantity,
+                          onChanged: (_) => _clear('lines.$index.quantity'),
+                          inputFormatters: const [WesternDigitsFormatter()],
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
                           ),
-                          items: lots
-                              .map(
-                                (b) => DropdownMenuItem(
-                                  value: text(b, 'id'),
-                                  child: Text(
-                                    '${text(b, 'batchNumber')} · ${b['remainingQuantity']}',
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) => setState(() => line.batchId = v),
+                          decoration: InputDecoration(
+                            labelText: t('كمية', 'Quantity'),
+                            errorText: _errors['lines.$index.quantity'],
+                          ),
                         ),
                       ),
-                    if (_from != null &&
-                        line.itemId != null &&
-                        (_sourceShelves[line.itemId]?.isNotEmpty ?? false))
-                      SizedBox(
-                        width: 200,
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: line.sourceLocationId,
-                          decoration: InputDecoration(
-                            labelText: t('موقع المصدر', 'Source location'),
-                          ),
-                          items: (_sourceShelves[line.itemId] ?? const <Json>[])
-                              .map((location) {
-                                final lots =
-                                    (location['lots'] as List? ?? const [])
-                                        .whereType<Map>()
-                                        .toList();
-                                final held = lots.fold<double>(
-                                  0,
-                                  (total, lot) =>
-                                      total +
-                                      (double.tryParse('${lot['quantity']}') ??
-                                          0),
-                                );
-                                return DropdownMenuItem(
-                                  value: text(location, 'locationId'),
-                                  child: Text(
-                                    '${_locationLabel(location)} ($held)',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                );
-                              })
-                              .toList(),
-                          onChanged: (v) =>
-                              setState(() => line.sourceLocationId = v),
-                        ),
-                      ),
-                    if (_to != null &&
-                        line.itemId != null &&
-                        _destLocations.isNotEmpty)
-                      SizedBox(
-                        width: 200,
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: line.toLocationId,
-                          decoration: InputDecoration(
-                            labelText: t('موقع التخزين', 'Put-away location'),
-                          ),
-                          items: _destLocations
-                              .map(
-                                (location) => DropdownMenuItem(
-                                  value: text(location, 'id'),
-                                  child: Text(
-                                    _locationLabel(location),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) =>
-                              setState(() => line.toLocationId = v),
-                        ),
-                      ),
-                    IconButton(
-                      tooltip: t('حذف البند', 'Remove line'),
-                      onPressed: _lines.length == 1
-                          ? null
-                          : () => setState(
-                              () => _lines.removeAt(index).dispose(),
+                      if (item != null)
+                        SizedBox(
+                          width: 160,
+                          child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: line.unitName ?? text(item, 'unit'),
+                            decoration: InputDecoration(
+                              labelText: t('الوحدة', 'Unit'),
+                              errorText: _errors['lines.$index.unitName'],
                             ),
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                  ],
+                            items: selectedUnits
+                                .map(
+                                  (u) => DropdownMenuItem(
+                                    value: '${u['unit'] ?? text(item, 'unit')}',
+                                    child: Text(
+                                      '${u['unit'] ?? text(item, 'unit')} × ${u['factor'] ?? 1}',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              _errors.remove('lines.$index.unitName');
+                              setState(() => line.unitName = v);
+                            },
+                          ),
+                        ),
+                      if (lots.isNotEmpty)
+                        SizedBox(
+                          width: 180,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: line.batchId,
+                            decoration: InputDecoration(
+                              labelText: t('دفعة المصدر', 'Source lot'),
+                            ),
+                            items: lots
+                                .map(
+                                  (b) => DropdownMenuItem(
+                                    value: text(b, 'id'),
+                                    child: Text(
+                                      '${text(b, 'batchNumber')} · ${b['remainingQuantity']}',
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) => setState(() => line.batchId = v),
+                          ),
+                        ),
+                      if (_from != null &&
+                          line.itemId != null &&
+                          (_sourceShelves[line.itemId]?.isNotEmpty ?? false))
+                        SizedBox(
+                          width: 200,
+                          child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: line.sourceLocationId,
+                            decoration: InputDecoration(
+                              labelText: t('موقع المصدر', 'Source location'),
+                            ),
+                            items:
+                                (_sourceShelves[line.itemId] ?? const <Json>[])
+                                    .map((location) {
+                                      final lots =
+                                          (location['lots'] as List? ??
+                                                  const [])
+                                              .whereType<Map>()
+                                              .toList();
+                                      final held = lots.fold<double>(
+                                        0,
+                                        (total, lot) =>
+                                            total +
+                                            (double.tryParse(
+                                                  '${lot['quantity']}',
+                                                ) ??
+                                                0),
+                                      );
+                                      return DropdownMenuItem(
+                                        value: text(location, 'locationId'),
+                                        child: Text(
+                                          '${_locationLabel(location)} ($held)',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      );
+                                    })
+                                    .toList(),
+                            onChanged: (v) =>
+                                setState(() => line.sourceLocationId = v),
+                          ),
+                        ),
+                      if (_to != null &&
+                          line.itemId != null &&
+                          _destLocations.isNotEmpty)
+                        SizedBox(
+                          width: 200,
+                          child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: line.toLocationId,
+                            decoration: InputDecoration(
+                              labelText: t('موقع التخزين', 'Put-away location'),
+                            ),
+                            items: _destLocations
+                                .map(
+                                  (location) => DropdownMenuItem(
+                                    value: text(location, 'id'),
+                                    child: Text(
+                                      _locationLabel(location),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => line.toLocationId = v),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: t('حذف البند', 'Remove line'),
+                        onPressed: _lines.length == 1
+                            ? null
+                            : () => setState(
+                                () => _lines.removeAt(index).dispose(),
+                              ),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -1173,7 +1182,9 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
                         'An uncertain operation is saved. Open the same action to review its entries. Submission is blocked until the transfer record confirms the result. Refresh or ask the administrator to review.',
                       ),
                     ),
-                  Text('${text(row!, 'reason')} · ${_transferStatusLabel(ar, status)}'),
+                  Text(
+                    '${text(row!, 'reason')} · ${_transferStatusLabel(ar, status)}',
+                  ),
                   const SizedBox(height: 10),
                   _approvalPath(),
                   Flexible(
@@ -1205,31 +1216,40 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
                                   label: Text(t('مفقود/تالف', 'Short/damaged')),
                                 ),
                               ],
-                              rows: lines.map((l) {
-                                final i = l['item'] as Map? ?? const {};
-                                return DataRow(
-                                  cells: [
-                                    DataCell(
-                                      Text(
-                                        ar
-                                            ? '${i['nameAr'] ?? i['nameEn']}'
-                                            : '${i['nameEn'] ?? i['nameAr']}',
+                              rows: TableRowTint.rows(
+                                context,
+                                lines.map((l) {
+                                  final i = l['item'] as Map? ?? const {};
+                                  return DataRow(
+                                    cells: [
+                                      DataCell(
+                                        Text(
+                                          ar
+                                              ? '${i['nameAr'] ?? i['nameEn']}'
+                                              : '${i['nameEn'] ?? i['nameAr']}',
+                                        ),
                                       ),
-                                    ),
-                                    DataCell(Text('${l['requestedQuantity']}')),
-                                    DataCell(
-                                      Text('${l['dispatchedQuantity']}'),
-                                    ),
-                                    DataCell(Text('${l['receivedQuantity']}')),
-                                    DataCell(Text('${l['returnedQuantity']}')),
-                                    DataCell(
-                                      Text(
-                                        '${l['reportedShortage']} / ${l['reportedDamage']}',
+                                      DataCell(
+                                        Text('${l['requestedQuantity']}'),
                                       ),
-                                    ),
-                                  ],
-                                );
-                              }).toList(),
+                                      DataCell(
+                                        Text('${l['dispatchedQuantity']}'),
+                                      ),
+                                      DataCell(
+                                        Text('${l['receivedQuantity']}'),
+                                      ),
+                                      DataCell(
+                                        Text('${l['returnedQuantity']}'),
+                                      ),
+                                      DataCell(
+                                        Text(
+                                          '${l['reportedShortage']} / ${l['reportedDamage']}',
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                }).toList(),
+                              ),
                             ),
                           ),
                         ),
@@ -1718,30 +1738,30 @@ class _QuantityDialogState extends State<_QuantityDialog>
               ),
             ),
             ...List.generate(widget.lines.length, (index) {
-            final item = widget.lines[index]['item'] as Map? ?? const {};
-            final itemName = widget.ar
-                ? (item['nameAr'] ?? item['nameEn'])
-                : (item['nameEn'] ?? item['nameAr']);
-            return Row(
-              children: [
-                Expanded(child: Text('$itemName')),
-                SizedBox(
-                  width: 110,
-                  child: TextField(
-                    controller: controllers[index],
-                    enabled: !sending && !uncertain,
-                    inputFormatters: const [WesternDigitsFormatter()],
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: widget.ar ? 'كمية' : 'Qty',
+              final item = widget.lines[index]['item'] as Map? ?? const {};
+              final itemName = widget.ar
+                  ? (item['nameAr'] ?? item['nameEn'])
+                  : (item['nameEn'] ?? item['nameAr']);
+              return Row(
+                children: [
+                  Expanded(child: Text('$itemName')),
+                  SizedBox(
+                    width: 110,
+                    child: TextField(
+                      controller: controllers[index],
+                      enabled: !sending && !uncertain,
+                      inputFormatters: const [WesternDigitsFormatter()],
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: widget.ar ? 'كمية' : 'Qty',
+                      ),
                     ),
                   ),
-                ),
-              ],
-            );
-          }),
+                ],
+              );
+            }),
           ],
         ),
       ),
@@ -1762,7 +1782,11 @@ class _QuantityDialogState extends State<_QuantityDialog>
             : () {
                 final result = <Json>[];
                 // A figure that cannot be read must stop the action, never be dropped as zero.
-                if (controllers.any((c) => c.text.trim().isNotEmpty && double.tryParse(c.text.trim()) == null)) {
+                if (controllers.any(
+                  (c) =>
+                      c.text.trim().isNotEmpty &&
+                      double.tryParse(c.text.trim()) == null,
+                )) {
                   showMessage(
                     context,
                     widget.ar
@@ -1874,35 +1898,38 @@ class _SettlementDialogState extends State<_SettlementDialog>
               DataColumn(label: Text(t('تالف', 'Damaged'))),
               DataColumn(label: Text(t('السبب', 'Reason'))),
             ],
-            rows: List.generate(widget.lines.length, (index) {
-              final item = widget.lines[index]['item'] as Map? ?? const {};
-              final name = widget.ar
-                  ? (item['nameAr'] ?? item['nameEn'])
-                  : (item['nameEn'] ?? item['nameAr']);
-              return DataRow(
-                cells: [
-                  DataCell(SizedBox(width: 140, child: Text('$name'))),
-                  DataCell(_field(returns[index])),
-                  DataCell(_field(shortages[index])),
-                  DataCell(_field(damages[index])),
-                  DataCell(
-                    SizedBox(
-                      width: 190,
-                      child: TextField(
-                        controller: reasons[index],
-                        enabled: !sending && !uncertain,
-                        decoration: InputDecoration(
-                          hintText: t(
-                            'سبب الفقد أو التلف',
-                            'Reason for loss/damage',
+            rows: TableRowTint.rows(
+              context,
+              List.generate(widget.lines.length, (index) {
+                final item = widget.lines[index]['item'] as Map? ?? const {};
+                final name = widget.ar
+                    ? (item['nameAr'] ?? item['nameEn'])
+                    : (item['nameEn'] ?? item['nameAr']);
+                return DataRow(
+                  cells: [
+                    DataCell(SizedBox(width: 140, child: Text('$name'))),
+                    DataCell(_field(returns[index])),
+                    DataCell(_field(shortages[index])),
+                    DataCell(_field(damages[index])),
+                    DataCell(
+                      SizedBox(
+                        width: 190,
+                        child: TextField(
+                          controller: reasons[index],
+                          enabled: !sending && !uncertain,
+                          decoration: InputDecoration(
+                            hintText: t(
+                              'سبب الفقد أو التلف',
+                              'Reason for loss/damage',
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            }),
+                  ],
+                );
+              }),
+            ),
           ),
         ),
       ),
@@ -1923,7 +1950,8 @@ class _SettlementDialogState extends State<_SettlementDialog>
             : () {
                 final result = <Json>[];
                 bool unreadable(TextEditingController c) =>
-                    c.text.trim().isNotEmpty && double.tryParse(c.text.trim()) == null;
+                    c.text.trim().isNotEmpty &&
+                    double.tryParse(c.text.trim()) == null;
                 if ([...returns, ...shortages, ...damages].any(unreadable)) {
                   showMessage(
                     context,

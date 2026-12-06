@@ -16,6 +16,7 @@ import 'design_tokens.dart';
 /// change rather than a rewrite.
 abstract final class AppTheme {
   static const _fontFamily = 'IBMPlexSansArabic';
+
   /// [textScale] is the user's size from settings. It changes *geometry* only
   /// - control heights and table rows - so a larger text cannot be clipped by
   /// a box that was measured for the default size. The text itself is scaled
@@ -38,7 +39,9 @@ abstract final class AppTheme {
     final textTheme = _textTheme(scheme).apply(fontFamily: _fontFamily);
     final border = isLight ? AppColors.border : AppColors.darkBorder;
     final surface = isLight ? AppColors.surface : AppColors.darkSurface;
-    final surfaceAlt = isLight ? AppColors.surfaceMuted : AppColors.darkSurfaceAlt;
+    final surfaceAlt = isLight
+        ? AppColors.surfaceMuted
+        : AppColors.darkSurfaceAlt;
     final canvas = isLight ? AppColors.background : AppColors.darkBackground;
 
     return ThemeData(
@@ -132,7 +135,11 @@ abstract final class AppTheme {
         indicatorSize: TabBarIndicatorSize.label,
         dividerColor: border,
         indicatorColor: scheme.primary,
-        labelStyle: const TextStyle(fontFamily: _fontFamily, fontSize: 13, fontWeight: FontWeight.w700),
+        labelStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
         unselectedLabelStyle: const TextStyle(
           fontFamily: _fontFamily,
           fontSize: 13,
@@ -153,7 +160,10 @@ abstract final class AppTheme {
           fontWeight: FontWeight.w600,
           fontSize: 12,
         ),
-        secondaryLabelStyle: TextStyle(fontFamily: _fontFamily, color: scheme.onPrimaryContainer),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: _fontFamily,
+          color: scheme.onPrimaryContainer,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       ),
 
@@ -217,8 +227,14 @@ abstract final class AppTheme {
         errorStyle: textTheme.bodySmall?.copyWith(color: scheme.error),
         prefixIconColor: scheme.onSurfaceVariant,
         suffixIconColor: scheme.onSurfaceVariant,
-        prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-        suffixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 38,
+          minHeight: 38,
+        ),
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 38,
+          minHeight: 38,
+        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.md,
@@ -275,7 +291,11 @@ abstract final class AppTheme {
             RoundedRectangleBorder(borderRadius: AppRadii.control),
           ),
           textStyle: WidgetStatePropertyAll(
-            TextStyle(fontFamily: _fontFamily, fontSize: 13 * textScale, fontWeight: FontWeight.w600),
+            TextStyle(
+              fontFamily: _fontFamily,
+              fontSize: 13 * textScale,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           elevation: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) return 0;
@@ -321,7 +341,11 @@ abstract final class AppTheme {
             RoundedRectangleBorder(borderRadius: AppRadii.control),
           ),
           textStyle: WidgetStatePropertyAll(
-            TextStyle(fontFamily: _fontFamily, fontSize: 13 * textScale, fontWeight: FontWeight.w600),
+            TextStyle(
+              fontFamily: _fontFamily,
+              fontSize: 13 * textScale,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           elevation: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.pressed)) return 0;
@@ -357,7 +381,11 @@ abstract final class AppTheme {
             RoundedRectangleBorder(borderRadius: AppRadii.control),
           ),
           textStyle: WidgetStatePropertyAll(
-            TextStyle(fontFamily: _fontFamily, fontSize: 13 * textScale, fontWeight: FontWeight.w600),
+            TextStyle(
+              fontFamily: _fontFamily,
+              fontSize: 13 * textScale,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           foregroundColor: WidgetStatePropertyAll(scheme.primary),
         ),
@@ -396,7 +424,9 @@ abstract final class AppTheme {
         }),
         headingRowHeight: _room(AppSizes.tableHeaderHeight, textScale, 16),
         dataRowMinHeight: _room(AppSizes.tableRowHeight, textScale, 16),
-        dataRowMaxHeight: _room(AppSizes.tableRowHeight + 6, textScale, 24),
+        // Two lines of a wrapped name must fit: a capped row clipped the
+        // second line, which is exactly the name the reader needed to see.
+        dataRowMaxHeight: _room(AppSizes.tableRowHeight + 30, textScale, 40),
         headingTextStyle: textTheme.labelSmall?.copyWith(
           color: isLight ? AppColors.navy : AppColors.darkText,
           fontWeight: FontWeight.w700,
@@ -408,11 +438,7 @@ abstract final class AppTheme {
         columnSpacing: AppSpacing.xl,
       ),
 
-      dividerTheme: DividerThemeData(
-        color: border,
-        thickness: 1,
-        space: 1,
-      ),
+      dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
 
       tooltipTheme: TooltipThemeData(
         waitDuration: const Duration(milliseconds: 400),
@@ -432,7 +458,11 @@ abstract final class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: isLight ? AppColors.surfaceMuted : AppColors.navy,
-        contentTextStyle: const TextStyle(fontFamily: _fontFamily, color: Colors.white, fontSize: 13),
+        contentTextStyle: const TextStyle(
+          fontFamily: _fontFamily,
+          color: Colors.white,
+          fontSize: 13,
+        ),
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.md),
@@ -459,7 +489,9 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.xs),
         ),
-        side: BorderSide(color: isLight ? AppColors.borderStrong : AppColors.darkBorder),
+        side: BorderSide(
+          color: isLight ? AppColors.borderStrong : AppColors.darkBorder,
+        ),
         visualDensity: VisualDensity.compact,
       ),
 

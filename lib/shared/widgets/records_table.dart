@@ -4,6 +4,7 @@ import '../../app/theme/design_tokens.dart';
 import '../../core/json/json_utils.dart';
 import '../extensions/l10n_extension.dart';
 import 'persistent_table_scroll.dart';
+import 'table_stripes.dart';
 import 'status_pill.dart';
 
 /// One column of a [RecordsTable].
@@ -87,6 +88,7 @@ class RecordsTable extends StatelessWidget {
     required this.rows,
     this.actions,
     this.onTap,
+    this.isSelected,
   });
 
   final List<ColumnSpec> columns;
@@ -95,6 +97,10 @@ class RecordsTable extends StatelessWidget {
   /// Extra buttons shown at the end of every record.
   final List<Widget> Function(Json row)? actions;
   final void Function(Json row)? onTap;
+
+  /// The row the screen is currently working on, if it has one. That row takes
+  /// the shared selected colour on top of the stripe.
+  final bool Function(Json row)? isSelected;
 
   static const _wideBreakpoint = 760.0;
 
@@ -126,9 +132,6 @@ class RecordsTable extends StatelessWidget {
   Widget _table(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final hover = theme.brightness == Brightness.light
-        ? AppColors.surfaceMuted
-        : AppColors.darkSurfaceAlt;
     return PersistentTableScroll(
       child: DataTable(
         showCheckboxColumn: false,
@@ -150,16 +153,18 @@ class RecordsTable extends StatelessWidget {
             DataColumn(label: Text(context.l10n.actions, softWrap: false)),
         ],
         rows: [
-          for (final row in rows)
+          for (var index = 0; index < rows.length; index++)
             DataRow(
-              color: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.hovered) ||
-                    states.contains(WidgetState.focused)) {
-                  return hover;
-                }
-                return null;
-              }),
-              onSelectChanged: onTap == null ? null : (_) => onTap!(row),
+              // The shared stripe: every second row is tinted, and the row the
+              // screen is working on keeps the selected colour over it.
+              color: TableRowTint.states(
+                context,
+                index,
+                selected: isSelected?.call(rows[index]) ?? false,
+              ),
+              onSelectChanged: onTap == null
+                  ? null
+                  : (_) => onTap!(rows[index]),
               cells: [
                 for (final column in columns)
                   DataCell(
@@ -169,18 +174,18 @@ class RecordsTable extends StatelessWidget {
                     // invoice screenshot drifted 1.7% on columns that have
                     // no picture at all.
                     column.leading == null
-                        ? _plainCell(theme, column, row)
+                        ? _plainCell(theme, column, rows[index])
                         : _CellWithLeading(
                             column: column,
-                            row: row,
-                            child: _plainCell(theme, column, row),
+                            row: rows[index],
+                            child: _plainCell(theme, column, rows[index]),
                           ),
                   ),
                 if (actions != null)
                   DataCell(
                     Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: actions!(row),
+                      children: actions!(rows[index]),
                     ),
                   ),
               ],
@@ -223,12 +228,23 @@ class RecordsTable extends StatelessWidget {
         style: _cellStyle(theme, column),
       );
     }
+    // A name gets room: the column asks for up to 340 px and the cell wraps
+    // onto a second line before anything is cut. What still does not fit is
+    // never lost - the whole text is in the tooltip, and the row grows to the
+    // two lines instead of clipping them.
+    final value = column.value(row) ?? '—';
     return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 110, maxWidth: 300),
-      child: Text(
-        column.value(row) ?? '—',
-        textDirection: column.textDirection,
-        style: _cellStyle(theme, column),
+      constraints: const BoxConstraints(minWidth: 110, maxWidth: 340),
+      child: Tooltip(
+        message: value,
+        waitDuration: const Duration(milliseconds: 500),
+        child: Text(
+          value,
+          textDirection: column.textDirection,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: _cellStyle(theme, column),
+        ),
       ),
     );
   }
