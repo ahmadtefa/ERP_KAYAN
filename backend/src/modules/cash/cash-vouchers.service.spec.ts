@@ -475,4 +475,35 @@ describe('CashVouchersService allocation validation', () => {
 
     expect(tx.cashVoucher.create).toHaveBeenCalled();
   });
+
+  it('waits for an approver when the caller states no approval standing', async () => {
+    const { service, tx } = buildService();
+    jest.spyOn(service, 'findOne').mockResolvedValue({} as never);
+
+    // A caller that says nothing about approval gets the rule, not a pass.
+    await service.create(companyId, branchId, userId, {
+      kind: 'RECEIPT',
+      cashAccountId: 'cash-1',
+      voucherDate: '2026-10-24',
+      amount: '100',
+      customerId,
+    });
+
+    const data = tx.cashVoucher.create.mock.calls[0][0].data;
+    expect(data.approvalRequired).toBe(true);
+  });
+
+  it('lets an approver save a voucher that needs no second signature', async () => {
+    const { service, tx } = buildService();
+    jest.spyOn(service, 'findOne').mockResolvedValue({} as never);
+
+    await service.create(
+      companyId, branchId, userId,
+      { kind: 'RECEIPT', cashAccountId: 'cash-1', voucherDate: '2026-10-24', amount: '100', customerId },
+      { canApprove: true },
+    );
+
+    const data = tx.cashVoucher.create.mock.calls[0][0].data;
+    expect(data.approvalRequired).toBe(false);
+  });
 });

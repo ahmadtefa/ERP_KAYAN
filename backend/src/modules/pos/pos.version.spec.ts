@@ -14,7 +14,7 @@ function build(minimum: string | null) {
   const prisma = {
     posDevice: { findFirst: jest.fn(async () => ({ id: DEVICE, companyId: COMPANY, branchId: 'b', code: 'POS-01', warehouseId: 'w', cashAccountId: 'c', bankAccountId: null, customerId: 'cu', userId: USER, allowOverIssue: true, revokedAt: null })), update: jest.fn(async () => ({})) },
     companySetting: { findUnique: jest.fn(async () => ({ posMinClientVersion: minimum })) },
-    posSyncBatch: { create: jest.fn(async () => ({})) },
+    posSyncBatch: { create: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
   };
   const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never, {} as never);
   return { service, prisma };
@@ -35,10 +35,17 @@ describe('the version a till must be on', () => {
     );
   });
 
-  it('refuses a sale from a till older than the minimum', async () => {
+  it('refuses a return from a till older than the minimum', async () => {
     const { service } = build('9.9.9');
     await expect(
       service.syncReturns(COMPANY, USER, { batchKey: 'b1', clientVersion: APP_VERSION, returns: [] } as never),
+    ).rejects.toMatchObject({ response: { code: 'POS_VERSION_MISMATCH' } });
+  });
+
+  it('refuses a sale from a till older than the minimum', async () => {
+    const { service } = build('9.9.9');
+    await expect(
+      service.syncSales(COMPANY, USER, { batchKey: 'b1s', clientVersion: APP_VERSION, sales: [] } as never),
     ).rejects.toMatchObject({ response: { code: 'POS_VERSION_MISMATCH' } });
   });
 

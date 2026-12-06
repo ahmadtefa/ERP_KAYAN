@@ -251,6 +251,9 @@ export class CashVouchersService {
       allocations?: AllocationInput[];
       exchangeRate?: string | number;
     },
+    // Every caller states whether the person it acts for may approve a voucher.
+    // Leaving it out used to mean "no approval needed"; it can never mean that
+    // again: an unstated answer waits for an approver, never skips one.
     options: { discloseBalance?: boolean; branchScope?: string[] | null; canApprove?: boolean } = {},
   ) {
     if (!branchId) {
@@ -387,7 +390,7 @@ export class CashVouchersService {
           createdBy: userId,
           // A creator who cannot approve receipts and payments leaves the
           // voucher waiting: someone else posts it, with their own credentials.
-          approvalRequired: options.canApprove === false,
+          approvalRequired: !options.canApprove,
           allocations: {
             create: allocations.map((allocation) => ({
               salesInvoiceId: allocation.salesInvoiceId ?? null,

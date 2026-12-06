@@ -29,3 +29,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS "pos_returns_companyId_deviceId_clientKey_key"
 CREATE INDEX IF NOT EXISTS "pos_returns_companyId_status_idx" ON "pos_returns" ("companyId", "status");
 CREATE INDEX IF NOT EXISTS "pos_returns_companyId_deviceId_saleClientKey_idx"
   ON "pos_returns" ("companyId", "deviceId", "saleClientKey");
+
+-- A return is looked up by the credit note it became, and the reports read the
+-- returns of a company in the order they were received.
+CREATE INDEX IF NOT EXISTS "pos_returns_return_invoice_idx" ON "pos_returns" ("companyId", "returnInvoiceId");

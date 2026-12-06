@@ -246,7 +246,7 @@ export class ChequesService {
     id: string,
     action: ChequeAction,
     input: { note?: string; date?: string; cashAccountId?: string } = {},
-    options: { discloseBalance?: boolean } = {},
+    options: { discloseBalance?: boolean; canApprove?: boolean } = {},
   ) {
     const [current] = await this.rows(companyId, Prisma.sql`AND q.id = ${id}::uuid`);
     if (!current) throw new NotFoundException({ code: 'CHEQUE_NOT_FOUND', message: 'Cheque not found' });
@@ -298,7 +298,7 @@ export class ChequesService {
             reference: `CHQ ${current.chequeNumber}`,
             allocations: current.allocations ?? [],
           },
-          options,
+          { ...options, canApprove: options.canApprove === true },
         ) as never;
         voucherId = created.id;
       }

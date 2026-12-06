@@ -7,6 +7,7 @@ import { ChequeAction } from './cheque-rules';
 import { ChequesService, CreateChequeInput } from './cheques.service';
 
 const mayReadCash = (user: AuthUser) => user.isSuperAdmin || (user.permissions ?? []).includes('cash.accounts.read');
+const mayApproveVoucher = (user: AuthUser) => user.isSuperAdmin || (user.permissions ?? []).includes('cash.vouchers.approve');
 
 @Controller('cheques')
 export class ChequesController {
@@ -31,7 +32,13 @@ export class ChequesController {
   }
 
   private act(user: AuthUser, id: string, action: ChequeAction, body: { note?: string; date?: string; cashAccountId?: string }) {
-    return this.cheques.act(user.companyId, user.userId, user.branchId, id, action, body ?? {}, { discloseBalance: mayReadCash(user) });
+    return this.cheques.act(user.companyId, user.userId, user.branchId, id, action, body ?? {}, {
+      discloseBalance: mayReadCash(user),
+      // The voucher a collection books is a draft this person posts from the
+      // vouchers screen: without the approval permission it waits for someone
+      // who holds it, never for its own author.
+      canApprove: mayApproveVoucher(user),
+    });
   }
 
   @Post(':id/deposit')
