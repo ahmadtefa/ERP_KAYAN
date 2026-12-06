@@ -1240,10 +1240,15 @@ async function main() {
     'cash.accounts.read',
     'parties.customers.read',
   ]);
-  const posterRole = await roleFor('create a poster role with the right to post', 'POSTER', [
+  // Posting someone else's voucher is approving it, so the poster also needs
+  // cash.vouchers.approve: without it the approval rule holds the voucher and
+  // the post is refused (409 row 142). The collector keeps create only, which
+  // is what makes the self-approval refusal below meaningful.
+  const posterRole = await roleFor('create a poster role with the right to post and approve', 'POSTER', [
     'cash.vouchers.read',
     'cash.vouchers.create',
     'cash.vouchers.post',
+    'cash.vouchers.approve',
     'cash.accounts.read',
     'parties.customers.read',
     'accounting.journal.read',
@@ -1319,7 +1324,7 @@ async function main() {
       method: 'POST',
     });
     check(
-      'a different user who does hold cash.vouchers.post can post it',
+      'a different user who holds cash.vouchers.post and cash.vouchers.approve can post it',
       posterPosts.status < 300,
       `status ${posterPosts.status}`,
     );
