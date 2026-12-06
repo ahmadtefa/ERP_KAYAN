@@ -117,4 +117,11 @@ export class RolesController {
   remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.roles.remove(user.companyId, user.userId, id);
   }
+
+  /// Read only: starter roles whose permissions differ from the current starter policy.
+  @Get('roles-policy-check')
+  @RequirePermissions('admin.roles.manage')
+  policyCheck(@CurrentUser() user: AuthUser) {
+    return this.roles.policyCheck(user.companyId);
+  }
 }

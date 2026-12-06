@@ -8,6 +8,8 @@ import {
 
 import { Prisma } from '@prisma/client';
 
+import { PERMISSIONS } from '../../../prisma/permissions';
+import { seededRoles } from '../../../prisma/role-catalogue';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
@@ -63,6 +65,32 @@ export class RolesService {
         ...this.toResponse(role),
         userCount: role._count.userRoles,
       })),
+    };
+  }
+
+  /// Read only. For each starter role this company holds, which permissions it has beyond
+  /// the current starter policy (`extra`) and which the policy gives that it lacks (`missing`).
+  /// Nothing is changed: it tells the owner what a clean-up would touch, so the owner decides.
+  async policyCheck(companyId: string) {
+    const policy = new Map(
+      seededRoles(PERMISSIONS.map(([code]) => code)).map((role) => [role.code, new Set(role.permissions)] as const),
+    );
+    const roles = await this.prisma.role.findMany({
+      where: { companyId, deletedAt: null, code: { in: [...policy.keys()] } },
+      include: { rolePermissions: { include: { permission: true } } },
+      orderBy: { code: 'asc' },
+    });
+    return {
+      items: roles.map((role) => {
+        const wanted = policy.get(role.code) ?? new Set<string>();
+        const held = new Set(role.rolePermissions.map((rp) => rp.permission.code));
+        return {
+          code: role.code,
+          nameAr: role.nameAr,
+          extra: [...held].filter((code) => !wanted.has(code)).sort(),
+          missing: [...wanted].filter((code) => !held.has(code)).sort(),
+        };
+      }),
     };
   }
 
