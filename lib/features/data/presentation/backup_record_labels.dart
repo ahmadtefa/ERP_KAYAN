@@ -78,6 +78,7 @@ const Map<String, List<String>> backupRecordLabels = {
   'posDevice': ['أجهزة الكاشير', 'cashier devices'],
   'posSale': ['مبيعات الكاشير', 'cashier sales'],
   'posSyncBatch': ['دفعات مزامنة الكاشير', 'cashier sync batches'],
+  'posReturn': ['مرتجعات الكاشير', 'cashier returns'],
   'documentSequence': ['تسلسل المستندات', 'document sequences'],
   'auditLog': ['سجل التدقيق', 'audit trail'],
 };
