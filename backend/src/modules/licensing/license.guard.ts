@@ -49,6 +49,7 @@ export class LicenseGuard implements CanActivate {
       url?: string;
       route?: { path?: string };
       method?: string;
+      user?: { companyId?: string };
     }>();
     const raw = request.route?.path ?? request.path ?? request.url ?? '';
     const rawPath = raw.split('?')[0];
@@ -71,7 +72,10 @@ export class LicenseGuard implements CanActivate {
 
     // Use the same observation for the decision and the error, avoiding a
     // second filesystem read and inconsistent diagnostics during a repair.
-    const status = await this.licensing.status();
+    // The licence that decides is the signed-in company's own: an expired
+    // licence stops that company, not the companies beside it. Routes without
+    // a company (sign-in, health, licence screen) keep the installation's.
+    const status = await this.licensing.status({ companyId: request.user?.companyId });
     if (!status.blocked) return true;
     // An expired licence stops writing, not reading: the customer can still open,
     // print and export their own records (and take a backup) while they renew.

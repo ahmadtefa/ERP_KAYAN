@@ -70,10 +70,18 @@ export class FakeDb {
   };
 
   licenseInstallation = {
-    findFirst: async () =>
-      [...this.installations].sort(
+    /// `where.companyId` is honoured the way the database does it: a company
+    /// asks for its own licence, and an unbound one asks for a licence no
+    /// company has used yet. Without it the answer is the oldest licence.
+    findFirst: async ({ where }: { where?: Row } = {}) => {
+      const rows = [...this.installations].sort(
         (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
-      )[0] ?? null,
+      );
+      if (where && 'companyId' in where) {
+        return rows.find((row) => (row.companyId ?? null) === (where.companyId ?? null)) ?? null;
+      }
+      return rows[0] ?? null;
+    },
     create: async ({ data }: { data: Row }) => {
       const row = {
         ...data,
@@ -90,6 +98,7 @@ export class FakeDb {
       Object.assign(row, data, { updatedAt: new Date() });
       return row;
     },
+    count: async () => this.installations.length,
     updateMany: async ({ where, data }: { where: Row; data: Row }) => {
       const rows = this.installations.filter((row) =>
         row.licenseId === where.licenseId &&

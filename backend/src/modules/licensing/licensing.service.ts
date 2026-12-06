@@ -192,7 +192,9 @@ export class LicensingService implements OnModuleInit {
   private installedKeyAvailable = false;
   private enforcement: EnforcementMode = 'warn';
   private lastClockCheck = 0;
-  private lastStatus: { at: number; value: LicenseStatus } | null = null;
+  /// The last status, one entry per company ('' is the installation itself).
+  /// A single slot would hand one company's verdict to the next request.
+  private lastStatus = new Map<string, { at: number; value: LicenseStatus }>();
   private ready: Promise<void> | null = null;
 
   constructor(
@@ -560,11 +562,12 @@ export class LicensingService implements OnModuleInit {
 
   // ──────────────────────────────────────────────────────────────── status
 
-  async status(options: { fresh?: boolean } = {}): Promise<LicenseStatus> {
+  async status(options: { fresh?: boolean; companyId?: string } = {}): Promise<LicenseStatus> {
     await this.ensureReady();
     const keyAvailable = await this.verificationKeyAvailable();
     const currentMachineId = this.machineId();
-    const cached = this.lastStatus;
+    const cacheKey = options.companyId ?? '';
+    const cached = this.lastStatus.get(cacheKey);
     const cacheAge = cached ? this.clock().getTime() - cached.at : -1;
     if (
       // An enforced request re-reads the licence row and machine binding;
@@ -580,8 +583,19 @@ export class LicensingService implements OnModuleInit {
 
     await this.runClockCheck(false);
 
-    const row = await this.licenseRow();
-    this.assertLicenseIdentity(row?.licenseId);
+    // Which licence decides: the company's own when it holds one, and the
+    // installation's when it does not - so an installation that was never
+    // split into per-company licences keeps working exactly as it did. An
+    // expired licence of one company therefore stops that company alone.
+    const row = options.companyId
+      ? await this.licenseRowOfCompany(options.companyId)
+      : await this.licenseRow();
+    // Another company's own licence is proven by its signed database row, not
+    // by the protected state, which still names the installation's first
+    // licence (the same rule a seat for that company follows).
+    if (!(await this.isOtherCompanyLicence(this.prisma, row))) {
+      this.assertLicenseIdentity(row?.licenseId);
+    }
     const used = await this.usedSeats();
     const now = this.clock();
     const store = this.store.current;
@@ -642,7 +656,7 @@ export class LicensingService implements OnModuleInit {
       requestCode: this.requestCodeObject().code,
       serverTime: now.toISOString(),
     };
-    this.lastStatus = { at: now.getTime(), value };
+    this.lastStatus.set(cacheKey, { at: now.getTime(), value });
     return value;
   }
 
@@ -931,7 +945,7 @@ export class LicensingService implements OnModuleInit {
       state.lastSeenAt = now.toISOString();
     });
 
-    this.lastStatus = null;
+    this.lastStatus.clear();
     await this.prisma.licenseEvent.create({
       data: {
         licenseId: payload.licenseId,
@@ -1317,7 +1331,7 @@ export class LicensingService implements OnModuleInit {
         });
       }
     }
-    this.lastStatus = null;
+    this.lastStatus.clear();
     return { reserved: true, alreadyApplied: false, used: used + 1, limit };
   }
 
@@ -1500,7 +1514,7 @@ export class LicensingService implements OnModuleInit {
       });
       this.logger.warn(`Clock check: ${note}`);
     }
-    this.lastStatus = null;
+    this.lastStatus.clear();
   }
 
   /**
@@ -1609,7 +1623,7 @@ export class LicensingService implements OnModuleInit {
           });
         }
       });
-      if (changed) this.lastStatus = null;
+      if (changed) this.lastStatus.clear();
     }
 
     // File and database writes are not a distributed transaction. Import only
@@ -1693,7 +1707,7 @@ export class LicensingService implements OnModuleInit {
         }`,
       },
     });
-    this.lastStatus = null;
+    this.lastStatus.clear();
     return this.status({ fresh: true });
   }
 
@@ -1716,6 +1730,16 @@ export class LicensingService implements OnModuleInit {
   /** True when the licence is enforced. */
   isEnforced(): boolean {
     return this.enforcement === 'enforce';
+  }
+
+  /// The licence a company holds of its own, or the installation's one when the
+  /// company has none yet (an installation licensed as a whole).
+  private async licenseRowOfCompany(companyId: string): Promise<LicenseRow | null> {
+    const own = await this.prisma.licenseInstallation.findFirst({
+      where: { companyId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return own ?? (await this.licenseRow());
   }
 
   private async licenseRow(): Promise<LicenseRow | null> {
