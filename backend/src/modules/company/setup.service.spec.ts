@@ -288,4 +288,22 @@ describe('SetupService seedRoles', () => {
     expect(accountantPermissionIds).not.toContain('sales-create');
     expect(accountantPermissionIds).not.toContain('admin-users');
   });
+
+  it('first-run setup gives ADMIN and ACCOUNTANT exactly what the seed gives (the real permission list)', async () => {
+    const { PERMISSIONS } = await import('../../../prisma/permissions');
+    const { seededRoles } = await import('../../../prisma/role-catalogue');
+    const codes = PERMISSIONS.map(([code]) => code);
+    const permissions = PERMISSIONS.map(([code, , , module]) => ({ id: `id:${code}`, code, module }));
+    const upsert = jest.fn().mockResolvedValue({});
+    const tx = {
+      role: { upsert: jest.fn().mockResolvedValueOnce({ id: 'admin-role' }).mockResolvedValueOnce({ id: 'accountant-role' }) },
+      permission: { findMany: jest.fn().mockResolvedValue(permissions) },
+      rolePermission: { upsert },
+    };
+    await (new SetupService({} as any, {} as any, licensingStub) as any).seedRoles(tx, 'company-1');
+    const given = (roleId: string) => upsert.mock.calls.map(([a]) => a.create).filter((c) => c.roleId === roleId).map((c) => String(c.permissionId).replace('id:', '')).sort();
+    for (const role of seededRoles(codes).filter((r) => r.code === 'ADMIN' || r.code === 'ACCOUNTANT')) {
+      expect(given(role.code === 'ADMIN' ? 'admin-role' : 'accountant-role')).toEqual([...role.permissions].sort());
+    }
+  });
 });

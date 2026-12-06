@@ -1,3 +1,4 @@
+import { seededRoles } from '../../../prisma/role-catalogue';
 import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
 import {
   ConflictException,
@@ -383,17 +384,15 @@ export class SetupService {
         create: { roleId: adminRole.id, permissionId: p.id },
       });
     }
-    // Keep first-run web setup aligned with prisma/seed.ts. Accountants need
-    // the books, parties, stock, and reports, plus read-only invoice access
-    // for reconciliation; invoice creation/posting and administration remain
-    // with the roles chosen by the company owner.
-    const accountantModules = ['accounting', 'parties', 'inventory', 'reports'];
-    const accountantReadOnly = ['sales.invoices.read', 'purchases.invoices.read'];
-    for (const p of all.filter(
-      (permission) =>
-        accountantModules.includes(permission.module) ||
-        accountantReadOnly.includes(permission.code),
-    )) {
+    // First-run setup installs exactly what prisma/seed.ts installs: the accountant's
+    // grants come from the one starter-role list (prisma/role-catalogue.ts), not from
+    // a second copy of the policy. A hand-written copy here had drifted and gave the
+    // accountant every permission of four whole modules (item delete, stock
+    // adjustment, journal approval and more).
+    const accountantPolicy = new Set(
+      seededRoles(all.map((permission) => permission.code)).find((role) => role.code === 'ACCOUNTANT')?.permissions ?? [],
+    );
+    for (const p of all.filter((permission) => accountantPolicy.has(permission.code))) {
       await tx.rolePermission.upsert({
         where: {
           roleId_permissionId: {
