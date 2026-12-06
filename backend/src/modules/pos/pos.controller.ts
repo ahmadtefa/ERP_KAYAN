@@ -30,6 +30,14 @@ export class PosController {
     return this.service.register(user.companyId, user.userId, dto);
   }
 
+  /// A fresh pairing code for a till that lost its first one. Same device,
+  /// same 30 minutes, one use, and the old code stops working.
+  @Post('devices/:id/pairing-code')
+  @RequirePermissions('pos.devices.manage')
+  reissue(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.reissuePairingCode(user.companyId, user.userId, user.isSuperAdmin ? null : user.branchId, id);
+  }
+
   @Post('devices/:id/revoke')
   @RequirePermissions('pos.devices.manage')
   revoke(@CurrentUser() user: AuthUser, @Param('id') id: string) {

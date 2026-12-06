@@ -785,6 +785,41 @@ describe('a cashier at the till', () => {
     expect(t.prisma.customer.findMany).not.toHaveBeenCalled();
   });
 
+  it('reissuing a pairing code keeps the same till and writes a new code that expires', async () => {
+    const t = build();
+    const answer = await t.service.reissuePairingCode(COMPANY, 'admin-1', BRANCH, DEVICE);
+    expect(answer.deviceId).toBe(DEVICE);
+    expect(answer.code).toBe('POS-01');
+    expect(answer.pairingCode).toMatch(/^[0-9A-F]{12}$/);
+    const update = (t.prisma.posDevice.update.mock.calls as unknown as Array<[{ where: { id: string }; data: Record<string, unknown> }]>)[0][0];
+    expect(update.where.id).toBe(DEVICE);
+    expect(update.data.pairingCodeHash).toEqual(expect.any(String));
+    expect(update.data.pairingExpiresAt).toBeInstanceOf(Date);
+    // Same record: a reissue never registers a second till.
+    expect(t.prisma.posDevice.create).not.toHaveBeenCalled();
+    expect(t.audit.record).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'UPDATE',
+      entity: 'pos_devices',
+      entityId: DEVICE,
+    }));
+  });
+
+  it('a revoked till is not given a new pairing code', async () => {
+    const t = build({ device: deviceRow({ revokedAt: new Date('2026-12-01') }) });
+    await expect(t.service.reissuePairingCode(COMPANY, 'admin-1', BRANCH, DEVICE)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_DEVICE_REVOKED' }),
+    });
+    expect(t.prisma.posDevice.update).not.toHaveBeenCalled();
+  });
+
+  it('a till outside the administrator branch is not found, so no code leaks', async () => {
+    const t = build({ device: null });
+    await expect(t.service.reissuePairingCode(COMPANY, 'admin-1', BRANCH, DEVICE)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_DEVICE_NOT_FOUND' }),
+    });
+    expect(t.prisma.posDevice.update).not.toHaveBeenCalled();
+  });
+
   it('every sale keeps its cashier and shift, also when it arrives late', async () => {
     const t = build();
     await t.service.syncSales(COMPANY, USER, {

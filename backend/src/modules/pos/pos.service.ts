@@ -425,6 +425,50 @@ export class PosService {
     return { username: user.username, password, deviceId: device.id };
   }
 
+  /// A new pairing code for a machine that already exists.
+  ///
+  /// The same device record, a fresh code, the same 30 minutes and one use:
+  /// reissuing never creates a second till. The old code stops working the
+  /// moment this one is written, and the issue is audited with who asked.
+  async reissuePairingCode(companyId: string, actorId: string, branchId: string | null, deviceId: string) {
+    const device = await this.prisma.posDevice.findFirst({
+      where: { id: deviceId, companyId, ...(branchId ? { branchId } : {}) },
+      select: { id: true, code: true, revokedAt: true },
+    });
+    if (!device) {
+      throw new NotFoundException({
+        code: 'POS_DEVICE_NOT_FOUND',
+        message: 'لا يوجد جهاز كاشير بهذا الرقم في هذه الشركة. / No such till in this company.',
+      });
+    }
+    if (device.revokedAt) {
+      throw new BadRequestException({
+        code: 'POS_DEVICE_REVOKED',
+        message: 'الجهاز ملغى؛ سجّل جهازًا جديدًا بدل إعادة إصدار كود له. / This till is revoked; register a new one instead of reissuing its code.',
+      });
+    }
+    const pairingCode = randomBytes(6).toString('hex').toUpperCase();
+    const expiresAt = new Date(Date.now() + PAIRING_MINUTES * 60_000);
+    await this.prisma.posDevice.update({
+      where: { id: device.id },
+      data: { pairingCodeHash: this.hash(pairingCode), pairingExpiresAt: expiresAt },
+    });
+    await this.audit.record({
+      companyId,
+      userId: actorId,
+      action: 'UPDATE',
+      entity: 'pos_devices',
+      entityId: device.id,
+      after: { pairingCodeReissued: true, pairingExpiresAt: expiresAt.toISOString() },
+    });
+    return {
+      deviceId: device.id,
+      code: device.code,
+      pairingCode,
+      pairingExpiresAt: expiresAt.toISOString(),
+    };
+  }
+
   async revoke(companyId: string, actorId: string, deviceId: string) {
     const device = await this.prisma.posDevice.findFirst({
       where: { id: deviceId, companyId },
