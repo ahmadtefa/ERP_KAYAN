@@ -97,11 +97,14 @@ const vmReady =
     await recv({ chequeNumber: 'DUP1' });
   });
 
+  // Every collect below passes canApprove: true: the same user types the cheque
+  // and collects it, and in production that user is one who may approve the
+  // receipt it books. Without it the approval rule rightly holds the voucher.
   it('collecting a received cheque posts a receipt that pays the invoice, once', async () => {
     const c: any = await recv({ allocations: [{ salesInvoiceId: INV, amount: '600' }] });
     await expect(svc.act(COMPANY, USER, BRANCH, c.id, 'collect')).rejects.toMatchObject({ response: { code: 'CHEQUE_STATE' } });
     await svc.act(COMPANY, USER, BRANCH, c.id, 'deposit');
-    const done: any = await svc.act(COMPANY, USER, BRANCH, c.id, 'collect', { date: '2026-03-02' });
+    const done: any = await svc.act(COMPANY, USER, BRANCH, c.id, 'collect', { date: '2026-03-02' }, { canApprove: true });
     expect(done.status).toBe('COLLECTED');
     expect(done.voucherId).toBeTruthy();
     const [v] = await query(`SELECT status, kind, amount FROM cash_vouchers WHERE id='${done.voucherId}'`);
@@ -131,10 +134,10 @@ const vmReady =
     // fund the bank first so the payment is covered
     const fund: any = await recv({ amount: '500' });
     await svc.act(COMPANY, USER, BRANCH, fund.id, 'deposit');
-    await svc.act(COMPANY, USER, BRANCH, fund.id, 'collect');
+    await svc.act(COMPANY, USER, BRANCH, fund.id, 'collect', {}, { canApprove: true });
     const c: any = await issued();
     await expect(svc.act(COMPANY, USER, BRANCH, c.id, 'deposit')).rejects.toMatchObject({ response: { code: 'CHEQUE_STATE' } });
-    const done: any = await svc.act(COMPANY, USER, BRANCH, c.id, 'collect');
+    const done: any = await svc.act(COMPANY, USER, BRANCH, c.id, 'collect', {}, { canApprove: true });
     expect(done.status).toBe('COLLECTED');
     const [v] = await query(`SELECT kind, status FROM cash_vouchers WHERE id='${done.voucherId}'`);
     expect(v).toMatchObject({ kind: 'PAYMENT', status: 'POSTED' });
@@ -143,13 +146,13 @@ const vmReady =
   it('a failed booking leaves the cheque as it was and no stray voucher', async () => {
     const c: any = await recv();
     await svc.act(COMPANY, USER, BRANCH, c.id, 'deposit');
-    await expect(svc.act(COMPANY, USER, BRANCH, c.id, 'collect', { cashAccountId: BANK_OFF })).rejects.toBeDefined();
+    await expect(svc.act(COMPANY, USER, BRANCH, c.id, 'collect', { cashAccountId: BANK_OFF }, { canApprove: true })).rejects.toBeDefined();
     const after: any = await svc.findOne(COMPANY, c.id);
     expect(after.status).toBe('DEPOSITED');
     expect(after.voucherId).toBeNull();
     expect((await query(`SELECT count(*)::int AS n FROM cash_vouchers WHERE reference='CHQ ${c.chequeNumber}' AND "deletedAt" IS NULL`))[0].n).toBe(0);
     // and it can still be collected properly afterwards
-    const ok: any = await svc.act(COMPANY, USER, BRANCH, c.id, 'collect');
+    const ok: any = await svc.act(COMPANY, USER, BRANCH, c.id, 'collect', {}, { canApprove: true });
     expect(ok.status).toBe('COLLECTED');
   });
 
@@ -157,8 +160,8 @@ const vmReady =
     const c: any = await recv();
     await svc.act(COMPANY, USER, BRANCH, c.id, 'deposit');
     const results = await Promise.allSettled([
-      svc.act(COMPANY, USER, BRANCH, c.id, 'collect'),
-      svc.act(COMPANY, USER, BRANCH, c.id, 'collect'),
+      svc.act(COMPANY, USER, BRANCH, c.id, 'collect', {}, { canApprove: true }),
+      svc.act(COMPANY, USER, BRANCH, c.id, 'collect', {}, { canApprove: true }),
     ]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     // The loser's draft is cancelled (soft-deleted); exactly one live voucher, and it is posted.

@@ -69,7 +69,9 @@ const vmReady =
       voucherDate,
       amount,
       counterAccountId: EXP,
-    });
+    },
+      // typed by a user who may approve it, as the controller sends in production
+      { canApprove: true });
 
   const payment = (
     n: number,
@@ -83,7 +85,9 @@ const vmReady =
       voucherDate,
       amount,
       counterAccountId: EXP,
-    }, options);
+    },
+      // typed by a user who may approve it, as the controller sends in production
+      { ...options, canApprove: true });
 
   const voucherState = (id: string) =>
     query(`SELECT "voucherNumber", status FROM cash_vouchers WHERE id='${id}'`);

@@ -146,7 +146,9 @@ const vmReady =
 
   it('10 a foreign-currency voucher books company-currency amounts that balance', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const v: any = await vouchers.create(COMPANY, BRANCH, USER, { kind: 'RECEIPT', cashAccountId: BANK_USD, voucherDate: '2026-02-10', amount: '100', counterAccountId: SALES } as never);
+    const v: any = await vouchers.create(COMPANY, BRANCH, USER, { kind: 'RECEIPT', cashAccountId: BANK_USD, voucherDate: '2026-02-10', amount: '100', counterAccountId: SALES } as never,
+      // typed by a user who may approve it, as the controller sends in production
+      { canApprove: true });
     await vouchers.post(COMPANY, USER, v.id);
     expect(await balanceOf(BANK_USD_GL)).toBe('4850.0000');
   });

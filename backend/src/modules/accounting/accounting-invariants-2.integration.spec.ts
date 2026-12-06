@@ -122,7 +122,9 @@ const vmReady =
 
   it('20 a foreign-currency voucher is converted at the dated rate and both sides agree', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const v: any = await vouchers.create(COMPANY, BRANCH, USER, { kind: 'RECEIPT', cashAccountId: BANK_USD, voucherDate: '2026-02-10', amount: '33.33', counterAccountId: SALES } as never);
+    const v: any = await vouchers.create(COMPANY, BRANCH, USER, { kind: 'RECEIPT', cashAccountId: BANK_USD, voucherDate: '2026-02-10', amount: '33.33', counterAccountId: SALES } as never,
+      // typed by a user who may approve it, as the controller sends in production
+      { canApprove: true });
     await vouchers.post(COMPANY, USER, v.id);
     const lines = await query(`SELECT l.debit::text d, l.credit::text c FROM journal_lines l JOIN journal_entries e ON e.id=l."journalEntryId" WHERE e."sourceId"='${v.id}' ORDER BY l.debit DESC`);
     expect(lines).toHaveLength(2);
