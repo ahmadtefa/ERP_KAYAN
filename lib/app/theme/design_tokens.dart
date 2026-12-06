@@ -51,8 +51,8 @@ abstract final class AppColors {
   // Table rows. Two steps so a long list reads line by line instead of as a
   // wall: the stripe is the paler step, the selected row is the accent wash
   // that must stay visible on top of a stripe.
-  static const rowStripe = Color(0xFFF5F7FB);
-  static const rowSelected = Color(0xFFDCE8FB);
+  static const rowStripe = Color(0xFFEDF1F8);
+  static const rowSelected = Color(0xFFD6E5FB);
 
   // Lines.
   static const border = Color(0xFFDADCE0);
@@ -80,8 +80,8 @@ abstract final class AppColors {
   static const darkBorder = Color(0xFF536982);
   static const darkText = Color(0xFFF8FAFC);
   static const darkTextMuted = Color(0xFFCAD5E3);
-  static const darkRowStripe = Color(0xFF283A52);
-  static const darkRowSelected = Color(0xFF37547E);
+  static const darkRowStripe = Color(0xFF2E4157);
+  static const darkRowSelected = Color(0xFF3D5F8E);
 }
 
 /// The one gradient in the product: the navy frame (sidebar, drawer and

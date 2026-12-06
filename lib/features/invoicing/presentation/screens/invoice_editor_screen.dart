@@ -1836,7 +1836,9 @@ class _LinesTable extends StatelessWidget {
                                     labelText: kind.isSales
                                         ? l10n.item
                                         : l10n.item,
-                                    isDense: true,
+                                    // Not dense: the field has to be tall
+                                    // enough for a two-line name, and a dense
+                                    // box clipped the second line.
                                     border: const OutlineInputBorder(),
                                   ),
                                   items: [
