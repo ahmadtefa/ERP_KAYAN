@@ -391,6 +391,14 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     );
   }
 
+  /// What the logo tile shows while the emblem is still decoding.
+  Widget _emblemPlaceholder() => const Center(
+    child: Text(
+      'م',
+      style: TextStyle(color: PosColors.navy, fontSize: 26, fontWeight: FontWeight.w700),
+    ),
+  );
+
   Widget _rail() {
     return Container(
       width: 220,
@@ -408,9 +416,14 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
                   height: 52,
                   padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  // The emblem is decoded a frame or two after the screen
+                  // opens; until then the tile shows the shop's initial, so
+                  // the cashier never sees an empty white square.
                   child: Image.asset(
                     'assets/branding/almarwa-emblem.png',
-                    errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                    frameBuilder: (context, child, frame, wasSync) =>
+                        frame == null ? _emblemPlaceholder() : child,
+                    errorBuilder: (context, error, stack) => _emblemPlaceholder(),
                   ),
                 ),
                 const SizedBox(width: 10),
