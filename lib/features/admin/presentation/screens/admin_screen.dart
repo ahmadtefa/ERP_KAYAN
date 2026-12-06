@@ -2306,7 +2306,7 @@ class _PolicyCheckDialogState extends ConsumerState<_PolicyCheckDialog> {
     } else if (withExtra.isEmpty) {
       content = Text(
         arabic
-            ? 'صلاحيات الأدوار الأساسية مطابقة للسياسة الحالية.'
+            ? 'صلاحيات الأدوار الأساسية مطابقة للمفروض في النسخة الحالية.'
             : 'The starter roles match the current policy.',
         key: const Key('policyCheckClean'),
       );
@@ -2317,7 +2317,7 @@ class _PolicyCheckDialogState extends ConsumerState<_PolicyCheckDialog> {
           children: [
             Text(
               arabic
-                  ? 'الأدوار دي عندها صلاحيات زيادة عن السياسة الحالية. مفيش حاجة اتغيّرت. الإزالة بتتم بضغطة منك فقط.'
+                  ? 'الأدوار دي عندها صلاحيات زيادة عن الصلاحيات المفروضة للمحاسب في النسخة الحالية. مفيش حاجة اتغيّرت. الإزالة بتتم بضغطة منك فقط.'
                   : 'These roles hold permissions beyond the current policy. Nothing has changed. Removal happens only when you press the button.',
             ),
             for (final role in withExtra) ...[

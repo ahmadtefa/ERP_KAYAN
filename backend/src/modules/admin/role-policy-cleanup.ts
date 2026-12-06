@@ -47,6 +47,29 @@ export class RolePolicyCleanup implements OnApplicationBootstrap {
     });
   }
 
+  /// Why the cleanup stopped, in the audit trail (once per reason, so a restart does not repeat it).
+  private async recordSkip(roleId: string, company: string, reason: string, detail: string[]): Promise<void> {
+    if (!this.audit) return;
+    const already = await this.prisma.auditLog.count({
+      where: { companyId: company, entity: 'roles', entityId: roleId, action: 'role.policy_cleanup_skipped', afterJson: { path: ['reason'], equals: reason } },
+    });
+    if (already > 0) return;
+    await this.audit.record({
+      companyId: company,
+      userId: null,
+      action: 'role.policy_cleanup_skipped',
+      entity: 'roles',
+      entityId: roleId,
+      after: {
+        reason,
+        explanation: reason === 'EDITED_BY_HAND'
+          ? 'The accountant role holds permissions beyond the starter policy, but its permissions were edited by hand before, so nothing was removed.'
+          : 'The accountant role holds permissions that neither the starter policy nor the old setup grant explain, so nothing was removed.',
+        permissions: detail,
+      },
+    });
+  }
+
   async run(): Promise<CleanupOutcome[]> {
     const catalogue = PERMISSIONS.map(([code, , , module]) => ({ code, module }));
     const policy = new Set(
@@ -72,12 +95,14 @@ export class RolePolicyCleanup implements OnApplicationBootstrap {
         where: { companyId: company, entity: 'roles', entityId: role.id, action: 'role.permissions_set' },
       });
       if (edits > 0) {
+        await this.recordSkip(role.id, company, 'EDITED_BY_HAND', extras);
         this.logger.warn(`Accountant role of company ${company} was edited by hand (${edits} change(s)); ${extras.length} permission(s) beyond the starter policy left as they are. Review them with GET /admin/roles-policy-check.`);
         outcomes.push({ status: 'skipped', company, reason: 'EDITED_BY_HAND', detail: extras });
         continue;
       }
       const unexplained = held.filter((code) => !policy.has(code) && !oldBroad.has(code)).sort();
       if (unexplained.length > 0) {
+        await this.recordSkip(role.id, company, 'UNEXPLAINED_PERMISSIONS', unexplained);
         this.logger.warn(`Accountant role of company ${company} holds permissions neither the starter policy nor the old setup grant explain (${unexplained.join(', ')}); nothing removed.`);
         outcomes.push({ status: 'skipped', company, reason: 'UNEXPLAINED_PERMISSIONS', detail: unexplained });
         continue;
