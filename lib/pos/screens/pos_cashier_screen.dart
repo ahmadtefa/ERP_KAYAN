@@ -4,6 +4,8 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/theme/design_tokens.dart';
+import '../../shared/widgets/table_stripes.dart';
 import '../pos_cart.dart';
 import '../pos_catalog.dart';
 import '../pos_format.dart';
@@ -25,8 +27,23 @@ class PosColors {
 }
 
 /// The theme the till uses: Lite's blue and green, the bundled Arabic font.
-ThemeData posTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: PosColors.primary).copyWith(
+ThemeData posTheme({bool dark = false}) {
+  // The till's two themes use the same palette as the rest of the program, so
+  // the striped rows, the selected row and the dark pair are the same values
+  // a person sees on every other screen.
+  final scheme = dark
+      ? ColorScheme.fromSeed(
+          seedColor: PosColors.primary,
+          brightness: Brightness.dark,
+        ).copyWith(
+          primary: PosColors.primary,
+          onPrimary: Colors.white,
+          primaryContainer: AppColors.darkRowSelected,
+          onPrimaryContainer: AppColors.darkText,
+          surface: AppColors.darkSurface,
+          surfaceContainerLowest: AppColors.darkBackground,
+        )
+      : ColorScheme.fromSeed(seedColor: PosColors.primary).copyWith(
     primary: PosColors.primary,
     onPrimary: Colors.white,
     primaryContainer: PosColors.soft,
@@ -38,7 +55,9 @@ ThemeData posTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     fontFamily: 'IBMPlexSansArabic',
-    scaffoldBackgroundColor: PosColors.background,
+    scaffoldBackgroundColor: dark
+        ? AppColors.darkBackground
+        : PosColors.background,
   );
 }
 
@@ -100,6 +119,14 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   bool _syncing = false;
   late int _sequence = widget.startSequence;
 
+  /// The line the cashier is working on. It keeps the selected colour, and it
+  /// is the only one that does.
+  int? _selected;
+
+  /// The till opens light; the switch in the rail flips it, and everything on
+  /// the screen follows.
+  bool _dark = false;
+
   @override
   void initState() {
     super.initState();
@@ -144,11 +171,18 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
       _cart.add(item);
       _scan.clear();
       _results = const <PosItem>[];
+      _selected = null;
     });
     _refocus();
   }
 
   void _submit(String text) {
+    // An empty Enter (or a press of the button with an empty box) adds
+    // nothing and says nothing; the cursor simply stays in the box.
+    if (text.trim().isEmpty) {
+      _refocus();
+      return;
+    }
     final exact = widget.catalog.exact(text);
     if (exact != null) {
       _addItem(exact);
@@ -209,6 +243,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     setState(() {
       _cart = PosCart();
       _results = const <PosItem>[];
+      _selected = null;
     });
     _refocus();
     unawaited(_runSync());
@@ -256,6 +291,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     setState(() {
       _held.add(_cart);
       _cart = PosCart();
+      _selected = null;
     });
     _refocus();
   }
@@ -282,7 +318,12 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
         ],
       ),
     );
-    if (sure ?? false) setState(_cart.clear);
+    if (sure ?? false) {
+      setState(() {
+        _cart.clear();
+        _selected = null;
+      });
+    }
     _refocus();
   }
 
@@ -291,7 +332,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Theme(
-        data: posTheme(),
+        data: posTheme(dark: _dark),
         child: CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.f2): () => unawaited(_pay()),
@@ -315,8 +356,6 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               if (_online == false) _offlineBar(),
-                              _scanBox(),
-                              const SizedBox(height: 8),
                               Expanded(
                                 child: Card(
                                   margin: EdgeInsets.zero,
@@ -324,6 +363,11 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
                                   child: _results.isNotEmpty ? _resultsList() : _cartTable(),
                                 ),
                               ),
+                              // Pinned under the table: in a long invoice the
+                              // cashier no longer scrolls up to add the next
+                              // item. Enter adds, and the cursor comes back.
+                              const SizedBox(height: 8),
+                              _addBar(),
                             ],
                           ),
                         ),
@@ -399,6 +443,19 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
             ),
           ),
           const Spacer(),
+          TextButton.icon(
+            key: const Key('themeToggle'),
+            onPressed: () => setState(() => _dark = !_dark),
+            icon: Icon(
+              _dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              size: 20,
+              color: const Color(0xFFB9C6D8),
+            ),
+            label: Text(
+              _dark ? 'الوضع النهاري' : 'الوضع الليلي',
+              style: const TextStyle(color: Color(0xFFB9C6D8), fontSize: 14),
+            ),
+          ),
           Container(
             color: PosColors.navyDeep,
             padding: const EdgeInsets.all(14),
@@ -457,8 +514,12 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     return Text('متصل$when · $pending معلّقة', key: const Key('status'), style: const TextStyle(fontSize: 14, color: PosColors.money));
   }
 
-  Widget _scanBox() {
+  /// The add bar under the table: the box, the button, and the connection
+  /// line, in one strip that never scrolls away.
+  Widget _addBar() {
+    final scheme = Theme.of(context).colorScheme;
     return Card(
+      key: const Key('addBar'),
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -475,12 +536,25 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
                   hintText: 'امسح الباركود أو اكتب اسم الصنف ثم Enter',
                   prefixIcon: const Icon(Icons.qr_code_scanner, size: 30),
                   filled: true,
-                  fillColor: PosColors.background,
+                  fillColor: scheme.surfaceContainerLowest,
                   contentPadding: const EdgeInsets.symmetric(vertical: 16),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 onChanged: _typing,
                 onSubmitted: _submit,
+              ),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              height: 56,
+              child: FilledButton.icon(
+                key: const Key('addItem'),
+                onPressed: () => _submit(_scan.text),
+                icon: const Icon(Icons.add, size: 24),
+                label: const Text(
+                  'إضافة صنف',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -515,7 +589,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     return Column(
       children: [
         Container(
-          color: PosColors.soft,
+          color: Theme.of(context).colorScheme.primaryContainer,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: const Row(
             children: [
@@ -542,66 +616,83 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
               : ListView.separated(
                   key: const Key('lines'),
                   itemCount: lines.length,
-                  separatorBuilder: (context, index) => const Divider(height: 1),
-                  itemBuilder: (context, index) => _lineRow(lines[index], index),
+                  separatorBuilder: (context, index) =>
+                      const Divider(height: 1),
+                  itemBuilder: (context, index) =>
+                      _lineRow(context, lines[index], index),
                 ),
         ),
       ],
     );
   }
 
-  Widget _lineRow(PosCartLine line, int index) {
-    return Container(
-      color: index.isEven ? null : const Color(0xFFFAFBFC),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: Row(
-        children: [
-          Expanded(child: Text(line.item.nameAr, style: const TextStyle(fontSize: 18), overflow: TextOverflow.ellipsis)),
-          SizedBox(
-            width: 200,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton.filledTonal(
-                  key: Key('plus-${line.item.id}'),
-                  tooltip: 'زيادة',
-                  icon: const Icon(Icons.add),
-                  onPressed: () {
-                    setState(() => _cart.setQuantity(line.item.id, line.quantity + Decimal.one));
-                    _refocus();
-                  },
-                ),
-                SizedBox(
-                  width: 52,
-                  child: Text(
-                    posQuantity(line.quantity),
-                    key: Key('qty-${line.item.id}'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+  Widget _lineRow(BuildContext context, PosCartLine line, int index) {
+    // The context here is the one under this screen's Theme, so the stripe
+    // follows the theme the cashier is looking at, light or dark.
+    final selected = _selected == index;
+    return InkWell(
+      key: Key('line-${line.item.id}'),
+      onTap: () => setState(() => _selected = index),
+      child: Container(
+        // The shared stripe, with the selected line over it: the same two
+        // colours the rest of the program uses, in both themes.
+        color: TableRowTint.of(context, index, selected: selected),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                line.item.nameAr,
+                // No ellipsis anywhere: a long name wraps and the row grows.
+                style: const TextStyle(fontSize: 18),
+              ),
+            ),
+            SizedBox(
+              width: 200,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton.filledTonal(
+                    key: Key('plus-${line.item.id}'),
+                    tooltip: 'زيادة',
+                    icon: const Icon(Icons.add),
+                    onPressed: () {
+                      setState(() => _cart.setQuantity(line.item.id, line.quantity + Decimal.one));
+                      _refocus();
+                    },
                   ),
-                ),
-                IconButton.filledTonal(
-                  key: Key('minus-${line.item.id}'),
-                  tooltip: 'نقص',
-                  icon: const Icon(Icons.remove),
-                  onPressed: () {
-                    setState(() => _cart.setQuantity(line.item.id, line.quantity - Decimal.one));
-                    _refocus();
-                  },
-                ),
-              ],
+                  SizedBox(
+                    width: 52,
+                    child: Text(
+                      posQuantity(line.quantity),
+                      key: Key('qty-${line.item.id}'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    key: Key('minus-${line.item.id}'),
+                    tooltip: 'نقص',
+                    icon: const Icon(Icons.remove),
+                    onPressed: () {
+                      setState(() => _cart.setQuantity(line.item.id, line.quantity - Decimal.one));
+                      _refocus();
+                    },
+                  ),
+                ],
+              ),
             ),
-          ),
-          SizedBox(width: 110, child: Text(posMoney(line.item.price), textAlign: TextAlign.center)),
-          SizedBox(
-            width: 120,
-            child: Text(
-              posMoney(line.total),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+            SizedBox(width: 110, child: Text(posMoney(line.item.price), textAlign: TextAlign.center)),
+            SizedBox(
+              width: 120,
+              child: Text(
+                posMoney(line.total),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
