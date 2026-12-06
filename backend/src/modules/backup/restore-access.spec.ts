@@ -1,3 +1,5 @@
+import { PERMISSIONS } from '../../../prisma/permissions';
+import { seededRoles } from '../../../prisma/role-catalogue';
 import { reconcileRestoredAccess } from './restore-access';
 
 /// The repair that runs after every restore. Its one promise: a company
@@ -125,5 +127,25 @@ describe('reconcileRestoredAccess', () => {
     const result = await reconcileRestoredAccess(client, companyId);
     expect(result.superAdminPromoted).toBeNull();
     expect(updates).toEqual([]);
+  });
+
+  it('gives ADMIN and ACCOUNTANT exactly what a new installation gets, no more and no less', async () => {
+    const codes = PERMISSIONS.map(([code]) => code);
+    const grants: Array<{ roleId: string; permissionId: string }> = [];
+    const client = {
+      permission: { findMany: jest.fn(async () => PERMISSIONS.map(([code, , , module]) => ({ id: `id:${code}`, code, module }))) },
+      role: { findMany: jest.fn(async () => [{ id: 'role-admin', code: 'ADMIN' }, { id: 'role-acct', code: 'ACCOUNTANT' }, { id: 'role-custom', code: 'MY_ROLE' }]) },
+      rolePermission: { createMany: jest.fn(async (a: { data: Array<{ roleId: string; permissionId: string }> }) => { grants.push(...a.data); return { count: a.data.length }; }) },
+      user: { count: jest.fn(async () => 1), findFirst: jest.fn(async () => null), update: jest.fn() },
+      userRole: { findFirst: jest.fn(async () => null), create: jest.fn() },
+    };
+    await reconcileRestoredAccess(client as never, companyId);
+    for (const definition of seededRoles(codes).filter((r) => r.code === 'ADMIN' || r.code === 'ACCOUNTANT')) {
+      const roleId = definition.code === 'ADMIN' ? 'role-admin' : 'role-acct';
+      const given = grants.filter((g) => g.roleId === roleId).map((g) => g.permissionId.replace('id:', '')).sort();
+      expect(given).toEqual([...definition.permissions].sort());
+    }
+    // a company's own role is never topped up
+    expect(grants.some((g) => g.roleId === 'role-custom')).toBe(false);
   });
 });

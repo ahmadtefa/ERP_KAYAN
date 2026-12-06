@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 
+import { seededRoles } from '../../../prisma/role-catalogue';
+
 /**
  * Access repair after a restore — shared by the company JSON restore and
  * the full PostgreSQL restore.
@@ -60,30 +62,22 @@ export async function reconcileRestoredAccess(
     select: { id: true, code: true },
   });
 
-  // Mirrors the starter policy in prisma/seed.ts and the first-run setup:
-  // the accountant keeps the books, the parties, the stock, the cash and
-  // the reports, and reads sales/purchase invoices for reconciliation.
-  const accountantModules = [
-    'accounting',
-    'parties',
-    'inventory',
-    'cash',
-    'reports',
-  ];
-  const accountantExtra = ['sales.invoices.read', 'purchases.invoices.read'];
+  // The starter policy is the one list prisma/seed.ts installs on a fresh company
+  // (prisma/role-catalogue.ts). Using the same function here is what makes a
+  // restored company and a new installation hold exactly the same grants for
+  // ADMIN and ACCOUNTANT. A second hand-written copy of the policy had drifted:
+  // it gave the accountant every permission of five whole modules, 57 more than
+  // the seed does.
+  const policy = new Map(
+    seededRoles(catalogue.map((permission) => permission.code))
+      .filter((definition) => definition.code === 'ADMIN' || definition.code === 'ACCOUNTANT')
+      .map((definition) => [definition.code, new Set(definition.permissions)] as const),
+  );
 
   let grantsAdded = 0;
   for (const role of roles) {
-    const wanted =
-      role.code === 'ADMIN'
-        ? catalogue
-        : role.code === 'ACCOUNTANT'
-          ? catalogue.filter(
-              (permission) =>
-                accountantModules.includes(permission.module) ||
-                accountantExtra.includes(permission.code),
-            )
-          : [];
+    const allowed = policy.get(role.code);
+    const wanted = allowed ? catalogue.filter((permission) => allowed.has(permission.code)) : [];
     if (wanted.length === 0) continue;
     const created = await tx.rolePermission.createMany({
       data: wanted.map((permission) => ({
