@@ -617,6 +617,42 @@ export class PosService {
     }));
   }
 
+  /// The company's customers, for the till to copy and show to a cashier whose
+  /// owner allowed it. Read only on the till: its own customers are what its
+  /// invoices are sold on, and nothing here changes them.
+  private async customerRoster(companyId: string, sinceDate: Date | null) {
+    const rows = await this.prisma.customer.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        ...(sinceDate ? { updatedAt: { gt: sinceDate } } : {}),
+      },
+      orderBy: { code: 'asc' },
+      select: {
+        id: true,
+        code: true,
+        nameAr: true,
+        nameEn: true,
+        phone: true,
+        isActive: true,
+        creditLimit: true,
+        paymentTermDays: true,
+        updatedAt: true,
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      nameAr: row.nameAr,
+      nameEn: row.nameEn,
+      phone: row.phone,
+      isActive: row.isActive,
+      creditLimit: row.creditLimit.toFixed(4),
+      paymentTermDays: row.paymentTermDays,
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  }
+
   // ───────────────────────────────────────────────────────── bootstrap ──
 
   /// Everything the till needs to sell with no network: the catalogue, the
@@ -660,6 +696,7 @@ export class PosService {
         customerId: device.customerId, allowOverIssue: device.allowOverIssue,
       },
       cashiers: await this.cashierRoster(companyId, device),
+      customers: await this.customerRoster(companyId, sinceDate),
       company: { id: companyId, nameAr: company?.nameAr ?? '', nameEn: company?.nameEn ?? '', currency: company?.currency ?? 'EGP' },
       /// What the shelf held when the machine last asked. A snapshot, not a
       /// promise: the till keeps selling and the difference is settled at sync.

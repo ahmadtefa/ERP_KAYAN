@@ -765,6 +765,17 @@ describe('a cashier at the till', () => {
     expect(JSON.stringify(answer.cashiers)).not.toMatch(/passwordHash/);
   });
 
+  it('the bootstrap carries the company customers for the till to copy, read only', async () => {
+    const t = build({
+      item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) },
+      customerRows: [{ id: 'cust-1', code: 'C-1', nameAr: 'أحمد', nameEn: 'Ahmed', phone: '0100 123 4567', isActive: true, creditLimit: D(5000), paymentTermDays: 30, updatedAt: new Date('2026-12-01') }],
+    });
+    const boot = (await t.service.bootstrap(COMPANY, USER)) as unknown as { customers: Array<Record<string, unknown>> };
+    expect(boot.customers).toEqual([
+      expect.objectContaining({ id: 'cust-1', code: 'C-1', phone: '0100 123 4567', creditLimit: '5000.0000' }),
+    ]);
+  });
+
   it('reissuing a pairing code keeps the same till and writes a new code that expires', async () => {
     const t = build();
     const answer = await t.service.reissuePairingCode(COMPANY, 'admin-1', BRANCH, DEVICE);
