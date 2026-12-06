@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { AuditLogsController } from './audit-logs.controller';
 import { AuditLogsService } from './audit-logs.service';
 import { RoleCatalogueBootstrap } from './role-catalogue.bootstrap';
+import { RolePolicyCleanup } from './role-policy-cleanup';
 import { RolesController } from './roles.controller';
 import { RolesService } from './roles.service';
 import { UsersController } from './users.controller';
@@ -25,6 +26,7 @@ import { UsersService } from './users.service';
     RolesService,
     AuditLogsService,
     RoleCatalogueBootstrap,
+    RolePolicyCleanup,
   ],
   exports: [UsersService, RolesService, RoleCatalogueBootstrap],
 })

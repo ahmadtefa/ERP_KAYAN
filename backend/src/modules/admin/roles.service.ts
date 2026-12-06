@@ -85,8 +85,10 @@ export class RolesService {
         const wanted = policy.get(role.code) ?? new Set<string>();
         const held = new Set(role.rolePermissions.map((rp) => rp.permission.code));
         return {
+          id: role.id,
           code: role.code,
           nameAr: role.nameAr,
+          permissions: [...held].sort(),
           extra: [...held].filter((code) => !wanted.has(code)).sort(),
           missing: [...wanted].filter((code) => !held.has(code)).sort(),
         };
