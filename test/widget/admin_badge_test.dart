@@ -33,6 +33,7 @@ class _BadgeApi extends ApiClient {
           'fullNameEn': 'Cashier',
           'fullNameAr': 'كاشير',
           'isActive': true,
+          'hasBadge': true,
           'extraPermissions': <String>[],
           'branches': <Object>[],
           'roles': <Object>[],
@@ -70,7 +71,20 @@ const _user = AppUser(
   isSuperAdmin: true,
 );
 
-Future<void> _screen(WidgetTester tester, _BadgeApi api) async {
+/// Manages users but may not set passwords, so may not set badges either.
+const _userManager = AppUser(
+  id: 'u3',
+  username: 'u3',
+  fullName: 'Manager',
+  companyId: 'company',
+  permissions: ['admin.users.manage', 'admin.roles.manage'],
+);
+
+Future<void> _screen(
+  WidgetTester tester,
+  _BadgeApi api, {
+  AppUser user = _user,
+}) async {
   tester.view.physicalSize = const Size(1700, 1200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -79,7 +93,7 @@ Future<void> _screen(WidgetTester tester, _BadgeApi api) async {
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
-        currentUserProvider.overrideWithValue(_user),
+        currentUserProvider.overrideWithValue(user),
       ],
       child: MaterialApp(
         locale: const Locale('en'),
@@ -129,5 +143,16 @@ void main() {
       isNot(contains('password')),
       reason: 'the badge must never touch the password route',
     );
+    expect(find.text('The badge was removed.'), findsOneWidget);
+  });
+
+  testWidgets('without the password permission neither button is offered', (
+    tester,
+  ) async {
+    final api = _BadgeApi();
+    await _screen(tester, api, user: _userManager);
+    expect(find.text('cashier'), findsOneWidget);
+    expect(find.byKey(const Key('badge-u2')), findsNothing);
+    expect(find.byKey(const Key('password-u2')), findsNothing);
   });
 }

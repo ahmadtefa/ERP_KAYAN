@@ -723,6 +723,10 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
     // The user form and the permission dialogs read the roles list and the
     // permission catalogue, which belong to the roles permission.
     final canRoles = ref.watch(currentUserProvider)?.can('admin.roles.manage') ?? false;
+    // A badge signs a cashier in at a till, so it needs the same permission as
+    // a password. A button that is always refused is worse than no button.
+    final canPassword =
+        ref.watch(currentUserProvider)?.can('admin.users.password') ?? false;
 
     return ModuleScaffold(
       title: l10n.users,
@@ -811,11 +815,14 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
               icon: const Icon(Icons.visibility_outlined, size: 20),
               onPressed: _busy ? null : () => _showEffectivePermissions(row),
             ),
+            if (canPassword)
             IconButton(
+              key: Key('password-${row['id']}'),
               tooltip: l10n.changePassword,
               icon: const Icon(Icons.key_outlined, size: 20),
               onPressed: _busy ? null : () => _changePassword(row),
             ),
+            if (canPassword)
             IconButton(
               key: Key('badge-${row['id']}'),
               tooltip: l10n.changeBadge,
