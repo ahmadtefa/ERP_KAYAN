@@ -1,11 +1,12 @@
 import type { Type } from '@nestjs/common';
 
-/// Point of sale is an add-on. A KAYAN-only install must behave exactly as it
-/// did before the till existed, so the module (its routes, its service, its
-/// notification jobs) is only loaded when the installation turns it on with
-/// `POS_ENABLED=true`. Off is the default: no /pos route exists, nothing runs.
+/// Point of sale ships on. The till screen is part of the office menu, so the
+/// routes behind it have to exist: a menu item that answers 404 is worse than a
+/// route nobody opened. An installation that wants KAYAN without the till says
+/// `POS_ENABLED=false`, and then no /pos route exists and nothing runs.
 export function isPosEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return String(env.POS_ENABLED ?? '').trim().toLowerCase() === 'true';
+  const flag = String(env.POS_ENABLED ?? '').trim().toLowerCase();
+  return !(flag === 'false' || flag === '0' || flag === 'off' || flag === 'no');
 }
 
 export function posModules(env: NodeJS.ProcessEnv = process.env): Type<unknown>[] {

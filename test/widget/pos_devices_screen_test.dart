@@ -14,11 +14,15 @@ import 'test_harness.dart';
 /// A till list shaped exactly like `PosService.list`, plus the two lists the
 /// registration form chooses from.
 class _PosApi extends ApiClient {
-  _PosApi()
+  _PosApi({this.empty = false})
     : super(
         AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
         FakeTokenStore(),
       );
+
+  /// A company that has never registered a till: the server answers with an
+  /// empty page, and the screen must say so instead of showing a failure.
+  final bool empty;
 
   final posts = <String>[];
   final postBodies = <(String, Object?)>[];
@@ -30,6 +34,7 @@ class _PosApi extends ApiClient {
   }) async {
     switch (path) {
       case '/pos/devices':
+        if (empty) return const [];
         return [
           {
             'id': 'dev-1',
@@ -165,6 +170,19 @@ void main() {
     // one has talked to us, the other has not
     expect(find.text('Paired'), findsOneWidget);
     expect(find.text('Registered, not paired'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a company with no till says so instead of showing a failure', (
+    tester,
+  ) async {
+    await pump(tester, _PosApi(empty: true), locale: const Locale('ar'));
+    expect(
+      find.textContaining('مفيش أجهزة مسجّلة'),
+      findsOneWidget,
+    );
+    // the failure the screen used to show when the server had no /pos route
+    expect(find.textContaining('لم يتم العثور على السجل المطلوب'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

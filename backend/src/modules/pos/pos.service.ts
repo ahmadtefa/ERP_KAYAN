@@ -555,8 +555,11 @@ export class PosService {
     const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((row) => [row.id, row]));
     const wh = byId(warehouses);
     const ca = byId(accounts);
+    // The office list client reads `items` and `total`, and a company with no
+    // till yet is an empty page, not a missing record: 200 with an empty list.
     return {
-      rows: rows.map((row) => ({
+      total: rows.length,
+      items: rows.map((row) => ({
         ...row,
         warehouseCode: wh.get(row.warehouseId)?.code ?? null,
         warehouseNameAr: wh.get(row.warehouseId)?.nameAr ?? null,

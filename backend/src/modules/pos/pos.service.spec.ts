@@ -117,6 +117,8 @@ function build(options: {
       ]),
       findFirst: jest.fn(async () => ({ id: WAREHOUSE, isActive: true })),
     },
+    // The cash boxes and banks a till sells and banks into, named for the list.
+    cashAccount: { findMany: jest.fn(async () => []) },
     permission: { findMany: jest.fn(async () => [{ id: 'p-read' }, { id: 'p-create' }, { id: 'p-post' }]) },
     userPermission: { create: jest.fn(async () => ({})) },
     customer: {
@@ -975,5 +977,10 @@ describe('what a till may do to stock', () => {
     await t.service.bootstrap(COMPANY, USER);
     expect(t.prisma.userWarehouseAccess.create).not.toHaveBeenCalled();
     expect(t.prisma.userPermission.create).not.toHaveBeenCalled();
+  });
+  it('a company with no till yet is an empty page, not a missing record', async () => {
+    const t = build();
+    const page = await t.service.list(COMPANY, null);
+    expect(page).toEqual({ items: [], total: 0 });
   });
 });
