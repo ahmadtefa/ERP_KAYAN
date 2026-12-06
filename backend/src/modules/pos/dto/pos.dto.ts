@@ -101,6 +101,9 @@ export class SyncPosSalesDto {
   /// One key per sync request, so a request replayed after a timeout is
   /// recognised instead of counted twice.
   @IsString() @Length(1, 120) batchKey!: string;
+  /// The till program's own version. A machine older than the minimum this
+  /// company accepts is refused here as well as on the machine itself.
+  @IsOptional() @IsString() @Length(1, 20) clientVersion?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosSaleDto)
   sales!: PosSaleDto[];
 }
@@ -133,6 +136,8 @@ export class PosReturnDto {
 
 export class SyncPosReturnsDto {
   @IsString() @Length(1, 120) batchKey!: string;
+  /// The till program's own version, as on a sale sync.
+  @IsOptional() @IsString() @Length(1, 20) clientVersion?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosReturnDto)
   returns!: PosReturnDto[];
 }

@@ -7,6 +7,7 @@ import * as argon2 from 'argon2';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { badgeHash } from '../../common/security/badge-code';
+import { APP_VERSION, compareVersions, tillTooOldMessage } from '../../common/version';
 import { AuthService } from '../auth/auth.service';
 import { ROLE_CATALOGUE } from '../../../prisma/role-catalogue';
 import { CashVouchersService } from '../cash/cash-vouchers.service';
@@ -728,8 +729,36 @@ export class PosService {
         isActive: row.isActive && row.deletedAt === null,
         updatedAt: row.updatedAt.toISOString(),
       })),
+      /// The till compares its own program against these two: a machine older
+      /// than the minimum stops selling and syncing until it is updated.
+      serverVersion: APP_VERSION,
+      minClientVersion: await this.minTillVersion(companyId),
       serverTime: new Date().toISOString(),
     };
+  }
+
+  /// The oldest till this company accepts. Empty setting: this server's own
+  /// version, so an installation accepts the tills built with its release.
+  private async minTillVersion(companyId: string): Promise<string> {
+    const setting = await this.prisma.companySetting.findUnique({
+      where: { companyId },
+      select: { posMinClientVersion: true },
+    });
+    const stated = setting?.posMinClientVersion?.trim();
+    return stated ? stated : APP_VERSION;
+  }
+
+  /// A till that names its program version and is older than the minimum is
+  /// refused with the approved sentence (409 v5.21, row 77), before anything
+  /// is recorded. A till that names nothing is not refused here: the machine
+  /// itself stops selling, and an older build cannot know this rule.
+  private async assertTillVersion(companyId: string, clientVersion?: string) {
+    const named = String(clientVersion ?? '').trim();
+    if (!named) return;
+    const minimum = await this.minTillVersion(companyId);
+    if (compareVersions(named, minimum) < 0) {
+      throw new ConflictException({ code: 'POS_VERSION_MISMATCH', message: tillTooOldMessage(named, APP_VERSION) });
+    }
   }
 
   // ──────────────────────────────────────────────────────────── sales ──
@@ -742,6 +771,7 @@ export class PosService {
   /// not dropped, because the customer has already paid and walked out.
   async syncSales(companyId: string, userId: string, dto: SyncPosSalesDto) {
     const device = await this.deviceOf(userId, companyId);
+    await this.assertTillVersion(companyId, dto.clientVersion);
 
     await this.recordBatch(companyId, device, dto);
 
@@ -802,6 +832,7 @@ export class PosService {
   /// Every return carries its own key, so a resend books nothing twice.
   async syncReturns(companyId: string, userId: string, dto: SyncPosReturnsDto) {
     const device = await this.deviceOf(userId, companyId);
+    await this.assertTillVersion(companyId, dto.clientVersion);
     const results: PosReturnResult[] = [];
     for (const row of dto.returns) {
       results.push(await this.syncReturnOne(companyId, device, userId, row));

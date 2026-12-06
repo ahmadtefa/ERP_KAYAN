@@ -69,6 +69,23 @@ void main() {
         ProviderScope(
           overrides: [
             apiClientProvider.overrideWithValue(api),
+            // The item picker reads the catalogue itself, so the same one
+            // item is offered there.
+            itemsProvider.overrideWith(
+              (ref) async => [
+                {
+                  'id': 'item-1',
+                  'code': 'ITEM-1',
+                  'nameEn': 'Tracked item',
+                  'nameAr': 'صنف مخزني',
+                  'unit': 'piece',
+                  'isActive': true,
+                  'isStockTracked': true,
+                  'taxRate': '0.0000',
+                  'purchasePrice': '10.0000',
+                },
+              ],
+            ),
             activeItemsProvider.overrideWith(
               (ref) async => [
                 {
@@ -122,17 +139,24 @@ void main() {
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
 
+      // Two dropdowns: the supplier and the line's unit. The item is a plain
+      // field on purpose (the closed box shows the name on two full lines),
+      // so it is not one of them.
       final dropdowns = find.byType(DropdownButtonFormField<String>);
-      expect(dropdowns, findsNWidgets(3));
+      expect(dropdowns, findsNWidgets(2));
       expect(find.byKey(const ValueKey('line-unit-0')), findsOneWidget);
       await tester.tap(dropdowns.at(0));
       await tester.pumpAndSettle();
       await tester.tap(find.text('SUP-1 — Test supplier').last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+      // The item is chosen from the picker the search button opens: the field
+      // itself is a plain box, not a dropdown.
+      await tester.tap(find.byIcon(Icons.search).last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('ITEM-1 — Tracked item').last);
+      // The picker's row action is the last button in the dialog; its label
+      // is the same word as the search button's tooltip, in either language.
+      await tester.tap(find.byType(TextButton).last);
       await tester.pumpAndSettle();
 
       // A fixed invoice-wide discount travels independently of landed costs:

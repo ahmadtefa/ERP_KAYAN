@@ -788,6 +788,12 @@ model CompanySetting {
   /// app hides those screens. Reversible at any time by an administrator.
   editionMode String @default("FULL") @db.VarChar(32)
 
+  /// The oldest till program this company accepts, as a dotted version. A
+  /// machine older than this stops selling and syncing until it is updated;
+  /// empty means the server's own version, so an installation that never sets
+  /// it accepts exactly the tills built with its own release.
+  posMinClientVersion String? @db.VarChar(20)
+
   /// Largest discount a sales line may carry, in percent.
   maxDiscountPercent Decimal @default(100) @db.Decimal(9, 4)
 

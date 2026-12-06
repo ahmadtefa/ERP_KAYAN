@@ -154,6 +154,7 @@ function build(options: {
       findMany: jest.fn(async () => []),
     },
     company: { findFirst: jest.fn(async () => ({ nameAr: 'شركة', nameEn: 'Co', currency: 'EGP' })) },
+    companySetting: { findUnique: jest.fn(async () => ({ posMinClientVersion: null })) },
     $transaction: jest.fn(async (input: unknown) =>
       typeof input === 'function' ? (input as (t: typeof tx) => unknown)(tx) : Promise.all(input as Array<Promise<unknown>>),
     ),
