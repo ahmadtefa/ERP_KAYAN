@@ -126,6 +126,7 @@ describe('the company backup covers every table that belongs to a company', () =
       'stockTransferAction',
       'orderCreationRequest',
       'userProfilePhoto',
+      'posReturn', // a till return and the credit note it became
     ]) {
       expect(listed).toContain(model);
     }

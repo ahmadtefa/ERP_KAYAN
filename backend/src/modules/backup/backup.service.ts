@@ -357,6 +357,8 @@ export const TABLES: TableSpec[] = [
   { model: 'posDevice', scope: 'company' },
   { model: 'posSale', scope: 'company' },
   { model: 'posSyncBatch', scope: 'company' },
+  // A till return keeps the money it handed back and the credit note it became.
+  { model: 'posReturn', scope: 'company' },
   { model: 'documentSequence', scope: 'company' },
   { model: 'auditLog', scope: 'company' },
 ];
