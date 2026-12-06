@@ -105,6 +105,38 @@ export class SyncPosSalesDto {
   sales!: PosSaleDto[];
 }
 
+/// One line of a return: the goods coming back, in the unit the receipt sold
+/// them in. The server matches it to the invoice line it came from, so the
+/// till never has to know the office's own line ids.
+export class PosReturnLineDto {
+  @IsUUID() itemId!: string;
+  /// The quantity being returned, in the sale's own unit.
+  @IsString() quantity!: string;
+}
+
+export class PosReturnDto {
+  /// `<device code>-R<till sequence>`, chosen on the machine before printing.
+  @IsString() @Length(1, 120) clientKey!: string;
+  /// The sale's own key, as printed on the receipt it returns.
+  @IsString() @Length(1, 120) saleClientKey!: string;
+  /// The till's clock, kept beside the office's document date.
+  @IsDateString() returnedAt!: string;
+  @IsOptional() @IsString() @MaxLength(200) reason?: string;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  /// What the till handed back, as it handed it back. Recorded with the
+  /// return; the credit note itself is the office's document.
+  @IsOptional() @IsString() @Matches(/^\d{1,12}(\.\d{1,4})?$/) cashAmount?: string;
+  @IsOptional() @IsString() @Matches(/^\d{1,12}(\.\d{1,4})?$/) cardAmount?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosReturnLineDto)
+  lines!: PosReturnLineDto[];
+}
+
+export class SyncPosReturnsDto {
+  @IsString() @Length(1, 120) batchKey!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosReturnDto)
+  returns!: PosReturnDto[];
+}
+
 /// A cashier signs in on a till with a real KAYAN account.
 export class PosCashierSignInDto {
   @IsString() @Length(1, 120) username!: string;

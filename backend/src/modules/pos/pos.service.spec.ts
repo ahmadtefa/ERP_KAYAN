@@ -213,6 +213,7 @@ function build(options: {
     audit as never,
     cashVouchers as never,
     auth as never,
+    {} as never,
   );
   return { service, prisma, sales, auth, stockDocuments, notifications, audit, tx, cashVouchers };
 }
@@ -392,7 +393,7 @@ describe('pairing a till', () => {
       ),
     };
     const audit = { record: jest.fn(async () => undefined) };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, audit as never, {} as never, {} as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, audit as never, {} as never, {} as never, {} as never);
 
     const answer = await service.pair({ deviceCode: 'pos-01', pairingCode: 'abc12345' });
     expect(answer.username).toBe('pos-pos-01');
@@ -410,7 +411,7 @@ describe('pairing a till', () => {
         ]),
       },
     };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never, {} as never);
     await expect(service.pair({ deviceCode: 'POS-01', pairingCode: 'WRONGCODE' })).rejects.toMatchObject({
       response: { code: 'POS_PAIRING_INVALID' },
     });
@@ -430,7 +431,7 @@ describe('revoking a till', () => {
         typeof input === 'function' ? (input as (t: unknown) => unknown)({}) : Promise.all(input as Array<Promise<unknown>>),
       ),
     };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never, {} as never);
 
     await expect(service.revoke(COMPANY, 'admin-1', DEVICE)).resolves.toEqual({ id: DEVICE, revoked: true });
     expect(prisma.user.update).toHaveBeenCalledWith(
@@ -493,7 +494,7 @@ describe('one wrong sale in a batch', () => {
 describe('guessing a pairing code', () => {
   it('is stopped after ten wrong codes for one machine', async () => {
     const prisma = { posDevice: { findMany: jest.fn(async () => []) } };
-    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never);
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never, {} as never);
     for (let attempt = 0; attempt < 10; attempt += 1) {
       await expect(service.pair({ deviceCode: 'POS-09', pairingCode: 'WRONGCODE1' }, '10.0.0.5')).rejects.toMatchObject({
         response: { code: 'POS_PAIRING_INVALID' },

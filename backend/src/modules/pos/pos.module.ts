@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module';
 import { CashModule } from '../cash/cash.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ReturnsModule } from '../returns/returns.module';
 import { SalesModule } from '../sales/sales.module';
 import { PosController } from './pos.controller';
 import { PosService } from './pos.service';
@@ -13,7 +14,7 @@ import { PosService } from './pos.service';
 /// company allows it to do, and hands the document to the services that
 /// already know how to raise and post it.
 @Module({
-  imports: [AuthModule, CashModule, SalesModule, InventoryModule, NotificationsModule],
+  imports: [AuthModule, CashModule, SalesModule, ReturnsModule, InventoryModule, NotificationsModule],
   controllers: [PosController],
   providers: [PosService],
   exports: [PosService],

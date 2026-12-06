@@ -3608,6 +3608,49 @@ model PosSale {
   @@map("pos_sales")
 }
 
+/// A sales return rung at a till, sent on its own so a return made offline is
+/// never lost.
+///
+/// It names the sale it returns by that sale's own key, not by an invoice id:
+/// the till knows the key it printed, and a return can arrive before the sale
+/// it belongs to. Such a return waits (PENDING) instead of being refused for
+/// something nobody did wrong.
+model PosReturn {
+  id        String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  deviceId  String @db.Uuid
+  /// `<device code>-R<till sequence>`.
+  clientKey   String @db.VarChar(120)
+  payloadHash String @db.VarChar(64)
+  /// The sale's clientKey, as the till printed it on the receipt.
+  saleClientKey String @db.VarChar(120)
+  /// SYNCED (it became a posted credit note), HELD (a person must decide),
+  /// REFUSED (it can never become one as sent) or PENDING (the sale it returns
+  /// has not arrived yet; send it again).
+  status String @db.VarChar(16)
+  /// The credit note this return became, and its number as the office shows it.
+  returnInvoiceId String? @db.Uuid
+  returnNumber    String? @db.VarChar(40)
+  /// Machine-readable reason for a held, refused or waiting return.
+  reason  String? @db.VarChar(64)
+  message String?
+  /// The till's own clock, the money it handed back, and the number of times
+  /// this row was sent. Kept so the till's figures survive whatever happens.
+  returnedAt  DateTime
+  totalAmount Decimal   @db.Decimal(19, 4)
+  cashAmount  Decimal?  @db.Decimal(19, 4)
+  cardAmount  Decimal?  @db.Decimal(19, 4)
+  tries       Int       @default(0)
+  lastTryAt   DateTime?
+  receivedAt  DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([companyId, deviceId, clientKey])
+  @@index([companyId, status])
+  @@index([companyId, deviceId, saleClientKey])
+  @@map("pos_returns")
+}
+
 /// One sync request. Kept so a disputed sale can be traced to the batch it
 /// arrived in, and so a machine that keeps failing is visible.
 model PosSyncBatch {

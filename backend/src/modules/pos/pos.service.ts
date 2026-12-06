@@ -13,9 +13,10 @@ import { CashVouchersService } from '../cash/cash-vouchers.service';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { POS_STOCK_DIFFERENCE } from '../notifications/notification-kinds';
+import { ReturnsService } from '../returns/returns.service';
 import { SalesInvoicesService } from '../sales/sales-invoices.service';
 import type { CreateSalesInvoiceDto } from '../sales/dto/sales-invoice.dto';
-import type { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, PosSaleDto, RegisterPosDeviceDto, SyncPosSalesDto } from './dto/pos.dto';
+import type { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, PosReturnDto, PosReturnLineDto, PosSaleDto, RegisterPosDeviceDto, SyncPosReturnsDto, SyncPosSalesDto } from './dto/pos.dto';
 
 /// The device role. It may do exactly one thing: talk to the point-of-sale
 /// routes. Every document a sale produces is raised by this service, not by
@@ -46,6 +47,18 @@ export interface PosSaleResult {
   invoiceId: string | null;
   invoiceNumber: string | null;
   /// Machine-readable reason for a held or refused sale.
+  reason: string | null;
+  message: string | null;
+}
+
+/// What happened to one return, as the till is told.
+export interface PosReturnResult {
+  clientKey: string;
+  /// PENDING is not final: the sale it returns has not arrived, so it is sent
+  /// again. The other three are the sale's own three answers.
+  status: 'SYNCED' | 'HELD' | 'REFUSED' | 'PENDING';
+  returnInvoiceId: string | null;
+  returnNumber: string | null;
   reason: string | null;
   message: string | null;
 }
@@ -174,6 +187,7 @@ export class PosService {
     private readonly audit: AuditService,
     private readonly cashVouchers: CashVouchersService,
     private readonly auth: AuthService,
+    private readonly returns: ReturnsService,
   ) {}
 
   private readonly cashierThrottle = new CashierThrottle();
@@ -776,6 +790,360 @@ export class PosService {
         reason: row.reason,
         message: row.message,
       })),
+    };
+  }
+
+  // ────────────────────────────────────────────────────────── returns ──
+
+  /// Takes a batch of sales returns from one machine.
+  ///
+  /// A return names the sale it belongs to by that sale's own key, so a return
+  /// rung before the sale reached the office waits instead of being refused.
+  /// Every return carries its own key, so a resend books nothing twice.
+  async syncReturns(companyId: string, userId: string, dto: SyncPosReturnsDto) {
+    const device = await this.deviceOf(userId, companyId);
+    const results: PosReturnResult[] = [];
+    for (const row of dto.returns) {
+      results.push(await this.syncReturnOne(companyId, device, userId, row));
+    }
+    await this.prisma.posDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date(), lastSyncAt: new Date() } });
+    return {
+      batchKey: dto.batchKey,
+      received: results.length,
+      synced: results.filter((row) => row.status === 'SYNCED').length,
+      held: results.filter((row) => row.status === 'HELD').length,
+      refused: results.filter((row) => row.status === 'REFUSED').length,
+      waiting: results.filter((row) => row.status === 'PENDING').length,
+      returns: results,
+    };
+  }
+
+  private async syncReturnOne(companyId: string, device: DeviceRow, userId: string, row: PosReturnDto): Promise<PosReturnResult> {
+    const payloadHash = this.hash(this.canonical(row));
+    const seen = await this.prisma.posReturn.findUnique({
+      where: { companyId_deviceId_clientKey: { companyId, deviceId: device.id, clientKey: row.clientKey } },
+      select: { status: true, returnInvoiceId: true, returnNumber: true, reason: true, message: true, payloadHash: true },
+    });
+    if (seen) {
+      // One till sending one key with two different contents: the first one
+      // stands, and the second is refused rather than quietly replacing it.
+      if (seen.payloadHash !== payloadHash) {
+        return this.rememberReturn(companyId, device, row, payloadHash, {
+          status: 'REFUSED',
+          returnInvoiceId: seen.returnInvoiceId,
+          returnNumber: seen.returnNumber,
+          reason: 'POS_CLIENT_KEY_REUSED',
+          message: 'المرتجع مسجل على السيرفر بمحتوى مختلف. / This return is recorded with different content.',
+        });
+      }
+      // The credit note is posted but the cash refund voucher was not: this
+      // arrival is the retry that finishes it, exactly like a sale's receipts.
+      if (seen.status === 'HELD' && seen.reason === 'POS_REFUND_VOUCHER_FAILED' && seen.returnInvoiceId) {
+        return this.refundThenAnswer(companyId, device, userId, row, payloadHash, seen.returnInvoiceId, seen.returnNumber);
+      }
+      return {
+        clientKey: row.clientKey,
+        status: seen.status as PosReturnResult['status'],
+        returnInvoiceId: seen.returnInvoiceId,
+        returnNumber: seen.returnNumber,
+        reason: seen.reason,
+        message: seen.message,
+      };
+    }
+
+    const sale = await this.prisma.posSale.findUnique({
+      where: { companyId_deviceId_clientKey: { companyId, deviceId: device.id, clientKey: row.saleClientKey } },
+      select: { status: true, invoiceId: true },
+    });
+    if (!sale) {
+      return this.rememberReturn(companyId, device, row, payloadHash, {
+        status: 'PENDING',
+        returnInvoiceId: null,
+        returnNumber: null,
+        reason: 'POS_SALE_NOT_ARRIVED',
+        message: 'البيعة اللي المرتجع بيرجعها لسه ما وصلتش السيرفر. المرتجع محفوظ على الجهاز وهيتحاول تاني. / The sale this return belongs to has not arrived yet; the return waits.',
+      });
+    }
+    if (sale.status === 'REFUSED') {
+      return this.rememberReturn(companyId, device, row, payloadHash, {
+        status: 'REFUSED',
+        returnInvoiceId: null,
+        returnNumber: null,
+        reason: 'POS_SALE_REFUSED',
+        message: 'البيعة نفسها مرفوضة على السيرفر، فمفيش فاتورة يرجع منها. / The sale itself was refused, so there is no invoice to return.',
+      });
+    }
+    if (sale.status !== 'SYNCED' || !sale.invoiceId) {
+      return this.rememberReturn(companyId, device, row, payloadHash, {
+        status: 'PENDING',
+        returnInvoiceId: null,
+        returnNumber: null,
+        reason: 'POS_SALE_NOT_POSTED',
+        message: 'البيعة لسه ما اترحّلتش على السيرفر. المرتجع مستني. / The sale is not posted yet; the return waits.',
+      });
+    }
+
+    const invoice = await this.prisma.salesInvoice.findFirst({
+      where: { id: sale.invoiceId, companyId, deletedAt: null },
+      select: {
+        id: true,
+        branchId: true,
+        invoiceDate: true,
+        lines: {
+          select: { id: true, itemId: true, quantity: true, returnedQuantity: true, unitName: true },
+          orderBy: { lineNumber: 'asc' },
+        },
+      },
+    });
+    if (!invoice) {
+      return this.rememberReturn(companyId, device, row, payloadHash, {
+        status: 'REFUSED',
+        returnInvoiceId: null,
+        returnNumber: null,
+        reason: 'POS_INVOICE_MISSING',
+        message: 'فاتورة البيعة مش موجودة على السيرفر. / The sale invoice is missing.',
+      });
+    }
+
+    const mapped = this.returnLinesFor(invoice.lines, row.lines);
+    if ('error' in mapped) {
+      return this.rememberReturn(companyId, device, row, payloadHash, {
+        status: 'REFUSED',
+        returnInvoiceId: null,
+        returnNumber: null,
+        reason: mapped.error,
+        message: mapped.message,
+      });
+    }
+
+    let created: { id: string; invoiceNumber: string };
+    try {
+      created = (await this.returns.createSalesReturn(
+        companyId,
+        invoice.branchId,
+        userId,
+        {
+          originalInvoiceId: invoice.id,
+          returnDate: this.returnDay(row.returnedAt, invoice.invoiceDate),
+          reason: row.reason?.trim() || undefined,
+          notes: row.notes?.trim() || undefined,
+          lines: mapped.lines,
+        },
+        true,
+      )) as { id: string; invoiceNumber: string };
+    } catch (error) {
+      // A return the office cannot record as sent (more than was sold, a line
+      // that is not on the invoice) will never record: it is refused, with the
+      // office's own reason, and a person decides what to do with the goods.
+      return this.rememberReturn(companyId, device, row, payloadHash, {
+        status: 'REFUSED',
+        returnInvoiceId: null,
+        returnNumber: null,
+        reason: this.codeOf(error, 'POS_RETURN_FAILED'),
+        message: this.messageOf(error, 'تعذر تسجيل المرتجع. / The return could not be recorded.'),
+      });
+    }
+
+    try {
+      await this.returns.postSalesReturn(companyId, userId, created.id, true, null);
+    } catch (error) {
+      // The credit note exists as a draft: the goods came back and the money
+      // is real, so the document is kept for a person, never dropped.
+      return this.rememberReturn(companyId, device, row, payloadHash, {
+        status: 'HELD',
+        returnInvoiceId: created.id,
+        returnNumber: created.invoiceNumber ?? null,
+        reason: this.codeOf(error, 'POS_RETURN_POST_FAILED'),
+        message: this.messageOf(error, 'المرتجع محفوظ كمسودة ولم يُرحّل. / The return is saved as a draft and was not posted.'),
+      });
+    }
+
+    return this.refundThenAnswer(companyId, device, userId, row, payloadHash, created.id, created.invoiceNumber ?? null);
+  }
+
+  /// The money the till handed back in cash leaves the drawer as a payment
+  /// voucher, the mirror of the receipt a sale posts. A return booked to the
+  /// customer's account hands no cash back, so it posts no voucher. A voucher
+  /// that cannot be posted leaves the return HELD with its credit note in
+  /// place: the goods came back, and a person must see the drawer.
+  private async refundThenAnswer(
+    companyId: string,
+    device: DeviceRow,
+    userId: string,
+    row: PosReturnDto,
+    payloadHash: string,
+    returnInvoiceId: string,
+    returnNumber: string | null,
+  ): Promise<PosReturnResult> {
+    const cash = new Prisma.Decimal(row.cashAmount || '0');
+    if (cash.greaterThan(0)) {
+      try {
+        await this.refundVoucher(companyId, device, userId, row, returnInvoiceId, cash);
+      } catch (error) {
+        return this.rememberReturn(companyId, device, row, payloadHash, {
+          status: 'HELD',
+          returnInvoiceId,
+          returnNumber,
+          reason: 'POS_REFUND_VOUCHER_FAILED',
+          message: this.messageOf(error, 'سند المرتجع اتسجل، وتعذر صرف النقدي من الدرج. راجع سندات الصرف. / The credit note was recorded but the cash refund voucher was not; check the vouchers.'),
+        });
+      }
+    }
+    return this.rememberReturn(companyId, device, row, payloadHash, {
+      status: 'SYNCED',
+      returnInvoiceId,
+      returnNumber,
+      reason: null,
+      message: null,
+    });
+  }
+
+  /// The payment voucher for the cash a till handed back, tied to the return
+  /// by its reference so a retry finds it instead of paying twice.
+  private async refundVoucher(
+    companyId: string,
+    device: DeviceRow,
+    userId: string,
+    row: PosReturnDto,
+    returnInvoiceId: string,
+    amount: Prisma.Decimal,
+  ): Promise<string> {
+    const reference = `${row.clientKey}:REFUND`.slice(0, 120);
+    const earlier = await this.prisma.cashVoucher.findFirst({
+      where: { companyId, reference, deletedAt: null, status: 'POSTED' as never },
+      select: { id: true },
+    });
+    if (earlier) return earlier.id;
+    const created = await this.cashVouchers.create(companyId, device.branchId, userId, {
+      kind: 'PAYMENT',
+      cashAccountId: device.cashAccountId,
+      // The till's own day, never in the future: the drawer is counted by that day.
+      voucherDate: this.returnDay(row.returnedAt, new Date(row.returnedAt)),
+      amount: amount.toFixed(4),
+      reference,
+      description: `POS ${device.code} return ${returnInvoiceId}`,
+    });
+    const id = (created as { id: string }).id;
+    try {
+      await this.cashVouchers.post(companyId, userId, id);
+    } catch (error) {
+      try {
+        await this.cashVouchers.cancelDraft(companyId, userId, id);
+      } catch {
+        // a leftover draft is visible on the vouchers screen
+      }
+      throw error;
+    }
+    return id;
+  }
+
+  /// Each returning line is matched to the invoice line it came from. One
+  /// invoice line may appear in a return once, so a line already taken by an
+  /// earlier entry of the same return is not offered again.
+  private returnLinesFor(
+    invoiceLines: Array<{
+      id: string;
+      itemId: string | null;
+      quantity: Prisma.Decimal;
+      returnedQuantity: Prisma.Decimal;
+      unitName: string | null;
+    }>,
+    asked: PosReturnLineDto[],
+  ):
+    | { lines: Array<{ originalLineId: string; quantity: string; unitName?: string }> }
+    | { error: string; message: string } {
+    const used = new Set<string>();
+    const lines: Array<{ originalLineId: string; quantity: string; unitName?: string }> = [];
+    for (const [index, line] of asked.entries()) {
+      const where = `السطر ${index + 1}`;
+      let quantity: Prisma.Decimal;
+      try {
+        quantity = new Prisma.Decimal(String(line.quantity));
+      } catch {
+        return { error: 'POS_RETURN_QUANTITY_INVALID', message: `${where}: الكمية غير صحيحة. / Line ${index + 1}: the quantity is not a number.` };
+      }
+      if (!quantity.greaterThan(0)) {
+        return { error: 'POS_RETURN_QUANTITY_INVALID', message: `${where}: الكمية لازم تكون أكبر من صفر. / Line ${index + 1}: the quantity must be greater than zero.` };
+      }
+      const candidate = invoiceLines.find(
+        (original) =>
+          original.itemId === line.itemId &&
+          !used.has(original.id) &&
+          original.quantity.minus(original.returnedQuantity).greaterThan(0),
+      );
+      if (!candidate) {
+        const onInvoice = invoiceLines.some((original) => original.itemId === line.itemId);
+        return onInvoice
+          ? { error: 'POS_RETURN_OVER_RETURNABLE', message: `${where}: الصنف اترجع بالكامل قبل كده. / Line ${index + 1}: that line has already been returned.` }
+          : { error: 'POS_RETURN_ITEM_NOT_ON_INVOICE', message: `${where}: الصنف مش على الفاتورة. / Line ${index + 1}: that item is not on the invoice.` };
+      }
+      used.add(candidate.id);
+      lines.push({
+        originalLineId: candidate.id,
+        quantity: quantity.toString(),
+        ...(candidate.unitName ? { unitName: candidate.unitName } : {}),
+      });
+    }
+    return { lines };
+  }
+
+  /// The office's day for the return: the till's own day, never in the future
+  /// (a machine's clock can be ahead) and never before the invoice it returns.
+  private returnDay(returnedAt: string, invoiceDate: Date): string {
+    const till = new Date(returnedAt);
+    const day = new Date(Date.UTC(till.getUTCFullYear(), till.getUTCMonth(), till.getUTCDate()));
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const invoice = new Date(Date.UTC(invoiceDate.getUTCFullYear(), invoiceDate.getUTCMonth(), invoiceDate.getUTCDate()));
+    let chosen = day;
+    if (chosen.getTime() > today.getTime()) chosen = today;
+    if (chosen.getTime() < invoice.getTime()) chosen = invoice;
+    return chosen.toISOString().slice(0, 10);
+  }
+
+  /// Records what the office answered for one return, and answers the till.
+  private async rememberReturn(
+    companyId: string,
+    device: DeviceRow,
+    row: PosReturnDto,
+    payloadHash: string,
+    answer: {
+      status: PosReturnResult['status'];
+      returnInvoiceId: string | null;
+      returnNumber: string | null;
+      reason: string | null;
+      message: string | null;
+    },
+  ): Promise<PosReturnResult> {
+    const cash = new Prisma.Decimal(row.cashAmount || '0');
+    const card = new Prisma.Decimal(row.cardAmount || '0');
+    const data = {
+      payloadHash,
+      saleClientKey: row.saleClientKey,
+      status: answer.status,
+      returnInvoiceId: answer.returnInvoiceId,
+      returnNumber: answer.returnNumber,
+      reason: answer.reason,
+      message: answer.message,
+      returnedAt: new Date(row.returnedAt),
+      totalAmount: cash.plus(card),
+      cashAmount: row.cashAmount === undefined ? null : cash,
+      cardAmount: row.cardAmount === undefined ? null : card,
+      tries: { increment: 1 },
+      lastTryAt: new Date(),
+    };
+    await this.prisma.posReturn.upsert({
+      where: { companyId_deviceId_clientKey: { companyId, deviceId: device.id, clientKey: row.clientKey } },
+      create: { companyId, deviceId: device.id, clientKey: row.clientKey, ...data, tries: 1 },
+      update: data,
+    });
+    return {
+      clientKey: row.clientKey,
+      status: answer.status,
+      returnInvoiceId: answer.returnInvoiceId,
+      returnNumber: answer.returnNumber,
+      reason: answer.reason,
+      message: answer.message,
     };
   }
 

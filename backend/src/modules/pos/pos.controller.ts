@@ -3,7 +3,7 @@ import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
-import { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, RegisterPosDeviceDto, SyncPosSalesDto } from './dto/pos.dto';
+import { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, RegisterPosDeviceDto, SyncPosReturnsDto, SyncPosSalesDto } from './dto/pos.dto';
 import { PosService } from './pos.service';
 
 /// Point of sale.
@@ -80,6 +80,14 @@ export class PosController {
   @RequirePermissions('pos.device')
   sync(@CurrentUser() user: AuthUser, @Body() dto: SyncPosSalesDto) {
     return this.service.syncSales(user.companyId, user.userId, dto);
+  }
+
+  /// The returns the machine rang offline. A return names the sale it belongs
+  /// to by that sale's key, so it can arrive before the sale and wait.
+  @Post('returns')
+  @RequirePermissions('pos.device')
+  syncReturns(@CurrentUser() user: AuthUser, @Body() dto: SyncPosReturnsDto) {
+    return this.service.syncReturns(user.companyId, user.userId, dto);
   }
 
   @Get('sales/status')
