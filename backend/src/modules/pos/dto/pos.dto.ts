@@ -65,6 +65,12 @@ export class PosSaleDto {
   @IsDateString() invoiceDate!: string;
   /// The till's own clock, kept beside the invoice date.
   @IsOptional() @IsDateString() soldAt?: string;
+  /// The till's prices are the price the customer pays, VAT inside them.
+  ///
+  /// Lite works that way: the rate is taken out of the total and printed as
+  /// its own line on the receipt. KAYAN has to record the same split - net,
+  /// tax, total - instead of adding tax on top of a price that already had it.
+  @IsOptional() @IsBoolean() pricesIncludeTax?: boolean;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosSaleLineDto)
   lines!: PosSaleLineDto[];
   @IsOptional() @IsIn(['PERCENT', 'AMOUNT']) discountType?: string;

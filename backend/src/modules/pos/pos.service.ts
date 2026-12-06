@@ -986,7 +986,14 @@ export class PosService {
       throw new BadRequestException({ code: 'POS_INVOICE_MISSING', message: 'الفاتورة غير موجودة. / The invoice does not exist.' });
     }
     const total = new Prisma.Decimal(invoice.totalAmount);
-    const card = new Prisma.Decimal(sale.cardAmount || '0');
+    const paid = new Prisma.Decimal(sale.cardAmount || '0');
+    // A till that prints tax-inclusive prices takes the VAT out of the whole
+    // bill, while the invoice takes it out line by line. The two totals can
+    // differ by a fraction of a piaster, and the card the customer's bank
+    // charged is the till's figure: a piaster over settles the invoice instead
+    // of holding a paid sale.
+    const over = paid.minus(total);
+    const card = over.greaterThan(0) && over.lessThanOrEqualTo(new Prisma.Decimal('0.01')) ? total : paid;
     if (card.greaterThan(total)) {
       throw new BadRequestException({
         code: 'POS_CARD_EXCEEDS_TOTAL',
@@ -1166,6 +1173,9 @@ export class PosService {
       const invoice = await this.prisma.$transaction(async (tx) => {
         const created = await this.sales.createInTransaction(companyId, device.branchId, userId, dto, tx, undefined, {
           stockCheck: { mayReadStock: true },
+          // The till's receipt is the truth about its own prices: when it says
+          // they include VAT, the invoice splits them instead of adding tax.
+          ...(sale.pricesIncludeTax ? { pricesIncludeTax: true } : {}),
         });
         // The key is written in the same transaction as the invoice: a crash
         // between the two would otherwise lose the record that this sale was

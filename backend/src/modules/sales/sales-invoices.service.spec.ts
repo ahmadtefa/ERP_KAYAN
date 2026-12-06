@@ -258,6 +258,43 @@ describe('SalesInvoicesService.prepareLines tax-price options', () => {
 });
  
 
+describe('SalesInvoicesService tax rule from the caller', () => {
+  it('takes the VAT out of a till price instead of adding it, even when the company screen says prices are exclusive', async () => {
+    const settings = {
+      get: jest.fn().mockResolvedValue({ pricesIncludeTax: false, maxDiscountPercent: '100' }),
+    };
+    const service = new SalesInvoicesService(
+      {} as never, {} as never, {} as never, {} as never, settings as never,
+      {} as never, {} as never, {} as never, {} as never, {} as never,
+      { assertCanPost: async () => undefined, assertPeriodCanPost: async () => undefined } as never,
+    );
+    // The receipt the customer holds: 145.00 paid, of which 127.19 goods and 17.81 VAT.
+    const lines = [{ description: 'Sale', quantity: '1', unitPrice: '145', taxRate: '14' }];
+    const fromTill = await (service as any).prepareLines(COMPANY_ID, lines, null, {}, undefined, {} as never, {
+      pricesIncludeTax: true,
+    });
+    expect(fromTill.lines[0].lineTotal.toFixed(4)).toBe('127.1930');
+    expect(fromTill.lines[0].taxAmount.toFixed(4)).toBe('17.8070');
+    expect((service as any).totalsOf(fromTill.lines).totalAmount.toFixed(2)).toBe('145.00');
+
+    // The same line without the till's word: the company's setting adds the tax
+    // on top, which is the 20.30 a till price must never pick up.
+    const onTop = await (service as any).prepareLines(COMPANY_ID, lines, null, {}, undefined, {} as never);
+    expect(onTop.lines[0].lineTotal.toFixed(4)).toBe('145.0000');
+    expect((service as any).totalsOf(onTop.lines).totalAmount.toFixed(2)).toBe('165.30');
+
+    // A bill split over lines: the till takes the tax out of the whole total,
+    // KAYAN takes it out line by line, so the two totals can differ by a
+    // fraction of a piaster. The printed figure is the same.
+    const split = [
+      { description: 'A', quantity: '1', unitPrice: '100', taxRate: '14' },
+      { description: 'B', quantity: '1', unitPrice: '45', taxRate: '14' },
+    ];
+    const many = await (service as any).prepareLines(COMPANY_ID, split, null, {}, undefined, {} as never, { pricesIncludeTax: true });
+    expect((service as any).totalsOf(many.lines).totalAmount.toFixed(2)).toBe('145.00');
+  });
+});
+
 describe('SalesInvoicesService line tax defaults', () => {
   it('treats omitted, null, blank and whitespace tax as zero without inheriting item or company tax', async () => {
     const item = {

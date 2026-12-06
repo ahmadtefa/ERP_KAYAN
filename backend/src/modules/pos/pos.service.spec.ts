@@ -625,6 +625,18 @@ describe('settling a sale with the cash box and the bank', () => {
     expect(t.cashVouchers.create).not.toHaveBeenCalled();
   });
 
+  it('settles a card that is a rounding piaster over the invoice instead of holding a paid sale', async () => {
+    // The till's total is the printed one; the invoice took the VAT out line
+    // by line, so it can come out a fraction under it.
+    const t = build();
+    const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'round', sales: [paid({ cardAmount: '500.01' })] });
+    expect(result.sales[0]).toMatchObject({ status: 'SYNCED' });
+    // More than a piaster is still a refusal: that is not rounding.
+    const over = build();
+    const refused = await over.service.syncSales(COMPANY, USER, { batchKey: 'over', sales: [paid({ cardAmount: '500.02' })] });
+    expect(refused.sales[0]).toMatchObject({ status: 'SETTLING', reason: 'POS_CARD_EXCEEDS_TOTAL' });
+  });
+
   it('leaves a sale with no payment figures exactly as before', async () => {
     const t = build();
     const result = await t.service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
@@ -818,6 +830,22 @@ describe('a cashier at the till', () => {
       response: expect.objectContaining({ code: 'POS_DEVICE_NOT_FOUND' }),
     });
     expect(t.prisma.posDevice.update).not.toHaveBeenCalled();
+  });
+
+  it('a till that says its prices include VAT has the tax taken out, not added on top', async () => {
+    const t = build();
+    await t.service.syncSales(COMPANY, USER, {
+      batchKey: 'tax-in',
+      sales: [sale({ pricesIncludeTax: true, lines: [{ itemId: 'item-1', quantity: '1', unitPrice: '145.0000', taxRate: '14' }] })],
+    } as never);
+    const options = (t.sales.createInTransaction as jest.Mock).mock.calls[0][6] as Record<string, unknown>;
+    expect(options).toMatchObject({ pricesIncludeTax: true });
+
+    // A shop that is not registered sends nothing, and its invoice is built as before.
+    const plain = build();
+    await plain.service.syncSales(COMPANY, USER, { batchKey: 'tax-none', sales: [sale()] } as never);
+    const plainOptions = (plain.sales.createInTransaction as jest.Mock).mock.calls[0][6] as Record<string, unknown>;
+    expect(plainOptions.pricesIncludeTax).toBeUndefined();
   });
 
   it('every sale keeps its cashier and shift, also when it arrives late', async () => {

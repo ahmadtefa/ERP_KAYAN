@@ -90,6 +90,11 @@ interface PreparedInvoice {
 
 interface SalesInvoicePreparationOptions {
   pricesExcludeTax?: boolean;
+  /// Set by a caller whose prices are its own truth, like a till: the sale
+  /// says the prices already include VAT, whatever the company's own screen
+  /// setting says. Without it, a company that enters exclusive prices would
+  /// add tax on top of a till price that already carried it.
+  pricesIncludeTax?: boolean;
   /// Set by a person saving an invoice from the screen: the save is refused when
   /// a stock item's total quantity is above the branch balance.
   stockCheck?: { mayReadStock: boolean };
@@ -1730,7 +1735,8 @@ export class SalesInvoicesService {
       // before tax" means on these documents.
       // Sales orders currently store prices as tax-exclusive when created.
       // Do not reinterpret an old agreed price using today's company setting.
-      const grossLineTotal = !isAdditionalCharge && !orderUnits && !options.pricesExcludeTax && settings.pricesIncludeTax && taxRate.greaterThan(0)
+      const pricesCarryTax = options.pricesIncludeTax ?? settings.pricesIncludeTax;
+      const grossLineTotal = !isAdditionalCharge && !orderUnits && !options.pricesExcludeTax && pricesCarryTax && taxRate.greaterThan(0)
         ? typedTotal.div(grossUp).toDecimalPlaces(MONEY_SCALE)
         : typedTotal;
 
