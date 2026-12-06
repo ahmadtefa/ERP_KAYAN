@@ -37,7 +37,10 @@ const vmReady =
   const WHT_REC = 'b0000000-0000-4000-8000-c00000000002';
   const EXPENSE = 'b0000000-0000-4000-8000-c00000000003';
   const mk = (kind: string, party: Record<string, string>, amount: string, extra: Record<string, unknown> = {}) =>
-    vouchers.create(COMPANY, BRANCH, USER, { kind, cashAccountId: BANK, voucherDate: '2026-02-01', amount, ...party, ...extra } as never) as Promise<any>;
+    vouchers.create(COMPANY, BRANCH, USER, { kind, cashAccountId: BANK, voucherDate: '2026-02-01', amount, ...party, ...extra } as never,
+      // The voucher is typed by someone who may approve it (the owner at the counter),
+      // which is what the controller sends when the signed-in user holds the permission.
+      { canApprove: true }) as Promise<any>;
   const lines = (voucherId: string) =>
     query(`SELECT l."accountId", l.debit::text AS debit, l.credit::text AS credit
              FROM journal_lines l JOIN journal_entries e ON e.id = l."journalEntryId"

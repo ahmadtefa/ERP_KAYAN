@@ -52,7 +52,9 @@ const vmReady =
   };
   const receipt = (cash: string, amount: string, allocations: Array<{ salesInvoiceId: string; amount: string }>, extra: Record<string, unknown> = {}) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    vouchers.create(COMPANY, BRANCH, USER, { kind: 'RECEIPT', cashAccountId: cash, voucherDate: '2026-03-10', amount, customerId: CUST, allocations, ...extra } as never) as Promise<any>;
+    vouchers.create(COMPANY, BRANCH, USER, { kind: 'RECEIPT', cashAccountId: cash, voucherDate: '2026-03-10', amount, customerId: CUST, allocations, ...extra } as never,
+      // typed by a user who may approve it, as the controller sends in production
+      { canApprove: true }) as Promise<any>;
   const lines = (voucherId: string) =>
     query(`SELECT l."accountId", l.debit::text AS debit, l.credit::text AS credit
              FROM journal_lines l JOIN journal_entries e ON e.id = l."journalEntryId"

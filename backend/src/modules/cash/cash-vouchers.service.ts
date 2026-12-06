@@ -390,10 +390,10 @@ export class CashVouchersService {
           createdBy: userId,
           // A creator who cannot approve receipts and payments leaves the
           // voucher waiting: someone else posts it, with their own credentials.
-          // Only a caller that knows the creator may not approve sets this. An
-          // internal caller that says nothing keeps the old behaviour, so a
-          // till's own receipt is never left waiting for an approver.
-          approvalRequired: options.canApprove === false,
+          // Absence means the creator may not approve (409 row 142): a caller
+          // that says nothing gets the safe rule, and a caller that knows the
+          // creator may approve says so with canApprove: true.
+          approvalRequired: !options.canApprove,
           allocations: {
             create: allocations.map((allocation) => ({
               salesInvoiceId: allocation.salesInvoiceId ?? null,
