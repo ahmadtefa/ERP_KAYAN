@@ -67,6 +67,8 @@ function build(options: {
   customerRows?: Array<Record<string, unknown>>;
   roster?: Array<Record<string, unknown>>;
   warehouseRows?: number;
+  /// The company's warehouses, as the till lists them.
+  warehouseList?: Array<Record<string, unknown>>;
   loginError?: unknown;
 } = {}) {
   const customers = [...(options.customers ?? [])];
@@ -107,6 +109,14 @@ function build(options: {
       update: jest.fn(async () => ({})),
     },
     userWarehouseAccess: { count: jest.fn(async () => options.warehouseRows ?? 1), create: jest.fn(async () => ({})) },
+    warehouse: {
+      // Every warehouse of the company, as the till lists them (1068 v5, 4.3).
+      findMany: jest.fn(async () => options.warehouseList ?? [
+        { id: WAREHOUSE, code: 'W1', nameAr: 'مخزن المحل', nameEn: 'Shop', isActive: true },
+        { id: 'wh-2', code: 'W2', nameAr: 'مخزن الفرع', nameEn: 'Branch', isActive: true },
+      ]),
+      findFirst: jest.fn(async () => ({ id: WAREHOUSE, isActive: true })),
+    },
     permission: { findMany: jest.fn(async () => [{ id: 'p-read' }, { id: 'p-create' }, { id: 'p-post' }]) },
     userPermission: { create: jest.fn(async () => ({})) },
     customer: {

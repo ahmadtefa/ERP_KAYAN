@@ -704,6 +704,16 @@ export class PosService {
       select: { nameAr: true, nameEn: true, currency: true },
     });
 
+    /// Every warehouse in the office, so the till can show them all and offer a
+    /// transfer from or to any of them (1068 v4, 4.3). `isShop` marks the one
+    /// warehouse this device sells from: the shop store is a real warehouse,
+    /// and the till sells from it and no other (1068 v4, 2.2).
+    const warehouses = await this.prisma.warehouse.findMany({
+      where: { companyId, deletedAt: null },
+      orderBy: [{ isActive: 'desc' }, { code: 'asc' }],
+      select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true },
+    });
+
     return {
       device: {
         id: device.id, code: device.code, nameAr: device.nameAr, nameEn: device.nameEn,
@@ -713,6 +723,14 @@ export class PosService {
       cashiers: await this.cashierRoster(companyId, device),
       customers: await this.customerRoster(companyId, sinceDate),
       company: { id: companyId, nameAr: company?.nameAr ?? '', nameEn: company?.nameEn ?? '', currency: company?.currency ?? 'EGP' },
+      warehouses: warehouses.map((row) => ({
+        id: row.id,
+        code: row.code,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        isActive: row.isActive,
+        isShop: row.id === device.warehouseId,
+      })),
       /// What the shelf held when the machine last asked. A snapshot, not a
       /// promise: the till keeps selling and the difference is settled at sync.
       stock: balances.map((row) => ({ itemId: row.itemId, quantity: row.quantity.toFixed(4) })),
