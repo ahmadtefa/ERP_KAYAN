@@ -164,7 +164,10 @@ describe('the stock-take variance report', () => {
     const result = await report.stockTakeVariance('company-1', {}, true);
     expect(prisma.stockTakeLine.findMany).toHaveBeenCalledWith({
       where: { sessionId: { in: ['sess-1'] } },
-      select: { sessionId: true, itemId: true, batchId: true, storageLocationId: true, countedQuantity: true },
+      select: {
+        sessionId: true, itemId: true, batchId: true, storageLocationId: true, countedQuantity: true,
+        systemQuantity: true, item: { select: { code: true, nameAr: true, nameEn: true, unit: true } },
+      },
     });
     expect(result.rows[0]).toMatchObject({
       countedQuantity: '48.0000',

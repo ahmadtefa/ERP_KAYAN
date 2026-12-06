@@ -54,13 +54,13 @@ function routesOf(file: string): Route[] {
 /// of trusting the entry.
 const GUARDED_IN_HELPER: Record<string, string> = {
   'inventory/inventory-analysis.controller.ts:56 GET ': 'hasReportPermission per report + resolveInventoryReportAccess',
-  'inventory/inventory-print.controller.ts:86 GET reports/valuation/print': 'valuationFor -> reportAccess(user, ...)',
-  'inventory/inventory-print.controller.ts:97 GET reports/valuation/pdf': 'valuationFor -> reportAccess(user, ...)',
-  'inventory/inventory-print.controller.ts:108 GET reports/slow-moving/print': 'slowMovingFor -> reportAccess(user, ...)',
-  'inventory/inventory-print.controller.ts:119 GET reports/slow-moving/pdf': 'slowMovingFor -> reportAccess(user, ...)',
-  'inventory/inventory-print.controller.ts:130 GET reports/reorder/print': 'reorderFor -> reportAccess(user, ...)',
-  'inventory/inventory-print.controller.ts:141 GET reports/reorder/pdf': 'reorderFor -> reportAccess(user, ...)',
-  'inventory/inventory-print.controller.ts:152 GET reports/stock-take-variance/print': 'varianceFor -> reportAccess(user, ...)',
+  'inventory/inventory-print.controller.ts:87 GET reports/valuation/print': 'valuationFor -> reportAccess(user, ...)',
+  'inventory/inventory-print.controller.ts:98 GET reports/valuation/pdf': 'valuationFor -> reportAccess(user, ...)',
+  'inventory/inventory-print.controller.ts:109 GET reports/slow-moving/print': 'slowMovingFor -> reportAccess(user, ...)',
+  'inventory/inventory-print.controller.ts:120 GET reports/slow-moving/pdf': 'slowMovingFor -> reportAccess(user, ...)',
+  'inventory/inventory-print.controller.ts:131 GET reports/reorder/print': 'reorderFor -> reportAccess(user, ...)',
+  'inventory/inventory-print.controller.ts:142 GET reports/reorder/pdf': 'reorderFor -> reportAccess(user, ...)',
+  'inventory/inventory-print.controller.ts:153 GET reports/stock-take-variance/print': 'varianceFor -> reportAccess(user, ...)',
 };
 
 const routeKey = (route: Route) => `${route.file}:${route.line} ${route.method} ${route.path}`;

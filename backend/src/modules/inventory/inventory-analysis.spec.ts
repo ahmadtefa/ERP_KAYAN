@@ -37,7 +37,7 @@ describe('the warehouse reports', () => {
 
     const { reports } = service.catalogue();
 
-    expect(reports).toHaveLength(20);
+    expect(reports).toHaveLength(21); // data-quality joined the catalogue with the item data-quality report
     expect(reports.map((report) => report.slug)).toEqual(
       expect.arrayContaining([
         'item-card',
@@ -50,6 +50,7 @@ describe('the warehouse reports', () => {
         'transfers',
         'count-variances',
         'reconciliation',
+        'data-quality',
       ]),
     );
     // Every report names its filters, so the viewer can build the form without
