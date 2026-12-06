@@ -93,12 +93,21 @@ function invoiceHasDiscount(lines: Array<{ discountAmount?: unknown; invoiceDisc
 }
 
 /** Paid and remaining, printed under the total once something has been paid. */
+/// Money as a customer reads it on an invoice: two decimals.
+///
+/// The ledger keeps four, and the tax split out of a tax-inclusive price can
+/// land on a fraction of a piaster (127.1930 + 17.8070). A printed invoice
+/// says 127.19 and 17.81, and the two add up to the total the customer paid.
+function money2(value: Prisma.Decimal): string {
+  return value.toFixed(2);
+}
+
 function paidTotals(invoice: { totalAmount: Prisma.Decimal; paidAmount?: Prisma.Decimal | null }): ReportTable['totals'] {
   const paid = new Prisma.Decimal(String(invoice.paidAmount ?? 0));
   if (paid.lte(0)) return [];
   return [
-    { labelEn: 'Paid', labelAr: 'المدفوع', value: paid.toFixed(MONEY) },
-    { labelEn: 'Remaining', labelAr: 'المتبقي', value: invoice.totalAmount.minus(paid).toFixed(MONEY) },
+    { labelEn: 'Paid', labelAr: 'المدفوع', value: money2(paid) },
+    { labelEn: 'Remaining', labelAr: 'المتبقي', value: money2(invoice.totalAmount.minus(paid)) },
   ];
 }
 
@@ -264,15 +273,19 @@ export class DocumentsService {
         // internal base-unit conversion. Legacy rows fall back to item unit.
         unit: l.unitName ?? l.item?.unit ?? '',
         quantity: (l.unitQuantity ?? l.quantity).toFixed(MONEY),
-        unitPrice: l.unitPrice.toFixed(MONEY),
-        ...(invoiceHasDiscount(invoice.lines) ? { discount: lineDiscountOf(l).toFixed(MONEY) } : {}),
-        taxAmount: l.taxAmount.toFixed(MONEY),
-        lineTotal: l.lineTotal.toFixed(MONEY),
+        unitPrice: money2(l.unitPrice),
+        ...(invoiceHasDiscount(invoice.lines) ? { discount: money2(lineDiscountOf(l)) } : {}),
+        // A tax line that says 0.00 tells the customer nothing; the invoice
+        // shows tax only when there is tax, and the split is net + tax = total.
+        ...(invoice.taxAmount.greaterThan(0) ? { taxAmount: money2(l.taxAmount) } : {}),
+        lineTotal: money2(l.lineTotal),
       })),
       totals: [
-        { labelEn: 'Subtotal', labelAr: 'المجموع الفرعي', value: invoice.subTotal.toFixed(MONEY) },
-        { labelEn: 'Tax', labelAr: 'الضريبة', value: invoice.taxAmount.toFixed(MONEY) },
-        { labelEn: 'Total', labelAr: 'الإجمالي', value: invoice.totalAmount.toFixed(MONEY) },
+        { labelEn: 'Subtotal', labelAr: 'المجموع الفرعي', value: money2(invoice.subTotal) },
+        ...(invoice.taxAmount.greaterThan(0)
+          ? [{ labelEn: 'Tax', labelAr: 'الضريبة', value: money2(invoice.taxAmount) }]
+          : []),
+        { labelEn: 'Total', labelAr: 'الإجمالي', value: money2(invoice.totalAmount) },
         ...paidTotals(invoice),
       ],
     });
@@ -728,7 +741,9 @@ export class DocumentsService {
         ...(input.lines.some((row) => row.discount !== undefined)
           ? [{ key: 'discount', labelEn: 'Discount', labelAr: 'الخصم', numeric: true, width: 12 }]
           : []),
-        { key: 'taxAmount', labelEn: 'Tax', labelAr: 'الضريبة', numeric: true, width: 12 },
+        ...(input.lines.some((row) => row.taxAmount !== undefined && Number(row.taxAmount) > 0)
+          ? [{ key: 'taxAmount', labelEn: 'Tax', labelAr: 'الضريبة', numeric: true, width: 12 }]
+          : []),
         { key: 'lineTotal', labelEn: 'Line total', labelAr: 'الإجمالي', numeric: true, width: 14 },
       ],
       rows: input.lines,

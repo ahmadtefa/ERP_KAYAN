@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { DOCUMENT_KINDS, DOCUMENT_SPECS, DocumentsService } from './documents.service';
+import { toPrintHtml } from './writers';
 
 describe('document export catalogue', () => {
   it('names every printable document and the permission that opens it', () => {
@@ -195,23 +196,47 @@ describe('printed invoice and voucher sums', () => {
   const purchase = async (row: unknown) =>
     (await new DocumentsService({ purchaseInvoice: { findFirst: jest.fn().mockResolvedValue(row) } } as never).build('purchase-invoice', 'c', 'i', 'en')) as unknown as Printed;
 
-  it('prints no discount column or paid rows when there is nothing to show', async () => {
+  it('prints no discount column, tax row or paid rows when there is nothing to show', async () => {
     const table = await sales(invoice());
     expect(table.columns.map((c) => c.key)).not.toContain('discount');
-    expect(table.totals.map((t) => t.labelEn)).toEqual(['Subtotal', 'Tax', 'Total']);
+    // An invoice with no tax says nothing about tax: no 0.00 line to confuse a customer.
+    expect(table.columns.map((c) => c.key)).not.toContain('taxAmount');
+    expect(table.totals.map((t) => t.labelEn)).toEqual(['Subtotal', 'Total']);
+  });
+
+  it('prints the tax as its own row and column once the invoice carries tax', async () => {
+    // The till's own split: 145.00 paid, 127.19 goods, 17.81 tax.
+    const table = await sales(
+      invoice({ subTotal: d('127.1930'), taxAmount: d('17.8070'), totalAmount: d('145.0000') }, [
+        line({ quantity: d('1'), unitPrice: d('127.1930'), taxAmount: d('17.8070'), lineTotal: d('127.1930') }),
+      ]),
+    );
+    expect(table.columns.map((c) => c.key)).toContain('taxAmount');
+    expect(table.rows[0].taxAmount).toBe('17.81');
+    expect(table.totals).toEqual([
+      expect.objectContaining({ labelEn: 'Subtotal', value: '127.19' }),
+      expect.objectContaining({ labelEn: 'Tax', value: '17.81' }),
+      expect.objectContaining({ labelEn: 'Total', value: '145.00' }),
+    ]);
+    // The printed page - and the PDF, which is this page rendered - carries
+    // the tax row and the total the customer paid.
+    const html = toPrintHtml(table as never, 'ar', 'شركة المروه');
+    expect(html).toContain('الضريبة');
+    expect(html).toContain('145.00');
+    expect(html).toContain('127.19');
   });
 
   it('prints each line discount plus its share of the invoice discount', async () => {
     const table = await sales(invoice({}, [line({ discountAmount: d('10'), invoiceDiscountAmount: d('5') })]));
     expect(table.columns.map((c) => c.key)).toContain('discount');
-    expect(table.rows[0].discount).toBe('15.0000');
+    expect(table.rows[0].discount).toBe('15.00');
   });
 
   it('prints paid and remaining under the total once something is paid', async () => {
     const table = await sales(invoice({ paidAmount: d('50') }));
     expect(table.totals.slice(-2)).toEqual([
-      expect.objectContaining({ labelEn: 'Paid', value: '50.0000' }),
-      expect.objectContaining({ labelEn: 'Remaining', value: '150.0000' }),
+      expect.objectContaining({ labelEn: 'Paid', value: '50.00' }),
+      expect.objectContaining({ labelEn: 'Remaining', value: '150.00' }),
     ]);
   });
 
