@@ -51,6 +51,7 @@ import '../../features/quotations/presentation/screens/quotation_list_screen.dar
 import '../../features/operations/operations_center_screen.dart';
 import '../../features/operations/operations_registry.dart';
 import '../../features/reports/presentation/reports_screen.dart';
+import '../../features/pos/presentation/screens/pos_devices_screen.dart';
 import '../../features/settings/presentation/screens/company_settings_screen.dart';
 import '../../features/settings/presentation/screens/approval_policies_screen.dart';
 import '../../features/settings/presentation/providers/edition_provider.dart';
@@ -114,6 +115,9 @@ class AppRoutes {
   static const settings = '/settings';
   static const licence = '/settings/licence';
   static const approvalPolicies = '/settings/approvals';
+
+  /// The tills that sell into the company: registered, paired and stopped here.
+  static const posDevices = '/pos/devices';
 
   // Inventory sub-screens. The routes are declared here so the navigation and
   // the screens can be added one at a time; a path is only registered in the
@@ -337,6 +341,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           ? ReportsScreen(initialTab: state.uri.queryParameters['tab'])
                                           : route.path == AppRoutes.warehouseAccess
                                             ? WarehouseAccessScreen()
+                                            : route.path == AppRoutes.posDevices
+                                              ? PosDevicesScreen(navigationKey: state.pageKey)
                                             : route.child),
         ),
     ],
@@ -376,6 +382,7 @@ const _shellRoutes = <({String path, Widget child})>[
   (path: AppRoutes.notifications, child: NotificationCenterScreen()),
   (path: AppRoutes.cash, child: CashScreen()),
   (path: AppRoutes.cheques, child: ChequesScreen()),
+  (path: AppRoutes.posDevices, child: PosDevicesScreen()),
   (path: AppRoutes.withholding, child: WithholdingScreen()),
   (path: AppRoutes.serials, child: SerialsScreen()),
   (path: AppRoutes.commissions, child: CommissionsScreen()),

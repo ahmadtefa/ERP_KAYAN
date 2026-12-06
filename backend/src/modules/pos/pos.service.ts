@@ -533,10 +533,42 @@ export class PosService {
       orderBy: { code: 'asc' },
       select: {
         id: true, code: true, nameAr: true, nameEn: true, branchId: true, warehouseId: true,
-        cashAccountId: true, allowOverIssue: true, lastSeenAt: true, lastSyncAt: true, revokedAt: true,
+        cashAccountId: true, bankAccountId: true, allowOverIssue: true,
+        lastSeenAt: true, lastSyncAt: true, revokedAt: true,
+        // The pairing window, so the screen can say «بانتظار الاقتران» while a
+        // code is still usable instead of leaving the person guessing.
+        pairingExpiresAt: true,
       },
     });
-    return { rows };
+    // The shelf and the box a till sells and banks into, named: the screen shows
+    // a person's choice, not a uuid. One query each, for the whole list.
+    const warehouseIds = [...new Set(rows.map((r) => r.warehouseId))];
+    const cashIds = [...new Set([...rows.map((r) => r.cashAccountId), ...rows.flatMap((r) => (r.bankAccountId ? [r.bankAccountId] : []))])];
+    const [warehouses, accounts] = await Promise.all([
+      warehouseIds.length
+        ? this.prisma.warehouse.findMany({ where: { id: { in: warehouseIds } }, select: { id: true, code: true, nameAr: true, nameEn: true } })
+        : Promise.resolve([] as Array<{ id: string; code: string; nameAr: string; nameEn: string }>),
+      cashIds.length
+        ? this.prisma.cashAccount.findMany({ where: { id: { in: cashIds } }, select: { id: true, code: true, nameAr: true, nameEn: true, kind: true } })
+        : Promise.resolve([] as Array<{ id: string; code: string; nameAr: string; nameEn: string; kind: string }>),
+    ]);
+    const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((row) => [row.id, row]));
+    const wh = byId(warehouses);
+    const ca = byId(accounts);
+    return {
+      rows: rows.map((row) => ({
+        ...row,
+        warehouseCode: wh.get(row.warehouseId)?.code ?? null,
+        warehouseNameAr: wh.get(row.warehouseId)?.nameAr ?? null,
+        warehouseNameEn: wh.get(row.warehouseId)?.nameEn ?? null,
+        cashAccountCode: ca.get(row.cashAccountId)?.code ?? null,
+        cashAccountNameAr: ca.get(row.cashAccountId)?.nameAr ?? null,
+        cashAccountNameEn: ca.get(row.cashAccountId)?.nameEn ?? null,
+        bankAccountCode: row.bankAccountId ? (ca.get(row.bankAccountId)?.code ?? null) : null,
+        bankAccountNameAr: row.bankAccountId ? (ca.get(row.bankAccountId)?.nameAr ?? null) : null,
+        bankAccountNameEn: row.bankAccountId ? (ca.get(row.bankAccountId)?.nameEn ?? null) : null,
+      })),
+    };
   }
 
   /// The till's account may see and receive into its own warehouse and no

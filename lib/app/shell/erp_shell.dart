@@ -483,6 +483,18 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         group: _NavGroup.accounting,
         accentOverride: SectionAccents.cash,
       ),
+      // The tills themselves: registered here, paired with a one-time code read
+      // off this screen, and stopped when they are no longer used. One grant
+      // covers all three, because they are one job.
+      _NavItem(
+        AppRoutes.posDevices,
+        Icons.point_of_sale_outlined,
+        Localizations.localeOf(context).languageCode == 'ar'
+            ? 'أجهزة نقاط البيع'
+            : 'POS devices',
+        permissions: const ['pos.devices.manage'],
+        group: _NavGroup.sales,
+      ),
       _NavItem(
         AppRoutes.withholding,
         Icons.percent_outlined,

@@ -1,0 +1,268 @@
+import 'package:erp_kayan/app/theme/design_tokens.dart';
+import 'package:erp_kayan/core/config/app_config.dart';
+import 'package:erp_kayan/core/network/api_client.dart';
+import 'package:erp_kayan/features/auth/domain/entities/app_user.dart';
+import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
+import 'package:erp_kayan/features/pos/presentation/screens/pos_devices_screen.dart';
+import 'package:erp_kayan/l10n/generated/app_localizations.dart';
+import 'package:erp_kayan/shared/widgets/searchable_select_field.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'test_harness.dart';
+
+/// A till list shaped exactly like `PosService.list`, plus the two lists the
+/// registration form chooses from.
+class _PosApi extends ApiClient {
+  _PosApi()
+    : super(
+        AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
+        FakeTokenStore(),
+      );
+
+  final posts = <String>[];
+  final postBodies = <(String, Object?)>[];
+
+  @override
+  Future<List<Map<String, dynamic>>> getList(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    switch (path) {
+      case '/pos/devices':
+        return [
+          {
+            'id': 'dev-1',
+            'code': 'POS-01',
+            'nameAr': 'كاشير الكاشير',
+            'nameEn': 'Front till',
+            'warehouseId': 'wh-1',
+            'warehouseCode': 'MAIN',
+            'warehouseNameAr': 'المخزن الرئيسي',
+            'warehouseNameEn': 'Main store',
+            'cashAccountId': 'ca-1',
+            'cashAccountCode': 'CA1',
+            'lastSeenAt': '2026-12-06T09:15:00.000Z',
+            'revokedAt': null,
+            'pairingExpiresAt': null,
+          },
+          {
+            'id': 'dev-2',
+            'code': 'POS-02',
+            'nameAr': 'كاشير المخزن',
+            'nameEn': 'Back till',
+            'warehouseId': 'wh-2',
+            'warehouseCode': 'BR2',
+            'warehouseNameAr': 'المخزن الثاني',
+            'warehouseNameEn': 'Second store',
+            'cashAccountId': 'ca-1',
+            'cashAccountCode': 'CA1',
+            'lastSeenAt': null,
+            'revokedAt': null,
+            'pairingExpiresAt': null,
+          },
+        ];
+      case '/inventory/warehouses':
+        return [
+          {
+            'id': 'wh-1',
+            'code': 'MAIN',
+            'nameEn': 'Main store',
+            'nameAr': 'المخزن الرئيسي',
+            'isActive': true,
+          },
+        ];
+      case '/cash/accounts':
+        return [
+          {
+            'id': 'ca-1',
+            'code': 'CA1',
+            'kind': 'CASH',
+            'nameEn': 'Front box',
+            'nameAr': 'خزنة الكاشير',
+            'isActive': true,
+          },
+          {
+            'id': 'ba-1',
+            'code': 'BK1',
+            'kind': 'BANK',
+            'nameEn': 'Bank',
+            'nameAr': 'البنك',
+            'isActive': true,
+          },
+        ];
+    }
+    throw StateError('UNEXPECTED_GET $path');
+  }
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path, {
+    Object? body,
+    String? idempotencyKey,
+  }) async {
+    posts.add(path);
+    postBodies.add((path, body));
+    if (path == '/pos/devices') {
+      return {
+        'device': {'id': 'dev-3', 'code': 'POS-03', 'nameAr': 'كاشير جديد', 'nameEn': 'New till'},
+        'username': 'pos-pos-03',
+        'pairingCode': 'A1B2C3D4E5F6',
+        'pairingExpiresAt': '2026-12-06T13:00:00.000Z',
+      };
+    }
+    if (path.endsWith('/pairing-code')) {
+      return {
+        'pairingCode': 'FFFFFFFFFFFF',
+        'pairingExpiresAt': '2026-12-06T13:30:00.000Z',
+      };
+    }
+    return const {};
+  }
+}
+
+void main() {
+  Future<void> pump(
+    WidgetTester tester,
+    _PosApi api, {
+    Locale locale = const Locale('en'),
+  }) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          currentUserProvider.overrideWithValue(
+            AppUser(
+              id: 'u',
+              username: 'u',
+              fullName: 'User',
+              companyId: 'c',
+              permissions: const ['pos.devices.manage'],
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: PosDevicesScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('lists the tills with their code, warehouse and state', (tester) async {
+    await pump(tester, _PosApi());
+    expect(find.text('Front till'), findsOneWidget);
+    expect(find.text('Back till'), findsOneWidget);
+    expect(find.text('POS-01'), findsOneWidget);
+    expect(find.text('Main store'), findsOneWidget);
+    // one has talked to us, the other has not
+    expect(find.text('Paired'), findsOneWidget);
+    expect(find.text('Registered, not paired'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Arabic shows the Arabic names and the Arabic state words', (tester) async {
+    await pump(tester, _PosApi(), locale: const Locale('ar'));
+    expect(find.text('كاشير الكاشير'), findsOneWidget);
+    expect(find.text('المخزن الرئيسي'), findsOneWidget);
+    expect(find.text('مقترن'), findsOneWidget);
+    expect(find.text('مسجّل، مش مقترن'), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(find.text('كاشير الكاشير'))),
+      TextDirection.rtl,
+    );
+  });
+
+  testWidgets('registering a till chooses a shelf and a box from the lists and shows the code', (
+    tester,
+  ) async {
+    final api = _PosApi();
+    await pump(tester, api);
+    await tester.tap(find.widgetWithText(FilledButton, 'Register a till'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).first, 'POS-03');
+    await tester.enterText(find.byType(TextFormField).at(1), 'كاشير جديد');
+    await tester.enterText(find.byType(TextFormField).at(2), 'New till');
+
+    // The warehouse and the cash box are picked by name, never by uuid.
+    final selects = find.byType(SearchableSelectField);
+    expect(selects, findsNWidgets(3));
+    await tester.tap(selects.at(0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MAIN — Main store').last);
+    await tester.pumpAndSettle();
+    await tester.tap(selects.at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CA1 — Front box').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(api.postBodies, hasLength(1));
+    final body = api.postBodies.single.$2 as Map<String, dynamic>;
+    expect(body['code'], 'POS-03');
+    expect(body['warehouseId'], 'wh-1');
+    expect(body['cashAccountId'], 'ca-1');
+    // The bank was left empty: nothing is sent for it, so the till takes cash only.
+    expect(body.containsKey('bankAccountId'), isFalse);
+    // and the one-time code is on the screen, with what to do with it
+    expect(find.text('A1B2C3D4E5F6'), findsOneWidget);
+    expect(find.textContaining('works once'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a fresh code can be issued from the row, and the dialog says it is new', (
+    tester,
+  ) async {
+    final api = _PosApi();
+    await pump(tester, api);
+    await tester.tap(find.byTooltip('Pairing code').first);
+    await tester.pumpAndSettle();
+    expect(api.posts.single, '/pos/devices/dev-1/pairing-code');
+    expect(find.text('FFFFFFFFFFFF'), findsOneWidget);
+    await tester.tap(find.text('New code'));
+    await tester.pumpAndSettle();
+    expect(
+      api.posts.where((p) => p == '/pos/devices/dev-1/pairing-code').length,
+      2,
+    );
+  });
+
+  testWidgets('stopping a till asks first, then posts and refreshes', (tester) async {
+    final api = _PosApi();
+    await pump(tester, api);
+    await tester.tap(find.byTooltip('Stop this till').first);
+    await tester.pumpAndSettle();
+    expect(api.posts, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'Stop it'));
+    await tester.pumpAndSettle();
+    expect(api.posts.single, '/pos/devices/dev-1/revoke');
+  });
+
+  test('the state of a till follows its revoke, its code and its last contact', () {
+    expect(
+      posDeviceStateOf({'revokedAt': '2026-12-01T00:00:00Z', 'lastSeenAt': '2026-12-02T00:00:00Z'}),
+      PosDeviceState.revoked,
+    );
+    expect(
+      posDeviceStateOf({'pairingExpiresAt': '2999-01-01T00:00:00Z'}),
+      PosDeviceState.awaitingPairing,
+    );
+    expect(
+      posDeviceStateOf({'pairingExpiresAt': '2000-01-01T00:00:00Z', 'lastSeenAt': '2026-12-02T00:00:00Z'}),
+      PosDeviceState.paired,
+    );
+    expect(posDeviceStateOf(const {}), PosDeviceState.registered);
+    expect(pairingClock('not a date'), '');
+  });
+}
