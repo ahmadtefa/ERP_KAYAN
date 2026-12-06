@@ -744,7 +744,10 @@ export class DocumentsService {
         ...(input.lines.some((row) => row.taxAmount !== undefined && Number(row.taxAmount) > 0)
           ? [{ key: 'taxAmount', labelEn: 'Tax', labelAr: 'الضريبة', numeric: true, width: 12 }]
           : []),
-        { key: 'lineTotal', labelEn: 'Line total', labelAr: 'الإجمالي', numeric: true, width: 14 },
+        // The line's value before tax. «الإجمالي» belongs to the summary only:
+        // a column with the same word beside the price reads as if the two
+        // figures were the same thing.
+        { key: 'lineTotal', labelEn: 'Net', labelAr: 'الصافي', numeric: true, width: 14 },
       ],
       rows: input.lines,
       totals: input.totals,

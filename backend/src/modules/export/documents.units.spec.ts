@@ -70,14 +70,15 @@ describe('document export unit display', () => {
     const carton = table.rows[0];
     expect(carton.unit).toBe('كرتونة');
     expect(carton.quantity).toBe('1.0000');
-    expect(carton.unitPrice).toBe('97.0000');
-    expect(carton.lineTotal).toBe('97.0000');
+    // Money on an invoice is money: two decimals, the way it is paid.
+    expect(carton.unitPrice).toBe('97.00');
+    expect(carton.lineTotal).toBe('97.00');
 
     // Legacy row keeps its historical quantity and the item base unit.
     const legacy = table.rows[1];
     expect(legacy.unit).toBe('piece');
     expect(legacy.quantity).toBe('5.0000');
-    expect(legacy.unitPrice).toBe('9.0000');
+    expect(legacy.unitPrice).toBe('9.00');
   });
 
   it('a purchase invoice renders the chosen purchase unit and entered quantity', async () => {
