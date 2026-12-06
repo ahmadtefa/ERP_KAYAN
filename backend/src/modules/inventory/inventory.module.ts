@@ -59,7 +59,6 @@ import { WarehousesController } from './warehouses.controller';
     StockService,
     StockDocumentsService,
     StockTransfersService,
-    StockTransfersService,
     InventoryReportsService,
     InventoryAnalysisService,
     BarcodeLabelsService,
@@ -78,6 +77,9 @@ import { WarehousesController } from './warehouses.controller';
     // rather than duplicated.
     BatchesService,
     StockTakesService,
+    // The till posts its counts and transfers through the same engine the
+    // office uses, so it is exported instead of duplicated there.
+    StockTransfersService,
   ],
 })
 export class InventoryModule {}

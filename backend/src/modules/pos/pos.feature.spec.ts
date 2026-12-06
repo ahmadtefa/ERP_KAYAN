@@ -9,6 +9,17 @@ describe('point of sale is on unless the installation turns it off', () => {
     expect(posModules({})).toEqual([require('./pos.module').PosModule]);
   });
 
+  it('can resolve the transfer engine it posts through', () => {
+    // Loading the module by default means every install now builds it, so the
+    // engine it injects has to be exported by the module that owns it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { InventoryModule } = require('../inventory/inventory.module') as typeof import('../inventory/inventory.module');
+    const exported = (Reflect.getMetadata('exports', InventoryModule) ?? []).map(
+      (entry: { name?: string }) => entry?.name,
+    );
+    expect(exported).toContain('StockTransfersService');
+  });
+
   it('is off only when the installation asks for it', () => {
     for (const off of ['false', ' FALSE ', '0', 'off', 'no']) {
       expect(isPosEnabled({ POS_ENABLED: off })).toBe(false);
