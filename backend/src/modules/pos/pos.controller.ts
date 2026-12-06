@@ -4,7 +4,7 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, RegisterPosDeviceDto, SyncPosReturnsDto, SyncPosSalesDto } from './dto/pos.dto';
-import { PosService } from './pos.service';
+import { PosService, type PosTransferInput } from './pos.service';
 
 /// Point of sale.
 ///
@@ -88,6 +88,15 @@ export class PosController {
   @RequirePermissions('pos.device')
   syncReturns(@CurrentUser() user: AuthUser, @Body() dto: SyncPosReturnsDto) {
     return this.service.syncReturns(user.companyId, user.userId, dto);
+  }
+
+  /// A transfer between two warehouses of the office, asked for at the till.
+  /// Arriving at the shop store waits for a receipt approval; every other pair
+  /// moves at once (1068 v5, 4.1-4.4).
+  @Post('transfers')
+  @RequirePermissions('pos.device')
+  transfers(@CurrentUser() user: AuthUser, @Body() dto: PosTransferInput) {
+    return this.service.transfers(user.companyId, user.userId, dto);
   }
 
   @Get('sales/status')

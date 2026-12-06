@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { InvoiceStatus, Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 
 import * as argon2 from 'argon2';
@@ -13,11 +13,23 @@ import { ROLE_CATALOGUE } from '../../../prisma/role-catalogue';
 import { CashVouchersService } from '../cash/cash-vouchers.service';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { POS_STOCK_DIFFERENCE } from '../notifications/notification-kinds';
+import { POS_STOCK_DIFFERENCE, STOCK_TRANSFER_RECEIPT_REQUIRED } from '../notifications/notification-kinds';
 import { ReturnsService } from '../returns/returns.service';
 import { SalesInvoicesService } from '../sales/sales-invoices.service';
 import type { CreateSalesInvoiceDto } from '../sales/dto/sales-invoice.dto';
 import type { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, PosReturnDto, PosReturnLineDto, PosSaleDto, RegisterPosDeviceDto, SyncPosReturnsDto, SyncPosSalesDto } from './dto/pos.dto';
+
+/// A transfer the till asks the office to make: the goods leave one warehouse
+/// and arrive at another. The till may start it from any warehouse it can see
+/// (1068 v5, 4.1-4.4), and the office decides what happens next.
+export interface PosTransferInput {
+  idempotencyKey?: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  documentDate?: string;
+  note?: string;
+  lines: Array<{ itemId: string; quantity: string | number }>;
+}
 
 /// The device role. It may do exactly one thing: talk to the point-of-sale
 /// routes. Every document a sale produces is raised by this service, not by
@@ -777,6 +789,111 @@ export class PosService {
     if (compareVersions(named, minimum) < 0) {
       throw new ConflictException({ code: 'POS_VERSION_MISMATCH', message: tillTooOldMessage(named, APP_VERSION) });
     }
+  }
+
+  // ───────────────────────────────────────────────────────── transfers ──
+
+  /// A transfer the till asked for (1068 v5, 4.1-4.7).
+  ///
+  /// The goods leave the source warehouse and arrive at the destination. When
+  /// the destination is the shop store this device sells from, nothing moves
+  /// until somebody with the approval permission receives it (3.1, 3.2): the
+  /// document waits in DRAFT and the office is told. Any other pair posts at
+  /// once, and the total quantity in the company never changes (4.4).
+  async transfers(companyId: string, userId: string, dto: PosTransferInput) {
+    const device = await this.deviceOf(userId, companyId);
+    const lines = (dto.lines ?? []).filter((line) => line && line.itemId);
+    if (!lines.length) {
+      throw new BadRequestException({ code: 'POS_TRANSFER_EMPTY', message: 'التحويل فاضي. / The transfer has no lines.' });
+    }
+    const warehouses = await this.prisma.warehouse.findMany({
+      where: { companyId, id: { in: [dto.fromWarehouseId, dto.toWarehouseId] }, deletedAt: null },
+      select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true, branchId: true },
+    });
+    const from = warehouses.find((row) => row.id === dto.fromWarehouseId);
+    const to = warehouses.find((row) => row.id === dto.toWarehouseId);
+    if (!from || !to) {
+      throw new BadRequestException({ code: 'POS_WAREHOUSE_MISSING', message: 'المخزن غير موجود. / That warehouse is not in this company.' });
+    }
+    if (from.id === to.id) {
+      throw new BadRequestException({ code: 'POS_TRANSFER_SAME_WAREHOUSE', message: 'مخزن الصرف ومخزن الاستلام نفس المخزن. / Source and destination are the same warehouse.' });
+    }
+    if (!from.isActive || !to.isActive) {
+      throw new BadRequestException({ code: 'POS_WAREHOUSE_INACTIVE', message: 'المخزن موقوف. / The warehouse is inactive.' });
+    }
+
+    /// A warehouse being counted is frozen until the count closes (409 row 56,
+    /// 1068 v5, 4.7): a transfer during a count would make the counted figure
+    /// wrong before anybody signs it.
+    const openCount = await this.prisma.stockDocument.findFirst({
+      where: { companyId, kind: 'COUNT', status: InvoiceStatus.DRAFT, deletedAt: null, toWarehouseId: from.id },
+      select: { id: true, documentNumber: true },
+    });
+    if (openCount) {
+      throw new BadRequestException({
+        code: 'POS_TRANSFER_COUNT_OPEN',
+        message:
+          `المشكلة: فيه جرد مفتوح على مخزن ${from.nameAr}، والتحويل مش ممكن قبل إغلاقه.\n` +
+          'طريقة التصحيح: اقفل الجرد الأول، وبعدها اعمل التحويل.',
+        params: { documentNumber: openCount.documentNumber },
+      });
+    }
+
+    const documentDate = (dto.documentDate ?? new Date().toISOString()).slice(0, 10);
+    const waitsForReceipt = to.id === device.warehouseId;
+    const idempotencyKey = dto.idempotencyKey ? `pos-transfer-${dto.idempotencyKey}` : undefined;
+    const document = await this.stockDocuments.create(
+      companyId,
+      device.branchId,
+      userId,
+      {
+        kind: 'TRANSFER',
+        branchId: to.branchId ?? device.branchId,
+        fromBranchId: from.branchId ?? device.branchId,
+        fromWarehouseId: from.id,
+        toWarehouseId: to.id,
+        documentDate,
+        notes: dto.note ?? `تحويل من نقطة البيع ${device.code}`,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+        lines: lines.map((line) => ({ itemId: line.itemId, quantity: String(line.quantity) })),
+      } as never,
+      true,
+    );
+
+    if (!waitsForReceipt) {
+      // Leaving the shop store, or between two other warehouses: the stock
+      // moves now, in one document that takes from one shelf and adds to the
+      // other, so the company's total never changes.
+      await this.stockDocuments.post(companyId, userId, document.id, true);
+    } else {
+      // Arriving at the shop store: the balance does not move until a person
+      // with the approval permission receives it (3.1, 3.2).
+      await this.notifications.raiseSafely({
+        companyId,
+        branchId: to.branchId ?? device.branchId,
+        warehouseId: to.id,
+        type: STOCK_TRANSFER_RECEIPT_REQUIRED,
+        titleAr: `استلام بضاعة لمخزن ${to.nameAr}`,
+        titleEn: `A receipt is waiting for ${to.nameEn}`,
+        bodyAr: `تحويل ${document.documentNumber} من ${from.nameAr} لمخزن ${to.nameAr}، مستني اعتماد الاستلام.`,
+        bodyEn: `Transfer ${document.documentNumber} from ${from.nameEn} to ${to.nameEn} is waiting to be received.`,
+        entityType: 'stock_documents',
+        entityId: document.id,
+        entityRef: document.documentNumber,
+        actionPath: `/inventory/stock-documents/${document.id}`,
+        dedupe: `pos-receipt:${document.id}`,
+        permission: 'inventory.stock_documents.approve',
+      });
+    }
+
+    return {
+      documentId: document.id,
+      documentNumber: document.documentNumber,
+      fromWarehouseId: from.id,
+      toWarehouseId: to.id,
+      waitsForReceipt,
+      status: waitsForReceipt ? 'WAITING_RECEIPT' : 'POSTED',
+    };
   }
 
   // ──────────────────────────────────────────────────────────── sales ──
