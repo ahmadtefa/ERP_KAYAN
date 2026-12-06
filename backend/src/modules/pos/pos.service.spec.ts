@@ -259,6 +259,33 @@ describe('a sale from a till', () => {
     expect(replay.sales.createInTransaction).not.toHaveBeenCalled();
   });
 
+  // 1068 v5, 5.4: a sale rung offline at an older price is booked at the price
+  // the customer paid, and the owner is told both prices and the difference.
+  it('a sale booked at a price the office has since changed is posted and reported, never refused', async () => {
+    const t = build({ item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(120) } });
+    const answer = (await t.service.syncSales(COMPANY, USER, { sales: [sale()] } as never)) as unknown as { synced: number };
+    expect(answer.synced).toBe(1);
+    const raised = (t.notifications.raiseSafely.mock.calls as unknown as Array<[Record<string, any>]>)
+      .map((call) => call[0])
+      .find((row) => row.type === 'POS_PRICE_CHANGED');
+    expect(raised).toBeTruthy();
+    // the price paid, the office's price now, and the difference on the line
+    expect(raised!.bodyAr).toContain('100.00');
+    expect(raised!.bodyAr).toContain('120.00');
+    // 5 units at 20.00 below the office price
+    expect(raised!.bodyAr).toContain('-100.00');
+    expect(raised!.dedupe).toContain('POS-01-000001');
+  });
+
+  it('a sale at the office price raises no price note', async () => {
+    const t = build({ item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) } });
+    await t.service.syncSales(COMPANY, USER, { sales: [sale()] } as never);
+    const raised = (t.notifications.raiseSafely.mock.calls as unknown as Array<[Record<string, any>]>)
+      .map((call) => call[0])
+      .filter((row) => row.type === 'POS_PRICE_CHANGED');
+    expect(raised).toHaveLength(0);
+  });
+
   // Acceptance criteria (owner, 1073 follow-up): a sale posts to the device's
   // own warehouse, whatever the request says, and a retry does the same.
   it('a sale that names another warehouse still posts to the device\'s own warehouse, on the first send and on a retry', async () => {

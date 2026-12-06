@@ -65,6 +65,10 @@ export const STOCK_ABNORMAL = 'STOCK_ABNORMAL';
 /// already posted, so this is not a refusal: it is the sentence that explains
 /// why the shelf and the books disagreed.
 export const POS_STOCK_DIFFERENCE = 'POS_STOCK_DIFFERENCE';
+/// A till sold an item at a price the office has since changed. The sale is
+/// posted at the price the customer actually paid - never refused - and this
+/// row tells the owner both prices and the difference (1068 v5, 5.4).
+export const POS_PRICE_CHANGED = 'POS_PRICE_CHANGED';
 /// Operations that alter the company itself (a restore, a reset). Sign-in,
 /// sign-out and changes to who may do what live in the administration screen,
 /// not here.
@@ -301,6 +305,15 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
     severity: 'WARNING',
     permission: 'inventory.stock.read',
     entityType: 'PosDevice',
+    repeatAfterHours: 24,
+  },
+  // ── a sale at a price the office has since changed ─────────────────────
+  {
+    type: POS_PRICE_CHANGED,
+    module: 'sales',
+    severity: 'WARNING',
+    permission: 'sales.invoices.read',
+    entityType: 'SalesInvoice',
     repeatAfterHours: 24,
   },
   // ── operations that alter the company itself ───────────────────────────

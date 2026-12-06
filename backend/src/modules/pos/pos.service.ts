@@ -14,7 +14,7 @@ import { CashVouchersService } from '../cash/cash-vouchers.service';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
 import { StockTransfersService } from '../inventory/stock-transfers.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { POS_STOCK_DIFFERENCE, STOCK_TRANSFER_RECEIPT_REQUIRED } from '../notifications/notification-kinds';
+import { POS_PRICE_CHANGED, POS_STOCK_DIFFERENCE, STOCK_TRANSFER_RECEIPT_REQUIRED } from '../notifications/notification-kinds';
 import { ReturnsService } from '../returns/returns.service';
 import { SalesInvoicesService } from '../sales/sales-invoices.service';
 import type { CreateSalesInvoiceDto } from '../sales/dto/sales-invoice.dto';
@@ -1561,6 +1561,12 @@ export class PosService {
       return this.hold(companyId, device, sale, bookedTotal, this.codeOf(error, 'POS_POST_FAILED'), this.messageOf(error, 'الفاتورة محفوظة كمسودة ولم تُرحّل. / The invoice is saved as a draft and was not posted.'), invoiceId);
     }
 
+    // The customer paid the price the till showed, so the sale is booked at it
+    // (owner decision, 1068 v5 5.4). When the office has moved that price since,
+    // the owner is told the old price, the new one and the difference - a note,
+    // never a refusal.
+    await this.noteOldPrices(companyId, device, sale, invoiceId, invoiceNumber);
+
     const result: PosSaleResult = { clientKey: sale.clientKey, status: 'SYNCED', invoiceId, invoiceNumber, reason: null, message: null };
     await this.remember(companyId, device, sale, bookedTotal, payloadHash, result);
     if (!this.hasPayment(sale)) return result;
@@ -1849,6 +1855,46 @@ export class PosService {
         throw new ConflictException({ code: 'POS_CLIENT_KEY_REUSED', message: `البيعة ${sale.clientKey} مسجلة بالفعل. / Sale ${sale.clientKey} is already recorded.` });
       }
       throw error;
+    }
+  }
+
+  /// Tells the owner when a sale was booked at a price the office has since
+  /// changed: the till was offline with the old price, and the customer paid it.
+  private async noteOldPrices(companyId: string, device: DeviceRow, sale: PosSaleDto, invoiceId: string, invoiceNumber: string): Promise<void> {
+    const ids = [...new Set(sale.lines.map((line) => line.itemId))];
+    if (!ids.length) return;
+    const items = await this.prisma.item.findMany({
+      where: { id: { in: ids }, companyId, deletedAt: null },
+      select: { id: true, code: true, nameAr: true, salePrice: true },
+    });
+    const byId = new Map(items.map((row) => [row.id, row]));
+    for (const line of sale.lines) {
+      const item = byId.get(line.itemId);
+      if (!item) continue;
+      const sold = new Prisma.Decimal(line.unitPrice ?? '0');
+      const now = item.salePrice ?? new Prisma.Decimal(0);
+      if (!now.greaterThan(0) || sold.equals(now)) continue;
+      const quantity = new Prisma.Decimal(line.quantity || '0');
+      const difference = sold.minus(now).times(quantity).toDecimalPlaces(2);
+      await this.notifications.raiseSafely({
+        companyId,
+        branchId: device.branchId,
+        warehouseId: device.warehouseId,
+        type: POS_PRICE_CHANGED,
+        titleAr: `سعر ${item.nameAr} اتغير بعد البيع`,
+        titleEn: `${item.nameAr} was sold at an older price`,
+        bodyAr:
+          `الصنف ${item.code} ${item.nameAr} اتباع بسعر ${sold.toFixed(2)} ج.م، والسعر في المروه بقى ${now.toFixed(2)} ج.م، ` +
+          `والفرق ${difference.toFixed(2)} ج.م على الفاتورة ${invoiceNumber}. البيعة اترحّلت بالسعر اللي اتباع بيه.`,
+        bodyEn:
+          `${item.code} ${item.nameAr} was sold at ${sold.toFixed(2)} and the office price is now ${now.toFixed(2)}; ` +
+          `difference ${difference.toFixed(2)} on invoice ${invoiceNumber}. The sale was posted at the price paid.`,
+        entityType: 'SalesInvoice',
+        entityId: invoiceId,
+        entityRef: invoiceNumber,
+        actionPath: `/sales/invoices/${invoiceId}`,
+        dedupe: `pos-price-changed:${sale.clientKey}:${line.itemId}`,
+      });
     }
   }
 
