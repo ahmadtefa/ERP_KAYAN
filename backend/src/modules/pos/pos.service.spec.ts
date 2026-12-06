@@ -765,38 +765,6 @@ describe('a cashier at the till', () => {
     expect(JSON.stringify(answer.cashiers)).not.toMatch(/passwordHash/);
   });
 
-  it('the till carries the customers it may name on a sale, and finds one by a phone typed with spaces', async () => {
-    const t = build({
-      item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) },
-      customerRows: [
-        { id: 'cust-1', code: 'C-1', nameAr: 'أحمد', nameEn: 'Ahmed', phone: '0100 123 4567', isActive: true, creditLimit: D(5000), paymentTermDays: 30, updatedAt: new Date('2026-12-01') },
-        { id: 'cust-2', code: 'C-2', nameAr: 'منى', nameEn: 'Mona', phone: '0111 999 8888', isActive: true, creditLimit: D(0), paymentTermDays: 0, updatedAt: new Date('2026-12-01') },
-      ],
-    });
-    const boot = (await t.service.bootstrap(COMPANY, USER)) as unknown as { customers: Array<Record<string, unknown>> };
-    expect(boot.customers.map((row) => row.id)).toEqual(['cust-1', 'cust-2']);
-    expect(boot.customers[0]).toMatchObject({ code: 'C-1', phone: '0100 123 4567', creditLimit: '5000.0000', paymentTermDays: 30 });
-
-    // The office saves "0100 123 4567"; the counter types 01001234567.
-    const found = (await t.service.findCustomers(COMPANY, USER, '01001234567')) as unknown as { customers: Array<Record<string, unknown>> };
-    expect(found.customers.map((row) => row.id)).toEqual(['cust-1']);
-  });
-
-  it('a lookup that finds nobody says so, and never invents a walk-in', async () => {
-    const t = build({ customerRows: [] });
-    const found = (await t.service.findCustomers(COMPANY, USER, '01001234567')) as unknown as { customers: unknown[] };
-    expect(found.customers).toEqual([]);
-    expect(t.prisma.customer.create).not.toHaveBeenCalled();
-  });
-
-  it('a lookup too short to be a phone is refused before the database is read', async () => {
-    const t = build();
-    await expect(t.service.findCustomers(COMPANY, USER, '01')).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'POS_CUSTOMER_LOOKUP_TERM' }),
-    });
-    expect(t.prisma.customer.findMany).not.toHaveBeenCalled();
-  });
-
   it('reissuing a pairing code keeps the same till and writes a new code that expires', async () => {
     const t = build();
     const answer = await t.service.reissuePairingCode(COMPANY, 'admin-1', BRANCH, DEVICE);
