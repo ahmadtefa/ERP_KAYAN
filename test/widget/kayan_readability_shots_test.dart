@@ -59,7 +59,7 @@ final _catalogue = <Map<String, dynamic>>[
     'item-oil',
     'OIL-4L',
     '1001',
-    'زيت عافية عباد الشمس للطهي بالعبوة الاقتصادية ٤ لتر',
+    'زيت عافية عباد الشمس للطهي بالعبوة الاقتصادية عبوة ٤ لتر عرض خاص للجملة',
     'Afia sunflower cooking oil, family pack, 4 litres',
     '210.0000',
   ),
@@ -282,6 +282,24 @@ void main() {
       await scan('1001');
       await scan('1002');
       await shot('3-kayan-purchase-bar');
+
+      // 5) نافذة أضيق: الحقل المغلق بيلف الاسم على سطرين كاملين
+      tester.view.physicalSize = const Size(1100, 900);
+      await tester.pumpAndSettle();
+      await pump(dark: false);
+      await scan('1001');
+      await scan('1003');
+      await shot('5-kayan-narrow-field');
+
+      // 6) آخر الصفحة: آخر سطر والإجماليات مش تحت الشريط
+      tester.view.physicalSize = const Size(1600, 900);
+      await tester.pumpAndSettle();
+      await pump(dark: false);
+      await scan('1001');
+      await scan('1002');
+      await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      await shot('6-kayan-bottom-clear');
 
       // 4) جدول أصناف حقيقي (منتقي الأصناف): تخطيط متبادل
       await pump(

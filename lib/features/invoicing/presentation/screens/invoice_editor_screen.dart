@@ -14,6 +14,7 @@ import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../core/json/discount_math.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../shared/barcode/barcode_scan.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/discount_kind_label.dart';
@@ -1207,7 +1208,10 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                     child: IgnorePointer(
                       ignoring: _loadingExisting || _saving,
                       child: ListView(
-                        padding: const EdgeInsets.all(16),
+                        // The add bar is pinned under this list; the extra
+                        // bottom padding keeps the last line and the totals
+                        // clear of its edge instead of running into it.
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                         children: [
                           KeyedSubtree(
                             key: _headerKey,
@@ -1793,6 +1797,83 @@ class _LinesTable extends StatelessWidget {
   final void Function(_LineDraft line) onPickLocations;
   final void Function(_LineDraft line, Json item) onItemDefaults;
 
+  /// The item this line already names, or an empty record when it names none.
+  Json _chosen(int index) => items.firstWhere(
+    (item) => text(item, 'id') == lines[index].itemId,
+    orElse: () => const <String, dynamic>{},
+  );
+
+  /// What the closed field shows: the name on two lines, or the hint.
+  Widget _itemFieldContent(
+    BuildContext context,
+    int index,
+    AppLocalizations l10n,
+    String language,
+  ) {
+    final chosen = _chosen(index);
+    if (chosen.isEmpty) {
+      return Text(
+        l10n.selectItem,
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      );
+    }
+    return ItemChoiceLabel(
+      code: text(chosen, 'code'),
+      name: localizedRecordName(chosen, arabic: language == 'ar'),
+      picture: pictures[text(chosen, 'id')],
+    );
+  }
+
+  /// The item list, opened under the field the operator touched. Its rows are
+  /// the same two-line labels the closed field draws.
+  Future<void> _openItemMenu(BuildContext fieldContext, int index) async {
+    final box = fieldContext.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(fieldContext).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final bottomRight = box.localToGlobal(
+      box.size.bottomRight(Offset.zero),
+      ancestor: overlay,
+    );
+    final picked = await showMenu<Json>(
+      context: fieldContext,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(topLeft, bottomRight),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        for (final item in items)
+          PopupMenuItem<Json>(
+            value: item,
+            height: 64,
+            child: ItemChoiceLabel(
+              code: text(item, 'code'),
+              name: localizedRecordName(item, arabic: language == 'ar'),
+              picture: pictures[text(item, 'id')],
+            ),
+          ),
+      ],
+    );
+    if (picked == null) return;
+    _applyItem(index, picked);
+  }
+
+  /// Puts [item] on the line, dropping what belonged to the old one.
+  void _applyItem(int index, Json item) {
+    final id = text(item, 'id');
+    if (lines[index].itemId != id) {
+      lines[index].unitName = null;
+      lines[index].locationAllocations = [];
+      lines[index].batchNumber = '';
+      lines[index].batchProductionDate = '';
+      lines[index].batchExpiryDate = '';
+    }
+    lines[index].itemId = id;
+    if (item.isNotEmpty) onItemDefaults(lines[index], item);
+    onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -1825,71 +1906,30 @@ class _LinesTable extends StatelessWidget {
                           child: Row(
                             children: [
                               Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  key: ValueKey(
-                                    'item-choice-${lines[index].itemId}',
-                                  ),
-                                  initialValue: lines[index].itemId,
-                                  isExpanded: true,
-                                  itemHeight: 64,
-                                  decoration: InputDecoration(
-                                    labelText: kind.isSales
-                                        ? l10n.item
-                                        : l10n.item,
-                                    // Not dense: the field has to be tall
-                                    // enough for a two-line name, and a dense
-                                    // box clipped the second line.
-                                    border: const OutlineInputBorder(),
-                                  ),
-                                  items: [
-                                    for (final item in items)
-                                      DropdownMenuItem(
-                                        value: text(item, 'id'),
-                                        // A long name wraps onto a second line
-                                        // instead of being cut, and the whole
-                                        // name stays one hover away.
-                                        child: ItemChoiceLabel(
-                                          code: text(item, 'code'),
-                                          name: localizedRecordName(
-                                            item,
-                                            arabic: language == 'ar',
-                                          ),
-                                          picture: pictures[text(item, 'id')],
-                                        ),
+                                // A plain field, not a DropdownButton: the
+                                // closed box has to show the item's name on
+                                // two full lines, and a dropdown's display is
+                                // one line. Tapping it opens the same list.
+                                child: Builder(
+                                  builder: (fieldContext) => InkWell(
+                                    key: ValueKey(
+                                      'item-choice-${lines[index].itemId}',
+                                    ),
+                                    onTap: () =>
+                                        _openItemMenu(fieldContext, index),
+                                    child: InputDecorator(
+                                      decoration: InputDecoration(
+                                        labelText: l10n.item,
+                                        border: const OutlineInputBorder(),
                                       ),
-                                  ],
-                                  // The closed field shows the same two-line
-                                  // name as the menu, so nothing shortens when
-                                  // the list closes.
-                                  selectedItemBuilder: (context) => [
-                                    for (final item in items)
-                                      ItemChoiceLabel(
-                                        code: text(item, 'code'),
-                                        name: localizedRecordName(
-                                          item,
-                                          arabic: language == 'ar',
-                                        ),
-                                        picture: pictures[text(item, 'id')],
+                                      child: _itemFieldContent(
+                                        context,
+                                        index,
+                                        l10n,
+                                        language,
                                       ),
-                                  ],
-                                  onChanged: (value) {
-                                    if (lines[index].itemId != value) {
-                                      lines[index].unitName = null;
-                                      lines[index].locationAllocations = [];
-                                      lines[index].batchNumber = '';
-                                      lines[index].batchProductionDate = '';
-                                      lines[index].batchExpiryDate = '';
-                                    }
-                                    lines[index].itemId = value;
-                                    final item = items.firstWhere(
-                                      (element) => text(element, 'id') == value,
-                                      orElse: () => const {},
-                                    );
-                                    if (item.isNotEmpty) {
-                                      onItemDefaults(lines[index], item);
-                                    }
-                                    onChanged();
-                                  },
+                                    ),
+                                  ),
                                 ),
                               ),
                               IconButton(

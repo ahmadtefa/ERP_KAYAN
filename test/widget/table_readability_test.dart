@@ -362,11 +362,20 @@ void main() {
       await tester.tap(find.textContaining('OIL-4L').last);
       await tester.pumpAndSettle();
 
+      // The closed field now holds the chosen name on two lines, in a plain
+      // field rather than a dropdown's one-line display.
       expect(
         find.byType(ItemChoiceLabel),
         findsWidgets,
         reason: 'the invoice line names its item through the shared label',
       );
+      final fieldBox = find.byKey(const ValueKey('item-choice-item-oil'));
+      expect(fieldBox, findsOneWidget);
+      final fieldText = find.descendant(
+        of: fieldBox,
+        matching: find.byType(Text),
+      );
+      expect(tester.widget<Text>(fieldText.first).maxLines, 2);
       final label = find.descendant(
         of: find.byType(ItemChoiceLabel).first,
         matching: find.byType(Text),
