@@ -128,9 +128,11 @@ void main() {
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
 
-      // Supplier, item, cost center, and the line's unit selector.
+      // Three dropdowns: the supplier, the cost center and the line's unit.
+      // The item is a plain box now, chosen from the picker its search button
+      // opens, so it is not one of them.
       final dropdowns = find.byType(DropdownButtonFormField<String>);
-      expect(dropdowns, findsNWidgets(4));
+      expect(dropdowns, findsNWidgets(3));
       expect(find.byKey(const ValueKey('line-unit-0')), findsOneWidget);
 
       await tester.tap(dropdowns.at(0));
@@ -138,12 +140,13 @@ void main() {
       await tester.tap(find.text('SUP-1 — Test supplier').last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+      // The item comes from the picker the search button opens.
+      await tester.tap(find.byIcon(Icons.search).last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('ITEM-1 — Tracked item').last);
+      await tester.tap(find.byType(TextButton).last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
       await tester.pumpAndSettle();
       await tester.tap(find.text('CC-1 — Project one').last);
       await tester.pumpAndSettle();
@@ -183,9 +186,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Party, item and unit only: a company that does not use the dimension
-    // is not asked about it.
-    expect(find.byType(DropdownButtonFormField<String>), findsNWidgets(3));
+    // Party and unit only: a company that does not use the dimension is not
+    // asked about it, and the item is a plain box rather than a dropdown.
+    expect(find.byType(DropdownButtonFormField<String>), findsNWidgets(2));
     expect(find.byKey(const ValueKey('line-unit-0')), findsOneWidget);
     expect(find.text('No allocation'), findsNothing);
   });
