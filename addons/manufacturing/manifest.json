@@ -4,7 +4,7 @@
   "nameEn": "Manufacturing",
   "version": "1.0.0",
   "pluginApi": 1,
-  "coreMin": "1.0.0",
+  "coreMin": "0.1.0",
   "permissions": [
     {
       "code": "plugin.manufacturing.boms.read",
@@ -85,7 +85,7 @@
         { "key": "wasteQty", "labelAr": "الهالك", "type": "number" },
         { "key": "wastePercent", "labelAr": "نسبة الهالك %", "type": "number" },
         { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money" },
-        { "key": "status", "labelAr": "الحالة", "type": "status" },
+        { "key": "status", "labelAr": "الحالة", "type": "status", "labels": { "OPEN": "مفتوح", "COMPLETED": "مكتمل" } },
         { "key": "journalNumber", "labelAr": "القيد" }
       ]
     },

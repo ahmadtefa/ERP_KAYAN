@@ -16,7 +16,12 @@ enum PluginScreenType { list, form }
 
 /// A column of a list screen.
 class PluginColumn {
-  const PluginColumn({required this.key, required this.labelAr, this.type = 'text'});
+  const PluginColumn({
+    required this.key,
+    required this.labelAr,
+    this.type = 'text',
+    this.labels = const {},
+  });
 
   final String key;
   final String labelAr;
@@ -26,11 +31,25 @@ class PluginColumn {
   /// future column type must not break an installed add-on's screen.
   final String type;
 
-  factory PluginColumn.fromJson(Map<String, dynamic> json) => PluginColumn(
-    key: '${json['key'] ?? ''}',
-    labelAr: '${json['labelAr'] ?? json['key'] ?? ''}',
-    type: '${json['type'] ?? 'text'}',
-  );
+  /// What a stored value is called on screen, for a status column: the add-on
+  /// stores `COMPLETED`, the person reads «مكتمل». A value with no entry is
+  /// shown as it is, never hidden.
+  final Map<String, String> labels;
+
+  factory PluginColumn.fromJson(Map<String, dynamic> json) {
+    final rawLabels = json['labels'];
+    return PluginColumn(
+      key: '${json['key'] ?? ''}',
+      labelAr: '${json['labelAr'] ?? json['key'] ?? ''}',
+      type: '${json['type'] ?? 'text'}',
+      labels: rawLabels is Map
+          ? {
+              for (final entry in rawLabels.entries)
+                if (entry.value != null) '${entry.key}': '${entry.value}',
+            }
+          : const {},
+    );
+  }
 }
 
 class PluginFieldOption {

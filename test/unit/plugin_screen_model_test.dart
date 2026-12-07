@@ -70,6 +70,25 @@ void main() {
     expect(screen.permission, isNull);
   });
 
+  test('a status column carries what each stored value is called on screen', () {
+    final screen = PluginScreen.fromJson(const {
+      'pluginId': 'manufacturing',
+      'id': 'orders',
+      'titleAr': 'أوامر الإنتاج',
+      'type': 'list',
+      'endpoint': 'orders',
+      'columns': [
+        {
+          'key': 'status',
+          'labelAr': 'الحالة',
+          'type': 'status',
+          'labels': {'OPEN': 'مفتوح', 'COMPLETED': 'مكتمل'},
+        },
+      ],
+    });
+    expect(screen.columns.single.labels['COMPLETED'], 'مكتمل');
+  });
+
   test('an unknown screen type still draws as a list instead of crashing', () {
     final screen = PluginScreen.fromJson(const {
       'pluginId': 'p',

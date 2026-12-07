@@ -28,6 +28,26 @@ class _FakePlugins implements PluginsDataSource {
   @override
   Future<List<Json>> fetchRows(PluginScreen screen, {Map<String, dynamic>? query}) async => rows;
 
+  // The administration calls are not exercised by these cases; the screen
+  // that drives them has its own test.
+  @override
+  Future<List<Json>> fetchInstalled() async => const [];
+
+  @override
+  Future<Json> inspect(String packageBase64) async => const {};
+
+  @override
+  Future<Json> install(String packageBase64) async => const {};
+
+  @override
+  Future<Json> activate(String pluginId, String companyId, String key) async => const {};
+
+  @override
+  Future<Json> deactivate(String pluginId, String companyId) async => const {};
+
+  @override
+  Future<Json> remove(String pluginId, {bool dropData = false}) async => const {};
+
   @override
   Future<Json> submit(PluginScreen screen, Map<String, dynamic> body) async {
     submittedEndpoint = '/plugins/${screen.pluginId}/${screen.endpoint}';

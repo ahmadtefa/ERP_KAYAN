@@ -136,7 +136,7 @@ class _PluginListScreen extends ConsumerWidget {
         for (final column in screen.columns)
           ColumnSpec(
             column.labelAr,
-            value: (row) => _cellValue(row[column.key], column.type),
+            value: (row) => _cellValue(row[column.key], column.type, column.labels),
             numeric: column.type == 'money' || column.type == 'number',
           ),
       ];
@@ -371,12 +371,19 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
 
 /// One cell, formatted by the column type the add-on declared. Money arrives
 /// as a string from the server and is only ever formatted, never parsed.
-String? _cellValue(Object? raw, String type) {
+String? _cellValue(Object? raw, String type, [Map<String, String> labels = const {}]) {
   final value = asString(raw);
   if (value == null) return null;
+  if (labels.containsKey(value)) return labels[value];
   switch (type) {
     case 'money':
       return formatAmount(value);
+    case 'number':
+      // A quantity is stored at four decimals; a person reads 10, not 10.0000,
+      // while a real fraction keeps its digits.
+      if (!value.contains('.')) return value;
+      final trimmed = value.replaceFirst(RegExp(r'0+$'), '');
+      return trimmed.endsWith('.') ? trimmed.substring(0, trimmed.length - 1) : trimmed;
     case 'date':
       // The server sends ISO-8601; the date part is what a list shows.
       return value.length >= 10 ? value.substring(0, 10) : value;
