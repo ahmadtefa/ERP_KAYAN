@@ -1487,3 +1487,115 @@ jobs:
           Write-Host "round trip: $r"
           if (-not ($r -like '5:*')) { throw "Arabic text did not round-trip (got: $r)" }
           Write-Host 'Database encoding and Arabic round trip: OK (installed Setup, synthetic runner)'
+
+      # The installed database a customer receives must be empty: a Setup that
+      # carried rows from the machine it was built on would hand a shop someone
+      # else's company. Counted, not assumed, because the screens alone cannot
+      # tell an empty table from a table whose list happens to be off screen.
+      - name: The installed database starts empty
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $line = Get-Content 'C:\ProgramData\KAYAN-ERP\kayan.env' | Where-Object { $_ -match '^ADMIN_DATABASE_URL=' } | Select-Object -First 1
+          if (-not $line) { throw 'No ADMIN_DATABASE_URL in the machine settings.' }
+          $url = $line.Substring('ADMIN_DATABASE_URL='.Length).Trim().Trim('"')
+          if ($url -notmatch '^postgresql://([^:]+):([^@]+)@([^:/]+):(\d+)/') { throw 'ADMIN_DATABASE_URL has an unexpected shape.' }
+          $pgUser = $Matches[1]; $pgPass = $Matches[2]; $pgHost = $Matches[3]; $pgPort = $Matches[4]
+          Write-Output "::add-mask::$pgPass"
+          $psql = Get-ChildItem -Path $env:ProgramFiles -Recurse -Filter psql.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $psql) { throw 'psql.exe was not found in the installed program.' }
+          $env:PGPASSWORD = $pgPass
+          $env:PGCLIENTENCODING = 'UTF8'
+          $sql = 'SELECT (SELECT count(*) FROM companies) || '','' || (SELECT count(*) FROM users) || '','' || (SELECT count(*) FROM items) || '','' || (SELECT count(*) FROM sales_invoices)'
+          $out = & $psql.FullName -h $pgHost -p $pgPort -U $pgUser -d erp_kayan -tA -v ON_ERROR_STOP=1 -c $sql
+          if ($LASTEXITCODE -ne 0) { throw 'Could not count the installed tables.' }
+          $counts = (($out | Out-String).Trim() -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d+,\d+,\d+,\d+$' } | Select-Object -Last 1)
+          if (-not $counts) { throw "psql returned no counts line. Full output: $out" }
+          $parts = $counts -split ','
+          Write-Host "installed rows: companies=$($parts[0]) users=$($parts[1]) items=$($parts[2]) invoices=$($parts[3])"
+          if ($parts[0] -ne '0' -or $parts[1] -ne '0' -or $parts[2] -ne '0' -or $parts[3] -ne '0') { throw "The installed database is not empty: $counts" }
+          Write-Host 'The installed database is empty: no company, no user, no item, no invoice.'
+
+      # A person's first look at a fresh install, captured as it appears: this is
+      # the screen a shop sees before it has entered anything, so the hand-over
+      # carries the actual pixels rather than a claim that the program started.
+      - name: Open the installed program and capture its first screen
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $root = Join-Path $env:ProgramFiles 'KAYAN ERP'
+          $shots = 'build\handover\screens'
+          New-Item -ItemType Directory -Force -Path $shots | Out-Null
+          function Shot([string]$name) {
+            $bounds = [Windows.Forms.SystemInformation]::VirtualScreen
+            $b = New-Object Drawing.Bitmap($bounds.Width, $bounds.Height)
+            $g = [Drawing.Graphics]::FromImage($b)
+            try {
+              $g.CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
+              $b.Save((Join-Path $shots "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
+            } finally { $g.Dispose(); $b.Dispose() }
+          }
+          $client = Start-Process -FilePath (Join-Path $root 'erp_kayan.exe') -WorkingDirectory $root -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(150)
+            while ((Get-Date) -lt $deadline) {
+              $client.Refresh()
+              if ($client.HasExited) { throw "The installed program exited on its own with code $($client.ExitCode)" }
+              if ($client.MainWindowHandle -ne 0) { break }
+              Start-Sleep -Seconds 2
+            }
+            $client.Refresh()
+            if ($client.MainWindowHandle -eq 0) { throw 'The installed program never showed a window.' }
+            Write-Host "Window title: $($client.MainWindowTitle)"
+            # The window exists before the first screen is painted; give the client its first frame.
+            Start-Sleep -Seconds 12
+            Shot '01-installed-first-screen'
+            if (-not (Test-Path (Join-Path $shots '01-installed-first-screen.png'))) { throw 'The first screen was not captured.' }
+            Write-Host 'Captured the installed program on its first screen.'
+          } finally {
+            if (-not $client.HasExited) { $null = $client.CloseMainWindow(); if (-not $client.WaitForExit(15000)) { Stop-Process -Id $client.Id -Force } }
+          }
+
+      # "Removed" has to mean removed: the folder, the service and the data the
+      # installer created, each checked after the uninstaller has exited.
+      - name: Uninstall cleanly and prove nothing is left
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $root = Join-Path $env:ProgramFiles 'KAYAN ERP'
+          $data = Join-Path $env:ProgramData 'KAYAN-ERP'
+          $shots = 'build\handover\screens'
+          $unins = Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $unins) { throw 'The Setup installed no uninstaller.' }
+          $p = Start-Process -FilePath $unins.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/REMOVEEVERYTHING' -Wait -PassThru
+          Write-Host "Uninstall exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "The uninstaller failed with exit code $($p.ExitCode)" }
+          $left = @()
+          for ($i = 0; $i -lt 15; $i++) {
+            $left = @()
+            if (Test-Path -LiteralPath $root) { $left += "the install folder still exists: $root" }
+            if (Get-Service -Name KayanERPPostgreSQL -ErrorAction SilentlyContinue) { $left += 'the PostgreSQL service is still registered' }
+            if (Test-Path -LiteralPath $data) { $left += "the program data folder still exists: $data" }
+            if ($left.Count -eq 0) { break }
+            Start-Sleep -Seconds 2
+          }
+          $bounds = [Windows.Forms.SystemInformation]::VirtualScreen
+          $b = New-Object Drawing.Bitmap($bounds.Width, $bounds.Height)
+          $g = [Drawing.Graphics]::FromImage($b)
+          try {
+            $g.CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
+            $b.Save((Join-Path $shots '02-after-uninstall.png'), [Drawing.Imaging.ImageFormat]::Png)
+          } finally { $g.Dispose(); $b.Dispose() }
+          if ($left.Count -gt 0) { throw ('The uninstall left things behind: ' + ($left -join '; ')) }
+          Write-Host 'Uninstall removed the program, the service and the data folder.'
+
+      - name: Upload the install proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-setup-install-proof-${{ github.sha }}
+          path: build/handover/screens/
+          if-no-files-found: warn
+          retention-days: 7
