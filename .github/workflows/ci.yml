@@ -1516,10 +1516,11 @@ jobs:
           if ($parts[0] -ne '0' -or $parts[1] -ne '0' -or $parts[2] -ne '0' -or $parts[3] -ne '0') { throw "The installed database is not empty: $counts" }
           Write-Host 'The installed database is empty: no company, no user, no item, no invoice.'
 
-      # A person's first look at a fresh install, captured as it appears: this is
-      # the screen a shop sees before it has entered anything, so the hand-over
-      # carries the actual pixels rather than a claim that the program started.
-      - name: Open the installed program and capture its first screen
+      # What a shop actually meets: the program opens on its first screen, the owner
+      # enters the password and the shop's details, one item is saved, and the home
+      # screen comes up with every figure still zero. The client is what starts the
+      # local API, so the first run is driven while the client is open.
+      - name: First run on the installed program, ending on the home screen
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1537,6 +1538,7 @@ jobs:
             } finally { $g.Dispose(); $b.Dispose() }
           }
           $client = Start-Process -FilePath (Join-Path $root 'erp_kayan.exe') -WorkingDirectory $root -PassThru
+          $failed = $null
           try {
             $deadline = (Get-Date).AddSeconds(150)
             while ((Get-Date) -lt $deadline) {
@@ -1553,9 +1555,23 @@ jobs:
             Shot '01-installed-first-screen'
             if (-not (Test-Path (Join-Path $shots '01-installed-first-screen.png'))) { throw 'The first screen was not captured.' }
             Write-Host 'Captured the installed program on its first screen.'
+
+            # playwright-core drives the browser already on this machine: no browser download.
+            $pw = 'build\pw'
+            New-Item -ItemType Directory -Force -Path $pw | Out-Null
+            npm install --no-save --no-audit --no-fund --prefix $pw playwright-core@1.49.1
+            if ($LASTEXITCODE -ne 0) { throw 'playwright-core could not be installed.' }
+            $env:NODE_PATH = (Resolve-Path (Join-Path $pw 'node_modules')).Path
+            $env:SHOTS_DIR = (Resolve-Path $shots).Path
+            node scripts/ci-installed-first-run-proof.cjs
+            if ($LASTEXITCODE -ne 0) { $failed = 'The installed first run did not complete.' }
+          } catch {
+            $failed = $_.Exception.Message
           } finally {
             if (-not $client.HasExited) { $null = $client.CloseMainWindow(); if (-not $client.WaitForExit(15000)) { Stop-Process -Id $client.Id -Force } }
           }
+          if ($failed) { throw $failed }
+          Write-Host 'The installed program completed its first run and showed its home screen.'
 
       # "Removed" has to mean removed: the folder, the service and the data the
       # installer created, each checked after the uninstaller has exited.
