@@ -1554,6 +1554,9 @@ jobs:
 
       - name: Prove the installed program
         shell: pwsh
+        # A stuck window call must end the step, not the whole run's hour: the
+        # install, the first run and the uninstall together take about 25 minutes.
+        timeout-minutes: 35
         run: ./scripts/ci-installed-setup-proof.ps1 -CandidateDir candidate -ExpectedSourceCommit '${{ inputs.proof_sha || github.sha }}'
 
       - name: Upload the proof and the actual screens
