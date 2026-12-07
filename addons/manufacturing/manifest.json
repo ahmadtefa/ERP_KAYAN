@@ -1,0 +1,116 @@
+{
+  "id": "manufacturing",
+  "nameAr": "التصنيع",
+  "nameEn": "Manufacturing",
+  "version": "1.0.0",
+  "pluginApi": 1,
+  "coreMin": "1.0.0",
+  "permissions": [
+    {
+      "code": "plugin.manufacturing.boms.read",
+      "nameAr": "عرض قوائم المواد",
+      "nameEn": "View bills of material"
+    },
+    {
+      "code": "plugin.manufacturing.boms.manage",
+      "nameAr": "إدارة قوائم المواد",
+      "nameEn": "Manage bills of material"
+    },
+    {
+      "code": "plugin.manufacturing.orders.read",
+      "nameAr": "عرض أوامر الإنتاج",
+      "nameEn": "View production orders"
+    },
+    {
+      "code": "plugin.manufacturing.orders.manage",
+      "nameAr": "إدارة أوامر الإنتاج",
+      "nameEn": "Manage production orders"
+    }
+  ],
+  "requires": [],
+  "coreCapabilities": ["journal.post"],
+  "migrations": ["0001_init.sql"],
+  "screens": [
+    {
+      "id": "boms",
+      "titleAr": "قوائم المواد",
+      "type": "list",
+      "endpoint": "boms",
+      "permission": "plugin.manufacturing.boms.read",
+      "columns": [
+        { "key": "code", "labelAr": "الكود" },
+        { "key": "nameAr", "labelAr": "الاسم" },
+        { "key": "components", "labelAr": "عدد المكونات", "type": "number" },
+        { "key": "outputQty", "labelAr": "الكمية الناتجة", "type": "number" },
+        { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money" }
+      ]
+    },
+    {
+      "id": "new-bom",
+      "titleAr": "قائمة مواد جديدة",
+      "type": "form",
+      "endpoint": "boms",
+      "permission": "plugin.manufacturing.boms.manage",
+      "fields": [
+        { "key": "code", "labelAr": "الكود", "type": "text", "required": true },
+        { "key": "nameAr", "labelAr": "الاسم", "type": "text", "required": true },
+        { "key": "itemId", "labelAr": "الصنف الناتج", "type": "item", "required": true },
+        { "key": "outputQty", "labelAr": "الكمية الناتجة", "type": "number", "required": true }
+      ]
+    },
+    {
+      "id": "new-component",
+      "titleAr": "مكوّن في قائمة مواد",
+      "type": "form",
+      "endpoint": "components",
+      "permission": "plugin.manufacturing.boms.manage",
+      "fields": [
+        { "key": "bomCode", "labelAr": "كود قائمة المواد", "type": "text", "required": true },
+        { "key": "componentItemId", "labelAr": "الصنف المكوّن", "type": "item", "required": true },
+        { "key": "qty", "labelAr": "الكمية", "type": "number", "required": true },
+        { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money", "required": true }
+      ]
+    },
+    {
+      "id": "orders",
+      "titleAr": "أوامر الإنتاج",
+      "type": "list",
+      "endpoint": "orders",
+      "permission": "plugin.manufacturing.orders.read",
+      "columns": [
+        { "key": "number", "labelAr": "رقم الأمر" },
+        { "key": "bomCode", "labelAr": "قائمة المواد" },
+        { "key": "plannedQty", "labelAr": "المخطط", "type": "number" },
+        { "key": "producedQty", "labelAr": "المنتج", "type": "number" },
+        { "key": "wasteQty", "labelAr": "الهالك", "type": "number" },
+        { "key": "wastePercent", "labelAr": "نسبة الهالك %", "type": "number" },
+        { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money" },
+        { "key": "status", "labelAr": "الحالة", "type": "status" },
+        { "key": "journalNumber", "labelAr": "القيد" }
+      ]
+    },
+    {
+      "id": "new-order",
+      "titleAr": "أمر إنتاج جديد",
+      "type": "form",
+      "endpoint": "orders",
+      "permission": "plugin.manufacturing.orders.manage",
+      "fields": [
+        { "key": "bomCode", "labelAr": "كود قائمة المواد", "type": "text", "required": true },
+        { "key": "qty", "labelAr": "الكمية المطلوبة", "type": "number", "required": true }
+      ]
+    },
+    {
+      "id": "complete-order",
+      "titleAr": "إتمام أمر إنتاج",
+      "type": "form",
+      "endpoint": "orders/complete",
+      "permission": "plugin.manufacturing.orders.manage",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        { "key": "producedQty", "labelAr": "الكمية السليمة المنتجة", "type": "number", "required": true },
+        { "key": "wasteQty", "labelAr": "الكمية الهالكة", "type": "number" }
+      ]
+    }
+  ]
+}

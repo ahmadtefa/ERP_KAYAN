@@ -58,7 +58,10 @@ class PluginField {
   final String key;
   final String labelAr;
 
-  /// `text`, `number`, `money`, `date`, `select` or `checkbox`.
+  /// `text`, `number`, `money`, `date`, `select`, `checkbox` or `item`.
+  ///
+  /// `item` is the program's own item picker: the add-on stores the id the
+  /// picker returns, and never has to read the item catalogue itself.
   final String type;
   final bool required;
   final List<PluginFieldOption> options;

@@ -6,8 +6,10 @@ import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
+import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/records_table.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../domain/plugin_screen.dart';
 import '../providers/plugins_providers.dart';
@@ -162,7 +164,11 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _controllers = <String, TextEditingController>{};
   final _values = <String, Object?>{};
+  final _itemLabels = <String, String>{};
   bool _saving = false;
+  /// Only true after the first save attempt, so a required picker does not
+  /// turn red before the person has had a chance to fill it.
+  bool _submitted = false;
 
   @override
   void initState() {
@@ -191,6 +197,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         case 'checkbox':
           body[field.key] = _values[field.key] == true;
         case 'select':
+        case 'item':
           body[field.key] = _values[field.key];
         case 'number':
           final raw = _controllers[field.key]!.text.trim();
@@ -206,6 +213,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
 
   Future<void> _submit() async {
     if (_saving) return;
+    setState(() => _submitted = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
@@ -285,7 +293,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     final label = field.required ? '${field.labelAr} *' : field.labelAr;
     String? validate(String? value) {
       if (!field.required) return null;
-      final filled = field.type == 'checkbox' || field.type == 'select'
+      final filled = field.type == 'checkbox' || field.type == 'select' || field.type == 'item'
           ? _values[field.key] != null && _values[field.key] != false
           : (value ?? '').trim().isNotEmpty;
       return filled ? null : context.l10n.requiredField;
@@ -298,6 +306,39 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         title: Text(field.labelAr),
         value: _values[field.key] == true,
         onChanged: (checked) => setState(() => _values[field.key] = checked ?? false),
+      );
+    }
+    if (field.type == 'item') {
+      final chosenId = _values[field.key] as String?;
+      return InkWell(
+        key: ValueKey('plugin-field-${field.key}'),
+        onTap: () async {
+          final item = await showItemPicker(
+            context,
+            title: field.labelAr,
+            branchId: ref.read(currentUserProvider)?.branchId,
+          );
+          if (item == null || !mounted) return;
+          setState(() {
+            _values[field.key] = '${item['id']}';
+            _itemLabels[field.key] = text(item, 'nameAr').isNotEmpty
+                ? text(item, 'nameAr')
+                : text(item, 'nameEn');
+          });
+        },
+        child: InputDecorator(
+          isEmpty: chosenId == null,
+          decoration: InputDecoration(
+            labelText: label,
+            errorText: field.required && _submitted && chosenId == null
+                ? context.l10n.requiredField
+                : null,
+            suffixIcon: const Icon(Icons.inventory_2_outlined),
+          ),
+          child: Text(
+            _itemLabels[field.key] ?? chosenId ?? '',
+          ),
+        ),
       );
     }
     if (field.type == 'select') {
