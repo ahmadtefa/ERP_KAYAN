@@ -20,10 +20,15 @@ $root = Join-Path $env:ProgramFiles 'KAYAN ERP'
 $data = Join-Path $env:ProgramData 'KAYAN-ERP'
 if ((Test-Path $root) -or (Test-Path $data) -or (Get-Service KayanERPPostgreSQL -ErrorAction SilentlyContinue)) { throw 'An installation already exists on this runner.' }
 $setup = (Resolve-Path (Join-Path $CandidateDir 'Almarwa-ERP-Setup.exe')).Path
-$identity = Get-Content (Join-Path $CandidateDir 'identity.json') -Raw | ConvertFrom-Json
+$identityText = (Get-Content (Join-Path $CandidateDir 'identity.json') -Raw).TrimStart([char]0xFEFF)
+$identity = $identityText | ConvertFrom-Json
 $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($identity.sourceCommit -ne $ExpectedSourceCommit) { throw "The Setup was built from $($identity.sourceCommit), not $ExpectedSourceCommit." }
-if ($identity.sha256 -ne $hash) { throw 'The Setup does not match the identity recorded when it was built.' }
+# The recorded hash is written by Get-FileHash, which shouts in upper case; the comparison is
+# about the bytes, so the case is normalised rather than trusted.
+$recordedCommit = "$($identity.sourceCommit)".Trim().ToLowerInvariant()
+$recordedHash = "$($identity.sha256)".Trim().ToLowerInvariant()
+if ($recordedCommit -ne $ExpectedSourceCommit.Trim().ToLowerInvariant()) { throw "The Setup was built from $recordedCommit, not $ExpectedSourceCommit." }
+if ($recordedHash -ne $hash) { throw "The Setup does not match the identity recorded when it was built ($recordedHash vs $hash)." }
 
 $out = Join-Path $PWD 'build/native-proof'
 New-Item -ItemType Directory -Force $out | Out-Null
