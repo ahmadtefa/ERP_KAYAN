@@ -54,11 +54,30 @@ function Click-Center($element) {
   Start-Sleep -Milliseconds 300
   return $true
 }
-function Get-Tree($window) {
-  $all = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+# Walking the whole tree is expensive on a Flutter window - the framework builds its
+# accessibility tree lazily - so the lookups ask for the one control they need, and the
+# full dump is only taken when that fails, bounded so it cannot run away.
+function Find-Edit($window) {
+  try { return $window.FindFirst([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit))) } catch { return $null }
+}
+function Get-Tree($window, [int]$max = 300) {
   $rows = @()
-  foreach ($el in $all) {
-    $rows += [ordered]@{ type = $el.Current.ControlType.ProgrammaticName -replace 'ControlType\.', ''; name = $el.Current.Name; id = $el.Current.AutomationId; offscreen = $el.Current.IsOffscreen }
+  $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+  $queue = New-Object System.Collections.Queue
+  $queue.Enqueue(@($walker.GetFirstChild($window), 1))
+  while ($queue.Count -gt 0 -and $rows.Count -lt $max) {
+    $item = $queue.Dequeue()
+    $el = $item[0]; $depth = [int]$item[1]
+    if ($null -eq $el) { continue }
+    try { $rows += [ordered]@{ type = $el.Current.ControlType.ProgrammaticName -replace 'ControlType\.', ''; name = $el.Current.Name; id = $el.Current.AutomationId; offscreen = $el.Current.IsOffscreen } } catch { }
+    if ($depth -lt 12) {
+      $child = $null
+      try { $child = $walker.GetFirstChild($el) } catch { }
+      while ($null -ne $child) {
+        $queue.Enqueue(@($child, $depth + 1))
+        try { $child = $walker.GetNextSibling($child) } catch { $child = $null }
+      }
+    }
   }
   return $rows
 }
@@ -70,6 +89,7 @@ try {
   if ($p.ExitCode -ne 0) { throw "Setup exit code $($p.ExitCode)" }
   if ((Get-Service KayanERPPostgreSQL).Status -ne 'Running') { throw 'The installed PostgreSQL service is not running.' }
 
+  $started = Get-Date
   $client = Start-Process -FilePath (Join-Path $root 'erp_kayan.exe') -WorkingDirectory $root -PassThru
   $deadline = (Get-Date).AddSeconds(300)
   while ((Get-Date) -lt $deadline) {
@@ -85,20 +105,25 @@ try {
 
   # The window paints a starting message while it prepares the database, so the form is
   # waited for rather than assumed: the proof is the form being on screen.
-  $edits = @()
-  $deadline = (Get-Date).AddSeconds(420)
+  try { [void](New-Object -ComObject WScript.Shell).AppActivate($client.Id) } catch { }
+  $deadline = (Get-Date).AddSeconds(300)
+  $first = $null
+  $poll = 0
   while ((Get-Date) -lt $deadline) {
-    $tree = Get-Tree $window
-    $edits = @($tree | Where-Object { $_.type -eq 'Edit' })
-    if ($edits.Count -ge 3) { break }
-    Start-Sleep -Seconds 3
+    $poll++
+    $first = Find-Edit $window
+    if ($null -ne $first) { break }
+    if ($poll % 6 -eq 0) {
+      Write-Host "waiting for the first-run form ($([int]((Get-Date) - $started).TotalSeconds)s elapsed, poll $poll)"
+      Shot "01-waiting-$poll"
+    }
+    Start-Sleep -Seconds 5
   }
+  Shot '01-installed-first-screen'
   $tree = Get-Tree $window
   ($tree | ForEach-Object { "$($_.type) | $($_.name) | $($_.id) | offscreen=$($_.offscreen)" }) | Set-Content -LiteralPath (Join-Path $out 'uia-tree.txt') -Encoding utf8
-  Record 'the first-run form is on screen' ($edits.Count -ge 3) "$($edits.Count) text fields found"
-  Start-Sleep -Seconds 3
-  Shot '01-installed-first-screen'
-  if ($edits.Count -lt 3) { throw "The first-run form did not appear; the window exposed $($edits.Count) text fields. See uia-tree.txt." }
+  Record 'the first-run form is on screen' ($null -ne $first) $(if ($null -ne $first) { "first text field: $($first.Current.Name)" } else { 'no text field appeared; see uia-tree.txt and the waiting screenshots' })
+  if ($null -eq $first) { throw 'The first-run form did not appear in the window.' }
 
   $fields = @(
     @{ match = 'بالعربية|Arabic'; value = 'محل المروه' },
@@ -146,12 +171,15 @@ try {
   # After the first administrator exists the program starts its own server and opens the
   # home screen. Both are waited for, and the home screen is the evidence.
   $home = $false
-  $deadline = (Get-Date).AddSeconds(420)
+  $deadline = (Get-Date).AddSeconds(300)
+  $poll = 0
   while ((Get-Date) -lt $deadline) {
+    $poll++
     $client.Refresh()
     if ($client.HasExited) { throw "The installed program exited after the first run with code $($client.ExitCode)" }
-    $text = (Get-Tree $window | Where-Object { $_.name } | ForEach-Object { $_.name }) -join ' '
+    $text = (Get-Tree $window 400 | Where-Object { $_.name } | ForEach-Object { $_.name }) -join ' '
     if ($text -match 'لوحة المتابعة|لوحة التحكم|إجمالي المبيعات') { $home = $true; break }
+    if ($poll % 4 -eq 0) { Write-Host "waiting for the home screen ($([int]((Get-Date) - $started).TotalSeconds)s elapsed)"; Shot "03-waiting-$poll" }
     Start-Sleep -Seconds 5
   }
   Start-Sleep -Seconds 4
