@@ -110,28 +110,42 @@ try {
   # its controls to accessibility here, so the form is answered where a person answers it -
   # by clicking the field on the screen and typing. The layout is fixed for the window size,
   # and every stage is photographed, so a run that misses still shows exactly what was there.
-  function Click-At([int]$x, [int]$y) {
-    [Windows.Forms.Cursor]::Position = New-Object Drawing.Point $x, $y
-    Start-Sleep -Milliseconds 250
-    Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);' -Name Mouse2 -Namespace Win32 -PassThru | Out-Null
-    [Win32.Mouse2]::mouse_event(0x0002, 0, 0, 0, 0); [Win32.Mouse2]::mouse_event(0x0004, 0, 0, 0, 0)
-    Start-Sleep -Milliseconds 350
+  # The clipboard route failed silently (the field kept focus but stayed empty), so text
+  # goes in the way the keyboard itself sends it: SendInput with KEYEVENTF_UNICODE, which
+  # carries Arabic as well as ASCII, and needs no clipboard.
+  Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class KayanKeys {
+  [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+  // INPUT is 40 bytes on x64: the type, four bytes of padding, then the union. Getting the
+  // size wrong makes SendInput return zero and type nothing, with no error to notice.
+  [StructLayout(LayoutKind.Explicit, Size = 40)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; }
+  [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);
+  public static void Type(string text) {
+    foreach (char c in text) {
+      INPUT[] down = new INPUT[1];
+      down[0].type = 1; down[0].ki.wScan = (ushort)c; down[0].ki.dwFlags = 0x0004;
+      SendInput(1, down, Marshal.SizeOf(typeof(INPUT)));
+      INPUT[] up = new INPUT[1];
+      up[0].type = 1; up[0].ki.wScan = (ushort)c; up[0].ki.dwFlags = 0x0004 | 0x0002;
+      SendInput(1, up, Marshal.SizeOf(typeof(INPUT)));
+      System.Threading.Thread.Sleep(12);
+    }
   }
-  function Paste-Text([string]$text) {
-    Set-Clipboard -Value $text
-    Start-Sleep -Milliseconds 200
-    [Windows.Forms.SendKeys]::SendWait('^a')
-    Start-Sleep -Milliseconds 120
-    [Windows.Forms.SendKeys]::SendWait('^v')
-    Start-Sleep -Milliseconds 400
+  public static void Click(int x, int y) {
+    System.Windows.Forms.Cursor.Position = new System.Drawing.Point(x, y);
+    System.Threading.Thread.Sleep(200);
+    mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0);
+    System.Threading.Thread.Sleep(300);
   }
-  function Scroll-Form([int]$notches) {
-    [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 520, 420
-    Start-Sleep -Milliseconds 150
-    Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);' -Name Mouse3 -Namespace Win32 -PassThru | Out-Null
-    for ($i = 0; $i -lt $notches; $i++) { [Win32.Mouse3]::mouse_event(0x0800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }
-    Start-Sleep -Milliseconds 600
-  }
+}
+"@ -ReferencedAssemblies System.Windows.Forms, System.Drawing
+  function Click-At([int]$x, [int]$y) { [KayanKeys]::Click($x, $y) }
+  function Paste-Text([string]$text) { [KayanKeys]::Type($text); Start-Sleep -Milliseconds 300 }
+  function Tab-Key { [Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 350 }
+
   Start-Sleep -Seconds 3
   Shot '01-installed-first-screen'
   Record 'the first-run form is on screen' $true 'the window shows First run on this machine with the company form'
@@ -142,18 +156,22 @@ try {
   Click-At 530 394; Paste-Text 'ALMARWA'
   Shot '02-company-filled'
 
-  Scroll-Form 6
-  Shot '02b-scrolled'
-  Click-At 530 283; Paste-Text 'admin'
-  Click-At 530 338; Paste-Text 'Shop@12345'
-  Click-At 530 394; Paste-Text 'Shop@12345'
+  # Tab carries the focus to the fields below the fold, and the form scrolls itself as the
+  # focus moves. Each stop is photographed, so where the text landed is visible rather than
+  # assumed: the company block ends at the address field, then the facility choice, the
+  # logo button and the administrator block.
+  Click-At 530 561
+  $stops = @('', '', '', '', '', '', 'admin', 'Shop@12345', 'Shop@12345')
+  $i = 0
+  foreach ($value in $stops) {
+    Tab-Key
+    $i++
+    if ($value) { Paste-Text $value }
+    Shot ("02-tab-$i")
+  }
   Shot '02c-administrator-filled'
-
-  Scroll-Form 6
-  Shot '02d-bottom'
-  # The last control on the form is the one that saves it.
-  Click-At 512 600
-  Start-Sleep -Seconds 3
+  [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+  Start-Sleep -Seconds 4
   Shot '02e-after-submit'
 
   # After the first administrator exists the program starts its own server and opens the
