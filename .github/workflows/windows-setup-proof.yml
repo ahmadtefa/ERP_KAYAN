@@ -1,0 +1,57 @@
+name: Installed Setup proof (not a release)
+
+# Proves the exact Setup that was built, on a fresh Windows machine: the silent
+# install, the first run a shop performs, the home screen it lands on with every
+# figure zero, and the uninstall that follows. It takes the Setup from the run
+# that built it and refuses any file whose recorded identity does not match the
+# commit it is asked to prove, so a proof can never drift onto another build.
+on:
+  workflow_dispatch:
+    inputs:
+      setup_run_id:
+        description: 'Run that built the Setup (its kayan-setup-<sha> artifact)'
+        required: true
+      sha:
+        description: 'Source commit the Setup was built from (full sha)'
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installed-proof:
+    name: Install, first run, home screen and uninstall on a fresh Windows runner
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the Setup that was built
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-setup-${{ inputs.sha }}
+          run-id: ${{ inputs.setup_run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+
+      - name: Download the identity recorded when it was built
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-setup-identity-${{ inputs.sha }}
+          run-id: ${{ inputs.setup_run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+
+      - name: Prove the installed program
+        shell: pwsh
+        run: ./scripts/ci-installed-setup-proof.ps1 -CandidateDir candidate -ExpectedSourceCommit '${{ inputs.sha }}'
+
+      - name: Upload the proof and the actual screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-installed-setup-proof-${{ inputs.sha }}
+          path: build/native-proof/
+          if-no-files-found: warn
+          retention-days: 7
