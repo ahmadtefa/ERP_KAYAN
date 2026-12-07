@@ -17,6 +17,14 @@ on:
         description: 'Also build the Setup on a Windows runner, install it silently and check the database is UTF-8 and stores Arabic (CI only, no release)'
         type: boolean
         default: false
+      proof_setup_run_id:
+        description: 'Optional: prove a Setup built by an earlier run instead of building a new one (the run id that holds kayan-setup-<proof_sha>)'
+        type: string
+        default: ''
+      proof_sha:
+        description: 'Optional: the commit that Setup was built from (full sha, used with proof_setup_run_id)'
+        type: string
+        default: ''
       k6_workers:
         description: 'API worker processes during the load jobs: 1 (default), or auto = one per core minus one. Used to measure whether the single Node worker is the ceiling.'
         type: string
@@ -1515,3 +1523,44 @@ jobs:
           Write-Host "installed rows: companies=$($parts[0]) users=$($parts[1]) items=$($parts[2]) invoices=$($parts[3])"
           if ($parts[0] -ne '0' -or $parts[1] -ne '0' -or $parts[2] -ne '0' -or $parts[3] -ne '0') { throw "The installed database is not empty: $counts" }
           Write-Host 'The installed database is empty: no company, no user, no item, no invoice.'
+
+  # The Setup is only worth handing over once it has been installed and used on a machine
+  # with nothing on it. This runs on its own fresh runner, after the build job, and takes
+  # the exact artifact that job produced - so the proof cannot drift onto another build.
+  windows-install-proof:
+    name: Installed Setup proven on a fresh machine (install, first run, home screen, uninstall)
+    needs: [windows-install-smoke]
+    if: ${{ always() && (inputs.windows_install_smoke || inputs.proof_setup_run_id != '') && (inputs.proof_setup_run_id != '' || needs.windows-install-smoke.result == 'success') }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the Setup that was built
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-setup-${{ inputs.proof_sha || github.sha }}
+          run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+
+      - name: Download the identity recorded when it was built
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-setup-identity-${{ inputs.proof_sha || github.sha }}
+          run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+
+      - name: Prove the installed program
+        shell: pwsh
+        run: ./scripts/ci-installed-setup-proof.ps1 -CandidateDir candidate -ExpectedSourceCommit '${{ inputs.proof_sha || github.sha }}'
+
+      - name: Upload the proof and the actual screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-installed-setup-proof-${{ inputs.proof_sha || github.sha }}
+          path: build/native-proof/
+          if-no-files-found: warn
+          retention-days: 7
