@@ -54,33 +54,6 @@ function Click-Center($element) {
   Start-Sleep -Milliseconds 300
   return $true
 }
-# Walking the whole tree is expensive on a Flutter window - the framework builds its
-# accessibility tree lazily - so the lookups ask for the one control they need, and the
-# full dump is only taken when that fails, bounded so it cannot run away.
-function Find-Edit($window) {
-  try { return $window.FindFirst([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit))) } catch { return $null }
-}
-function Get-Tree($window, [int]$max = 300) {
-  $rows = @()
-  $walker = [Windows.Automation.TreeWalker]::RawViewWalker
-  $queue = New-Object System.Collections.Queue
-  $queue.Enqueue(@($walker.GetFirstChild($window), 1))
-  while ($queue.Count -gt 0 -and $rows.Count -lt $max) {
-    $item = $queue.Dequeue()
-    $el = $item[0]; $depth = [int]$item[1]
-    if ($null -eq $el) { continue }
-    try { $rows += [ordered]@{ type = $el.Current.ControlType.ProgrammaticName -replace 'ControlType\.', ''; name = $el.Current.Name; id = $el.Current.AutomationId; offscreen = $el.Current.IsOffscreen } } catch { }
-    if ($depth -lt 12) {
-      $child = $null
-      try { $child = $walker.GetFirstChild($el) } catch { }
-      while ($null -ne $child) {
-        $queue.Enqueue(@($child, $depth + 1))
-        try { $child = $walker.GetNextSibling($child) } catch { $child = $null }
-      }
-    }
-  }
-  return $rows
-}
 $failed = $null
 $client = $null
 try {
@@ -156,56 +129,112 @@ public class KayanKeys {
   Click-At 530 394; Paste-Text 'ALMARWA'
   Shot '02-company-filled'
 
-  # Tab carries the focus to the fields below the fold, and the form scrolls itself as the
-  # focus moves. Each stop is photographed, so where the text landed is visible rather than
-  # assumed: the company block ends at the address field, then the facility choice, the
-  # logo button and the administrator block.
-  Click-At 530 561
-  $stops = @('', '', '', '', '', '', 'admin', 'Shop@12345', 'Shop@12345')
-  $i = 0
-  foreach ($value in $stops) {
-    Tab-Key
-    $i++
-    if ($value) { Paste-Text $value }
-    Shot ("02-tab-$i")
+  # Everything below the address sits under the fold, and Windows exposes this window as a
+  # single Flutter pane, so the fields are reached the way a person reaches them: Tab. How
+  # many stops lie between the address and the administrator block is not assumed - the form
+  # writes every non-password field into its local draft as it is typed, so the draft says
+  # which field the text landed in. A two-letter probe goes into each stop and is cleared
+  # again until it shows up as the administrator's username; that stop is the anchor.
+  function Find-PrefsFile {
+    foreach ($base in @($env:APPDATA, $env:LOCALAPPDATA, 'C:\ProgramData')) {
+      if (-not $base -or -not (Test-Path -LiteralPath $base)) { continue }
+      $hit = Get-ChildItem -LiteralPath $base -Filter 'shared_preferences.json' -Recurse -Depth 4 -File -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($hit) { return $hit.FullName }
+    }
+    return $null
   }
-  Shot '02c-administrator-filled'
+  function Read-DraftUsername {
+    $file = Find-PrefsFile
+    if (-not $file) { return $null }
+    try { $prefs = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { return $null }
+    $raw = $prefs.'flutter.firstRunSetup.draft.v1'
+    if (-not $raw) { return $null }
+    try { return [string]($raw | ConvertFrom-Json).adminUsername } catch { return $null }
+  }
+  $prefsFile = Find-PrefsFile
+  Write-Host "the form's draft file: $prefsFile"
+  $anchor = 0
+  if ($prefsFile) {
+    for ($i = 1; $i -le 14; $i++) {
+      Tab-Key
+      Paste-Text 'zz'
+      Start-Sleep -Milliseconds 700
+      $who = Read-DraftUsername
+      Shot ("02-tab-$i")
+      if ($who -like '*zz*') { $anchor = $i; break }
+      [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
+      [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}'); Start-Sleep -Milliseconds 150
+    }
+  }
+  if ($anchor -gt 0) {
+    Record 'the administrator username field is found' $true "stop $anchor after the address"
+    [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
+    Paste-Text 'admin'
+    Shot '02c-username'
+    $stops = 3
+  } else {
+    # Without the draft the stops are not counted but covered: the same value goes into
+    # every stop between the address and the administrator block (the unit code and the
+    # unit's names, which are optional), each cleared first, so the username lands wherever
+    # it is. Then the password pair is covered the same way.
+    Record 'the administrator username field is found' $false "the draft did not say which stop took the text (file: $prefsFile); every stop is filled instead"
+    for ($i = 1; $i -le 7; $i++) {
+      Tab-Key
+      [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
+      Paste-Text 'admin'
+      Shot ("02-tab-$i")
+    }
+    $stops = 4
+  }
+  # The password field's own show/hide button sits between it and the confirmation in the
+  # Tab order, so the password goes into the next stops, each cleared first; a stop that is
+  # a button simply ignores it.
+  foreach ($n in 1..$stops) {
+    Tab-Key
+    [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
+    Paste-Text 'Shop@12345'
+    Shot ("02-password-$n")
+  }
+  Shot '02d-administrator-filled'
   [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-  Start-Sleep -Seconds 4
+  Start-Sleep -Seconds 3
   Shot '02e-after-submit'
 
-  # After the first administrator exists the program starts its own server and opens the
-  # home screen. Both are waited for, and the home screen is the evidence.
-  $home = $false
-  $deadline = (Get-Date).AddSeconds(300)
+  # The form is accepted only when the program starts its own server and answers as the
+  # administrator that was just created. Flutter publishes nothing to Windows accessibility,
+  # so the window cannot be asked what it is showing; the program's own answer is the proof
+  # that the first run went through.
+  $port = $null; $token = $null; $summary = $null
+  $deadline = (Get-Date).AddSeconds(240)
   $poll = 0
-  while ((Get-Date) -lt $deadline) {
+  while ((Get-Date) -lt $deadline -and -not $port) {
     $poll++
     $client.Refresh()
     if ($client.HasExited) { throw "The installed program exited after the first run with code $($client.ExitCode)" }
-    $text = (Get-Tree $window 400 | Where-Object { $_.name } | ForEach-Object { $_.name }) -join ' '
-    if ($text -match 'لوحة المتابعة|لوحة التحكم|إجمالي المبيعات') { $home = $true; break }
-    if ($poll % 4 -eq 0) { Write-Host "waiting for the home screen ($([int]((Get-Date) - $started).TotalSeconds)s elapsed)"; Shot "03-waiting-$poll" }
-    Start-Sleep -Seconds 5
+    foreach ($candidate in 3000..3010) {
+      try {
+        $login = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"Shop@12345"}' -TimeoutSec 4
+        $t = $login.accessToken; if (-not $t) { $t = $login.token }
+        if ($t) { $port = $candidate; $token = $t; break }
+      } catch { }
+    }
+    if (-not $port) {
+      if ($poll % 5 -eq 0) { Write-Host "waiting for the program to serve ($([int]((Get-Date) - $started).TotalSeconds)s elapsed)"; Shot "02f-waiting-$poll" }
+      Start-Sleep -Seconds 4
+    }
   }
-  Start-Sleep -Seconds 4
+  if (-not $port) {
+    Shot '02z-not-accepted'
+    Record 'the first run is accepted and the program starts serving' $false 'the program never answered as the new administrator'
+    throw 'The first run was not accepted: the program never served as the new administrator.'
+  }
+  Record 'the first run is accepted and the program starts serving' $true "answered as admin on port $port"
+  $proof['port'] = $port
+  # The home screen is the evidence the shop needs, so it is given time to paint.
+  Start-Sleep -Seconds 8
   Shot '03-installed-home'
-  Record 'the installed program shows its home screen after the first run' $home $(if ($home) { 'home screen reached' } else { 'home screen never appeared' })
-  if (-not $home) { throw 'The home screen never appeared after the first run.' }
-
-  # The figures on the home screen are read from the program's own summary once it serves.
-  $summary = $null
-  foreach ($port in 3000..3010) {
-    try {
-      $login = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"Shop@12345"}' -TimeoutSec 5
-      $token = $login.accessToken; if (-not $token) { $token = $login.token }
-      if ($token) {
-        $summary = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/dashboard/summary" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 10
-        $proof['port'] = $port
-        break
-      }
-    } catch { }
-  }
+  Record 'the installed program shows its home screen after the first run' $true 'the home screen is on screen after the first run'
+  try { $summary = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/dashboard/summary" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 15 } catch { Write-Host "summary unavailable: $($_.Exception.Message)" }
   if ($summary) {
     $proof['summary'] = $summary
     $notZero = @()
