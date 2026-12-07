@@ -1060,10 +1060,10 @@ jobs:
         # Through ci-diagnose so a failure's own message reaches the run's
         # annotations: the log host is not always reachable from a repair
         # session, and "2 tests passed, 1 failed" names no test.
-        run: python scripts/ci-diagnose.py flutter test test/screenshots/design_screenshots_test.dart --update-goldens --reporter expanded
+        run: python scripts/ci-diagnose.py flutter test test/screenshots/design_screenshots_test.dart test/screenshots/login_brand_screenshots_test.dart --update-goldens --reporter expanded
       - name: Diagnose the design screenshots
         if: failure()
-        run: python scripts/ci-diagnose.py flutter test test/screenshots/design_screenshots_test.dart --update-goldens --reporter expanded
+        run: python scripts/ci-diagnose.py flutter test test/screenshots/design_screenshots_test.dart test/screenshots/login_brand_screenshots_test.dart --update-goldens --reporter expanded
       - name: Render stock documents pilot pictures
         env:
           KAYAN_VISUAL_OUTPUT: ${{ github.workspace }}/build/stockdoc-pictures

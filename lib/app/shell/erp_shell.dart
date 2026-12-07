@@ -14,6 +14,7 @@ import '../../features/settings/presentation/providers/appearance_provider.dart'
 import '../../shared/extensions/l10n_extension.dart';
 import '../../shared/widgets/app_error_dialog.dart';
 import '../../shared/widgets/brand_emblem.dart';
+import '../../shared/widgets/company_brand_mark.dart';
 import '../router/draft_exit_guard.dart';
 import '../router/app_router.dart';
 import '../theme/design_tokens.dart';
@@ -981,15 +982,17 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-class _SidebarBrand extends StatelessWidget {
+class _SidebarBrand extends ConsumerWidget {
   const _SidebarBrand({required this.extended, this.onToggleCollapse});
 
   final bool extended;
   final VoidCallback? onToggleCollapse;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    // The company's own mark when one is saved; the emblem until then.
     final logo = Container(
       width: 34,
       height: 34,
@@ -1002,8 +1005,12 @@ class _SidebarBrand extends StatelessWidget {
           BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 3)),
         ],
       ),
-      child: const BrandEmblem(forceLight: true),
+      child: CompanyBrandMark(
+        height: 28,
+        fallback: const BrandEmblem(forceLight: true),
+      ),
     );
+    final companyName = companyBrandName(ref, fallback: arabic ? 'المروه' : 'Al-Marwa', arabic: arabic);
     if (!extended) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1026,7 +1033,9 @@ class _SidebarBrand extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'المروه',
+                  companyName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: _sidebarText(context),
                     fontWeight: FontWeight.w800,

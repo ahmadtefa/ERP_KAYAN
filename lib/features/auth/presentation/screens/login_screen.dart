@@ -11,6 +11,7 @@ import '../../../../core/storage/credentials_store.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/utils/error_messages.dart';
 import '../../../../shared/widgets/brand_emblem.dart';
+import '../../../../shared/widgets/company_brand_mark.dart';
 import '../../../../shared/widgets/company_setup_form.dart';
 import '../../../../shared/widgets/surface_card.dart';
 import '../providers/auth_providers.dart';
@@ -553,7 +554,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 /// The credentials form, shared by the wide and narrow layouts. It only
 /// lays the fields out; validation and authentication stay in the state
 /// object above.
-class _SignInForm extends StatelessWidget {
+class _SignInForm extends ConsumerWidget {
   const _SignInForm({
     required this.formKey,
     required this.username,
@@ -585,7 +586,7 @@ class _SignInForm extends StatelessWidget {
   final VoidCallback? onSubmit;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return Form(
@@ -595,11 +596,11 @@ class _SignInForm extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
-            child: const BrandEmblem(
-              key: ValueKey('login-brand-emblem'),
-              size: 84,
-              width: 130,
-              full: true,
+            child: CompanyBrandMark(
+              key: const ValueKey('login-brand-emblem'),
+              height: 84,
+              width: 220,
+              fallback: const BrandEmblem(size: 84, width: 130, full: true),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -750,12 +751,13 @@ class _AuthBrandPanel extends StatelessWidget {
               children: [
                 const _AuthBrandMark(onDark: true),
                 const Spacer(),
-                Text(
-                  l10n.appTitle,
-                  style: theme.textTheme.headlineMedium?.copyWith(
+                _BrandNameText(
+                  fallback: l10n.appTitle,
+                  style: theme.textTheme.headlineSmall?.copyWith(
                     color: AppColors.onNavy,
                     fontWeight: FontWeight.w700,
                     height: 1.25,
+                    letterSpacing: 0,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -813,14 +815,14 @@ class _AuthBrandCompact extends StatelessWidget {
 }
 
 /// The KAYAN mark and wordmark.
-class _AuthBrandMark extends StatelessWidget {
+class _AuthBrandMark extends ConsumerWidget {
   const _AuthBrandMark({this.onDark = false, this.compact = false});
 
   final bool onDark;
   final bool compact;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     return Row(
@@ -830,15 +832,19 @@ class _AuthBrandMark extends StatelessWidget {
           width: compact ? 40 : 44,
           height: compact ? 40 : 44,
           alignment: Alignment.center,
+          padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: onDark ? AppColors.primary : AppColors.navy,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(AppRadii.lg),
           ),
-          child: Text(
-            'K',
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: AppColors.onNavy,
-              fontWeight: FontWeight.w800,
+          child: CompanyBrandMark(
+            height: compact ? 30 : 34,
+            fallback: Text(
+              'K',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: AppColors.navy,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ),
@@ -847,27 +853,41 @@ class _AuthBrandMark extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              l10n.appTitle,
-              style: theme.textTheme.titleMedium?.copyWith(
+            _BrandNameText(
+              fallback: l10n.appTitle,
+              style: theme.textTheme.titleLarge?.copyWith(
                 color: onDark
                     ? AppColors.onNavy
                     : theme.colorScheme.onSurface,
                 fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              'ERP',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: onDark
-                    ? AppColors.onNavyMuted
-                    : theme.colorScheme.onSurfaceVariant,
-                letterSpacing: 1.6,
+                height: 1.2,
+                letterSpacing: 0,
               ),
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The company's name, as the server reports it, in one style everywhere on
+/// this screen: the same weight, the same size and no Latin letter spacing
+/// over Arabic text.
+class _BrandNameText extends ConsumerWidget {
+  const _BrandNameText({required this.fallback, this.style});
+
+  final String fallback;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Text(
+      companyBrandName(ref, fallback: fallback, arabic: arabic),
+      style: style,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
