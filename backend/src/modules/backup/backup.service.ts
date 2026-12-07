@@ -252,6 +252,16 @@ export const TABLES: TableSpec[] = [
   { model: 'warehouseStockBalance', scope: 'company' },
   { model: 'itemCostHistory', scope: 'company' },
   { model: 'userWarehouseAccess', scope: 'company' },
+  // Both come before the documents that name them: a till invoice points at its device and the
+  // device points at its cash account, so the clearing phase (which runs the list backwards) must
+  // reach those documents first, and the writing phase must reach these rows first. The constraint
+  // is a raw-SQL one from the pos_devices migration, which is why the schema alone does not show it.
+  { model: 'cashAccount', scope: 'company' },
+  // The tills: a device points at its warehouse, cash account, customer and sign-in user, all
+  // written above; a till sale and a sync batch point at the device. A restored company keeps its
+  // paired tills and their sale records, so a till that comes back online is not seen as new and
+  // its sales are not booked twice.
+  { model: 'posDevice', scope: 'company' },
   { model: 'stockTakeSession', scope: 'company' },
   { model: 'stockTakeLine', scope: 'child', parent: 'stockTakeSession', foreignKey: 'sessionId' },
   { model: 'notification', scope: 'company' },
@@ -339,7 +349,6 @@ export const TABLES: TableSpec[] = [
   },
   { model: 'openingBalance', scope: 'company' },
   { model: 'openingBalanceLine', scope: 'child', parent: 'openingBalance', foreignKey: 'openingBalanceId' },
-  { model: 'cashAccount', scope: 'company' },
   { model: 'bankReconciliation', scope: 'company' },
   { model: 'cashVoucher', scope: 'company' },
   { model: 'cashTransfer', scope: 'company' },
@@ -349,12 +358,6 @@ export const TABLES: TableSpec[] = [
   { model: 'fixedAsset', scope: 'company' },
   { model: 'depreciationRun', scope: 'company' },
   { model: 'assetDepreciation', scope: 'company' },
-  // The tills: a device points at its warehouse, cash account, customer and
-  // sign-in user, all written above; a till sale and a sync batch point at the
-  // device. A restored company keeps its paired tills and their sale records,
-  // so a till that comes back online is not seen as new and its sales are not
-  // booked twice.
-  { model: 'posDevice', scope: 'company' },
   { model: 'posSale', scope: 'company' },
   { model: 'posSyncBatch', scope: 'company' },
   // A till return keeps the money it handed back and the credit note it became.

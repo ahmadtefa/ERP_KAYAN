@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { OMITTED, TABLES } from './backup.service';
@@ -146,6 +146,54 @@ describe('the company backup covers every table that belongs to a company', () =
     }
   });
 
+
+  it('keeps every table after the tables its foreign keys point at', () => {
+    // The order is not decoration: the restore clears the company by walking the list BACKWARDS and
+    // writes it by walking it forwards, so a table must come after everything it points at. Only the
+    // relations the Prisma schema declares were checked before, and a constraint added by raw SQL in
+    // a migration is invisible there: `sales_invoices."posDeviceId"` points at `pos_devices` (added
+    // in 20261205180000_pos_devices) while the invoice was listed first. A shop that had sold on a
+    // till could then not restore its own backup: the clearing phase deleted `pos_devices` while its
+    // invoice still pointed at it, and PostgreSQL refused with
+    // `update or delete on table "pos_devices" violates foreign key constraint
+    //  "sales_invoices_posDeviceId_fkey"`. Reading the migrations is what makes the next such
+    // constraint a red build instead of a backup that will not restore.
+    const migrationsDir = join(__dirname, '..', '..', '..', 'prisma', 'migrations');
+    const physicalToDelegate = new Map<string, string>();
+    for (const model of models()) {
+      const map = model.body.match(/@@map\("(\w+)"\)/);
+      physicalToDelegate.set(map ? map[1] : model.name, model.delegate);
+    }
+    const position = new Map(TABLES.map((spec, index) => [spec.model, index]));
+    const pairs: Array<{ child: string; parent: string; where: string }> = [];
+    for (const name of readdirSync(migrationsDir)) {
+      const file = join(migrationsDir, name, 'migration.sql');
+      if (!existsSync(file)) continue;
+      const sql = readFileSync(file, 'utf8');
+      for (const match of sql.matchAll(/ALTER TABLE "(\w+)"[\s\S]{0,400}?FOREIGN KEY[^;]*?REFERENCES "(\w+)"/g)) {
+        pairs.push({ child: match[1], parent: match[2], where: name });
+      }
+      for (const table of sql.matchAll(/CREATE TABLE "(\w+)" \(([\s\S]*?)\n\);/g)) {
+        for (const match of table[2].matchAll(/FOREIGN KEY[^,]*?REFERENCES "(\w+)"/g)) {
+          pairs.push({ child: table[1], parent: match[1], where: name });
+        }
+      }
+    }
+    // A file the schema no longer knows was dropped later; it cannot be restored anyway.
+    expect(pairs.length).toBeGreaterThan(100);
+    const outOfOrder = pairs
+      .map(({ child, parent, where }) => ({
+        child: physicalToDelegate.get(child),
+        parent: physicalToDelegate.get(parent),
+        where,
+        pair: `${child} -> ${parent}`,
+      }))
+      .filter((row) => row.child && row.parent && row.child !== row.parent)
+      .filter((row) => position.has(row.child as string) && position.has(row.parent as string))
+      .filter((row) => (position.get(row.parent as string) as number) > (position.get(row.child as string) as number))
+      .map((row) => `${row.pair} (${row.where})`);
+    expect(outOfOrder).toEqual([]);
+  });
 
   it('never lists a table it also declares omitted', () => {
     // `backupRun` was in both lists: the file carried the rows while the
