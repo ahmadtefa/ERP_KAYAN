@@ -138,7 +138,9 @@ void main() {
   setUpAll(_loadScreenshotFonts);
 
   testWidgets('screenshot: sign-in screen with the company logo (Arabic)', (tester) async {
-    final logo = await _testLogo();
+    // Drawing the mark needs the real event loop: the test's fake clock never
+    // completes `toImage`.
+    final logo = await tester.runAsync(_testLogo);
     await _pumpLogin(
       tester,
       branding: const {
