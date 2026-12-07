@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:erp_kayan/app/theme/app_theme.dart';
 import 'package:erp_kayan/core/network/api_client.dart';
 import 'package:erp_kayan/core/storage/credentials_store.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:erp_kayan/features/auth/presentation/screens/login_screen.dart';
+import 'package:erp_kayan/l10n/generated/app_localizations.dart';
 import 'package:erp_kayan/shared/widgets/authorized_company_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -118,18 +120,32 @@ Future<void> _pumpLogin(
         if (logo != null)
           companyLogoBytesProvider.overrideWith((ref, key) async => logo),
       ],
-      child: wrapWithApp(
-        child: LoginScreen(
+      // The real theme, not a bare MaterialApp: the picture is proof of what a
+      // person sees, and the Arabic font comes from the theme.
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: AppTheme.light(),
+        home: LoginScreen(
           credentialsStore: CredentialsStore(
             canStorePassword: false,
             deleteSecret: (_) async {},
           ),
         ),
-        locale: const Locale('ar'),
       ),
     ),
   );
   await tester.pumpAndSettle();
+  if (logo != null) {
+    // Decode the mark before the picture is taken, or the tile is captured
+    // while the image is still a future.
+    await tester.runAsync(() async {
+      await precacheImage(MemoryImage(logo), tester.element(find.byType(LoginScreen)));
+    });
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -150,6 +166,12 @@ void main() {
       },
       logo: logo,
     );
+    // The picture is only proof if the mark is really the company's bytes and
+    // not the bundled emblem drawn in its place.
+    expect(
+      find.byWidgetPredicate((widget) => widget is Image && widget.image is MemoryImage),
+      findsWidgets,
+    );
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/login_company_logo_ar.png'),
@@ -165,6 +187,13 @@ void main() {
         'logoUrl': null,
       },
     );
+    // With no logo saved, the emblem is what a person sees - and the company's
+    // name is still the one the server reports.
+    expect(
+      find.byWidgetPredicate((widget) => widget is Image && widget.image is MemoryImage),
+      findsNothing,
+    );
+    expect(find.text('شركة النور للتجارة'), findsWidgets);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/login_no_logo_ar.png'),
