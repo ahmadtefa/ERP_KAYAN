@@ -43,6 +43,10 @@ export const EIGHT_DIGIT_STARTER_ACCOUNTS: StarterAccount[] = [
   p('01010201', 'Accounts receivable', 'العملاء (المدينون)', A),
   g('010103', 'Inventory', 'المخزون', A),
   p('01010301', 'Inventory', 'المخزون', A),
+  // The manufacturing add-on's two accounts, as posting accounts under the
+  // inventory group: work in progress and finished goods.
+  p('01010302', 'Work in progress', 'مواد تحت التشغيل', A),
+  p('01010303', 'Finished goods', 'مخزون الإنتاج التام', A),
   g('010104', 'Tax receivable', 'ضرائب مدينة', A),
   p('01010401', 'VAT receivable', 'ضريبة القيمة المضافة - مدخلات', A),
   g('0102', 'Non-current assets', 'الأصول غير المتداولة', A),
@@ -116,6 +120,12 @@ export const LEGACY_STARTER_ACCOUNTS: StarterAccount[] = [
   { code: '1103', nameEn: 'Accounts receivable', nameAr: 'العملاء (المدينون)', type: A, parent: '11', postable: true },
   { code: '1104', nameEn: 'Inventory', nameAr: 'المخزون', type: A, parent: '11', postable: true },
   { code: '1105', nameEn: 'VAT receivable', nameAr: 'ضريبة القيمة المضافة - مدخلات', type: A, parent: '11', postable: true },
+  // The manufacturing add-on posts through these two roles: material is moved
+  // from inventory into work in progress, and a completed order moves the cost
+  // from work in progress into finished goods. They are ordinary assets, so a
+  // company that never installs the add-on simply carries two empty accounts.
+  { code: '1106', nameEn: 'Work in progress', nameAr: 'مواد تحت التشغيل', type: A, parent: '11', postable: true },
+  { code: '1107', nameEn: 'Finished goods', nameAr: 'مخزون الإنتاج التام', type: A, parent: '11', postable: true },
   { code: '12', nameEn: 'Non-current assets', nameAr: 'الأصول غير المتداولة', type: A, parent: '1', postable: false },
   { code: '1201', nameEn: 'Furniture and fixtures', nameAr: 'الأثاث والتجهيزات', type: A, parent: '12', postable: true },
   { code: '1202', nameEn: 'Vehicles', nameAr: 'السيارات', type: A, parent: '12', postable: true },

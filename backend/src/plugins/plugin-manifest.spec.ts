@@ -123,6 +123,15 @@ describe('plugin manifest', () => {
     expect(error.message).toContain('plugin.manufacturing.delete');
   });
 
+  it('accepts the core capability an add-on needs, and refuses one the frame does not offer', () => {
+    const manifest = parseManifest({ ...base, coreCapabilities: ['journal.post'] });
+    expect(manifest.coreCapabilities).toEqual(['journal.post']);
+
+    const error = refuse({ coreCapabilities: ['payroll.run'] });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_CAPABILITY');
+    expect(error.message).toContain('payroll.run');
+  });
+
   it('refuses a migration file name that is not numbered', () => {
     const error = refuse({ migrations: ['init.sql'] });
     expect(error.code).toBe('PLUGIN_MANIFEST_BAD_MIGRATION');

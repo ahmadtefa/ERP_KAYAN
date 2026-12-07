@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 
+import { AccountingModule } from '../modules/accounting/accounting.module';
 import { PluginController } from './plugin.controller';
+import { PluginCore } from './plugin-core';
 import { PluginDatabase } from './plugin-db.service';
 import { PluginRuntime } from './plugin-runtime';
 import { PluginService } from './plugin.service';
@@ -16,7 +18,11 @@ import { PluginStore } from './plugin-store';
  */
 @Module({
   controllers: [PluginController],
-  providers: [PluginStore, PluginDatabase, PluginRuntime, PluginService],
+  // The frame needs the ledger because an add-on may ask it to post; the
+  // accounting module stays the only place that knows how a journal entry is
+  // written.
+  imports: [AccountingModule],
+  providers: [PluginStore, PluginDatabase, PluginRuntime, PluginService, PluginCore],
   exports: [PluginService, PluginStore, PluginRuntime],
 })
 export class PluginsModule {}

@@ -11,6 +11,14 @@
 
 export type PluginScreenType = 'list' | 'form';
 
+/**
+ * The core operations an add-on may declare. Kept here, next to the manifest
+ * that carries them, so the frame's list of what is allowed is one list and not
+ * two that can drift apart.
+ */
+export const PLUGIN_CORE_CAPABILITIES = ['journal.post'] as const;
+export type PluginCoreCapability = (typeof PLUGIN_CORE_CAPABILITIES)[number];
+
 export interface PluginPermission {
   /** Always `plugin.<id>.<action>`, so an add-on can never claim a core permission. */
   code: string;
@@ -59,6 +67,12 @@ export interface PluginManifest {
   permissions: PluginPermission[];
   /** Other add-ons that must already be installed, e.g. an activity pack needs `manufacturing`. */
   requires: string[];
+  /**
+   * Core operations the add-on asks the program to perform on its behalf
+   * (`journal.post`). Nothing here is reachable without both this declaration
+   * and the signed-in person's own core permission.
+   */
+  coreCapabilities?: string[];
   migrations: string[];
   screens: PluginScreen[];
 }
@@ -291,5 +305,23 @@ export function parseManifest(raw: unknown): PluginManifest {
     };
   });
 
-  return { id, nameAr, nameEn, version, pluginApi, coreMin, permissions, requires, migrations, screens };
+  const capabilitiesRaw = source.coreCapabilities ?? [];
+  if (!Array.isArray(capabilitiesRaw)) {
+    throw new PluginManifestError(
+      'PLUGIN_MANIFEST_INCOMPLETE',
+      'قائمة عمليات البرنامج اللي الإضافة محتاجاها لازم تكون قائمة. صحّح الملف وأعد التركيب.',
+    );
+  }
+  const coreCapabilities = capabilitiesRaw.map((entry, index) => {
+    const capability = text(entry, `coreCapabilities[${index}]`, 'عملية البرنامج المطلوبة');
+    if (!PLUGIN_CORE_CAPABILITIES.includes(capability as never)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_CAPABILITY',
+        `الإضافة تطلب عملية «${capability}» من البرنامج وهي غير متاحة للإضافات. المتاح: ${PLUGIN_CORE_CAPABILITIES.join('، ')}.`,
+      );
+    }
+    return capability;
+  });
+
+  return { id, nameAr, nameEn, version, pluginApi, coreMin, permissions, requires, coreCapabilities, migrations, screens };
 }

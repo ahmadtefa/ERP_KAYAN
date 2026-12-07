@@ -49,6 +49,7 @@ import { YearEndCloseService } from './year-end-close.service';
   // Sales, purchases, cash, stock and reports all need to write or read the
   // ledger, so the pieces that do that are exported rather than reimplemented.
   exports: [
+    JournalEntriesService,
     DocumentNumberService,
     AccountMapService,
     PostingService,

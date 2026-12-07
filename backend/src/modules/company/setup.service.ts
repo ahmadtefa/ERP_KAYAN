@@ -502,6 +502,11 @@ const STARTER_ACCOUNTS: Array<{
   { code: '1103', nameEn: 'Accounts receivable', nameAr: 'العملاء (المدينون)', type: AccountType.ASSET, parent: '11', postable: true },
   { code: '1104', nameEn: 'Inventory', nameAr: 'المخزون', type: AccountType.ASSET, parent: '11', postable: true },
   { code: '1105', nameEn: 'VAT receivable', nameAr: 'ضريبة القيمة المضافة - مدخلات', type: AccountType.ASSET, parent: '11', postable: true },
+  // The manufacturing add-on's two roles. Mirrors prisma/starter-chart.ts, so a
+  // company created through setup can post a production order the same way a
+  // company created by the desktop installer can.
+  { code: '1106', nameEn: 'Work in progress', nameAr: 'مواد تحت التشغيل', type: AccountType.ASSET, parent: '11', postable: true },
+  { code: '1107', nameEn: 'Finished goods', nameAr: 'مخزون الإنتاج التام', type: AccountType.ASSET, parent: '11', postable: true },
   { code: '12', nameEn: 'Non-current assets', nameAr: 'الأصول غير المتداولة', type: AccountType.ASSET, parent: '1', postable: false },
   { code: '1201', nameEn: 'Furniture and fixtures', nameAr: 'الأثاث والتجهيزات', type: AccountType.ASSET, parent: '12', postable: true },
   { code: '1202', nameEn: 'Vehicles', nameAr: 'السيارات', type: AccountType.ASSET, parent: '12', postable: true },

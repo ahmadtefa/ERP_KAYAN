@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import { AuthUser } from '../common/decorators/current-user.decorator';
+import type { PluginCoreApi } from './plugin-core';
+import { PluginCore } from './plugin-core';
 import { PluginDatabase, PluginQuery } from './plugin-db.service';
 import { pluginDirectory } from './plugin-paths';
 import { PLUGIN_CODE_FILE } from './plugin-package';
@@ -18,6 +20,12 @@ export interface PluginHandlerContext {
   body: unknown;
   /** Queries against the add-on's own schema, inside one transaction. */
   db: PluginQuery;
+  /**
+   * The core operations this add-on declared, performed by the program under
+   * the signed-in person's own permissions. Anything it did not declare is
+   * absent, not merely refused.
+   */
+  core: PluginCoreApi;
   /** Refuses with an Arabic message the shell shows as it is. */
   fail: (messageAr: string, status?: number) => never;
   logger: Logger;
@@ -66,6 +74,7 @@ export class PluginRuntime implements OnModuleInit {
   constructor(
     private readonly store: PluginStore,
     private readonly database: PluginDatabase,
+    private readonly core: PluginCore,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -154,12 +163,17 @@ export class PluginRuntime implements OnModuleInit {
   async invoke(
     pluginId: string,
     route: PluginRoute,
-    context: Omit<PluginHandlerContext, 'db' | 'fail' | 'logger'>,
+    context: Omit<PluginHandlerContext, 'db' | 'fail' | 'logger' | 'core'>,
   ): Promise<unknown> {
+    const plugin = await this.store.get(pluginId);
+    if (!plugin) {
+      throw new PluginFailure(404, `الإضافة «${pluginId}» مش مركبة على البرنامج.`);
+    }
     return this.database.withSchema(pluginId, async (db) =>
       route.handler({
         ...context,
         db,
+        core: this.core.apiFor(plugin, context.user),
         logger: this.logger,
         fail: (messageAr: string, status = 400): never => {
           throw new PluginFailure(status, messageAr);
