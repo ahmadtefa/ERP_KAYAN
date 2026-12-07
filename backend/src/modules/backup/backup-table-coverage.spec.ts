@@ -65,6 +65,13 @@ const NOT_PER_COMPANY_DATA: Record<string, string> = {
   // this machine's disk, not portable company business data: restoring it into
   // another installation would describe files that are not there.
   backupRun: 'backup history describes files on this installation, not portable company data',
+  // The add-on frame's bookkeeping. Which add-on is installed on this machine,
+  // and which company was activated for it, is a licence record: a backup file
+  // restores a company's books, and an activation key is re-entered for the
+  // company it was signed for. The add-ons' own tables live in their own
+  // schemas, which a company backup does not reach either.
+  plugin: 'the add-on registry of this installation, not company business data',
+  pluginCompany: 'add-on activation per company - a licence record, re-entered from its key',
   // Secrets. A backup file is a downloaded JSON document; it must never carry
   // refresh tokens or licence keys that could be replayed.
   refreshToken: 'live session secrets must never leave the database',

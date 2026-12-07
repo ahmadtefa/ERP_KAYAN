@@ -44,6 +44,7 @@ import { MasterDataBackupModule } from './modules/master-data-backup/master-data
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PartiesModule } from './modules/parties/parties.module';
 import { posModules } from './modules/pos/pos.feature';
+import { PluginsModule } from './plugins/plugin.module';
 import { PurchasesModule } from './modules/purchases/purchases.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { ReturnsModule } from './modules/returns/returns.module';
@@ -99,6 +100,9 @@ import { SearchModule } from './modules/search/search.module';
     ImportModule,
     BackupModule,
     HealthModule,
+    // The add-on frame. Loads no add-on by itself: an installation with none
+    // behaves exactly as it did before, and installing one needs no rebuild.
+    PluginsModule,
   ],
   providers: [
     IdempotencyStore,

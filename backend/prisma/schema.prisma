@@ -58,6 +58,7 @@ model Company {
   deletedAt DateTime?
 
   branches      Branch[]
+  pluginCompanies PluginCompany[]
   users         User[]
   accounts      Account[]
   budgets       Budget[]
@@ -3680,4 +3681,43 @@ model PosSyncBatch {
 
   @@unique([companyId, deviceId, batchKey])
   @@map("pos_sync_batches")
+}
+
+/// An add-on installed on this installation.
+///
+/// The row is bookkeeping only: the add-on's own tables live in a schema of
+/// its own (`plugin_<id>`), created and dropped by the add-on's migrations, so
+/// installing or removing an add-on never rewrites a company's books.
+model Plugin {
+  id          String   @id
+  nameAr      String
+  nameEn      String
+  version     String
+  pluginApi   Int
+  coreMin     String
+  manifest    Json
+  isActive    Boolean  @default(true)
+  installedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  companies PluginCompany[]
+
+  @@map("plugins")
+}
+
+/// Which company may use which add-on. One row per company, written when a
+/// signed activation key for that company is entered.
+model PluginCompany {
+  pluginId       String
+  companyId      String    @db.Uuid
+  enabled        Boolean   @default(true)
+  activatedAt    DateTime?
+  expiresAt      DateTime?
+  keyFingerprint String?
+
+  plugin  Plugin  @relation(fields: [pluginId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([pluginId, companyId])
+  @@map("plugin_companies")
 }

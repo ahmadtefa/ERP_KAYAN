@@ -1,0 +1,213 @@
+import {
+  All,
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpException,
+  Logger,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+
+import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { PluginFailure, PluginRuntime } from './plugin-runtime';
+import { PluginService } from './plugin.service';
+import { PluginStore } from './plugin-store';
+
+/**
+ * The frame's own routes, and the door every add-on route comes through.
+ *
+ * Add-on routes are not Nest controllers: they are dispatched from here so
+ * that they pass the same guards as everything else - sign-in, the licence,
+ * the edition, the rate limit - before a single line of add-on code runs. Two
+ * checks are this file's own, because no core guard knows about add-ons: is
+ * the add-on enabled for the company making the request, and does the person
+ * hold the permission the route declares.
+ */
+@Controller('plugins')
+export class PluginController {
+  private readonly logger = new Logger('Plugins');
+
+  constructor(
+    private readonly service: PluginService,
+    private readonly store: PluginStore,
+    private readonly runtime: PluginRuntime,
+  ) {}
+
+  /** Installing software on the installation is the owner's decision, not a company permission. */
+  private requireOwner(user: AuthUser): void {
+    if (!user?.isSuperAdmin) {
+      throw new ForbiddenException({
+        code: 'PLUGIN_OWNER_ONLY',
+        message:
+          'تركيب الإضافات أو إزالتها أو تفعيلها من صلاحيات صاحب البرنامج فقط. ' +
+          'الإصلاح: اطلب من مدير النظام الأعلى تنفيذ الإجراء.',
+      });
+    }
+  }
+
+  @Get()
+  async list(@CurrentUser() user: AuthUser) {
+    this.requireOwner(user);
+    return { items: await this.service.list() };
+  }
+
+  /** What the shell may draw for this company. */
+  @Get('screens')
+  async screens(@CurrentUser() user: AuthUser) {
+    const companyId = user?.companyId;
+    if (!companyId) return { items: [] };
+    return { items: await this.service.screensForCompany(companyId) };
+  }
+
+  @Post('inspect')
+  async inspect(@CurrentUser() user: AuthUser, @Body() body: { packageBase64?: string }) {
+    this.requireOwner(user);
+    return this.service.inspect(this.decode(body?.packageBase64));
+  }
+
+  @Post('install')
+  async install(@CurrentUser() user: AuthUser, @Body() body: { packageBase64?: string }) {
+    this.requireOwner(user);
+    return this.service.install(this.decode(body?.packageBase64), user.username ?? user.userId);
+  }
+
+  @Post(':id/activate')
+  async activate(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { companyId?: string; key?: string },
+  ) {
+    this.requireOwner(user);
+    const companyId = String(body?.companyId ?? '').trim();
+    const key = String(body?.key ?? '').trim();
+    if (!companyId) {
+      throw new BadRequestException({
+        code: 'PLUGIN_COMPANY_REQUIRED',
+        message: 'اختر الشركة اللي هتتفعّل عليها الإضافة. الإصلاح: افتح شاشة الشركات وانسخ رقم الشركة ثم أعد المحاولة.',
+      });
+    }
+    if (!key) {
+      throw new BadRequestException({
+        code: 'PLUGIN_KEY_REQUIRED',
+        message: 'مفتاح التفعيل مطلوب. الإصلاح: الصق مفتاح الإضافة اللي وصلك من المورّد.',
+      });
+    }
+    return this.service.activate(id, companyId, key, user.username ?? user.userId);
+  }
+
+  @Post(':id/deactivate')
+  async deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { companyId?: string }) {
+    this.requireOwner(user);
+    const companyId = String(body?.companyId ?? '').trim();
+    if (!companyId) {
+      throw new BadRequestException({ code: 'PLUGIN_COMPANY_REQUIRED', message: 'اختر الشركة المطلوب إيقاف الإضافة عليها.' });
+    }
+    return this.service.deactivate(id, companyId, user.username ?? user.userId);
+  }
+
+  @Delete(':id')
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('dropData') dropData?: string,
+  ) {
+    this.requireOwner(user);
+    return this.service.remove(id, { dropData: String(dropData ?? '').toLowerCase() === 'true' }, user.username ?? user.userId);
+  }
+
+  /**
+   * Every add-on request lands here.
+   *
+   * Declared last on purpose: the frame's own routes above must match first, so
+   * an add-on can never claim `/plugins/screens`.
+   */
+  @All(':pluginId/*path')
+  async dispatch(
+    @CurrentUser() user: AuthUser,
+    @Param('pluginId') pluginId: string,
+    @Param('path') path: string | string[],
+    @Req() request: { method?: string },
+    @Query() query: Record<string, string>,
+    @Body() body: unknown,
+  ): Promise<unknown> {
+    const companyId = user?.companyId;
+    if (!companyId) {
+      throw new ForbiddenException({
+        code: 'PLUGIN_NO_COMPANY',
+        message: 'الجلسة الحالية مش مرتبطة بشركة، فمش ممكن استخدام إضافة.',
+      });
+    }
+    if (!(await this.store.isEnabledForCompany(pluginId, companyId))) {
+      throw new ForbiddenException({
+        code: 'PLUGIN_NOT_ENABLED',
+        message:
+          `الإضافة «${pluginId}» مش مفعّلة للشركة الحالية. ` +
+          'الإصلاح: فعّل الإضافة لهذه الشركة من شاشة الإضافات بمفتاح التفعيل الخاص بها.',
+      });
+    }
+
+    const segments = (Array.isArray(path) ? path.join('/') : String(path ?? '')).split('/').filter(Boolean);
+    const matched = this.runtime.match(pluginId, request?.method ?? 'GET', segments);
+    if (!matched) {
+      throw new HttpException(
+        { code: 'PLUGIN_ROUTE_NOT_FOUND', message: `الإضافة «${pluginId}» مفيش فيها مسار بالشكل المطلوب.` },
+        404,
+      );
+    }
+
+    if (!user.isSuperAdmin && !(user.permissions ?? []).includes(matched.route.permission)) {
+      throw new ForbiddenException({
+        code: 'PLUGIN_PERMISSION_REQUIRED',
+        message:
+          'ليس لديك صلاحية تنفيذ هذا الإجراء داخل الإضافة. ' +
+          'اطلب من مدير النظام منح هذه الصلاحية لدورك من شاشة الأدوار والصلاحيات.',
+      });
+    }
+
+    try {
+      return await this.runtime.invoke(pluginId, matched.route, {
+        user,
+        companyId,
+        params: matched.params,
+        query: query ?? {},
+        body,
+      });
+    } catch (error) {
+      if (error instanceof PluginFailure) {
+        throw new HttpException({ code: 'PLUGIN_REFUSED', message: error.message }, error.status);
+      }
+      this.logger.error(`Add-on ${pluginId} failed on ${request?.method} ${segments.join('/')}: ${(error as Error).message}`);
+      throw new HttpException(
+        {
+          code: 'PLUGIN_FAILED',
+          message: 'حصل خطأ داخل الإضافة ولم يتم تنفيذ العملية. الإصلاح: أعد المحاولة، ولو تكرر الخطأ راجع سجل البرنامج.',
+        },
+        500,
+      );
+    }
+  }
+
+  private decode(value: string | undefined): Buffer {
+    const text = String(value ?? '').trim();
+    if (!text) {
+      throw new BadRequestException({
+        code: 'PLUGIN_PACKAGE_REQUIRED',
+        message: 'ملف الإضافة مطلوب. الإصلاح: اختر ملف .kplugin ثم أعد المحاولة.',
+      });
+    }
+    const buffer = Buffer.from(text, 'base64');
+    if (buffer.length === 0) {
+      throw new BadRequestException({
+        code: 'PLUGIN_PACKAGE_UNREADABLE',
+        message: 'ملف الإضافة غير مقروء. الإصلاح: اختر ملف .kplugin سليم وأعد المحاولة.',
+      });
+    }
+    return buffer;
+  }
+}

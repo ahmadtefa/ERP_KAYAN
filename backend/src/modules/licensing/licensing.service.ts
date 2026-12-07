@@ -177,6 +177,18 @@ export class LicensingService implements OnModuleInit {
    * settings cannot be changed by the person using the program".
    */
   private readonly installedDirectory: string | null;
+  /**
+   * The public key(s) this installation already trusts for signed artefacts.
+   *
+   * Exposed so another signed thing - an add-on activation key - is verified
+   * by the same issuer identity as the licence itself, instead of a second
+   * trust store that could drift from this one. Public key material only:
+   * nothing here can mint a key.
+   */
+  trustedIssuerPems(): string[] {
+    return [this.publicKeyPem, this.nextPublicKeyPem].filter((pem): pem is string => !!pem && pem.trim().length > 0);
+  }
+
   private readonly preserveTrustState: boolean;
 
   private trustStore?: LicenseStore;
