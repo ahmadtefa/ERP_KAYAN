@@ -31,6 +31,7 @@ import '../../features/inventory/presentation/screens/warehouses_screen.dart';
 import '../../features/inventory/presentation/screens/batches_screen.dart';
 import '../../features/inventory/presentation/screens/expiry_alerts_screen.dart';
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
+import '../../features/plugins/presentation/screens/plugin_screen_page.dart';
 import '../../features/inventory/presentation/screens/storage_locations_screen.dart';
 import '../../features/inventory/presentation/screens/item_thresholds_screen.dart';
 import '../../features/inventory/presentation/screens/stock_takes_screen.dart';
@@ -76,6 +77,9 @@ class AppRoutes {
   AppRoutes._();
 
   static const login = '/login';
+  /// Add-on screens live at `/addons/<add-on>/<screen>`, so two add-ons can
+  /// each declare a screen called `main` without meeting on one route.
+  static const addons = '/addons';
   static const dashboard = '/dashboard';
   static const chartOfAccounts = '/accounting/chart-of-accounts';
   static const costCenters = '/accounting/cost-centers';
@@ -234,6 +238,24 @@ final routerProvider = Provider<GoRouter>((ref) {
             navigationKey: state.pageKey,
           ),
         ),
+      ),
+      // One add-on screen. The add-on and the screen are both in the address,
+      // so opening an add-on's page twice in two tabs, or two add-ons at once,
+      // never lands on the same route.
+      GoRoute(
+        path: '${AppRoutes.addons}/:pluginId/:screenId',
+        builder: (context, state) {
+          final pluginId = state.pathParameters['pluginId'] ?? '';
+          final screenId = state.pathParameters['screenId'] ?? '';
+          return ErpShell(
+            currentPath: '${AppRoutes.addons}/$pluginId/$screenId',
+            child: PluginScreenPage(
+              pluginId: pluginId,
+              screenId: screenId,
+              navigationKey: state.pageKey,
+            ),
+          );
+        },
       ),
       for (final route in _shellRoutes)
         GoRoute(

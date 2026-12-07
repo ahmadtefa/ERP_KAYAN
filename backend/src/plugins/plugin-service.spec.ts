@@ -228,6 +228,33 @@ describe('the add-on frame', () => {
     expect(await service.screensForCompany('company-b')).toEqual([]);
   });
 
+  it('sends each screen\'s own permission to the shell, and null when the add-on gates the whole screen', async () => {
+    const { service } = build();
+    await service.install(
+      packageFor(
+        manifestFor('manufacturing', {
+          screens: [
+            { id: 'boms', titleAr: 'قوائم المواد', type: 'list', endpoint: 'boms', permission: 'plugin.manufacturing.view' },
+            { id: 'reports', titleAr: 'تقارير التصنيع', type: 'list', endpoint: 'reports' },
+          ],
+        }),
+      ),
+      'owner',
+    );
+    await service.activate(
+      'manufacturing',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+
+    const screens = await service.screensForCompany('company-a');
+    expect(screens.map((screen) => [screen.id, screen.permission])).toEqual([
+      ['boms', 'plugin.manufacturing.view'],
+      ['reports', null],
+    ]);
+  });
+
   it('refuses to activate a pack whose requirement is not enabled for the same company', async () => {
     const { service } = build();
     await service.install(packageFor(manifestFor('manufacturing')), 'owner');

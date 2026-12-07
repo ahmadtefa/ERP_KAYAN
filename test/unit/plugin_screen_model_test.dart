@@ -1,0 +1,102 @@
+import 'package:erp_kayan/features/plugins/domain/plugin_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// What the shell reads out of the add-on screens payload.
+///
+/// The payload is the frame's contract with an add-on it did not write, so it
+/// is read defensively: a screen the add-on declared with a column type the
+/// shell does not know must still draw, and two add-ons that both name a
+/// screen `main` must not share one address.
+void main() {
+  test('reads a list screen with its columns and permission', () {
+    final screen = PluginScreen.fromJson(const {
+      'pluginId': 'manufacturing',
+      'pluginNameAr': 'التصنيع',
+      'id': 'boms',
+      'titleAr': 'قوائم المواد',
+      'type': 'list',
+      'endpoint': 'boms',
+      'permission': 'plugin.manufacturing.boms.read',
+      'columns': [
+        {'key': 'code', 'labelAr': 'الكود'},
+        {'key': 'unitCost', 'labelAr': 'تكلفة الوحدة', 'type': 'money'},
+      ],
+    });
+
+    expect(screen.type, PluginScreenType.list);
+    expect(screen.titleAr, 'قوائم المواد');
+    expect(screen.pluginNameAr, 'التصنيع');
+    expect(screen.columns.map((c) => c.labelAr), ['الكود', 'تكلفة الوحدة']);
+    expect(screen.columns.last.type, 'money');
+    expect(screen.permission, 'plugin.manufacturing.boms.read');
+    expect(screen.fields, isEmpty);
+  });
+
+  test('reads a form screen with its fields, options and required flags', () {
+    final screen = PluginScreen.fromJson(const {
+      'pluginId': 'manufacturing',
+      'pluginNameAr': 'التصنيع',
+      'id': 'new-order',
+      'titleAr': 'أمر إنتاج جديد',
+      'type': 'form',
+      'endpoint': 'orders',
+      'fields': [
+        {'key': 'itemId', 'labelAr': 'الصنف', 'type': 'select', 'required': true, 'options': [
+          {'value': 'a', 'labelAr': 'صنف أ'},
+        ]},
+        {'key': 'qty', 'labelAr': 'الكمية', 'type': 'number', 'required': true},
+        {'key': 'note', 'labelAr': 'ملاحظة'},
+      ],
+    });
+
+    expect(screen.type, PluginScreenType.form);
+    expect(screen.fields.length, 3);
+    expect(screen.fields.first.required, isTrue);
+    expect(screen.fields.first.options.single.labelAr, 'صنف أ');
+    expect(screen.fields[1].type, 'number');
+    expect(screen.fields[2].required, isFalse);
+  });
+
+  test('a screen with no declared permission is gated by the add-on alone', () {
+    final screen = PluginScreen.fromJson(const {
+      'pluginId': 'packs',
+      'pluginNameAr': 'حزمة',
+      'id': 'main',
+      'titleAr': 'شاشة',
+      'type': 'list',
+      'endpoint': 'rows',
+      'permission': null,
+    });
+    expect(screen.permission, isNull);
+  });
+
+  test('an unknown screen type still draws as a list instead of crashing', () {
+    final screen = PluginScreen.fromJson(const {
+      'pluginId': 'p',
+      'id': 'main',
+      'titleAr': 'شاشة',
+      'type': 'kanban',
+      'endpoint': 'rows',
+    });
+    expect(screen.type, PluginScreenType.list);
+  });
+
+  test('two add-ons that both declare a screen called main get separate routes', () {
+    PluginScreen make(String pluginId) => PluginScreen.fromJson({
+      'pluginId': pluginId,
+      'pluginNameAr': pluginId,
+      'id': 'main',
+      'titleAr': 'شاشة',
+      'type': 'list',
+      'endpoint': 'rows',
+    });
+
+    final manufacturing = make('manufacturing');
+    final packs = make('packs');
+
+    expect(manufacturing.route, '/addons/manufacturing/main');
+    expect(packs.route, '/addons/packs/main');
+    expect(manufacturing, isNot(equals(packs)));
+    expect(manufacturing, equals(make('manufacturing')));
+  });
+}

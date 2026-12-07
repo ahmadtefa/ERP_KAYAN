@@ -36,6 +36,8 @@ export interface PluginScreenForShell {
   titleAr: string;
   type: string;
   endpoint: string;
+  /** Null when the whole add-on is the gate: any enabled company member may open it. */
+  permission: string | null;
   columns?: unknown;
   fields?: unknown;
 }
@@ -281,6 +283,7 @@ export class PluginService {
           titleAr: screen.titleAr,
           type: screen.type,
           endpoint: screen.endpoint,
+          permission: screen.permission ?? null,
           columns: screen.columns,
           fields: screen.fields,
         });

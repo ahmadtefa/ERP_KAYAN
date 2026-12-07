@@ -1,0 +1,345 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../app/theme/design_tokens.dart';
+import '../../../../core/json/amount_format.dart';
+import '../../../../core/json/json_utils.dart';
+import '../../../../shared/extensions/l10n_extension.dart';
+import '../../../../shared/widgets/app_error_dialog.dart';
+import '../../../../shared/widgets/records_table.dart';
+import '../../../../shared/widgets/state_views.dart';
+import '../../../common/presentation/screens/module_scaffold.dart';
+import '../../domain/plugin_screen.dart';
+import '../providers/plugins_providers.dart';
+
+/// Draws one screen an add-on declared.
+///
+/// The add-on never supplies UI code: it names the screen, the columns or the
+/// fields, and the frame renders them with the same table and form controls as
+/// every core screen. Two add-ons can be open at once without colliding,
+/// because the route carries both the add-on and the screen (`/addons/<id>/<screen>`),
+/// and the data call goes to that add-on's own endpoint.
+class PluginScreenPage extends ConsumerWidget {
+  const PluginScreenPage({
+    super.key,
+    required this.pluginId,
+    required this.screenId,
+    this.navigationKey,
+  });
+
+  final String pluginId;
+  final String screenId;
+  final Key? navigationKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final screens = ref.watch(pluginScreensProvider);
+    return screens.when(
+      skipLoadingOnRefresh: false,
+      loading: () => ModuleScaffold(
+        key: navigationKey,
+        title: '',
+        body: const LoadingView(),
+      ),
+      error: (error, _) => ModuleScaffold(
+        key: navigationKey,
+        title: '',
+        body: ErrorView(
+          message: error,
+          onRetry: () => ref.invalidate(pluginScreensProvider),
+        ),
+      ),
+      data: (all) {
+        final screen = all
+            .where((s) => s.pluginId == pluginId && s.id == screenId)
+            .firstOrNull;
+        if (screen == null) return _MissingScreen(pluginId: pluginId, navigationKey: navigationKey);
+        return screen.type == PluginScreenType.form
+            ? _PluginFormScreen(screen: screen, navigationKey: navigationKey)
+            : _PluginListScreen(screen: screen, navigationKey: navigationKey);
+      },
+    );
+  }
+}
+
+/// The add-on is installed but not enabled for this company, or was removed
+/// while the menu still had its entry. Saying so is better than an empty page:
+/// the person needs to know it is not their data that vanished.
+class _MissingScreen extends ConsumerWidget {
+  const _MissingScreen({required this.pluginId, this.navigationKey});
+
+  final String pluginId;
+  final Key? navigationKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return ModuleScaffold(
+      key: navigationKey,
+      title: pluginId,
+      body: EmptyView(
+        icon: Icons.extension_off_outlined,
+        message: arabic
+            ? 'هذه الشاشة غير متاحة الآن: الإضافة غير مفعّلة لهذه الشركة أو أُزيلت من البرنامج.'
+            : 'This screen is not available: the add-on is not enabled for this company or was removed.',
+        action: TextButton.icon(
+          onPressed: () => ref.invalidate(pluginScreensProvider),
+          icon: const Icon(Icons.refresh),
+          label: Text(context.l10n.retry),
+        ),
+      ),
+    );
+  }
+}
+
+/// A list screen: the columns the add-on declared, drawn with the core table.
+class _PluginListScreen extends ConsumerWidget {
+  const _PluginListScreen({required this.screen, this.navigationKey});
+
+  final PluginScreen screen;
+  final Key? navigationKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(pluginRowsProvider(screen));
+    return ModuleScaffold(
+      key: navigationKey,
+      title: screen.titleAr,
+      eyebrow: screen.pluginNameAr,
+      actions: [
+        IconButton(
+          tooltip: context.l10n.refresh,
+          onPressed: () => ref.invalidate(pluginRowsProvider(screen)),
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+      body: AsyncStateView<List<Json>>(
+        value: rows,
+        isEmpty: (data) => data.isEmpty,
+        onRetry: () => ref.invalidate(pluginRowsProvider(screen)),
+        data: (data) => RecordsTable(
+          columns: _columnsFor(screen, data),
+          rows: data,
+        ),
+      ),
+    );
+  }
+
+  /// The declared columns, or — for an add-on that returned rows without
+  /// declaring them — the keys of the first row, so the screen still shows the
+  /// data instead of an empty table.
+  List<ColumnSpec> _columnsFor(PluginScreen screen, List<Json> rows) {
+    if (screen.columns.isNotEmpty) {
+      return [
+        for (final column in screen.columns)
+          ColumnSpec(
+            column.labelAr,
+            value: (row) => _cellValue(row[column.key], column.type),
+            numeric: column.type == 'money' || column.type == 'number',
+          ),
+      ];
+    }
+    if (rows.isEmpty) return const [];
+    return [
+      for (final key in rows.first.keys)
+        ColumnSpec(key, value: (row) => _cellValue(row[key], 'text')),
+    ];
+  }
+}
+
+/// A form screen: the fields the add-on declared, sent to its endpoint.
+class _PluginFormScreen extends ConsumerStatefulWidget {
+  const _PluginFormScreen({required this.screen, this.navigationKey});
+
+  final PluginScreen screen;
+  final Key? navigationKey;
+
+  @override
+  ConsumerState<_PluginFormScreen> createState() => _PluginFormScreenState();
+}
+
+class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _controllers = <String, TextEditingController>{};
+  final _values = <String, Object?>{};
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final field in widget.screen.fields) {
+      if (field.type == 'checkbox' || field.type == 'select') {
+        _values[field.key] = field.type == 'checkbox' ? false : null;
+      } else {
+        _controllers[field.key] = TextEditingController();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Map<String, dynamic> _body() {
+    final body = <String, dynamic>{};
+    for (final field in widget.screen.fields) {
+      switch (field.type) {
+        case 'checkbox':
+          body[field.key] = _values[field.key] == true;
+        case 'select':
+          body[field.key] = _values[field.key];
+        case 'number':
+          final raw = _controllers[field.key]!.text.trim();
+          body[field.key] = raw.isEmpty ? null : (num.tryParse(raw) ?? raw);
+        default:
+          // Money stays a string, the same discipline as the rest of the
+          // client: no binary floating point ever touches an amount.
+          body[field.key] = _controllers[field.key]!.text.trim();
+      }
+    }
+    return body;
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final savedText = context.l10n.saved;
+    final failure = await () async {
+      try {
+        await ref.read(pluginsDataSourceProvider).submit(widget.screen, _body());
+        return null;
+      } on Object catch (error) {
+        return error;
+      }
+    }();
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (failure != null) {
+      messenger.showSnackBar(SnackBar(content: Text(presentErrorText(context, failure))));
+      return;
+    }
+    for (final controller in _controllers.values) {
+      controller.clear();
+    }
+    for (final field in widget.screen.fields) {
+      if (field.type == 'checkbox') _values[field.key] = false;
+      if (field.type == 'select') _values[field.key] = null;
+    }
+    messenger.showSnackBar(SnackBar(content: Text(savedText)));
+    // A sibling list screen of the same add-on shows the new row without a
+    // restart.
+    ref.read(pluginRowsRevisionProvider.notifier).bump();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ModuleScaffold(
+      key: widget.navigationKey,
+      title: widget.screen.titleAr,
+      eyebrow: widget.screen.pluginNameAr,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final field in widget.screen.fields) ...[
+                    _fieldWidget(field),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _submit,
+                      icon: _saving
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(context.l10n.save),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fieldWidget(PluginField field) {
+    final label = field.required ? '${field.labelAr} *' : field.labelAr;
+    String? validate(String? value) {
+      if (!field.required) return null;
+      final filled = field.type == 'checkbox' || field.type == 'select'
+          ? _values[field.key] != null && _values[field.key] != false
+          : (value ?? '').trim().isNotEmpty;
+      return filled ? null : context.l10n.requiredField;
+    }
+    if (field.type == 'checkbox') {
+      return CheckboxListTile(
+        key: ValueKey('plugin-field-${field.key}'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(field.labelAr),
+        value: _values[field.key] == true,
+        onChanged: (checked) => setState(() => _values[field.key] = checked ?? false),
+      );
+    }
+    if (field.type == 'select') {
+      return DropdownButtonFormField<String>(
+        key: ValueKey('plugin-field-${field.key}'),
+        initialValue: _values[field.key] as String?,
+        decoration: InputDecoration(labelText: label),
+        items: [
+          for (final option in field.options)
+            DropdownMenuItem(value: option.value, child: Text(option.labelAr)),
+        ],
+        validator: validate,
+        onChanged: (value) => setState(() => _values[field.key] = value),
+      );
+    }
+    return TextFormField(
+      key: ValueKey('plugin-field-${field.key}'),
+      controller: _controllers[field.key],
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: field.type == 'date' ? 'YYYY-MM-DD' : null,
+      ),
+      keyboardType: field.type == 'number' || field.type == 'money'
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.text,
+      validator: validate,
+    );
+  }
+}
+
+/// One cell, formatted by the column type the add-on declared. Money arrives
+/// as a string from the server and is only ever formatted, never parsed.
+String? _cellValue(Object? raw, String type) {
+  final value = asString(raw);
+  if (value == null) return null;
+  switch (type) {
+    case 'money':
+      return formatAmount(value);
+    case 'date':
+      // The server sends ISO-8601; the date part is what a list shows.
+      return value.length >= 10 ? value.substring(0, 10) : value;
+    default:
+      return value;
+  }
+}

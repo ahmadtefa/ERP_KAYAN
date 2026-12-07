@@ -91,6 +91,38 @@ describe('plugin manifest', () => {
     expect(error.code).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
   });
 
+  it('keeps a screen permission that the add-on declared, so the shell can gate the entry', () => {
+    const manifest = parseManifest({
+      ...base,
+      screens: [
+        {
+          id: 'boms',
+          titleAr: 'قوائم المواد',
+          type: 'list',
+          endpoint: 'boms',
+          permission: 'plugin.manufacturing.view',
+        },
+      ],
+    });
+    expect(manifest.screens[0].permission).toBe('plugin.manufacturing.view');
+  });
+
+  it('refuses a screen that asks for a permission the add-on never declared', () => {
+    const error = refuse({
+      screens: [
+        {
+          id: 'boms',
+          titleAr: 'قوائم المواد',
+          type: 'list',
+          endpoint: 'boms',
+          permission: 'plugin.manufacturing.delete',
+        },
+      ],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
+    expect(error.message).toContain('plugin.manufacturing.delete');
+  });
+
   it('refuses a migration file name that is not numbered', () => {
     const error = refuse({ migrations: ['init.sql'] });
     expect(error.code).toBe('PLUGIN_MANIFEST_BAD_MIGRATION');

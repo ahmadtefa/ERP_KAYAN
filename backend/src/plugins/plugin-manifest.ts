@@ -38,6 +38,13 @@ export interface PluginScreen {
   type: PluginScreenType;
   /** Path relative to `/api/v1/plugins/<id>/`, e.g. `boms`. */
   endpoint: string;
+  /**
+   * The permission that opens this screen, when it is narrower than the whole
+   * add-on. The shell hides the menu entry from a person who does not hold it,
+   * so they are not offered a screen the server will refuse; the route itself
+   * still checks the permission, because a hidden entry is a courtesy.
+   */
+  permission?: string;
   columns?: PluginColumn[];
   fields?: PluginField[];
 }
@@ -266,11 +273,19 @@ export function parseManifest(raw: unknown): PluginManifest {
         `مسار بيانات الشاشة «${endpoint}» غير صالح: لازم يكون مساراً نسبياً داخل الإضافة زي boms. صحّحه وأعد التركيب.`,
       );
     }
+    const screenPermission = row.permission === undefined ? undefined : text(row.permission, `screens[${index}].permission`, 'صلاحية الشاشة');
+    if (screenPermission !== undefined && !permissions.some((permission) => permission.code === screenPermission)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_SCREEN',
+        `الشاشة «${screenId}» تطلب صلاحية «${screenPermission}» غير معلنة في ملف تعريف الإضافة. صحّحه وأعد التركيب.`,
+      );
+    }
     return {
       id: screenId,
       titleAr: text(row.titleAr, `screens[${index}].titleAr`, 'عنوان الشاشة'),
       type,
       endpoint,
+      permission: screenPermission,
       columns: Array.isArray(row.columns) ? (row.columns as PluginColumn[]) : undefined,
       fields: Array.isArray(row.fields) ? (row.fields as PluginField[]) : undefined,
     };
