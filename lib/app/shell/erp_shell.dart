@@ -860,6 +860,18 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     // never actually seen in this state; showing everything keeps the previous
     // behaviour instead of flashing an empty rail.
     if (user == null) return items;
+    // The owner's own entry: it has to be there before the first add-on is
+    // installed, which is when the list of add-on screens is still empty.
+    if (user.isSuperAdmin) {
+      items.add(
+        _NavItem(
+          AppRoutes.addonsAdmin,
+          Icons.extension_outlined,
+          Localizations.localeOf(context).languageCode == 'ar' ? 'إدارة الإضافات' : 'Add-ons',
+          group: _NavGroup.addons,
+        ),
+      );
+    }
     // Add-ons the server says are enabled for this company. Each declared
     // screen is its own entry under one heading, labelled with the add-on's
     // own title, and opened at its own route so two add-ons never share a

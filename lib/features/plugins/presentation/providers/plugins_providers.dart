@@ -29,6 +29,13 @@ final pluginRowsProvider =
       return ref.watch(pluginsDataSourceProvider).fetchRows(screen);
     });
 
+/// The add-ons installed on this program, for the administration screen.
+final pluginAdminListProvider = FutureProvider<List<Map<String, dynamic>>>((ref) {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return Future.value(const []);
+  return ref.watch(pluginsDataSourceProvider).fetchInstalled();
+});
+
 /// Bumped after a save or an install so every open add-on list re-reads.
 class PluginRowsRevision extends Notifier<int> {
   @override
@@ -42,7 +49,8 @@ final pluginRowsRevisionProvider =
 
 /// Re-reads the add-on screens after the administrator installs, enables or
 /// removes one. Called from the add-ons screen.
-void refreshPluginScreens(Ref ref) {
+void refreshPluginScreens(WidgetRef ref) {
   ref.invalidate(pluginScreensProvider);
+  ref.invalidate(pluginAdminListProvider);
   ref.read(pluginRowsRevisionProvider.notifier).bump();
 }

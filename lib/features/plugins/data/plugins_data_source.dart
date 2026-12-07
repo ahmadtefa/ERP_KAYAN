@@ -29,6 +29,39 @@ class PluginsDataSource {
     query: query,
   );
 
+  /// The add-ons installed on this program. Owner only; the server refuses
+  /// everyone else with the words the screen shows.
+  Future<List<Map<String, dynamic>>> fetchInstalled() => _client.getList('/plugins');
+
+  /// Reads a package without installing it, so the administrator sees what it
+  /// is and whether it fits this version before anything is written.
+  Future<Map<String, dynamic>> inspect(String packageBase64) =>
+      _client.post('/plugins/inspect', body: {'packageBase64': packageBase64});
+
+  Future<Map<String, dynamic>> install(String packageBase64) =>
+      _client.post('/plugins/install', body: {'packageBase64': packageBase64});
+
+  Future<Map<String, dynamic>> activate(
+    String pluginId,
+    String companyId,
+    String key,
+  ) => _client.post(
+    '/plugins/$pluginId/activate',
+    body: {'companyId': companyId, 'key': key},
+  );
+
+  Future<Map<String, dynamic>> deactivate(String pluginId, String companyId) =>
+      _client.post(
+        '/plugins/$pluginId/deactivate',
+        body: {'companyId': companyId},
+      );
+
+  /// Removes the add-on from the program. [dropData] also drops the schema that
+  /// holds its own data; without it the data stays and comes back if the same
+  /// add-on is installed again.
+  Future<Map<String, dynamic>> remove(String pluginId, {bool dropData = false}) =>
+      _client.delete('/plugins/$pluginId?dropData=$dropData');
+
   Future<Map<String, dynamic>> submit(
     PluginScreen screen,
     Map<String, dynamic> body,

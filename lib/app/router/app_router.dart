@@ -32,6 +32,7 @@ import '../../features/inventory/presentation/screens/batches_screen.dart';
 import '../../features/inventory/presentation/screens/expiry_alerts_screen.dart';
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
 import '../../features/plugins/presentation/screens/plugin_screen_page.dart';
+import '../../features/plugins/presentation/screens/plugins_admin_screen.dart';
 import '../../features/inventory/presentation/screens/storage_locations_screen.dart';
 import '../../features/inventory/presentation/screens/item_thresholds_screen.dart';
 import '../../features/inventory/presentation/screens/stock_takes_screen.dart';
@@ -80,6 +81,8 @@ class AppRoutes {
   /// Add-on screens live at `/addons/<add-on>/<screen>`, so two add-ons can
   /// each declare a screen called `main` without meeting on one route.
   static const addons = '/addons';
+  /// Where the owner installs and enables add-ons.
+  static const addonsAdmin = '/addons/manage';
   static const dashboard = '/dashboard';
   static const chartOfAccounts = '/accounting/chart-of-accounts';
   static const costCenters = '/accounting/cost-centers';
@@ -237,6 +240,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             documentId: state.pathParameters['id'],
             navigationKey: state.pageKey,
           ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.addonsAdmin,
+        builder: (context, state) => ErpShell(
+          currentPath: AppRoutes.addonsAdmin,
+          child: PluginsAdminScreen(navigationKey: state.pageKey),
         ),
       ),
       // One add-on screen. The add-on and the screen are both in the address,
