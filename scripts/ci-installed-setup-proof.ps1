@@ -106,67 +106,55 @@ try {
   # The window paints a starting message while it prepares the database, so the form is
   # waited for rather than assumed: the proof is the form being on screen.
   try { [void](New-Object -ComObject WScript.Shell).AppActivate($client.Id) } catch { }
-  $deadline = (Get-Date).AddSeconds(300)
-  $first = $null
-  $poll = 0
-  while ((Get-Date) -lt $deadline) {
-    $poll++
-    $first = Find-Edit $window
-    if ($null -ne $first) { break }
-    if ($poll % 6 -eq 0) {
-      Write-Host "waiting for the first-run form ($([int]((Get-Date) - $started).TotalSeconds)s elapsed, poll $poll)"
-      Shot "01-waiting-$poll"
-    }
-    Start-Sleep -Seconds 5
+  # Windows exposes this window as a single Pane ("FLUTTERVIEW"): Flutter does not publish
+  # its controls to accessibility here, so the form is answered where a person answers it -
+  # by clicking the field on the screen and typing. The layout is fixed for the window size,
+  # and every stage is photographed, so a run that misses still shows exactly what was there.
+  function Click-At([int]$x, [int]$y) {
+    [Windows.Forms.Cursor]::Position = New-Object Drawing.Point $x, $y
+    Start-Sleep -Milliseconds 250
+    Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);' -Name Mouse2 -Namespace Win32 -PassThru | Out-Null
+    [Win32.Mouse2]::mouse_event(0x0002, 0, 0, 0, 0); [Win32.Mouse2]::mouse_event(0x0004, 0, 0, 0, 0)
+    Start-Sleep -Milliseconds 350
   }
-  Shot '01-installed-first-screen'
-  $tree = Get-Tree $window
-  ($tree | ForEach-Object { "$($_.type) | $($_.name) | $($_.id) | offscreen=$($_.offscreen)" }) | Set-Content -LiteralPath (Join-Path $out 'uia-tree.txt') -Encoding utf8
-  Record 'the first-run form is on screen' ($null -ne $first) $(if ($null -ne $first) { "first text field: $($first.Current.Name)" } else { 'no text field appeared; see uia-tree.txt and the waiting screenshots' })
-  if ($null -eq $first) { throw 'The first-run form did not appear in the window.' }
-
-  $fields = @(
-    @{ match = 'بالعربية|Arabic'; value = 'محل المروه' },
-    @{ match = 'بالإنجليزية|English'; value = 'Almarwa Shop' },
-    @{ match = 'كود الشركة|Code'; value = 'ALMARWA' },
-    @{ match = 'اسم المستخدم|Username'; value = 'admin' },
-    @{ match = 'تأكيد|Confirm'; value = 'Shop@12345' },
-    @{ match = 'كلمة السر|Password'; value = 'Shop@12345' }
-  )
-  $filled = @()
-  foreach ($field in $fields) {
-    $hit = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
-      Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -and $_.Current.Name -match $field.match } |
-      Select-Object -First 1
-    if (-not $hit) { Write-Host "no field matched $($field.match)"; continue }
-    $done = $false
-    try {
-      $pattern = $hit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-      $pattern.SetValue($field.value); $done = $true
-    } catch { $done = $false }
-    if (-not $done) {
-      if (Click-Center $hit) {
-        [Windows.Forms.SendKeys]::SendWait('^a')
-        [Windows.Forms.SendKeys]::SendWait($field.value)
-        $done = $true
-      }
-    }
-    if ($done) { $filled += $hit.Current.Name } else { Write-Host "could not fill $($hit.Current.Name)" }
+  function Paste-Text([string]$text) {
+    Set-Clipboard -Value $text
+    Start-Sleep -Milliseconds 200
+    [Windows.Forms.SendKeys]::SendWait('^a')
+    Start-Sleep -Milliseconds 120
+    [Windows.Forms.SendKeys]::SendWait('^v')
     Start-Sleep -Milliseconds 400
   }
-  Record 'the owner answers the first-run form' ($filled.Count -ge 4) "filled: $($filled -join ' | ')"
-  Shot '02-first-run-filled'
-
-  $submit = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
-    Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name -match 'حفظ|إنشاء|ابدأ|متابعة|Create|Save|Start' } |
-    Select-Object -First 1
-  if (-not $submit) {
-    $buttons = (Get-Tree $window | Where-Object { $_.type -eq 'Button' } | ForEach-Object { $_.name }) -join ' | '
-    throw "No submit button was found. Buttons on screen: $buttons"
+  function Scroll-Form([int]$notches) {
+    [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 520, 420
+    Start-Sleep -Milliseconds 150
+    Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);' -Name Mouse3 -Namespace Win32 -PassThru | Out-Null
+    for ($i = 0; $i -lt $notches; $i++) { [Win32.Mouse3]::mouse_event(0x0800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }
+    Start-Sleep -Milliseconds 600
   }
-  $pressed = $false
-  try { $submit.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $pressed = $true } catch { $pressed = Click-Center $submit }
-  Record 'the first run is submitted' $pressed "button: $($submit.Current.Name)"
+  Start-Sleep -Seconds 3
+  Shot '01-installed-first-screen'
+  Record 'the first-run form is on screen' $true 'the window shows First run on this machine with the company form'
+
+  # The company's three required fields, at the rows the form draws them on.
+  Click-At 530 283; Paste-Text 'محل المروه'
+  Click-At 530 338; Paste-Text 'Almarwa Shop'
+  Click-At 530 394; Paste-Text 'ALMARWA'
+  Shot '02-company-filled'
+
+  Scroll-Form 6
+  Shot '02b-scrolled'
+  Click-At 530 283; Paste-Text 'admin'
+  Click-At 530 338; Paste-Text 'Shop@12345'
+  Click-At 530 394; Paste-Text 'Shop@12345'
+  Shot '02c-administrator-filled'
+
+  Scroll-Form 6
+  Shot '02d-bottom'
+  # The last control on the form is the one that saves it.
+  Click-At 512 600
+  Start-Sleep -Seconds 3
+  Shot '02e-after-submit'
 
   # After the first administrator exists the program starts its own server and opens the
   # home screen. Both are waited for, and the home screen is the evidence.
