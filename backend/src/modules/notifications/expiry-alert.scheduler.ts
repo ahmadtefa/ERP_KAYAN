@@ -3,6 +3,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
 import { NotificationsService } from './notifications.service';
+import { SmartAlertsService } from './smart-alerts.service';
 import { companyTodayDate } from '../../common/time/company-today';
 
 /// How often the timer wakes up and asks every company to look at its shelves.
@@ -55,6 +56,7 @@ export class ExpiryAlertScheduler implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly smartAlerts: SmartAlertsService,
     private readonly maintenance: MaintenanceService,
   ) {}
 
@@ -183,6 +185,10 @@ export class ExpiryAlertScheduler implements OnModuleInit, OnModuleDestroy {
           const business = await this.notifications.scanBusiness(company.id, day);
           raised += business.raised;
           closed += business.closed;
+          // The four smart alerts read documents, balances and movement dates
+          // the company already has; nothing leaves the machine.
+          const smart = await this.smartAlerts.scan(company.id, day.toISOString().slice(0, 10));
+          raised += smart.purchasePriceUp + smart.unusualDiscount + smart.negativeStock + smart.stagnantStock;
         } catch {
           // Deliberately no error text: a Prisma failure can carry a
           // connection string or a row value, and neither belongs in a log.
@@ -200,6 +206,8 @@ export class ExpiryAlertScheduler implements OnModuleInit, OnModuleDestroy {
           const business = await this.notifications.scanBusiness(id, day);
           raised += business.raised;
           closed += business.closed;
+          const smart = await this.smartAlerts.scan(id, day.toISOString().slice(0, 10));
+          raised += smart.purchasePriceUp + smart.unusualDiscount + smart.negativeStock + smart.stagnantStock;
         } catch {
           failed += 1;
           this.logger.error('An expiry scan failed twice for one company; the next tick is its next chance.');

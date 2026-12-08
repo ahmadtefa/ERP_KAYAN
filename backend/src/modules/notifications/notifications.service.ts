@@ -155,7 +155,12 @@ export class NotificationsService {
     if (status !== 'ALL') {
       // Reading is personal, so "read by me" is a filter over rows that are still
       // open for everyone; the row's own status never turns READ for a colleague's read.
-      if (status === 'OPEN' || status === 'READ') {
+      // "Ignored" is personal too: a person who set an alert aside can look at
+      // what they set aside, instead of the row disappearing for good.
+      if (status === 'IGNORED') {
+        where.status = { in: ['OPEN', 'READ', 'CLOSED'] };
+        where.archivedAt = null;
+      } else if (status === 'OPEN' || status === 'READ') {
         where.status = { in: ['OPEN', 'READ'] };
         where.archivedAt = null;
       } else {
@@ -181,6 +186,7 @@ export class NotificationsService {
     const mine = await this.myStates(user.userId, rows.map((row) => row.id));
     const filtered = rows.filter((row) => {
       const state = mine.get(row.id);
+      if (status === 'IGNORED') return Boolean(state?.dismissedAt);
       if (state?.dismissedAt) return false;
       if (status === 'OPEN') return !this.isRead(row, state);
       if (status === 'READ') return this.isRead(row, state);

@@ -3,6 +3,7 @@ import { Global, Module } from '@nestjs/common';
 import { ExpiryAlertScheduler } from './expiry-alert.scheduler';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
+import { SmartAlertsService } from './smart-alerts.service';
 
 /// The program's one notification centre.
 ///
@@ -17,7 +18,7 @@ import { NotificationsService } from './notifications.service';
 @Global()
 @Module({
   controllers: [NotificationsController],
-  providers: [NotificationsService, ExpiryAlertScheduler],
-  exports: [NotificationsService, ExpiryAlertScheduler],
+  providers: [NotificationsService, SmartAlertsService, ExpiryAlertScheduler],
+  exports: [NotificationsService, SmartAlertsService, ExpiryAlertScheduler],
 })
 export class NotificationsModule {}

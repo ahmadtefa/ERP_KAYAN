@@ -40,6 +40,7 @@ describe('the expiry alert scheduler', () => {
     const scheduler = new ExpiryAlertScheduler(
       prisma as never,
       { scanStock, scanBusiness } as never,
+      { scan: jest.fn().mockResolvedValue({ purchasePriceUp: 0, unusualDiscount: 0, negativeStock: 0, stagnantStock: 0 }) } as never,
       maintenance,
     );
     return { scheduler, prisma, scanStock, order, maintenance };
@@ -121,7 +122,12 @@ describe('the expiry alert scheduler', () => {
       company: { findMany: jest.fn(async () => Promise.reject(new Error('connection lost'))) },
     };
     const scanStock = jest.fn();
-    const scheduler = new ExpiryAlertScheduler(prisma as never, { scanStock } as never, new MaintenanceService());
+    const scheduler = new ExpiryAlertScheduler(
+      prisma as never,
+      { scanStock } as never,
+      { scan: jest.fn().mockResolvedValue({ purchasePriceUp: 0, unusualDiscount: 0, negativeStock: 0, stagnantStock: 0 }) } as never,
+      new MaintenanceService(),
+    );
 
     await expect(scheduler.tick()).resolves.toEqual({
       companies: 0,

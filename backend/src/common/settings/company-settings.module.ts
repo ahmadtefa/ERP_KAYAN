@@ -48,6 +48,14 @@ export interface CompanySettings {
   reorderWindowDays: number;
   reorderSafetyDays: number;
   reorderMinLeadDays: number;
+  /// The four smart alerts: comparisons over numbers the company already has.
+  smartAlertsEnabled: boolean;
+  purchasePriceAlertEnabled: boolean;
+  unusualDiscountPercent: number;
+  salePriceGapPercent: number;
+  negativeBalanceAlertEnabled: boolean;
+  stagnantStockAlertEnabled: boolean;
+  stagnantStockDays: number;
 }
 
 /// The company's own policies, in one place.
@@ -226,6 +234,23 @@ export class CompanySettingsService {
       if (dto.reorderMinLeadDays !== undefined) {
         data.reorderMinLeadDays = this.count(dto.reorderMinLeadDays, 'reorderMinLeadDays', 1, 180);
       }
+      for (const field of [
+        'smartAlertsEnabled',
+        'purchasePriceAlertEnabled',
+        'negativeBalanceAlertEnabled',
+        'stagnantStockAlertEnabled',
+      ] as const) {
+        if (dto[field] !== undefined) data[field] = this.flag(dto[field], field);
+      }
+      if (dto.unusualDiscountPercent !== undefined) {
+        data.unusualDiscountPercent = this.count(dto.unusualDiscountPercent, 'unusualDiscountPercent', 1, 100);
+      }
+      if (dto.salePriceGapPercent !== undefined) {
+        data.salePriceGapPercent = this.count(dto.salePriceGapPercent, 'salePriceGapPercent', 1, 100);
+      }
+      if (dto.stagnantStockDays !== undefined) {
+        data.stagnantStockDays = this.count(dto.stagnantStockDays, 'stagnantStockDays', 7, 730);
+      }
 
       const updated = await tx.companySetting.upsert({
         where: { companyId },
@@ -317,6 +342,13 @@ export class CompanySettingsService {
     reorderWindowDays?: number;
     reorderSafetyDays?: number;
     reorderMinLeadDays?: number;
+    smartAlertsEnabled?: boolean;
+    purchasePriceAlertEnabled?: boolean;
+    unusualDiscountPercent?: number;
+    salePriceGapPercent?: number;
+    negativeBalanceAlertEnabled?: boolean;
+    stagnantStockAlertEnabled?: boolean;
+    stagnantStockDays?: number;
   }): CompanySettings & { companyId: string } {
     return {
       companyId: row.companyId,
@@ -342,6 +374,13 @@ export class CompanySettingsService {
       reorderWindowDays: row.reorderWindowDays ?? 30,
       reorderSafetyDays: row.reorderSafetyDays ?? 7,
       reorderMinLeadDays: row.reorderMinLeadDays ?? 1,
+      smartAlertsEnabled: row.smartAlertsEnabled !== false,
+      purchasePriceAlertEnabled: row.purchasePriceAlertEnabled !== false,
+      unusualDiscountPercent: row.unusualDiscountPercent ?? 10,
+      salePriceGapPercent: row.salePriceGapPercent ?? 10,
+      negativeBalanceAlertEnabled: row.negativeBalanceAlertEnabled !== false,
+      stagnantStockAlertEnabled: row.stagnantStockAlertEnabled !== false,
+      stagnantStockDays: row.stagnantStockDays ?? 90,
     };
   }
 }

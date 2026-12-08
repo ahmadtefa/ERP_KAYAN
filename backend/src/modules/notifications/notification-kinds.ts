@@ -73,6 +73,14 @@ export const POS_PRICE_CHANGED = 'POS_PRICE_CHANGED';
 /// sign-out and changes to who may do what live in the administration screen,
 /// not here.
 export const ADMIN_ALERT = 'ADMIN_ALERT';
+/// The four comparisons a company can make from numbers it already holds.
+/// None of them calls anything outside the machine: a price against the last
+/// price paid, a discount against the invoice it was taken from, a shelf
+/// against zero, and a last movement against the company's own idea of slow.
+export const PURCHASE_PRICE_UP = 'PURCHASE_PRICE_UP';
+export const UNUSUAL_DISCOUNT = 'UNUSUAL_DISCOUNT';
+export const NEGATIVE_STOCK = 'NEGATIVE_STOCK';
+export const STAGNANT_STOCK = 'STAGNANT_STOCK';
 
 export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   {
@@ -297,6 +305,38 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
     permission: 'inventory.stock.read',
     entityType: 'WarehouseStockBalance',
     repeatAfterHours: 12,
+  },
+  {
+    type: PURCHASE_PRICE_UP,
+    module: 'purchases',
+    severity: 'WARNING',
+    permission: 'purchases.invoices.read',
+    entityType: 'PurchaseInvoice',
+    repeatAfterHours: 24,
+  },
+  {
+    type: UNUSUAL_DISCOUNT,
+    module: 'sales',
+    severity: 'WARNING',
+    permission: 'sales.invoices.read',
+    entityType: 'SalesInvoice',
+    repeatAfterHours: 24,
+  },
+  {
+    type: NEGATIVE_STOCK,
+    module: 'inventory',
+    severity: 'WARNING',
+    permission: 'inventory.stock.read',
+    entityType: 'Item',
+    repeatAfterHours: 24,
+  },
+  {
+    type: STAGNANT_STOCK,
+    module: 'inventory',
+    severity: 'INFO',
+    permission: 'inventory.stock.read',
+    entityType: 'Item',
+    repeatAfterHours: 168,
   },
   // ── a sale the shelf could not cover ───────────────────────────────────
   {

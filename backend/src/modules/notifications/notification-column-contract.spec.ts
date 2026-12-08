@@ -107,6 +107,18 @@ function sqlTables(): Map<string, Set<string>> {
         if (column) add(table, column[1]);
       }
     }
+    // ALTER TABLE "name" ADD COLUMN "col" TYPE ...; — a column added later is
+    // as much a promise about the column name as one written at creation, and
+    // this check exists to catch exactly that drift.
+    const addPattern =
+      /ALTER TABLE\s+(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))\s+ADD COLUMN\s+(?:IF NOT EXISTS\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/g;
+    for (const match of sql.matchAll(addPattern)) {
+      const table = match[1] ?? match[2];
+      const column = match[3] ?? match[4];
+      // Only widens tables this check already knows about; a table with no
+      // CREATE TABLE in the migrations is skipped above for the same reason.
+      if (tables.has(table)) add(table, column);
+    }
     // ALTER TABLE "name" RENAME COLUMN "a" TO "b";
     const renamePattern =
       /ALTER TABLE\s+"([^"]+)"\s+RENAME COLUMN\s+"([^"]+)"\s+TO\s+"([^"]+)"/g;

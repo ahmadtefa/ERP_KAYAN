@@ -836,6 +836,18 @@ model CompanySetting {
   reorderSafetyDays      Int     @default(7)
   reorderMinLeadDays     Int     @default(1)
 
+  /// The four smart alerts. They compare numbers the company already holds -
+  /// a price against the last one paid, a discount against its own invoice, a
+  /// shelf against zero, a last movement against the stagnant days - so the
+  /// master switch is on by default and every one of them can be turned off.
+  smartAlertsEnabled        Boolean @default(true)
+  purchasePriceAlertEnabled Boolean @default(true)
+  unusualDiscountPercent    Int     @default(10)
+  salePriceGapPercent       Int     @default(10)
+  negativeBalanceAlertEnabled Boolean @default(true)
+  stagnantStockAlertEnabled Boolean @default(true)
+  stagnantStockDays         Int     @default(90)
+
   @@map("company_settings")
 }
 

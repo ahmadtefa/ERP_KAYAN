@@ -610,6 +610,10 @@ class _NotificationCenterScreenState
                       child: Text(_t('المقروءة', 'Read')),
                     ),
                     DropdownMenuItem(
+                      value: 'IGNORED',
+                      child: Text(_t('المتجاهلة', 'Ignored')),
+                    ),
+                    DropdownMenuItem(
                       value: 'ARCHIVED',
                       child: Text(_t('المؤرشفة', 'Archived')),
                     ),
