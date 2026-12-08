@@ -34,6 +34,9 @@ class _FakePlugins implements PluginsDataSource {
   Future<List<Json>> fetchInstalled() async => const [];
 
   @override
+  Future<Json> reconcile() async => const {};
+
+  @override
   Future<Json> inspect(String packageBase64) async => const {};
 
   @override

@@ -28,6 +28,9 @@ class _FakePlugins implements PluginsDataSource {
   Future<List<Json>> fetchInstalled() async => installed;
 
   @override
+  Future<Json> reconcile() async => const {};
+
+  @override
   Future<Json> remove(String pluginId, {bool dropData = false}) async {
     removedId = pluginId;
     removedDropData = dropData;
