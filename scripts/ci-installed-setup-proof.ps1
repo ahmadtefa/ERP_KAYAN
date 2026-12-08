@@ -29,8 +29,6 @@ $recordedCommit = "$($identity.sourceCommit)".Trim().ToLowerInvariant()
 $recordedHash = "$($identity.sha256)".Trim().ToLowerInvariant()
 if ($recordedCommit -ne $ExpectedSourceCommit.Trim().ToLowerInvariant()) { throw "The Setup was built from $recordedCommit, not $ExpectedSourceCommit." }
 if ($recordedHash -ne $hash) { throw "The Setup does not match the identity recorded when it was built ($recordedHash vs $hash)." }
-$screen = Set-ScreenSize
-if (-not $screen) { Write-Host 'no larger screen mode was accepted; the window size is recorded below' }
 
 $out = Join-Path $PWD 'build/native-proof'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -163,6 +161,9 @@ public class KayanWindow {
   }
 }
 "@
+
+$screen = Set-ScreenSize
+if (-not $screen) { Write-Host 'no larger screen mode was accepted; the window size is recorded below' }
 
 $failed = $null
 $client = $null
@@ -405,10 +406,6 @@ try {
     Record 'the installed program lists the add-on' ($ids -contains 'feed-mill') "listed: $($ids -join ', ')"
   } catch {
     Record 'the add-on is installed from the program screen' $false $_.Exception.Message
-    try { Shot '05-addons-failed' } catch { }
-  }
-} catch {
-    Record 'the feed mill package installs into the installed program' $false $_.Exception.Message
     try { Shot '05-addons-failed' } catch { }
   }
 } catch {
