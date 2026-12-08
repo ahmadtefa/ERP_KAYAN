@@ -239,6 +239,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               Tab(text: _t(context, 'المخزون الراكد', 'Stagnant inventory')),
               Tab(text: _t(context, 'تقرير الأعمار', 'Aging report')),
               Tab(text: _t(context, 'ربح الأصناف', 'Item profit')),
+              Tab(text: _t(context, 'اقتراحات إعادة الطلب', 'Reorder suggestions')),
+              Tab(text: _t(context, 'ملخص اليوم', 'Daily summary')),
             ].asMap().entries
                 .where((entry) => _visibleTabs.contains(entry.key))
                 .map((entry) => entry.value)
