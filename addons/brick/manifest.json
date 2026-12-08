@@ -1,0 +1,129 @@
+{
+  "id": "brick",
+  "nameAr": "مصنع الطوب",
+  "nameEn": "Brick factory",
+  "version": "1.0.0",
+  "pluginApi": 1,
+  "coreMin": "0.1.0",
+  "requires": ["manufacturing"],
+  "coreCapabilities": ["journal.post"],
+  "permissions": [
+    {
+      "code": "plugin.brick.recipes.read",
+      "nameAr": "عرض تركيبات الطوب",
+      "nameEn": "View brick recipes"
+    },
+    {
+      "code": "plugin.brick.recipes.manage",
+      "nameAr": "إدارة تركيبات الطوب",
+      "nameEn": "Manage brick recipes"
+    },
+    {
+      "code": "plugin.brick.orders.read",
+      "nameAr": "عرض أوامر الطوب",
+      "nameEn": "View brick orders"
+    },
+    {
+      "code": "plugin.brick.orders.manage",
+      "nameAr": "إدارة أوامر الطوب",
+      "nameEn": "Manage brick orders"
+    }
+  ],
+  "migrations": ["0001_init.sql"],
+  "screens": [
+    {
+      "id": "recipes",
+      "titleAr": "تركيبات الطوب",
+      "type": "list",
+      "endpoint": "recipes",
+      "permission": "plugin.brick.recipes.read",
+      "columns": [
+        { "key": "code", "labelAr": "الكود" },
+        { "key": "nameAr", "labelAr": "الاسم" },
+        { "key": "lines", "labelAr": "عدد الخامات", "type": "number" },
+        { "key": "costPerThousand", "labelAr": "تكلفة الألف", "type": "money" }
+      ]
+    },
+    {
+      "id": "new-recipe",
+      "titleAr": "تركيبة طوب جديدة",
+      "type": "form",
+      "endpoint": "recipes",
+      "permission": "plugin.brick.recipes.manage",
+      "fields": [
+        { "key": "code", "labelAr": "كود التركيبة", "type": "text", "required": true },
+        { "key": "nameAr", "labelAr": "اسم التركيبة", "type": "text", "required": true },
+        { "key": "itemId", "labelAr": "الصنف الناتج", "type": "item", "required": true }
+      ]
+    },
+    {
+      "id": "new-recipe-line",
+      "titleAr": "خامة في تركيبة",
+      "type": "form",
+      "endpoint": "recipe-lines",
+      "permission": "plugin.brick.recipes.manage",
+      "fields": [
+        { "key": "recipeCode", "labelAr": "كود التركيبة", "type": "text", "required": true },
+        { "key": "materialItemId", "labelAr": "الخامة", "type": "item", "required": true },
+        { "key": "qtyPerThousand", "labelAr": "الكمية لكل ألف طوبة", "type": "number", "required": true },
+        { "key": "unitCost", "labelAr": "تكلفة وحدة الخامة", "type": "money", "required": true }
+      ]
+    },
+    {
+      "id": "orders",
+      "titleAr": "أوامر الطوب",
+      "type": "list",
+      "endpoint": "orders",
+      "permission": "plugin.brick.orders.read",
+      "columns": [
+        { "key": "number", "labelAr": "رقم الأمر" },
+        { "key": "recipeCode", "labelAr": "التركيبة" },
+        { "key": "plannedThousands", "labelAr": "الكمية المخططة (ألف)", "type": "number" },
+        { "key": "producedThousands", "labelAr": "الكمية السليمة (ألف)", "type": "number" },
+        { "key": "brokenThousands", "labelAr": "الكمية المكسورة (ألف)", "type": "number" },
+        { "key": "wastePercent", "labelAr": "نسبة المكسور %", "type": "number" },
+        { "key": "costPerThousand", "labelAr": "تكلفة الألف", "type": "money" },
+        {
+          "key": "stage",
+          "labelAr": "المرحلة",
+          "type": "status",
+          "labels": { "MIXING": "خلط وكبس", "CURING": "تجفيف ومعالجة", "COMPLETED": "مكتمل" }
+        },
+        { "key": "journalNumber", "labelAr": "القيد" }
+      ]
+    },
+    {
+      "id": "new-order",
+      "titleAr": "أمر طوب جديد",
+      "type": "form",
+      "endpoint": "orders",
+      "permission": "plugin.brick.orders.manage",
+      "fields": [
+        { "key": "recipeCode", "labelAr": "كود التركيبة", "type": "text", "required": true },
+        { "key": "thousands", "labelAr": "الكمية المطلوبة (بالألف)", "type": "number", "required": true }
+      ]
+    },
+    {
+      "id": "to-curing",
+      "titleAr": "تحويل للتجفيف والمعالجة",
+      "type": "form",
+      "endpoint": "orders/to-curing",
+      "permission": "plugin.brick.orders.manage",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true }
+      ]
+    },
+    {
+      "id": "complete-order",
+      "titleAr": "إتمام أمر الطوب",
+      "type": "form",
+      "endpoint": "orders/complete",
+      "permission": "plugin.brick.orders.manage",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        { "key": "producedThousands", "labelAr": "الكمية السليمة (بالألف)", "type": "number", "required": true },
+        { "key": "brokenThousands", "labelAr": "الكمية المكسورة (بالألف)", "type": "number" }
+      ]
+    }
+  ]
+}
