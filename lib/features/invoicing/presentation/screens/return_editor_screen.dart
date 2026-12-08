@@ -83,6 +83,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
   late String _returnDate;
   bool _loadingSource = false;
   bool _saving = false;
+  bool _valueOnly = false;
   bool _confirmingExit = false;
   bool _saved = false;
   late final DraftExitGuard _exitGuard;
@@ -239,6 +240,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
           'originalInvoiceId': _invoiceId,
           'returnDate': _returnDate,
           if (_reason.text.trim().isNotEmpty) 'reason': _reason.text.trim(),
+          if (widget.kind.isSales && _valueOnly) 'valueOnly': true,
           'lines': lines,
         },
       );
@@ -395,6 +397,46 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
                     prefixIcon: const Icon(Icons.info_outline),
                   ),
                 ),
+                if (widget.kind.isSales) ...[
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _valueOnly,
+                    onChanged: _saving || _saved
+                        ? null
+                        : (value) => setState(() => _valueOnly = value ?? false),
+                    title: Text(
+                      Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'قيمة فقط بدون رجوع بضاعة'
+                          : 'Value only, no goods returned',
+                    ),
+                  ),
+                  if (_valueOnly)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.warning_amber_rounded),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              Localizations.localeOf(context).languageCode == 'ar'
+                                  ? 'تنبيه: المخزون لن يتحرك ولن تُسجَّل أي تكلفة بضاعة مرتجعة. '
+                                      'سيُخفَّض رصيد العميل والمبيعات والضريبة فقط.'
+                                  : 'Warning: stock will not move and no cost of goods is returned. '
+                                      'Only the customer balance, sales and VAT are reduced.',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
                 const SizedBox(height: 16),
                 Text(l10n.returnLines, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
