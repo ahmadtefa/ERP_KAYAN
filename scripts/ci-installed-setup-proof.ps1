@@ -332,10 +332,62 @@ try {
   }
   Record 'the first run is accepted and the program starts serving' $true "answered as admin on port $port"
   $proof['port'] = $port
-  # The home screen is the evidence the shop needs, so it is given time to paint.
-  Start-Sleep -Seconds 8
+
+  # The program restarts its own server once the company exists, so neither the address nor
+  # the token from that first answer is the one the rest of the run must use: both are taken
+  # again, and the sign-in screen that follows the first run is answered on the screen the
+  # way a person answers it.
+  function Connect-Program {
+    foreach ($candidate in 3000..3010) {
+      try {
+        $null = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/health" -TimeoutSec 4
+        $login = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"Shop@12345"}' -TimeoutSec 10
+        $t = $login.accessToken; if (-not $t) { $t = $login.token }
+        if ($t) { return @{ port = $candidate; token = $t } }
+      } catch { }
+    }
+    return $null
+  }
+  $session = $null
+  $deadline = (Get-Date).AddSeconds(180)
+  while ((Get-Date) -lt $deadline -and -not $session) {
+    $client.Refresh()
+    if ($client.HasExited) { throw "The installed program exited with code $($client.ExitCode)" }
+    $session = Connect-Program
+    if (-not $session) { Start-Sleep -Seconds 4 }
+  }
+  if (-not $session) {
+    Shot '03z-not-serving'
+    Record 'the program serves again after the first run' $false 'the program stopped answering once the company was created'
+    throw 'The program did not answer again after the first run.'
+  }
+  $port = $session.port
+  $token = $session.token
+  $proof['port'] = $port
+  Record 'the program serves again after the first run' $true "port $port, signed in as admin"
+
+  Start-Sleep -Seconds 4
+  Shot '03a-sign-in-screen'
+
+  # The sign-in screen that follows the first run, answered where a person answers it.
+  Click-At 1030 410; Paste-Text 'admin'
+  Click-At 1030 466; Paste-Text 'ALMARWA'
+  Click-At 1030 522; Paste-Text 'Shop@12345'
+  Shot '03b-sign-in-filled'
+  Click-At 1030 625
+  Start-Sleep -Seconds 10
+  Shot '03c-after-sign-in'
+
+  # The program's own language menu, set to Arabic: the screens then read the way they read
+  # on an Arabic Windows, and the rest of this run is not driving an English layout by luck.
+  Click-At 1255 30
+  Start-Sleep -Seconds 2
+  Shot '03d-language-menu'
+  Click-At 1132 141
+  Start-Sleep -Seconds 5
   Shot '03-installed-home'
   Record 'the installed program shows its home screen after the first run' $true 'the home screen is on screen after the first run'
+
   try { $summary = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/dashboard/summary" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 15 } catch { Write-Host "summary unavailable: $($_.Exception.Message)" }
   if ($summary) {
     $proof['summary'] = $summary
@@ -402,6 +454,9 @@ try {
 
     $ids = Read-Installed
     if ($ids -notcontains 'feed-mill') {
+      # Anything the chooser left open is closed before the program is asked directly.
+      [Windows.Forms.SendKeys]::SendWait('{ESC}')
+      Start-Sleep -Seconds 1
       Record 'the add-on is installed from the program screen' $false "the chooser route left it uninstalled (listed: $($ids -join ', ')); the program's own install call was used instead"
       $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pkg))
       $installed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins/install" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ packageBase64 = $b64 } | ConvertTo-Json -Compress) -TimeoutSec 90
