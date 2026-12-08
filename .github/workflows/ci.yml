@@ -1592,12 +1592,17 @@ jobs:
           # psql reads this query from a file. Windows PowerShell drops the double
           # quotes a camel-case column name needs when it hands an argument to a
           # native program, and the statement then arrives as `WHERE nameAr`.
-          $planSql = 'SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM items WHERE "nameAr" ILIKE U&''%\062D\0644\064A\0628%'''
+          # The indexes are partial - `WHERE "deletedAt" IS NULL`, exactly as the
+          # search queries are written - so the plan has to carry that predicate
+          # or PostgreSQL cannot use them and falls back to a sequential scan.
+          $planSql = 'SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM items WHERE "deletedAt" IS NULL AND "nameAr" ILIKE U&''%\062D\0644\064A\0628%'''
           $planFile = Join-Path $env:TEMP 'kayan-plan.sql'
           Set-Content -LiteralPath $planFile -Value $planSql -Encoding ASCII
           $planOut = & $psql.FullName -h $pgHost -p $pgPort -U $pgUser -d erp_kayan -tA -v ON_ERROR_STOP=1 -f $planFile
           if ($LASTEXITCODE -ne 0) { throw 'The planner check could not run against the installed database.' }
-          $plan = (($planOut | Out-String).Trim())
+          # psql prints the SET command's tag beside the plan; the plan is what
+          # is being read here.
+          $plan = (($planOut | Where-Object { $_ -ne 'SET' } | Out-String).Trim())
           Write-Host $plan
           if ($plan -notmatch 'items_name_ar_trgm_idx') { throw "The planner did not use the Arabic-name trigram index. Plan: $plan" }
           # And the program says so itself, in one line, where a slow search is
