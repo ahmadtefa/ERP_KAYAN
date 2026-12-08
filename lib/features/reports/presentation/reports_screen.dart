@@ -124,7 +124,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     'receivables-reconciliation', 'payables-reconciliation', 'fixed-assets',
     'cost-centers', 'budgets', 'reconciliation-center', 'vat-return',
     'stagnant-stock', 'receivables-aging', 'item-profit',
-    'reorder-suggestions',
+    'reorder-suggestions', 'daily-summary',
   ];
 
   @override
@@ -353,6 +353,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               24 => const _AgingTab(),
               25 => const _ItemProfitTab(),
               26 => const _ReorderTab(),
+              27 => const _DailySummaryTab(),
               _ => _ReconciliationCenterTab(
                 onOpenTab: _openOriginalTab,
               ),
@@ -391,6 +392,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     24 => 'receivables-aging',
     25 => 'item-profit',
     26 => 'reorder-suggestions',
+    27 => 'daily-summary',
     _ => 'reconciliation-center',
   };
 
@@ -410,6 +412,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
       // The same grant the other stock reports answer to.
       'stagnant-stock' => 'inventory.stock.read',
       'reorder-suggestions' => 'inventory.stock.read',
+      // The summary is the same day's numbers the sales report shows.
+      'daily-summary' => 'reports.sales.read',
       _ => 'reports.$slug.read',
     };
     return user.can(permission);
@@ -3393,5 +3397,114 @@ class _ReorderTabState extends ConsumerState<_ReorderTab> {
       'LEAD_MISSING' => _t(context, 'مدة التوريد مش مكتوبة', 'No lead time'),
       _ => '',
     };
+  }
+}
+
+
+/// One day, said in a paragraph and shown as a table.
+///
+/// The sentence is the point: a person who has just closed a shift reads it
+/// out. The tables under it are the same numbers, so the sentence can be
+/// checked rather than trusted.
+class _DailySummaryTab extends ConsumerWidget {
+  const _DailySummaryTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final period = ref.watch(periodProvider);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final async = ref.watch(reportProvider('/reports/daily-summary?date=${period.to}'));
+    return AsyncStateView<Json>(
+      value: async,
+      onRetry: () => ref.invalidate(reportProvider),
+      data: (data) {
+        final rows = listOf(data['rows']);
+        final topItems = listOf(data['topItems']);
+        final debtors = listOf(data['topDebtors']);
+        final paragraph = arabic ? text(data, 'textAr') : text(data, 'textEn');
+        final theme = Theme.of(context);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(paragraph, style: theme.textTheme.bodyLarge),
+                ),
+              ),
+              const SizedBox(height: 12),
+              RecordsTable(
+                rows: rows,
+                columns: [
+                  ColumnSpec(
+                    _t(context, 'البند', 'Item'),
+                    value: (r) => arabic ? text(r, 'labelAr') : text(r, 'labelEn'),
+                    emphasise: true,
+                  ),
+                  ColumnSpec(
+                    _t(context, 'الرقم', 'Figure'),
+                    numeric: true,
+                    value: (r) => asString(r['value']) ?? '',
+                  ),
+                ],
+              ),
+              if (topItems.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  _t(context, 'أعلى الأصناف', 'Top items'),
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                RecordsTable(
+                  rows: topItems,
+                  columns: [
+                    ColumnSpec(
+                      _t(context, 'الصنف', 'Item'),
+                      value: (r) => arabic ? text(r, 'nameAr') : text(r, 'nameEn'),
+                      emphasise: true,
+                    ),
+                    ColumnSpec(
+                      _t(context, 'الكمية', 'Quantity'),
+                      numeric: true,
+                      value: (r) => asString(r['quantity']) ?? '',
+                    ),
+                    ColumnSpec(
+                      _t(context, 'قيمة البيع', 'Sales value'),
+                      numeric: true,
+                      value: (r) => formatAmount(asString(r['value'])),
+                    ),
+                  ],
+                ),
+              ],
+              if (debtors.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  _t(context, 'أكبر مديونية', 'Largest balances'),
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                RecordsTable(
+                  rows: debtors,
+                  columns: [
+                    ColumnSpec(
+                      _t(context, 'العميل', 'Customer'),
+                      value: (r) => arabic ? text(r, 'nameAr') : text(r, 'nameEn'),
+                      emphasise: true,
+                    ),
+                    ColumnSpec(
+                      _t(context, 'الرصيد المدين', 'Balance owed'),
+                      numeric: true,
+                      value: (r) => formatAmount(asString(r['balance'])),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
   }
 }

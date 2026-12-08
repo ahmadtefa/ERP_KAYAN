@@ -9,6 +9,7 @@ import { AgingService } from './aging.service';
 import { ItemProfitService } from './item-profit.service';
 import { FinancialStatementsService } from './financial-statements.service';
 import { OperationsReportsService } from './operations-reports.service';
+import { DailySummaryService } from './daily-summary.service';
 import { VatReturnService } from './vat-return.service';
 import { PartyReconciliationService } from './party-reconciliation.service';
 import { ReconciliationCenterService } from './reconciliation-center.service';
@@ -26,6 +27,7 @@ import { StagnantInventoryService } from './stagnant-inventory.service';
     FinancialStatementsService,
     AgingService,
     OperationsReportsService,
+    DailySummaryService,
     VatReturnService,
     PartyReconciliationService,
     ReconciliationCenterService,
@@ -39,6 +41,7 @@ import { StagnantInventoryService } from './stagnant-inventory.service';
     FinancialStatementsService,
     AgingService,
     OperationsReportsService,
+    DailySummaryService,
     VatReturnService,
     PartyReconciliationService,
     StagnantInventoryService,

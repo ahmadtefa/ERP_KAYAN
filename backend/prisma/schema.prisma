@@ -848,6 +848,15 @@ model CompanySetting {
   stagnantStockAlertEnabled Boolean @default(true)
   stagnantStockDays         Int     @default(90)
 
+  /// The daily summary: one day, said in a paragraph and shown as a table.
+  /// It only reads the day's documents and the balances, so it is on by
+  /// default, and a company that wants it only in the reports screen can turn
+  /// the post-shift copy off.
+  dailySummaryEnabled       Boolean @default(true)
+  dailySummaryAfterShiftClose Boolean @default(true)
+  dailySummaryTopItems      Int     @default(5)
+  dailySummaryTopDebtors    Int     @default(1)
+
   @@map("company_settings")
 }
 

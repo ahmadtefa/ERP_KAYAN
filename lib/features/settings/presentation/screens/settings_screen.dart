@@ -16,6 +16,7 @@ import '../widgets/document_settings_card.dart';
 import '../widgets/input_vat_accounts_card.dart';
 import '../widgets/reorder_settings_card.dart';
 import '../widgets/smart_alerts_settings_card.dart';
+import '../widgets/daily_summary_settings_card.dart';
 import '../widgets/search_index_card.dart';
 import '../widgets/text_scale_card.dart';
 import '../widgets/appearance_card.dart';
@@ -143,6 +144,7 @@ class SettingsScreen extends ConsumerWidget {
         const InputVatAccountsCard(),
         const ReorderSettingsCard(),
         const SmartAlertsSettingsCard(),
+        const DailySummarySettingsCard(),
         const SearchIndexCard(),
         const SizedBox(height: 16),
         Card(

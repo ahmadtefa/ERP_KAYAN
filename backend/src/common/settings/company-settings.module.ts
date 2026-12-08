@@ -56,6 +56,12 @@ export interface CompanySettings {
   negativeBalanceAlertEnabled: boolean;
   stagnantStockAlertEnabled: boolean;
   stagnantStockDays: number;
+  /// The daily summary: whether it exists at all, whether it follows a closed
+  /// shift, and how many items and customers it names.
+  dailySummaryEnabled: boolean;
+  dailySummaryAfterShiftClose: boolean;
+  dailySummaryTopItems: number;
+  dailySummaryTopDebtors: number;
 }
 
 /// The company's own policies, in one place.
@@ -251,6 +257,15 @@ export class CompanySettingsService {
       if (dto.stagnantStockDays !== undefined) {
         data.stagnantStockDays = this.count(dto.stagnantStockDays, 'stagnantStockDays', 7, 730);
       }
+      for (const field of ['dailySummaryEnabled', 'dailySummaryAfterShiftClose'] as const) {
+        if (dto[field] !== undefined) data[field] = this.flag(dto[field], field);
+      }
+      if (dto.dailySummaryTopItems !== undefined) {
+        data.dailySummaryTopItems = this.count(dto.dailySummaryTopItems, 'dailySummaryTopItems', 1, 20);
+      }
+      if (dto.dailySummaryTopDebtors !== undefined) {
+        data.dailySummaryTopDebtors = this.count(dto.dailySummaryTopDebtors, 'dailySummaryTopDebtors', 1, 20);
+      }
 
       const updated = await tx.companySetting.upsert({
         where: { companyId },
@@ -349,6 +364,10 @@ export class CompanySettingsService {
     negativeBalanceAlertEnabled?: boolean;
     stagnantStockAlertEnabled?: boolean;
     stagnantStockDays?: number;
+    dailySummaryEnabled?: boolean;
+    dailySummaryAfterShiftClose?: boolean;
+    dailySummaryTopItems?: number;
+    dailySummaryTopDebtors?: number;
   }): CompanySettings & { companyId: string } {
     return {
       companyId: row.companyId,
@@ -381,6 +400,10 @@ export class CompanySettingsService {
       negativeBalanceAlertEnabled: row.negativeBalanceAlertEnabled !== false,
       stagnantStockAlertEnabled: row.stagnantStockAlertEnabled !== false,
       stagnantStockDays: row.stagnantStockDays ?? 90,
+      dailySummaryEnabled: row.dailySummaryEnabled !== false,
+      dailySummaryAfterShiftClose: row.dailySummaryAfterShiftClose !== false,
+      dailySummaryTopItems: row.dailySummaryTopItems ?? 5,
+      dailySummaryTopDebtors: row.dailySummaryTopDebtors ?? 1,
     };
   }
 }

@@ -24,6 +24,7 @@ import { BudgetsService } from '../accounting/budgets.service';
 import { AgingService } from './aging.service';
 import { StagnantInventoryService } from './stagnant-inventory.service';
 import { ItemProfitService } from './item-profit.service';
+import { DailySummaryService } from './daily-summary.service';
 import { FinancialStatementsService } from './financial-statements.service';
 import {
   AgingQueryDto,
@@ -66,6 +67,7 @@ export class ReportsController {
     private readonly reconciliationCenter: ReconciliationCenterService,
     private readonly stagnant: StagnantInventoryService,
     private readonly itemProfit: ItemProfitService,
+    private readonly dailySummary: DailySummaryService,
   ) {}
 
   @Get('reconciliation-center')
@@ -285,6 +287,18 @@ export class ReportsController {
   }
 
   // ------------------------------------------------- operational reports
+
+  /// One day, said in a paragraph and shown as a table: the same grant the
+  /// daily sales report answers to, because it is the same day's numbers.
+  @Get('daily-summary')
+  @RequirePermissions('reports.sales.read')
+  dailySummaryReport(
+    @CurrentUser() user: AuthUser,
+    @Query('date') date?: string,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.dailySummary.report(user.companyId, { date, branchId });
+  }
 
   @Get('sales')
   @RequirePermissions('reports.sales.read')
