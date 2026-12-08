@@ -203,6 +203,12 @@ try {
   }
 
   $started = Get-Date
+  # The licence stop is put in the mode the program keeps for development before
+  # the very first launch. The program records its enforcement decision once and
+  # refuses to lower it later, and this runner has no supplier signing key, so a
+  # warn set afterwards would never take. The licence screen and the licence
+  # state are still photographed and read; only the stop is not enforcing.
+  $env:LICENSE_ENFORCEMENT = 'warn'
   $client = Start-Process -FilePath (Join-Path $root 'erp_kayan.exe') -WorkingDirectory $root -PassThru
   $deadline = (Get-Date).AddSeconds(300)
   while ((Get-Date) -lt $deadline) {
@@ -654,7 +660,13 @@ try {
       $addonProof['manufacturingInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($manufacturingPkg)) }
     }
     $feedMill = New-AddonPackage (Join-Path $PWD 'addons/feed-mill') 'feed-mill' ''
-    $install = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($feedMill)) }
+    if ($ids -contains 'feed-mill') {
+      # The screen path above may already have installed it; installing twice is
+      # refused, and the proof is that it is there, not that it was installed twice.
+      $install = @{ ok = $true; body = 'already installed from the add-ons screen' }
+    } else {
+      $install = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($feedMill)) }
+    }
     $ids = @()
     try { $ids = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
     RecordAddon 'an add-on package installs on the installed program' ($install.ok -and ($ids -contains 'feed-mill')) "install answered $($install.ok); listed: $($ids -join ', ')"
