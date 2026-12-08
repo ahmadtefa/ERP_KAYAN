@@ -30,6 +30,11 @@ export class CreateItemDto {
   /// watched", which is different from "order when stock runs out".
   @IsOptional() @IsString() reorderLevel?: string;
 
+  /// How many days the supplier takes to deliver this item, 1 to 180. Empty
+  /// means "use the supplier's own lead time, then the company default", which
+  /// is a different statement from a zero.
+  @IsOptional() @IsString() leadTimeDays?: string;
+
   @IsOptional() @IsString() categoryId?: string;
 
   /// Percent, e.g. "14" for 14%.
@@ -98,6 +103,7 @@ export class UpdateItemDto {
   @IsOptional() @IsString() salePrice?: string;
   @IsOptional() @IsString() purchasePrice?: string;
   @IsOptional() @IsString() reorderLevel?: string;
+  @IsOptional() @IsString() leadTimeDays?: string;
   @IsOptional() @IsString() categoryId?: string;
   @IsOptional() @Transform(({ value }) => typeof value === 'number' && Number.isFinite(value) ? String(value) : value) @IsString() taxRate?: string;
   @IsOptional() @IsBoolean() isStockTracked?: boolean;

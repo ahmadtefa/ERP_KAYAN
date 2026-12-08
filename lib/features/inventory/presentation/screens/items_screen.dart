@@ -321,6 +321,15 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             ),
         ],
         FieldSpec(
+          'leadTimeDays',
+          openingArabic ? 'مدة التوريد (أيام)' : 'Lead time (days)',
+          kind: FieldKind.integer,
+          nullWhenEmpty: isEdit,
+          helper: openingArabic
+              ? 'كام يوم بياخد المورد لحد ما الصنف يوصل، من 1 لـ 180. سيبها فاضية لو مش عارف: اقتراح إعادة الطلب هيستخدم مدة المورد، وبعدها الافتراضي من الإعدادات.'
+              : 'How many days the supplier takes to deliver, 1 to 180. Leave it empty if you do not know: the reorder suggestion uses the supplier lead time, then the company default.',
+        ),
+        FieldSpec(
           'notes',
           l10n.description,
           nullWhenEmpty: isEdit,

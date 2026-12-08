@@ -549,6 +549,7 @@ export class ItemsService {
           salePrice: this.money(dto.salePrice, 'salePrice'),
           purchasePrice: this.optionalMoney(dto.purchasePrice, 'purchasePrice'),
           reorderLevel: this.money(dto.reorderLevel, 'reorderLevel'),
+          leadTimeDays: this.leadDays(dto.leadTimeDays),
           taxRate: this.rate(dto.taxRate, 'taxRate'),
           isStockTracked,
           categoryId: (dto.categoryId as string) ?? null,
@@ -850,6 +851,7 @@ export class ItemsService {
     if (dto.salePrice !== undefined) data.salePrice = this.money(dto.salePrice, 'salePrice');
     if (dto.purchasePrice !== undefined) data.purchasePrice = this.optionalMoney(dto.purchasePrice, 'purchasePrice');
     if (dto.reorderLevel !== undefined) data.reorderLevel = this.money(dto.reorderLevel, 'reorderLevel');
+    if (dto.leadTimeDays !== undefined) data.leadTimeDays = this.leadDays(dto.leadTimeDays);
     if (dto.taxRate !== undefined) {
       data.taxRate = this.rate(dto.taxRate, 'taxRate');
     }
@@ -936,7 +938,7 @@ export class ItemsService {
   }
 
   private changedFields(before: Record<string, any>, after: Record<string, any>) {
-    const keys = ['nameEn', 'nameAr', 'barcode', 'notes', 'isActive', 'isStockTracked', 'unit', 'salePrice', 'purchasePrice', 'reorderLevel', 'taxRate', 'categoryId', 'countryOfOrigin'];
+    const keys = ['nameEn', 'nameAr', 'barcode', 'notes', 'isActive', 'isStockTracked', 'unit', 'salePrice', 'purchasePrice', 'reorderLevel', 'leadTimeDays', 'taxRate', 'categoryId', 'countryOfOrigin'];
     const show = (v: any) => (v === null || v === undefined ? null : typeof v === 'object' && typeof v.toFixed === 'function' ? v.toFixed(MONEY_SCALE) : v);
     const b: Record<string, unknown> = {};
     const a: Record<string, unknown> = {};
@@ -1012,6 +1014,19 @@ export class ItemsService {
     return this.money(value, field);
   }
 
+  /// A lead time in whole days, 1 to 180, or null when nothing was written.
+  /// The item's own number is a promise to the buyer, so a value outside the
+  /// range is refused rather than quietly corrected.
+  private leadDays(value: string | null | undefined): number | null {
+    const raw = (value ?? '').trim();
+    if (raw === '') return null;
+    const days = Number(raw);
+    if (!Number.isInteger(days) || days < 1 || days > 180) {
+      throw new BadRequestException({ code: 'ITEMS_LEAD_TIME_RANGE', message: 'The lead time must be a whole number of days between 1 and 180' });
+    }
+    return days;
+  }
+
   private money(value: unknown, field: string): Prisma.Decimal {
     if (value === undefined || value === null || value === '') {
       return new Prisma.Decimal(0);
@@ -1050,6 +1065,7 @@ export class ItemsService {
     salePrice: Prisma.Decimal;
     purchasePrice: Prisma.Decimal | null;
     reorderLevel: Prisma.Decimal;
+    leadTimeDays?: number | null;
     taxRate: Prisma.Decimal | null;
     isStockTracked: boolean;
     isActive: boolean;
@@ -1082,6 +1098,9 @@ export class ItemsService {
       salePrice: item.salePrice.toFixed(MONEY_SCALE),
       purchasePrice: mayReadCost ? item.purchasePrice?.toFixed(MONEY_SCALE) ?? null : null,
       reorderLevel: item.reorderLevel.toFixed(MONEY_SCALE),
+      // Null means the lead time is not written on the item, so the reorder
+      // suggestion follows the supplier's, then the company default.
+      leadTimeDays: item.leadTimeDays ?? null,
       // Null here means "follow the company default", which is different
       // from the string "0" meaning exempt.
       taxRate: item.taxRate === null ? null : item.taxRate.toFixed(RATE_SCALE),
