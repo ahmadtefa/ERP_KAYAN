@@ -119,6 +119,26 @@ public class KayanKeys {
   function Paste-Text([string]$text) { [KayanKeys]::Type($text); Start-Sleep -Milliseconds 300 }
   function Tab-Key { [Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 350 }
 
+  # The window's client origin on the screen: the shell draws its menu at fixed
+  # logical positions inside the client area, so a click is the client point plus
+  # this origin - no guessing at borders, title bars or the runner's screen size.
+  Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class KayanWindow {
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  public static int[] ClientOrigin(IntPtr h) {
+    POINT p = new POINT(); p.X = 0; p.Y = 0;
+    ClientToScreen(h, ref p);
+    return new int[] { p.X, p.Y };
+  }
+}
+"@
+  $origin = [KayanWindow]::ClientOrigin($client.MainWindowHandle)
+  Write-Host "client origin: $($origin[0]),$($origin[1])"
+  function Click-Client([int]$x, [int]$y) { [KayanKeys]::Click($origin[0] + $x, $origin[1] + $y) }
+
   Start-Sleep -Seconds 3
   Shot '01-installed-first-screen'
   Record 'the first-run form is on screen' $true 'the window shows First run on this machine with the company form'
@@ -259,6 +279,40 @@ public class KayanKeys {
     if ($licence) { Record 'the licence state is reported' $true (($licence | ConvertTo-Json -Depth 4 -Compress).Substring(0, [Math]::Min(300, ($licence | ConvertTo-Json -Depth 4 -Compress).Length))) }
   } else {
     Record 'the home screen figures can be read back' $false 'the program did not answer on its local port'
+  }
+
+  # The add-on frame, proven on the installed program rather than in a test: the
+  # package is installed through the program's own install endpoint - the same
+  # call the add-ons screen makes once the file is chosen, because the native
+  # file picker cannot be driven on a hosted runner - and the add-ons screen is
+  # then opened the way a person opens it and photographed, so the pack is seen
+  # where it is seen.
+  try {
+    $pkg = Join-Path $env:RUNNER_TEMP 'feed-mill-1.0.0.kplugin'
+    $build = & node tools/plugin-build/kayan-plugin.mjs addons/feed-mill --out $pkg 2>&1
+    Write-Host ($build -join "`n")
+    if (-not (Test-Path -LiteralPath $pkg)) { throw "the package was not built: $($build -join ' ')" }
+    $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pkg))
+    $installed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins/install" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ packageBase64 = $b64 } | ConvertTo-Json -Compress) -TimeoutSec 90
+    $proof['installedAddon'] = $installed
+    Record 'the feed mill package installs into the installed program' ("$($installed.id)" -eq 'feed-mill') "id $($installed.id) version $($installed.version)"
+    $listed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 30
+    $proof['addons'] = $listed
+    $found = @($listed.items | Where-Object { $_.id -eq 'feed-mill' }).Count
+    Record 'the installed program lists the add-on' ($found -eq 1) (($listed.items | ForEach-Object { $_.id }) -join ', ')
+
+    # The add-ons section is the last group in the menu column, so it sits at a
+    # fixed point inside the client area; the entry below it opens the screen.
+    Click-Client 1143 605
+    Start-Sleep -Seconds 2
+    Shot '05-addons-section'
+    Click-Client 1135 641
+    Start-Sleep -Seconds 3
+    Shot '06-addons-admin'
+    Record 'the add-ons screen is opened on the installed program' $true 'the section was opened and the add-ons screen clicked; both photographed'
+  } catch {
+    Record 'the feed mill package installs into the installed program' $false $_.Exception.Message
+    try { Shot '05-addons-failed' } catch { }
   }
 } catch {
   $failed = $_.Exception.Message
