@@ -1547,6 +1547,62 @@ jobs:
           if ($parts[0] -ne '0' -or $parts[1] -ne '0' -or $parts[2] -ne '0' -or $parts[3] -ne '0') { throw "The installed database is not empty: $counts" }
           Write-Host 'The installed database is empty: no company, no user, no item, no invoice.'
 
+      # The search boxes are only fast where the bundled PostgreSQL carries the
+      # pg_trgm extension: the migration that creates the indexes skips them
+      # when it is missing, and the program then installs and runs perfectly
+      # while every search reads whole tables. So this is checked on the
+      # database the Setup itself created, using the binaries the Setup itself
+      # installed, and the planner has to choose the index.
+      - name: Fast search works on the installed database (pg_trgm, indexes, plan)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $line = Get-Content 'C:\ProgramData\KAYAN-ERP\kayan.env' | Where-Object { $_ -match '^ADMIN_DATABASE_URL=' } | Select-Object -First 1
+          if (-not $line) { throw 'No ADMIN_DATABASE_URL in the machine settings.' }
+          $url = $line.Substring('ADMIN_DATABASE_URL='.Length).Trim().Trim('"')
+          if ($url -notmatch '^postgresql://([^:]+):([^@]+)@([^:/]+):(\d+)/') { throw 'ADMIN_DATABASE_URL has an unexpected shape.' }
+          $pgUser = $Matches[1]; $pgPass = $Matches[2]; $pgHost = $Matches[3]; $pgPort = $Matches[4]
+          Write-Output "::add-mask::$pgPass"
+          $psql = Get-ChildItem -Path $env:ProgramFiles -Recurse -Filter psql.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $psql) { throw 'psql.exe was not found in the installed program.' }
+          $env:PGPASSWORD = $pgPass
+          $env:PGCLIENTENCODING = 'UTF8'
+          function Ask([string]$sql) {
+            $out = & $psql.FullName -h $pgHost -p $pgPort -U $pgUser -d erp_kayan -tA -v ON_ERROR_STOP=1 -c $sql
+            if ($LASTEXITCODE -ne 0) { throw "psql failed: $sql" }
+            return (($out | Out-String).Trim())
+          }
+          $available = Ask "SELECT count(*) FROM pg_available_extensions WHERE name = 'pg_trgm'"
+          Write-Host "pg_trgm shipped with the installed PostgreSQL: $available"
+          if ([int]$available -lt 1) { throw 'The installed PostgreSQL does not ship pg_trgm, so the fast search indexes cannot exist.' }
+          $created = Ask "SELECT count(*) FROM pg_extension WHERE extname = 'pg_trgm'"
+          Write-Host "pg_trgm created in erp_kayan by the migrations: $created"
+          if ([int]$created -lt 1) { throw 'The migrations did not create the pg_trgm extension in erp_kayan.' }
+          $indexes = Ask "SELECT count(*) FROM pg_indexes WHERE indexdef LIKE '%gin_trgm_ops%'"
+          Write-Host "trigram indexes on the installed database: $indexes"
+          if ([int]$indexes -lt 15) { throw "Expected at least 15 trigram indexes, found $indexes." }
+          Write-Host (Ask "SELECT indexname FROM pg_indexes WHERE indexdef LIKE '%gin_trgm_ops%' ORDER BY indexname")
+          # An empty table would be read sequentially whatever indexes exist, so
+          # the planner is told not to: if the trigram index is real and usable,
+          # it is the path that remains.
+          $plan = Ask "SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM items WHERE `"nameAr`" ILIKE '%حليب%'"
+          Write-Host $plan
+          if ($plan -notmatch 'items_name_ar_trgm_idx') { throw "The planner did not use the Arabic-name trigram index. Plan: $plan" }
+          # And the program says so itself, in one line, where a slow search is
+          # diagnosed later.
+          $logLine = ''
+          foreach ($log in @((Join-Path $env:ProgramData 'KAYAN-ERP\logs\backend.log'), (Join-Path $env:APPDATA 'KAYAN-ERP\logs\backend.log'))) {
+            if (-not (Test-Path -LiteralPath $log)) { continue }
+            $hit = @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Where-Object { $_ -match 'Search indexes:' } | Select-Object -Last 1)
+            if ($hit.Count) { $logLine = ($hit[0] -replace '[\r\n]+', ' '); break }
+          }
+          if (-not $logLine) { Write-Host '::warning::The backend log carries no "Search indexes:" line yet (the API may not have started on this runner).' }
+          else {
+            Write-Host "startup log: $logLine"
+            if ($logLine -match 'NOT enabled') { throw "The program reports that fast search is NOT enabled: $logLine" }
+          }
+          Write-Host 'Fast search: pg_trgm ships with the installed PostgreSQL, the indexes exist, and the planner uses them.'
+
   # The Setup is only worth handing over once it has been installed and used on a machine
   # with nothing on it. This runs on its own fresh runner, after the build job, and takes
   # the exact artifact that job produced - so the proof cannot drift onto another build.

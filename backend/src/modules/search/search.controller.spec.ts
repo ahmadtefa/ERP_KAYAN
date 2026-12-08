@@ -3,7 +3,7 @@ import { SearchController } from './search.controller';
 describe('search price visibility', () => {
   it('keeps purchase prices, selling prices and valuation costs on independent grants', async () => {
     const service = { search: jest.fn().mockResolvedValue({ results: [], total: 0 }) };
-    const controller = new SearchController(service as never);
+    const controller = new SearchController(service as never, { read: jest.fn() } as never);
     const principal = (permissions: string[]) => ({
       userId: 'u', username: 'operator', companyId: 'c', branchId: null,
       isSuperAdmin: false, permissions,
@@ -21,7 +21,7 @@ describe('search price visibility', () => {
 
   it('offers only the kinds of record the caller may read, and survives a bad limit', async () => {
     const service = { search: jest.fn().mockResolvedValue({ results: [], total: 0 }) };
-    const controller = new SearchController(service as never);
+    const controller = new SearchController(service as never, { read: jest.fn() } as never);
     const principal = (permissions: string[], isSuperAdmin = false) => ({
       userId: 'u', username: 'operator', companyId: 'c', branchId: null, isSuperAdmin, permissions,
     });
