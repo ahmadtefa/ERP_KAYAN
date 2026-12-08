@@ -199,6 +199,7 @@ try {
   # carries Arabic as well as ASCII, and needs no clipboard.
   function Paste-Text([string]$text) { [KayanKeys]::Type($text); Start-Sleep -Milliseconds 300 }
   function Tab-Key { [Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 350 }
+  function Clear-Field { for ($k = 0; $k -lt 10; $k++) { [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}'); Start-Sleep -Milliseconds 35 } }
 
   # The window is put at the size the layout was measured at, at the top-left corner, so a
   # click is the point the measurement gave plus where the window's own drawing starts.
@@ -275,36 +276,24 @@ try {
       $who = Read-DraftUsername
       Shot ("02-tab-$i")
       if ($who -like '*zz*') { $anchor = $i; break }
-      [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
-      [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}'); Start-Sleep -Milliseconds 150
+      Clear-Field
     }
   }
   if ($anchor -gt 0) {
     Record 'the administrator username field is found' $true "stop $anchor after the address"
-    [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
+    Clear-Field
     Paste-Text 'admin'
     Shot '02c-username'
     $stops = 3
   } else {
-    # Without the draft the stops are not counted but covered: the same value goes into
-    # every stop between the address and the administrator block (the unit code and the
-    # unit's names, which are optional), each cleared first, so the username lands wherever
-    # it is. Then the password pair is covered the same way.
-    Record 'the administrator username field is found' $false "the draft did not say which stop took the text (file: $prefsFile); every stop is filled instead"
-    for ($i = 1; $i -le 7; $i++) {
-      Tab-Key
-      [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
-      Paste-Text 'admin'
-      Shot ("02-tab-$i")
-    }
-    $stops = 4
+    throw 'The first-run form did not say which stop took the text, so the administrator fields cannot be identified.'
   }
   # The password field's own show/hide button sits between it and the confirmation in the
   # Tab order, so the password goes into the next stops, each cleared first; a stop that is
   # a button simply ignores it.
   foreach ($n in 1..$stops) {
     Tab-Key
-    [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
+    Clear-Field
     Paste-Text 'Shop@12345'
     Shot ("02-password-$n")
   }
@@ -436,12 +425,23 @@ try {
 } finally {
   if ($client -and -not $client.HasExited) { $null = $client.CloseMainWindow(); if (-not $client.WaitForExit(15000)) { Stop-Process -Id $client.Id -Force } }
 }
+# The program's own log is taken before the uninstaller removes the program
+# data: it carries the time of every step of the first run, which is what
+# explains a slow first start from the artefact instead of from a guess.
+try {
+  $logs = @(Get-ChildItem -LiteralPath $data -Recurse -Filter '*.log' -File -ErrorAction SilentlyContinue)
+  $proof['logFiles'] = @($logs | ForEach-Object { $_.FullName })
+  foreach ($entry in $logs) {
+    Copy-Item -LiteralPath $entry.FullName -Destination (Join-Path $out "log-$($entry.Name)") -Force
+  }
+  Write-Host "collected $($logs.Count) log file(s)"
+} catch { Write-Host "the program's log could not be collected: $($_.Exception.Message)" }
 try {
   $unins = Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($unins) {
     # The uninstaller is a window program: -Wait alone can sit on it forever, so it is
     # given five minutes and then stopped, and the step still reports what happened.
-    $u = Start-Process -FilePath $unins.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/REMOVEEVERYTHING' -PassThru
+    $u = Start-Process -FilePath $unins.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/REMOVEEVERYTHING','/CONFIRMDELETEALL' -PassThru
     try { Wait-Process -Id $u.Id -Timeout 300 -ErrorAction Stop } catch { try { Shot '04a-uninstall-stuck' } catch { }; Stop-Process -Id $u.Id -Force -ErrorAction SilentlyContinue; throw 'the uninstaller did not finish within five minutes' }
     $u.Refresh()
     $left = @()

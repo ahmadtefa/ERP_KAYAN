@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
@@ -11,6 +12,7 @@ import '../config/app_config.dart';
 import '../../features/data/presentation/providers/data_providers.dart';
 import 'company_setup_data.dart';
 import 'local_backend.dart';
+import 'startup_stage.dart';
 
 /// Whether this copy of the program owns its API server.
 ///
@@ -110,6 +112,7 @@ class _BackendGateState extends State<BackendGate> {
     // One start attempt at a time: a double-tapped retry must not race a
     // second preparation (and a second child server) against the first.
     if (_working) return;
+    reportBackendStartupStage(BackendStartupStage.checkingDatabase);
     setState(() => _working = true);
     final status = await LocalBackend.ensureRunning(appDisplayName: 'KAYAN ERP');
     if (!mounted) return;
@@ -165,32 +168,101 @@ class _BackendGateState extends State<BackendGate> {
   }
 }
 
-/// The moment between the window opening and the program being ready. It is
-/// short - usually a second or two - but it is honest about what is happening,
-/// because a blank window looks like a crash.
-class _Waiting extends StatelessWidget {
+/// The moment between the window opening and the program being ready.
+///
+/// On a machine that has just been installed this is not a second or two: the
+/// first run creates the database schema, which takes minutes on a fresh
+/// computer. A window that shows only a turning circle for minutes looks like a
+/// crash, and people close it - so the screen says which step is running, how
+/// many steps there are, how long it has been running, and that the program
+/// must stay open.
+class _Waiting extends StatefulWidget {
   const _Waiting();
+
+  @override
+  State<_Waiting> createState() => _WaitingState();
+}
+
+class _WaitingState extends State<_Waiting> {
+  final Stopwatch _elapsed = Stopwatch()..start();
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  /// mm:ss, so a person can see the wait is moving even when the step is long.
+  String get _clock {
+    final seconds = _elapsed.elapsed.inSeconds;
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:'
+        '${(seconds % 60).toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
-      home: const Scaffold(
+      home: Scaffold(
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 32,
-                height: 32,
-                child: CircularProgressIndicator(strokeWidth: 3),
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: ValueListenableBuilder<BackendStartupStage>(
+                valueListenable: backendStartupStage,
+                builder: (context, stage, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: CircularProgressIndicator(strokeWidth: 3),
+                    ),
+                    const SizedBox(height: 22),
+                    const Text(
+                      'جارٍ تشغيل البرنامج…',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'خطوة ${stage.step} من $backendStartupStepCount: ${stage.arabic}',
+                      style: const TextStyle(fontSize: 15),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Starting Al-Marwa ERP… ${stage.english} ($_clock)',
+                      style: const TextStyle(fontSize: 12.5, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 18),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: stage.step / backendStartupStepCount,
+                        minHeight: 6,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'أول تشغيل على الجهاز بيجهّز قاعدة البيانات، وممكن ياخد دقايق. '
+                      'سيب البرنامج مفتوح — متقفلوش.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, height: 1.6),
+                    ),
+                  ],
+                ),
               ),
-              SizedBox(height: 20),
-              Text('جارٍ تشغيل البرنامج…', style: TextStyle(fontSize: 16)),
-              SizedBox(height: 6),
-              Text('Starting Al-Marwa ERP…', style: TextStyle(fontSize: 13, color: Colors.grey)),
-            ],
+            ),
           ),
         ),
       ),

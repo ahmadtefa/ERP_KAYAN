@@ -391,12 +391,22 @@ end;
   which the Start menu entry "Remove everything" does. The ordinary uninstall
   never reaches it, so choosing the normal route cannot destroy data by
   accident. }
-function RemoveEverything(): Boolean;
+function RemoveEverything(Interactive: Boolean): Boolean;
 var
   ResultCode: Integer;
   Args: String;
 begin
   Result := False;
+  { The two confirmations are what stands between a person and a wiped company.
+    They are skipped only when the operator has already said so on the command
+    line with a second, separate switch, which is how an unattended proof of the
+    removal runs; the ordinary route always asks. }
+  if (not Interactive) then begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM erp_kayan.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\remove-everything.ps1') + '" -ConfirmRemoval';
+    Result := RunPowerShell(Args, ResultCode) and (ResultCode = 0);
+    Exit;
+  end;
   if MsgBox(
     'Delete المروه and ALL of your company data?' + #13#10#13#10 +
     'This permanently deletes:' + #13#10 +
@@ -444,7 +454,9 @@ begin
   { The ordinary route is preselected. Erasing everything requires the explicit
     Start menu entry, not a mis-click in the standard uninstall dialog. }
   if CmdLineParamExists('/REMOVEEVERYTHING') then begin
-    Result := RemoveEverything();
+    { /CONFIRMDELETEALL is the unattended form of the two questions below. It is
+      a second switch on purpose: one switch alone never deletes a company. }
+    Result := RemoveEverything(not CmdLineParamExists('/CONFIRMDELETEALL'));
     Exit;
   end;
 

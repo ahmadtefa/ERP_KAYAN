@@ -17,6 +17,7 @@ import 'dart:math';
 
 import '../app/build_info.dart';
 import 'company_setup_data.dart';
+import 'startup_stage.dart';
 import 'setup_state.dart';
 
 /// What the shell needs to know after a start attempt.
@@ -387,6 +388,7 @@ class LocalBackend {
     // Packaged Windows installs ship a local PostgreSQL service. The service
     // manager's Running state does not mean PostgreSQL accepts connections yet;
     // wait on its own readiness utility before asking Prisma to migrate.
+    _stage(BackendStartupStage.checkingDatabase, log);
     final databaseReady = await _waitForBundledPostgres(layout, settings, log);
     if (!databaseReady) {
       await log.flush();
@@ -405,6 +407,7 @@ class LocalBackend {
     //    It also says whether the database is still empty. If it is, this
     //    machine has no company and no user in it yet, and there is nothing to
     //    start a server for until somebody says who the first administrator is.
+    _stage(BackendStartupStage.preparingDatabase, log);
     final preparation = await _runPreparation(layout, settings, log);
     if (preparation != null && preparation.exitCode != 0) {
       await log.flush();
@@ -464,6 +467,7 @@ class LocalBackend {
     }
 
     // 3. Start the server and wait until it answers.
+    _stage(BackendStartupStage.startingServer, log);
     final process = await _spawn(layout, settings, log, port);
     if (process == null) {
       await log.flush();
@@ -476,6 +480,7 @@ class LocalBackend {
 
     final ready = await _waitForHealth(process, port, log);
     if (ready) {
+      _stage(BackendStartupStage.ready, log);
       final health = await _health(port);
       final identityProblem = _verifyServerIdentity(health, settings);
       if (identityProblem != null) {
@@ -805,6 +810,23 @@ class LocalBackend {
   }
 
 
+  /// The clock, to the millisecond, for the log: the first question about a
+  /// slow first run is which step was slow, and a log without times cannot
+  /// answer it.
+  static String _stamp() {
+    final now = DateTime.now();
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(now.hour)}:${two(now.minute)}:${two(now.second)}'
+        '.${now.millisecond.toString().padLeft(3, '0')}';
+  }
+
+  /// Says which step the start is on, on the screen and in the log.
+  static void _stage(BackendStartupStage stage, IOSink log) {
+    reportBackendStartupStage(stage);
+    log.writeln('[shell] ${_stamp()} step ${stage.step}/'
+        '$backendStartupStepCount: ${stage.english}');
+  }
+
   /// A port nothing is listening on, so two programs never share one.
   static Future<int?> _firstFreePort() async {
     for (final port in candidatePorts) {
@@ -880,13 +902,13 @@ class LocalBackend {
           .transform(utf8.decoder)
           .transform(const LineSplitter())
           .listen((line) {
-            log?.writeln('[out] ${_redactSecrets(_plain(line))}');
+            log?.writeln('[out] ${_stamp()} ${_redactSecrets(_plain(line))}');
           });
       process.stderr
           .transform(utf8.decoder)
           .transform(const LineSplitter())
           .listen((line) {
-            log?.writeln('[err] ${_redactSecrets(_plain(line))}');
+            log?.writeln('[err] ${_stamp()} ${_redactSecrets(_plain(line))}');
           });
       return process;
     } on Object catch (error) {
