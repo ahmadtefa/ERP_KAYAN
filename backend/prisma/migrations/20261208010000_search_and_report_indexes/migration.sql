@@ -5,48 +5,66 @@
 -- Trigram matching. The item, customer and supplier pickers, and the invoice,
 -- voucher and entry number boxes, all filter with ILIKE '%...%'. A btree index
 -- cannot serve a leading wildcard, so those queries read the whole table.
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+--
+-- pg_trgm is an extension, and a PostgreSQL build can be missing it (the
+-- embedded engine the integration suites run on has no contrib modules at
+-- all). A migration that refuses to run without it would make the whole schema
+-- unbuildable there, so the extension and the indexes that need it are best
+-- effort: present where it exists, skipped where it does not, and the
+-- application still works - the search just reads more rows.
+DO $$
+BEGIN
+  CREATE EXTENSION IF NOT EXISTS pg_trgm;
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'pg_trgm is not available in this database; trigram indexes are skipped.';
+END $$;
 
--- Items: name in either language, code, and barcode.
-CREATE INDEX IF NOT EXISTS items_name_en_trgm_idx
-  ON items USING gin ("nameEn" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS items_name_ar_trgm_idx
-  ON items USING gin ("nameAr" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS items_code_trgm_idx
-  ON items USING gin (code gin_trgm_ops) WHERE "deletedAt" IS NULL;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+    -- Items: name in either language, code, and barcode.
+    CREATE INDEX IF NOT EXISTS items_name_en_trgm_idx
+      ON items USING gin ("nameEn" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS items_name_ar_trgm_idx
+      ON items USING gin ("nameAr" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS items_code_trgm_idx
+      ON items USING gin (code gin_trgm_ops) WHERE "deletedAt" IS NULL;
+
+    -- Customers.
+    CREATE INDEX IF NOT EXISTS customers_name_en_trgm_idx
+      ON customers USING gin ("nameEn" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS customers_name_ar_trgm_idx
+      ON customers USING gin ("nameAr" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS customers_code_trgm_idx
+      ON customers USING gin (code gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS customers_phone_trgm_idx
+      ON customers USING gin (phone gin_trgm_ops) WHERE phone IS NOT NULL AND "deletedAt" IS NULL;
+
+    -- Suppliers.
+    CREATE INDEX IF NOT EXISTS suppliers_name_en_trgm_idx
+      ON suppliers USING gin ("nameEn" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS suppliers_name_ar_trgm_idx
+      ON suppliers USING gin ("nameAr" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS suppliers_code_trgm_idx
+      ON suppliers USING gin (code gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS suppliers_phone_trgm_idx
+      ON suppliers USING gin (phone gin_trgm_ops) WHERE phone IS NOT NULL AND "deletedAt" IS NULL;
+
+    -- Document numbers, typed a few characters at a time.
+    CREATE INDEX IF NOT EXISTS sales_invoices_number_trgm_idx
+      ON sales_invoices USING gin ("invoiceNumber" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS purchase_invoices_number_trgm_idx
+      ON purchase_invoices USING gin ("invoiceNumber" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS cash_vouchers_number_trgm_idx
+      ON cash_vouchers USING gin ("voucherNumber" gin_trgm_ops) WHERE "deletedAt" IS NULL;
+    CREATE INDEX IF NOT EXISTS journal_entries_number_trgm_idx
+      ON journal_entries USING gin ("entryNumber" gin_trgm_ops);
+  END IF;
+END $$;
+
 -- A barcode is scanned, not typed, so it is matched exactly.
 CREATE INDEX IF NOT EXISTS items_company_barcode_idx
   ON items ("companyId", barcode) WHERE barcode IS NOT NULL AND "deletedAt" IS NULL;
-
--- Customers.
-CREATE INDEX IF NOT EXISTS customers_name_en_trgm_idx
-  ON customers USING gin ("nameEn" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS customers_name_ar_trgm_idx
-  ON customers USING gin ("nameAr" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS customers_code_trgm_idx
-  ON customers USING gin (code gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS customers_phone_trgm_idx
-  ON customers USING gin (phone gin_trgm_ops) WHERE phone IS NOT NULL AND "deletedAt" IS NULL;
-
--- Suppliers.
-CREATE INDEX IF NOT EXISTS suppliers_name_en_trgm_idx
-  ON suppliers USING gin ("nameEn" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS suppliers_name_ar_trgm_idx
-  ON suppliers USING gin ("nameAr" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS suppliers_code_trgm_idx
-  ON suppliers USING gin (code gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS suppliers_phone_trgm_idx
-  ON suppliers USING gin (phone gin_trgm_ops) WHERE phone IS NOT NULL AND "deletedAt" IS NULL;
-
--- Document numbers, typed a few characters at a time.
-CREATE INDEX IF NOT EXISTS sales_invoices_number_trgm_idx
-  ON sales_invoices USING gin ("invoiceNumber" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS purchase_invoices_number_trgm_idx
-  ON purchase_invoices USING gin ("invoiceNumber" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS cash_vouchers_number_trgm_idx
-  ON cash_vouchers USING gin ("voucherNumber" gin_trgm_ops) WHERE "deletedAt" IS NULL;
-CREATE INDEX IF NOT EXISTS journal_entries_number_trgm_idx
-  ON journal_entries USING gin ("entryNumber" gin_trgm_ops);
 
 -- The reports ask the same question every time: this company's posted, not
 -- deleted documents up to a date. The old indexes covered company+status and

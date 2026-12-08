@@ -134,6 +134,10 @@ function makeService(itemOverrides: Record<string, any> = {}) {
     purchaseInvoice: {
       findFirst: jest.fn(async () => detail),
     },
+    // The backdated-date warning reads the invoice's lines to see which items
+    // to look for. This suite posts the latest invoice of its own scenario, so
+    // it has no lines to check and no warning to raise.
+    purchaseInvoiceLine: { findMany: jest.fn(async () => []) },
     $transaction: jest.fn(async (work: (client: unknown) => unknown) => work(tx)),
   };
 
