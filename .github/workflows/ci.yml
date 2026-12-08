@@ -1743,14 +1743,19 @@ jobs:
           try {
             & node .\scripts\license-build-policy.mjs --mode test-signed --public-key $testKey
             if ($LASTEXITCODE -ne 0) { throw 'Licence public key validation failed for the proof build.' }
-            & .\distribution\windows\build-installer.ps1 -DisposableSource -TestSignedBuild -LicencePublicKeyPath $testKey
+            # The product build above already owns build\windows-installer, and the
+            # builder refuses to reuse an output directory: the proof Setup goes to its
+            # own folder so neither build can overwrite the other.
+            & .\distribution\windows\build-installer.ps1 -Output 'build\proof-installer' -DisposableSource -TestSignedBuild -LicencePublicKeyPath $testKey
             if ($LASTEXITCODE -ne 0) { throw 'The test-signed proof installer build failed.' }
           } finally {
             foreach ($p in $pinned) { Move-Item -LiteralPath "$p.product-copy" -Destination $p -Force }
           }
           $proofSetup = @(
-            'build\windows-installer\Almarwa-TEST-ONLY-Setup.exe',
-            'build\windows-installer\Almarwa-ERP-TEST-ONLY-Setup.exe'
+            'build\proof-installer\Almarwa-TEST-ONLY-Setup.exe',
+            'build\proof-installer\Almarwa-ERP-TEST-ONLY-Setup.exe',
+            'build\proof-installer\Almarwa-Setup.exe',
+            'build\proof-installer\Almarwa-ERP-Setup.exe'
           ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           if (-not $proofSetup) { throw 'The test-signed proof Setup was not built.' }
           New-Item -ItemType Directory -Force -Path build\proof-handover | Out-Null
