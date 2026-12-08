@@ -18,6 +18,7 @@ import { WarehouseService } from '../../common/warehouse/warehouse.service';
 import { pglitePrisma } from '../../testing/pglite-adapter';
 import { ItemsController } from './items.controller';
 import { ItemsService } from './items.service';
+import { SalePriceSuggestionService } from './sale-price-suggestion.service';
 
 /// "New item with opening stock" over real HTTP: the production ValidationPipe
 /// (whitelist + forbidNonWhitelisted), ProblemDetailsFilter, ItemsController and
@@ -104,7 +105,15 @@ const vmLacksDynamicImport = !(
       new WarehouseService(prisma as never, audit as never),
       new StockLedgerService(),
     );
-    @Module({ controllers: [ItemsController], providers: [{ provide: ItemsService, useValue: service }] })
+    @Module({
+      controllers: [ItemsController],
+      providers: [
+        { provide: ItemsService, useValue: service },
+        // Item creation never asks for a suggested price; the module still has
+        // to satisfy the controller's constructor.
+        { provide: SalePriceSuggestionService, useValue: { suggestionFor: async () => null, apply: async () => null } },
+      ],
+    })
     class M {}
     app = await NestFactory.create(M, { logger: false });
     app.use((req: any, _res: any, next: () => void) => {

@@ -16,6 +16,7 @@ import { ItemImageController, ItemPictureIndexController } from './item-image.co
 import { ItemImageService } from './item-image.service';
 import { ItemsController } from './items.controller';
 import { ItemsService } from './items.service';
+import { SalePriceSuggestionService } from './sale-price-suggestion.service';
 
 /**
  * Where the catalogue's picture index actually lives.
@@ -31,6 +32,15 @@ import { ItemsService } from './items.service';
  * Nothing here touches a database; only the two services are doubles, because
  * the question is which controller answered, not what the tables hold.
  */
+
+const priceSuggestionStub = {
+  suggestionFor: async () => {
+    throw new Error('the picture index test never asks for a suggested price');
+  },
+  apply: async () => {
+    throw new Error('the picture index test never applies a suggested price');
+  },
+};
 
 const reader: AuthUser = {
   userId: 'user-reader',
@@ -117,6 +127,9 @@ const itemsStub = {
   providers: [
     { provide: ItemImageService, useValue: itemImageStub },
     { provide: ItemsService, useValue: itemsStub },
+    // The controller asks this only on the suggested-price routes, which this
+    // file does not exercise; the module still has to be able to build it.
+    { provide: SalePriceSuggestionService, useValue: priceSuggestionStub },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     PrincipalMiddleware,
   ],
