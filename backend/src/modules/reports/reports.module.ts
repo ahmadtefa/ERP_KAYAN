@@ -13,6 +13,7 @@ import { PartyReconciliationService } from './party-reconciliation.service';
 import { ReconciliationCenterService } from './reconciliation-center.service';
 import { ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
+import { StagnantInventoryService } from './stagnant-inventory.service';
 
 @Module({
   imports: [PrismaModule, AccountingModule, FixedAssetsModule],
@@ -27,6 +28,7 @@ import { ReportsService } from './reports.service';
     VatReturnService,
     PartyReconciliationService,
     ReconciliationCenterService,
+    StagnantInventoryService,
   ],
   // The exporter renders the same numbers as files, so it reads the same
   // service rather than re-deriving them.
@@ -37,6 +39,7 @@ import { ReportsService } from './reports.service';
     OperationsReportsService,
     VatReturnService,
     PartyReconciliationService,
+    StagnantInventoryService,
   ],
 })
 export class ReportsModule {}

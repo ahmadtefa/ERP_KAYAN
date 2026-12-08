@@ -8,6 +8,7 @@ import { AgingService } from '../reports/aging.service';
 import { FinancialStatementsService } from '../reports/financial-statements.service';
 import { OperationsReportsService } from '../reports/operations-reports.service';
 import { ReportsService } from '../reports/reports.service';
+import { StagnantInventoryService } from '../reports/stagnant-inventory.service';
 import { PeriodQueryDto } from '../reports/dto/report-query.dto';
 import { ReportTable, TableMeta, TableTotal } from './report-table';
 
@@ -35,7 +36,8 @@ export type ExportableReport =
   | 'cash'
   | 'outstanding-invoices'
   | 'party-statement'
-  | 'general-journal';
+  | 'general-journal'
+  | 'stagnant-stock';
 
 export const EXPORTABLE_REPORTS: ExportableReport[] = [
   'trial-balance',
@@ -61,6 +63,7 @@ export const EXPORTABLE_REPORTS: ExportableReport[] = [
   'outstanding-invoices',
   'party-statement',
   'general-journal',
+  'stagnant-stock',
 ];
 
 /// Turns a report into a plain table.
@@ -79,6 +82,7 @@ export class ReportTablesService {
     private readonly parties: PartiesService,
     private readonly reconciliation: PartyReconciliationService,
     private readonly fixedAssets: FixedAssetsService,
+    private readonly stagnant: StagnantInventoryService,
   ) {}
 
   async build(
@@ -94,6 +98,7 @@ export class ReportTablesService {
       cashAccountId?: string;
     },
     lang: 'ar' | 'en' = 'en',
+    mayReadCost = true,
   ): Promise<ReportTable> {
     switch (report) {
       case 'trial-balance':
@@ -142,6 +147,8 @@ export class ReportTablesService {
         return this.partyStatement(companyId, query);
       case 'general-journal':
         return this.generalJournal(companyId, query);
+      case 'stagnant-stock':
+        return this.stagnantStockTable(companyId, query, mayReadCost);
     }
   }
 
@@ -1070,6 +1077,91 @@ export class ReportTablesService {
         { labelEn: 'Closing balance', labelAr: 'الرصيد الختامي', value: data.closingBalance, column: 'balance' },
       ],
       notes: [],
+    });
+  }
+
+  /// Stagnant stock as a sheet: the same rows, columns and totals the screen
+  /// shows, so a printed copy cannot disagree with what was on the screen.
+  private async stagnantStockTable(
+    companyId: string,
+    query: PeriodQueryDto & {
+      days?: string;
+      partyId?: string;
+      excludeZero?: string;
+      movementType?: string;
+    },
+    mayReadCost: boolean,
+  ) {
+    const data = await this.stagnant.report(
+      companyId,
+      {
+        to: query.to,
+        days: query.days ? Number(query.days) : undefined,
+        branchId: query.branchId,
+        partyId: query.partyId,
+        excludeZero: query.excludeZero === undefined ? undefined : query.excludeZero !== 'false',
+        movementType: query.movementType,
+      },
+      mayReadCost,
+    );
+    const rows = data.rows.map((row) => ({
+      ...row,
+      lastMovement: row.lastMovementKind === 'MOVEMENT'
+        ? row.lastMovementOn ?? ''
+        : row.lastMovementKind === 'OPENING'
+          ? `رصيد افتتاحي ${row.lastMovementOn ?? ''}`
+          : 'لا توجد حركة مسجلة',
+      lastParty: row.partyNameAr ?? row.partyNameEn ?? '',
+      costEstimatedLabel: row.costEstimated ? 'نعم' : 'لا',
+    }));
+    return this.table({
+      slug: 'stagnant-stock',
+      titleEn: 'Stagnant inventory',
+      titleAr: 'المخزون الراكد',
+      meta: [
+        { labelEn: 'Report date', labelAr: 'تاريخ التقرير', value: data.to },
+        { labelEn: 'Idle days', labelAr: 'المدة بالأيام', value: String(data.days) },
+        { labelEn: 'Cutoff', labelAr: 'حد الركود', value: data.cutoff },
+      ],
+      columns: [
+        { key: 'itemCode', labelEn: 'Item code', labelAr: 'كود الصنف', width: 12 },
+        { key: 'itemNameAr', labelEn: 'Item', labelAr: 'اسم الصنف', width: 26 },
+        { key: 'unit', labelEn: 'Unit', labelAr: 'الوحدة', width: 8 },
+        { key: 'branchNameAr', labelEn: 'Branch', labelAr: 'الفرع', width: 14 },
+        { key: 'quantity', labelEn: 'Balance', labelAr: 'الرصيد الحالي', numeric: true, width: 12 },
+        ...(mayReadCost
+          ? [
+              { key: 'unitCost', labelEn: 'Unit cost', labelAr: 'متوسط تكلفة الوحدة', numeric: true, width: 14 },
+              { key: 'value', labelEn: 'Balance value', labelAr: 'قيمة الرصيد', numeric: true, width: 14 },
+            ]
+          : []),
+        { key: 'lastMovement', labelEn: 'Last movement', labelAr: 'آخر حركة', width: 18 },
+        { key: 'lastMovementTypeAr', labelEn: 'Last movement kind', labelAr: 'نوع آخر حركة', width: 14 },
+        ...(mayReadCost
+          ? [{ key: 'lastMovementPrice', labelEn: 'Last movement price', labelAr: 'سعر آخر حركة', numeric: true, width: 14 }]
+          : []),
+        { key: 'ageDays', labelEn: 'Balance age (days)', labelAr: 'عمر الرصيد بالأيام', numeric: true, width: 14 },
+        { key: 'lastParty', labelEn: 'Last party', labelAr: 'آخر جهة تعامل', width: 18 },
+        { key: 'appliedDays', labelEn: 'Applied days', labelAr: 'المدة المطبقة', numeric: true, width: 10 },
+        { key: 'costEstimatedLabel', labelEn: 'Cost estimated', labelAr: 'التكلفة تقديرية', width: 10 },
+      ],
+      rows,
+      totals: [
+        ...(mayReadCost
+          ? [{ labelEn: 'Total value', labelAr: 'إجمالي قيمة الرصيد', value: data.totals.value ?? '0.00' }]
+          : []),
+        { labelEn: 'Items', labelAr: 'عدد الأصناف', value: String(data.totals.items) },
+      ],
+      notes: [
+        {
+          en: 'The day exactly on the cutoff counts as stagnant.',
+          ar: 'اليوم الواقع على حد الركود بالظبط يُحسب راكد.',
+        },
+        {
+          en: 'An opening balance is not a movement: the age runs from its date and the last-movement column says so.',
+          ar: 'الرصيد الافتتاحي مش حركة: العمر بيتحسب من تاريخه وعمود آخر حركة بيقول كده.',
+        },
+      ],
     });
   }
 

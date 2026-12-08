@@ -22,6 +22,7 @@ import { CompanyAggregateVisibilityInterceptor } from '../../common/auth/company
 import { redactPriceFields } from '../../common/auth/price-redaction';
 import { BudgetsService } from '../accounting/budgets.service';
 import { AgingService } from './aging.service';
+import { StagnantInventoryService } from './stagnant-inventory.service';
 import { FinancialStatementsService } from './financial-statements.service';
 import {
   AgingQueryDto,
@@ -61,6 +62,7 @@ export class ReportsController {
     private readonly budgets: BudgetsService,
     private readonly reconciliation: PartyReconciliationService,
     private readonly reconciliationCenter: ReconciliationCenterService,
+    private readonly stagnant: StagnantInventoryService,
   ) {}
 
   @Get('reconciliation-center')
@@ -210,6 +212,35 @@ export class ReportsController {
       branchId: query.branchId,
       ...pagingOf(query),
     });
+  }
+
+  @Get('stagnant-stock')
+  @RequirePermissions('inventory.stock.read')
+  stagnantStock(
+    @CurrentUser() user: AuthUser,
+    @Query()
+    query: {
+      to?: string;
+      days?: string;
+      branchId?: string;
+      partyId?: string;
+      excludeZero?: string;
+      movementType?: string;
+    },
+  ) {
+    return this.stagnant.report(
+      user.companyId,
+      {
+        to: query.to,
+        days: query.days ? Number(query.days) : undefined,
+        branchId: query.branchId,
+        partyId: query.partyId,
+        // Absent means the default: hide the rows worth nothing.
+        excludeZero: query.excludeZero === undefined ? undefined : query.excludeZero !== 'false',
+        movementType: query.movementType,
+      },
+      canReadCost(user),
+    );
   }
 
   @Get('account-ledger/:accountId')

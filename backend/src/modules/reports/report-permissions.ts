@@ -14,6 +14,9 @@ export const REPORT_READ_PERMISSION: Readonly<Record<string, string>> = {
   'cash-flow': 'reports.cash-flow.read',
   'receivables-aging': 'reports.receivables-aging.read',
   'payables-aging': 'reports.payables-aging.read',
+  // Stagnant stock is an inventory report; it answers to the same grant the
+  // other stock reports use rather than inventing a permission nobody holds.
+  'stagnant-stock': 'inventory.stock.read',
   'account-ledger': 'reports.account-ledger.read',
   sales: 'reports.sales.read',
   purchases: 'reports.purchases.read',

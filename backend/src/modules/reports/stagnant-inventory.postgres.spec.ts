@@ -1,0 +1,249 @@
+import { Prisma, PrismaClient } from '@prisma/client';
+import { createPgAdapter } from '../../common/prisma/prisma.service';
+import { StagnantInventoryService } from './stagnant-inventory.service';
+
+/**
+ * Stagnant inventory on a real database.
+ *
+ * The cases follow the agreed rules: a movement inside the window keeps an
+ * item out of the report, the day exactly on the cutoff counts as stagnant, an
+ * opening balance is stock but not a movement, a zero balance is hidden unless
+ * asked for, a negative balance is shown with a warning, a cost that came from
+ * a fallback says so, and the balance value is the balance times the average
+ * cost rounded to two decimals.
+ */
+const run = process.env.KAYAN_STAGNANT_PG === '1';
+(run ? describe : describe.skip)('stagnant inventory report', () => {
+  const companyId = 'f5000000-0000-4000-8000-000000000001';
+  const main = 'f5000000-0000-4000-8000-000000000002';
+  const alex = 'f5000000-0000-4000-8000-000000000003';
+  const customer = 'f5000000-0000-4000-8000-000000000004';
+  const itemA = 'f5000000-0000-4000-8000-000000000011';
+  const itemB = 'f5000000-0000-4000-8000-000000000012';
+  const itemC = 'f5000000-0000-4000-8000-000000000013';
+  const itemD = 'f5000000-0000-4000-8000-000000000014';
+  const itemE = 'f5000000-0000-4000-8000-000000000015';
+  const itemG = 'f5000000-0000-4000-8000-000000000016';
+  const itemH = 'f5000000-0000-4000-8000-000000000017';
+  const invoice = 'f5000000-0000-4000-8000-000000000021';
+
+  let prisma: PrismaClient;
+  let service: StagnantInventoryService;
+  const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+  beforeAll(async () => {
+    if (process.env.NODE_ENV !== 'test' || new URL(process.env.DATABASE_URL ?? '').pathname !== '/erp_kayan_acceptance') {
+      throw new Error('Isolated acceptance database required');
+    }
+    prisma = new PrismaClient({ adapter: createPgAdapter() });
+    service = new StagnantInventoryService(prisma as never);
+
+    await prisma.company.create({
+      data: { id: companyId, code: 'SGI', nameEn: 'SGI', nameAr: 'اختبار', isActive: false, deletedAt: new Date() },
+    });
+    await prisma.branch.create({ data: { id: main, companyId, code: 'SGI-1', nameEn: 'Main', nameAr: 'الفرع الرئيسي' } });
+    await prisma.branch.create({ data: { id: alex, companyId, code: 'SGI-2', nameEn: 'Alex', nameAr: 'فرع الإسكندرية' } });
+    await prisma.customer.create({ data: { id: customer, companyId, code: 'C-1', nameEn: 'Noor', nameAr: 'شركة النور' } });
+
+    const item = (id: string, code: string, nameAr: string, unit: string, purchasePrice?: string) =>
+      prisma.item.create({
+        data: {
+          id, companyId, code, nameAr, nameEn: code, unit,
+          ...(purchasePrice === undefined ? {} : { purchasePrice: new Prisma.Decimal(purchasePrice) }),
+        },
+      });
+    await item(itemA, 'A-1042', 'مسمار صلب 5 مم', 'كجم');
+    await item(itemB, 'B-2077', 'كابل نحاس 3 مم', 'متر');
+    await item(itemC, 'C-2210', 'مضخة مياه 1 حصان', 'قطعة');
+    await item(itemD, 'D-3001', 'صنف برصيد سالب', 'قطعة');
+    await item(itemE, 'E-4001', 'صنف بلا تكلفة', 'قطعة');
+    await item(itemG, 'G-5001', 'صنف رصيده صفر', 'قطعة');
+    await item(itemH, 'H-6001', 'صنف اتحرك على الحد', 'قطعة');
+
+    // The sale the customer was billed for, so the last party can be named.
+    await prisma.salesInvoice.create({
+      data: {
+        id: invoice,
+        companyId,
+        branchId: main,
+        invoiceNumber: 'SGI-S-1',
+        invoiceDate: day('2026-06-15'),
+        customerId: customer,
+        status: 'POSTED',
+        documentType: 'INVOICE',
+        subTotal: new Prisma.Decimal(1800),
+        taxAmount: new Prisma.Decimal(252),
+        totalAmount: new Prisma.Decimal(2052),
+      },
+    });
+
+    const movement = (
+      itemId: string,
+      branchId: string,
+      on: string,
+      direction: 'IN' | 'OUT',
+      quantity: string,
+      unitCost: string,
+      referenceType: string,
+      referenceNumber: string,
+      referenceId?: string,
+    ) =>
+      prisma.stockMovement.create({
+        data: {
+          companyId,
+          branchId,
+          itemId,
+          movementDate: day(on),
+          direction,
+          quantity: new Prisma.Decimal(quantity),
+          unitCost: new Prisma.Decimal(unitCost),
+          totalCost: new Prisma.Decimal(quantity).times(unitCost),
+          referenceType,
+          referenceNumber,
+          ...(referenceId ? { referenceId } : {}),
+        },
+      });
+
+    // A: bought in March, sold in June, 120 left. Idle 107 days at 2026-09-30.
+    await movement(itemA, main, '2026-03-01', 'IN', '200', '18', 'PURCHASE_INVOICE', 'P-1');
+    await movement(itemA, main, '2026-06-15', 'OUT', '80', '18', 'SALES_INVOICE', 'SGI-S-1', invoice);
+    // B: moved 2026-08-20, so it is only stagnant at 30 days.
+    await movement(itemB, main, '2026-08-20', 'IN', '300', '9.5', 'PURCHASE_INVOICE', 'P-2');
+    // C: an opening balance and nothing else.
+    await movement(itemC, alex, '2026-03-01', 'IN', '15', '310', 'OPENING_BALANCE', 'OB-1');
+    // D: more went out than came in, so the balance is negative.
+    await movement(itemD, main, '2026-01-10', 'IN', '10', '18', 'PURCHASE_INVOICE', 'P-3');
+    await movement(itemD, main, '2026-02-10', 'OUT', '15', '18', 'SALES_INVOICE', 'S-9');
+    // E: sold cost nothing because nothing ever set a cost.
+    await movement(itemE, main, '2026-01-05', 'IN', '5', '0', 'PURCHASE_INVOICE', 'P-4');
+    // G: in and out, balance zero.
+    await movement(itemG, main, '2026-01-01', 'IN', '5', '10', 'PURCHASE_INVOICE', 'P-5');
+    await movement(itemG, main, '2026-02-01', 'OUT', '5', '10', 'SALES_INVOICE', 'S-10');
+    // H: moved exactly on the 90-day cutoff of 2026-09-30.
+    await movement(itemH, main, '2026-07-02', 'IN', '7', '20', 'PURCHASE_INVOICE', 'P-6');
+
+    // The valuation the ledger agrees with, per item and branch.
+    for (const [itemId, branchId, quantity, value] of [
+      [itemA, main, '120', '2160'],
+      [itemB, main, '300', '2850'],
+      [itemC, alex, '15', '4650'],
+      [itemD, main, '-5', '-90'],
+      [itemG, main, '0', '0'],
+      [itemH, main, '7', '140'],
+    ] as const) {
+      await prisma.stockBalance.create({
+        data: {
+          companyId, branchId, itemId,
+          quantity: new Prisma.Decimal(quantity),
+          value: new Prisma.Decimal(value),
+        },
+      });
+    }
+  }, 60000);
+
+  afterAll(async () => {
+    if (!prisma) return;
+    await prisma.stockBalance.deleteMany({ where: { companyId } });
+    await prisma.stockMovement.deleteMany({ where: { companyId } });
+    await prisma.salesInvoice.deleteMany({ where: { companyId } });
+    await prisma.item.deleteMany({ where: { companyId } });
+    await prisma.customer.deleteMany({ where: { companyId } });
+    await prisma.branch.deleteMany({ where: { companyId } });
+    await prisma.company.deleteMany({ where: { id: companyId } });
+    await prisma.$disconnect();
+  });
+
+  const report = (query: Record<string, unknown> = {}, mayReadCost = true) =>
+    service.report(companyId, { to: '2026-09-30', days: 90, ...query }, mayReadCost);
+
+  it('keeps an item that moved inside the window out, and shows the idle one', async () => {
+    const data = await report();
+    const codes = data.rows.map((row) => row.itemCode);
+    expect(codes).toContain('A-1042');
+    expect(codes).not.toContain('B-2077');
+    const a = data.rows.find((row) => row.itemCode === 'A-1042')!;
+    expect(a.value).toBe('2160.00');
+    expect(a.ageDays).toBe(107);
+    expect(a.lastMovementOn).toBe('2026-06-15');
+    expect(a.lastMovementTypeAr).toBe('بيع');
+    expect(a.partyNameAr).toBe('شركة النور');
+    expect(a.appliedDays).toBe(90);
+  });
+
+  it('counts the day exactly on the cutoff as stagnant', async () => {
+    const data = await report();
+    const h = data.rows.find((row) => row.itemCode === 'H-6001');
+    expect(h?.lastMovementOn).toBe('2026-07-02');
+    expect(h?.ageDays).toBe(90);
+  });
+
+  it('turns the same item stagnant when the window shrinks to 30 days', async () => {
+    const data = await report({ days: 30 });
+    const b = data.rows.find((row) => row.itemCode === 'B-2077')!;
+    expect(b.ageDays).toBe(41);
+    expect(b.value).toBe('2850.00');
+    expect(b.appliedDays).toBe(30);
+  });
+
+  it('treats an opening balance as stock but not as a movement', async () => {
+    const data = await report({ branchId: alex });
+    expect(data.rows).toHaveLength(1);
+    const c = data.rows[0];
+    expect(c.itemCode).toBe('C-2210');
+    expect(c.lastMovementKind).toBe('OPENING');
+    expect(c.lastMovementOn).toBe('2026-03-01');
+    expect(c.ageDays).toBe(213);
+    expect(c.value).toBe('4650.00');
+  });
+
+  it('hides a zero balance by default and shows it when asked', async () => {
+    const hidden = await report();
+    expect(hidden.rows.map((row) => row.itemCode)).not.toContain('G-5001');
+    const shown = await report({ excludeZero: false });
+    const g = shown.rows.find((row) => row.itemCode === 'G-5001')!;
+    expect(g.quantity).toBe('0.0000');
+    expect(g.value).toBe('0.00');
+  });
+
+  it('shows a negative balance with a warning instead of dropping it', async () => {
+    const data = await report();
+    const d = data.rows.find((row) => row.itemCode === 'D-3001')!;
+    expect(d.negative).toBe(true);
+    expect(d.quantity).toBe('-5.0000');
+    expect(data.totals.negativeRows).toBe(1);
+  });
+
+  it('marks a cost that came from a fallback as estimated', async () => {
+    const data = await report();
+    const e = data.rows.find((row) => row.itemCode === 'E-4001')!;
+    expect(e.costEstimated).toBe(true);
+    expect(e.unitCost).toBe('0.0000');
+    expect(data.rows.find((row) => row.itemCode === 'A-1042')?.costEstimated).toBe(false);
+  });
+
+  it('filters by the kind of the last movement', async () => {
+    const sales = await report({ movementType: 'SALE' });
+    expect(sales.rows.map((row) => row.itemCode)).toContain('A-1042');
+    const purchases = await report({ movementType: 'PURCHASE' });
+    expect(purchases.rows.map((row) => row.itemCode)).not.toContain('A-1042');
+  });
+
+  it('hides the money columns from a caller who may not read cost', async () => {
+    const data = await report({}, false);
+    expect(data.costVisible).toBe(false);
+    expect(data.totals.value).toBeNull();
+    for (const row of data.rows) {
+      expect(row.value).toBeNull();
+      expect(row.unitCost).toBeNull();
+    }
+  });
+
+  it('totals the value of the rows it shows', async () => {
+    const data = await report();
+    const expected = data.rows
+      .reduce((sum, row) => sum.plus(row.value ?? 0), new Prisma.Decimal(0))
+      .toFixed(2);
+    expect(data.totals.value).toBe(expected);
+    expect(data.totals.items).toBe(data.rows.length);
+  });
+});

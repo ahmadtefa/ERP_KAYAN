@@ -28,6 +28,7 @@ import {
 import { DocumentsService } from './documents.service';
 import { PdfService } from './pdf.service';
 import { applyPriceVisibility, resolvePriceVisibility } from './price-visibility';
+import { canReadCost } from '../../common/auth/cost-visibility';
 import { filterReportAggregates } from './aggregate-visibility';
 import { REPORT_READ_PERMISSION } from '../reports/report-permissions';
 import { Lang, toCsv, toPrintHtml, toXlsx } from './writers';
@@ -396,7 +397,7 @@ export class ExportController {
     // Reports as files get the same enforcement as reports as PDF/print:
     // resolvePriceVisibility forces showCost=false without inventory.cost.read.
     const table = applyPriceVisibility(
-      filterReportAggregates(await this.tables.build(slug, user.companyId, query, lang), user),
+      filterReportAggregates(await this.tables.build(slug, user.companyId, query, lang, canReadCost(user)), user),
       this.visibility(user, query),
     );
     const header = await this.companyHeader(user.companyId, lang);
@@ -438,7 +439,7 @@ export class ExportController {
     this.allowedExport(user, 'reports.export', 'reports.export');
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
     const table = applyPriceVisibility(
-      filterReportAggregates(await this.tables.build(slug, user.companyId, query, lang), user),
+      filterReportAggregates(await this.tables.build(slug, user.companyId, query, lang, canReadCost(user)), user),
       this.visibility(user, query),
     );
     const header = await this.companyHeader(user.companyId, lang);
@@ -473,7 +474,7 @@ export class ExportController {
     }
     const lang: Lang = query.lang === 'ar' ? 'ar' : 'en';
     const table = applyPriceVisibility(
-      filterReportAggregates(await this.tables.build(slug, user.companyId, query, lang), user),
+      filterReportAggregates(await this.tables.build(slug, user.companyId, query, lang, canReadCost(user)), user),
       this.visibility(user, query),
     );
     const header = await this.companyHeader(user.companyId, lang);

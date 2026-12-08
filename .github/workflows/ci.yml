@@ -89,6 +89,7 @@ jobs:
       KAYAN_EIGHT_DIGIT_PG: '1'
       KAYAN_MASTER_DATA_BACKUP_PG: '1'
       KAYAN_RATE_LIMIT_PG: '1'
+      KAYAN_STAGNANT_PG: '1'
       KAYAN_TX_LIFETIME_PG: '1'
       KAYAN_WAREHOUSE_ACCESS_PG: '1'
     defaults:

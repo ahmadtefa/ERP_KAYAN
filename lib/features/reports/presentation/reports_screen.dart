@@ -89,6 +89,15 @@ final paymentsKindProvider = NotifierProvider<_FilterController, String>(
 final outstandingKindProvider = NotifierProvider<_FilterController, String>(
   () => _FilterController('ALL'),
 );
+/// Stagnant stock is measured in idle days back from the report date, so its
+/// only window control is this one - the period above the tabs does not
+/// shorten or lengthen it.
+final stagnantDaysProvider = NotifierProvider<_FilterController, String>(
+  () => _FilterController('90'),
+);
+final stagnantZeroProvider = NotifierProvider<_FilterController, String>(
+  () => _FilterController('HIDE'),
+);
 
 /// Trial balance, profit and loss, party balances and the account ledger.
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -114,6 +123,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     'cash', 'outstanding-invoices', 'expenses', 'income',
     'receivables-reconciliation', 'payables-reconciliation', 'fixed-assets',
     'cost-centers', 'budgets', 'reconciliation-center', 'vat-return',
+    'stagnant-stock',
   ];
 
   @override
@@ -225,6 +235,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               Tab(text: l10n.budgetReport),
               Tab(text: _t(context, 'مركز التسويات', 'Reconciliation center')),
               Tab(text: _t(context, 'إقرار القيمة المضافة', 'VAT return')),
+              Tab(text: _t(context, 'المخزون الراكد', 'Stagnant inventory')),
             ].asMap().entries
                 .where((entry) => _visibleTabs.contains(entry.key))
                 .map((entry) => entry.value)
@@ -285,7 +296,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               // The exported report catalogue does not include the two
               // cost-centre reports yet, so the button is not offered for a
               // report it would fail to produce.
-              child: _originalIndex >= 19 || !mayReadCurrentReport
+              child: (_originalIndex >= 19 && _originalIndex != 23) ||
+                      !mayReadCurrentReport
                   ? const SizedBox.shrink()
                   : ReportExportActions(
                       report: _reportSlug,
@@ -334,6 +346,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               19 => const _CostCentersTab(),
               20 => const _BudgetReportTab(),
               22 => const _VatReturnTab(),
+              23 => const _StagnantStockTab(),
               _ => _ReconciliationCenterTab(
                 onOpenTab: _openOriginalTab,
               ),
@@ -368,6 +381,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     19 => 'cost-centers',
     20 => 'budgets',
     22 => 'vat-return',
+    23 => 'stagnant-stock',
     _ => 'reconciliation-center',
   };
 
@@ -377,6 +391,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
       'cost-centers' => 'accounting.costcenters.read',
       'budgets' => 'accounting.budgets.read',
       'fixed-assets' => 'accounting.fixedassets.read',
+      // The same grant the other stock reports answer to.
+      'stagnant-stock' => 'inventory.stock.read',
       _ => 'reports.$slug.read',
     };
     return user.can(permission);
@@ -1858,6 +1874,139 @@ class _SalesReportTab extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Stagnant inventory: the items nothing has moved, and the capital sitting in
+/// them. The window is a number of idle days counted back from the report date
+/// (the period's end), so the period's start neither shortens nor lengthens it.
+class _StagnantStockTab extends ConsumerWidget {
+  const _StagnantStockTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final period = ref.watch(periodProvider);
+    final days = ref.watch(stagnantDaysProvider);
+    final zero = ref.watch(stagnantZeroProvider);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return _RowsTab(
+      path: '/reports/stagnant-stock?to=${period.to}&days=$days'
+          '&excludeZero=${zero == 'SHOW' ? 'false' : 'true'}',
+      summary: {
+        'value': _t(context, 'قيمة الرصيد', 'Balance value'),
+        'items': _t(context, 'عدد الأصناف', 'Items'),
+        'negativeRows': _t(context, 'أرصدة سالبة', 'Negative balances'),
+      },
+      filters: [
+        _FilterChoice(
+          provider: stagnantDaysProvider,
+          label: _t(context, 'المدة بالأيام', 'Idle days'),
+          options: {
+            '30': _t(context, '30 يوم', '30 days'),
+            '60': _t(context, '60 يوم', '60 days'),
+            '90': _t(context, '90 يوم', '90 days'),
+            '180': _t(context, '180 يوم', '180 days'),
+            '365': _t(context, '365 يوم', '365 days'),
+          },
+        ),
+        const SizedBox(width: 12),
+        _FilterChoice(
+          provider: stagnantZeroProvider,
+          label: _t(context, 'الرصيد الصفري', 'Zero balance'),
+          options: {
+            'HIDE': _t(context, 'مستبعد', 'Hidden'),
+            'SHOW': _t(context, 'ظاهر', 'Shown'),
+          },
+        ),
+      ],
+      columns: [
+        ColumnSpec(
+          _t(context, 'كود الصنف', 'Item code'),
+          value: (r) => text(r, 'itemCode'),
+          emphasise: true,
+        ),
+        ColumnSpec(
+          _t(context, 'اسم الصنف', 'Item'),
+          value: (r) => arabic ? text(r, 'itemNameAr') : text(r, 'itemNameEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'الوحدة', 'Unit'),
+          value: (r) => text(r, 'unit'),
+        ),
+        ColumnSpec(
+          _t(context, 'الفرع', 'Branch'),
+          value: (r) =>
+              arabic ? text(r, 'branchNameAr') : text(r, 'branchNameEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'الرصيد الحالي', 'Balance'),
+          numeric: true,
+          value: (r) => formatAmount(asString(r['quantity'])),
+        ),
+        ColumnSpec(
+          _t(context, 'متوسط التكلفة', 'Unit cost'),
+          numeric: true,
+          value: (r) =>
+              r['unitCost'] == null ? '' : formatAmount(asString(r['unitCost'])),
+        ),
+        ColumnSpec(
+          _t(context, 'قيمة الرصيد', 'Balance value'),
+          numeric: true,
+          value: (r) =>
+              r['value'] == null ? '' : formatAmount(asString(r['value'])),
+        ),
+        ColumnSpec(
+          _t(context, 'آخر حركة', 'Last movement'),
+          value: (r) => _lastMovementLabel(context, r),
+        ),
+        ColumnSpec(
+          _t(context, 'نوع آخر حركة', 'Last movement kind'),
+          value: (r) => arabic
+              ? text(r, 'lastMovementTypeAr')
+              : text(r, 'lastMovementTypeEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'سعر آخر حركة', 'Last movement price'),
+          numeric: true,
+          value: (r) => r['lastMovementPrice'] == null
+              ? ''
+              : formatAmount(asString(r['lastMovementPrice'])),
+        ),
+        ColumnSpec(
+          _t(context, 'عمر الرصيد بالأيام', 'Age (days)'),
+          numeric: true,
+          value: (r) => r['ageDays']?.toString() ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'آخر جهة تعامل', 'Last party'),
+          value: (r) =>
+              arabic ? text(r, 'partyNameAr') : text(r, 'partyNameEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'المدة المطبقة', 'Applied days'),
+          numeric: true,
+          value: (r) => r['appliedDays']?.toString() ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'التكلفة تقديرية', 'Cost estimated'),
+          value: (r) => r['costEstimated'] == true
+              ? _t(context, 'نعم', 'Yes')
+              : _t(context, 'لا', 'No'),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the last-movement column says: the date of the movement, the opening
+/// balance that started the stock, or that nothing was ever recorded.
+String _lastMovementLabel(BuildContext context, Json row) {
+  final kind = text(row, 'lastMovementKind');
+  if (kind == 'MOVEMENT') return _dateLabel(context, text(row, 'lastMovementOn'));
+  if (kind == 'OPENING') {
+    return '${_t(context, 'رصيد افتتاحي', 'Opening balance')} '
+        '${_dateLabel(context, text(row, 'lastMovementOn'))}';
+  }
+  return _t(context, 'لا توجد حركة مسجلة', 'No movement recorded');
 }
 
 class _PurchasesReportTab extends ConsumerWidget {
