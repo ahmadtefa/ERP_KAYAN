@@ -644,6 +644,15 @@ try {
     $addonProof['companyId'] = $companyId
 
     # (1) an add-on package installs on the installed program
+    # The feed-mill pack declares the manufacturing pack as a requirement, so the
+    # pack it needs goes on first when the add-on Setup did not already leave it.
+    $ids = @()
+    try { $ids = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
+    $addonProof['listedBefore'] = $ids
+    if ($ids -notcontains 'manufacturing') {
+      $manufacturingPkg = New-AddonPackage (Join-Path $PWD 'addons/manufacturing') 'manufacturing' ''
+      $addonProof['manufacturingInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($manufacturingPkg)) }
+    }
     $feedMill = New-AddonPackage (Join-Path $PWD 'addons/feed-mill') 'feed-mill' ''
     $install = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($feedMill)) }
     $ids = @()
