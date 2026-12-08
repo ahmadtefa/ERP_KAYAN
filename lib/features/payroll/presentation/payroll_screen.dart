@@ -861,6 +861,15 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
             _arabic ? 'حساب البنك' : 'Bank account',
             maxLength: 64,
           ),
+        FieldSpec(
+          'phone',
+          _arabic ? 'رقم الواتساب' : 'WhatsApp number',
+          maxLength: 40,
+          nullWhenEmpty: editing,
+          helper: _arabic
+              ? 'لو تنبيهات واتساب مفعّلة، التنبيهات المهمة بتوصل على الرقم ده.'
+              : 'With WhatsApp alerts on, the important ones reach this number.',
+        ),
         if (editing)
           FieldSpec(
             'leaveDate',
@@ -882,6 +891,10 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
             'nationalId': text(values, 'nationalId').trim(),
           if (!editing && text(values, 'bankAccount').trim().isNotEmpty)
             'bankAccount': text(values, 'bankAccount').trim(),
+          if (text(values, 'phone').trim().isNotEmpty)
+            'phone': text(values, 'phone').trim()
+          else if (editing)
+            'phone': null,
           if (editing) 'leaveDate': leave.isEmpty ? null : leave,
           if (editing) 'status': leave.isEmpty ? 'ACTIVE' : 'LEFT',
         };

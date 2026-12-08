@@ -10,6 +10,8 @@ export type EmployeeInput = {
   code?: string; nameAr?: string; nameEn?: string; nationalId?: string; siNumber?: string; hireDate?: string;
   leaveDate?: string | null; status?: string; branchId?: string | null; costCenterId?: string | null;
   jobTitle?: string; bankAccount?: string;
+  /// The number the employee agreed to receive alerts on, if any.
+  phone?: string;
 };
 export type SalaryItemInput = { kind?: string; nameAr?: string; amount?: string | number; subjectToSI?: boolean; subjectToTax?: boolean };
 export type SalaryInput = { effectiveFrom?: string; basic?: string | number; coveredBySI?: boolean; coveredByTax?: boolean; items?: SalaryItemInput[] };
@@ -22,7 +24,7 @@ export type SettingsInput = {
 type EmployeeRow = {
   id: string; code: string; nameAr: string; nameEn: string | null; nationalId: string | null; siNumber: string | null;
   hireDate: Date; leaveDate: Date | null; status: string; branchId: string | null; costCenterId: string | null;
-  jobTitle: string | null; bankAccount: string | null;
+  jobTitle: string | null; bankAccount: string | null; phone: string | null;
 };
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const dec = (v: Prisma.Decimal.Value, p = 4) => new Prisma.Decimal(v).toFixed(p);
@@ -42,6 +44,7 @@ export class HrService {
       nationalId: personal ? r.nationalId : maskTail(r.nationalId),
       siNumber: personal ? r.siNumber : maskTail(r.siNumber),
       bankAccount: personal ? r.bankAccount : maskTail(r.bankAccount),
+      phone: r.phone ?? null,
       personalDataHidden: !personal,
     };
   }
@@ -101,11 +104,12 @@ export class HrService {
       const id = randomUUID();
       try {
         await this.prisma.$executeRaw(Prisma.sql`
-          INSERT INTO hr_employees (id,"companyId",code,"nameAr","nameEn","nationalId","siNumber","hireDate","branchId","costCenterId","jobTitle","bankAccount","createdBy")
+          INSERT INTO hr_employees (id,"companyId",code,"nameAr","nameEn","nationalId","siNumber","hireDate","branchId","costCenterId","jobTitle","bankAccount","phone","createdBy")
           VALUES (${id}::uuid, ${companyId}::uuid, ${code}, ${nameAr}, ${this.text(input.nameEn, 'nameEn', 160, false)},
                   ${nationalId(input.nationalId)}, ${this.text(input.siNumber, 'siNumber', 32, false)}, ${hireDate}::date,
                   ${input.branchId ?? null}::uuid, ${input.costCenterId ?? null}::uuid,
-                  ${this.text(input.jobTitle, 'jobTitle', 120, false)}, ${this.text(input.bankAccount, 'bankAccount', 64, false)}, ${userId}::uuid)`);
+                  ${this.text(input.jobTitle, 'jobTitle', 120, false)}, ${this.text(input.bankAccount, 'bankAccount', 64, false)},
+                  ${this.text(input.phone, 'phone', 40, false)}, ${userId}::uuid)`);
       } catch (error) {
         if (String((error as Error).message).includes('hr_employees_code')) throw new HrError('HR_EMPLOYEE_CODE_DUPLICATE', 'An employee with that code already exists', { code });
         throw error;
@@ -147,6 +151,7 @@ export class HrService {
           "branchId" = ${branchId ?? null}::uuid, "costCenterId" = ${costCenterId ?? null}::uuid,
           "jobTitle" = ${input.jobTitle !== undefined ? this.text(input.jobTitle, 'jobTitle', 120, false) : cur.jobTitle},
           "bankAccount" = ${input.bankAccount !== undefined ? this.text(input.bankAccount, 'bankAccount', 64, false) : cur.bankAccount},
+          phone = ${input.phone !== undefined ? this.text(input.phone, 'phone', 40, false) : cur.phone},
           "updatedAt" = now()
          WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
       await this.audit.record({ companyId, userId, action: 'UPDATE', entity: 'hr_employees', entityId: id, after: { status } });

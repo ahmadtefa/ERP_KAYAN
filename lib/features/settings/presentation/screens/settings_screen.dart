@@ -18,6 +18,7 @@ import '../widgets/reorder_settings_card.dart';
 import '../widgets/smart_alerts_settings_card.dart';
 import '../widgets/customer_classification_settings_card.dart';
 import '../widgets/sale_price_suggestion_settings_card.dart';
+import '../widgets/whatsapp_settings_card.dart';
 import '../widgets/daily_summary_settings_card.dart';
 import '../widgets/search_index_card.dart';
 import '../widgets/text_scale_card.dart';
@@ -149,6 +150,7 @@ class SettingsScreen extends ConsumerWidget {
         const DailySummarySettingsCard(),
         const CustomerClassificationSettingsCard(),
         const SalePriceSuggestionSettingsCard(),
+        const WhatsappSettingsCard(),
         const SearchIndexCard(),
         const SizedBox(height: 16),
         Card(
