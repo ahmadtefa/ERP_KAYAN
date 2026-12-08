@@ -7,10 +7,35 @@ const PERMISSIONS = [
   { id: 'p4', code: 'admin.roles.manage' },
 ];
 
-function build(existing: Array<{ code: string; deletedAt?: Date | null }> = []) {
+function build(
+  existing: Array<{ code: string; deletedAt?: Date | null }> = [],
+  // What the installation's permission catalogue holds when the program starts.
+  // A company created by an older build has only the codes of that build.
+  initial: Array<{ id: string; code: string }> = PERMISSIONS,
+) {
   const created: Array<{ data: Record<string, unknown> }> = [];
+  const catalogue = [...initial];
   const prisma = {
-    permission: { findMany: jest.fn().mockResolvedValue(PERMISSIONS) },
+    permission: {
+      findMany: jest.fn(async (args?: {
+        where?: { code?: { in?: string[] } };
+        select?: { code?: boolean; id?: boolean };
+      }) => {
+        const wanted = args?.where?.code?.in;
+        const rows = wanted ? catalogue.filter((row) => wanted.includes(row.code)) : catalogue;
+        if (args?.select?.code && !args?.select?.id) return rows.map((row) => ({ code: row.code }));
+        return rows;
+      }),
+      createMany: jest.fn(async ({ data }: { data: Array<{ code: string }> }) => {
+        let count = 0;
+        for (const row of data) {
+          if (catalogue.some((known) => known.code === row.code)) continue;
+          catalogue.push({ id: `p-${row.code}`, code: row.code });
+          count += 1;
+        }
+        return { count };
+      }),
+    },
     company: { findMany: jest.fn().mockResolvedValue([{ id: 'company-1' }]) },
     role: {
       findMany: jest.fn().mockResolvedValue(existing),
@@ -21,12 +46,12 @@ function build(existing: Array<{ code: string; deletedAt?: Date | null }> = []) 
     },
   };
   const service = new RoleCatalogueBootstrap(prisma as never);
-  return { service, prisma, created };
+  return { service, prisma, created, catalogue };
 }
 
 describe('role catalogue at start-up', () => {
   it('adds the missing roles to an installation that only has ADMIN and ACCOUNTANT', async () => {
-    const { service, created } = build([
+    const { service, created, prisma } = build([
       { code: 'ADMIN' },
       { code: 'ACCOUNTANT' },
     ]);
@@ -34,6 +59,10 @@ describe('role catalogue at start-up', () => {
 
     expect(result.companies).toBe(1);
     expect(result.created).toBeGreaterThanOrEqual(15);
+    // The fixture's catalogue holds four codes; the program's holds every code
+    // it ships, so the missing ones are written before the roles are built.
+    const written = prisma.permission.createMany.mock.calls[0][0].data as Array<{ code: string }>;
+    expect(written.map((row) => row.code)).not.toContain('dashboard.view');
     expect(created.map((row) => row.data.code)).not.toContain('ADMIN');
     expect(created.map((row) => row.data.code)).not.toContain('ACCOUNTANT');
     expect(created.map((row) => row.data.code)).toContain('SALES_MANAGER');
@@ -42,14 +71,13 @@ describe('role catalogue at start-up', () => {
   });
 
   it('gives each new role only permissions that exist in the catalogue', async () => {
-    const { service, created } = build();
+    const { service, created, catalogue } = build();
     await service.ensureAllCompanies();
-    const known = new Set(PERMISSIONS.map((row) => row.code));
+    const knownIds = new Set(catalogue.map((row) => row.id));
     for (const row of created) {
       const permissions = row.data.rolePermissions as { create: Array<{ permissionId: string }> };
       for (const grant of permissions.create) {
-        const code = PERMISSIONS.find((permission) => permission.id === grant.permissionId)?.code;
-        expect(code && known.has(code)).toBe(true);
+        expect(knownIds.has(grant.permissionId)).toBe(true);
       }
     }
   });
@@ -64,6 +92,33 @@ describe('role catalogue at start-up', () => {
     // The second pass creates the remaining roles, then a third pass creates none.
     const afterSecond = prisma.role.create.mock.calls.length;
     expect(afterSecond).toBeGreaterThanOrEqual(firstCallCount);
+  });
+
+  it('writes the permissions a newer build added before it creates the roles that grant them', async () => {
+    // An installation created by an older build: its catalogue stops at what
+    // that build shipped. Everything added since is absent, so a role that
+    // needs one of the new codes would be created holding nothing.
+    const { service, prisma, catalogue, created } = build([], [
+      { id: 'p-dash', code: 'dashboard.view' },
+    ]);
+
+    const result = await service.ensureAllCompanies();
+
+    expect(result.created).toBeGreaterThan(0);
+    expect(prisma.permission.createMany).toHaveBeenCalledTimes(1);
+    const written = prisma.permission.createMany.mock.calls[0][0].data as Array<{ code: string }>;
+    expect(written.map((row) => row.code)).toContain('pos.device');
+    expect(written.map((row) => row.code)).not.toContain('dashboard.view');
+    // The rows are there before the roles are built, so a new permission is
+    // granted in the same pass instead of waiting for the next start-up.
+    const ids = new Set(catalogue.map((row) => row.id));
+    const grants = created.flatMap(
+      (row) => (row.data.rolePermissions as { create: Array<{ permissionId: string }> }).create,
+    );
+    expect(grants.length).toBeGreaterThan(0);
+    for (const grant of grants) {
+      expect(ids.has(grant.permissionId)).toBe(true);
+    }
   });
 
   it('does nothing when the permission catalogue has not been seeded yet', async () => {

@@ -43,6 +43,25 @@ export class RoleCatalogueBootstrap implements OnApplicationBootstrap {
     });
   }
 
+  /// A permission added by a newer build is missing from an older installation:
+  /// the catalogue is written when a company is created and never again, so an
+  /// upgraded database silently lacks everything added since. That is not a
+  /// cosmetic gap - the role that grants such a permission is created holding
+  /// nothing, and the account it belongs to is refused every route it has.
+  private async syncPermissionCatalogue(): Promise<void> {
+    const existing = await this.prisma.permission.findMany({ select: { code: true } });
+    const known = new Set(existing.map((row) => row.code));
+    const missing = PERMISSIONS.filter(([code]) => !known.has(code));
+    if (missing.length === 0) return;
+    await this.prisma.permission.createMany({
+      data: missing.map(([code, nameEn, nameAr, module]) => ({ code, nameEn, nameAr, module })),
+      skipDuplicates: true,
+    });
+    this.logger.log(
+      `Permission catalogue: added ${missing.length} permission(s) this installation was missing`,
+    );
+  }
+
   /// Adds any missing catalogue role to every company. The manual sync
   /// endpoint calls this too, so two calls at once share one pass.
   ensureAllCompanies(): Promise<{ created: number; companies: number }> {
@@ -54,6 +73,7 @@ export class RoleCatalogueBootstrap implements OnApplicationBootstrap {
   }
 
   private async ensure(): Promise<{ created: number; companies: number }> {
+    await this.syncPermissionCatalogue();
     const permissions = await this.prisma.permission.findMany({
       select: { id: true, code: true },
     });

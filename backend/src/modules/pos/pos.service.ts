@@ -9,6 +9,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { badgeHash } from '../../common/security/badge-code';
 import { APP_VERSION, compareVersions, tillTooOldMessage } from '../../common/version';
 import { AuthService } from '../auth/auth.service';
+import { PERMISSIONS } from '../../../prisma/permissions';
 import { ROLE_CATALOGUE } from '../../../prisma/role-catalogue';
 import { CashVouchersService } from '../cash/cash-vouchers.service';
 import { StockDocumentsService } from '../inventory/stock-documents.service';
@@ -218,17 +219,24 @@ export class PosService {
   private readonly cashierThrottle = new CashierThrottle();
 
   private async ensureDeviceRole(companyId: string): Promise<{ id: string } | null> {
+    const definition = ROLE_CATALOGUE.find((entry) => entry.code === POS_DEVICE_ROLE);
+    if (!definition) return null;
+    // The permission row has to exist before it can be granted. A company whose
+    // setup ran on an older build never received a permission added since, and
+    // the role would then be created holding nothing at all - a till that pairs
+    // and is then refused every route it has.
+    await this.ensurePermissionRows(definition.permissions);
+    const permissionIds = await this.permissionIds(definition.permissions);
     const found = await this.prisma.role.findFirst({
       where: { companyId, code: POS_DEVICE_ROLE, deletedAt: null },
       select: { id: true },
     });
-    if (found) return found;
-    const definition = ROLE_CATALOGUE.find((entry) => entry.code === POS_DEVICE_ROLE);
-    if (!definition) return null;
-    const permissions = await this.prisma.permission.findMany({
-      where: { code: { in: [...definition.permissions] } },
-      select: { id: true },
-    });
+    if (found) {
+      // Repair, do not replace: a role created before its permission existed
+      // keeps its holders and gains only what the catalogue says it must have.
+      await this.grantMissingPermissions(found.id, permissionIds);
+      return found;
+    }
     return this.prisma.role.create({
       data: {
         companyId,
@@ -239,9 +247,48 @@ export class PosService {
         descriptionAr: definition.descriptionAr,
         category: definition.category,
         isSystem: true,
-        rolePermissions: { create: permissions.map((permission) => ({ permissionId: permission.id })) },
+        rolePermissions: { create: permissionIds.map((permissionId) => ({ permissionId })) },
       },
       select: { id: true },
+    });
+  }
+
+  /// Writes the catalogue rows this role needs when the installation is older
+  /// than the catalogue. Names come from the program, never from the caller.
+  private async ensurePermissionRows(codes: readonly string[]): Promise<void> {
+    const known = await this.prisma.permission.findMany({
+      where: { code: { in: [...codes] } },
+      select: { code: true },
+    });
+    const have = new Set(known.map((row) => row.code));
+    const missing = PERMISSIONS.filter(([code]) => codes.includes(code) && !have.has(code));
+    if (missing.length === 0) return;
+    await this.prisma.permission.createMany({
+      data: missing.map(([code, nameEn, nameAr, module]) => ({ code, nameEn, nameAr, module })),
+      skipDuplicates: true,
+    });
+  }
+
+  private async permissionIds(codes: readonly string[]): Promise<string[]> {
+    const rows = await this.prisma.permission.findMany({
+      where: { code: { in: [...codes] } },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  private async grantMissingPermissions(roleId: string, permissionIds: readonly string[]): Promise<void> {
+    if (permissionIds.length === 0) return;
+    const held = await this.prisma.rolePermission.findMany({
+      where: { roleId },
+      select: { permissionId: true },
+    });
+    const have = new Set(held.map((row) => row.permissionId));
+    const missing = permissionIds.filter((permissionId) => !have.has(permissionId));
+    if (missing.length === 0) return;
+    await this.prisma.rolePermission.createMany({
+      data: missing.map((permissionId) => ({ roleId, permissionId })),
+      skipDuplicates: true,
     });
   }
 
