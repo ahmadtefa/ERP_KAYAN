@@ -363,6 +363,9 @@ export const TABLES: TableSpec[] = [
   // A till return keeps the money it handed back and the credit note it became.
   { model: 'posReturn', scope: 'company' },
   { model: 'documentSequence', scope: 'company' },
+  // Every message the program sent an employee: it is the shop's own record of
+  // what left the machine, so a restored company keeps it.
+  { model: 'whatsAppMessage', scope: 'company' },
   { model: 'auditLog', scope: 'company' },
 ];
 
