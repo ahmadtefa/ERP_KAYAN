@@ -366,8 +366,10 @@ void main() {
       route: AppRoutes.dashboard,
       child: const DashboardScreen(),
     );
-    expect(find.text('150,000'), findsOneWidget);
-    expect(find.text('90,000'), findsOneWidget);
+    // The cards now carry the figures before tax, so these are the pre-tax
+    // sales and purchases of the fixture, not the tax-inclusive totals.
+    expect(find.text('130,435'), findsOneWidget);
+    expect(find.text('78,261'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/dashboard_ar.png'),
