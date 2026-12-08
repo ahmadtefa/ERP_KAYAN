@@ -958,14 +958,6 @@ jobs:
             exit 1
           fi
 
-          echo "Running the delivery acceptance cycle (checklist step 5: purchase, sale, return, trial balance)..."
-          if ! ADMIN_USERNAME=ci-admin ADMIN_PASSWORD=CI-only-Admin-Password-12345 python ../scripts/ci-diagnose.py bash -o pipefail -c 'node scripts/scenario-acceptance-cycle.mjs http://127.0.0.1:3000/api/v1 | tee /tmp/kayan-acceptance-cycle.log'; then
-            echo "::group::API logs after acceptance cycle failure"
-            cat /tmp/kayan-regressions-api.log
-            echo "::endgroup::"
-            exit 1
-          fi
-
           echo "Running the concurrent-vouchers scenario..."
           if ! ADMIN_USERNAME=ci-admin ADMIN_PASSWORD=CI-only-Admin-Password-12345 python ../scripts/ci-diagnose.py bash -o pipefail -c 'node scripts/scenario-concurrent-vouchers.mjs http://127.0.0.1:3000/api/v1 | tee /tmp/kayan-concurrent-vouchers.log'; then
             echo "::group::API logs after concurrent-vouchers scenario failure"
@@ -981,6 +973,41 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
+      # The checklist's step 5 is absolute: it opens cash and stock, then every
+      # figure it names is the whole company's. Run on the shared database it
+      # would be refused at its own opening balance (a scenario above already
+      # posted one) and would then be reading another scenario's books. So it
+      # gets a database nothing else has touched, and its own server on it.
+      - name: Run the delivery acceptance cycle on a clean database
+        env:
+          CYCLE_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/erp_kayan_acceptance_cycle?schema=public
+          KAYAN_SEED_ACCOUNT_CODE_SCHEME: LEGACY
+        run: |
+          node -e "const {Client}=require('pg');(async()=>{const c=new Client({connectionString:'postgresql://ci:ci@127.0.0.1:5432/postgres'});await c.connect();await c.query('CREATE DATABASE erp_kayan_acceptance_cycle');await c.end();console.log('acceptance database created');})().catch((e)=>{console.error(e);process.exit(1)})"
+          DATABASE_URL="$CYCLE_DATABASE_URL" node scripts/apply-migrations.mjs
+          DATABASE_URL="$CYCLE_DATABASE_URL" npx ts-node prisma/seed.ts
+          DATABASE_URL="$CYCLE_DATABASE_URL" PORT=3010 npm run start:prod > /tmp/kayan-acceptance-api.log 2>&1 &
+          API_PID=$!
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:3010/api/v1/health > /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if ! curl -fsS http://127.0.0.1:3010/api/v1/health > /dev/null; then
+            echo "::group::API logs after acceptance server failed to start"
+            cat /tmp/kayan-acceptance-api.log
+            echo "::endgroup::"
+            exit 1
+          fi
+          if ! ADMIN_USERNAME=ci-admin ADMIN_PASSWORD=CI-only-Admin-Password-12345 python ../scripts/ci-diagnose.py bash -o pipefail -c 'node scripts/scenario-acceptance-cycle.mjs http://127.0.0.1:3010/api/v1 | tee /tmp/kayan-acceptance-cycle.log'; then
+            echo "::group::API logs after acceptance cycle failure"
+            cat /tmp/kayan-acceptance-api.log
+            echo "::endgroup::"
+            exit 1
+          fi
+
       # Same reason as the backend job: the per-scenario totals are the
       # evidence a run can be read without the log host.
       - name: Record scenario totals
