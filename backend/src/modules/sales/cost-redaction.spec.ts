@@ -170,6 +170,9 @@ describe('cost redaction - operations sales report', () => {
     };
     const prisma = {
       salesInvoice: { findMany: jest.fn().mockResolvedValue([row]) },
+      // The period's default end date is the company's own day, so the report
+      // reads the company row once; no timezone row means the default zone.
+      $queryRaw: jest.fn().mockResolvedValue([]),
     };
     const service = new OperationsReportsService(prisma as never);
 
