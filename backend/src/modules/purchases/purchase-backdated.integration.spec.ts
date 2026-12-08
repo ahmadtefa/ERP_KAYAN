@@ -241,6 +241,23 @@ type PostedWarning = { code: string; message: string; messageAr: string; params:
 
     await seedSaleDraft(db);
     await sales.post(COMPANY, USER, SALE);
+
+    // Posting stamps a movement with the day it was posted, which is the real
+    // clock and therefore different on every run. That stamping is what the
+    // warning is about, but a test cannot assert a date it does not control, so
+    // the two documents that stand for "the past" get their movements back on
+    // their own dates: the scenario under test is a database whose history sits
+    // before the invoice being posted.
+    await db.query(
+      `UPDATE stock_movements SET "movementDate" = DATE '2026-11-01'
+        WHERE "referenceType" = 'PURCHASE_INVOICE' AND "referenceId" = $1`,
+      [first.id],
+    );
+    await db.query(
+      `UPDATE stock_movements SET "movementDate" = DATE '2026-11-05'
+        WHERE "referenceType" = 'SALES_INVOICE' AND "referenceId" = $1`,
+      [SALE],
+    );
     return { purchases, sales };
   }
 
@@ -319,7 +336,9 @@ type PostedWarning = { code: string; message: string; messageAr: string; params:
       [COMPANY, BRANCH, ITEM],
     );
     expect(Number(shelf.quantity)).toBe(18);
-    expect(Number(shelf.value)).toBe(220);
+    // 8 left at the frozen cost of 10 is 80, plus the 10 that came in at 20 is
+    // 200: the shelf is worth 280 because the sale was not re-costed.
+    expect(Number(shelf.value)).toBe(280);
   });
 
   it('says nothing when the invoice is the latest thing to happen to its items', async () => {
