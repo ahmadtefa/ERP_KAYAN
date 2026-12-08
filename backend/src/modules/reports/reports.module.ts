@@ -6,6 +6,7 @@ import { PrismaModule } from '../../common/prisma/prisma.module';
 import { CompanyAggregateVisibilityInterceptor } from '../../common/auth/company-aggregate-visibility';
 import { BranchReportScopeGuard } from '../../common/auth/branch-report-scope.guard';
 import { AgingService } from './aging.service';
+import { ItemProfitService } from './item-profit.service';
 import { FinancialStatementsService } from './financial-statements.service';
 import { OperationsReportsService } from './operations-reports.service';
 import { VatReturnService } from './vat-return.service';
@@ -29,6 +30,7 @@ import { StagnantInventoryService } from './stagnant-inventory.service';
     PartyReconciliationService,
     ReconciliationCenterService,
     StagnantInventoryService,
+    ItemProfitService,
   ],
   // The exporter renders the same numbers as files, so it reads the same
   // service rather than re-deriving them.
@@ -40,6 +42,7 @@ import { StagnantInventoryService } from './stagnant-inventory.service';
     VatReturnService,
     PartyReconciliationService,
     StagnantInventoryService,
+    ItemProfitService,
   ],
 })
 export class ReportsModule {}

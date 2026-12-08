@@ -23,6 +23,7 @@ import { redactPriceFields } from '../../common/auth/price-redaction';
 import { BudgetsService } from '../accounting/budgets.service';
 import { AgingService } from './aging.service';
 import { StagnantInventoryService } from './stagnant-inventory.service';
+import { ItemProfitService } from './item-profit.service';
 import { FinancialStatementsService } from './financial-statements.service';
 import {
   AgingQueryDto,
@@ -64,6 +65,7 @@ export class ReportsController {
     private readonly reconciliation: PartyReconciliationService,
     private readonly reconciliationCenter: ReconciliationCenterService,
     private readonly stagnant: StagnantInventoryService,
+    private readonly itemProfit: ItemProfitService,
   ) {}
 
   @Get('reconciliation-center')
@@ -241,6 +243,34 @@ export class ReportsController {
         movementType: query.movementType,
       },
       canReadCost(user),
+    );
+  }
+
+  @Get('item-profit')
+  @RequirePermissions('reports.item-profit.read')
+  itemProfitReport(
+    @CurrentUser() user: AuthUser,
+    @Query()
+    query: {
+      from?: string;
+      to?: string;
+      branchId?: string;
+      warehouseId?: string;
+      customerId?: string;
+      includeStopped?: string;
+    },
+  ) {
+    return this.itemProfit.report(
+      user.companyId,
+      {
+        from: query.from,
+        to: query.to,
+        branchId: query.branchId,
+        warehouseId: query.warehouseId,
+        customerId: query.customerId,
+        includeStopped: query.includeStopped === 'true',
+      },
+      { canSeeCost: canReadCost(user) },
     );
   }
 

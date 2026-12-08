@@ -123,7 +123,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     'cash', 'outstanding-invoices', 'expenses', 'income',
     'receivables-reconciliation', 'payables-reconciliation', 'fixed-assets',
     'cost-centers', 'budgets', 'reconciliation-center', 'vat-return',
-    'stagnant-stock', 'receivables-aging',
+    'stagnant-stock', 'receivables-aging', 'item-profit',
   ];
 
   @override
@@ -237,6 +237,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               Tab(text: _t(context, 'إقرار القيمة المضافة', 'VAT return')),
               Tab(text: _t(context, 'المخزون الراكد', 'Stagnant inventory')),
               Tab(text: _t(context, 'تقرير الأعمار', 'Aging report')),
+              Tab(text: _t(context, 'ربح الأصناف', 'Item profit')),
             ].asMap().entries
                 .where((entry) => _visibleTabs.contains(entry.key))
                 .map((entry) => entry.value)
@@ -349,6 +350,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               22 => const _VatReturnTab(),
               23 => const _StagnantStockTab(),
               24 => const _AgingTab(),
+              25 => const _ItemProfitTab(),
               _ => _ReconciliationCenterTab(
                 onOpenTab: _openOriginalTab,
               ),
@@ -385,6 +387,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     22 => 'vat-return',
     23 => 'stagnant-stock',
     24 => 'receivables-aging',
+    25 => 'item-profit',
     _ => 'reconciliation-center',
   };
 
@@ -1014,12 +1017,16 @@ class _RowsTab extends ConsumerWidget {
     required this.columns,
     this.summary = const {},
     this.filters = const [],
+    this.note,
   });
 
   final String path;
   final List<ColumnSpec> columns;
   final Map<String, String> summary;
   final List<Widget> filters;
+  /// A sentence the report owes the reader under the table - what a total
+  /// leaves out, for instance - or null when there is nothing to say.
+  final String? Function(Json data)? note;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1061,6 +1068,17 @@ class _RowsTab extends ConsumerWidget {
             Expanded(
               child: RecordsTable(rows: rows, columns: columns),
             ),
+            if (note != null && (note!(data) ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    note!(data)!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ),
           ],
         );
       },
@@ -3147,5 +3165,115 @@ class _AgingInvoices extends ConsumerWidget {
         },
       ),
     );
+  }
+}
+
+/// Which items earned and which were given away, over a period.
+///
+/// A reader who may see profit reads it by margin; a reader who may not reads
+/// it by what sold. Either way the items whose cost the books never recorded
+/// sit at the bottom, out of the totals, and the line under the table says how
+/// much revenue the totals are leaving out.
+class _ItemProfitTab extends ConsumerWidget {
+  const _ItemProfitTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final period = ref.watch(periodProvider);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return _RowsTab(
+      path: '/reports/item-profit?from=${period.from}&to=${period.to}',
+      summary: {
+        'revenue': _t(context, 'الإيراد قبل الضريبة', 'Revenue before tax'),
+        'cost': _t(context, 'التكلفة', 'Cost'),
+        'margin': _t(context, 'الهامش', 'Margin'),
+        'marginPercent': _t(context, 'نسبة الهامش', 'Margin %'),
+        'items': _t(context, 'عدد الأصناف', 'Items'),
+      },
+      columns: [
+        ColumnSpec(
+          _t(context, 'كود الصنف', 'Item code'),
+          value: (r) => text(r, 'code'),
+          emphasise: true,
+        ),
+        ColumnSpec(
+          _t(context, 'اسم الصنف', 'Item'),
+          value: (r) => arabic ? text(r, 'nameAr') : text(r, 'nameEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'الوحدة', 'Unit'),
+          value: (r) => text(r, 'unit'),
+        ),
+        ColumnSpec(
+          _t(context, 'الكمية المبيعة', 'Quantity sold'),
+          numeric: true,
+          value: (r) => asString(r['quantity']) ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'الإيراد قبل الضريبة', 'Revenue before tax'),
+          numeric: true,
+          value: (r) => formatAmount(asString(r['revenue'])),
+        ),
+        ColumnSpec(
+          _t(context, 'الضريبة المستخرجة', 'Tax inside'),
+          numeric: true,
+          value: (r) =>
+              r['tax'] == null ? '' : formatAmount(asString(r['tax'])),
+        ),
+        ColumnSpec(
+          _t(context, 'التكلفة', 'Cost'),
+          numeric: true,
+          value: (r) =>
+              r['cost'] == null ? '—' : formatAmount(asString(r['cost'])),
+        ),
+        ColumnSpec(
+          _t(context, 'الهامش', 'Margin'),
+          numeric: true,
+          value: (r) =>
+              r['margin'] == null ? '—' : formatAmount(asString(r['margin'])),
+        ),
+        ColumnSpec(
+          _t(context, 'نسبة الهامش', 'Margin %'),
+          numeric: true,
+          value: (r) => r['marginPercent'] == null
+              ? _t(context, 'مش محسوبة', 'Not computed')
+              : '${formatAmount(asString(r['marginPercent']))}%',
+        ),
+        ColumnSpec(
+          _t(context, 'عدد الحركات', 'Movements'),
+          numeric: true,
+          value: (r) => r['movements']?.toString() ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'تنبيه', 'Alert'),
+          value: (r) => _alertLabel(context, r),
+        ),
+      ],
+      note: (data) {
+        final excluded = data['excluded'] is Map
+            ? Map<String, dynamic>.from(data['excluded'] as Map)
+            : const <String, dynamic>{};
+        final count = asString(excluded['items']) ?? '0';
+        if (count == '0') return null;
+        final revenue = formatAmount(asString(excluded['revenue']));
+        final quantity = asString(excluded['quantity']) ?? '';
+        return arabic
+            ? 'عدد الأصناف المستبعدة: $count، وإجمالي إيرادهم المستبعد قبل الضريبة: '
+                '$revenue، ومجموع أرصدتهم الكمية: $quantity. تكلفة الأصناف دي مش مسجلة، '
+                'فمش داخلة في الإجماليات.'
+            : 'Items left out of the totals: $count, their excluded revenue before '
+                'tax: $revenue, their quantity: $quantity. Their cost is not '
+                'recorded, so they are not in the totals.';
+      },
+    );
+  }
+
+  String _alertLabel(BuildContext context, Json row) {
+    return switch (asString(row['alert'])) {
+      'BELOW_COST' => _t(context, 'أقل من التكلفة', 'Below cost'),
+      'ZERO_REVENUE' => _t(context, 'إيراد صفر', 'No revenue'),
+      'COST_UNKNOWN' => _t(context, 'تكلفة مش مسجلة', 'Cost not recorded'),
+      _ => '',
+    };
   }
 }

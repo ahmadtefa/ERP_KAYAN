@@ -78,6 +78,7 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['reports.cash-flow.read', 'View cash flow report', 'عرض تقرير cash flow', 'reports'],
   ['reports.receivables-aging.read', 'View receivables aging report', 'عرض تقرير receivables aging', 'reports'],
   ['reports.payables-aging.read', 'View payables aging report', 'عرض تقرير payables aging', 'reports'],
+  ['reports.item-profit.read', 'View item profit report', 'عرض تقرير ربح الأصناف', 'reports'],
   ['reports.account-ledger.read', 'View account ledger report', 'عرض تقرير account ledger', 'reports'],
   ['reports.sales.read', 'View sales report', 'عرض تقرير sales', 'reports'],
   ['reports.purchases.read', 'View purchases report', 'عرض تقرير purchases', 'reports'],
