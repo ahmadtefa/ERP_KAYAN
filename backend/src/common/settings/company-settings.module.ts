@@ -62,6 +62,11 @@ export interface CompanySettings {
   dailySummaryAfterShiftClose: boolean;
   dailySummaryTopItems: number;
   dailySummaryTopDebtors: number;
+  /// How a customer is described, and the two lengths of time behind it.
+  customerClassificationEnabled: boolean;
+  customerOverdueDays: number;
+  customerDormantDays: number;
+  customerClassificationReason: boolean;
 }
 
 /// The company's own policies, in one place.
@@ -266,6 +271,15 @@ export class CompanySettingsService {
       if (dto.dailySummaryTopDebtors !== undefined) {
         data.dailySummaryTopDebtors = this.count(dto.dailySummaryTopDebtors, 'dailySummaryTopDebtors', 1, 20);
       }
+      for (const field of ['customerClassificationEnabled', 'customerClassificationReason'] as const) {
+        if (dto[field] !== undefined) data[field] = this.flag(dto[field], field);
+      }
+      if (dto.customerOverdueDays !== undefined) {
+        data.customerOverdueDays = this.count(dto.customerOverdueDays, 'customerOverdueDays', 1, 365);
+      }
+      if (dto.customerDormantDays !== undefined) {
+        data.customerDormantDays = this.count(dto.customerDormantDays, 'customerDormantDays', 7, 730);
+      }
 
       const updated = await tx.companySetting.upsert({
         where: { companyId },
@@ -368,6 +382,10 @@ export class CompanySettingsService {
     dailySummaryAfterShiftClose?: boolean;
     dailySummaryTopItems?: number;
     dailySummaryTopDebtors?: number;
+    customerClassificationEnabled?: boolean;
+    customerOverdueDays?: number;
+    customerDormantDays?: number;
+    customerClassificationReason?: boolean;
   }): CompanySettings & { companyId: string } {
     return {
       companyId: row.companyId,
@@ -404,6 +422,10 @@ export class CompanySettingsService {
       dailySummaryAfterShiftClose: row.dailySummaryAfterShiftClose !== false,
       dailySummaryTopItems: row.dailySummaryTopItems ?? 5,
       dailySummaryTopDebtors: row.dailySummaryTopDebtors ?? 1,
+      customerClassificationEnabled: row.customerClassificationEnabled !== false,
+      customerOverdueDays: row.customerOverdueDays ?? 30,
+      customerDormantDays: row.customerDormantDays ?? 90,
+      customerClassificationReason: row.customerClassificationReason !== false,
     };
   }
 }

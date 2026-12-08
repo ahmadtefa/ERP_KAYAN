@@ -25,6 +25,7 @@ import '../../../data/presentation/widgets/list_export_actions.dart';
 import '../../../data/presentation/widgets/master_data_backup_actions.dart';
 import '../../presentation/widgets/party_statement_dialog.dart';
 import '../customer_terms.dart';
+import '../providers/customer_classification_provider.dart';
 import '../providers/party_providers.dart';
 import '../../../../core/text/search_text.dart';
 
@@ -45,6 +46,9 @@ class PartiesScreen extends ConsumerStatefulWidget {
 
 class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   String _query = '';
+  /// Which classification the customer list is narrowed to; null is all of
+  /// them. Only customers have one.
+  String? _classFilter;
   Timer? _searchTimer;
   bool _busy = false;
   final _exitRelay = DraftExitRelay();
@@ -278,6 +282,12 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     final l10n = context.l10n;
     final async = ref.watch(_provider);
     final title = _isCustomer ? l10n.customers : l10n.suppliers;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    // The classification is a report permission, so it appears only for a
+    // person the server would answer: no data means no filter and no column.
+    final classification = _isCustomer
+        ? ref.watch(customerClassificationProvider).asData?.value
+        : null;
 
     return ModuleScaffold(
       title: title,
@@ -308,6 +318,12 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               });
             },
           ),
+          if (classification != null && !classification.isEmpty)
+            _ClassificationFilter(
+              value: _classFilter,
+              arabic: isArabic,
+              onChanged: (value) => setState(() => _classFilter = value),
+            ),
           if (_canCreate)
             FilledButton.icon(
               onPressed: _busy ? null : () => _save(),
@@ -329,7 +345,10 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         onRetry: () => ref.read(_provider.notifier).reload(),
         isEmpty: (rows) => _filter(rows).isEmpty,
         emptyMessage: _isCustomer ? l10n.noCustomers : l10n.noSuppliers,
-        data: (rows) => _withMore(rows, RecordsTable(
+        data: (rows) => _body(
+          rows,
+          classification,
+          _withMore(rows, RecordsTable(
           rows: _filter(rows),
           columns: [
             ColumnSpec(
@@ -350,6 +369,26 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                 numeric: true,
                 value: (r) => formatAmount(asString(r['creditLimit'])),
               ),
+            if (classification != null && !classification.isEmpty) ...[
+              ColumnSpec(
+                isArabic ? 'التصنيف' : 'Classification',
+                value: (r) => customerClassLabel(
+                  classification.classOf(text(r, 'id')),
+                  isArabic,
+                ),
+                tone: (r) => switch (classification.classOf(text(r, 'id'))) {
+                  'OVERDUE' => AppTone.danger,
+                  'DORMANT' => AppTone.warning,
+                  'REGULAR' => AppTone.success,
+                  _ => AppTone.neutral,
+                },
+              ),
+              ColumnSpec(
+                isArabic ? 'أيام التأخر' : 'Days overdue',
+                numeric: true,
+                value: (r) => '${classification.daysOverdueOf(text(r, 'id'))}',
+              ),
+            ],
             ColumnSpec(
               l10n.status,
               value: (r) => flag(r, 'isActive', fallback: true)
@@ -392,8 +431,32 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               onPressed: _busy ? null : () => _toggleActive(row),
             ),
           ],
-        )),
+        ))),
       ),
+    );
+  }
+
+  /// The customer list, with the classification card above it when the
+  /// report answered. The card is the count of each state, and tapping one
+  /// narrows the list to it - the same filter the picker offers.
+  Widget _body(
+    List<Json> rows,
+    CustomerClassification? classification,
+    Widget table,
+  ) {
+    if (classification == null || classification.isEmpty) return table;
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ClassificationCard(
+          classification: classification,
+          selected: _classFilter,
+          arabic: arabic,
+          onPick: (value) => setState(() => _classFilter = value),
+        ),
+        Expanded(child: table),
+      ],
     );
   }
 
@@ -416,15 +479,126 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   }
 
   List<Json> _filter(List<Json> rows) {
-    if (_query.isEmpty) return rows;
-    final needle = _query.toLowerCase();
+    final classification = _isCustomer
+        ? ref.read(customerClassificationProvider).asData?.value
+        : null;
+    final wanted = _classFilter;
     return rows
-        .where(
-          (r) =>
-              text(r, 'code').containsSearch(needle) ||
+        .where((r) {
+          if (wanted != null &&
+              classification != null &&
+              classification.classOf(text(r, 'id')) != wanted) {
+            return false;
+          }
+          if (_query.isEmpty) return true;
+          final needle = _query.toLowerCase();
+          return text(r, 'code').containsSearch(needle) ||
               text(r, 'nameEn').containsSearch(needle) ||
-              text(r, 'nameAr').contains(_query),
-        )
+              text(r, 'nameAr').contains(_query);
+        })
         .toList(growable: false);
+  }
+}
+
+/// The classification picker above the customer list.
+class _ClassificationFilter extends StatelessWidget {
+  const _ClassificationFilter({
+    required this.value,
+    required this.arabic,
+    required this.onChanged,
+  });
+
+  final String? value;
+  final bool arabic;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButton<String?>(
+      value: value,
+      underline: const SizedBox.shrink(),
+      hint: Text(arabic ? 'التصنيف' : 'Classification'),
+      items: [
+        DropdownMenuItem<String?>(
+          value: null,
+          child: Text(arabic ? 'كل التصنيفات' : 'All classifications'),
+        ),
+        for (final code in customerClassCodes)
+          DropdownMenuItem<String?>(
+            value: code,
+            child: Text(customerClassLabel(code, arabic)),
+          ),
+      ],
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// The card at the top of the customer list: one count per state, and the
+/// rule the counts were made with.
+class _ClassificationCard extends StatelessWidget {
+  const _ClassificationCard({
+    required this.classification,
+    required this.selected,
+    required this.arabic,
+    required this.onPick,
+  });
+
+  final CustomerClassification classification;
+  final String? selected;
+  final bool arabic;
+  final ValueChanged<String?> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final total = classification.counts.values.fold<int>(0, (a, b) => a + b);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, 0),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              arabic ? 'تصنيف العملاء' : 'Customer classification',
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              arabic
+                  ? 'متأخر: أكتر من ${classification.overdueDays} يوم على الاستحقاق مع رصيد. '
+                      'وقف عن الشراء: مفيش بيع بقاله ${classification.dormantDays} يوم أو أكتر. '
+                      'تاريخ التقرير ${classification.asOf}.'
+                  : 'Overdue: more than ${classification.overdueDays} days past due with a balance. '
+                      'Dormant: no sale for ${classification.dormantDays} days or more. '
+                      'Report date ${classification.asOf}.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                ChoiceChip(
+                  label: Text('${arabic ? 'الكل' : 'All'} ($total)'),
+                  selected: selected == null,
+                  onSelected: (_) => onPick(null),
+                ),
+                for (final code in customerClassCodes)
+                  ChoiceChip(
+                    label: Text(
+                      '${customerClassLabel(code, arabic)} '
+                      '(${classification.counts[code] ?? 0})',
+                    ),
+                    selected: selected == code,
+                    onSelected: (_) => onPick(selected == code ? null : code),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

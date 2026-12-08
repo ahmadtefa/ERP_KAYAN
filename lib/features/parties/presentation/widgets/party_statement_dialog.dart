@@ -13,6 +13,7 @@ import '../../../data/presentation/providers/data_providers.dart';
 import '../../../invoicing/presentation/providers/invoice_providers.dart';
 import '../../../invoicing/presentation/screens/invoice_detail_dialog.dart';
 import '../../../invoicing/presentation/screens/returns_screen.dart';
+import '../providers/customer_classification_provider.dart';
 import '../providers/party_providers.dart';
 
 /// The partner statement: what they owe, what they paid, and every movement
@@ -121,6 +122,14 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
         ? '/parties/customers'
         : '/parties/suppliers';
     final id = widget.party['id'];
+    // A customer statement carries the state the customer is in and the days
+    // behind it, so the reader does not have to leave the sheet to find out
+    // why they are looking at it.
+    final classification = widget.isCustomer
+        ? ref.watch(customerClassificationProvider).asData?.value
+        : null;
+    final classCode = classification?.classOf('$id') ?? '';
+    final classReason = classification?.reasonOf('$id', arabic) ?? '';
     final summaryAsync = ref.watch(
       partySummaryProvider('$base/summary/$id'),
     );
@@ -292,8 +301,29 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
                                   arabic ? 'عدد الفواتير' : 'Invoices',
                                   '${totals['invoices'] ?? 0}',
                                 ),
+                                if (classification != null && classCode.isNotEmpty) ...[
+                                  _chip(
+                                    context,
+                                    arabic ? 'التصنيف' : 'Classification',
+                                    customerClassLabel(classCode, arabic),
+                                  ),
+                                  _chip(
+                                    context,
+                                    arabic ? 'أيام التأخر' : 'Days overdue',
+                                    '${classification.daysOverdueOf('$id')}',
+                                  ),
+                                ],
                               ],
                             ),
+                            if (classification != null &&
+                                classification.showReason &&
+                                classReason.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                '${arabic ? 'سبب التصنيف' : 'Why'}: $classReason',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
                               ],
                             ),
                           );

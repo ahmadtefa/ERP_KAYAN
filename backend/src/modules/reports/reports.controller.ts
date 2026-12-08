@@ -25,6 +25,7 @@ import { AgingService } from './aging.service';
 import { StagnantInventoryService } from './stagnant-inventory.service';
 import { ItemProfitService } from './item-profit.service';
 import { DailySummaryService } from './daily-summary.service';
+import { CustomerClassificationService } from './customer-classification.service';
 import { FinancialStatementsService } from './financial-statements.service';
 import {
   AgingQueryDto,
@@ -68,6 +69,7 @@ export class ReportsController {
     private readonly stagnant: StagnantInventoryService,
     private readonly itemProfit: ItemProfitService,
     private readonly dailySummary: DailySummaryService,
+    private readonly customerClassification: CustomerClassificationService,
   ) {}
 
   @Get('reconciliation-center')
@@ -107,6 +109,18 @@ export class ReportsController {
   @RequirePermissions('reports.profit-and-loss.read')
   profitAndLoss(@CurrentUser() user: AuthUser, @Query() query: PeriodQueryDto) {
     return this.service.profitAndLoss(user.companyId, query);
+  }
+
+  /// Every customer in one of four states, with the numbers that put them
+  /// there. The same grant as the balances report it reads.
+  @Get('customer-classification')
+  @RequirePermissions('reports.customer-balances.read')
+  customerClassificationReport(
+    @CurrentUser() user: AuthUser,
+    @Query('asOf') asOf?: string,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.customerClassification.report(user.companyId, { asOf, branchId });
   }
 
   @Get('customer-balances')

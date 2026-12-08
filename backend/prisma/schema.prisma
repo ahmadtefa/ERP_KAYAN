@@ -857,6 +857,14 @@ model CompanySetting {
   dailySummaryTopItems      Int     @default(5)
   dailySummaryTopDebtors    Int     @default(1)
 
+  /// How each customer is described, and the two lengths of time that decide
+  /// it. Written down rather than assumed, because "late" is a claim about
+  /// somebody's customer that they should be able to set themselves.
+  customerClassificationEnabled Boolean @default(true)
+  customerOverdueDays        Int     @default(30)
+  customerDormantDays        Int     @default(90)
+  customerClassificationReason Boolean @default(true)
+
   @@map("company_settings")
 }
 
