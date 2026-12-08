@@ -124,8 +124,10 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
     final id = widget.party['id'];
     // A customer statement carries the state the customer is in and the days
     // behind it, so the reader does not have to leave the sheet to find out
-    // why they are looking at it.
-    final classification = widget.isCustomer
+    // why they are looking at it. It comes from the customer balances report,
+    // so it is asked for only from someone the server would answer.
+    final classification = widget.isCustomer &&
+            (user == null || user.can('reports.customer-balances.read'))
         ? ref.watch(customerClassificationProvider).asData?.value
         : null;
     final classCode = classification?.classOf('$id') ?? '';

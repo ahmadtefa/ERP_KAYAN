@@ -57,8 +57,13 @@ class CustomerClassification {
       );
 }
 
-final customerClassificationProvider =
-    FutureProvider<CustomerClassification>((ref) async {
+final customerClassificationProvider = FutureProvider<CustomerClassification>(
+  // A person without the report permission is the normal case here, not a
+  // fault to hammer the server about: one refusal is the answer, and the
+  // screens already show no classification when it comes back empty. Without
+  // this the refused read keeps a retry timer alive after the screen closes.
+  retry: (retryCount, error) => null,
+  (ref) async {
   final data =
       await ref.watch(reportProvider('/reports/customer-classification').future);
   final byCustomer = <String, Json>{};

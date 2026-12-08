@@ -285,7 +285,11 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     // The classification is a report permission, so it appears only for a
     // person the server would answer: no data means no filter and no column.
-    final classification = _isCustomer
+    // Asking for it without the grant would leave a refused read retrying
+    // behind a screen that shows nothing either way.
+    final mayReadClassification = _isCustomer &&
+        (ref.watch(currentUserProvider)?.can('reports.customer-balances.read') ?? false);
+    final classification = mayReadClassification
         ? ref.watch(customerClassificationProvider).asData?.value
         : null;
 
@@ -479,7 +483,9 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   }
 
   List<Json> _filter(List<Json> rows) {
-    final classification = _isCustomer
+    final mayReadClassification = _isCustomer &&
+        (ref.read(currentUserProvider)?.can('reports.customer-balances.read') ?? false);
+    final classification = mayReadClassification
         ? ref.read(customerClassificationProvider).asData?.value
         : null;
     final wanted = _classFilter;
