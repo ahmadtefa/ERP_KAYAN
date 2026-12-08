@@ -1429,29 +1429,17 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # This job's Setup is a proof build, never a customer one, and it has to
-          # be activatable by the machine it is installed on: the installed program
-          # enforces licences and refuses to lower that. The supplier's signing key
-          # is not here and never will be. So this job mints a throwaway key pair,
-          # builds in test-signed mode (the policy refuses the production
-          # fingerprint for that mode), and hands the private half to the proof job
-          # as an artifact. Nothing is released from this run.
-          $keyHome = 'build\ci-licence-keys'
-          if (Test-Path -LiteralPath $keyHome) { Remove-Item -LiteralPath $keyHome -Recurse -Force }
-          & node .\tools\license-generator\kayan-license.mjs init --home $keyHome
-          if ($LASTEXITCODE -ne 0) { throw 'The throwaway licence key pair was not created.' }
-          $printed = (& node .\tools\license-generator\kayan-license.mjs public-key --home $keyHome) -join "`n"
-          $pem = [regex]::Match($printed, '(?s)-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----').Value
-          if (-not $pem) { throw 'The throwaway public key was not printed.' }
-          $operatorKey = Join-Path $keyHome 'public-key.pem'
-          Set-Content -LiteralPath $operatorKey -Value $pem -Encoding ascii
-          foreach ($pinned in @('.\distribution\windows\public-key.pem', '.\distribution\windows\public-key-next.pem')) {
-            Set-Content -LiteralPath $pinned -Value $pem -Encoding ascii
-          }
-          & node .\scripts\license-build-policy.mjs --mode test-signed --public-key $operatorKey
+          # This job builds the product Setup, from the production public key that
+          # is committed in this repository: a public key is all a build and an
+          # install need, and the private half never comes near a runner. The
+          # policy refuses the product label for any other fingerprint, so a Setup
+          # that carries the product name carries the approved key or is not built.
+          # Nothing is released from this run.
+          $operatorKey = (Resolve-Path -LiteralPath '.\distribution\windows\public-key.pem').Path
+          & node .\scripts\license-build-policy.mjs --mode product --public-key $operatorKey
           if ($LASTEXITCODE -ne 0) { throw 'Licence public key validation failed.' }
 
-          & .\distribution\windows\build-installer.ps1 -DisposableSource -TestSignedBuild -LicencePublicKeyPath $operatorKey
+          & .\distribution\windows\build-installer.ps1 -DisposableSource -LicencePublicKeyPath $operatorKey
           if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
 
           # A test-signed build carries TEST-ONLY in its own file name, so nobody
@@ -1528,9 +1516,9 @@ jobs:
           if (-not $setup) { throw 'Expected installer not found in build\windows-installer.' }
           $setup = (Resolve-Path -LiteralPath $setup).Path
           $log = Join-Path $env:RUNNER_TEMP 'kayan-setup.log'
-          # /PROOFRUN=1 is the only way a test-signed build agrees to install: the
-          # installer refuses it otherwise, because its runtime still uses the
-          # customer paths and services. This runner is thrown away after the job.
+          # /PROOFRUN=1 is what a test-signed build needs before it will install,
+          # because that build keeps the customer paths and services; a product
+          # build ignores it. Passing it means this step installs either kind.
           $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/PROOFRUN=1',"/LOG=$log") -Wait -PassThru
           Write-Host "Setup exit code: $($p.ExitCode)"
           if (Test-Path $log) { Get-Content $log -Tail 60 }
@@ -1540,8 +1528,10 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Setup failed with exit code $($p.ExitCode)" }
 
       - name: Keep the throwaway licence keys for the proof job
-        # The private half stays in this run: it names a machine that no longer
-        # exists after the job, and the artifact is deleted with the run.
+        # This job builds the product Setup, so there is no throwaway key to keep.
+        # The step stays for a run that does build one; with no folder it does
+        # nothing instead of failing the job.
+        if: ${{ hashFiles('build/ci-licence-keys/**') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: kayan-ci-licence-keys-${{ inputs.proof_sha || github.sha }}
