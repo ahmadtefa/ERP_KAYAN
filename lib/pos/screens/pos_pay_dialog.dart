@@ -6,13 +6,24 @@ import '../pos_format.dart';
 
 /// How one sale was paid.
 class PosPayment {
-  const PosPayment({required this.cash, required this.card, required this.change, this.phone = ''});
+  PosPayment({
+    required this.cash,
+    required this.card,
+    required this.change,
+    Decimal? credit,
+    this.phone = '',
+  }) : credit = credit ?? Decimal.zero;
 
   /// The cash that stays in the drawer (never more than the total).
   final Decimal cash;
 
   /// What went through the card machine.
   final Decimal card;
+
+  /// What the customer still owes on the sale. It is rung here, saved on the
+  /// till and sent with the sale; the customer's credit limit is checked on the
+  /// server when the sale syncs, which is the only place that sees every till.
+  final Decimal credit;
 
   /// The change handed back to the customer.
   final Decimal change;
@@ -41,6 +52,7 @@ class _PosPayDialogState extends State<PosPayDialog> {
   late final CashTender _tender = CashTender(widget.total);
   final TextEditingController _phone = TextEditingController();
   late final TextEditingController _cash = TextEditingController(text: widget.total.toString());
+  final TextEditingController _credit = TextEditingController();
 
   @override
   void initState() {
@@ -51,6 +63,7 @@ class _PosPayDialogState extends State<PosPayDialog> {
   @override
   void dispose() {
     _cash.dispose();
+    _credit.dispose();
     _phone.dispose();
     super.dispose();
   }
@@ -62,14 +75,26 @@ class _PosPayDialogState extends State<PosPayDialog> {
     });
   }
 
+  /// The credit the cashier typed, or null when the field does not hold a
+  /// number. An empty field is no credit at all.
+  Decimal? get _creditTyped {
+    final text = _credit.text.trim();
+    if (text.isEmpty) return Decimal.zero;
+    return CashTender.parse(text);
+  }
+
   void _confirm() {
     final kept = _tender.cashKept(_cash.text);
-    if (kept == null) return;
+    final credit = _creditTyped;
+    if (kept == null || credit == null) return;
+    final card = widget.total - kept - credit;
+    if (card < Decimal.zero) return;
     Navigator.pop(
       context,
       PosPayment(
         cash: kept,
-        card: _tender.cardRemainder(_cash.text) ?? Decimal.zero,
+        card: card,
+        credit: credit,
         change: _tender.change(_cash.text) ?? Decimal.zero,
         phone: _phone.text.trim(),
       ),
@@ -79,8 +104,23 @@ class _PosPayDialogState extends State<PosPayDialog> {
   @override
   Widget build(BuildContext context) {
     final change = _tender.change(_cash.text);
-    final card = _tender.cardRemainder(_cash.text);
     final typed = CashTender.parse(_cash.text);
+    final kept = _tender.cashKept(_cash.text);
+    final credit = _creditTyped;
+    final phone = _phone.text.trim();
+    // A credit sale needs a customer on the sale: the amount stays open on their
+    // account, and a walk-in sale has no account to keep it on.
+    final creditNeedsPhone = credit != null && credit > Decimal.zero && phone.isEmpty;
+    final creditTooBig = credit != null && kept != null && kept + credit > widget.total;
+    final creditWithChange = credit != null && credit > Decimal.zero && change != null;
+    final card = (kept == null || credit == null) ? null : widget.total - kept - credit;
+    final canConfirm = typed != null &&
+        credit != null &&
+        card != null &&
+        card >= Decimal.zero &&
+        !creditNeedsPhone &&
+        !creditTooBig &&
+        !creditWithChange;
 
     Widget result;
     if (typed == null) {
@@ -119,6 +159,33 @@ class _PosPayDialogState extends State<PosPayDialog> {
       );
     }
 
+    final creditLine = credit == null || credit <= Decimal.zero
+        ? const SizedBox.shrink()
+        : Text(
+            'آجل على حساب العميل: ${posMoney(credit)}',
+            key: const Key('creditValue'),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: _amber),
+          );
+    final creditProblem = creditNeedsPhone
+        ? const Text(
+            'البيع الآجل محتاج عميل مسجل برقم تليفون.',
+            key: Key('creditNeedsPhone'),
+            style: TextStyle(color: Colors.red),
+          )
+        : creditTooBig
+            ? const Text(
+                'الآجل أكبر من الباقي بعد الكاش.',
+                key: Key('creditTooBig'),
+                style: TextStyle(color: Colors.red),
+              )
+            : creditWithChange
+                ? const Text(
+                    'مفيش باقي للعميل ومعاه آجل في نفس الوقت.',
+                    key: Key('creditWithChange'),
+                    style: TextStyle(color: Colors.red),
+                  )
+                : const SizedBox.shrink();
+
     return AlertDialog(
       scrollable: true,
       title: Text('الإجمالي ${posMoney(widget.total)}', key: const Key('payTitle')),
@@ -137,6 +204,20 @@ class _PosPayDialogState extends State<PosPayDialog> {
               decoration: const InputDecoration(labelText: 'المدفوع نقدًا'),
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _confirm(),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              key: const Key('creditField'),
+              controller: _credit,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'آجل على حساب العميل (اختياري)',
+                helperText: 'يتسجل على حساب العميل، وحد الائتمان بيتراجع على السيرفر وقت المزامنة.',
+              ),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) {
+                if (canConfirm) _confirm();
+              },
             ),
             const SizedBox(height: 14),
             Wrap(
@@ -171,12 +252,17 @@ class _PosPayDialogState extends State<PosPayDialog> {
                 labelText: 'رقم موبايل العميل (اختياري)',
                 helperText: 'سيبه فاضي لو عميل نقدي.',
               ),
+              // Typing the phone is what turns a credit sale from refused into
+              // allowed, so the confirm button has to follow the field.
+              onChanged: (_) => setState(() {}),
               onSubmitted: (_) {
                 if (typed != null) _confirm();
               },
             ),
             const SizedBox(height: 16),
             result,
+            creditLine,
+            creditProblem,
           ],
         ),
       ),
@@ -184,7 +270,7 @@ class _PosPayDialogState extends State<PosPayDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
         FilledButton(
           key: const Key('confirmPay'),
-          onPressed: typed == null ? null : _confirm,
+          onPressed: canConfirm ? _confirm : null,
           child: const Text('تأكيد الدفع'),
         ),
       ],

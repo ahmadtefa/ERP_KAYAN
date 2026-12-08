@@ -226,6 +226,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
       lines: _cart.toSaleLines(),
       cashAmount: payment.cash.toString(),
       cardAmount: payment.card.toString(),
+      creditAmount: payment.credit == Decimal.zero ? null : payment.credit.toString(),
       customerPhone: payment.phone.isEmpty ? null : payment.phone,
     );
     try {
@@ -270,7 +271,11 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('الإجمالي: ${posMoney(sale.total)}', style: const TextStyle(fontSize: 18)),
-            Text('كاش: ${posMoney(payment.cash)}   كارت: ${posMoney(payment.card)}'),
+            Text(
+              payment.credit == Decimal.zero
+                  ? 'كاش: ${posMoney(payment.cash)}   كارت: ${posMoney(payment.card)}'
+                  : 'كاش: ${posMoney(payment.cash)}   كارت: ${posMoney(payment.card)}   آجل: ${posMoney(payment.credit)}',
+            ),
             const SizedBox(height: 12),
             const Text('الباقي للعميل'),
             Text(

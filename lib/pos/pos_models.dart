@@ -63,6 +63,7 @@ class PosSale {
     this.notes,
     this.cashAmount,
     this.cardAmount,
+    this.creditAmount,
     this.customerPhone,
   });
 
@@ -74,6 +75,7 @@ class PosSale {
         notes: json['notes'] as String?,
         cashAmount: json['cashAmount'] as String?,
         cardAmount: json['cardAmount'] as String?,
+        creditAmount: json['creditAmount'] as String?,
         customerPhone: json['customerPhone'] as String?,
         lines: ((json['lines'] as List<dynamic>?) ?? const <dynamic>[])
             .map((line) => PosLine.fromJson(line as Map<String, dynamic>))
@@ -94,6 +96,12 @@ class PosSale {
   final String? cashAmount;
   final String? cardAmount;
 
+  /// The part the customer still owes. A till works offline, so this is rung
+  /// and saved here with the rest of the sale; the customer's credit limit is
+  /// checked on the server when the sale syncs, and a sale over the limit comes
+  /// back HELD for a person to approve rather than silently booking credit.
+  final String? creditAmount;
+
   /// Optional. The customer's phone number as the cashier typed it, kept with
   /// the sale so a sale made offline still lands on the right customer when it
   /// syncs. Null or empty: the till's walk-in customer. It never blocks a sale.
@@ -111,6 +119,7 @@ class PosSale {
         if (notes != null && notes!.isNotEmpty) 'notes': notes,
         if (cashAmount != null) 'cashAmount': cashAmount,
         if (cardAmount != null) 'cardAmount': cardAmount,
+        if (creditAmount != null) 'creditAmount': creditAmount,
         if (customerPhone != null && customerPhone!.trim().isNotEmpty) 'customerPhone': customerPhone!.trim(),
       };
 
