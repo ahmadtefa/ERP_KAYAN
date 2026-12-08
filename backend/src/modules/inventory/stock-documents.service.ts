@@ -1742,6 +1742,9 @@ export class StockDocumentsService {
         // ADJUSTMENT, WRITE_OFF and COUNT all come down to "this many units move".
         let quantity = line.quantity;
         let unitCost = line.unitCost;
+        // Set only where the cost is a stand-in rather than a figure the books
+        // know; every other path leaves it false and values goods for real.
+        let costEstimated = false;
         // Re-check the line's shelf as it is NOW: a shelf may have been deleted
         // or switched off since the draft was written. Goods may leave an
         // inactive shelf (a deficit drains it) but never arrive on one.
@@ -1846,7 +1849,29 @@ export class StockDocumentsService {
           // every later issue then leaves at that lower cost. They enter at what
           // the books already know the item is worth.
           const known = await this.knownUnitCost(tx, companyId, document.branchId, toWarehouseId, line.itemId, averageCost);
-          if (known.greaterThan(0)) unitCost = known;
+          if (known.greaterThan(0)) {
+            unitCost = known;
+          } else if (document.kind === StockDocumentKind.ADJUSTMENT) {
+            // A manual adjustment on a zero balance: nothing in the books knows
+            // this item at all - no balance, no history, nothing ever paid. The
+            // catalogue price stands in, because goods worth nothing would drag
+            // every later issue down with them, and the movement says the figure
+            // is an estimate so no report presents it as a real cost. With no
+            // catalogue price either there is nothing honest to use, so the line
+            // asks for one instead of guessing zero.
+            const catalogue = await this.cataloguePrice(tx, companyId, line.itemId);
+            if (!catalogue.greaterThan(0)) {
+              throw new BadRequestException({
+                code: 'STOCK_DOC_UNIT_COST_REQUIRED',
+                message:
+                  `المستند ${document.documentNumber}: السطر ${line.lineNumber} يضيف كمية على رصيد صفري، والدفاتر لا تعرف للصنف أي تكلفة، ولا يوجد سعر كتالوج. أدخل تكلفة الوحدة للسطر ثم رحّل من جديد؛ لم يتغير أي رصيد. / ` +
+                  `Document ${document.documentNumber}: line ${line.lineNumber} adds quantity on a zero balance and nothing in the books prices the item - no cost history and no catalogue price. Enter the unit cost on the line and post again; no balance changed.`,
+                errors: { lineNumber: String(line.lineNumber) },
+              });
+            }
+            unitCost = catalogue;
+            costEstimated = true;
+          }
         }
 
         if (quantity.isZero()) continue;
@@ -1911,6 +1936,7 @@ export class StockDocumentsService {
           requireStock: direction === StockDirection.OUT && !settings.allowNegativeStock,
           warehouseId: toWarehouseId,
           costCenterId: document.costCenterId,
+          costEstimated,
           batchId: line.batchId ?? null,
           storageLocationId: line.storageLocationId ?? null,
         });
@@ -2388,6 +2414,10 @@ export class StockDocumentsService {
             costCenterId: original.costCenterId,
             batchId: originalBatch,
             storageLocationId: originalShelf,
+            // Undoing an estimated receipt is still an estimate: the reversal
+            // gives back the same stand-in figure, so it carries the same mark
+            // and the reports keep showing it apart.
+            costEstimated: (original as { costEstimated?: boolean }).costEstimated === true,
           });
         }
       }
@@ -2849,6 +2879,25 @@ export class StockDocumentsService {
     return moved;
   }
 
+  /// The catalogue price of an item, or zero when none is recorded.
+  ///
+  /// A line-entry suggestion, never a valuation - except on a manual
+  /// adjustment over a zero balance, where the books know nothing at all and
+  /// the movement is marked as estimated so the figure is never mistaken for
+  /// a real one.
+  private async cataloguePrice(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    itemId: string,
+  ): Promise<Prisma.Decimal> {
+    const item = await tx.item.findFirst({
+      where: { id: itemId, companyId },
+      select: { purchasePrice: true },
+    });
+    const price = item?.purchasePrice ?? null;
+    return price ? new Prisma.Decimal(price).toDecimalPlaces(MONEY_SCALE) : new Prisma.Decimal(0);
+  }
+
   /// The cost to value goods that arrive with no price of their own.
   ///
   /// Read from the books only: this pile's own average when it holds stock,
@@ -2922,6 +2971,8 @@ export class StockDocumentsService {
       storageLocationId?: string | null;
       /** The document line this movement belongs to: the durable key reversal uses. */
       sourceLineId?: string | null;
+      /** True when the unit cost is an estimate (a catalogue price standing in for a cost the books do not know). */
+      costEstimated?: boolean;
       /** Set by move() itself for the slices of a write-off it has already split across shelves. */
       shelvesSplit?: boolean;
     },
@@ -3002,6 +3053,7 @@ export class StockDocumentsService {
         }),
         unitCost: input.unitCost,
         totalCost: input.totalCost,
+        costEstimated: input.costEstimated ?? false,
         batchId: input.batchId ?? null,
         storageLocationId: input.storageLocationId ?? null,
         ...(input.sourceLineId ? { sourceLineId: input.sourceLineId } : {}),

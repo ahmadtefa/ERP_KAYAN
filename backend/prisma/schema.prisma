@@ -1889,6 +1889,13 @@ model StockMovement {
   /// Cost per unit of the LOT the goods arrived in at a lot-carrying transfer receipt. Evidence for an exact reversal; null when unknown (legacy).
   lotUnitCost  Decimal? @db.Decimal(18, 4)
 
+  /// True when this movement's unit cost is an estimate, not a figure the
+  /// books knew: goods appeared on an item the books carry nothing for (a
+  /// manual adjustment on a zero balance), so the catalogue price stood in
+  /// for the cost. Reports must show these rows apart, never blended into a
+  /// valuation the business believes is real.
+  costEstimated Boolean @default(false)
+
   referenceType   String  @db.VarChar(32)
   referenceId     String? @db.Uuid
   referenceNumber String?

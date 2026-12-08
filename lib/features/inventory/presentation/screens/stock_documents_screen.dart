@@ -51,6 +51,12 @@ class _DraftLine {
   final String baseUnit;
   final TextEditingController quantity;
 
+  /// What one base unit of the goods is worth, typed on an adjustment.
+  /// Empty means the server values the line itself: what the books know for
+  /// the item, and the catalogue price - marked as an estimated cost - when
+  /// the books know nothing at all.
+  final TextEditingController cost = TextEditingController();
+
   /// The packing unit counted in. Empty means the item's own base unit.
   String? unitName;
   String? storageLocationId;
@@ -60,7 +66,10 @@ class _DraftLine {
   String? storageLocationLabel;
   String? toStorageLocationLabel;
 
-  void dispose() => quantity.dispose();
+  void dispose() {
+    quantity.dispose();
+    cost.dispose();
+  }
 }
 
 /// Every stock document that is not a voucher: adjustments, transfers,
@@ -1493,6 +1502,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                           'toStorageLocationId': line.toStorageLocationId,
                         if ((line.unitName ?? '').isNotEmpty)
                           'unitName': line.unitName,
+                        if (kind == 'ADJUSTMENT' &&
+                            line.cost.text.trim().isNotEmpty)
+                          'unitCost': line.cost.text.trim(),
                         if (kind == 'COUNT')
                           'countedQuantity': line.quantity.text.trim(),
                       },
@@ -1892,6 +1904,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                                     )
                                                                     ..unitName =
                                                                         line.unitName
+                                                                    ..cost.text =
+                                                                        line.cost.text
                                                                     ..storageLocationId =
                                                                         line.storageLocationId
                                                                     ..storageLocationLabel =
@@ -1989,6 +2003,40 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                 ),
                                               ),
                                             ),
+                                            if (kind == 'ADJUSTMENT') ...[
+                                              const SizedBox(width: 8),
+                                              SizedBox(
+                                                width: 150,
+                                                child: TextField(
+                                                  controller: line.cost,
+                                                  inputFormatters: const [
+                                                    WesternDigitsFormatter(),
+                                                  ],
+                                                  keyboardType:
+                                                      const TextInputType.numberWithOptions(
+                                                        decimal: true,
+                                                      ),
+                                                  decoration: InputDecoration(
+                                                    labelText: _arabic
+                                                        ? 'تكلفة الوحدة'
+                                                        : 'Unit cost',
+                                                    // The default is stated, not
+                                                    // hidden: leave it empty and
+                                                    // the goods are valued at the
+                                                    // catalogue price, and the
+                                                    // movement says the figure is
+                                                    // an estimate.
+                                                    helperText: _arabic
+                                                        ? 'فارغة = سعر الكتالوج (تكلفة تقديرية)'
+                                                        : 'Empty = catalogue price (estimated)',
+                                                    helperMaxLines: 2,
+                                                    isDense: true,
+                                                    border:
+                                                        const OutlineInputBorder(),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                             IconButton(
                                               tooltip: _arabic
                                                   ? 'حذف'

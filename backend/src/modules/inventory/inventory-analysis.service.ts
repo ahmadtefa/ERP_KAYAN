@@ -265,6 +265,9 @@ export class InventoryAnalysisService {
         quantityIn: row.direction === 'IN' ? row.quantity.toFixed(MONEY_SCALE) : null,
         quantityOut: row.direction === 'OUT' ? row.quantity.toFixed(MONEY_SCALE) : null,
         unitCost: row.unitCost.toFixed(MONEY_SCALE),
+        // A cost the books did not know - the catalogue price standing in on a
+        // zero balance - is marked so the card never reads as a valuation.
+        costEstimated: row.costEstimated,
         value: signedValue.toFixed(MONEY_SCALE),
         balanceQuantity: runningQuantity.toFixed(MONEY_SCALE),
         balanceValue: runningValue.toFixed(MONEY_SCALE),
@@ -321,6 +324,7 @@ export class InventoryAnalysisService {
         direction: row.direction,
         quantity: row.quantity.toFixed(MONEY_SCALE),
         unitCost: row.unitCost.toFixed(MONEY_SCALE),
+        costEstimated: row.costEstimated,
         value: row.totalCost.toFixed(MONEY_SCALE),
         reference: row.referenceNumber,
         type: row.referenceType,

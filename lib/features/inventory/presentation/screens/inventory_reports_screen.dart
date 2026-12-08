@@ -322,6 +322,7 @@ class _InventoryReportsScreenState
     'qty': ['الكمية', 'Quantity'],
     'unit': ['الوحدة', 'Unit'],
     'unitCost': ['تكلفة الوحدة', 'Unit cost'],
+    'costEstimated': ['تكلفة تقديرية', 'Estimated cost'],
     'avgCost': ['متوسط التكلفة', 'Average cost'],
     'value': ['القيمة', 'Value'],
     'totalValue': ['إجمالي القيمة', 'Total value'],
@@ -338,6 +339,13 @@ class _InventoryReportsScreenState
     'noSalePrice': ['بدون سعر بيع', 'No sale price'],
     'noCategory': ['بدون تصنيف', 'No category'],
     'noCost': ['بدون تكلفة معروفة', 'No known cost'],
+  };
+
+  /// A flag the report sends as true/false, named in the reader's language.
+  /// An estimated cost is a catalogue price standing in for a cost the books do
+  /// not know, and the reader has to see that - a bare "true" says nothing.
+  static const _flags = <String, List<String>>{
+    'costEstimated': ['تقديرية', 'Estimated'],
   };
 
   /// The data quality report sends a machine value per row so the same answer
@@ -367,6 +375,10 @@ class _InventoryReportsScreenState
   /// Money keeps two decimals; quantities keep what they need but never
   /// fewer than two, so 125.5000 reads 125.50.
   String _shown(String key, String? raw) {
+    final flag = _flags[key];
+    if (flag != null) {
+      return raw == 'true' ? flag[_arabic ? 0 : 1] : '';
+    }
     if (key == 'kind' && raw != null) {
       final known = _kinds[raw];
       if (known != null) return known[_arabic ? 0 : 1];
