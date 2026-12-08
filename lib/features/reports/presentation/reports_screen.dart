@@ -123,7 +123,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     'cash', 'outstanding-invoices', 'expenses', 'income',
     'receivables-reconciliation', 'payables-reconciliation', 'fixed-assets',
     'cost-centers', 'budgets', 'reconciliation-center', 'vat-return',
-    'stagnant-stock',
+    'stagnant-stock', 'receivables-aging',
   ];
 
   @override
@@ -236,6 +236,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               Tab(text: _t(context, 'مركز التسويات', 'Reconciliation center')),
               Tab(text: _t(context, 'إقرار القيمة المضافة', 'VAT return')),
               Tab(text: _t(context, 'المخزون الراكد', 'Stagnant inventory')),
+              Tab(text: _t(context, 'تقرير الأعمار', 'Aging report')),
             ].asMap().entries
                 .where((entry) => _visibleTabs.contains(entry.key))
                 .map((entry) => entry.value)
@@ -347,6 +348,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               20 => const _BudgetReportTab(),
               22 => const _VatReturnTab(),
               23 => const _StagnantStockTab(),
+              24 => const _AgingTab(),
               _ => _ReconciliationCenterTab(
                 onOpenTab: _openOriginalTab,
               ),
@@ -382,11 +384,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     20 => 'budgets',
     22 => 'vat-return',
     23 => 'stagnant-stock',
+    24 => 'receivables-aging',
     _ => 'reconciliation-center',
   };
 
   bool _mayReadReport(AppUser? user, String slug) {
     if (user == null) return false;
+    // One tab shows both sides of the ageing report, and each side answers to
+    // its own grant: either one opens the tab, and the API refuses the side the
+    // person cannot read.
+    if (slug == 'receivables-aging') {
+      return user.can('reports.receivables-aging.read') ||
+          user.can('reports.payables-aging.read');
+    }
     final permission = switch (slug) {
       'cost-centers' => 'accounting.costcenters.read',
       'budgets' => 'accounting.budgets.read',
@@ -2736,6 +2746,387 @@ class _BudgetReportTab extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The ageing report: one row per party, its balance split across the buckets
+/// an accountant chases, and - opened in place - the documents behind that
+/// balance with their own ages. A party's invoices are asked for only when its
+/// row is opened, so a report over a thousand customers still opens at once,
+/// and reading one customer never means leaving the report.
+class _AgingTab extends ConsumerStatefulWidget {
+  const _AgingTab();
+
+  @override
+  ConsumerState<_AgingTab> createState() => _AgingTabState();
+}
+
+class _AgingTabState extends ConsumerState<_AgingTab> {
+  bool _customers = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final period = ref.watch(periodProvider);
+    final side = _customers ? 'receivables' : 'payables';
+    final path = '/reports/$side-aging?asOf=${period.to}';
+    final async = ref.watch(reportProvider(path));
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return AsyncStateView<Json>(
+      value: async,
+      onRetry: () => ref.invalidate(reportProvider),
+      data: (data) {
+        final rows = listOf(data['rows']);
+        final buckets = listOf(data['buckets']);
+        final asOf = text(data, 'asOf', fallback: period.to);
+        final totals = data['totals'] is Map
+            ? Map<String, dynamic>.from(data['totals'] as Map)
+            : <String, dynamic>{};
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Row(
+                children: [
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment<bool>(
+                        value: true,
+                        label: Text(_t(context, 'عملاء', 'Customers')),
+                      ),
+                      ButtonSegment<bool>(
+                        value: false,
+                        label: Text(_t(context, 'موردون', 'Suppliers')),
+                      ),
+                    ],
+                    selected: {_customers},
+                    onSelectionChanged: (selection) =>
+                        setState(() => _customers = selection.first),
+                  ),
+                  const SizedBox(width: 16),
+                  Text(
+                    '${_t(context, 'حتى تاريخ', 'As of')}: $asOf',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${_t(context, 'الإجمالي', 'Total')}: '
+                    '${formatAmount(asString(totals['total']))}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ],
+              ),
+            ),
+            if (rows.isEmpty)
+              Expanded(
+                child: EmptyView(
+                  message: _t(
+                    context,
+                    'لا توجد أرصدة مستحقة في هذه الفترة',
+                    'No balances in this period',
+                  ),
+                ),
+              )
+            else ...[
+              _AgingHeader(buckets: buckets),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: rows.length,
+                  separatorBuilder: (context, index) => const Divider(height: 1),
+                  itemBuilder: (context, index) => _AgingPartyRow(
+                    side: side,
+                    asOf: asOf,
+                    row: rows[index],
+                    buckets: buckets,
+                    arabic: arabic,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The column headings, laid out with the same flex weights as the rows so the
+/// figures stay under their bucket.
+class _AgingHeader extends StatelessWidget {
+  const _AgingHeader({required this.buckets});
+
+  final List<Json> buckets;
+
+  @override
+  Widget build(BuildContext context) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final style = Theme.of(context).textTheme.labelMedium;
+    Widget cell(String label, int flex, {bool end = false}) => Expanded(
+      flex: flex,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Text(
+          label,
+          style: style,
+          textAlign: end ? TextAlign.end : TextAlign.start,
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        cell(_t(context, 'الطرف', 'Party'), 3),
+        for (final bucket in buckets)
+          cell(
+            arabic ? text(bucket, 'labelAr') : text(bucket, 'labelEn'),
+            2,
+            end: true,
+          ),
+        cell(_t(context, 'الإجمالي', 'Total'), 2, end: true),
+        const SizedBox(width: 40),
+      ],
+    );
+  }
+}
+
+/// One party. Opening it asks for that party's page and shows the documents
+/// underneath the row it belongs to.
+class _AgingPartyRow extends ConsumerStatefulWidget {
+  const _AgingPartyRow({
+    required this.side,
+    required this.asOf,
+    required this.row,
+    required this.buckets,
+    required this.arabic,
+  });
+
+  final String side;
+  final String asOf;
+  final Json row;
+  final List<Json> buckets;
+  final bool arabic;
+
+  @override
+  ConsumerState<_AgingPartyRow> createState() => _AgingPartyRowState();
+}
+
+class _AgingPartyRowState extends ConsumerState<_AgingPartyRow> {
+  bool _open = false;
+  int _pageSize = 50;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = widget.row;
+    final style = Theme.of(context).textTheme.bodyMedium;
+    Widget cell(
+      String value,
+      int flex, {
+      bool end = false,
+      bool strong = false,
+    }) => Expanded(
+      flex: flex,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Text(
+          value,
+          style: strong ? style?.copyWith(fontWeight: FontWeight.w600) : style,
+          textAlign: end ? TextAlign.end : TextAlign.start,
+        ),
+      ),
+    );
+    return Column(
+      children: [
+        InkWell(
+          onTap: () => setState(() => _open = !_open),
+          child: Row(
+            children: [
+              cell(
+                '${text(row, 'code')} · '
+                '${localizedRecordName(row, arabic: widget.arabic)}',
+                3,
+                strong: true,
+              ),
+              for (final bucket in widget.buckets)
+                cell(
+                  formatAmount(amount(row, text(bucket, 'key'))),
+                  2,
+                  end: true,
+                ),
+              cell(
+                formatAmount(asString(row['total'])),
+                2,
+                end: true,
+                strong: true,
+              ),
+              SizedBox(
+                width: 40,
+                child: Icon(
+                  _open ? Icons.expand_less : Icons.expand_more,
+                  size: 20,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_open)
+          _AgingInvoices(
+            side: widget.side,
+            asOf: widget.asOf,
+            partyId: text(row, 'partyId'),
+            buckets: widget.buckets,
+            arabic: widget.arabic,
+            pageSize: _pageSize,
+            onMore: () => setState(() => _pageSize += 50),
+          ),
+      ],
+    );
+  }
+}
+
+/// The documents behind one party's balance, read from that party's page. A
+/// credit note is a negative balance here, which is what makes it a reduction
+/// of the balance rather than a line beside it.
+class _AgingInvoices extends ConsumerWidget {
+  const _AgingInvoices({
+    required this.side,
+    required this.asOf,
+    required this.partyId,
+    required this.buckets,
+    required this.arabic,
+    required this.pageSize,
+    required this.onMore,
+  });
+
+  final String side;
+  final String asOf;
+  final String partyId;
+  final List<Json> buckets;
+  final bool arabic;
+  final int pageSize;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final path = '/reports/$side-aging?asOf=$asOf'
+        '&detailPartyId=$partyId&invoicePageSize=$pageSize';
+    final async = ref.watch(reportProvider(path));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 8, 12),
+      child: AsyncStateView<Json>(
+        value: async,
+        onRetry: () => ref.invalidate(reportProvider),
+        data: (data) {
+          final page = data['invoices'] is Map
+              ? Map<String, dynamic>.from(data['invoices'] as Map)
+              : <String, dynamic>{};
+          final rows = listOf(page['rows']);
+          final total = page['total'] is num
+              ? (page['total'] as num).toInt()
+              : rows.length;
+          if (rows.isEmpty) {
+            return Text(
+              _t(
+                context,
+                'لا توجد فواتير مفتوحة على هذا الطرف',
+                'This party has no open documents',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            );
+          }
+          final labels = <String, String>{
+            for (final bucket in buckets)
+              text(bucket, 'key'):
+                  arabic ? text(bucket, 'labelAr') : text(bucket, 'labelEn'),
+          };
+          final head = Theme.of(context).textTheme.labelSmall;
+          final cell = Theme.of(context).textTheme.bodySmall;
+          String day(String raw) => raw.isEmpty ? '—' : _dateLabel(context, raw);
+          // A credit note is named as one, so a negative balance reads as a
+          // return of goods rather than a mistake.
+          String documentLabel(Json invoice) {
+            final number = text(invoice, 'invoiceNumber');
+            if (text(invoice, 'documentType') != 'credit_note') return number;
+            return '$number ${_t(context, '(إشعار دائن)', '(credit note)')}';
+          }
+          Widget part(String value, int flex, {bool end = false, TextStyle? style}) =>
+              Expanded(
+                flex: flex,
+                child: Text(
+                  value,
+                  style: style,
+                  textAlign: end ? TextAlign.end : TextAlign.start,
+                ),
+              );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    part(_t(context, 'الفاتورة', 'Document'), 3, style: head),
+                    part(_t(context, 'التاريخ', 'Date'), 2, style: head),
+                    part(_t(context, 'الاستحقاق', 'Due'), 2, style: head),
+                    part(
+                      _t(context, 'أيام التأخير', 'Days overdue'),
+                      2,
+                      end: true,
+                      style: head,
+                    ),
+                    part(_t(context, 'الفترة', 'Bucket'), 2, end: true, style: head),
+                    part(
+                      _t(context, 'المتبقي', 'Balance'),
+                      2,
+                      end: true,
+                      style: head,
+                    ),
+                  ],
+                ),
+              ),
+              for (final invoice in rows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      part(documentLabel(invoice), 3, style: cell),
+                      part(day(text(invoice, 'invoiceDate')), 2, style: cell),
+                      part(day(text(invoice, 'dueDate')), 2, style: cell),
+                      part(
+                        asString(invoice['daysOverdue']),
+                        2,
+                        end: true,
+                        style: cell,
+                      ),
+                      part(
+                        labels[text(invoice, 'bucket')] ?? '',
+                        2,
+                        end: true,
+                        style: cell,
+                      ),
+                      part(
+                        formatAmount(asString(invoice['balance'])),
+                        2,
+                        end: true,
+                        style: cell,
+                      ),
+                    ],
+                  ),
+                ),
+              if (rows.length < total)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: onMore,
+                    child: Text(
+                      '${_t(context, 'عرض المزيد', 'Show more')} '
+                      '(${rows.length}/$total)',
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
