@@ -78,7 +78,8 @@
     },
     "rimraf": {
       "glob": "14.0.6"
-    }
+    },
+    "unzipper": "^0.12.5"
   },
   "allowScripts": {
     "@prisma/client@6.19.3": true,
