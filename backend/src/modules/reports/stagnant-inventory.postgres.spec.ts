@@ -25,6 +25,8 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
   const itemE = 'f5000000-0000-4000-8000-000000000015';
   const itemG = 'f5000000-0000-4000-8000-000000000016';
   const itemH = 'f5000000-0000-4000-8000-000000000017';
+  const itemJ = 'f5000000-0000-4000-8000-000000000018';
+  const itemK = 'f5000000-0000-4000-8000-000000000019';
   const invoice = 'f5000000-0000-4000-8000-000000000021';
 
   let prisma: PrismaClient;
@@ -59,6 +61,8 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     await item(itemE, 'E-4001', 'صنف بلا تكلفة', 'قطعة');
     await item(itemG, 'G-5001', 'صنف رصيده صفر', 'قطعة');
     await item(itemH, 'H-6001', 'صنف اتحرك على الحد', 'قطعة');
+    await item(itemJ, 'J-8001', 'صنف اتحول بين فرعين', 'قطعة');
+    await item(itemK, 'K-9001', 'صنف اتحول بين مخزنين', 'قطعة');
 
     // The sale the customer was billed for, so the last party can be named.
     await prisma.salesInvoice.create({
@@ -122,6 +126,18 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     // H: moved exactly on the 90-day cutoff of 2026-09-30.
     await movement(itemH, main, '2026-07-02', 'IN', '7', '20', 'PURCHASE_INVOICE', 'P-6');
 
+    // J: sold 2026-02-10, then moved to the other branch on 2026-09-01. The
+    // transfer is not a movement, so the goods are idle 232 days at 2026-09-30
+    // and 1,850.00 is stagnant - the audit's case (decision 32).
+    await movement(itemJ, main, '2026-01-05', 'IN', '200', '18.5', 'PURCHASE_INVOICE', 'P-7');
+    await movement(itemJ, main, '2026-02-10', 'OUT', '100', '18.5', 'SALES_INVOICE', 'SGI-S-1', invoice);
+    await movement(itemJ, main, '2026-09-01', 'OUT', '100', '18.5', 'STOCK_TRANSFER_OUT', 'T-1');
+    await movement(itemJ, alex, '2026-09-01', 'IN', '100', '18.5', 'STOCK_TRANSFER_IN', 'T-1');
+    // K: the same, but between two warehouses of one branch.
+    await movement(itemK, main, '2026-01-10', 'IN', '50', '10', 'PURCHASE_INVOICE', 'P-8');
+    await movement(itemK, main, '2026-09-01', 'OUT', '50', '10', 'STOCK_TRANSFER_OUT', 'T-2');
+    await movement(itemK, main, '2026-09-01', 'IN', '50', '10', 'STOCK_TRANSFER_IN', 'T-2');
+
     // Item D's balance is negative, which a healthy database refuses
     // (stock_balances_quantity_nonnegative). A database restored from an older
     // version can still hold one, and the report has to show it with a warning
@@ -139,6 +155,8 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
       [itemD, main, '-5', '-90'],
       [itemG, main, '0', '0'],
       [itemH, main, '7', '140'],
+      [itemJ, alex, '100', '1850'],
+      [itemK, main, '50', '500'],
     ] as const) {
       await prisma.stockBalance.create({
         data: {
@@ -200,13 +218,36 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
 
   it('treats an opening balance as stock but not as a movement', async () => {
     const data = await report({ branchId: alex });
-    expect(data.rows).toHaveLength(1);
-    const c = data.rows[0];
-    expect(c.itemCode).toBe('C-2210');
+    // Alexandria holds the opening balance and the goods transferred into it.
+    expect(data.rows.map((row) => row.itemCode).sort()).toEqual(['C-2210', 'J-8001']);
+    const c = data.rows.find((row) => row.itemCode === 'C-2210')!;
     expect(c.lastMovementKind).toBe('OPENING');
     expect(c.lastMovementOn).toBe('2026-03-01');
     expect(c.ageDays).toBe(213);
     expect(c.value).toBe('4650.00');
+  });
+
+  it('does not let a transfer between branches restart the idle age', async () => {
+    const data = await report();
+    const j = data.rows.find((row) => row.itemCode === 'J-8001');
+    expect(j).toBeDefined();
+    expect(j!.branchId).toBe(alex);
+    expect(j!.ageDays).toBe(232);
+    expect(j!.lastMovementOn).toBe('2026-02-10');
+    expect(j!.lastMovementType).toBe('SALES_INVOICE');
+    expect(j!.lastMovementOtherBranch).toBe(true);
+    expect(j!.value).toBe('1850.00');
+    // The branch the goods left has nothing on the shelf any more, so it has no row.
+    expect(data.rows.filter((row) => row.itemCode === 'J-8001')).toHaveLength(1);
+  });
+
+  it('does not let a transfer between two warehouses restart the idle age', async () => {
+    const data = await report();
+    const k = data.rows.find((row) => row.itemCode === 'K-9001')!;
+    expect(k.ageDays).toBe(263);
+    expect(k.lastMovementOn).toBe('2026-01-10');
+    expect(k.lastMovementType).toBe('PURCHASE_INVOICE');
+    expect(k.lastMovementOtherBranch).toBe(false);
   });
 
   it('hides a zero balance by default and shows it when asked', async () => {
@@ -237,6 +278,9 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
   });
 
   it('filters by the kind of the last movement', async () => {
+    // A transfer is never a last movement now, so asking for one returns nothing.
+    const transfers = await report({ movementType: 'TRANSFER' });
+    expect(transfers.rows).toHaveLength(0);
     const sales = await report({ movementType: 'SALE' });
     expect(sales.rows.map((row) => row.itemCode)).toContain('A-1042');
     const purchases = await report({ movementType: 'PURCHASE' });

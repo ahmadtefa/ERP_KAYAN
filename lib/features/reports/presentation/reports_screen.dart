@@ -2074,7 +2074,15 @@ class _StagnantStockTab extends ConsumerWidget {
 /// balance that started the stock, or that nothing was ever recorded.
 String _lastMovementLabel(BuildContext context, Json row) {
   final kind = text(row, 'lastMovementKind');
-  if (kind == 'MOVEMENT') return _dateLabel(context, text(row, 'lastMovementOn'));
+  if (kind == 'MOVEMENT') {
+    final on = _dateLabel(context, text(row, 'lastMovementOn'));
+    // A branch that only received the goods by transfer has no movement of its
+    // own, so the date shown is the last real movement anywhere: say so.
+    if (row['lastMovementOtherBranch'] == true) {
+      return '$on ${_t(context, '(فرع آخر)', '(another branch)')}';
+    }
+    return on;
+  }
   if (kind == 'OPENING') {
     return '${_t(context, 'رصيد افتتاحي', 'Opening balance')} '
         '${_dateLabel(context, text(row, 'lastMovementOn'))}';

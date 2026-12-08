@@ -9,6 +9,17 @@ const MONEY = 2;
 /** Which stock documents count as a real movement. An opening balance is not one. */
 const OPENING_TYPES = ['OPENING_BALANCE', 'ITEM_OPENING_STOCK'];
 
+/**
+ * A transfer moves goods between two stores of the same company. It is not a
+ * sale, so it must not restart the idle clock (decision 32): both legs are
+ * excluded from the last real movement, and the branch the goods landed in
+ * still counts its age from the last time they actually moved.
+ */
+const TRANSFER_TYPES = ['STOCK_TRANSFER_IN', 'STOCK_TRANSFER_OUT'];
+
+/** Everything that is not a market movement: an opening position or a transfer. */
+const NON_MARKET_TYPES = [...OPENING_TYPES, ...TRANSFER_TYPES];
+
 export interface StagnantStockQuery {
   /** Report date. Defaults to today in the company's timezone. */
   to?: string;
@@ -52,7 +63,9 @@ const TYPE_LABEL_EN: Record<string, string> = {
 const MOVEMENT_FILTER: Record<string, string[]> = {
   SALE: ['SALES_INVOICE', 'SALES_RETURN'],
   PURCHASE: ['PURCHASE_INVOICE', 'PURCHASE_RETURN'],
-  TRANSFER: ['STOCK_TRANSFER_IN', 'STOCK_TRANSFER_OUT'],
+  // Kept so a caller asking for transfers gets an empty report rather than an
+  // unfiltered one: a transfer is no longer a last movement at all.
+  TRANSFER: [...TRANSFER_TYPES],
   WRITE_OFF: ['STOCK_WRITE_OFF'],
 };
 
@@ -74,6 +87,8 @@ interface RawRow {
   lastNumber: string | null;
   lastUnitCost: Prisma.Decimal | null;
   lastDirection: string | null;
+  /** The last real movement happened at another branch of the company. */
+  lastOtherBranch: boolean;
   partyId: string | null;
   partyNameAr: string | null;
   partyNameEn: string | null;
@@ -91,6 +106,10 @@ interface RawRow {
  *    balance and the idle age runs from its date, and the last-movement column
  *    says "opening balance" with that date rather than "no movement";
  *  * the day exactly on the cutoff counts as stagnant, and the screen says so;
+ *  * a transfer is not a movement: moving goods between two stores says nothing
+ *    about the market, so it never restarts the idle age, and a branch that
+ *    only received the goods by transfer counts from the last real movement
+ *    anywhere in the company (decision 32);
  *  * the cost is the pre-tax average cost of the unit - the stock valuation
  *    already carries it before tax, because a purchase posts its inventory
  *    line before VAT - and a row whose cost came from a fallback (last
@@ -118,7 +137,7 @@ export class StagnantInventoryService {
       : Prisma.sql``;
     const movementTypes = query.movementType ? MOVEMENT_FILTER[query.movementType] ?? [] : [];
     const movementFilter = movementTypes.length
-      ? Prisma.sql`AND last_move."referenceType" IN (${Prisma.join(movementTypes)})`
+      ? Prisma.sql`AND COALESCE(last_move."referenceType", market_move."referenceType") IN (${Prisma.join(movementTypes)})`
       : Prisma.sql``;
     const partyFilter = query.partyId
       ? Prisma.sql`AND (sale."customerId" = ${query.partyId}::uuid OR purchase."supplierId" = ${query.partyId}::uuid)`
@@ -134,8 +153,10 @@ export class StagnantInventoryService {
            ${branchFilter}
          GROUP BY 1, 2
       ), last_move AS (
-        -- The last real movement: any direction, any document, opening balances
-        -- excluded because they are a starting position and not a movement.
+        -- The last real movement of the branch: any direction, any document,
+        -- opening balances and transfers excluded - one is a starting position
+        -- and the other only moves the goods between stores, so neither says
+        -- anything about the market.
         SELECT DISTINCT ON (m."itemId", m."branchId")
                m."itemId", m."branchId", m."movementDate" AS "lastDate",
                m."referenceType", m."referenceNumber", m."referenceId",
@@ -143,9 +164,34 @@ export class StagnantInventoryService {
           FROM stock_movements m
          WHERE m."companyId" = ${companyId}::uuid
            AND m."movementDate" <= ${to}::date
-           AND m."referenceType" NOT IN (${Prisma.join(OPENING_TYPES)})
+           AND m."referenceType" NOT IN (${Prisma.join(NON_MARKET_TYPES)})
            ${branchFilter}
          ORDER BY m."itemId", m."branchId", m."movementDate" DESC,
+                  m."createdAt" DESC, m."referenceNumber" DESC NULLS LAST
+      ), transferred AS (
+        -- The branches whose stock arrived or left by transfer. Only those need
+        -- the company-wide fallback below: a branch that never saw a transfer
+        -- keeps its own history, so an opening balance there is not hidden by a
+        -- sale somewhere else.
+        SELECT DISTINCT m."itemId", m."branchId"
+          FROM stock_movements m
+         WHERE m."companyId" = ${companyId}::uuid
+           AND m."movementDate" <= ${to}::date
+           AND m."referenceType" IN (${Prisma.join(TRANSFER_TYPES)})
+           ${branchFilter}
+      ), market_move AS (
+        -- The same, across the whole company: a branch that only ever received
+        -- the goods by transfer never traded them itself, and its idle age
+        -- still runs from the last time the goods really moved anywhere.
+        SELECT DISTINCT ON (m."itemId")
+               m."itemId", m."movementDate" AS "lastDate",
+               m."referenceType", m."referenceNumber", m."referenceId",
+               m."unitCost" AS "lastUnitCost", m.direction
+          FROM stock_movements m
+         WHERE m."companyId" = ${companyId}::uuid
+           AND m."movementDate" <= ${to}::date
+           AND m."referenceType" NOT IN (${Prisma.join(NON_MARKET_TYPES)})
+         ORDER BY m."itemId", m."movementDate" DESC,
                   m."createdAt" DESC, m."referenceNumber" DESC NULLS LAST
       ), opened AS (
         SELECT m."itemId", m."branchId",
@@ -163,9 +209,12 @@ export class StagnantInventoryService {
              br."nameAr" AS "branchNameAr", br."nameEn" AS "branchNameEn",
              b.quantity,
              sb.value AS "balanceValue", sb.quantity AS "balanceQuantity",
-             last_move."lastDate", last_move."referenceType" AS "lastType",
-             last_move."referenceNumber" AS "lastNumber", last_move."lastUnitCost",
-             last_move.direction AS "lastDirection",
+             COALESCE(last_move."lastDate", market_move."lastDate") AS "lastDate",
+             COALESCE(last_move."referenceType", market_move."referenceType") AS "lastType",
+             COALESCE(last_move."referenceNumber", market_move."referenceNumber") AS "lastNumber",
+             COALESCE(last_move."lastUnitCost", market_move."lastUnitCost") AS "lastUnitCost",
+             COALESCE(last_move.direction, market_move.direction) AS "lastDirection",
+             (last_move."lastDate" IS NULL AND market_move."lastDate" IS NOT NULL) AS "lastOtherBranch",
              COALESCE(sale."customerId", purchase."supplierId") AS "partyId",
              COALESCE(cust."nameAr", supp."nameAr") AS "partyNameAr",
              COALESCE(cust."nameEn", supp."nameEn") AS "partyNameEn",
@@ -178,18 +227,26 @@ export class StagnantInventoryService {
                ON sb."itemId" = b."itemId" AND sb."branchId" = b."branchId"
               AND sb."companyId" = ${companyId}::uuid
         LEFT JOIN last_move ON last_move."itemId" = b."itemId" AND last_move."branchId" = b."branchId"
+        LEFT JOIN transferred ON transferred."itemId" = b."itemId"
+              AND transferred."branchId" = b."branchId"
+        LEFT JOIN market_move ON market_move."itemId" = b."itemId"
+              AND transferred."itemId" IS NOT NULL
         LEFT JOIN opened ON opened."itemId" = b."itemId" AND opened."branchId" = b."branchId"
         LEFT JOIN sales_invoices sale
-               ON last_move."referenceType" LIKE 'SALES%' AND sale.id = last_move."referenceId"
+               ON COALESCE(last_move."referenceType", market_move."referenceType") LIKE 'SALES%'
+              AND sale.id = COALESCE(last_move."referenceId", market_move."referenceId")
         LEFT JOIN customers cust ON cust.id = sale."customerId"
         LEFT JOIN purchase_invoices purchase
-               ON last_move."referenceType" LIKE 'PURCHASE%' AND purchase.id = last_move."referenceId"
+               ON COALESCE(last_move."referenceType", market_move."referenceType") LIKE 'PURCHASE%'
+              AND purchase.id = COALESCE(last_move."referenceId", market_move."referenceId")
         LEFT JOIN suppliers supp ON supp.id = purchase."supplierId"
        WHERE (${excludeZero} = false OR b.quantity <> 0)
-         AND (last_move."lastDate" IS NULL OR last_move."lastDate" <= ${cutoff}::date)
+         AND (COALESCE(last_move."lastDate", market_move."lastDate") IS NULL
+              OR COALESCE(last_move."lastDate", market_move."lastDate") <= ${cutoff}::date)
          ${movementFilter}
          ${partyFilter}
-       ORDER BY sb.value DESC NULLS LAST, last_move."lastDate" ASC NULLS FIRST,
+       ORDER BY sb.value DESC NULLS LAST,
+                COALESCE(last_move."lastDate", market_move."lastDate") ASC NULLS FIRST,
                 i.code ASC
     `);
 
@@ -237,6 +294,10 @@ export class StagnantInventoryService {
         lastMovementPrice:
           !opening && mayReadCost && row.lastUnitCost !== null ? row.lastUnitCost.toFixed(4) : null,
         lastMovementDirection: opening ? null : row.lastDirection,
+        // A branch that only received the goods by transfer has no movement of
+        // its own; its age runs from the last real movement anywhere, and the
+        // screen says the movement was not at this branch.
+        lastMovementOtherBranch: opening ? false : row.lastOtherBranch === true,
         ageDays,
         partyId: opening ? null : row.partyId,
         partyNameAr: opening ? null : row.partyNameAr,
