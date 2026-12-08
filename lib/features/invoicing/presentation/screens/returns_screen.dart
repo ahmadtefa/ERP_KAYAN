@@ -372,6 +372,18 @@ class _ReturnDetailDialog extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text('${l10n.returnReason}: ${text(invoice, 'returnReason')}'),
               ],
+              // A value-only credit note left the shelf alone on purpose. The
+              // reader should see why here, not work it out from a movement
+              // that is not there.
+              if (flag(invoice, 'valueOnly')) ...[
+                const SizedBox(height: 6),
+                Text(
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'قيمة فقط بدون رجوع بضاعة: المخزون ما اتحركش، ومفيش تكلفة بضاعة مرتجعة.'
+                      : 'Value only, no goods returned: the stock did not move and no cost came back.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
               const Divider(height: 24),
               Text(
                 l10n.returnLines,
