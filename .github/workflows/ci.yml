@@ -1585,7 +1585,11 @@ jobs:
           # An empty table would be read sequentially whatever indexes exist, so
           # the planner is told not to: if the trigram index is real and usable,
           # it is the path that remains.
-          $plan = Ask "SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM items WHERE `"nameAr`" ILIKE '%حليب%'"
+          # The Arabic word is written with Unicode escapes on purpose: this step is
+          # handed to Windows PowerShell 5.1 through a single-quoted wrapper, and a
+          # literal Arabic string in that position broke the quoting and the step
+          # failed to parse. The escapes are ASCII, so nothing can mangle them.
+          $plan = Ask "SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM items WHERE `"nameAr`" ILIKE U&'%\062D\0644\064A\0628%'"
           Write-Host $plan
           if ($plan -notmatch 'items_name_ar_trgm_idx') { throw "The planner did not use the Arabic-name trigram index. Plan: $plan" }
           # And the program says so itself, in one line, where a slow search is
