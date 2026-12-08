@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { ItemsController } from './items.controller';
 import { ItemsService } from './items.service';
+import { SalePriceSuggestionService } from './sale-price-suggestion.service';
 
 const D = (value:string) => new Prisma.Decimal(value);
 let saved = {id:'item',companyId:'company',code:'I-1',nameEn:'Item',nameAr:'صنف',unit:'piece',barcode:null,
@@ -17,7 +18,12 @@ const prisma={
   update:jest.fn(async ({data}:{data:Record<string,unknown>}) => { saved={...saved,...data} as typeof saved; return saved; })},
   $transaction:jest.fn(async (callback:(client:typeof tx)=>Promise<unknown>) => callback(tx))};
 const service=new ItemsService(prisma as never,{record:jest.fn()} as never,{} as never,{} as never,{} as never, {} as never);
-@Module({controllers:[ItemsController],providers:[{provide:ItemsService,useValue:service}]}) class Fixture {}
+// The controller asks the price suggestion service only on its suggested-price
+// routes, which this file does not exercise; the module still has to be able to
+// build it, or the whole suite dies before a single DTO is checked.
+const priceSuggestionStub = { suggest: jest.fn(async () => null), suggestFor: jest.fn(async () => null) };
+@Module({controllers:[ItemsController],providers:[{provide:ItemsService,useValue:service},
+  {provide:SalePriceSuggestionService,useValue:priceSuggestionStub}]}) class Fixture {}
 
 describe('item blank tax HTTP DTO', () => {
   it('accepts explicit blank and null as zero, while omission keeps the existing rate', async () => {

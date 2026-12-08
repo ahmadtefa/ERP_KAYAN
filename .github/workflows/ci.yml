@@ -1762,21 +1762,15 @@ jobs:
           Copy-Item -LiteralPath $proofSetup -Destination build\proof-handover -Force
           $hash = (Get-FileHash -LiteralPath $proofSetup -Algorithm SHA256).Hash
           Write-Host "::notice title=Proof Setup::$(Split-Path -Leaf $proofSetup) SHA256=$hash"
-          [ordered]@{ sourceCommit = $env:GITHUB_SHA; sha256 = $hash; bytes = (Get-Item $proofSetup).Length } | ConvertTo-Json | Set-Content -LiteralPath build\proof-identity.json -Encoding utf8
+          # The identity travels inside the same artifact as the file it names, so a
+          # proof job can never end up with one build's Setup and another's identity.
+          [ordered]@{ sourceCommit = $env:GITHUB_SHA; sha256 = $hash; bytes = (Get-Item $proofSetup).Length } | ConvertTo-Json | Set-Content -LiteralPath build\proof-handover\identity.json -Encoding utf8
 
-      - name: Upload the test-signed proof Setup
+      - name: Upload the test-signed proof Setup with its identity
         uses: actions/upload-artifact@v4
         with:
           name: kayan-proof-setup-${{ github.sha }}
-          path: build/proof-handover/*.exe
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload the test-signed proof Setup identity
-        uses: actions/upload-artifact@v4
-        with:
-          name: kayan-proof-setup-identity-${{ github.sha }}
-          path: build/proof-identity.json
+          path: build/proof-handover/
           if-no-files-found: error
           retention-days: 7
 
@@ -1814,6 +1808,7 @@ jobs:
           path: candidate
 
       - name: Download the Setup that was built
+        id: product_setup
         if: ${{ hashFiles('candidate/*.exe') == '' }}
         uses: actions/download-artifact@v4
         with:
@@ -1823,20 +1818,12 @@ jobs:
           path: candidate
 
       - name: Download the identity recorded when it was built
+        # Only for the product Setup: the proof Setup carries its own identity inside
+        # the same artifact, and overwriting that would leave the pair mismatched.
+        if: ${{ steps.product_setup.outcome == 'success' }}
         uses: actions/download-artifact@v4
         with:
           name: kayan-setup-identity-${{ inputs.proof_sha || github.sha }}
-          run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
-          github-token: ${{ github.token }}
-          path: candidate
-
-      - name: Download the identity of the proof Setup when that is the one used
-        # The identity file must name the Setup that is actually in `candidate`, so the
-        # proof Setup's own identity replaces the product one when both were downloaded.
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: kayan-proof-setup-identity-${{ inputs.proof_sha || github.sha }}
           run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
           github-token: ${{ github.token }}
           path: candidate
