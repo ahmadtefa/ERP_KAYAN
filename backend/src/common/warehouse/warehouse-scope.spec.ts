@@ -265,8 +265,11 @@ describe('WarehouseService.balanceReport', () => {
 
     await instance.balanceReport('company-1', { q: 'مياه' }, ['branch-1']);
 
-    const [sql] = prisma.$queryRaw.mock.calls[0];
-    const rendered = JSON.stringify(sql);
+    // The first read is the company row the report uses for its own day; the
+    // scoped balance query is the one that binds the branch list.
+    const rendered = (prisma.$queryRaw.mock.calls as unknown[][])
+      .map((call) => JSON.stringify(call[0]))
+      .find((text) => text.includes('::uuid[]'))!;
     // The scope travels as a bound array, so the database compares branch ids
     // rather than the service filtering rows after the fact.
     expect(rendered).toContain('::uuid[]');

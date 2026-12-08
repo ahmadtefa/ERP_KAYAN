@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { dayInZone } from '../../common/time/company-today';
+import { companyToday, dayInZone } from '../../common/time/company-today';
 
 const MONEY = 2;
 
@@ -102,7 +102,9 @@ export class StagnantInventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async report(companyId: string, query: StagnantStockQuery, mayReadCost: boolean) {
-    const today = dayInZone(null);
+    // The report date is the company's own day, read from its row; the Cairo day
+    // in the code is only a fallback for when the row cannot be read.
+    const today = await companyToday(this.prisma as never, companyId).catch(() => dayInZone(null));
     const to = this.parseDay(query.to) ?? today;
     const days = Math.max(Number(query.days ?? 90) || 90, 1);
     const cutoff = this.shiftDays(to, -days);

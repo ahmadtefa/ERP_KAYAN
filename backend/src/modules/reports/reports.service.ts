@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountType, JournalStatus, Prisma } from '@prisma/client';
-import { dayInZone } from '../../common/time/company-today';
+import { companyToday, dayInZone } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { buildTrialBalanceGroups } from './trial-balance-groups';
 
@@ -75,8 +75,19 @@ export class ReportsService {
     return parsed;
   }
 
-  private period(query: { from?: string; to?: string }) {
-    const to = query.to ? this.parseDate(query.to, 'to') : new Date(`${dayInZone(null)}T00:00:00.000Z`);
+  /// The company's own day, read from its row, with the old hard-coded Cairo
+  /// day kept only as a fallback when the row cannot be read.
+  private async companyDay(companyId: string): Promise<string> {
+    return companyToday(this.prisma as never, companyId).catch(() => dayInZone(null));
+  }
+
+  /// "Today" is the company's own calendar day (its stored timezone), not the
+  /// Cairo day written into the code: a report opened just after midnight in a
+  /// company on another clock must not still end yesterday.
+  private async period(companyId: string, query: { from?: string; to?: string }) {
+    const to = query.to
+      ? this.parseDate(query.to, 'to')
+      : new Date(`${await this.companyDay(companyId)}T00:00:00.000Z`);
     const from = query.from
       ? this.parseDate(query.from, 'from')
       : new Date(Date.UTC(to.getUTCFullYear(), 0, 1));
@@ -99,7 +110,7 @@ export class ReportsService {
     query: { from?: string; to?: string; branchId?: string },
     options: { excludeYearEndClose?: boolean } = {},
   ) {
-    const { from, to } = this.period(query);
+    const { from, to } = await this.period(companyId, query);
     // The income statement reports what the business earned, so the closing entry that
     // sweeps the result into equity must not cancel it out.
     const closeFilter = options.excludeYearEndClose
@@ -372,7 +383,9 @@ export class ReportsService {
   async customerBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
     // The balance is read as of the end of the period the person chose when no explicit date is sent.
     const asOfText = query.asOf || query.to;
-    let asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date(`${dayInZone(null)}T00:00:00.000Z`);
+    let asOf = asOfText
+      ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to')
+      : new Date(`${await this.companyDay(companyId)}T00:00:00.000Z`);
     // A bare date means the whole of that day: include documents stamped later that day.
     if (asOfText && /^\d{4}-\d{2}-\d{2}$/.test(asOfText)) asOf = new Date(asOf.getTime() + 24 * 60 * 60 * 1000 - 1);
 
@@ -414,7 +427,9 @@ export class ReportsService {
   async supplierBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
     // The balance is read as of the end of the period the person chose when no explicit date is sent.
     const asOfText = query.asOf || query.to;
-    let asOf = asOfText ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to') : new Date(`${dayInZone(null)}T00:00:00.000Z`);
+    let asOf = asOfText
+      ? this.parseDate(asOfText, query.asOf ? 'asOf' : 'to')
+      : new Date(`${await this.companyDay(companyId)}T00:00:00.000Z`);
     // A bare date means the whole of that day: include documents stamped later that day.
     if (asOfText && /^\d{4}-\d{2}-\d{2}$/.test(asOfText)) asOf = new Date(asOf.getTime() + 24 * 60 * 60 * 1000 - 1);
 
@@ -460,7 +475,7 @@ export class ReportsService {
     accountId: string,
     query: { from?: string; to?: string; branchId?: string; page?: number; pageSize?: number },
   ) {
-    const { from, to } = this.period(query);
+    const { from, to } = await this.period(companyId, query);
 
     const account = await this.prisma.account.findFirst({
       where: { id: accountId, companyId, deletedAt: null },

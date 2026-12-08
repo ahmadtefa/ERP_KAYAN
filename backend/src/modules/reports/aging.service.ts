@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InvoiceDocumentType, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { roleCodeSql } from '../accounting/account-map.service';
+import { companyToday } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 const MONEY_SCALE = 4;
@@ -72,8 +73,9 @@ export class AgingService {
     side: 'customer' | 'supplier',
     query: { asOf?: string; customerId?: string; supplierId?: string; branchId?: string } & AgingPaging,
   ) {
-    const asOfDate = (query.asOf ? new Date(`${query.asOf.slice(0, 10)}T23:59:59.999Z`) : new Date())
-      .toISOString().slice(0, 10);
+    const asOfDate = query.asOf
+      ? query.asOf.slice(0, 10)
+      : await companyToday(tx as never, companyId);
     const invoiceTable = Prisma.raw(side === 'customer' ? 'sales_invoices' : 'purchase_invoices');
     const partyColumn = Prisma.raw(side === 'customer' ? '"customerId"' : '"supplierId"');
     const partyTable = Prisma.raw(side === 'customer' ? 'customers' : 'suppliers');

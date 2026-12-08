@@ -6,7 +6,7 @@ import { ReportsService } from './reports.service';
 
 const internals = (service: ReportsService) => service as unknown as {
   parseDate(value: string, field: string): Date;
-  period(query: { from: string; to: string }): unknown;
+  period(companyId: string, query: { from: string; to: string }): Promise<unknown>;
   prisma: { $queryRaw: jest.Mock };
 };
 
@@ -41,10 +41,10 @@ describe('ReportsService date validation', () => {
     );
   });
 
-  it('rejects a period whose start is after its end', () => {
-    expect(() =>
-      internals(service).period({ from: '2026-10-02', to: '2026-10-01' }),
-    ).toThrow(BadRequestException);
+  it('rejects a period whose start is after its end', async () => {
+    await expect(
+      internals(service).period('company', { from: '2026-10-02', to: '2026-10-01' }),
+    ).rejects.toThrow(BadRequestException);
   });
 });
 
@@ -172,7 +172,11 @@ describe('customer and supplier balance reports', () => {
     const service = serviceFor([]);
     await service.customerBalances('company', { branchId: 'branch-1' });
     await service.supplierBalances('company', { branchId: 'branch-1' });
-    const calls = internals(service).prisma.$queryRaw.mock.calls;
+    // The party query only: the service also reads the company row once per
+    // report to learn the company's own calendar day.
+    const calls = internals(service).prisma.$queryRaw.mock.calls.filter(
+      ([query]) => !(query as Prisma.Sql).sql.includes('FROM companies'),
+    );
     expect(calls).toHaveLength(2);
     for (const [query] of calls) {
       const sql = (query as Prisma.Sql).sql;

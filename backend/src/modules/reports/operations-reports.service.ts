@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { CashVoucherKind, InvoiceDocumentType, InvoiceStatus, Prisma } from '@prisma/client';
 
+import { companyToday } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 const MONEY_SCALE = 4;
@@ -29,10 +30,10 @@ export interface PartyOperationsQuery extends OperationsPeriodQuery {
 export class OperationsReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private period(query: OperationsPeriodQuery) {
+  private async period(companyId: string, query: OperationsPeriodQuery) {
     const to = query.to
       ? new Date(`${query.to.slice(0, 10)}T23:59:59.999Z`)
-      : new Date();
+      : new Date(`${await companyToday(this.prisma as never, companyId)}T23:59:59.999Z`);
     const from = query.from
       ? new Date(`${query.from.slice(0, 10)}T00:00:00.000Z`)
       : new Date(Date.UTC(to.getUTCFullYear(), 0, 1));
@@ -57,7 +58,7 @@ export class OperationsReportsService {
     query: PartyOperationsQuery,
     mayReadCost = true,
   ) {
-    const { from, to } = this.period(query);
+    const { from, to } = await this.period(companyId, query);
     const rows = await this.prisma.salesInvoice.findMany({
       where: {
         companyId,
@@ -148,7 +149,7 @@ export class OperationsReportsService {
 
   /// Purchase invoices (and returns) in the period, one row per document.
   async purchases(companyId: string, query: PartyOperationsQuery) {
-    const { from, to } = this.period(query);
+    const { from, to } = await this.period(companyId, query);
     const rows = await this.prisma.purchaseInvoice.findMany({
       where: {
         companyId,
@@ -226,7 +227,7 @@ export class OperationsReportsService {
     type: 'EXPENSE' | 'REVENUE',
     query: OperationsPeriodQuery & { accountId?: string },
   ) {
-    const { from, to } = this.period(query);
+    const { from, to } = await this.period(companyId, query);
     const branchFilter = query.branchId
       ? Prisma.sql`AND e."branchId" = ${query.branchId}::uuid`
       : Prisma.sql``;
@@ -303,7 +304,7 @@ export class OperationsReportsService {
       supplierId?: string;
     },
   ) {
-    const { from, to } = this.period(query);
+    const { from, to } = await this.period(companyId, query);
     const kindFilter: { kind?: CashVoucherKind } = {};
     if (query.kind) {
       const upper = query.kind.toUpperCase();
@@ -370,7 +371,7 @@ export class OperationsReportsService {
    * what moved in the period, and what is left.
    */
   async cash(companyId: string, query: OperationsPeriodQuery & { cashAccountId?: string }) {
-    const { from, to } = this.period(query);
+    const { from, to } = await this.period(companyId, query);
     const accountFilter = query.cashAccountId
       ? Prisma.sql`AND ca.id = ${query.cashAccountId}::uuid`
       : Prisma.sql``;
@@ -453,7 +454,7 @@ export class OperationsReportsService {
   ) {
     const asOf = query.asOf
       ? new Date(`${query.asOf.slice(0, 10)}T23:59:59.999Z`)
-      : new Date();
+      : new Date(`${await companyToday(this.prisma as never, companyId)}T23:59:59.999Z`);
     const side = (query.kind ?? 'sales').toLowerCase();
     if (!['sales', 'purchases'].includes(side)) {
       throw new BadRequestException({ code: 'REPORT_FILTER_UNKNOWN', message: 'kind must be sales or purchases' });

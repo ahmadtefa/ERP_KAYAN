@@ -2,6 +2,7 @@ import { strictDay } from './strict-date';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AccountType, Prisma } from '@prisma/client';
 
+import { companyToday } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 const MONEY_SCALE = 4;
@@ -9,8 +10,16 @@ const MONEY_SCALE = 4;
 /// The range every statement reads. Both ends are inclusive, and the defaults
 /// are "the year so far" - which is what a person opening a report expects to
 /// see.
-function rangeOf(query: { from?: string; to?: string }) {
-  const to = query.to ? strictDay(query.to, 'to', true) : new Date();
+async function rangeOf(
+  prisma: PrismaService,
+  companyId: string,
+  query: { from?: string; to?: string },
+) {
+  // "Today" is the company's own calendar day, not the server's UTC day: a
+  // report opened just after midnight in Cairo must not still end yesterday.
+  const to = query.to
+    ? strictDay(query.to, 'to', true)
+    : new Date(`${await companyToday(prisma as never, companyId)}T23:59:59.999Z`);
   const from = query.from
     ? strictDay(query.from, 'from', false)
     : new Date(Date.UTC(to.getUTCFullYear(), 0, 1));
@@ -111,7 +120,7 @@ export class FinancialStatementsService {
     query: { asOf?: string; to?: string; branchId?: string },
   ) {
     const asOf = query.asOf ?? query.to;
-    const { from, to } = rangeOf({ to: asOf });
+    const { from, to } = await rangeOf(this.prisma, companyId, { to: asOf });
     const rows = await this.balances(companyId, from, to, { branchId: query.branchId });
 
     // Liabilities and equity are shown the way a reader expects to see them:
@@ -230,7 +239,7 @@ export class FinancialStatementsService {
     companyId: string,
     query: { from?: string; to?: string; branchId?: string },
   ) {
-    const { from, to } = rangeOf(query);
+    const { from, to } = await rangeOf(this.prisma, companyId, query);
     const rows = await this.balances(companyId, from, to, {
       branchId: query.branchId,
     });
@@ -399,7 +408,7 @@ export class FinancialStatementsService {
    * movement taken from the cash lines themselves.
    */
   async cashFlow(companyId: string, query: { from?: string; to?: string; branchId?: string }) {
-    const { from, to } = rangeOf(query);
+    const { from, to } = await rangeOf(this.prisma, companyId, query);
     const branchFilter = query.branchId
       ? Prisma.sql`AND e."branchId" = ${query.branchId}::uuid`
       : Prisma.sql``;
@@ -586,7 +595,7 @@ export class FinancialStatementsService {
     companyId: string,
     query: { from?: string; to?: string; branchId?: string; page?: number; pageSize?: number },
   ) {
-    const { from, to } = rangeOf(query);
+    const { from, to } = await rangeOf(this.prisma, companyId, query);
     const page = Math.max(query.page ?? 1, 1);
     const pageSize = Math.min(Math.max(query.pageSize ?? 100, 1), 500);
 
@@ -659,7 +668,7 @@ export class FinancialStatementsService {
     companyId: string,
     query: { from?: string; to?: string; branchId?: string; costCenterId?: string },
   ) {
-    const { from, to } = rangeOf(query);
+    const { from, to } = await rangeOf(this.prisma, companyId, query);
     const rows = await this.balances(companyId, from, to, {
       branchId: query.branchId,
       costCenterId: query.costCenterId,
@@ -729,7 +738,7 @@ export class FinancialStatementsService {
       includeInactive?: boolean | string;
     },
   ) {
-    const { from, to } = rangeOf(query);
+    const { from, to } = await rangeOf(this.prisma, companyId, query);
     const includeInactive =
       query.includeInactive === true || query.includeInactive === 'true';
 
@@ -966,7 +975,7 @@ export class FinancialStatementsService {
     costCenterId: string | null,
     query: { from?: string; to?: string; page?: number; pageSize?: number },
   ) {
-    const { from, to } = rangeOf(query);
+    const { from, to } = await rangeOf(this.prisma, companyId, query);
     const page = Math.max(query.page ?? 1, 1);
     const pageSize = Math.min(Math.max(query.pageSize ?? 100, 1), 500);
 

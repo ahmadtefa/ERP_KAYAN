@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { companyTodayDate } from '../../common/time/company-today';
+import { companyToday, dayInZone } from '../../common/time/company-today';
 import { Prisma } from '@prisma/client';
 
 import { roleCodeSql } from '../accounting/account-map.service';
@@ -210,7 +210,11 @@ export class InventoryAnalysisService {
   private async itemCard(companyId: string, filter: ReportFilter, scope: WarehouseScope) {
     if (!filter.itemId) throw new BadRequestException({ code: 'ITEM_CARD_NEEDS_ITEM', message: 'The item card needs an item.' });
     const from = this.date(filter.from) ?? new Date('2000-01-01T00:00:00.000Z');
-    const to = this.date(filter.to) ?? new Date();
+    // A card opened with no end date runs to the end of the company's own day:
+    // the server's UTC day would already have closed the card on yesterday's
+    // date for a company east of UTC, and would run it into tomorrow's
+    // movements for a company west of it.
+    const to = this.date(filter.to) ?? new Date(`${await companyToday(this.prisma as never, companyId)}T23:59:59.999Z`);
     const limit = Math.min(filter.limit ?? 1000, 5000);
     const fetched = await this.prisma.stockMovement.findMany({
       where: {
@@ -728,7 +732,7 @@ export class InventoryAnalysisService {
     valueOnly = false,
   ) {
     const days = Math.max(filter.days ?? 90, 1);
-    const today = companyTodayDate();
+    const today = new Date(`${await companyToday(this.prisma as never, companyId).catch(() => dayInZone(null))}T00:00:00.000Z`);
     const horizon = new Date(today.getTime() + days * 86_400_000);
     const lots = await this.prisma.itemBatch.findMany({
       where: {

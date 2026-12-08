@@ -11,7 +11,7 @@ import { Prisma } from '@prisma/client';
 import { assertWarehouseAccess, grantsOf, WarehouseAccessUser, WarehouseAction } from './warehouse-access';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { dayInZone } from '../time/company-today';
+import { companyToday, dayInZone } from '../time/company-today';
 import { composeQuantity, trimZeros } from '../units/unit-math';
 
 const MONEY_SCALE = 4;
@@ -400,14 +400,14 @@ export class WarehouseService {
     warehouseIds?: string[],
     mayReadCost = true,
   ) {
-    const asOf = this.asOfDate(query.asOf);
+    const asOf = await this.asOfDate(companyId, query.asOf);
     const search = (query.q ?? '').trim();
 
     // The as-of-today report is a current-state read: `warehouse_stock_balances`
     // is maintained inside each posting transaction, so the same numbers come
     // from a small table instead of re-aggregating every movement the company
     // ever recorded. Only a historical as-of walks the ledger.
-    const todayEnd = new Date(`${dayInZone(null)}T23:59:59.999Z`);
+    const todayEnd = new Date(`${await this.companyDay(companyId)}T23:59:59.999Z`);
     if (asOf.getTime() >= todayEnd.getTime()) {
       const rows = await this.prisma.$queryRaw<
         Array<{
@@ -901,7 +901,7 @@ export class WarehouseService {
     });
     if (!warehouse) throw new NotFoundException({ code: 'WAREHOUSE_NOT_FOUND', message: 'Warehouse not found' });
 
-    const asOf = this.asOfDate(query.asOf);
+    const asOf = await this.asOfDate(companyId, query.asOf);
     const rows = await this.prisma.$queryRaw<
       Array<{
         itemId: string;
@@ -957,9 +957,16 @@ export class WarehouseService {
     return branch.id;
   }
 
-  private asOfDate(value?: string): Date {
-    // No date given: today as the company clock shows it (Cairo), not the UTC day.
-    if (!value) return new Date(`${dayInZone(null)}T23:59:59.999Z`);
+  /// The company's own day, read from its row; the Cairo day in the code stays
+  /// only as a fallback for when the row cannot be read.
+  private async companyDay(companyId: string): Promise<string> {
+    return companyToday(this.prisma as never, companyId).catch(() => dayInZone(null));
+  }
+
+  private async asOfDate(companyId: string, value?: string): Promise<Date> {
+    // No date given: today as the company's own row says it is, not the UTC day
+    // and not the Cairo day written into the code.
+    if (!value) return new Date(`${await this.companyDay(companyId)}T23:59:59.999Z`);
     const date = new Date(`${value.slice(0, 10)}T23:59:59.999Z`);
     if (!/^\d{4}-\d{2}-\d{2}/.test(value) || Number.isNaN(date.getTime())) {
       throw new BadRequestException({ code: 'WAREHOUSE_ASOF_INVALID', message: 'The report date is not a valid date (use YYYY-MM-DD)' });

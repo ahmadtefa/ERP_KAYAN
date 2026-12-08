@@ -25,10 +25,15 @@ function balanceRow(itemCode: string, quantity: string, value: string) {
 }
 
 function service(rows: Array<Record<string, unknown>>) {
+  // Only the report's own queries are recorded: the service also reads the
+  // company row to learn the company's calendar day, and that is not what
+  // these tests are about.
   const queries: string[] = [];
   const prisma = {
     $queryRaw: async (sql: { strings?: string[] }) => {
-      queries.push((sql?.strings ?? []).join(' ? '));
+      const text = (sql?.strings ?? []).join(' ? ');
+      if (text.includes('FROM companies')) return [{ timezone: 'Africa/Cairo' }];
+      queries.push(text);
       return rows;
     },
     itemUnit: { findMany: async () => [] },

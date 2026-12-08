@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { companyToday } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 const SCALE = 4;
@@ -62,11 +63,14 @@ export function foldVatRows(rows: RawRow[], side: 'sales' | 'purchases' = 'sales
 export class VatReturnService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private period(query: VatReturnQuery) {
+  private async period(companyId: string, query: VatReturnQuery) {
     const iso = /^\d{4}-\d{2}-\d{2}/;
-    const now = new Date();
-    const to = query.to ? query.to.slice(0, 10) : now.toISOString().slice(0, 10);
-    const from = query.from ? query.from.slice(0, 10) : `${now.getUTCFullYear()}-01-01`;
+    // "Today" is the company's own calendar day, not the server's UTC day, and it
+    // is only read when the caller left a side of the period open.
+    let companyDay: string | null = null;
+    const today = async () => (companyDay ??= await companyToday(this.prisma as never, companyId));
+    const to = query.to ? query.to.slice(0, 10) : await today();
+    const from = query.from ? query.from.slice(0, 10) : `${(await today()).slice(0, 4)}-01-01`;
     if (!iso.test(from) || !iso.test(to)) throw new BadRequestException({ code: 'REPORT_DATE_INVALID', message: 'Dates must be YYYY-MM-DD' });
     if (from > to) throw new BadRequestException({ code: 'DATE_RANGE_REVERSED', message: '"from" must not be after "to"' });
     return { from, to };
@@ -98,7 +102,7 @@ export class VatReturnService {
   }
 
   async report(companyId: string, query: VatReturnQuery) {
-    const { from, to } = this.period(query);
+    const { from, to } = await this.period(companyId, query);
     const [sales, purchases] = await Promise.all([
       this.side('sales', companyId, from, to, query.branchId),
       this.side('purchases', companyId, from, to, query.branchId),

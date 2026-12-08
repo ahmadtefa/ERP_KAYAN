@@ -38,10 +38,11 @@ describe("inventory analysis warehouse query scope", () => {
     const rawQuery = prisma.$queryRaw as unknown as {
       mock: { calls: unknown[][] };
     };
-    const sql = rawQuery.mock.calls[0]?.[0] as {
-      strings: string[];
-      values: unknown[];
-    };
+    // The first query is the company row the report reads for its own day; the
+    // scoped movement query is the one that carries the ANY filter.
+    const sql = rawQuery.mock.calls
+      .map(([query]) => query as { strings: string[]; values: unknown[] })
+      .find((query) => query.strings.join('?').includes('ANY'))!;
     expect(sql.strings.join("?")).toContain("ANY");
     expect(sql.values).toEqual(
       expect.arrayContaining([warehouses, [branchId]]),
