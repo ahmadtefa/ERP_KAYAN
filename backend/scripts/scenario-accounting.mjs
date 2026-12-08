@@ -1044,11 +1044,29 @@ async function main() {
       near(payables.data?.totals?.differenceFromLedger, 0),
     `receivables difference ${receivables.data?.totals?.differenceFromLedger}, payables difference ${payables.data?.totals?.differenceFromLedger}`,
   );
+  // The list carries the party's buckets and total; the invoices behind a party
+  // are read from that party's own page, which is what the screen opens. The
+  // buckets have to add up to the total the row reports, which is what makes a
+  // credit note a reduction rather than a separate line.
+  const bucketSum = (row) =>
+    Object.values(row?.buckets ?? {}).reduce((sum, value) => sum + money(value), 0);
+  const firstParty = receivables.data?.rows?.[0];
+  const partyPage = firstParty
+    ? await api(
+        `/reports/receivables-aging?asOf=${today}&detailPartyId=${firstParty.partyId}&invoicePageSize=100`,
+        asFinance,
+      )
+    : { data: null };
+  const partyInvoices = partyPage.data?.invoices?.rows ?? [];
+  const creditNotes = partyInvoices.filter((invoice) => invoice.documentType === 'credit_note');
   check(
     'the ageing report puts the balance in the right bucket and shows the credit note as a reduction',
     Array.isArray(receivables.data?.rows) &&
-      receivables.data.rows.every((row) => row.buckets && row.invoices),
-    `${receivables.data?.rows?.length ?? 0} parties, buckets ${Object.keys(receivables.data?.rows?.[0]?.buckets ?? {}).join('/')}`,
+      receivables.data.rows.every((row) => row.buckets && near(bucketSum(row), row.total)) &&
+      partyPage.data?.invoices?.total === partyInvoices.length &&
+      creditNotes.every((invoice) => money(invoice.balance) < 0),
+    `${receivables.data?.rows?.length ?? 0} parties, buckets ${Object.keys(firstParty?.buckets ?? {}).join('/')}, ` +
+      `total ${firstParty?.total}, credit notes ${creditNotes.length}`,
   );
 
   const valuation = await api('/inventory/reports/valuation');

@@ -1589,7 +1589,15 @@ jobs:
           # handed to Windows PowerShell 5.1 through a single-quoted wrapper, and a
           # literal Arabic string in that position broke the quoting and the step
           # failed to parse. The escapes are ASCII, so nothing can mangle them.
-          $plan = Ask "SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM items WHERE `"nameAr`" ILIKE U&'%\062D\0644\064A\0628%'"
+          # psql reads this query from a file. Windows PowerShell drops the double
+          # quotes a camel-case column name needs when it hands an argument to a
+          # native program, and the statement then arrives as `WHERE nameAr`.
+          $planSql = 'SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM items WHERE "nameAr" ILIKE U&''%\062D\0644\064A\0628%'''
+          $planFile = Join-Path $env:TEMP 'kayan-plan.sql'
+          Set-Content -LiteralPath $planFile -Value $planSql -Encoding ASCII
+          $planOut = & $psql.FullName -h $pgHost -p $pgPort -U $pgUser -d erp_kayan -tA -v ON_ERROR_STOP=1 -f $planFile
+          if ($LASTEXITCODE -ne 0) { throw 'The planner check could not run against the installed database.' }
+          $plan = (($planOut | Out-String).Trim())
           Write-Host $plan
           if ($plan -notmatch 'items_name_ar_trgm_idx') { throw "The planner did not use the Arabic-name trigram index. Plan: $plan" }
           # And the program says so itself, in one line, where a slow search is
