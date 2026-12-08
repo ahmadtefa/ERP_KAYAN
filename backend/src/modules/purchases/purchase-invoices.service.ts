@@ -37,6 +37,7 @@ import { BatchesService } from '../inventory/batches.service';
 import { boundCoverageMissing, legacyIdentityAmbiguous, legacyIdentityError, receiptFor, receiptLotMovements, refreshLotPrimaryLocation, removeFromLotCost } from '../inventory/lot-primary-location';
 import { batchPolicyOf, receiptProblems } from '../../common/warehouse/batch-policy';
 import { AccountMapService } from '../accounting/account-map.service';
+import { splitInputVat } from './input-vat-split';
 import { DocumentNumberService } from '../accounting/document-number.service';
 import { attributedLines } from '../accounting/cost-center-attribution';
 import { PostingService } from '../accounting/posting.service';
@@ -899,6 +900,17 @@ export class PurchaseInvoicesService {
         });
       }
 
+      // Input VAT is not always deductible: the rate's own setting says how much
+      // of it may be claimed and where the rest belongs. With no setting the
+      // whole amount goes to the mapped receivable account, as it always has.
+      const inputVat = invoice.taxAmount.isZero()
+        ? [{ accountId: accounts.vatReceivable, debit: invoice.taxAmount, description: 'VAT on purchases' }]
+        : splitInputVat({
+            lines: invoice.lines.map((line) => ({ taxRate: line.taxRate, taxAmount: line.taxAmount })),
+            configs: (await this.settings.get(companyId, tx)).inputVatAccounts ?? [],
+            receivableAccountId: accounts.vatReceivable,
+          });
+
       const journal = await this.posting.post(tx, {
         companyId,
         branchId: invoice.branchId,
@@ -920,7 +932,7 @@ export class PurchaseInvoicesService {
               amount: line.inventoryCostTotal,
             })),
           ),
-          { accountId: accounts.vatReceivable, debit: invoice.taxAmount, description: 'VAT on purchases' },
+          ...inputVat,
           { accountId: accounts.accountsPayable, credit: invoice.totalAmount, description: 'Supplier balance' },
         ],
       });

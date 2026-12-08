@@ -6,6 +6,10 @@ import { AuditService } from '../audit/audit.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { EDITION_MODES, EditionModeService, type EditionMode } from './edition-mode';
+import {
+  parseInputVatAccounts,
+  type InputVatAccountConfig,
+} from './input-vat-accounts';
 
 /// Which valuation method this installation uses. One method per installation,
 /// stored as a setting rather than assumed, because a report that values stock
@@ -15,6 +19,9 @@ export type ValuationMethod = (typeof VALUATION_METHODS)[number];
 
 export interface CompanySettings {
   taxRate: string;
+  /// Where the input VAT of each rate lands. Empty keeps the historical
+  /// behaviour: the whole of it on the mapped VAT receivable account.
+  inputVatAccounts: InputVatAccountConfig[];
   pricesIncludeTax: boolean;
   allowNegativeStock: boolean;
   inventoryValuation: string;
@@ -81,6 +88,50 @@ export class CompanySettingsService {
 
       if (dto.taxRate !== undefined) {
         data.taxRate = this.rate(dto.taxRate, 'taxRate', 0, 100);
+      }
+      if (dto.inputVatAccounts !== undefined) {
+        const configs = parseInputVatAccounts(dto.inputVatAccounts);
+        const ids = [
+          ...new Set(
+            configs
+              .flatMap((config) => [config.deductibleAccountId, config.nonDeductibleAccountId])
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ];
+        if (ids.length > 0) {
+          // A configured account must be one this company can actually post to.
+          // Accepting a group account here would surface as a posting failure
+          // months later, on a purchase invoice nobody connects to this setting.
+          const found = await tx.account.findMany({
+            where: { companyId, id: { in: ids }, deletedAt: null },
+            select: { id: true, code: true, isPostable: true, isActive: true },
+          });
+          for (const id of ids) {
+            const account = found.find((candidate) => candidate.id === id);
+            if (!account) {
+              throw new BadRequestException({
+                code: 'VAT_ACCOUNT_NOT_FOUND',
+                message: 'One of the chosen VAT accounts does not exist in this company chart of accounts',
+                params: { accountId: id },
+              });
+            }
+            if (!account.isPostable) {
+              throw new BadRequestException({
+                code: 'VAT_ACCOUNT_GROUPING',
+                message: `Account ${account.code} is a grouping account and cannot receive postings`,
+                params: { code: account.code },
+              });
+            }
+            if (!account.isActive) {
+              throw new BadRequestException({
+                code: 'VAT_ACCOUNT_INACTIVE',
+                message: `Account ${account.code} is inactive`,
+                params: { code: account.code },
+              });
+            }
+          }
+        }
+        data.inputVatAccounts = configs as unknown as Prisma.InputJsonValue;
       }
       if (dto.maxDiscountPercent !== undefined) {
         data.maxDiscountPercent = this.rate(dto.maxDiscountPercent, 'maxDiscountPercent', 0, 100);
@@ -223,6 +274,7 @@ export class CompanySettingsService {
   private toResponse(row: {
     companyId: string;
     taxRate: Prisma.Decimal;
+    inputVatAccounts?: Prisma.JsonValue;
     pricesIncludeTax: boolean;
     allowNegativeStock: boolean;
     inventoryValuation: string;
@@ -242,6 +294,7 @@ export class CompanySettingsService {
     return {
       companyId: row.companyId,
       taxRate: row.taxRate.toFixed(4),
+      inputVatAccounts: storedInputVatAccounts(row.inputVatAccounts),
       pricesIncludeTax: row.pricesIncludeTax,
       allowNegativeStock: row.allowNegativeStock,
       inventoryValuation: row.inventoryValuation,
@@ -259,6 +312,26 @@ export class CompanySettingsService {
       editionMode: row.editionMode === 'WAREHOUSE_ONLY' ? 'WAREHOUSE_ONLY' : 'FULL',
     };
   }
+}
+
+/// Reads what the column holds without trusting it: a row written by an older
+/// build, or hand-edited, must not stop a company from opening its settings.
+function storedInputVatAccounts(value: Prisma.JsonValue | undefined): InputVatAccountConfig[] {
+  if (!Array.isArray(value)) return [];
+  const out: InputVatAccountConfig[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') continue;
+    const entry = raw as Record<string, unknown>;
+    const rate = String(entry.rate ?? '').trim();
+    if (!rate) continue;
+    out.push({
+      rate,
+      deductibleAccountId: entry.deductibleAccountId ? String(entry.deductibleAccountId) : null,
+      nonDeductibleAccountId: entry.nonDeductibleAccountId ? String(entry.nonDeductibleAccountId) : null,
+      deductiblePercent: String(entry.deductiblePercent ?? '100.0000'),
+    });
+  }
+  return out;
 }
 
 @Global()

@@ -745,6 +745,16 @@ model CompanySetting {
   /// 0 means "this company does not charge VAT".
   taxRate Decimal @default(0) @db.Decimal(9, 4)
 
+  /// Which accounts the input VAT of each rate lands on, one entry per rate:
+  /// `[{ rate, deductibleAccountId, nonDeductibleAccountId, deductiblePercent }]`.
+  ///
+  /// Input VAT is not always deductible - a passenger car, an entertainment
+  /// bill - and putting all of it on the VAT receivable account overstates the
+  /// tax the company can claim and understates the cost of what it bought. An
+  /// empty list keeps the historical behaviour: the whole input VAT of every
+  /// rate goes to the mapped VAT receivable account.
+  inputVatAccounts Json @default("[]")
+
   /// When true, the prices typed on a sales line already include VAT and the
   /// tax is backed out of them instead of being added.
   pricesIncludeTax Boolean @default(false)
