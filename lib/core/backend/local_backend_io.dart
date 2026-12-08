@@ -869,6 +869,17 @@ class LocalBackend {
               '${layout.dataDirectory.path}${Platform.pathSeparator}backups',
           'KAYAN_UPLOAD_DIR':
               '${layout.dataDirectory.path}${Platform.pathSeparator}uploads',
+          // An add-on belongs to this installation and lives with the machine's
+          // own data, never inside Program Files: an update replaces the program
+          // folder, and an add-on installed by its own Setup has to survive that.
+          // The add-on Setup leaves its package in the inbox, which is where the
+          // program looks for one to install.
+          'KAYAN_PLUGINS_DIR':
+              settings.asEnvironment(port)['KAYAN_PLUGINS_DIR'] ??
+              '${layout.dataDirectory.path}${Platform.pathSeparator}plugins',
+          'KAYAN_ADDONS_INBOX':
+              settings.asEnvironment(port)['KAYAN_ADDONS_INBOX'] ??
+              '${layout.dataDirectory.path}${Platform.pathSeparator}addons-inbox',
           // Say where the browser client is instead of hoping the server
           // guesses it from its working directory: the address must open the
           // program, not a JSON 404.

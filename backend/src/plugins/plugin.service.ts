@@ -1,17 +1,25 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 
 import { PrismaService } from '../common/prisma/prisma.service';
 import { LicensingService } from '../modules/licensing/licensing.service';
 import { PluginKeyError, verifyPluginKey } from './plugin-activation-key';
 import { assertPluginCompatible } from './plugin-compat';
 import { PluginDatabase } from './plugin-db.service';
-import { PluginManifest, PluginManifestError, parseManifest } from './plugin-manifest';
+import { PluginManifest, PluginManifestError } from './plugin-manifest';
 import { PluginPackageError, readPluginPackage } from './plugin-package';
-import { ensurePluginDirectory, pluginDirectory } from './plugin-paths';
+import { ensurePluginDirectory, pluginDirectory, pluginInboxRoot } from './plugin-paths';
 import { PluginRuntime } from './plugin-runtime';
 import { PluginStore } from './plugin-store';
 import { coreVersion } from './plugin-version';
@@ -27,6 +35,11 @@ export interface PluginSummary {
   requires: string[];
   screens: number;
   companies: { companyId: string; enabled: boolean; expiresAt: Date | null }[];
+}
+
+export interface AddonInboxResult {
+  installed: { file: string; id: string; version: string }[];
+  failed: { file: string; message: string }[];
 }
 
 export interface PluginScreenForShell {
@@ -52,7 +65,7 @@ export interface PluginScreenForShell {
  * contain is not this file's business.
  */
 @Injectable()
-export class PluginService {
+export class PluginService implements OnModuleInit {
   private readonly logger = new Logger('Plugins');
 
   constructor(
@@ -62,6 +75,92 @@ export class PluginService {
     private readonly licensing: LicensingService,
     private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * Installs the packages an add-on's own Setup left for this program, before
+   * anybody signs in.
+   *
+   * A refused package must never keep the program from starting, so the whole
+   * pass is guarded and its outcome is only written to the log.
+   */
+  async onModuleInit(): Promise<void> {
+    try {
+      const result = await this.reconcileInbox('the add-on Setup');
+      if (result.installed.length || result.failed.length) {
+        this.logger.log(`add-on inbox: ${result.installed.length} installed, ${result.failed.length} refused`);
+      }
+    } catch (error) {
+      this.logger.error(`the add-on inbox could not be read: ${(error as Error).message}`);
+    }
+  }
+
+  /**
+   * Installs whatever is waiting in this machine's add-on inbox.
+   *
+   * The add-on's Setup cannot register an add-on itself: that creates the
+   * add-on's schema and records it in the registry, which only the program
+   * does. So the Setup leaves the package where the program looks, and this
+   * runs the same install path the add-ons screen runs - the same compatibility
+   * check, the same migrations, the same refusal sentences - with nobody
+   * signed in and no token involved.
+   *
+   * A refused package is moved to `failed/` with its reason written beside it,
+   * so a broken package is not retried on every start and the reason is still
+   * there when somebody looks.
+   */
+  async reconcileInbox(actor = 'the add-on Setup'): Promise<AddonInboxResult> {
+    const inbox = pluginInboxRoot();
+    const result: AddonInboxResult = { installed: [], failed: [] };
+    if (!existsSync(inbox)) return result;
+    const packages = readdirSync(inbox, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.kplugin'))
+      .map((entry) => entry.name)
+      .sort();
+    for (const name of packages) {
+      const file = join(inbox, name);
+      let bytes: Buffer;
+      try {
+        bytes = readFileSync(file);
+      } catch (error) {
+        result.failed.push({ file: name, message: (error as Error).message });
+        continue;
+      }
+      try {
+        const installed = await this.install(bytes, `${actor} (${name})`);
+        const done = join(inbox, 'installed');
+        mkdirSync(done, { recursive: true });
+        renameSync(file, join(done, name));
+        result.installed.push({ file: name, id: installed.id, version: installed.version });
+        this.logger.log(`Add-on ${installed.id} ${installed.version} installed from the add-on Setup package ${name}`);
+      } catch (error) {
+        const message = this.refusalText(error);
+        const failed = join(inbox, 'failed');
+        mkdirSync(failed, { recursive: true });
+        writeFileSync(join(failed, `${name}.reason.txt`), message, 'utf8');
+        try {
+          renameSync(file, join(failed, name));
+        } catch {
+          // The reason file is what matters; a package that cannot be moved is
+          // retried on the next start and refused again.
+        }
+        result.failed.push({ file: name, message });
+        this.logger.warn(`The add-on Setup package ${name} was refused: ${message}`);
+      }
+    }
+    return result;
+  }
+
+  /** The sentence a refusal carries, whether it was typed or a plain error. */
+  private refusalText(error: unknown): string {
+    if (error instanceof HttpException) {
+      const body = error.getResponse();
+      if (typeof body === 'string') return body;
+      const message = (body as { message?: unknown } | null)?.message;
+      if (typeof message === 'string') return message;
+      if (Array.isArray(message)) return message.join(' ');
+    }
+    return (error as Error)?.message ?? String(error);
+  }
 
   async list(): Promise<PluginSummary[]> {
     const installed = await this.store.list();

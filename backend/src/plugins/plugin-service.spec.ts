@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -173,15 +173,58 @@ function build() {
 
 describe('the add-on frame', () => {
   let home: string;
+  let inbox: string;
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'kayan-plugins-'));
+    inbox = mkdtempSync(join(tmpdir(), 'kayan-addons-inbox-'));
     process.env.KAYAN_PLUGINS_DIR = home;
+    process.env.KAYAN_ADDONS_INBOX = inbox;
   });
 
   afterEach(() => {
     delete process.env.KAYAN_PLUGINS_DIR;
+    delete process.env.KAYAN_ADDONS_INBOX;
     rmSync(home, { recursive: true, force: true });
+    rmSync(inbox, { recursive: true, force: true });
+  });
+
+  it('installs the package an add-on Setup left in the inbox, with nobody signed in', async () => {
+    const { service, store, database } = build();
+    writeFileSync(join(inbox, 'manufacturing-1.0.0.kplugin'), packageFor(manifestFor('manufacturing')));
+
+    const result = await service.reconcileInbox();
+
+    expect(result.installed).toEqual([{ file: 'manufacturing-1.0.0.kplugin', id: 'manufacturing', version: '1.0.0' }]);
+    expect((await store.list()).map((plugin) => plugin.id)).toEqual(['manufacturing']);
+    expect(database.migrations).toEqual([{ pluginId: 'manufacturing', names: ['0001_init.sql'] }]);
+    // The package leaves the inbox, so the next start does not install it twice.
+    expect(existsSync(join(inbox, 'manufacturing-1.0.0.kplugin'))).toBe(false);
+    expect(existsSync(join(inbox, 'installed', 'manufacturing-1.0.0.kplugin'))).toBe(true);
+  });
+
+  it('puts a refused package aside with the reason it was refused, in the words the screen uses', async () => {
+    const { service, store } = build();
+    writeFileSync(join(inbox, 'feed-pack-1.0.0.kplugin'), packageFor(manifestFor('feed-pack', { requires: ['manufacturing'] })));
+
+    const result = await service.reconcileInbox();
+
+    expect(result.installed).toEqual([]);
+    expect(result.failed.map((item) => item.file)).toEqual(['feed-pack-1.0.0.kplugin']);
+    expect(await store.list()).toEqual([]);
+    const reason = readFileSync(join(inbox, 'failed', 'feed-pack-1.0.0.kplugin.reason.txt'), 'utf8');
+    expect(reason).toContain('محتاجة إضافة «manufacturing»');
+    // It is not retried on every start: a package that cannot install would
+    // otherwise write the same warning on every boot for ever.
+    expect(existsSync(join(inbox, 'failed', 'feed-pack-1.0.0.kplugin'))).toBe(true);
+    expect(existsSync(join(inbox, 'feed-pack-1.0.0.kplugin'))).toBe(false);
+  });
+
+  it('starts normally when there is no inbox at all', async () => {
+    const { service } = build();
+    rmSync(inbox, { recursive: true, force: true });
+    await expect(service.onModuleInit()).resolves.toBeUndefined();
+    expect(await service.reconcileInbox()).toEqual({ installed: [], failed: [] });
   });
 
   it('installs two add-ons side by side, each in its own folder and its own schema', async () => {

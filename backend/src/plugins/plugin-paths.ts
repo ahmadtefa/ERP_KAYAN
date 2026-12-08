@@ -35,3 +35,23 @@ export function ensurePluginDirectory(id: string, env: NodeJS.ProcessEnv = proce
   mkdirSync(directory, { recursive: true });
   return resolve(directory);
 }
+
+/**
+ * Where an add-on's own Setup leaves its package for the program to install.
+ *
+ * The Setup cannot register an add-on - that means creating the add-on's schema
+ * and recording it in the registry, which only the program does - so it puts
+ * the package here and the program installs it on its next start, or as soon as
+ * the add-ons screen is opened. `KAYAN_ADDONS_INBOX` names the folder outright;
+ * otherwise it sits beside the add-ons themselves.
+ */
+export function pluginInboxRoot(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = String(env.KAYAN_ADDONS_INBOX ?? '').trim();
+  if (configured) {
+    if (!isAbsolute(configured)) {
+      throw new Error('KAYAN_ADDONS_INBOX must be an absolute path.');
+    }
+    return configured;
+  }
+  return resolve(join(pluginsRoot(env), '..', 'addons-inbox'));
+}

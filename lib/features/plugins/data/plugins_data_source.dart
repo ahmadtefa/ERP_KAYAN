@@ -41,6 +41,13 @@ class PluginsDataSource {
   Future<Map<String, dynamic>> install(String packageBase64) =>
       _client.post('/plugins/install', body: {'packageBase64': packageBase64});
 
+  /// Installs whatever an add-on's own Setup left for the program.
+  ///
+  /// The program does this itself when it starts; asking again as this screen
+  /// opens means an add-on installed while the program was running appears
+  /// without closing and reopening it.
+  Future<Map<String, dynamic>> reconcile() => _client.post('/plugins/reconcile');
+
   Future<Map<String, dynamic>> activate(
     String pluginId,
     String companyId,

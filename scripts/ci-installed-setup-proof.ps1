@@ -12,7 +12,11 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory=$true)][string]$CandidateDir,
-  [string]$ExpectedSourceCommit = $env:GITHUB_SHA
+  [string]$ExpectedSourceCommit = $env:GITHUB_SHA,
+  # The add-on's own Setup, when one was built beside the program's Setup. It is
+  # installed after the program and before the program is ever opened, which is
+  # the order a shop does it in.
+  [string]$AddonSetup = ''
 )
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'A fresh hosted Windows runner is required.' }
@@ -178,6 +182,25 @@ try {
   Record 'the Setup installs silently' ($p.ExitCode -eq 0) "exit code $($p.ExitCode)"
   if ($p.ExitCode -ne 0) { throw "Setup exit code $($p.ExitCode)" }
   if ((Get-Service KayanERPPostgreSQL).Status -ne 'Running') { throw 'The installed PostgreSQL service is not running.' }
+
+  # The add-on's own Setup, run the way a shop runs it: after the program is
+  # installed and before the program has been opened. It has to find the
+  # installation on its own, leave its package where the program looks, and let
+  # the program do the installing - an add-on is not a second installation.
+  if ($AddonSetup) {
+    $addonPath = (Resolve-Path -LiteralPath $AddonSetup).Path
+    # Almarwa-Addon-manufacturing-1.0.0.exe carries manufacturing-1.0.0.kplugin
+    $packageName = ([IO.Path]::GetFileNameWithoutExtension($addonPath) -replace '^Almarwa-Addon-', '') + '.kplugin'
+    $inbox = Join-Path $env:APPDATA 'KAYAN-ERP\addons-inbox'
+    $addonLog = Join-Path $env:RUNNER_TEMP 'kayan-addon-setup.log'
+    $a = Start-Process -FilePath $addonPath -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=$addonLog" -Wait -PassThru
+    Record 'the add-on Setup installs on a machine that already has the program' ($a.ExitCode -eq 0) "exit code $($a.ExitCode)"
+    if ($a.ExitCode -ne 0) { throw "The add-on Setup exited with $($a.ExitCode)." }
+    $packagePath = Join-Path $inbox $packageName
+    Record 'the add-on Setup puts its package where the program looks for one' (Test-Path -LiteralPath $packagePath) "looked for $packagePath"
+    if (-not (Test-Path -LiteralPath $packagePath)) { throw 'The add-on package did not reach the program inbox.' }
+    $proof['addonPackage'] = $packageName
+  }
 
   $started = Get-Date
   $client = Start-Process -FilePath (Join-Path $root 'erp_kayan.exe') -WorkingDirectory $root -PassThru
@@ -388,6 +411,18 @@ try {
   $token = $session.token
   $proof['port'] = $port
   Record 'the program serves again after the first run' $true "port $port, signed in as admin"
+
+  if ($AddonSetup) {
+    # The program installs the package itself on its own start. The proof is the
+    # program's own doing: the package has left the inbox, and the program's log
+    # says which add-on it installed and how many migrations it applied.
+    $installedCopy = Join-Path $inbox 'installed' $packageName
+    Record 'the program installs the add-on package it was handed' (Test-Path -LiteralPath $installedCopy) "looked for $installedCopy"
+    $programLog = Join-Path $env:APPDATA 'KAYAN-ERP\logs\backend.log'
+    $programLogText = if (Test-Path -LiteralPath $programLog) { Get-Content -LiteralPath $programLog -Raw } else { '' }
+    $saysIt = $programLogText -match 'installed from the add-on Setup package'
+    Record "the program's own log names the add-on it installed" $saysIt $(if ($saysIt) { 'the log carries the add-on install line' } else { 'no add-on install line in the program log' })
+  }
 
   Start-Sleep -Seconds 4
   Shot '03a-sign-in-screen'

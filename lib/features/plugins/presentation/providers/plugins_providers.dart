@@ -30,10 +30,24 @@ final pluginRowsProvider =
     });
 
 /// The add-ons installed on this program, for the administration screen.
-final pluginAdminListProvider = FutureProvider<List<Map<String, dynamic>>>((ref) {
+final pluginAdminListProvider = FutureProvider<List<Map<String, dynamic>>>((
+  ref,
+) async {
   final user = ref.watch(currentUserProvider);
-  if (user == null) return Future.value(const []);
-  return ref.watch(pluginsDataSourceProvider).fetchInstalled();
+  if (user == null) return const [];
+  final source = ref.watch(pluginsDataSourceProvider);
+  // An add-on's own Setup cannot register itself; it leaves its package for the
+  // program to install. This is the moment the person who just ran that Setup
+  // is looking, so the package is installed here rather than on the next start.
+  // A refusal is not swallowed into a broken list: the list below reports what
+  // the server says, and a package that could not be installed is written to
+  // the program's log and set aside with its reason.
+  try {
+    await source.reconcile();
+  } catch (_) {
+    // The list still has to load, and it reports the real state either way.
+  }
+  return source.fetchInstalled();
 });
 
 /// Bumped after a save or an install so every open add-on list re-reads.

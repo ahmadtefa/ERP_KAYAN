@@ -77,6 +77,17 @@ export class PluginController {
     return this.service.install(this.decode(body?.packageBase64), user.username ?? user.userId);
   }
 
+  /**
+   * Installs what an add-on's Setup left for the program, without a restart:
+   * the add-ons screen asks for this when it opens, so a package installed
+   * while the program was running shows up without closing it.
+   */
+  @Post('reconcile')
+  async reconcile(@CurrentUser() user: AuthUser) {
+    this.requireOwner(user);
+    return this.service.reconcileInbox(user.username ?? user.userId);
+  }
+
   @Post(':id/activate')
   async activate(
     @CurrentUser() user: AuthUser,

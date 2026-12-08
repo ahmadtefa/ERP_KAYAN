@@ -1434,6 +1434,28 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Each add-on ships as its own Setup. It is built here, from the same
+      # commit as the program's Setup, so the pair that is proven is the pair
+      # that would be handed over.
+      - name: Build the manufacturing add-on Setup
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\distribution\windows\build-addon-setup.ps1 -AddonId manufacturing
+          if ($LASTEXITCODE -ne 0) { throw 'The add-on Setup build failed.' }
+          $built = @(Get-ChildItem -LiteralPath 'build\addon-setups' -Filter 'Almarwa-Addon-*.exe' -ErrorAction SilentlyContinue)
+          if ($built.Count -ne 1) { throw "Expected exactly one add-on Setup, found $($built.Count)." }
+          Write-Host ("::notice title=Add-on Setup::" + $built[0].Name + " SHA256=" + (Get-FileHash -LiteralPath $built[0].FullName -Algorithm SHA256).Hash)
+          Get-Content -LiteralPath (Join-Path 'build\addon-setups' ($built[0].BaseName + '.identity.json')) -ErrorAction SilentlyContinue
+
+      - name: Upload the add-on Setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-addon-setup-${{ github.sha }}
+          path: build/addon-setups/Almarwa-Addon-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Install the Setup silently
         shell: powershell
         run: |
@@ -1552,12 +1574,28 @@ jobs:
           github-token: ${{ github.token }}
           path: candidate
 
+      - name: Download the add-on Setup built beside it
+        # A proof of an older Setup has no add-on Setup beside it; that is a
+        # documented gap, not a reason to stop proving the program itself.
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-addon-setup-${{ inputs.proof_sha || github.sha }}
+          run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+
       - name: Prove the installed program
         shell: pwsh
         # A stuck window call must end the step, not the whole run's hour: the
         # install, the first run and the uninstall together take about 25 minutes.
         timeout-minutes: 35
-        run: ./scripts/ci-installed-setup-proof.ps1 -CandidateDir candidate -ExpectedSourceCommit '${{ inputs.proof_sha || github.sha }}'
+        run: |
+          $parameters = @{ CandidateDir = 'candidate'; ExpectedSourceCommit = '${{ inputs.proof_sha || github.sha }}' }
+          $addon = Get-ChildItem -LiteralPath 'candidate' -Filter 'Almarwa-Addon-*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($addon) { $parameters['AddonSetup'] = $addon.FullName }
+          else { Write-Host 'no add-on Setup beside this one: the add-on steps will be recorded as not proven' }
+          ./scripts/ci-installed-setup-proof.ps1 @parameters
 
       - name: Upload the proof and the actual screens
         if: always()
