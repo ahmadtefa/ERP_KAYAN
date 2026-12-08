@@ -191,9 +191,20 @@ try {
   # The proof installs the test-signed Setup it was handed, and that build only
   # installs when the run says so: it keeps the customer runtime paths, so a
   # plain install would be refused by design.
-  $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/PROOFRUN=1' -Wait -PassThru
+  # The installer's own log is the only place a silent refusal says why: keep it and
+  # print it when the install does not finish cleanly.
+  $installLog = Join-Path $env:RUNNER_TEMP 'kayan-program-setup.log'
+  $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/PROOFRUN=1',"/LOG=$installLog" -Wait -PassThru
   Record 'the Setup installs silently' ($p.ExitCode -eq 0) "exit code $($p.ExitCode)"
-  if ($p.ExitCode -ne 0) { throw "Setup exit code $($p.ExitCode)" }
+  if ($p.ExitCode -ne 0) {
+    if (Test-Path -LiteralPath $installLog) {
+      Write-Host '== the installer log (last 60 lines) =='
+      Get-Content -LiteralPath $installLog -Tail 60 | ForEach-Object { Write-Host $_ }
+    } else {
+      Write-Host "no installer log at $installLog"
+    }
+    throw "Setup exit code $($p.ExitCode)"
+  }
   if ((Get-Service KayanERPPostgreSQL).Status -ne 'Running') { throw 'The installed PostgreSQL service is not running.' }
 
   # The add-on's own Setup, run the way a shop runs it: after the program is
