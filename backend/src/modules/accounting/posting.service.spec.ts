@@ -12,7 +12,7 @@ describe('PostingService guards', () => {
 
   function makeService(overrides: {
     existingEntry?: { entryNumber: string } | null;
-    period?: { status: string; code: string } | null;
+    period?: { status: string; code: string; startDate?: Date; endDate?: Date } | null;
     original?: Record<string, unknown> | null;
     cashAccounts?: Array<Record<string, unknown>>;
     balance?: string;
@@ -141,7 +141,7 @@ describe('PostingService guards', () => {
 
   it('refuses a posting dated inside a closed period', async () => {
     const { service, tx, created } = makeService({
-      period: { status: 'CLOSED', code: 'FY2026' },
+      period: { status: 'CLOSED', code: 'FY2026', startDate: new Date('2026-01-01T00:00:00Z'), endDate: new Date('2026-12-31T00:00:00Z') },
     });
     await expect(service.post(tx, request)).rejects.toThrow(/is closed/);
     expect(created).toHaveLength(0);
@@ -196,7 +196,7 @@ describe('PostingService guards', () => {
   it('refuses a reversal dated inside a closed period', async () => {
     const { service, tx, created } = makeService({
       original,
-      period: { status: 'CLOSED', code: 'FY2026' },
+      period: { status: 'CLOSED', code: 'FY2026', startDate: new Date('2026-01-01T00:00:00Z'), endDate: new Date('2026-12-31T00:00:00Z') },
     });
     await expect(
       service.reverse(

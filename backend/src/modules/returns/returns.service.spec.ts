@@ -19,7 +19,7 @@ const RETURN_ID = '88888888-8888-4888-8888-888888888888';
 const RETURN_LINE_ID = '99999999-9999-4999-8999-999999999999';
 const TODAY = new Date('2026-10-18T00:00:00.000Z');
 
-function dependencies(prisma: Record<string, any>, posting = { post: jest.fn(), reverse: jest.fn() }) {
+function dependencies(prisma: Record<string, any>, posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn(), reverse: jest.fn() }) {
   const numbers = { next: jest.fn().mockResolvedValue('RT-0001') };
   const accounts = {
     resolve: jest.fn().mockResolvedValue({
@@ -390,7 +390,7 @@ describe('ReturnsService', () => {
         .mockResolvedValue([]),
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-1', entryNumber: 'JE-0001' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-1', entryNumber: 'JE-0001' }), reverse: jest.fn() };
     const { service, ledger } = dependencies(prisma, posting);
 
     await service.postSalesReturn(COMPANY_ID, USER_ID, RETURN_ID);
@@ -485,7 +485,7 @@ describe('ReturnsService', () => {
         .mockResolvedValue([]),
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-1', entryNumber: 'JE-0001' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-1', entryNumber: 'JE-0001' }), reverse: jest.fn() };
     const { service, audit, ledger } = dependencies(prisma, posting);
 
     await service.postSalesReturn(COMPANY_ID, USER_ID, RETURN_ID);
@@ -581,7 +581,7 @@ describe('ReturnsService', () => {
         .mockResolvedValue([]),
     };
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-2', entryNumber: 'JE-0002' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-2', entryNumber: 'JE-0002' }), reverse: jest.fn() };
     const { service, audit, ledger } = dependencies(prisma, posting);
 
     await service.postPurchaseReturn(COMPANY_ID, USER_ID, RETURN_ID);
@@ -661,7 +661,7 @@ describe('ReturnsService', () => {
       $queryRaw: withoutBoundMovements([{ quantity: D(5), value: D(1) }]),
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
-    const posting = { post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
     const { service, ledger } = dependencies(prisma, posting);
 
     await service.reverse(COMPANY_ID, USER_ID, 'sales', RETURN_ID);
@@ -732,7 +732,7 @@ describe('ReturnsService', () => {
       $queryRaw: withoutBoundMovements([{ quantity: D(1), value: D(0) }]),
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
-    const posting = { post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
     const { service, ledger } = dependencies(prisma, posting);
 
     await service.reverse(COMPANY_ID, USER_ID, 'sales', RETURN_ID);
@@ -796,7 +796,7 @@ describe('ReturnsService', () => {
       $queryRaw: withoutBoundMovements([]),
     };
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
-    const posting = { post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
     const { service, ledger } = dependencies(prisma, posting);
 
     await service.reverse(COMPANY_ID, USER_ID, 'purchases', RETURN_ID);
