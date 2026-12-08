@@ -41,6 +41,13 @@ export interface CompanySettings {
   salesManagerName: string | null;
   salesManagerPhone: string | null;
   editionMode: EditionMode;
+  /// The reorder suggestion. It only reads what the company already has, so it
+  /// is on by default; the days are the company's own buying habits.
+  reorderEnabled: boolean;
+  reorderDefaultLeadDays: number;
+  reorderWindowDays: number;
+  reorderSafetyDays: number;
+  reorderMinLeadDays: number;
 }
 
 /// The company's own policies, in one place.
@@ -204,6 +211,21 @@ export class CompanySettingsService {
       if (dto.backupIntervalHours !== undefined) {
         data.backupIntervalHours = this.count(dto.backupIntervalHours, 'backupIntervalHours', 0, 8760);
       }
+      if (dto.reorderEnabled !== undefined) {
+        data.reorderEnabled = this.flag(dto.reorderEnabled, 'reorderEnabled');
+      }
+      if (dto.reorderDefaultLeadDays !== undefined) {
+        data.reorderDefaultLeadDays = this.count(dto.reorderDefaultLeadDays, 'reorderDefaultLeadDays', 1, 180);
+      }
+      if (dto.reorderWindowDays !== undefined) {
+        data.reorderWindowDays = this.count(dto.reorderWindowDays, 'reorderWindowDays', 7, 365);
+      }
+      if (dto.reorderSafetyDays !== undefined) {
+        data.reorderSafetyDays = this.count(dto.reorderSafetyDays, 'reorderSafetyDays', 0, 60);
+      }
+      if (dto.reorderMinLeadDays !== undefined) {
+        data.reorderMinLeadDays = this.count(dto.reorderMinLeadDays, 'reorderMinLeadDays', 1, 180);
+      }
 
       const updated = await tx.companySetting.upsert({
         where: { companyId },
@@ -290,6 +312,11 @@ export class CompanySettingsService {
     salesManagerName: string | null;
     salesManagerPhone: string | null;
     editionMode?: string | null;
+    reorderEnabled?: boolean;
+    reorderDefaultLeadDays?: number;
+    reorderWindowDays?: number;
+    reorderSafetyDays?: number;
+    reorderMinLeadDays?: number;
   }): CompanySettings & { companyId: string } {
     return {
       companyId: row.companyId,
@@ -310,6 +337,11 @@ export class CompanySettingsService {
       salesManagerName: row.salesManagerName,
       salesManagerPhone: row.salesManagerPhone,
       editionMode: row.editionMode === 'WAREHOUSE_ONLY' ? 'WAREHOUSE_ONLY' : 'FULL',
+      reorderEnabled: row.reorderEnabled !== false,
+      reorderDefaultLeadDays: row.reorderDefaultLeadDays ?? 7,
+      reorderWindowDays: row.reorderWindowDays ?? 30,
+      reorderSafetyDays: row.reorderSafetyDays ?? 7,
+      reorderMinLeadDays: row.reorderMinLeadDays ?? 1,
     };
   }
 }

@@ -23,13 +23,37 @@ import { resolveInventoryReportAccess } from './inventory-report-access';
 import { BarcodeLabelsService } from './barcode-labels.service';
 import { BarcodeLabelsQueryDto } from './dto/barcode-labels.dto';
 import { InventoryReportsService } from './inventory-reports.service';
+import { ReorderSuggestionService } from './reorder-suggestion.service';
 
 @Controller('inventory')
 export class InventoryReportsController {
   constructor(
     private readonly service: InventoryReportsService,
     private readonly labels: BarcodeLabelsService,
+    private readonly reorder: ReorderSuggestionService,
   ) {}
+
+  /// What to order, how much, and when - per branch, from the balance the
+  /// branch holds and what it sold in the window. The feature is on by
+  /// default because it only reads: the switch is in the company settings.
+  @Get('reorder-suggestions')
+  @RequirePermissions('inventory.stock.read')
+  reorderSuggestions(
+    @CurrentUser() user: AuthUser,
+    @Query('to') to?: string,
+    @Query('branchId') branchId?: string,
+    @Query('windowDays') windowDays?: string,
+    @Query('itemId') itemId?: string,
+    @Query('dueOnly') dueOnly?: string,
+  ) {
+    return this.reorder.report(user.companyId, {
+      to,
+      branchId,
+      windowDays: windowDays ? Number(windowDays) : undefined,
+      itemId,
+      dueOnly: dueOnly === 'true',
+    });
+  }
 
   @Get('categories')
   @RequirePermissions('inventory.items.read')

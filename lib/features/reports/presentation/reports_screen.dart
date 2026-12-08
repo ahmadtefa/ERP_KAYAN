@@ -124,6 +124,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     'receivables-reconciliation', 'payables-reconciliation', 'fixed-assets',
     'cost-centers', 'budgets', 'reconciliation-center', 'vat-return',
     'stagnant-stock', 'receivables-aging', 'item-profit',
+    'reorder-suggestions',
   ];
 
   @override
@@ -351,6 +352,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               23 => const _StagnantStockTab(),
               24 => const _AgingTab(),
               25 => const _ItemProfitTab(),
+              26 => const _ReorderTab(),
               _ => _ReconciliationCenterTab(
                 onOpenTab: _openOriginalTab,
               ),
@@ -388,6 +390,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     23 => 'stagnant-stock',
     24 => 'receivables-aging',
     25 => 'item-profit',
+    26 => 'reorder-suggestions',
     _ => 'reconciliation-center',
   };
 
@@ -406,6 +409,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
       'fixed-assets' => 'accounting.fixedassets.read',
       // The same grant the other stock reports answer to.
       'stagnant-stock' => 'inventory.stock.read',
+      'reorder-suggestions' => 'inventory.stock.read',
       _ => 'reports.$slug.read',
     };
     return user.can(permission);
@@ -3273,6 +3277,120 @@ class _ItemProfitTab extends ConsumerWidget {
       'BELOW_COST' => _t(context, 'أقل من التكلفة', 'Below cost'),
       'ZERO_REVENUE' => _t(context, 'إيراد صفر', 'No revenue'),
       'COST_UNKNOWN' => _t(context, 'تكلفة مش مسجلة', 'Cost not recorded'),
+      _ => '',
+    };
+  }
+}
+
+
+/// How much to order of each item, and when, from what the company already has.
+///
+/// The window is the company's own setting; the reader can narrow the list to
+/// the items whose order date has already arrived. An item whose lead time is
+/// nowhere written down is listed rather than guessed at.
+class _ReorderTab extends ConsumerStatefulWidget {
+  const _ReorderTab();
+
+  @override
+  ConsumerState<_ReorderTab> createState() => _ReorderTabState();
+}
+
+class _ReorderTabState extends ConsumerState<_ReorderTab> {
+  bool _dueOnly = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final period = ref.watch(periodProvider);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return _RowsTab(
+      path: '/inventory/reorder-suggestions?to=${period.to}'
+          '${_dueOnly ? '&dueOnly=true' : ''}',
+      filters: [
+        FilterChip(
+          selected: _dueOnly,
+          label: Text(_t(context, 'المطلوب طلبه النهارده', 'Due today only')),
+          onSelected: (value) => setState(() => _dueOnly = value),
+        ),
+      ],
+      columns: [
+        ColumnSpec(
+          _t(context, 'كود الصنف', 'Item code'),
+          value: (r) => text(r, 'code'),
+          emphasise: true,
+        ),
+        ColumnSpec(
+          _t(context, 'اسم الصنف', 'Item'),
+          value: (r) => arabic ? text(r, 'nameAr') : text(r, 'nameEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'الفرع', 'Branch'),
+          value: (r) =>
+              arabic ? text(r, 'branchNameAr') : text(r, 'branchNameEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'الرصيد', 'Balance'),
+          numeric: true,
+          value: (r) => asString(r['balance']) ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'معدل البيع اليومي', 'Daily rate'),
+          numeric: true,
+          value: (r) => asString(r['dailyRate']) ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'مدة التوريد (يوم)', 'Lead time (days)'),
+          numeric: true,
+          value: (r) => r['leadTimeDays']?.toString() ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'آخر شراء', 'Last purchase'),
+          value: (r) => asString(r['lastPurchaseDate']) ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'الكمية المقترحة', 'Suggested quantity'),
+          numeric: true,
+          value: (r) => r['suggestedQuantity']?.toString() ?? '—',
+        ),
+        ColumnSpec(
+          _t(context, 'تاريخ الطلب', 'Order date'),
+          value: (r) => asString(r['orderDate']) ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'الحالة', 'Status'),
+          value: (r) => _statusLabel(context, r),
+        ),
+      ],
+      note: (data) {
+        if (data['enabled'] == false) {
+          return arabic
+              ? 'اقتراح إعادة الطلب مقفول من إعدادات الشركة، فالتقرير بيرجع فاضي.'
+              : 'The reorder suggestion is turned off in the company settings, so the report comes back empty.';
+        }
+        final windowDays = data['windowDays']?.toString() ?? '';
+        final safetyDays = data['safetyDays']?.toString() ?? '';
+        final missing = listOf(data['rows'])
+            .where((row) => asString(row['status']) == 'LEAD_MISSING')
+            .length;
+        final base = arabic
+            ? 'المعدل محسوب على آخر $windowDays يوم، وفوق مدة التوريد $safetyDays يوم أمان. '
+                'الكمية المقترحة مقرّبة لأعلى، وبتظهر بس لو الرصيد مش كافي.'
+            : 'The rate is read over the last $windowDays days, with $safetyDays safety days on top of '
+                'the lead time. The quantity is rounded up and shown only when the balance is not enough.';
+        if (missing == 0) return base;
+        return arabic
+            ? '$base وفي $missing صنف مكتوبلهمش مدة توريد ولا للمورد بتاعهم، فمش اتحسبلهم اقتراح.'
+            : '$base $missing items have no lead time on the item or its supplier, so no suggestion is made for them.';
+      },
+    );
+  }
+
+  String _statusLabel(BuildContext context, Json row) {
+    return switch (asString(row['status'])) {
+      'ORDER_TODAY' => _t(context, 'اطلب النهارده', 'Order today'),
+      'AFTER_DAYS' => _t(context, 'بعد كام يوم', 'Later'),
+      'NO_SUGGESTION' => _t(context, 'مش محتاج طلب', 'Not yet'),
+      'NO_RATE' => _t(context, 'مفيش مبيعات', 'No sales'),
+      'LEAD_MISSING' => _t(context, 'مدة التوريد مش مكتوبة', 'No lead time'),
       _ => '',
     };
   }

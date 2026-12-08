@@ -828,6 +828,14 @@ model CompanySetting {
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  /// The reorder suggestion: on by default because it only reads the
+  /// movements and the balance the company already has.
+  reorderEnabled         Boolean @default(true)
+  reorderDefaultLeadDays Int     @default(7)
+  reorderWindowDays      Int     @default(30)
+  reorderSafetyDays      Int     @default(7)
+  reorderMinLeadDays     Int     @default(1)
+
   @@map("company_settings")
 }
 
@@ -1691,6 +1699,9 @@ model Supplier {
   @@unique([companyId, code])
   @@index([companyId, nameEn])
   @@map("suppliers")
+  /// How long this supplier usually takes to deliver, in days. Null means the
+  /// company default applies.
+  leadTimeDays Int?
 }
 
 // ═══════════════════════════════════════════════════════ inventory
@@ -1745,6 +1756,9 @@ model Item {
   /// Reorder reporting: when the quantity on hand falls to or below this, the
   /// item appears on the "needs ordering" report.
   reorderLevel Decimal @default(0) @db.Decimal(19, 4)
+  /// Days between ordering this item and having it on the shelf. Null means
+  /// the supplier's own lead time applies, and the company default after that.
+  leadTimeDays Int?
 
   categoryId String? @db.Uuid
 

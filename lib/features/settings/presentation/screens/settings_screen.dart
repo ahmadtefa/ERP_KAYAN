@@ -14,6 +14,7 @@ import '../providers/locale_provider.dart';
 import '../widgets/lan_access_card.dart';
 import '../widgets/document_settings_card.dart';
 import '../widgets/input_vat_accounts_card.dart';
+import '../widgets/reorder_settings_card.dart';
 import '../widgets/search_index_card.dart';
 import '../widgets/text_scale_card.dart';
 import '../widgets/appearance_card.dart';
@@ -139,6 +140,7 @@ class SettingsScreen extends ConsumerWidget {
         const SizedBox(height: 16),
         const DocumentSettingsCard(),
         const InputVatAccountsCard(),
+        const ReorderSettingsCard(),
         const SearchIndexCard(),
         const SizedBox(height: 16),
         Card(
