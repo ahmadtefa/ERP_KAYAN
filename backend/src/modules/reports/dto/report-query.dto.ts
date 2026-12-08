@@ -23,12 +23,18 @@ export class PeriodQueryDto {
   @IsOptional() @IsDateString() asOf?: string;
 }
 
+/// The account ledger: one account's lines over a period, paged.
+export class LedgerQueryDto extends PeriodQueryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) pageSize?: number;
+}
+
 /// The aging reports read one side of the book at a single date.
 export class AgingQueryDto extends PeriodQueryDto {
   @IsOptional() @IsUUID() customerId?: string;
   @IsOptional() @IsUUID() supplierId?: string;
 
-  /// Opt-in paging. Without pageSize the report keeps its original full shape.
+  /// Opt-in paging. Without pageSize every party comes back in one page.
   /// With it, parties are paged and nested invoices are left out; totals still
   /// cover every matching invoice.
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize?: number;

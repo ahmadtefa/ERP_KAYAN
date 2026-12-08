@@ -17,13 +17,16 @@ export class StockService {
 
   async balances(
     companyId: string,
-    filters: { branchId?: string; itemId?: string; onlyInStock?: boolean },
+    filters: { branchId?: string; itemId?: string; itemIds?: string[]; onlyInStock?: boolean },
     mayReadCost = true,
     warehouseIds?: string[],
   ) {
     const where: Prisma.StockBalanceWhereInput = { companyId };
     if (filters.branchId) where.branchId = filters.branchId;
     if (filters.itemId) where.itemId = filters.itemId;
+    // The screen now sends the items it is actually showing instead of asking
+    // for the whole catalogue and picking in the browser.
+    if (filters.itemIds?.length) where.itemId = { in: filters.itemIds };
     // `stock_balances` has no warehouse dimension, so a caller restricted to
     // particular shelves is answered from the per-warehouse table instead of
     // being shown the branch total. Returning the total would overstate what
@@ -81,7 +84,7 @@ export class StockService {
   /// proves the table equals the signed-movement sum per warehouse and item.
   private async balancesByWarehouse(
     companyId: string,
-    filters: { branchId?: string; itemId?: string; onlyInStock?: boolean },
+    filters: { branchId?: string; itemId?: string; itemIds?: string[]; onlyInStock?: boolean },
     mayReadCost: boolean,
     warehouseIds: string[],
   ) {
@@ -95,6 +98,8 @@ export class StockService {
          AND "warehouseId" = ANY(${warehouseIds}::uuid[])
          AND (${filters.branchId ?? null}::uuid IS NULL OR "branchId" = ${filters.branchId ?? null}::uuid)
          AND (${filters.itemId ?? null}::uuid IS NULL OR "itemId" = ${filters.itemId ?? null}::uuid)
+         AND (${filters.itemIds?.length ? filters.itemIds : null}::uuid[] IS NULL
+              OR "itemId" = ANY(${filters.itemIds?.length ? filters.itemIds : null}::uuid[]))
        GROUP BY "warehouseId", "itemId"
        ORDER BY "itemId", "warehouseId"
     `);

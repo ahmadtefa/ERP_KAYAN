@@ -7,11 +7,7 @@ import { ReportsService } from './reports.service';
 const internals = (service: ReportsService) => service as unknown as {
   parseDate(value: string, field: string): Date;
   period(query: { from: string; to: string }): unknown;
-  prisma: {
-    salesInvoice: { findMany: jest.Mock };
-    purchaseInvoice: { findMany: jest.Mock };
-    cashVoucher: { findMany: jest.Mock };
-  };
+  prisma: { $queryRaw: jest.Mock };
 };
 
 describe('ReportsService date validation', () => {
@@ -57,135 +53,134 @@ describe('account ledger manual journal navigation', () => {
     const d = (value: number) => new Prisma.Decimal(value);
     const prisma = {
       account: { findFirst: jest.fn().mockResolvedValue({ id: 'account' }) },
-      $queryRaw: jest.fn().mockResolvedValue([{ net: d(0) }]),
-      journalLine: { findMany: jest.fn().mockResolvedValue([{
-        journalEntryId: 'journal', debit: d(100), credit: d(0), description: null,
-        entry: { entryNumber: 'JV-1', entryDate: new Date('2026-10-18'), description: 'Manual', sourceType: null, sourceId: null, sourceNumber: null, reversalOfId: null },
-      }]) },
+      $queryRaw: jest
+        .fn()
+        // Opening balance before the period.
+        .mockResolvedValueOnce([{ net: d(0) }])
+        // The page of lines, with the running balance the window computed.
+        .mockResolvedValueOnce([
+          {
+            entryId: 'journal',
+            entryNumber: 'JV-1',
+            entryDate: new Date('2026-10-18'),
+            description: 'Manual',
+            lineDescription: null,
+            debit: d(100),
+            credit: d(0),
+            running: d(100),
+            sourceType: null,
+            sourceId: null,
+            sourceNumber: null,
+            reversalOfId: null,
+            total: 1,
+          },
+        ])
+        // Period total, for the closing balance.
+        .mockResolvedValueOnce([{ net: d(100) }]),
     };
     const result = await new ReportsService(prisma as unknown as PrismaService).accountLedger('company', 'account', { from: '2026-10-01', to: '2026-10-18' });
     expect(result.movements[0].source).toEqual({ type: 'JOURNAL_ENTRY', id: 'journal', number: 'JV-1' });
+    expect(result.movements[0].runningBalance).toBe('100.0000');
     expect(result.closing).toBe('100.0000');
+    expect(result.paging).toMatchObject({ page: 1, pageSize: 200, totalLines: 1, totalPages: 1 });
+  });
+
+  it('adds the opening balance to the running balance the database returns', async () => {
+    const d = (value: number) => new Prisma.Decimal(value);
+    const prisma = {
+      account: { findFirst: jest.fn().mockResolvedValue({ id: 'account' }) },
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([{ net: d(500) }])
+        .mockResolvedValueOnce([
+          {
+            entryId: 'journal', entryNumber: 'JV-2', entryDate: new Date('2026-10-18'),
+            description: 'Manual', lineDescription: 'Bank charges',
+            debit: d(0), credit: d(50), running: d(-50),
+            sourceType: null, sourceId: null, sourceNumber: null, reversalOfId: null, total: 1,
+          },
+        ])
+        .mockResolvedValueOnce([{ net: d(-50) }]),
+    };
+    const result = await new ReportsService(prisma as unknown as PrismaService).accountLedger('company', 'account', { from: '2026-10-01', to: '2026-10-18' });
+    expect(result.opening).toBe('500.0000');
+    expect(result.movements[0].runningBalance).toBe('450.0000');
+    expect(result.movements[0].description).toBe('Bank charges');
+    expect(result.closing).toBe('450.0000');
   });
 });
 
-describe('customer and supplier balance reports read returns with the right sign', () => {
-  const d = (value: string) => new Prisma.Decimal(value);
+describe('customer and supplier balance reports', () => {
+  /// The database now adds the documents up, so the report is handed one row
+  /// per party with the sums already made. These tests cover what the service
+  /// still does: the arithmetic between those sums, the sign of an opening
+  /// balance, and who is left in the report.
+  const partyRow = (over: Record<string, unknown> = {}) => ({
+    id: 'c1', code: 'C-1', nameEn: 'Alpha', nameAr: 'ألفا', phone: null,
+    invoiced: '0', notes: '0', paid: '0', opening: '0', on_account: '0',
+    ...over,
+  });
+  const serviceFor = (rows: unknown[]) =>
+    new ReportsService({ $queryRaw: jest.fn().mockResolvedValue(rows) } as unknown as PrismaService);
 
-  const serviceFor = (invoices: unknown[], vouchers: unknown[] = [], openingRows: unknown[] = []) =>
-    new ReportsService({
-      $queryRaw: jest.fn().mockResolvedValue(openingRows),
-      customer: {
-        findMany: jest.fn().mockResolvedValue([
-          { id: 'c1', code: 'C-1', nameEn: 'Alpha', nameAr: 'ألفا', phone: null },
-        ]),
-      },
-      supplier: {
-        findMany: jest.fn().mockResolvedValue([
-          { id: 's1', code: 'S-1', nameEn: 'Beta', nameAr: 'بيتا', phone: null },
-        ]),
-      },
-      salesInvoice: { findMany: jest.fn().mockResolvedValue(invoices) },
-      purchaseInvoice: { findMany: jest.fn().mockResolvedValue(invoices) },
-      cashVoucher: { findMany: jest.fn().mockResolvedValue(vouchers) },
-    } as unknown as PrismaService);
-
-  it('adds the opening balance to what a customer owes and what is owed to a supplier', async () => {
-    const customers = await serviceFor([], [], [{ id: 'c1', debit: d('30000'), credit: d('0') }]).customerBalances('company', {});
+  it('adds the opening balance to what a customer owes', async () => {
+    const customers = await serviceFor([partyRow({ opening: '30000' })]).customerBalances('company', {});
     expect(customers.rows[0]).toMatchObject({ openingBalance: '30000.0000', balance: '30000.0000', netBalance: '30000.0000' });
-    const suppliers = await serviceFor([], [], [{ id: 's1', debit: d('0'), credit: d('50000') }]).supplierBalances('company', {});
-    expect(suppliers.rows[0]).toMatchObject({ openingBalance: '50000.0000', balance: '50000.0000' });
   });
 
-  it('subtracts a sales return from what the customer owes', async () => {
-    const result = await serviceFor([
-      { customerId: 'c1', documentType: 'INVOICE', totalAmount: d('456'), paidAmount: d('200') },
-      { customerId: 'c1', documentType: 'CREDIT_NOTE', totalAmount: d('57'), paidAmount: d('0') },
-    ]).customerBalances('company', {});
+  it('shows what was invoiced, returned and collected as separate columns', async () => {
+    const result = await serviceFor([partyRow({ invoiced: '456', notes: '57', paid: '200' })]).customerBalances('company', {});
     // 456 invoiced, 200 collected, 57 returned: the customer owes 199, not 313.
-    // Returns are shown on their own line rather than netted into the invoice
-    // total, so a reader still sees what was originally sold.
     expect(result.rows[0].invoiced).toBe('456.0000');
     expect(result.rows[0].notes).toBe('57.0000');
     expect(result.rows[0].paid).toBe('200.0000');
     expect(result.rows[0].balance).toBe('199.0000');
   });
 
-  it('subtracts a purchase return from what the company owes the supplier', async () => {
-    const result = await serviceFor([
-      { supplierId: 's1', documentType: 'INVOICE', totalAmount: d('456'), paidAmount: d('200') },
-      { supplierId: 's1', documentType: 'DEBIT_NOTE', totalAmount: d('182.4'), paidAmount: d('0') },
-    ]).supplierBalances('company', {});
-    expect(result.rows[0].invoiced).toBe('456.0000');
-    expect(result.rows[0].notes).toBe('182.4000');
-    expect(result.rows[0].balance).toBe('73.6000');
-  });
-
   it('takes money paid on account off the customer balance, so it matches the ledger', async () => {
-    const result = await serviceFor(
-      [{ customerId: 'c1', documentType: 'INVOICE', totalAmount: d('1000'), paidAmount: d('600') }],
-      [
-        // 200 receipt that settled nothing: a credit on the customer account.
-        { customerId: 'c1', kind: 'RECEIPT', amount: d('200'), allocations: [] },
-        // 600 receipt fully allocated to the invoice: not a credit.
-        { customerId: 'c1', kind: 'RECEIPT', amount: d('600'), allocations: [{ amount: d('600') }] },
-      ],
-    ).customerBalances('company', {});
+    const result = await serviceFor([partyRow({ invoiced: '1000', paid: '600', on_account: '200' })]).customerBalances('company', {});
     expect(result.rows[0].balance).toBe('400.0000');
     expect(result.rows[0].onAccount).toBe('200.0000');
     expect(result.rows[0].netBalance).toBe('200.0000');
   });
 
   it('keeps a customer who only has a credit in the report instead of dropping them', async () => {
-    const result = await serviceFor(
-      [],
-      [{ customerId: 'c1', kind: 'RECEIPT', amount: d('150'), allocations: [] }],
-    ).customerBalances('company', {});
+    const result = await serviceFor([partyRow({ on_account: '150' })]).customerBalances('company', {});
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0].balance).toBe('0.0000');
     expect(result.rows[0].netBalance).toBe('-150.0000');
   });
 
+  it('drops a party with nothing owing and no credit', async () => {
+    const result = await serviceFor([partyRow({ invoiced: '100', paid: '100' })]).customerBalances('company', {});
+    expect(result.rows).toHaveLength(0);
+  });
+
+  it('flips the sign of an opening balance on the supplier side', async () => {
+    const result = await serviceFor([partyRow({ id: 's1', code: 'S-1', opening: '-50000' })]).supplierBalances('company', {});
+    expect(result.rows[0]).toMatchObject({ openingBalance: '50000.0000', balance: '50000.0000' });
+  });
+
   it('treats a payment made before the invoice as a supplier prepayment', async () => {
-    const result = await serviceFor(
-      [{ supplierId: 's1', documentType: 'INVOICE', totalAmount: d('960'), paidAmount: d('960') }],
-      [{ supplierId: 's1', kind: 'PAYMENT', amount: d('40'), allocations: [] }],
-    ).supplierBalances('company', {});
+    const result = await serviceFor([partyRow({ id: 's1', invoiced: '960', paid: '960', on_account: '40' })]).supplierBalances('company', {});
     expect(result.rows[0].balance).toBe('0.0000');
     expect(result.rows[0].onAccount).toBe('40.0000');
     expect(result.rows[0].netBalance).toBe('-40.0000');
   });
 
-  it('uses a refund to the customer to reduce the credit, not to grow it', async () => {
-    const result = await serviceFor(
-      [{ customerId: 'c1', documentType: 'INVOICE', totalAmount: d('1000'), paidAmount: d('1000') }],
-      [
-        { customerId: 'c1', kind: 'RECEIPT', amount: d('200'), allocations: [] },
-        { customerId: 'c1', kind: 'PAYMENT', amount: d('50'), allocations: [] },
-      ],
-    ).customerBalances('company', {});
-    expect(result.rows[0].onAccount).toBe('150.0000');
-    expect(result.rows[0].netBalance).toBe('-150.0000');
-  });
-
-  it('asks only for live invoices, so a reversed invoice is not counted again', async () => {
-    const service = serviceFor([]);
-    await service.customerBalances('company', {});
-    const where = internals(service).prisma.salesInvoice.findMany.mock.calls[0][0].where;
-    expect(where.status).toBe('POSTED');
-    const select = internals(service).prisma.salesInvoice.findMany.mock.calls[0][0].select;
-    expect(select.documentType).toBe(true);
-  });
-
-  it('applies the selected branch to customer and supplier invoices and vouchers', async () => {
+  it('asks the database only for live posted documents and applies the branch', async () => {
     const service = serviceFor([]);
     await service.customerBalances('company', { branchId: 'branch-1' });
     await service.supplierBalances('company', { branchId: 'branch-1' });
-    const prisma = internals(service).prisma;
-
-    expect(prisma.salesInvoice.findMany.mock.calls[0][0].where.branchId).toBe('branch-1');
-    expect(prisma.purchaseInvoice.findMany.mock.calls[0][0].where.branchId).toBe('branch-1');
-    expect(prisma.cashVoucher.findMany.mock.calls[0][0].where.branchId).toBe('branch-1');
-    expect(prisma.cashVoucher.findMany.mock.calls[1][0].where.branchId).toBe('branch-1');
+    const calls = internals(service).prisma.$queryRaw.mock.calls;
+    expect(calls).toHaveLength(2);
+    for (const [query] of calls) {
+      const sql = (query as Prisma.Sql).sql;
+      expect(sql).toContain("status = 'POSTED'");
+      expect(sql).toContain('"deletedAt" IS NULL');
+      expect(sql).toContain('"invoiceDate" <= ?::date');
+    }
+    expect((calls[0][0] as Prisma.Sql).values).toContain('branch-1');
+    expect((calls[1][0] as Prisma.Sql).values).toContain('branch-1');
   });
 });

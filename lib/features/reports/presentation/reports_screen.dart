@@ -780,6 +780,14 @@ class _AccountLedgerTab extends ConsumerStatefulWidget {
 }
 
 class _AccountLedgerTabState extends ConsumerState<_AccountLedgerTab> {
+  /// The ledger is read one page at a time: two hundred lines is what the
+  /// screen shows, and the running balance on each page still counts
+  /// everything before it.
+  int _page = 1;
+
+  /// A new account or a new period starts again at the first page.
+  String? _pageKey;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -798,9 +806,16 @@ class _AccountLedgerTabState extends ConsumerState<_AccountLedgerTab> {
       );
     }
 
+    final pageKey = '$accountId|${period.from}|${period.to}';
+    if (pageKey != _pageKey) {
+      _pageKey = pageKey;
+      _page = 1;
+    }
+
     final async = ref.watch(
       reportProvider(
-        '/reports/account-ledger/$accountId?from=${period.from}&to=${period.to}',
+        '/reports/account-ledger/$accountId?from=${period.from}&to=${period.to}'
+        '&page=$_page&pageSize=200',
       ),
     );
 
@@ -852,6 +867,43 @@ class _AccountLedgerTabState extends ConsumerState<_AccountLedgerTab> {
                         ),
                       ],
                     ),
+                  ),
+                  Builder(
+                    builder: (context) {
+                      final paging = data['paging'];
+                      final totalPages = paging is Map && paging['totalPages'] is num
+                          ? (paging['totalPages'] as num).toInt()
+                          : 1;
+                      final totalLines = paging is Map && paging['totalLines'] is num
+                          ? (paging['totalLines'] as num).toInt()
+                          : movements.length;
+                      if (totalPages <= 1) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            IconButton(
+                              tooltip: _t(context, 'السابق', 'Previous'),
+                              onPressed:
+                                  _page > 1 ? () => setState(() => _page -= 1) : null,
+                              icon: const Icon(Icons.chevron_right),
+                            ),
+                            Text(
+                              '${_t(context, 'صفحة', 'Page')} $_page / $totalPages'
+                              '  ($totalLines)',
+                            ),
+                            IconButton(
+                              tooltip: _t(context, 'التالي', 'Next'),
+                              onPressed: _page < totalPages
+                                  ? () => setState(() => _page += 1)
+                                  : null,
+                              icon: const Icon(Icons.chevron_left),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   Expanded(
                     child: movements.isEmpty

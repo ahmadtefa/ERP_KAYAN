@@ -30,6 +30,7 @@ import {
   CostCenterReportQueryDto,
   CostCenterTransactionsQueryDto,
   OperationsQueryDto,
+  LedgerQueryDto,
   PeriodQueryDto,
 } from './dto/report-query.dto';
 import { VatReturnService } from './vat-return.service';
@@ -248,7 +249,7 @@ export class ReportsController {
   accountLedger(
     @CurrentUser() user: AuthUser,
     @Param('accountId', ParseUUIDPipe) accountId: string,
-    @Query() query: PeriodQueryDto,
+    @Query() query: LedgerQueryDto,
   ) {
     return this.service.accountLedger(user.companyId, accountId, query);
   }

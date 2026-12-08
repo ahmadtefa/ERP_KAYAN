@@ -9,6 +9,15 @@ import { grantsOf } from '../../common/warehouse/warehouse-access';
 import { scopedBranchId, visibleWarehouseIds, warehouseScopeOf } from '../../common/warehouse/warehouse.service';
 import { StockService } from './stock.service';
 
+/// A comma-separated item list from the picker. Absent means "no item filter".
+function parseItemIds(raw?: string): string[] | undefined {
+  const ids = (raw ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
+  return ids.length ? ids : undefined;
+}
+
 interface StockQuery {
   branchId?: string;
   itemId?: string;
@@ -26,6 +35,7 @@ export class StockController {
     if (grantsOf(user) !== null) {
       throw new ForbiddenException({ code: 'STOCK_BALANCES_E153', message: 'Branch-wide stock totals are unavailable with restricted warehouse access. Use the warehouse balance view. / إجمالي الفرع غير متاح مع تقييد صلاحيات المستودعات.' });
     }
+    const itemIds = parseItemIds(query.itemIds);
     return this.service.balances(
       user.companyId,
       {
@@ -33,6 +43,7 @@ export class StockController {
         // assignment; without one, a single-branch account is pinned to it.
         branchId: scopedBranchId(user, query.branchId),
         itemId: query.itemId,
+        itemIds,
         onlyInStock: query.onlyInStock === 'true',
       },
       canReadCost(user),
@@ -45,15 +56,12 @@ export class StockController {
   @Get('by-warehouse')
   @RequirePermissions('inventory.stock.read')
   byWarehouse(@CurrentUser() user: AuthUser, @Query() query: StockQuery) {
-    const itemIds = (query.itemIds ?? '')
-      .split(',')
-      .map((id) => id.trim())
-      .filter((id) => id.length > 0);
+    const itemIds = parseItemIds(query.itemIds);
     return this.service.byWarehouse(
       user.companyId,
       {
         branchId: scopedBranchId(user, query.branchId),
-        itemIds: itemIds.length ? itemIds : undefined,
+        itemIds,
       },
       visibleWarehouseIds(user),
     );
