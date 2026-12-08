@@ -441,9 +441,11 @@ try {
   Click-At 1172 30
   Start-Sleep -Seconds 2
   Shot '03d-language-menu'
-  # System default, English, Arabic: the menu opens on the saved choice, so two downs
-  # and Enter choose Arabic.
-  [Windows.Forms.SendKeys]::SendWait('{DOWN}{DOWN}{ENTER}')
+  # The menu opens under the icon with System default, English, then العربية. The
+  # keyboard route was tried and did not commit (the popup leaves focus on the
+  # button), so the item is clicked where it is drawn: the third row, which the
+  # screenshot above shows.
+  Click-At 1111 143
   Start-Sleep -Seconds 6
   Shot '03-installed-home'
   $arabic = $false
