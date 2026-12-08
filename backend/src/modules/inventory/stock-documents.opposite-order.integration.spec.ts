@@ -69,7 +69,8 @@ const vmReady =
       `INSERT INTO users(id,"companyId",username,"fullNameEn","fullNameAr","passwordHash","updatedAt") VALUES ('${USER}','${COMPANY}','u0','U0','م','x',now())`,
       `INSERT INTO branches(id,"companyId",code,"nameEn","nameAr","updatedAt") VALUES ('${BRANCH}','${COMPANY}','A','A','أ',now())`,
       `INSERT INTO warehouses(id,"companyId","branchId",code,"nameEn","nameAr","isDefault","isActive","updatedAt") VALUES ('${W1}','${COMPANY}','${BRANCH}','W1','Main','رئيسي',true,true,now()),('${W2}','${COMPANY}','${BRANCH}','W2','Second','ثاني',false,true,now())`,
-      `INSERT INTO items(id,"companyId",code,"nameEn","nameAr",unit,"isStockTracked","requiresBatch","useFefo","salePrice","purchasePrice","updatedAt") VALUES('${ITEM_A}','${COMPANY}','I-A','Item A','صنف أ','piece',true,false,true,0,0,now()),('${ITEM_B}','${COMPANY}','I-B','Item B','صنف ب','piece',true,false,true,0,0,now())`,
+      `INSERT INTO accounts(id,"companyId",code,"nameEn","nameAr",type,"isPostable","isActive","updatedAt") VALUES ('99999999-9999-4999-8999-999999999911','${COMPANY}','1104','Inventory','المخزون','ASSET',true,true,now()),('99999999-9999-4999-8999-999999999912','${COMPANY}','5107','Inventory difference','فروق المخزون','EXPENSE',true,true,now())`,
+      `INSERT INTO items(id,"companyId",code,"nameEn","nameAr",unit,"isStockTracked","requiresBatch","useFefo","salePrice","purchasePrice","updatedAt") VALUES('${ITEM_A}','${COMPANY}','I-A','Item A','صنف أ','piece',true,false,true,0,5,now()),('${ITEM_B}','${COMPANY}','I-B','Item B','صنف ب','piece',true,false,true,0,5,now())`,
       `INSERT INTO item_units(id,"itemId",unit,factor,"isActive","createdAt","updatedAt") VALUES ('${UNIT_A}','${ITEM_A}','piece',1,true,now(),now()),('${UNIT_B}','${ITEM_B}','piece',1,true,now(),now())`,
     ]) await prisma.$executeRawUnsafe(stmt);
 
