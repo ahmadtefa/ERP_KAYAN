@@ -224,6 +224,8 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     expect(d.negative).toBe(true);
     expect(d.quantity).toBe('-5.0000');
     expect(data.totals.negativeRows).toBe(1);
+    // Its money is on its own line, not folded into the stagnant total.
+    expect(data.totals.negativeValue).toBe(d.value);
   });
 
   it('marks a cost that came from a fallback as estimated', async () => {
@@ -245,18 +247,29 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     const data = await report({}, false);
     expect(data.costVisible).toBe(false);
     expect(data.totals.value).toBeNull();
+    expect(data.totals.negativeValue).toBeNull();
     for (const row of data.rows) {
       expect(row.value).toBeNull();
       expect(row.unitCost).toBeNull();
     }
   });
 
-  it('totals the value of the rows it shows', async () => {
+  it('totals the stagnant value without the negative balances', async () => {
     const data = await report();
     const expected = data.rows
+      .filter((row) => !row.negative)
       .reduce((sum, row) => sum.plus(row.value ?? 0), new Prisma.Decimal(0))
       .toFixed(2);
     expect(data.totals.value).toBe(expected);
     expect(data.totals.items).toBe(data.rows.length);
+    // The two lines together are the whole report, and the negative line is
+    // the exact sum of the negative rows - nothing is counted twice or lost.
+    const negative = data.rows
+      .filter((row) => row.negative)
+      .reduce((sum, row) => sum.plus(row.value ?? 0), new Prisma.Decimal(0));
+    expect(data.totals.negativeValue).toBe(negative.toFixed(2));
+    expect(
+      new Prisma.Decimal(data.totals.value!).plus(new Prisma.Decimal(data.totals.negativeValue!)).toFixed(2),
+    ).toBe(data.rows.reduce((sum, row) => sum.plus(row.value ?? 0), new Prisma.Decimal(0)).toFixed(2));
   });
 });

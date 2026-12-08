@@ -247,10 +247,16 @@ export class StagnantInventoryService {
       };
     });
 
-    const totalValue = mapped.reduce(
-      (sum, row) => (row.value === null ? sum : sum.plus(row.value)),
-      new Prisma.Decimal(0),
-    );
+    // A negative balance is stock the books say is owed the other way, not
+    // capital sitting on the shelf: subtracting it would make the stagnant
+    // total smaller than the stock actually standing there. It is reported on
+    // its own line instead.
+    const addValue = (rows: typeof mapped) =>
+      rows.reduce((sum, row) => (row.value === null ? sum : sum.plus(row.value)), new Prisma.Decimal(0));
+    const positiveRows = mapped.filter((row) => !row.negative);
+    const negativeRows = mapped.filter((row) => row.negative);
+    const totalValue = addValue(positiveRows);
+    const negativeValue = addValue(negativeRows);
 
     return {
       to,
@@ -259,9 +265,14 @@ export class StagnantInventoryService {
       costVisible: mayReadCost,
       rows: mapped,
       totals: {
+        // What the stagnant (non-negative) stock ties up.
         value: mayReadCost ? totalValue.toFixed(MONEY) : null,
+        // Every row the report shows, negative ones included; they are counted
+        // again on their own line below.
         items: mapped.length,
-        negativeRows: mapped.filter((row) => row.negative).length,
+        // The negative balances, on their own line: how many, and how much.
+        negativeRows: negativeRows.length,
+        negativeValue: mayReadCost ? negativeValue.toFixed(MONEY) : null,
       },
     };
   }
