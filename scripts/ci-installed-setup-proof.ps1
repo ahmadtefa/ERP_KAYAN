@@ -654,9 +654,9 @@ try {
     if ($LicenceKeysDir -and (Test-Path -LiteralPath $LicenceKeysDir)) {
       $generator = 'tools/license-generator/kayan-license.mjs'
       $request = $null
-      try { $request = Invoke-RestMethod "$api/licensing/request-code" -Headers $headers -TimeoutSec 30 } catch { }
+      try { $request = Invoke-RestMethod "$api/license/request-code" -Headers $headers -TimeoutSec 30 } catch { }
       $requestCode = ''
-      if ($request) { $requestCode = "$($request.requestCode)" }
+      if ($request) { $requestCode = "$($request.code)" }
       if (-not $requestCode) {
         $licence.reason = 'the program did not give a request code'
       } else {
@@ -670,7 +670,7 @@ try {
           if (-not $key) {
             $licence.reason = "the generator did not issue a key: $($issued.Trim())"
           } else {
-            $activated = AddonCall 'Post' "$api/licensing/activate" @{ key = $key }
+            $activated = AddonCall 'Post' "$api/license/activate" @{ key = $key }
             $licence = @{ activated = [bool]$activated.ok; licenceId = $licenceId; reason = $(if ($activated.ok) { '' } else { [string]$activated.body }) }
           }
         }
