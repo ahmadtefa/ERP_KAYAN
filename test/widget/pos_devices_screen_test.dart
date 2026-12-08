@@ -87,7 +87,7 @@ class _PosApi extends ApiClient {
             // the case-mismatch that stopped every till from being registered.
             'kind': 'cash',
             'nameEn': 'Front box',
-            'nameAr': 'خزنة الكاشير',
+            'nameAr': 'الخزنة الرئيسية',
             'isActive': true,
           },
           {
@@ -238,6 +238,27 @@ void main() {
     // and the one-time code is on the screen, with what to do with it
     expect(find.text('A1B2C3D4E5F6'), findsOneWidget);
     expect(find.textContaining('works once'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('in Arabic the register sheet opens and the cash box is listed by name', (
+    tester,
+  ) async {
+    final api = _PosApi();
+    await pump(tester, api, locale: const Locale('ar'));
+    await tester.tap(find.widgetWithText(FilledButton, 'تسجيل جهاز'));
+    await tester.pumpAndSettle();
+
+    // The sheet is open: the three fields of the form are on screen.
+    expect(find.byType(TextFormField), findsNWidgets(3));
+
+    // The box the company actually has is offered by name, not by a uuid and
+    // not as an empty list: the case of the kind the server sends must not
+    // hide it again.
+    final selects = find.byType(SearchableSelectField);
+    await tester.tap(selects.at(1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('الخزنة الرئيسية'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
