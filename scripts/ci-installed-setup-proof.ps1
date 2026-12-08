@@ -569,6 +569,139 @@ try {
     try { Shot '05-addons-failed' } catch { }
   }
   }
+
+  # ── The add-on frame's four behaviours, on the installed program ────────────
+  # A fresh runner has no licence, and the key that signs one is the supplier's,
+  # not the repository's. On this machine the licence stop therefore covers the
+  # add-on routes, so the program is closed and opened again with the stop in
+  # the mode it keeps for development (`warn`): that is the only way a runner
+  # without a supplier key can reach the frame at all. Every line below is
+  # recorded, the mode is written into the report, and the one behaviour that
+  # needs a supplier key - a real activation - is recorded as blocked, never as
+  # passed.
+  $addonProof = [ordered]@{ licenceEnforcement = 'warn'; steps = @() }
+  function RecordAddon([string]$name, [bool]$ok, [string]$note) {
+    $addonProof.steps += [ordered]@{ name = $name; ok = $ok; note = $note }
+    Record "add-on: $name" $ok $note
+  }
+  function AddonCall([string]$method, [string]$url, $body) {
+    # A refused call is an answer here, not an accident: the refusal is read and
+    # recorded with the status and the message the program sent back.
+    try {
+      $params = @{ Method = $method; Uri = $url; Headers = $headers; TimeoutSec = 120 }
+      if ($body) { $params['ContentType'] = 'application/json'; $params['Body'] = ($body | ConvertTo-Json -Compress -Depth 6) }
+      return @{ ok = $true; body = (Invoke-RestMethod @params) }
+    } catch {
+      $text = ''
+      if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $text = [string]$_.ErrorDetails.Message }
+      if (-not $text) { $text = $_.Exception.Message }
+      $status = 0
+      try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+      return @{ ok = $false; status = $status; body = $text }
+    }
+  }
+  function New-AddonPackage([string]$source, [string]$name, [string]$coreMin) {
+    # A copy of the add-on's own folder, so an edited manifest never touches the repo.
+    $copy = Join-Path $env:RUNNER_TEMP "addon-$name"
+    if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
+    Copy-Item -LiteralPath $source -Destination $copy -Recurse -Force
+    if ($coreMin) {
+      $manifestPath = Join-Path $copy 'manifest.json'
+      $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+      $manifest.coreMin = $coreMin
+      $manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+    }
+    $outFile = Join-Path $env:RUNNER_TEMP "$name.kplugin"
+    $built = & node tools/plugin-build/kayan-plugin.mjs $copy --out $outFile 2>&1
+    Write-Host ($built -join "`n")
+    if (-not (Test-Path -LiteralPath $outFile)) { throw "the package $name was not built: $($built -join ' ')" }
+    return $outFile
+  }
+  try {
+    if ($client -and -not $client.HasExited) { $null = $client.CloseMainWindow(); if (-not $client.WaitForExit(20000)) { Stop-Process -Id $client.Id -Force } }
+    Start-Sleep -Seconds 4
+    $env:LICENSE_ENFORCEMENT = 'warn'
+    $client = Start-Process -FilePath (Join-Path $root 'erp_kayan.exe') -WorkingDirectory $root -PassThru
+    $session = $null
+    $deadline = (Get-Date).AddSeconds(240)
+    while ((Get-Date) -lt $deadline -and -not $session) { Start-Sleep -Seconds 4; $session = Connect-Program }
+    if (-not $session) { throw 'the program did not answer again with the licence stop set to warn' }
+    $port = $session.port; $token = $session.token
+    $headers = @{ authorization = "Bearer $token" }
+    $api = "http://127.0.0.1:$port/api/v1"
+    $state = $null
+    try { $state = Invoke-RestMethod "$api/license/status" -Headers $headers -TimeoutSec 20 } catch { }
+    $addonProof['licence'] = $state
+    RecordAddon 'the add-on routes are reachable with the licence stop in warn mode' ($state -and -not [bool]$state.blocked) "state $($state.state), blocked $($state.blocked)"
+
+    $companyId = ''
+    try {
+      $companies = Invoke-RestMethod "$api/companies" -Headers $headers -TimeoutSec 30
+      $first = @($companies.items)[0]
+      if (-not $first) { $first = @($companies)[0] }
+      if ($first) { $companyId = "$($first.id)" }
+    } catch { Write-Host "the company list was not readable: $($_.Exception.Message)" }
+    $addonProof['companyId'] = $companyId
+
+    # (1) an add-on package installs on the installed program
+    $feedMill = New-AddonPackage (Join-Path $PWD 'addons/feed-mill') 'feed-mill' ''
+    $install = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($feedMill)) }
+    $ids = @()
+    try { $ids = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
+    RecordAddon 'an add-on package installs on the installed program' ($install.ok -and ($ids -contains 'feed-mill')) "install answered $($install.ok); listed: $($ids -join ', ')"
+    $addonProof['install'] = $install
+
+    # (2) a package built for a newer program is refused, and the message says how to fix it
+    $newerCore = New-AddonPackage (Join-Path $PWD 'addons/feed-mill') 'feed-mill-newer-core' '99.0.0'
+    $refused = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($newerCore)) }
+    $refusedText = [string]$refused.body
+    $saysHow = $refusedText -match 'الإصلاح'
+    $namesIt = $refusedText -match 'PLUGIN_CORE_TOO_OLD'
+    RecordAddon 'an add-on built for a newer program is refused with the way to fix it' ((-not $refused.ok) -and $saysHow -and $namesIt) ("status $($refused.status); " + $(if ($refusedText.Length -gt 220) { $refusedText.Substring(0, 220) } else { $refusedText }))
+    $addonProof['incompatible'] = $refused
+
+    # (3) per company: nothing is offered to a company until a supplier key turns it on
+    $screens = $null
+    try { $screens = Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30 } catch { }
+    $screenCount = @($screens.items).Count
+    $noKey = AddonCall 'Post' "$api/plugins/feed-mill/activate" @{ companyId = $companyId }
+    $badKey = AddonCall 'Post' "$api/plugins/feed-mill/activate" @{ companyId = $companyId; key = 'not-a-supplier-key' }
+    $noKeyText = [string]$noKey.body
+    $badKeyText = [string]$badKey.body
+    RecordAddon 'no add-on screen is offered to the company before activation' ($screenCount -eq 0) "screens offered: $screenCount"
+    RecordAddon 'activation without a key is refused and says what to do' ((-not $noKey.ok) -and ($noKeyText -match 'PLUGIN_KEY_REQUIRED') -and ($noKeyText -match 'الإصلاح')) ("status $($noKey.status); " + $(if ($noKeyText.Length -gt 200) { $noKeyText.Substring(0, 200) } else { $noKeyText }))
+    RecordAddon 'a key that is not a supplier key is refused as malformed' ((-not $badKey.ok) -and ($badKeyText -match 'PLUGIN_KEY_MALFORMED')) "status $($badKey.status)"
+    RecordBlocked 'a signed supplier key activates the add-on for one company' 'the signing key is the supplier''s; this machine holds only the public half, so a successful activation cannot be minted here'
+    $addonProof['activation'] = @{ screens = $screens; noKey = $noKey; badKey = $badKey }
+
+    # (4) removal takes the add-on and everything it created with it
+    $removed = AddonCall 'Delete' "$api/plugins/feed-mill?dropData=true" $null
+    $after = @()
+    try { $after = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
+    $schemaLeft = ''
+    try {
+      $envLine = Get-Content (Join-Path $data 'kayan.env') | Where-Object { $_ -match '^ADMIN_DATABASE_URL=' } | Select-Object -First 1
+      if ($envLine) {
+        $url = $envLine.Substring('ADMIN_DATABASE_URL='.Length).Trim().Trim('"')
+        if ($url -match '^postgresql://([^:]+):([^@]+)@([^:/]+):(\d+)/') {
+          $pgUser = $Matches[1]; $pgPass = $Matches[2]; $pgHost = $Matches[3]; $pgPort = $Matches[4]
+          Write-Output "::add-mask::$pgPass"
+          $psql = Get-ChildItem -Path $env:ProgramFiles -Recurse -Filter psql.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($psql) {
+            $env:PGPASSWORD = $pgPass
+            $left = & $psql.FullName -h $pgHost -p $pgPort -U $pgUser -d erp_kayan -tA -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.schemata WHERE schema_name LIKE 'plugin_feed%'"
+            $schemaLeft = (($left | Out-String).Trim())
+          }
+        }
+      }
+    } catch { Write-Host "the plugin schemas could not be read after removal: $($_.Exception.Message)" }
+    RecordAddon 'removing the add-on takes it out of the program and drops what it created' ($removed.ok -and ($after -notcontains 'feed-mill') -and "$schemaLeft" -eq '0') "removal answered $($removed.ok); still listed: $($after -join ', '); plugin schemas left: $schemaLeft"
+    $addonProof['removal'] = @{ result = $removed; stillListed = $after; pluginSchemasLeft = $schemaLeft }
+  } catch {
+    RecordAddon 'the four add-on behaviours ran on the installed program' $false $_.Exception.Message
+  }
+  try { $addonProof | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'addon-behaviours.json') -Encoding utf8 } catch { Write-Host "the add-on report could not be written: $($_.Exception.Message)" }
+  $proof['addonBehaviours'] = $addonProof
 } catch {
   $failed = $_.Exception.Message
   try { Shot '99-failure' } catch { }
