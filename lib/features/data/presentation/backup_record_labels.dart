@@ -40,6 +40,7 @@ const Map<String, List<String>> backupRecordLabels = {
   'stockTakeSession': ['جلسات الجرد', 'stock counts'],
   'stockTakeLine': ['بنود الجرد', 'stock count lines'],
   'notification': ['الإشعارات', 'notifications'],
+  'whatsAppMessage': ['رسائل واتساب', 'WhatsApp messages'],
   'priceListItem': ['أسعار الأصناف', 'price list items'],
   'stockBalance': ['أرصدة المخزون', 'stock balances'],
   'stockMovement': ['حركات المخزون', 'stock movements'],
