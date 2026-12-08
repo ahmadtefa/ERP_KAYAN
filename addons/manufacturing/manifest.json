@@ -80,9 +80,9 @@
       "columns": [
         { "key": "number", "labelAr": "رقم الأمر" },
         { "key": "bomCode", "labelAr": "قائمة المواد" },
-        { "key": "plannedQty", "labelAr": "المخطط", "type": "number" },
-        { "key": "producedQty", "labelAr": "المنتج", "type": "number" },
-        { "key": "wasteQty", "labelAr": "الهالك", "type": "number" },
+        { "key": "plannedQty", "labelAr": "الكمية المخططة", "type": "number" },
+        { "key": "producedQty", "labelAr": "الكمية المنتجة", "type": "number" },
+        { "key": "wasteQty", "labelAr": "الكمية الهالكة", "type": "number" },
         { "key": "wastePercent", "labelAr": "نسبة الهالك %", "type": "number" },
         { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money" },
         { "key": "status", "labelAr": "الحالة", "type": "status", "labels": { "OPEN": "مفتوح", "COMPLETED": "مكتمل" } },

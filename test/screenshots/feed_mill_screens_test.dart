@@ -90,9 +90,9 @@ List<PluginScreen> _screens() => [
     'columns': [
       {'key': 'number', 'labelAr': 'رقم الأمر'},
       {'key': 'formulaCode', 'labelAr': 'الخلطة'},
-      {'key': 'plannedTons', 'labelAr': 'المخطط (طن)', 'type': 'number'},
-      {'key': 'producedTons', 'labelAr': 'المنتج (طن)', 'type': 'number'},
-      {'key': 'wasteTons', 'labelAr': 'الهالك (طن)', 'type': 'number'},
+      {'key': 'plannedTons', 'labelAr': 'الكمية المخططة (طن)', 'type': 'number'},
+      {'key': 'producedTons', 'labelAr': 'الكمية المنتجة (طن)', 'type': 'number'},
+      {'key': 'wasteTons', 'labelAr': 'الكمية الهالكة (طن)', 'type': 'number'},
       {'key': 'wastePercent', 'labelAr': 'نسبة الهالك %', 'type': 'number'},
       {'key': 'bags', 'labelAr': 'الشكاير', 'type': 'number'},
       {'key': 'tonCost', 'labelAr': 'تكلفة الطن', 'type': 'money'},

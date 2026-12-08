@@ -148,7 +148,7 @@ module.exports = {
             const already = Number(used[0] ? used[0].total : 0);
             if (already + percent > PERCENT_TOTAL + PERCENT_TOLERANCE) {
               fail(
-                `مجموع نسب خلطة «${formulaCode}» هيبقى ${fixed(already + percent, 2)}% وده أكتر من الطن الواحد. ` +
+                `مجموع نسب خلطة «${formulaCode}» هيبقى ${fixed(already + percent, 2)}% وده أكبر من الطن الواحد. ` +
                   `الإصلاح: قلّل النسبة، أو عدّل خامة موجودة في الخلطة بدل ما تضيف واحدة جديدة.`,
               );
             }
@@ -235,8 +235,8 @@ module.exports = {
             const wasteTons = wasteRaw === '' ? 0 : Number(wasteRaw);
             const bagSizeKg = Number(text(body && body.bagSizeKg));
             if (!number) fail('رقم أمر الطحن مطلوب.');
-            if (producedTons === null) fail('الطن السليم المنتج لازم يكون رقم أكبر من صفر.');
-            if (!Number.isFinite(wasteTons) || wasteTons < 0) fail('الطن الهالك لازم يكون صفر أو رقم أكبر.');
+            if (producedTons === null) fail('الكمية السليمة (بالطن) لازم تكون رقم أكبر من صفر.');
+            if (!Number.isFinite(wasteTons) || wasteTons < 0) fail('الكمية الهالكة (بالطن) لازم تكون صفر أو رقم أكبر.');
             if (!Number.isFinite(bagSizeKg) || bagSizeKg <= 0) {
               fail('وزن الشيكارة مطلوب. الإصلاح: اختار 25 أو 50 كجم من القائمة.');
             }
@@ -298,7 +298,7 @@ module.exports = {
                 {
                   accountRole: 'finishedGoods',
                   debit: fixed(materialCost, 2),
-                  description: `علف تام ${number}`,
+                  description: `إنتاج تام ${number}`,
                 },
                 {
                   accountRole: 'workInProgress',
