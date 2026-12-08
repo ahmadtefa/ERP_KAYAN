@@ -210,22 +210,10 @@ try {
   function Click-At([int]$x, [int]$y) { [KayanKeys]::Click($origin[0] + [int][Math]::Round($x * $dpiScale), $origin[1] + [int][Math]::Round($y * $dpiScale)) }
   function Click-Client([int]$x, [int]$y) { Click-At $x $y }
 
-  Start-Sleep -Seconds 3
-  Shot '01-installed-first-screen'
-  Record 'the first-run form is on screen' $true 'the window shows First run on this machine with the company form'
-
-  # The company's three required fields, at the rows the form draws them on.
-  Click-At 720 231; Paste-Text 'محل المروه'
-  Click-At 720 287; Paste-Text 'Almarwa Shop'
-  Click-At 720 343; Paste-Text 'ALMARWA'
-  Shot '02-company-filled'
-
-  # Everything below the address sits under the fold, and Windows exposes this window as a
-  # single Flutter pane, so the fields are reached the way a person reaches them: Tab. How
-  # many stops lie between the address and the administrator block is not assumed - the form
-  # writes every non-password field into its local draft as it is typed, so the draft says
-  # which field the text landed in. A two-letter probe goes into each stop and is cleared
-  # again until it shows up as the administrator's username; that stop is the anchor.
+  # The window paints a starting message while it prepares the database, and the form
+  # appears when that work is done - not before. The form keeps a draft of what it is
+  # given, so the draft is the signal that the form is really there: the shop's name is
+  # typed until the draft shows it, and only then is the rest filled.
   function Find-PrefsFile {
     foreach ($base in @($env:APPDATA, $env:LOCALAPPDATA, 'C:\ProgramData')) {
       if (-not $base -or -not (Test-Path -LiteralPath $base)) { continue }
@@ -242,8 +230,42 @@ try {
     if (-not $raw) { return $null }
     try { return [string]($raw | ConvertFrom-Json).adminUsername } catch { return $null }
   }
+
+  function Read-Draft {
+    $file = Find-PrefsFile
+    if (-not $file) { return $null }
+    try { $prefs = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { return $null }
+    $raw = $prefs.'flutter.firstRunSetup.draft.v1'
+    if (-not $raw) { return $null }
+    try { return ($raw | ConvertFrom-Json) } catch { return $null }
+  }
+  $ready = $false
+  $attempt = 0
+  $deadline = (Get-Date).AddSeconds(300)
+  while ((Get-Date) -lt $deadline -and -not $ready) {
+    $attempt++
+    Click-At 720 231
+    Start-Sleep -Milliseconds 400
+    [Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 150
+    [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}'); Start-Sleep -Milliseconds 150
+    Paste-Text 'محل المروه'
+    Start-Sleep -Seconds 3
+    if ($attempt -le 3 -or $attempt % 6 -eq 0) { Shot ("01-wait-$attempt") }
+    $draft = Read-Draft
+    if ($draft -and "$($draft.companyNameAr)".Contains('المروه')) { $ready = $true }
+  }
+  Record 'the first-run form is on screen and takes text' $ready "attempts: $attempt; draft file: $(Find-PrefsFile)"
+  if (-not $ready) { throw 'The first-run form never took the shop name; the window is photographed.' }
+  Shot '01-installed-first-screen'
+
+  # The company's other two required rows, at the rows the form draws them on.
+  Click-At 720 287; Paste-Text 'Almarwa Shop'
+  Click-At 720 343; Paste-Text 'ALMARWA'
+  Shot '02-company-filled'
+
   $prefsFile = Find-PrefsFile
   Write-Host "the form's draft file: $prefsFile"
+
   $anchor = 0
   if ($prefsFile) {
     for ($i = 1; $i -le 14; $i++) {
@@ -420,7 +442,7 @@ try {
     # The uninstaller is a window program: -Wait alone can sit on it forever, so it is
     # given five minutes and then stopped, and the step still reports what happened.
     $u = Start-Process -FilePath $unins.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/REMOVEEVERYTHING' -PassThru
-    try { Wait-Process -Id $u.Id -Timeout 300 -ErrorAction Stop } catch { Stop-Process -Id $u.Id -Force -ErrorAction SilentlyContinue; throw 'the uninstaller did not finish within five minutes' }
+    try { Wait-Process -Id $u.Id -Timeout 300 -ErrorAction Stop } catch { try { Shot '04a-uninstall-stuck' } catch { }; Stop-Process -Id $u.Id -Force -ErrorAction SilentlyContinue; throw 'the uninstaller did not finish within five minutes' }
     $u.Refresh()
     $left = @()
     for ($i = 0; $i -lt 15; $i++) {
