@@ -464,9 +464,6 @@ class _TrialBalanceTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         final balanced = amount(totals, 'difference') == '0.0000';
         return Column(
           children: [
@@ -596,9 +593,6 @@ class _ProfitAndLossTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         final revenue = listOf(data['revenue']);
         final expenses = listOf(data['expenses']);
 
@@ -1039,7 +1033,6 @@ class _RowsTab extends ConsumerWidget {
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
         // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
         final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         return Column(
           children: [
@@ -1127,9 +1120,6 @@ class _BalanceSheetTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         String section(String key) {
           final rows = listOf(data[key]);
           final lines = StringBuffer();
@@ -1242,9 +1232,6 @@ class _CashFlowTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         return Column(
           children: [
             _SummaryStrip(
@@ -1629,9 +1616,6 @@ class _FixedAssetsReportTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         final rows = listOf(data['items']);
         return Column(
           children: [
@@ -1721,9 +1705,6 @@ class _EquityChangesTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         // The unclosed-result row reads opening - transferred + period
         // result = closing, so its transferred amount flips sign to keep
         // every row adding up on screen the way the statement is printed.
@@ -2465,9 +2446,6 @@ class _CostCentersTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         // The unattributed lines are a row of the report, not a footnote. They
         // are real revenue and real expense, and leaving them out of the table
         // is how a reader adds the rows and does not reach the company total.
@@ -2679,9 +2657,6 @@ class _BudgetReportTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         final expense = totals['expense'] is Map
             ? Map<String, dynamic>.from(totals['expense'] as Map)
             : <String, dynamic>{};
@@ -2818,9 +2793,6 @@ class _AgingTabState extends ConsumerState<_AgingTab> {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        // The negative-balance lines are only shown when there is a negative
-        // balance, and the money line only when the caller may see costs.
-        final showNegative = (asString(totals['negativeRows']) ?? '0') != '0';
         return Column(
           children: [
             Padding(
