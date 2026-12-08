@@ -655,6 +655,24 @@ try {
       return @{ ok = $false; status = $status; body = $text }
     }
   }
+  function Read-Refusal($call) {
+    # A refusal comes back as a problem document: the sentence a person reads is in
+    # "detail", and the machine code the program branches on is in "code". The body
+    # escapes non-ASCII, so the Arabic sentence is only readable once the JSON is
+    # parsed - matching on the raw text misses every Arabic word in it.
+    $text = [string]$call.body
+    $detail = $text
+    $code = ''
+    try {
+      $parsed = $text | ConvertFrom-Json -ErrorAction Stop
+      if ($parsed.detail) { $detail = [string]$parsed.detail }
+      elseif ($parsed.message) { $detail = [string]$parsed.message }
+      if ($parsed.code) { $code = [string]$parsed.code }
+      elseif ($parsed.errorCode) { $code = [string]$parsed.errorCode }
+    } catch { }
+    $short = if ($detail.Length -gt 200) { $detail.Substring(0, 200) } else { $detail }
+    return @{ detail = $detail; code = $code; short = ($short -replace '[\r\n]+', ' ') }
+  }
   function New-AddonPackage([string]$source, [string]$name, [string]$coreMin) {
     # A copy of the add-on's own folder, so an edited manifest never touches the repo.
     $copy = Join-Path $env:RUNNER_TEMP "addon-$name"
@@ -722,12 +740,13 @@ try {
     RecordAddon 'the installed program runs activated, so the add-on routes can be reached' ($licence.activated -and $state -and -not [bool]$state.blocked) ("activated $($licence.activated); state $($state.state), blocked $($state.blocked); $($licence.reason)")
 
     $companyId = ''
+    # The program has no plain company list route, and an activation is per company:
+    # the company to activate on is the one the signed-in administrator belongs to.
     try {
-      $companies = Invoke-RestMethod "$api/companies" -Headers $headers -TimeoutSec 30
-      $first = @($companies.items)[0]
-      if (-not $first) { $first = @($companies)[0] }
-      if ($first) { $companyId = "$($first.id)" }
-    } catch { Write-Host "the company list was not readable: $($_.Exception.Message)" }
+      $principal = Invoke-RestMethod "$api/auth/me" -Headers $headers -TimeoutSec 30
+      if ($principal.user -and $principal.user.companyId) { $companyId = "$($principal.user.companyId)" }
+    } catch { Write-Host "the signed-in company was not readable: $($_.Exception.Message)" }
+    if (-not $companyId) { Write-Host 'no company id came back for the signed-in administrator' }
     $addonProof['companyId'] = $companyId
 
     # (1) an add-on package installs on the installed program
@@ -756,10 +775,10 @@ try {
     # (2) a package built for a newer program is refused, and the message says how to fix it
     $newerCore = New-AddonPackage (Join-Path $PWD 'addons/feed-mill') 'feed-mill-newer-core' '99.0.0'
     $refused = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($newerCore)) }
-    $refusedText = [string]$refused.body
-    $saysHow = $refusedText -match 'الإصلاح'
-    $namesIt = $refusedText -match 'PLUGIN_CORE_TOO_OLD'
-    RecordAddon 'an add-on built for a newer program is refused with the way to fix it' ((-not $refused.ok) -and $saysHow -and $namesIt) ("status $($refused.status); " + $(if ($refusedText.Length -gt 220) { $refusedText.Substring(0, 220) } else { $refusedText }))
+    $refusedAnswer = Read-Refusal $refused
+    $saysHow = $refusedAnswer.detail -match 'الإصلاح'
+    $namesIt = $refusedAnswer.code -eq 'PLUGIN_CORE_TOO_OLD'
+    RecordAddon 'an add-on built for a newer program is refused with the way to fix it' ((-not $refused.ok) -and $saysHow -and $namesIt) ("status $($refused.status); code '$($refusedAnswer.code)'; " + $refusedAnswer.short)
     $addonProof['incompatible'] = $refused
 
     # (3) per company: nothing is offered to a company until a supplier key turns it on
@@ -768,11 +787,11 @@ try {
     $screenCount = @($screens.items).Count
     $noKey = AddonCall 'Post' "$api/plugins/feed-mill/activate" @{ companyId = $companyId }
     $badKey = AddonCall 'Post' "$api/plugins/feed-mill/activate" @{ companyId = $companyId; key = 'not-a-supplier-key' }
-    $noKeyText = [string]$noKey.body
-    $badKeyText = [string]$badKey.body
+    $noKeyAnswer = Read-Refusal $noKey
+    $badKeyAnswer = Read-Refusal $badKey
     RecordAddon 'no add-on screen is offered to the company before activation' ($screenCount -eq 0) "screens offered: $screenCount"
-    RecordAddon 'activation without a key is refused and says what to do' ((-not $noKey.ok) -and ($noKeyText -match 'PLUGIN_KEY_REQUIRED') -and ($noKeyText -match 'الإصلاح')) ("status $($noKey.status); " + $(if ($noKeyText.Length -gt 200) { $noKeyText.Substring(0, 200) } else { $noKeyText }))
-    RecordAddon 'a key that is not a supplier key is refused as malformed' ((-not $badKey.ok) -and ($badKeyText -match 'PLUGIN_KEY_MALFORMED')) "status $($badKey.status)"
+    RecordAddon 'activation without a key is refused and says what to do' ((-not $noKey.ok) -and ($noKeyAnswer.code -eq 'PLUGIN_KEY_REQUIRED') -and ($noKeyAnswer.detail -match 'الإصلاح')) ("status $($noKey.status); code '$($noKeyAnswer.code)'; " + $noKeyAnswer.short)
+    RecordAddon 'a key that is not a supplier key is refused as malformed' ((-not $badKey.ok) -and ($badKeyAnswer.code -eq 'PLUGIN_KEY_MALFORMED')) ("status $($badKey.status); code '$($badKeyAnswer.code)'; " + $badKeyAnswer.short)
     RecordBlocked 'a signed supplier key activates the add-on for one company' 'the signing key is the supplier''s; this machine holds only the public half, so a successful activation cannot be minted here'
     $addonProof['activation'] = @{ screens = $screens; noKey = $noKey; badKey = $badKey }
 
