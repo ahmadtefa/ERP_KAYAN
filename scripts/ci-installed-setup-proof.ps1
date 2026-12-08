@@ -27,7 +27,13 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 $root = Join-Path $env:ProgramFiles 'KAYAN ERP'
 $data = Join-Path $env:ProgramData 'KAYAN-ERP'
 if ((Test-Path $root) -or (Test-Path $data) -or (Get-Service KayanERPPostgreSQL -ErrorAction SilentlyContinue)) { throw 'An installation already exists on this runner.' }
-$setup = (Resolve-Path (Join-Path $CandidateDir 'Almarwa-ERP-Setup.exe')).Path
+# A test-signed build keeps TEST-ONLY in its own file name; the proof reads
+# whichever Setup the build job handed over, and the identity file names its hash.
+$setupName = @('Almarwa-ERP-Setup.exe', 'Almarwa-ERP-TEST-ONLY-Setup.exe') |
+  Where-Object { Test-Path -LiteralPath (Join-Path $CandidateDir $_) } |
+  Select-Object -First 1
+if (-not $setupName) { throw "No Setup was handed over in $CandidateDir" }
+$setup = (Resolve-Path (Join-Path $CandidateDir $setupName)).Path
 $identityText = (Get-Content (Join-Path $CandidateDir 'identity.json') -Raw).TrimStart([char]0xFEFF)
 $identity = $identityText | ConvertFrom-Json
 $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()

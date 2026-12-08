@@ -1454,10 +1454,15 @@ jobs:
           & .\distribution\windows\build-installer.ps1 -DisposableSource -TestSignedBuild -LicencePublicKeyPath $operatorKey
           if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
 
-          $setup = 'build\windows-installer\Almarwa-ERP-Setup.exe'
-          if (-not (Test-Path -LiteralPath $setup)) { throw "Expected installer not found: $setup" }
+          # A test-signed build carries TEST-ONLY in its own file name, so nobody
+          # can mistake the CI proof build for a product Setup. The name is kept.
+          $setup = @(
+            'build\windows-installer\Almarwa-ERP-Setup.exe',
+            'build\windows-installer\Almarwa-ERP-TEST-ONLY-Setup.exe'
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $setup) { throw 'Expected installer not found in build\windows-installer.' }
           $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
-          Write-Host "::notice title=Installer SHA256::Almarwa-ERP-Setup.exe SHA256=$hash"
+          Write-Host "::notice title=Installer SHA256::$([IO.Path]::GetFileName($setup)) SHA256=$hash"
           "path=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
@@ -1466,14 +1471,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path build\handover | Out-Null
-          Copy-Item -LiteralPath '${{ steps.installer.outputs.path }}' -Destination build\handover\Almarwa-ERP-Setup.exe
-          [ordered]@{ sourceCommit = $env:GITHUB_SHA; sha256 = '${{ steps.installer.outputs.sha256 }}'; bytes = (Get-Item build\handover\Almarwa-ERP-Setup.exe).Length } | ConvertTo-Json | Set-Content -LiteralPath build\identity.json -Encoding utf8
+          $name = Split-Path -Leaf '${{ steps.installer.outputs.path }}'
+          Copy-Item -LiteralPath '${{ steps.installer.outputs.path }}' -Destination (Join-Path 'build\handover' $name)
+          [ordered]@{ sourceCommit = $env:GITHUB_SHA; sha256 = '${{ steps.installer.outputs.sha256 }}'; bytes = (Get-Item (Join-Path 'build\handover' $name)).Length } | ConvertTo-Json | Set-Content -LiteralPath build\identity.json -Encoding utf8
 
       - name: Upload the Setup (only the one file)
         uses: actions/upload-artifact@v4
         with:
           name: kayan-setup-${{ github.sha }}
-          path: build/handover/Almarwa-ERP-Setup.exe
+          path: build/handover/*.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -1511,7 +1517,12 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $setup = (Resolve-Path 'build\windows-installer\Almarwa-ERP-Setup.exe').Path
+          $setup = @(
+            'build\windows-installer\Almarwa-ERP-Setup.exe',
+            'build\windows-installer\Almarwa-ERP-TEST-ONLY-Setup.exe'
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $setup) { throw 'Expected installer not found in build\windows-installer.' }
+          $setup = (Resolve-Path -LiteralPath $setup).Path
           $log = Join-Path $env:RUNNER_TEMP 'kayan-setup.log'
           $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=$log") -Wait -PassThru
           Write-Host "Setup exit code: $($p.ExitCode)"
