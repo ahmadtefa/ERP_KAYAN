@@ -1,11 +1,17 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   chmodSync,
+  closeSync,
+  constants,
   existsSync,
+  fsyncSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -92,6 +98,37 @@ export function emptyState(installId: string): LicenseTrustState {
 /** Deterministic JSON, so the MAC covers exactly one spelling of the state. */
 function canonical(state: LicenseTrustState): string {
   return JSON.stringify(state, Object.keys(state).sort());
+}
+
+/**
+ * Windows refuses MoveFileEx over a file that another handle has open without
+ * FILE_SHARE_DELETE, and reports it as EPERM. An antivirus or a backup agent
+ * reading the file we have just written produces exactly that, for a moment,
+ * with no change to the file itself. The state is a few hundred bytes and is
+ * written rarely, so a short retry costs nothing and turns a momentary lock
+ * into a normal write instead of a blocked installation.
+ */
+const RENAME_ATTEMPTS = 6;
+const RENAME_BACKOFF_MS = [25, 50, 100, 200, 400];
+const RETRYABLE_WRITE_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY']);
+
+/** Synchronous pause, because the callers of persist() are synchronous. */
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function writeAndFlush(path: string, body: string): void {
+  const fd = openSync(
+    path,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC,
+    0o600,
+  );
+  try {
+    writeSync(fd, body);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export class LicenseStore {
@@ -238,13 +275,36 @@ export class LicenseStore {
   private persist(state: LicenseTrustState): void {
     const body = JSON.stringify({ state, mac: this.mac(state) }, null, 2);
     const temp = `${this.path}.${process.pid}.tmp`;
+    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
+    let firstError: Error | null = null;
+    for (let attempt = 0; attempt < RENAME_ATTEMPTS; attempt++) {
+      try {
+        writeAndFlush(temp, body);
+        renameSync(temp, this.path);
+        return;
+      } catch (error) {
+        const failure = error as NodeJS.ErrnoException;
+        if (!firstError) firstError = failure;
+        if (!RETRYABLE_WRITE_CODES.has(failure.code ?? '')) break;
+        if (attempt === RENAME_ATTEMPTS - 1) break;
+        sleepSync(RENAME_BACKOFF_MS[attempt] ?? 400);
+      }
+    }
+    // A lock that outlives the retries still must not cost the installation its
+    // trust state. Replace the bytes in the file itself: no rename, so no
+    // second handle to conflict with. The MAC catches a torn write on the next
+    // read and the caller is told, which is no worse than having refused here.
     try {
-      mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
-      writeFileSync(temp, body, { mode: 0o600 });
-      renameSync(temp, this.path);
+      writeAndFlush(this.path, body);
+      try {
+        rmSync(temp, { force: true });
+      } catch {
+        // A leftover temp file is harmless; the next write reuses the name.
+      }
+      return;
     } catch (error) {
       throw new LicenseStateError(
-        `The licence state could not be written to ${this.path}: ${(error as Error).message}`,
+        `The licence state could not be written to ${this.path}: ${((firstError ?? error) as Error).message}`,
         'WRITE_FAILED',
       );
     }

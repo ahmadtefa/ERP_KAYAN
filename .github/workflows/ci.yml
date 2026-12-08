@@ -33,12 +33,14 @@ on:
 permissions:
   contents: read
 
-# A full load run takes about 40 minutes and its numbers are only useful if it
-# finishes, so it gets its own group and nothing cancels it. Ordinary runs keep
-# replacing each other, which is what makes a quick re-dispatch cheap.
+# Nothing cancels a run that is already going. A cancelled run leaves its jobs
+# half done and its artifact missing, and a build only counts once every job in
+# it has finished. A new dispatch waits its turn in the same group; the only
+# thing a later dispatch may replace is a run that has not started yet. A full
+# load run keeps its own group so the numbers it reports are never lost.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}-${{ inputs.full_k6 && 'full' || 'quick' }}
-  cancel-in-progress: ${{ !inputs.full_k6 }}
+  cancel-in-progress: false
 
 jobs:
   backend:

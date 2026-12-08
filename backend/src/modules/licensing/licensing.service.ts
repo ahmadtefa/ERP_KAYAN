@@ -204,6 +204,14 @@ export class LicensingService implements OnModuleInit {
   private installedKeyAvailable = false;
   private enforcement: EnforcementMode = 'warn';
   private lastClockCheck = 0;
+  /**
+   * Set when the installed key file is valid but its fingerprint could not be
+   * saved yet (a transient lock on the state file). The key stays in use and
+   * the save is retried, so a momentary filesystem lock cannot turn an
+   * activated installation into "no key configured".
+   */
+  private pendingKeyPersist = false;
+  private pendingKeyPersistAt = 0;
   /// The last status, one entry per company ('' is the installation itself).
   /// A single slot would hand one company's verdict to the next request.
   private lastStatus = new Map<string, { at: number; value: LicenseStatus }>();
@@ -346,6 +354,8 @@ export class LicensingService implements OnModuleInit {
     this.nextPublicKeyPem = null;
     this.publicKeyPrint = null;
     this.installedKeyAvailable = false;
+    this.pendingKeyPersist = false;
+    this.pendingKeyPersistAt = 0;
     const candidates: string[] = [];
 
     if (this.installedDirectory) {
@@ -406,11 +416,25 @@ export class LicensingService implements OnModuleInit {
           this.logger.error('The installed licence verification key differs from the protected state. Business operations are blocked.');
           return;
         }
-        this.store.update((state) => {
-          state.publicKeyFingerprint = fingerprint;
-        });
-        // Do not report the key as configured if persisting its fingerprint
-        // failed: callers must never use a partially initialized key.
+        try {
+          this.store.update((state) => {
+            state.publicKeyFingerprint = fingerprint;
+          });
+        } catch (error) {
+          // A write that failed is not a rejected key. The key file on disk is
+          // the authority, the recorded fingerprint was empty or identical, and
+          // the only thing missing is our own note of it. Keep the key in use
+          // and try again; refusing here blocks every screen in the program
+          // because an antivirus happened to be reading the file.
+          if (!(error instanceof LicenseStateError) || error.code !== 'WRITE_FAILED') {
+            throw error;
+          }
+          this.pendingKeyPersist = true;
+          this.pendingKeyPersistAt = 0;
+          this.logger.error(
+            `The installed licence verification key is valid but its fingerprint could not be saved yet: ${error.message} Business operations continue and the save is retried.`,
+          );
+        }
         this.publicKeyPem = candidate;
         this.publicKeyPrint = fingerprint;
         this.installedKeyAvailable = true;
@@ -574,8 +598,33 @@ export class LicensingService implements OnModuleInit {
 
   // ──────────────────────────────────────────────────────────────── status
 
+  /**
+   * Retries a fingerprint save that a transient file lock refused. Throttled so
+   * a locked file is not rewritten on every request, and silent on success
+   * beyond one log line.
+   */
+  private retryPendingKeyPersist(): void {
+    if (!this.pendingKeyPersist || !this.publicKeyPrint) return;
+    const now = Date.now();
+    if (this.pendingKeyPersistAt && now - this.pendingKeyPersistAt < 10_000) return;
+    this.pendingKeyPersistAt = now;
+    const print = this.publicKeyPrint;
+    try {
+      this.store.update((state) => {
+        state.publicKeyFingerprint = print;
+      });
+      this.pendingKeyPersist = false;
+      this.logger.log('The licence verification key fingerprint is now saved.');
+    } catch (error) {
+      this.logger.warn(
+        `The licence key fingerprint still cannot be saved: ${(error as Error).message}`,
+      );
+    }
+  }
+
   async status(options: { fresh?: boolean; companyId?: string } = {}): Promise<LicenseStatus> {
     await this.ensureReady();
+    this.retryPendingKeyPersist();
     const keyAvailable = await this.verificationKeyAvailable();
     const currentMachineId = this.machineId();
     const cacheKey = options.companyId ?? '';
