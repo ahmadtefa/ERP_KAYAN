@@ -7,7 +7,7 @@
 abstract final class AppBuildInfo {
   static const version = String.fromEnvironment(
     'KAYAN_APP_VERSION',
-    defaultValue: '0.2.0+1',
+    defaultValue: '1.0.0+1',
   );
   static const sourceCommit = String.fromEnvironment(
     'KAYAN_SOURCE_COMMIT',

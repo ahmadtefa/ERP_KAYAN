@@ -1457,6 +1457,8 @@ jobs:
           # A test-signed build carries TEST-ONLY in its own file name, so nobody
           # can mistake the CI proof build for a product Setup. The name is kept.
           $setup = @(
+            'build\windows-installer\Almarwa-Setup.exe',
+            'build\windows-installer\Almarwa-TEST-ONLY-Setup.exe',
             'build\windows-installer\Almarwa-ERP-Setup.exe',
             'build\windows-installer\Almarwa-ERP-TEST-ONLY-Setup.exe'
           ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -1518,6 +1520,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = @(
+            'build\windows-installer\Almarwa-Setup.exe',
+            'build\windows-installer\Almarwa-TEST-ONLY-Setup.exe',
             'build\windows-installer\Almarwa-ERP-Setup.exe',
             'build\windows-installer\Almarwa-ERP-TEST-ONLY-Setup.exe'
           ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1

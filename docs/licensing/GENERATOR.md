@@ -1,11 +1,11 @@
 # مولّد مفاتيح الترخيص — Key Generator
 
 أداة المورّد لإصدار مفاتيح ترخيص كيان. **داخلية. لا تُشحن مع البرنامج ولا
-تُثبَّت عند العميل، ولا تُرفق بـ`Almarwa-ERP-Setup.exe`.**
+تُثبَّت عند العميل، ولا تُرفق بـ`Almarwa-Setup.exe`.**
 
 The supplier's tool for issuing KAYAN licence keys. **Internal. Never shipped to
 a customer, never installed with the program, never bundled into
-`Almarwa-ERP-Setup.exe`.**
+`Almarwa-Setup.exe`.**
 
 | | |
 | --- | --- |
@@ -219,6 +219,6 @@ Windows. التحقق قبل استيراد bundle في الذاكرة؛ إذا 
 
 ## 10. أين لا يذهب هذا الملف / Where this file does not go
 
-- ليس جزءًا من `Almarwa-ERP-Setup.exe`، ولا من مجلد تثبيت العميل.
+- ليس جزءًا من `Almarwa-Setup.exe`، ولا من مجلد تثبيت العميل.
 - لا يُرفع كإصدار عام؛ فحص مؤشرات المفاتيح في APK محدود، ولا يثبت خلو الحزمة من كل الأسرار.
 - لا يُنسخ إلى جهاز عميل، ولا يُشارك عبر مشاركة شبكة غير مشفّرة.

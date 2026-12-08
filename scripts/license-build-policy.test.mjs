@@ -62,8 +62,8 @@ test('Windows build checks both selected and staged keys and marks non-product i
   assert.match(script, /\[switch\]\$TestSignedBuild/);
   assert.match(script, /--mode \$buildKind --public-key \$licencePublicKey/);
   assert.match(script, /--mode \$buildKind --public-key \$stagedPublicKey/);
-  assert.match(script, /Almarwa-ERP-TEST-ONLY-Setup/);
-  assert.match(script, /Almarwa-ERP-EVALUATION-ONLY-Setup/);
+  assert.match(script, /Almarwa-TEST-ONLY-Setup/);
+  assert.match(script, /Almarwa-EVALUATION-ONLY-Setup/);
   assert.match(inno, /#ifndef KayanBuildKind/);
   assert.match(inno, /OutputBaseFilename=\{#SetupBase\}/);
   assert.match(inno, /function InitializeSetup\(\): Boolean/);

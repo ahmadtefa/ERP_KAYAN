@@ -1,7 +1,7 @@
 ﻿KAYAN ERP - Windows 64-bit
 ===========================
 
-Install Almarwa-ERP-Setup-<version>-x64.exe and choose whether to launch the
+Install Almarwa-Setup-<version>-x64.exe and choose whether to launch the
 program. The package includes its Flutter client, local API runtime, Node.js,
 PostgreSQL 17, and Microsoft Visual C++ x64 runtime. No development tools,
 Docker, separate PostgreSQL installer, or browser are required.

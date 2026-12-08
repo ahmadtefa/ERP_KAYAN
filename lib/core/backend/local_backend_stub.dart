@@ -82,7 +82,7 @@ class LocalBackend {
   static Future<String?> savedClientServer() async => null;
   static Future<String?> saveClientServer(String raw) async => null;
   static Future<void> clearClientServer() async {}
-  static const String clientVersion = '0.2.0';
+  static const String clientVersion = '1.0.0';
   static bool isOlderVersion(String a, String b) => false;
 
   /// Nothing to create on the web: the server that delivered this page is

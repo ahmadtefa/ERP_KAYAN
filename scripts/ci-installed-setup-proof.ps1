@@ -29,7 +29,7 @@ $data = Join-Path $env:ProgramData 'KAYAN-ERP'
 if ((Test-Path $root) -or (Test-Path $data) -or (Get-Service KayanERPPostgreSQL -ErrorAction SilentlyContinue)) { throw 'An installation already exists on this runner.' }
 # A test-signed build keeps TEST-ONLY in its own file name; the proof reads
 # whichever Setup the build job handed over, and the identity file names its hash.
-$setupName = @('Almarwa-ERP-Setup.exe', 'Almarwa-ERP-TEST-ONLY-Setup.exe') |
+$setupName = @('Almarwa-Setup.exe', 'Almarwa-TEST-ONLY-Setup.exe', 'Almarwa-ERP-Setup.exe', 'Almarwa-ERP-TEST-ONLY-Setup.exe') |
   Where-Object { Test-Path -LiteralPath (Join-Path $CandidateDir $_) } |
   Select-Object -First 1
 if (-not $setupName) { throw "No Setup was handed over in $CandidateDir" }

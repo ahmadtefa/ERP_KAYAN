@@ -134,10 +134,11 @@ test('the ordinary uninstall dialog is suppressible and keeps company data when 
   // The destructive call may only sit behind the explicit flag, never on the
   // default branch that a silent uninstall takes.
   const flagAt = init.indexOf("CmdLineParamExists('/REMOVEEVERYTHING')");
-  const wipeAt = init.indexOf('RemoveEverything()');
+  // The function takes the interactive flag, so the call is `RemoveEverything(`.
+  const wipeAt = init.indexOf('RemoveEverything(');
   assert.ok(wipeAt > flagAt, 'RemoveEverything must be reached only through /REMOVEEVERYTHING');
   const defaultBranch = init.slice(init.indexOf('SuppressibleMsgBox'));
-  assert.doesNotMatch(defaultBranch, /RemoveEverything\(\)/,
+  assert.doesNotMatch(defaultBranch, /RemoveEverything\(/,
     'the silent/default branch must never reach the destructive path');
 });
 

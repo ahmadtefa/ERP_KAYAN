@@ -61,9 +61,9 @@ if ($EvaluationBuild -and $TestSignedBuild) { throw 'EvaluationBuild and TestSig
 if ($EvaluationBuild -and $LicencePublicKeyPath) { throw 'An evaluation build must not be given a licence public key.' }
 $buildKind = if ($EvaluationBuild) { 'evaluation' } elseif ($TestSignedBuild) { 'test-signed' } else { 'product' }
 $setupBase = switch ($buildKind) {
-  'test-signed' { 'Almarwa-ERP-TEST-ONLY-Setup' }
-  'evaluation' { 'Almarwa-ERP-EVALUATION-ONLY-Setup' }
-  default { 'Almarwa-ERP-Setup' }
+  'test-signed' { 'Almarwa-TEST-ONLY-Setup' }
+  'evaluation' { 'Almarwa-EVALUATION-ONLY-Setup' }
+  default { 'Almarwa-Setup' }
 }
 $licencePublicKey = $null
 if (-not $EvaluationBuild) {
@@ -549,6 +549,13 @@ if ($licencePublicKey) {
   Write-Host '::warning title=Evaluation build::This EVALUATION-ONLY build does not enforce licences and must not be given to customers.'
 }
 Copy-Item (Join-Path $PSScriptRoot 'installer.iss') (Join-Path $stage 'installer.iss')
+# The Arabic wizard text ships with the repository and is staged beside the
+# script, so the compile never depends on what the build machine happens to have.
+$arabicMessages = Join-Path $PSScriptRoot 'languages\Arabic.isl'
+if (-not (Test-Path -LiteralPath $arabicMessages -PathType Leaf)) { throw 'The Arabic installer text is missing from the repository.' }
+$stageLanguages = Join-Path $stage 'languages'
+if (-not (Test-Path -LiteralPath $stageLanguages)) { [void][IO.Directory]::CreateDirectory($stageLanguages) }
+Copy-Item -LiteralPath $arabicMessages -Destination (Join-Path $stageLanguages 'Arabic.isl') -Force
 # The icon Inno Setup embeds into Setup.exe (SetupIconFile in installer.iss).
 # generate_app_icons.py above has just refreshed it from the brand image.
 Copy-Item (Join-Path $root 'windows\runner\resources\app_icon.ico') (Join-Path $stage 'setup.ico')
@@ -595,7 +602,7 @@ if (-not $SkipInstaller) {
   # from turning a compiler message into a terminating NativeCommandError
   # before the exit code can be read.
   $isccLog = Join-Path $outputPath 'iscc.log'
-  $isccArguments = @("/DSourceDir=$app", "/DOutputDir=$outputPath", "/DAppVersion=$appVersion", "/DKayanBuildKind=$buildKind", (Join-Path $stage 'installer.iss'))
+  $isccArguments = @("/DSourceDir=$app", "/DOutputDir=$outputPath", "/DAppVersion=$appVersion", "/DKayanBuildKind=$buildKind", "/DArabicMessagesFile=$(Join-Path $stage 'languages\Arabic.isl')", (Join-Path $stage 'installer.iss'))
   $isccOutput = @(& $iscc.Source @isccArguments 2>&1 | ForEach-Object { "$_" })
   $isccExit = $LASTEXITCODE
   [IO.File]::WriteAllText($isccLog, ($isccOutput -join [Environment]::NewLine))

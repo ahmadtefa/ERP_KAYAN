@@ -4,7 +4,7 @@
 > لأنهما لا يفرضان سياسة مفتاح الترخيص. لا تستخدمهما للتوزيع. مسار البناء
 > المحمي ينتج مرشحًا فقط، والنشر الإنتاجي معلّق حتى التحقق والاختبار المعزول.
 
-**حالة حالية:** الأقسام التالية وصف تاريخي وتصميم غير معتمد، وليست دليلًا لنسخة جاهزة أو تعليمات تنزيل. لم يُنتج أو يُختبر Setup نهائي على هذا الرأس، ولم تُثبت الترقية والاستعادة أو التشغيل offline على Windows 10/11. الاسم المطلوب للمثبت النهائي بعد الموافقة هو `Almarwa-ERP-Setup.exe`؛ لا توزّع ملفات المسار القديم المذكورة أدناه. راجع تقارير `docs/release/` قبل أي استخدام.
+**حالة حالية:** الأقسام التالية وصف تاريخي وتصميم غير معتمد، وليست دليلًا لنسخة جاهزة أو تعليمات تنزيل. لم يُنتج أو يُختبر Setup نهائي على هذا الرأس، ولم تُثبت الترقية والاستعادة أو التشغيل offline على Windows 10/11. الاسم المطلوب للمثبت النهائي بعد الموافقة هو `Almarwa-Setup.exe`؛ لا توزّع ملفات المسار القديم المذكورة أدناه. راجع تقارير `docs/release/` قبل أي استخدام.
 
 - التفاصيل الهندسية الكاملة: `docs/DESKTOP_WINDOWS.md` (هذا الملف).
 - بناء النسخة: `distribution\windows\build-installer.ps1`.
@@ -51,7 +51,7 @@ KAYAN-ERP\
 
 | الناتج | لمين | إزاي بيستخدم |
 |---|---|---|
-| `build\desktop\Almarwa-ERP-Setup-<الإصدار>-x64.exe` | **الملف الوحيد للتوزيع** | دبل كليك → التالي → تم. البرنامج يظهر في قائمة «ابدأ» وعلى سطح المكتب |
+| `build\desktop\Almarwa-Setup-<الإصدار>-x64.exe` | **الملف الوحيد للتوزيع** | دبل كليك → التالي → تم. البرنامج يظهر في قائمة «ابدأ» وعلى سطح المكتب |
 
 مجلد `KAYAN-ERP` مجلد وسيط للبناء فقط، ولا يتم إنشاء ZIP أو نشره.
 
@@ -174,7 +174,7 @@ powershell -ExecutionPolicy Bypass -File distribution\windows\build-installer.ps
 ```
 
 الناتج: `build\desktop\KAYAN-ERP\` و `build\desktop\KAYAN-ERP-windows.zip`،
-و`build\desktop\Almarwa-ERP-Setup-<الإصدار>-x64.exe` لو Inno Setup متثبت.
+و`build\desktop\Almarwa-Setup-<الإصدار>-x64.exe` لو Inno Setup متثبت.
 
 ### 6.2 البناء من غير جهاز ويندوز (GitHub Actions)
 
@@ -241,7 +241,7 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-package.ps1
 | فحوص البرنامج الكاملة | ✅ acceptance 153/0 · features 134/0 · browser 23/0 |
 | مسار البناء المضمّن في عميل Prisma | ✅ معلومة: `prisma generate` بيكتب مسار مجلد التغليف جوّه `node_modules/.prisma/client/*.js`. البرنامج بيحلّ المسارات نسبيًا من مكانه وقت التشغيل، وده اتثبت عمليًا باختبار النسخة المنقولة (32/32) — يعني المسار ده نص تشخيصي مش اعتماد تشغيلي |
 | **بناء `erp_kayan.exe` على ويندوز حقيقي** | ✅ اتبني بـFlutter 3.47.6 (release) على Windows مع Visual Studio Enterprise 2026 عبر `.github/workflows/windows-evaluation-setup.yml`، والملف الناتج **PE32+ GUI x86-64** |
-| **تجميع المُثبِّت** | ✅ `Almarwa-ERP-Setup-<الإصدار>-x64.exe` (96.0 ميجا) — Inno Setup 6.7.0، «Successful compile (128.797 sec)» |
+| **تجميع المُثبِّت** | ✅ `Almarwa-Setup-<الإصدار>-x64.exe` (96.0 ميجا) — Inno Setup 6.7.0، «Successful compile (128.797 sec)» |
 | **مدقّق النسخة** `scripts\verify-package.ps1` | ✅ **32/0** على النسخة المبنية فعلًا، مش على مجلد مُحاكى |
 | **محتوى النسخة المنشورة** | ✅ 15 205 ملفًا / 502.4 ميجا غير مضغوطة، الـzip 173.8 ميجا: `erp_kayan.exe` + `flutter_windows.dll` + `data\` + `backend\dist\src\main.js` + `backend\node\node.exe` (**v24.21.0**) + `query_engine-windows.dll.node` + `README.txt` |
 | **نضافة النسخة** | ✅ مفيش `backend\.env`، مفيش `prisma\seed.ts`، مفيش source maps، مفيش `.d.ts`، مفيش `.git`، مفيش `kayan.env`، مفيش jest أو @nestjs/cli أو ts-node، ولا أي مسار من جهاز المطوّر أو جهاز البناء في ملفات البرنامج |

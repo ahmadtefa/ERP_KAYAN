@@ -6,19 +6,19 @@
 #endif
 #if KayanBuildKind == "product"
   #define AppName "المروه"
-  #define SetupBase "Almarwa-ERP-Setup"
+  #define SetupBase "Almarwa-Setup"
 #elif KayanBuildKind == "test-signed"
   #define AppName "المروه - TEST ONLY"
-  #define SetupBase "Almarwa-ERP-TEST-ONLY-Setup"
+  #define SetupBase "Almarwa-TEST-ONLY-Setup"
 #elif KayanBuildKind == "evaluation"
   #define AppName "المروه - EVALUATION ONLY"
-  #define SetupBase "Almarwa-ERP-EVALUATION-ONLY-Setup"
+  #define SetupBase "Almarwa-EVALUATION-ONLY-Setup"
 #else
   #error "Unknown KAYAN build kind."
 #endif
 #define AppId "{{D1B6074C-12D1-4B4A-9F2C-650A53F15D91}"
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "1.0.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\build\windows-installer-stage\KAYAN-ERP"
@@ -67,12 +67,14 @@ UninstallDisplayName={#AppName}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-; Arabic is an unofficial Inno Setup translation: the standard install does not
-; ship it, and asking ISCC for a missing file stops the whole build. It is
-; offered when the build machine has the file; otherwise Setup is English only.
-#if FileExists(AddBackslash(CompilerPath) + "Languages\Arabic.isl")
+; The Arabic wizard text ships in this repository (languages\Arabic.isl), not in
+; the Inno Setup installation: the standard compiler has no Arabic file, and a
+; build that asks it for one stops for a reason unrelated to this code. The
+; build script stages the file and passes its path here; without that define the
+; installer is English only and still compiles.
+#ifdef ArabicMessagesFile
 #define HaveArabic
-Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
+Name: "arabic"; MessagesFile: "compiler:Default.isl,{#ArabicMessagesFile}"
 #endif
 
 [CustomMessages]
