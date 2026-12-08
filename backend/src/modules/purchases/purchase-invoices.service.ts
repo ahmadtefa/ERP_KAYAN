@@ -731,6 +731,15 @@ export class PurchaseInvoicesService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      // The document's own day decides its period, and a closed one has to be
+      // refused before the claim: the database refuses it too, but its message
+      // names no period and offers no way to open it.
+      const header = await tx.purchaseInvoice.findFirst({
+        where: { id, companyId, deletedAt: null },
+        select: { invoiceDate: true },
+      });
+      if (header) await this.posting.assertPeriodOpen(tx, companyId, header.invoiceDate);
+
       // Claim the document before anything else happens: two simultaneous
       // posts must not both receive the same goods into stock.
       const claimed = await tx.purchaseInvoice.updateMany({

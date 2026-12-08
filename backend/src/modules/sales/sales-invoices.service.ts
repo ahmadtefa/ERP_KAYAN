@@ -711,6 +711,9 @@ export class SalesInvoicesService {
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
       if (!invoice) throw new NotFoundException({ code: 'SALES_INVOICE_NOT_FOUND', message: 'Sales invoice not found' });
+      // The invoice's own day decides its period, and a closed one is refused
+      // in words that say which period and how to open it.
+      await this.posting.assertPeriodOpen(tx, companyId, invoice.invoiceDate);
       if (invoice.documentType !== InvoiceDocumentType.INVOICE || invoice.status !== InvoiceStatus.DRAFT) {
         throw new BadRequestException({ code: 'INVOICE_NOT_DRAFT_CANCEL', message: 'Only a draft invoice can be cancelled' });
       }

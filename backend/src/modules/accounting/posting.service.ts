@@ -236,12 +236,7 @@ export class PostingService {
 
     // A closed period is a finished year. Nothing may be added to it.
     const entryDate = request.entryDate;
-    const period = await this.periods.periodFor(tx, request.companyId, entryDate);
-    if (period && period.status === 'CLOSED') {
-      throw new BadRequestException({ code: 'PERIOD_CLOSED', message: `Period ${period.code} is closed, so nothing can be posted on ${entryDate
-          .toISOString()
-          .slice(0, 10)}`, params: { code: period.code, day: entryDate.toISOString().slice(0, 10) } });
-    }
+    await this.assertPeriodOpen(tx, request.companyId, entryDate);
 
     // The number comes first: it decides where this entry lands in the cash
     // statement's date/number order, and the guard checks that exact
@@ -663,6 +658,34 @@ export class PostingService {
         });
       }
     }
+  }
+
+  /**
+   * Refuses a date inside a closed period, in words the person posting can act
+   * on. The database refuses it too, but a raw trigger message names no period
+   * and offers no way forward, and it only fires once the stock movements are
+   * already being written.
+   */
+  async assertPeriodOpen(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    entryDate: Date,
+  ): Promise<void> {
+    const period = await this.periods.periodFor(tx, companyId, entryDate);
+    if (!period || period.status !== 'CLOSED') return;
+    const day = entryDate.toISOString().slice(0, 10);
+    const from = new Date(period.startDate).toISOString().slice(0, 10);
+    const to = new Date(period.endDate).toISOString().slice(0, 10);
+    throw new BadRequestException({
+      code: 'PERIOD_CLOSED',
+      message:
+        `Period ${period.code} (${from} to ${to}) is closed, so nothing can be posted on ${day}. ` +
+        `To post this document, reopen period ${period.code} from Settings - Fiscal periods, post it, then close the period again.`,
+      messageAr:
+        `الفترة ${period.code} (${from} إلى ${to}) مقفولة، فمينفعش الترحيل بتاريخ ${day}. ` +
+        `لو محتاج ترحّله، افتح الفترة ${period.code} من الإعدادات ← الفترات المحاسبية، رحّل المستند، وبعدين اقفلها تاني.`,
+      params: { code: period.code, day, from, to },
+    });
   }
 
   private amount(value: Prisma.Decimal | string | undefined): Prisma.Decimal {

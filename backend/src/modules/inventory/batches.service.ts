@@ -950,7 +950,10 @@ export class BatchesService {
   ) {
     const { warehouse, item } = resolved;
     const policy = batchPolicyOf(item);
-    const today = companyTodayDate();
+    // The movement belongs to the document's day, not to the day it was keyed
+    // in: a November invoice posted in December still moved the stock in
+    // November, and the stagnant and aging reports read that date.
+    const today = input.documentDate ? dayOnly(input.documentDate) : companyTodayDate();
     if (warehouse) await this.lockItemStock(tx, warehouse.id, item.id);
     if (warehouse && !input.storageLocationId) {
       await this.assertNoLocatedStock(tx, companyId, warehouse.id, item);

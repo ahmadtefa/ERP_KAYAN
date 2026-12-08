@@ -242,22 +242,6 @@ type PostedWarning = { code: string; message: string; messageAr: string; params:
     await seedSaleDraft(db);
     await sales.post(COMPANY, USER, SALE);
 
-    // Posting stamps a movement with the day it was posted, which is the real
-    // clock and therefore different on every run. That stamping is what the
-    // warning is about, but a test cannot assert a date it does not control, so
-    // the two documents that stand for "the past" get their movements back on
-    // their own dates: the scenario under test is a database whose history sits
-    // before the invoice being posted.
-    await db.query(
-      `UPDATE stock_movements SET "movementDate" = DATE '2026-11-01'
-        WHERE "referenceType" = 'PURCHASE_INVOICE' AND "referenceId" = $1`,
-      [first.id],
-    );
-    await db.query(
-      `UPDATE stock_movements SET "movementDate" = DATE '2026-11-05'
-        WHERE "referenceType" = 'SALES_INVOICE' AND "referenceId" = $1`,
-      [SALE],
-    );
     return { purchases, sales };
   }
 
@@ -290,6 +274,30 @@ type PostedWarning = { code: string; message: string; messageAr: string; params:
     };
 
     expect(posted.status.toLowerCase()).toBe('posted');
+    // The backdated invoice and the sale it lands beside each carry their own
+    // day into the ledger and the movement: that is the whole point of posting
+    // an old document - the reports read November, not the day it was keyed in.
+    const [backdatedMovement] = await q(
+      db,
+      `SELECT "movementDate"::text AS day FROM stock_movements
+        WHERE "referenceType" = 'PURCHASE_INVOICE' AND "referenceId" = $1`,
+      [backdated.id],
+    );
+    expect(backdatedMovement.day).toBe('2026-11-02');
+    const [saleMovementDay] = await q(
+      db,
+      `SELECT "movementDate"::text AS day FROM stock_movements
+        WHERE "referenceType" = 'SALES_INVOICE' AND "referenceId" = $1`,
+      [SALE],
+    );
+    expect(saleMovementDay.day).toBe('2026-11-05');
+    const [saleEntryDay] = await q(
+      db,
+      `SELECT "entryDate"::text AS day FROM journal_entries
+        WHERE "sourceType" = 'SALES_INVOICE' AND "sourceId" = $1`,
+      [SALE],
+    );
+    expect(saleEntryDay.day).toBe('2026-11-05');
     const warning = posted.warnings?.[0];
     expect(warning?.code).toBe('PURCHASE_BACKDATED');
     expect(warning?.params).toMatchObject({ items: '1', date: '2026-11-02', latest: '2026-11-05' });
@@ -339,6 +347,43 @@ type PostedWarning = { code: string; message: string; messageAr: string; params:
     // 8 left at the frozen cost of 10 is 80, plus the 10 that came in at 20 is
     // 200: the shelf is worth 280 because the sale was not re-costed.
     expect(Number(shelf.value)).toBe(280);
+  });
+
+  it('refuses a document whose period is closed, and says which period and how to open it', async () => {
+    const { purchases } = servicesWith(db);
+    // A finished month: the posting has to stop rather than move the document
+    // to another day, because a figure belongs to the period it names.
+    await db.query(
+      `INSERT INTO fiscal_periods (id, "companyId", code, "nameEn", "nameAr", "startDate", "endDate", status, "updatedAt")
+       VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', $1, '2026-11', 'November 2026', 'نوفمبر 2026',
+               DATE '2026-11-01', DATE '2026-11-30', 'CLOSED', now())`,
+      [COMPANY],
+    );
+    const draft = await purchases.create(COMPANY, BRANCH, USER, purchaseDto('2026-11-15', '5', '10') as never);
+    const refusal = await purchases.post(COMPANY, USER, draft.id).then(
+      () => null,
+      (error: unknown) => error as { getResponse?: () => unknown; message?: string },
+    );
+    expect(refusal).not.toBeNull();
+    const body = (typeof refusal?.getResponse === 'function'
+      ? refusal.getResponse()
+      : refusal?.message) as { code?: string; message?: string } | string;
+    const described = typeof body === 'string' ? { message: body } : body ?? {};
+    expect(described.code).toBe('PERIOD_CLOSED');
+    expect(described.message).toContain('2026-11');
+    expect(described.message).toContain('2026-11-01');
+    expect(described.message).toContain('2026-11-30');
+    expect(described.message).toContain('Fiscal periods');
+
+    // Nothing leaked into the ledger or the shelf while the posting was refused.
+    const [counts] = await q(
+      db,
+      `SELECT (SELECT COUNT(*) FROM stock_movements WHERE "referenceId" = $1)::text AS movements,
+              (SELECT COUNT(*) FROM journal_entries WHERE "sourceId" = $1)::text AS entries`,
+      [draft.id],
+    );
+    expect(Number(counts.movements)).toBe(0);
+    expect(Number(counts.entries)).toBe(0);
   });
 
   it('says nothing when the invoice is the latest thing to happen to its items', async () => {
