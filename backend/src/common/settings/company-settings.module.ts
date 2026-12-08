@@ -67,6 +67,11 @@ export interface CompanySettings {
   customerOverdueDays: number;
   customerDormantDays: number;
   customerClassificationReason: boolean;
+  salePriceSuggestionEnabled: boolean;
+  /// Null until the shop sets the margin it wants to earn.
+  salePriceTargetMargin: string | null;
+  salePriceRounding: string;
+  salePriceShowActualMargin: boolean;
 }
 
 /// The company's own policies, in one place.
@@ -280,6 +285,30 @@ export class CompanySettingsService {
       if (dto.customerDormantDays !== undefined) {
         data.customerDormantDays = this.count(dto.customerDormantDays, 'customerDormantDays', 7, 730);
       }
+      for (const field of ['salePriceSuggestionEnabled', 'salePriceShowActualMargin'] as const) {
+        if (dto[field] !== undefined) data[field] = this.flag(dto[field], field);
+      }
+      if (dto.salePriceTargetMargin !== undefined) {
+        // A blank margin is how the shop says "not decided yet"; it is not a
+        // zero, and a zero would mean a price equal to the cost.
+        const raw = dto.salePriceTargetMargin;
+        if (raw === null || String(raw).trim() === '') {
+          data.salePriceTargetMargin = null;
+        } else {
+          const margin = new Prisma.Decimal(String(raw).trim());
+          if (margin.lessThan(1) || margin.greaterThan(300)) {
+            throw new BadRequestException(fieldError('salePriceTargetMargin', 'الهامش المستهدف من 1% لـ 300%. / The target margin is 1 to 300 percent.'));
+          }
+          data.salePriceTargetMargin = margin;
+        }
+      }
+      if (dto.salePriceRounding !== undefined) {
+        const rounding = new Prisma.Decimal(String(dto.salePriceRounding).trim());
+        if (![0, 0.25, 0.5, 1].some((allowed) => rounding.equals(allowed))) {
+          throw new BadRequestException(fieldError('salePriceRounding', 'التقريب 0.25 أو 0.50 أو 1.00 أو بدون تقريب. / Rounding is 0.25, 0.50, 1.00 or none.'));
+        }
+        data.salePriceRounding = rounding;
+      }
 
       const updated = await tx.companySetting.upsert({
         where: { companyId },
@@ -386,6 +415,10 @@ export class CompanySettingsService {
     customerOverdueDays?: number;
     customerDormantDays?: number;
     customerClassificationReason?: boolean;
+    salePriceSuggestionEnabled?: boolean;
+    salePriceTargetMargin?: Prisma.Decimal | null;
+    salePriceRounding?: Prisma.Decimal;
+    salePriceShowActualMargin?: boolean;
   }): CompanySettings & { companyId: string } {
     return {
       companyId: row.companyId,
@@ -426,6 +459,13 @@ export class CompanySettingsService {
       customerOverdueDays: row.customerOverdueDays ?? 30,
       customerDormantDays: row.customerDormantDays ?? 90,
       customerClassificationReason: row.customerClassificationReason !== false,
+      salePriceSuggestionEnabled: row.salePriceSuggestionEnabled !== false,
+      salePriceTargetMargin:
+        row.salePriceTargetMargin === null || row.salePriceTargetMargin === undefined
+          ? null
+          : row.salePriceTargetMargin.toFixed(2),
+      salePriceRounding: (row.salePriceRounding ?? new Prisma.Decimal(0.5)).toFixed(2),
+      salePriceShowActualMargin: row.salePriceShowActualMargin !== false,
     };
   }
 }

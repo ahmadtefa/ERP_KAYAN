@@ -8,10 +8,14 @@ import { canReadCost, canReadPurchasePrice, canReadSalePrice } from '../../commo
 import { redactPriceFields } from '../../common/auth/price-redaction';
 import { CreateItemDto, ListItemsDto, UpdateItemDto } from './dto/item.dto';
 import { ItemsService } from './items.service';
+import { SalePriceSuggestionService } from './sale-price-suggestion.service';
 
 @Controller('inventory/items')
 export class ItemsController {
-  constructor(private readonly service: ItemsService) {}
+  constructor(
+    private readonly service: ItemsService,
+    private readonly priceSuggestion: SalePriceSuggestionService,
+  ) {}
 
   @Get()
   @RequirePermissions('inventory.items.read')
@@ -39,6 +43,23 @@ export class ItemsController {
   @RequirePermissions('inventory.items.read')
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.findOne(user.companyId, id, this.mayReadCost(user)).then((result) => this.redactPrices(user, result));
+  }
+
+  /// What the shop's own margin would put on this item, beside the price it
+  /// carries now. Read-only: reading it changes nothing.
+  @Get(':id/price-suggestion')
+  @RequirePermissions('inventory.items.read')
+  priceSuggestionFor(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.priceSuggestion.suggestionFor(user.companyId, id);
+  }
+
+  /// Putting that price on the shelf. It needs the pricing permission, which
+  /// is what the roles that may price an item hold, and every application is
+  /// written to the audit log by the service that does it.
+  @Post(':id/apply-suggested-price')
+  @RequirePermissions('inventory.items.saleprice.manage')
+  applySuggestedPrice(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.priceSuggestion.apply(user.companyId, user.userId, id);
   }
 
   @Post()

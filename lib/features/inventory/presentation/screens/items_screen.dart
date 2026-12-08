@@ -121,6 +121,22 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
     final user = ref.read(currentUserProvider);
     final canManageSalePrice = user?.canManageSalePrice ?? false;
     final canManagePurchasePrice = user?.canManagePurchasePrice ?? false;
+    // What the shop's own margin would put on the shelf, read beside the price
+    // the item carries now. It is only a reading: the field still holds the
+    // real price, and applying the suggestion is a separate, audited act.
+    Json? suggestion;
+    if (isEdit) {
+      try {
+        suggestion = await ref
+            .read(apiClientProvider)
+            .getObject('/inventory/items/${existing['id']}/price-suggestion');
+      } catch (_) {
+        suggestion = null;
+      }
+    }
+    final suggested =
+        suggestion != null && text(suggestion, 'status') == 'OK' ? suggestion : null;
+    if (!mounted) return;
     final canManageInventoryCost = user?.canManageInventoryCost ?? false;
     // Every warehouse the caller may receive into, and each one's shelves.
     final openingWarehouses = <FieldOption>[];
@@ -256,7 +272,20 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         FieldSpec('unit', l10n.unit, maxLength: 20),
         FieldSpec('barcode', openingArabic ? 'الباركود' : 'Barcode', maxLength: 60, nullWhenEmpty: isEdit),
         if (canManageSalePrice)
-          FieldSpec('salePrice', l10n.salePrice, kind: FieldKind.decimal, section: openingArabic ? 'الأسعار والضريبة' : 'Prices and tax'),
+          FieldSpec(
+            'salePrice',
+            l10n.salePrice,
+            kind: FieldKind.decimal,
+            helper: suggested == null
+                ? null
+                : '${openingArabic ? 'السعر المقترح' : 'Suggested'}: '
+                    '${formatAmount(asString(suggested['suggestedPrice']))}'
+                    ' · ${openingArabic ? 'الفرق' : 'Difference'}: '
+                    '${formatAmount(asString(suggested['difference']))}'
+                    ' · ${openingArabic ? 'الهامش الفعلي' : 'Actual margin'}: '
+                    '${asString(suggested['actualMarginPercent']) ?? '—'}%',
+            section: openingArabic ? 'الأسعار والضريبة' : 'Prices and tax',
+          ),
         if (canManagePurchasePrice)
           FieldSpec(
             'purchasePrice',
@@ -877,6 +906,108 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
     }
   }
 
+  /// The price the shop's margin would put on this item, beside the price it
+  /// carries, and the one button that puts it there. Applying needs the
+  /// pricing permission, and the server writes the change to the audit log.
+  Future<void> _showSuggestion(Json row) async {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    Json suggestion;
+    try {
+      suggestion = await ref
+          .read(apiClientProvider)
+          .getObject('/inventory/items/${row['id']}/price-suggestion');
+    } catch (error) {
+      if (mounted) await showAppError(context, error);
+      return;
+    }
+    if (!mounted) return;
+    final status = text(suggestion, 'status');
+    final ready = status == 'OK';
+    String line(String label, String value) => '$label: $value';
+    final applied = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(arabic ? 'السعر المقترح' : 'Suggested price'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${text(row, 'code')} — '
+                '${arabic ? text(row, 'nameAr') : text(row, 'nameEn')}'),
+            const SizedBox(height: 8),
+            if (!ready)
+              Text(switch (status) {
+                'NO_COST' => arabic
+                    ? 'متوسط تكلفة الوحدة غير محدد، فمفيش اقتراح.'
+                    : 'The average unit cost is not known, so there is no suggestion.',
+                'NO_MARGIN' => arabic
+                    ? 'الهامش المستهدف غير محدد. حدده من إعدادات اقتراح سعر البيع.'
+                    : 'No target margin is set. Set it in the sale price settings.',
+                _ => arabic
+                    ? 'اقتراح سعر البيع متوقف من الإعدادات.'
+                    : 'Sale price suggestions are switched off.',
+              })
+            else ...[
+              Text(line(
+                arabic ? 'متوسط تكلفة الوحدة' : 'Average unit cost',
+                formatAmount(asString(suggestion['averageCost'])),
+              )),
+              Text(line(
+                arabic ? 'الهامش المستهدف' : 'Target margin',
+                '${asString(suggestion['targetMarginPercent']) ?? '—'}%',
+              )),
+              Text(line(
+                arabic ? 'السعر المقترح' : 'Suggested price',
+                formatAmount(asString(suggestion['suggestedPrice'])),
+              )),
+              Text(line(
+                arabic ? 'السعر الحالي' : 'Current price',
+                formatAmount(asString(suggestion['currentPrice'])),
+              )),
+              Text(line(
+                arabic ? 'الفرق' : 'Difference',
+                formatAmount(asString(suggestion['difference'])),
+              )),
+              Text(line(
+                arabic ? 'الهامش الفعلي عند السعر الحالي' : 'Actual margin at the current price',
+                '${asString(suggestion['actualMarginPercent']) ?? '—'}%',
+              )),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(arabic ? 'إلغاء' : 'Cancel'),
+          ),
+          if (ready)
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(arabic ? 'تطبيق السعر المقترح' : 'Apply the suggested price'),
+            ),
+        ],
+      ),
+    );
+    if (applied != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(apiClientProvider)
+          .post('/inventory/items/${row['id']}/apply-suggested-price');
+      await ref.read(itemsListProvider.notifier).reload();
+      if (mounted) {
+        showMessage(
+          context,
+          arabic ? 'تم تطبيق السعر المقترح.' : 'The suggested price was applied.',
+        );
+      }
+    } catch (error) {
+      if (mounted) await showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _toggleActive(Json row) async {
     // Asking first, acting second. The row is not busy while the question is
     // on screen: the button only becomes busy once the person answers, so the
@@ -940,6 +1071,8 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
     final canReadLocations =
         ref.watch(currentUserProvider)?.can('inventory.warehouses.read') ??
         false;
+    final canManageSalePrice =
+        ref.watch(currentUserProvider)?.canManageSalePrice ?? false;
     final async = ref.watch(itemsListProvider);
 
     return ModuleScaffold(
@@ -1096,6 +1229,14 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                 icon: const Icon(Icons.image_outlined, size: 20),
                 onPressed: _busy ? null : () => _openPicture(row),
               ),
+              if (canManageSalePrice)
+                IconButton(
+                  tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'السعر المقترح'
+                      : 'Suggested price',
+                  icon: const Icon(Icons.price_change_outlined, size: 20),
+                  onPressed: _busy ? null : () => _showSuggestion(row),
+                ),
               IconButton(
                 tooltip: l10n.edit,
                 icon: const Icon(Icons.edit_outlined, size: 20),

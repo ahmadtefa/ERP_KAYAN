@@ -865,6 +865,13 @@ model CompanySetting {
   customerDormantDays        Int     @default(90)
   customerClassificationReason Boolean @default(true)
 
+  /// The shop's own margin on cost, and how the price it produces is rounded.
+  /// A null margin means the suggestion has not been switched on yet.
+  salePriceSuggestionEnabled Boolean @default(true)
+  salePriceTargetMargin      Decimal? @db.Decimal(5, 2)
+  salePriceRounding          Decimal  @default(0.50) @db.Decimal(4, 2)
+  salePriceShowActualMargin  Boolean  @default(true)
+
   @@map("company_settings")
 }
 

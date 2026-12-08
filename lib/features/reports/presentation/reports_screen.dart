@@ -3248,6 +3248,20 @@ class _ItemProfitTab extends ConsumerWidget {
               : '${formatAmount(asString(r['marginPercent']))}%',
         ),
         ColumnSpec(
+          _t(context, 'سعر البيع المقترح', 'Suggested price'),
+          numeric: true,
+          value: (r) => r['suggestedPrice'] == null
+              ? '—'
+              : formatAmount(asString(r['suggestedPrice'])),
+        ),
+        ColumnSpec(
+          _t(context, 'الفرق', 'Difference'),
+          numeric: true,
+          value: (r) => r['priceDifference'] == null
+              ? '—'
+              : formatAmount(asString(r['priceDifference'])),
+        ),
+        ColumnSpec(
           _t(context, 'عدد الحركات', 'Movements'),
           numeric: true,
           value: (r) => r['movements']?.toString() ?? '',

@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 
 import { companyToday } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { Optional } from '@nestjs/common';
+import { SalePriceSuggestionService } from '../inventory/sale-price-suggestion.service';
 
 const MONEY_SCALE = 4;
 const DISPLAY_SCALE = 2;
@@ -42,6 +44,10 @@ export interface ItemProfitRow {
   movements: number;
   alert: ItemProfitAlert;
   costKnown: boolean;
+  /** What the shop's margin would put on the shelf, when it can be worked out. */
+  suggestedPrice: string | null;
+  /** Suggested minus the price on the shelf; negative when the shelf is above it. */
+  priceDifference: string | null;
 }
 
 export interface ItemProfitReport {
@@ -87,7 +93,10 @@ type RawRow = {
  */
 @Injectable()
 export class ItemProfitService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly priceSuggestions?: SalePriceSuggestionService,
+  ) {}
 
   async report(
     companyId: string,
@@ -235,15 +244,33 @@ export class ItemProfitService {
         movements: Number(row.movements),
         alert,
         costKnown,
+        // Filled in after the period is read, from today's cost.
+        suggestedPrice: null,
+        priceDifference: null,
       });
     }
 
     const ordered = this.order(rows, canSeeCost);
+    // The suggested price is a reading of today's cost, not of the period, so
+    // it is added here rather than inside the period's own query. A reader who
+    // may not see cost is not shown a price built out of it.
+    const suggestions = this.priceSuggestions
+      ? await this.priceSuggestions.forItems(companyId, ordered.map((row) => row.itemId))
+      : new Map();
+    const withPrices = ordered.map((row) => {
+      const suggestion = suggestions.get(row.itemId);
+      const shown = canSeeCost && suggestion?.status === 'OK' ? suggestion : null;
+      return {
+        ...row,
+        suggestedPrice: shown?.suggestedPrice ?? null,
+        priceDifference: shown?.difference ?? null,
+      };
+    });
     const marginTotal = revenueTotal.minus(costTotal);
     return {
       from,
       to,
-      rows: ordered,
+      rows: withPrices,
       totals: {
         revenue: revenueTotal.toDecimalPlaces(DISPLAY_SCALE).toFixed(DISPLAY_SCALE),
         tax: taxTotal.toDecimalPlaces(DISPLAY_SCALE).toFixed(DISPLAY_SCALE),

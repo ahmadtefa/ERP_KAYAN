@@ -7,6 +7,7 @@ import { CompanyAggregateVisibilityInterceptor } from '../../common/auth/company
 import { BranchReportScopeGuard } from '../../common/auth/branch-report-scope.guard';
 import { AgingService } from './aging.service';
 import { ItemProfitService } from './item-profit.service';
+import { SalePriceSuggestionService } from '../inventory/sale-price-suggestion.service';
 import { FinancialStatementsService } from './financial-statements.service';
 import { OperationsReportsService } from './operations-reports.service';
 import { DailySummaryService } from './daily-summary.service';
@@ -35,6 +36,7 @@ import { StagnantInventoryService } from './stagnant-inventory.service';
     ReconciliationCenterService,
     StagnantInventoryService,
     ItemProfitService,
+    SalePriceSuggestionService,
   ],
   // The exporter renders the same numbers as files, so it reads the same
   // service rather than re-deriving them.
