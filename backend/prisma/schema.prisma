@@ -1969,6 +1969,11 @@ model SalesInvoice {
   originalInvoiceId String?             @db.Uuid
   returnReason      String?
 
+  /// A credit note that gives back value only: the customer is credited for
+  /// the goods but none of them comes back, so no stock movement is written
+  /// and no cost leaves cost of goods sold.
+  valueOnly Boolean @default(false)
+
   /// Discount given on the document as a whole, in percent, applied before
   /// tax. Stored so the printed document adds up on paper the way the ledger
   /// says it did.
