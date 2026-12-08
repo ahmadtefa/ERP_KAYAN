@@ -599,7 +599,19 @@ try {
   # needs a supplier key - a real activation - is recorded as blocked, never as
   # passed.
   $addonProof = [ordered]@{ licenceEnforcement = 'warn'; steps = @() }
+  # A licence is signed by the supplier's key, so a run handed no throwaway key pair
+  # cannot activate the program. Without activation the add-on routes are unreachable:
+  # a check that cannot run is recorded as blocked, never as a failure and never as a
+  # pass, so nobody can read this report as proving something it did not reach.
+  $licenceKeysHandedOver = [bool]($LicenceKeysDir -and (Test-Path -LiteralPath $LicenceKeysDir))
+  $addonProof['licenceKeysHandedOver'] = $licenceKeysHandedOver
   function RecordAddon([string]$name, [bool]$ok, [string]$note) {
+    if (-not $licenceKeysHandedOver) {
+      $why = "no throwaway licence key pair was handed to this job, so the installed program cannot be activated and this behaviour cannot be reached here: $note"
+      $addonProof.steps += [ordered]@{ name = $name; ok = $false; blocked = $true; note = $why }
+      RecordBlocked "add-on: $name" $why
+      return
+    }
     $addonProof.steps += [ordered]@{ name = $name; ok = $ok; note = $note }
     Record "add-on: $name" $ok $note
   }

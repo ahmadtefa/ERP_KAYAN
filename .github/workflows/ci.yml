@@ -1527,17 +1527,6 @@ jobs:
           }
           if ($p.ExitCode -ne 0) { throw "Setup failed with exit code $($p.ExitCode)" }
 
-      - name: Keep the throwaway licence keys for the proof job
-        # This job builds the product Setup, so there is no throwaway key to keep.
-        # The step stays for a run that does build one; with no folder it does
-        # nothing instead of failing the job.
-        if: ${{ hashFiles('build/ci-licence-keys/**') != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: kayan-ci-licence-keys-${{ inputs.proof_sha || github.sha }}
-          path: build/ci-licence-keys/
-          retention-days: 3
-
       - name: Installed licence keys are the pinned current and next public keys
         shell: powershell
         run: |
@@ -1727,6 +1716,73 @@ jobs:
           if ([int]$manufacturingSchema -ne 0) { throw 'The manufacturing add-on schema exists on a base installation.' }
           Write-Host 'The base Setup carries no add-on pack, installs none, and enables none.'
 
+      # A product Setup cannot be activated on a runner: a licence is signed by the
+      # supplier's private key, and that key is never here. The add-on proof needs a
+      # program it can activate, so this job also builds a test-signed Setup from a
+      # throwaway key pair and hands it, with the private half, to the proof job. The
+      # product Setup above stays the only thing offered for hand-over.
+      - name: Build a test-signed proof Setup from a throwaway key pair
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keyHome = 'build\ci-licence-keys'
+          if (Test-Path -LiteralPath $keyHome) { Remove-Item -LiteralPath $keyHome -Recurse -Force }
+          & node .\tools\license-generator\kayan-license.mjs init --home $keyHome
+          if ($LASTEXITCODE -ne 0) { throw 'The throwaway licence key pair was not created.' }
+          $printed = (& node .\tools\license-generator\kayan-license.mjs public-key --home $keyHome) -join "`n"
+          $pem = [regex]::Match($printed, '(?s)-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----').Value
+          if (-not $pem) { throw 'The throwaway public key was not printed.' }
+          $testKey = Join-Path $keyHome 'public-key.pem'
+          Set-Content -LiteralPath $testKey -Value $pem -Encoding ascii
+          # The installer embeds the pinned keys from distribution\windows, so they are
+          # swapped for the throwaway public key while the proof Setup is built and put
+          # back straight after: the product build is already done and the repository is
+          # left exactly as it was.
+          $pinned = @('.\distribution\windows\public-key.pem', '.\distribution\windows\public-key-next.pem')
+          foreach ($p in $pinned) { Copy-Item -LiteralPath $p -Destination "$p.product-copy" -Force; Set-Content -LiteralPath $p -Value $pem -Encoding ascii }
+          try {
+            & node .\scripts\license-build-policy.mjs --mode test-signed --public-key $testKey
+            if ($LASTEXITCODE -ne 0) { throw 'Licence public key validation failed for the proof build.' }
+            & .\distribution\windows\build-installer.ps1 -DisposableSource -TestSignedBuild -LicencePublicKeyPath $testKey
+            if ($LASTEXITCODE -ne 0) { throw 'The test-signed proof installer build failed.' }
+          } finally {
+            foreach ($p in $pinned) { Move-Item -LiteralPath "$p.product-copy" -Destination $p -Force }
+          }
+          $proofSetup = @(
+            'build\windows-installer\Almarwa-TEST-ONLY-Setup.exe',
+            'build\windows-installer\Almarwa-ERP-TEST-ONLY-Setup.exe'
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $proofSetup) { throw 'The test-signed proof Setup was not built.' }
+          New-Item -ItemType Directory -Force -Path build\proof-handover | Out-Null
+          Copy-Item -LiteralPath $proofSetup -Destination build\proof-handover -Force
+          $hash = (Get-FileHash -LiteralPath $proofSetup -Algorithm SHA256).Hash
+          Write-Host "::notice title=Proof Setup::$(Split-Path -Leaf $proofSetup) SHA256=$hash"
+          [ordered]@{ sourceCommit = $env:GITHUB_SHA; sha256 = $hash; bytes = (Get-Item $proofSetup).Length } | ConvertTo-Json | Set-Content -LiteralPath build\proof-identity.json -Encoding utf8
+
+      - name: Upload the test-signed proof Setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-proof-setup-${{ github.sha }}
+          path: build/proof-handover/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload the test-signed proof Setup identity
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-proof-setup-identity-${{ github.sha }}
+          path: build/proof-identity.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the throwaway licence keys for the proof job
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-ci-licence-keys-${{ inputs.proof_sha || github.sha }}
+          path: build/ci-licence-keys/
+          if-no-files-found: error
+          retention-days: 3
+
   # The Setup is only worth handing over once it has been installed and used on a machine
   # with nothing on it. This runs on its own fresh runner, after the build job, and takes
   # the exact artifact that job produced - so the proof cannot drift onto another build.
@@ -1739,7 +1795,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Download the test-signed proof Setup when the build job made one
+        # The add-on proof needs a program this machine can activate, so it runs on the
+        # test-signed Setup built beside the product one. A proof of an older run has
+        # none: then the product Setup is proven for install and first run, and the
+        # add-on steps are recorded as blocked rather than failed.
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-proof-setup-${{ inputs.proof_sha || github.sha }}
+          run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+
       - name: Download the Setup that was built
+        if: ${{ hashFiles('candidate/*.exe') == '' }}
         uses: actions/download-artifact@v4
         with:
           name: kayan-setup-${{ inputs.proof_sha || github.sha }}
@@ -1751,6 +1821,17 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: kayan-setup-identity-${{ inputs.proof_sha || github.sha }}
+          run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+
+      - name: Download the identity of the proof Setup when that is the one used
+        # The identity file must name the Setup that is actually in `candidate`, so the
+        # proof Setup's own identity replaces the product one when both were downloaded.
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-proof-setup-identity-${{ inputs.proof_sha || github.sha }}
           run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
           github-token: ${{ github.token }}
           path: candidate
