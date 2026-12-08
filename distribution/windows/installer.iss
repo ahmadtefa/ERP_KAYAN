@@ -539,6 +539,11 @@ var
 begin
   if CurStep = ssPostInstall then begin
     Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install-runtime.ps1') + '" -UserSettingsPath "' + ExpandConstant('{userappdata}\KAYAN-ERP\kayan.env') + '" -CompanyMode ' + SelectedCompanyMode;
+    { The installed proof runs a test-signed build, and the runtime setup refuses
+      one unless Setup itself was started with the proof switch. The answer is
+      passed on as it is: the runtime setup decides, not this line. }
+    if ExpandConstant('{param:PROOFRUN|0}') = '1' then
+      Args := Args + ' -ProofRun';
     if not RunPowerShell(Args, ResultCode) then begin
       RuntimeFailed := True;
       RaiseException('Could not start the local database setup, so المروه was not prepared. The program files are installed; fix the cause and run "إصلاح المروه" from the Start menu. Diagnostics: ' +

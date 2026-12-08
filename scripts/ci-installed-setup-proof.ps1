@@ -203,6 +203,19 @@ try {
     } else {
       Write-Host "no installer log at $installLog"
     }
+    # The runtime setup keeps its own record: installer-result.txt names the step
+    # that failed, installer.log is the running commentary. They are the only
+    # place a refused database step says why.
+    $runtimeLogs = Join-Path $env:ProgramData 'KAYAN-ERP\logs'
+    foreach ($name in @('installer-result.txt', 'installer.log')) {
+      $path = Join-Path $runtimeLogs $name
+      if (Test-Path -LiteralPath $path) {
+        Write-Host "== $name =="
+        Get-Content -LiteralPath $path -Tail 40 | ForEach-Object { Write-Host $_ }
+      } else {
+        Write-Host "no $name at $path"
+      }
+    }
     throw "Setup exit code $($p.ExitCode)"
   }
   if ((Get-Service KayanERPPostgreSQL).Status -ne 'Running') { throw 'The installed PostgreSQL service is not running.' }

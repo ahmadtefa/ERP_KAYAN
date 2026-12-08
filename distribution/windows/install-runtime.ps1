@@ -59,7 +59,12 @@ param(
   # 'Auto' keeps the behaviour of callers that predate the company page: a
   # database on disk is treated as an existing company, nothing on disk as a
   # new one. Setup always passes the answer the customer gave.
-  [ValidateSet('New','Existing','Auto')][string]$CompanyMode = 'Auto'
+  [ValidateSet('New','Existing','Auto')][string]$CompanyMode = 'Auto',
+  # Setup passes this on when it was started with /PROOFRUN=1, the switch that
+  # already lets a non-product build install at all. It exists for the installed
+  # proof on a throwaway CI machine, whose test-signed build cannot use the
+  # supplier key. It never turns the refusal off for any other build kind.
+  [switch]$ProofRun
 )
 $ErrorActionPreference = 'Stop'
 
@@ -89,7 +94,15 @@ try {
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw 'Runtime manifest is missing.' }
   $runtimeManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
   $preflightStage = 'product-build-kind'
-  if ($runtimeManifest.licenseBuildKind -ne 'product') { throw 'Runtime is not a product build.' }
+  if ($runtimeManifest.licenseBuildKind -ne 'product') {
+    # A test-signed build carries throwaway keys and exists only for the installed
+    # proof on a machine that is thrown away. Setup refuses to install such a build
+    # without /PROOFRUN=1, and passes that answer on as -ProofRun; anything else,
+    # including an evaluation build, is still refused here.
+    if (-not ($ProofRun -and $runtimeManifest.licenseBuildKind -eq 'test-signed')) {
+      throw 'Runtime is not a product build.'
+    }
+  }
   $incomingKey = Join-Path $PSScriptRoot 'public-key.pem'
   $installedLicenceDir = Join-Path $ProgramDataRoot 'license'
   $installedKey = Join-Path $installedLicenceDir 'public-key.pem'
@@ -118,6 +131,11 @@ try {
   $failureType = $_.Exception.GetType().Name -replace '[^a-zA-Z0-9_]', ''
   try {
     $diagnostics = Join-Path $ProgramDataRoot 'logs'
+    # A fresh machine has no log directory yet; without it the failure would reach
+    # the customer as "Failing step: not recorded".
+    if (-not (Test-Path -LiteralPath $diagnostics -PathType Container)) {
+      New-Item -ItemType Directory -Force -Path $diagnostics | Out-Null
+    }
     if (Test-Path -LiteralPath $diagnostics -PathType Container) {
       [IO.File]::WriteAllText((Join-Path $diagnostics 'installer-result.txt'), "Failing step: product preflight $preflightStage ($failureType)", (New-Object Text.UTF8Encoding($false)))
     }
@@ -169,6 +187,7 @@ function Set-Stage([string]$Name) {
 }
 
 Write-RuntimeMarker 'KAYAN-RUNTIME-START'
+if ($ProofRun) { Write-RuntimeMarker ('KAYAN-RUNTIME-PROOFRUN ' + $runtimeManifest.licenseBuildKind) }
 Write-Result 'Last completed step: starting'
 trap {
   try {
