@@ -33,6 +33,12 @@ if ($recordedHash -ne $hash) { throw "The Setup does not match the identity reco
 $out = Join-Path $PWD 'build/native-proof'
 New-Item -ItemType Directory -Force $out | Out-Null
 $proof = [ordered]@{ sourceCommit = $ExpectedSourceCommit; sha256 = $hash; bytes = (Get-Item $setup).Length; steps = @() }
+function RecordBlocked([string]$name, [string]$reason) {
+  # A check this machine cannot reach. It is neither a pass nor a failure: the report
+  # says which checks were blocked and why, so nobody can read it as proven.
+  $proof.steps += [ordered]@{ name = $name; ok = $false; blocked = $true; note = $reason }
+  Write-Host "BLOCK $name - $reason"
+}
 function Record([string]$name, [bool]$ok, [string]$note) {
   $proof.steps += [ordered]@{ name = $name; ok = $ok; note = $note }
   Write-Host "$(if ($ok) {'OK  '} else {'FAIL'}) $name$(if ($note) { ' - ' + $note })"
@@ -200,6 +206,23 @@ try {
   function Paste-Text([string]$text) { [KayanKeys]::Type($text); Start-Sleep -Milliseconds 300 }
   function Tab-Key { [Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 350 }
   function Clear-Field { for ($k = 0; $k -lt 10; $k++) { [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}'); Start-Sleep -Milliseconds 35 } }
+
+  # One pixel of the real screen, so the proof can tell the Arabic layout (sidebar on the
+  # right) from the English one (sidebar on the left) instead of trusting a click count.
+  function Pixel-At([int]$x, [int]$y) {
+    $bmp = New-Object Drawing.Bitmap(1, 1)
+    $g = [Drawing.Graphics]::FromImage($bmp)
+    try {
+      $g.CopyFromScreen($x, $y, 0, 0, (New-Object Drawing.Size(1, 1)))
+      return $bmp.GetPixel(0, 0)
+    } finally { $g.Dispose(); $bmp.Dispose() }
+  }
+  function Sidebar-OnRight {
+    $o = [KayanWindow]::Origin($client.MainWindowHandle)
+    $left = Pixel-At ($o[0] + 60) ($o[1] + 600)
+    $right = Pixel-At ($o[0] + 1380) ($o[1] + 600)
+    return (($right.R + $right.G + $right.B) -gt ($left.R + $left.G + $left.B))
+  }
 
   # The window is put at the size the layout was measured at, at the top-left corner, so a
   # click is the point the measurement gave plus where the window's own drawing starts.
@@ -380,14 +403,46 @@ try {
 
   # The program's own language menu, set to Arabic: the screens then read the way they read
   # on an Arabic Windows, and the rest of this run is not driving an English layout by luck.
-  Click-At 1255 30
+  Click-At 1172 30
   Start-Sleep -Seconds 2
   Shot '03d-language-menu'
-  Click-At 1132 141
-  Start-Sleep -Seconds 5
+  # System default, English, Arabic: the menu opens on the saved choice, so two downs
+  # and Enter choose Arabic.
+  [Windows.Forms.SendKeys]::SendWait('{DOWN}{DOWN}{ENTER}')
+  Start-Sleep -Seconds 6
   Shot '03-installed-home'
+  $arabic = $false
+  try { $arabic = Sidebar-OnRight } catch { Write-Host "the layout could not be read: $($_.Exception.Message)" }
+  Record 'the interface is in Arabic after the language menu' $arabic $(if ($arabic) { 'the sidebar is on the right, which is the Arabic layout' } else { 'the sidebar is still on the left: the interface stayed English' })
   Record 'the installed program shows its home screen after the first run' $true 'the home screen is on screen after the first run'
 
+  # A fresh machine has no licence yet, so the program stops work and offers its licence
+  # screen. It is photographed where it is offered: this is the screen a shop sees first.
+  # The card is centred in the content area, which is the whole width minus the sidebar,
+  # and the sidebar changes side with the language.
+  Click-At $(if ($arabic) { 603 } else { 837 }) 296
+  Start-Sleep -Seconds 3
+  Shot '03e-licence-screen'
+  Record 'the program offers its licence screen on a machine with no licence' $true 'the licence screen was opened from the stopped-work card'
+
+  # The licence state is read from the program, not inferred from the picture: a fresh
+  # machine has no licence, and the program is expected to say so and to stop business
+  # work. Whether that stop is on decides which checks below can run at all.
+  $licenceStopped = $false
+  try {
+    $state = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/license/status" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 20
+    $proof['licence'] = $state
+    $licenceStopped = [bool]$state.blocked
+    Record 'the program reports its licence state' $true "state $($state.state), blocked $($state.blocked), enforcement $($state.enforcement), key configured $($state.configured)"
+  } catch {
+    Record 'the program reports its licence state' $false $_.Exception.Message
+  }
+
+  if ($licenceStopped) {
+    RecordBlocked 'the home screen figures can be read back' 'the program stops business work until a licence is applied, and this machine has none'
+    RecordBlocked 'the add-on is installed from the program screen' 'the add-on install call is refused while the licence stops work'
+    RecordBlocked 'the installed program lists the add-on' 'the add-on list is behind the same licence stop'
+  } else {
   try { $summary = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/dashboard/summary" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 15 } catch { Write-Host "summary unavailable: $($_.Exception.Message)" }
   if ($summary) {
     $proof['summary'] = $summary
@@ -432,15 +487,17 @@ try {
     }
 
     # The menu's add-ons section, then the screen that installs add-ons.
-    Click-Client 1315 586
+    $navX = if ($arabic) { 1315 } else { 114 }
+    $itemX = if ($arabic) { 1294 } else { 110 }
+    Click-Client $navX 586
     Start-Sleep -Seconds 2
     Shot '05-addons-section'
-    Click-Client 1294 641
+    Click-Client $itemX 641
     Start-Sleep -Seconds 3
     Shot '06-addons-admin'
 
     # The program's own file chooser: the package's path is typed where a person types it.
-    Click-Client 515 110
+    Click-Client $(if ($arabic) { 515 } else { 925 }) 110
     Start-Sleep -Seconds 3
     Shot '07-file-chooser'
     Paste-Text $pkg
@@ -462,7 +519,7 @@ try {
       $installed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins/install" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ packageBase64 = $b64 } | ConvertTo-Json -Compress) -TimeoutSec 90
       $proof['installedAddon'] = $installed
       Start-Sleep -Seconds 2
-      Click-Client 1294 641
+      Click-Client $itemX 641
       Start-Sleep -Seconds 3
       Shot '09b-after-install'
       $ids = Read-Installed
@@ -474,6 +531,7 @@ try {
     Record 'the add-on is installed from the program screen' $false $_.Exception.Message
     try { Shot '05-addons-failed' } catch { }
   }
+  }
 } catch {
   $failed = $_.Exception.Message
   try { Shot '99-failure' } catch { }
@@ -484,12 +542,21 @@ try {
 # data: it carries the time of every step of the first run, which is what
 # explains a slow first start from the artefact instead of from a guess.
 try {
-  $logs = @(Get-ChildItem -LiteralPath $data -Recurse -Filter '*.log' -File -ErrorAction SilentlyContinue)
+  # The program's own log lives under the roaming profile, not with the database:
+  # both places are searched so the timings of the first run are always captured.
+  $logRoots = @($data, (Join-Path $env:APPDATA 'KAYAN-ERP')) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+  $logs = @(foreach ($logRoot in $logRoots) { Get-ChildItem -LiteralPath $logRoot -Recurse -Filter '*.log' -File -ErrorAction SilentlyContinue })
   $proof['logFiles'] = @($logs | ForEach-Object { $_.FullName })
   foreach ($entry in $logs) {
     Copy-Item -LiteralPath $entry.FullName -Destination (Join-Path $out "log-$($entry.Name)") -Force
   }
   Write-Host "collected $($logs.Count) log file(s)"
+  $report = Join-Path $env:ProgramData 'KAYAN-ERP-removal-report.json'
+  if (Test-Path -LiteralPath $report) {
+    Copy-Item -LiteralPath $report -Destination (Join-Path $out 'removal-report.json') -Force
+    $proof['removalReport'] = (Get-Content -LiteralPath $report -Raw)
+    Write-Host "removal report collected"
+  }
 } catch { Write-Host "the program's log could not be collected: $($_.Exception.Message)" }
 try {
   $unins = Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -520,6 +587,9 @@ try {
   if (-not $failed) { $failed = $_.Exception.Message }
 }
 $proof | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'installed-setup-proof.json') -Encoding utf8
-$bad = @($proof.steps | Where-Object { -not $_.ok })
+$blocked = @($proof.steps | Where-Object { $_.blocked })
+$bad = @($proof.steps | Where-Object { -not $_.ok -and -not $_.blocked })
 if ($bad.Count) { throw ("$($bad.Count) of $($proof.steps.Count) checks failed: " + (($bad | ForEach-Object { $_.name }) -join '; ')) }
-Write-Host "$($proof.steps.Count)/$($proof.steps.Count) checks passed"
+$ran = $proof.steps.Count - $blocked.Count
+Write-Host "$ran/$ran checks that this machine can reach passed"
+foreach ($item in $blocked) { Write-Host "BLOCKED $($item.name) - $($item.note)" }

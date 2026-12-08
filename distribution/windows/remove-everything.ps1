@@ -158,6 +158,17 @@ function Remove-KayanService {
   }
 }
 
+function Test-OnlyUninstallerLeft([string]$Path) {
+  <# The uninstaller runs from inside the folder it is removing, so Windows keeps its
+     own two files open and they cannot be deleted by this script. They are the only
+     thing this function forgives: anything else still in the folder is a failure.
+     The uninstaller deletes its own files, and the folder, when it finishes. #>
+  if (-not (Test-Path -LiteralPath $Path)) { return $true }
+  $left = @(Get-ChildItem -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notmatch '^unins[0-9]+\.(exe|dat)$' })
+  return ($left.Count -eq 0)
+}
+
 function Remove-KayanFolder([string]$Path, [string]$Label, [string[]]$Evidence) {
   if (-not (Test-Path -LiteralPath $Path)) {
     $script:Skipped.Add("$Label ($Path) does not exist")
@@ -168,8 +179,18 @@ function Remove-KayanFolder([string]$Path, [string]$Label, [string[]]$Evidence) 
     return
   }
   try {
-    Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
-    $script:Removed.Add("$Label ($Path)")
+    # Children one by one, so the uninstaller's open files do not block the rest of
+    # the removal the way a single recursive delete did.
+    foreach ($child in @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop)) {
+      if (-not $child.PSIsContainer -and $child.Name -match '^unins[0-9]+\.(exe|dat)$') { continue }
+      Remove-Item -LiteralPath $child.FullName -Recurse -Force -ErrorAction Stop
+    }
+    if (Test-OnlyUninstallerLeft $Path) {
+      Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
+      $script:Removed.Add("$Label ($Path)")
+    } else {
+      $script:Failures.Add([ordered]@{ component = $Label; path = $Path; reason = 'files remained after the deletion' })
+    }
   } catch {
     $script:Failures.Add([ordered]@{ component = $Label; path = $Path; reason = $_.Exception.Message })
   }
@@ -284,7 +305,11 @@ function Assert-NothingLeft {
   foreach ($path in @($script:InstallRoot, (Join-Path $env:ProgramData 'KAYAN-ERP'),
                      (Join-Path $env:USERPROFILE 'AppData\Roaming\KAYAN-ERP'),
                      (Join-Path $env:USERPROFILE 'AppData\Local\KAYAN-ERP'))) {
-    if ($path -and (Test-Path -LiteralPath $path)) { $remaining.Add([ordered]@{ component = 'folder'; path = $path }) }
+    if (-not $path -or -not (Test-Path -LiteralPath $path)) { continue }
+    # The install folder is checked by what is inside it, not by its own existence:
+    # the uninstaller still sits in it until it exits, and it removes itself.
+    if ($script:InstallRoot -and $path -eq $script:InstallRoot -and (Test-OnlyUninstallerLeft $path)) { continue }
+    $remaining.Add([ordered]@{ component = 'folder'; path = $path })
   }
   if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
     $remaining.Add([ordered]@{ component = 'service'; path = $serviceName })
