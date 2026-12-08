@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { CompanySettingsService } from '../../common/settings/company-settings.module';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
   DEFAULT_EXPIRY_DAYS,
   batchPolicyOf,
@@ -132,6 +133,7 @@ export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly companySettings?: CompanySettingsService,
+    @Optional() private readonly whatsapp?: WhatsappService,
   ) {}
 
   // ─────────────────────────────────────────────────────────────── reading
@@ -906,6 +908,24 @@ export class NotificationsService {
             data: { dismissedAt: null, readAt: null },
           });
         }
+      }
+      // A warning worth a person's attention also leaves the machine, when
+      // the shop switched that on and somebody gave a number. Queuing never
+      // throws: the centre's own row is already written, and a delivery
+      // problem must not turn into a failed scan. The queue is unique per
+      // (notification, employee), so a scan that runs again says nothing new.
+      if (this.whatsapp && row.status === 'OPEN') {
+        await this.whatsapp
+          .enqueueForNotification(input.companyId, {
+            id: row.id,
+            type: input.type,
+            severity,
+            titleAr: input.titleAr,
+            titleEn: input.titleEn,
+            bodyAr: input.bodyAr ?? null,
+            bodyEn: input.bodyEn ?? null,
+          })
+          .catch(() => 0);
       }
       return { id: row.id };
     } catch (error) {

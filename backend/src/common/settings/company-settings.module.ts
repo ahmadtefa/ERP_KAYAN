@@ -72,6 +72,11 @@ export interface CompanySettings {
   salePriceTargetMargin: string | null;
   salePriceRounding: string;
   salePriceShowActualMargin: boolean;
+  whatsappEmployeeAlertsEnabled: boolean;
+  /// Which company carries the message: the local provider records it and
+  /// sends nothing, the cloud provider uses the shop's own business account.
+  whatsappProvider: string;
+  whatsappSenderId: string | null;
 }
 
 /// The company's own policies, in one place.
@@ -302,6 +307,20 @@ export class CompanySettingsService {
           data.salePriceTargetMargin = margin;
         }
       }
+      if (dto.whatsappEmployeeAlertsEnabled !== undefined) {
+        data.whatsappEmployeeAlertsEnabled = this.flag(dto.whatsappEmployeeAlertsEnabled, 'whatsappEmployeeAlertsEnabled');
+      }
+      if (dto.whatsappProvider !== undefined) {
+        const provider = String(dto.whatsappProvider).trim();
+        if (!['local', 'cloud'].includes(provider)) {
+          throw new BadRequestException(fieldError('whatsappProvider', 'المزوّد local أو cloud. / The provider is local or cloud.'));
+        }
+        data.whatsappProvider = provider;
+      }
+      if (dto.whatsappSenderId !== undefined) {
+        const sender = dto.whatsappSenderId === null ? '' : String(dto.whatsappSenderId).trim();
+        data.whatsappSenderId = sender === '' ? null : sender;
+      }
       if (dto.salePriceRounding !== undefined) {
         const rounding = new Prisma.Decimal(String(dto.salePriceRounding).trim());
         if (![0, 0.25, 0.5, 1].some((allowed) => rounding.equals(allowed))) {
@@ -415,6 +434,9 @@ export class CompanySettingsService {
     customerOverdueDays?: number;
     customerDormantDays?: number;
     customerClassificationReason?: boolean;
+    whatsappEmployeeAlertsEnabled?: boolean;
+    whatsappProvider?: string;
+    whatsappSenderId?: string | null;
     salePriceSuggestionEnabled?: boolean;
     salePriceTargetMargin?: Prisma.Decimal | null;
     salePriceRounding?: Prisma.Decimal;
@@ -466,6 +488,9 @@ export class CompanySettingsService {
           : row.salePriceTargetMargin.toFixed(2),
       salePriceRounding: (row.salePriceRounding ?? new Prisma.Decimal(0.5)).toFixed(2),
       salePriceShowActualMargin: row.salePriceShowActualMargin !== false,
+      whatsappEmployeeAlertsEnabled: row.whatsappEmployeeAlertsEnabled === true,
+      whatsappProvider: row.whatsappProvider === 'cloud' ? 'cloud' : 'local',
+      whatsappSenderId: row.whatsappSenderId ?? null,
     };
   }
 }

@@ -872,6 +872,12 @@ model CompanySetting {
   salePriceRounding          Decimal  @default(0.50) @db.Decimal(4, 2)
   salePriceShowActualMargin  Boolean  @default(true)
 
+  /// WhatsApp alerts to the shop's own employees: whether they go out at all,
+  /// which company carries them, and the shop's own sender id for the real one.
+  whatsappEmployeeAlertsEnabled Boolean @default(false)
+  whatsappProvider               String  @default("local") @db.VarChar(32)
+  whatsappSenderId               String? @db.VarChar(64)
+
   @@map("company_settings")
 }
 
@@ -3496,6 +3502,32 @@ model Notification {
 /// from here — "delete" in the centre only writes `dismissedAt` on this row,
 /// so the source event keeps its dedupe key, its history and its place in the
 /// reports.
+/// One message the program tried to send to one employee about one alert.
+///
+/// The provider is recorded with it: a row sent by the local provider is a
+/// record of what would have gone out, not a claim that a phone rang.
+model WhatsAppMessage {
+  id                String    @id @default(uuid()) @db.Uuid
+  companyId         String    @db.Uuid
+  notificationId    String?   @db.Uuid
+  employeeId        String?   @db.Uuid
+  recipientPhone    String    @db.VarChar(40)
+  recipientName     String?   @db.VarChar(160)
+  kind              String    @db.VarChar(64)
+  body              String
+  status            String    @default("PENDING") @db.VarChar(16)
+  provider          String    @db.VarChar(32)
+  providerMessageId String?   @db.VarChar(120)
+  attempts          Int       @default(0)
+  lastError         String?
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+  sentAt            DateTime? @db.Timestamptz(6)
+
+  @@unique([companyId, notificationId, employeeId], map: "whatsapp_messages_once")
+  @@index([companyId, status], map: "whatsapp_messages_pending")
+  @@map("whatsapp_messages")
+}
+
 model NotificationUserState {
   id             String    @id @default(uuid()) @db.Uuid
   notificationId String    @db.Uuid

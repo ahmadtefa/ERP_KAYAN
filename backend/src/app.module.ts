@@ -42,6 +42,7 @@ import { HealthModule } from './modules/health/health.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { MasterDataBackupModule } from './modules/master-data-backup/master-data-backup.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { WhatsappModule } from './modules/whatsapp/whatsapp.module';
 import { PartiesModule } from './modules/parties/parties.module';
 import { posModules } from './modules/pos/pos.feature';
 import { PluginsModule } from './plugins/plugin.module';
@@ -87,6 +88,7 @@ import { SearchModule } from './modules/search/search.module';
     // Reads the reorder limits and lot expiry and turns them into rows the
     // top bar can count; registered here or the scheduler never runs.
     NotificationsModule,
+    WhatsappModule,
     SalesModule,
     // Point of sale: an add-on, loaded only when POS_ENABLED=true so a
     // KAYAN-only install has no till routes or jobs at all.
