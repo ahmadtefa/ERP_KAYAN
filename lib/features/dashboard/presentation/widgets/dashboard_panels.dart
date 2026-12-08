@@ -470,7 +470,7 @@ class CashAccountsPanel extends StatelessWidget {
                     child: Row(
                       children: [
                         Icon(
-                          text(row, 'kind') == 'BANK'
+                          text(row, 'kind').toUpperCase() == 'BANK'
                               ? Icons.account_balance_outlined
                               : Icons.payments_outlined,
                           size: 18,

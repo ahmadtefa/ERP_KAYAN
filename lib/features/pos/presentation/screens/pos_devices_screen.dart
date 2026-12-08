@@ -215,10 +215,13 @@ class _PosDevicesScreenState extends ConsumerState<PosDevicesScreen> {
       }
       return;
     }
+    // The server sends the kind in lower case ("cash", "bank"); comparing it as it
+    // arrives with "CASH" hid every cash box and told the administrator to create
+    // one that was already there.
     final cashAccounts = accounts
         .where(
           (row) =>
-              text(row, 'kind') == 'CASH' &&
+              text(row, 'kind').toUpperCase() == 'CASH' &&
               flag(row, 'isActive', fallback: true),
         )
         .toList(growable: false);
@@ -236,7 +239,7 @@ class _PosDevicesScreenState extends ConsumerState<PosDevicesScreen> {
     final bankAccounts = accounts
         .where(
           (row) =>
-              text(row, 'kind') == 'BANK' &&
+              text(row, 'kind').toUpperCase() == 'BANK' &&
               flag(row, 'isActive', fallback: true),
         )
         .toList(growable: false);

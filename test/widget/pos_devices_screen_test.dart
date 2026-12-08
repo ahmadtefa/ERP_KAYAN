@@ -82,7 +82,10 @@ class _PosApi extends ApiClient {
           {
             'id': 'ca-1',
             'code': 'CA1',
-            'kind': 'CASH',
+            // The real endpoint answers with a lower-case kind (see
+            // CashAccountsService.toResponse); the fake used to say CASH and hid
+            // the case-mismatch that stopped every till from being registered.
+            'kind': 'cash',
             'nameEn': 'Front box',
             'nameAr': 'خزنة الكاشير',
             'isActive': true,
@@ -90,7 +93,7 @@ class _PosApi extends ApiClient {
           {
             'id': 'ba-1',
             'code': 'BK1',
-            'kind': 'BANK',
+            'kind': 'bank',
             'nameEn': 'Bank',
             'nameAr': 'البنك',
             'isActive': true,
