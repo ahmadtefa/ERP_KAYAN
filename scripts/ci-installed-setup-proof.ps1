@@ -16,7 +16,11 @@ param(
   # The add-on's own Setup, when one was built beside the program's Setup. It is
   # installed after the program and before the program is ever opened, which is
   # the order a shop does it in.
-  [string]$AddonSetup = ''
+  [string]$AddonSetup = '',
+  # The private half of the throwaway key pair the build job minted for this run,
+  # so this machine can be activated and the add-on routes can be reached. Empty
+  # means no test key was handed over and the add-on steps cannot run.
+  [string]$LicenceKeysDir = ''
 )
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'A fresh hosted Windows runner is required.' }
@@ -626,7 +630,6 @@ try {
   try {
     if ($client -and -not $client.HasExited) { $null = $client.CloseMainWindow(); if (-not $client.WaitForExit(20000)) { Stop-Process -Id $client.Id -Force } }
     Start-Sleep -Seconds 4
-    $env:LICENSE_ENFORCEMENT = 'warn'
     $client = Start-Process -FilePath (Join-Path $root 'erp_kayan.exe') -WorkingDirectory $root -PassThru
     $session = $null
     $deadline = (Get-Date).AddSeconds(240)
@@ -635,10 +638,43 @@ try {
     $port = $session.port; $token = $session.token
     $headers = @{ authorization = "Bearer $token" }
     $api = "http://127.0.0.1:$port/api/v1"
+    # The installed program enforces licences from its first launch and refuses to
+    # lower that afterwards, so the add-on routes can only be reached on an
+    # activated copy. The supplier's signing key is never on this runner: the build
+    # job minted a throwaway key pair, built a test-signed Setup with its public
+    # half, and left the private half to this job. The licence minted here names
+    # this machine and dies with the runner.
+    $licence = @{ activated = $false; reason = 'no test key pair was handed to this job' }
+    if ($LicenceKeysDir -and (Test-Path -LiteralPath $LicenceKeysDir)) {
+      $generator = 'tools/license-generator/kayan-license.mjs'
+      $request = $null
+      try { $request = Invoke-RestMethod "$api/licensing/request-code" -Headers $headers -TimeoutSec 30 } catch { }
+      $requestCode = ''
+      if ($request) { $requestCode = "$($request.requestCode)" }
+      if (-not $requestCode) {
+        $licence.reason = 'the program did not give a request code'
+      } else {
+        $created = (& node $generator licence create --home $LicenceKeysDir --ref 'CI installed proof' --seats 5 --term 1y 2>&1 | Out-String)
+        $licenceId = ([regex]::Match($created, 'lic_[A-Za-z0-9]+')).Value
+        if (-not $licenceId) {
+          $licence.reason = "the licence register refused: $($created.Trim())"
+        } else {
+          $issued = (& node $generator issue activation --home $LicenceKeysDir --licence $licenceId --request $requestCode 2>&1 | Out-String)
+          $key = ([regex]::Match($issued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+          if (-not $key) {
+            $licence.reason = "the generator did not issue a key: $($issued.Trim())"
+          } else {
+            $activated = AddonCall 'Post' "$api/licensing/activate" @{ key = $key }
+            $licence = @{ activated = [bool]$activated.ok; licenceId = $licenceId; reason = $(if ($activated.ok) { '' } else { [string]$activated.body }) }
+          }
+        }
+      }
+    }
+    $addonProof['licence'] = $licence
     $state = $null
     try { $state = Invoke-RestMethod "$api/license/status" -Headers $headers -TimeoutSec 20 } catch { }
-    $addonProof['licence'] = $state
-    RecordAddon 'the add-on routes are reachable with the licence stop in warn mode' ($state -and -not [bool]$state.blocked) "state $($state.state), blocked $($state.blocked)"
+    $addonProof['licenceState'] = $state
+    RecordAddon 'the installed program runs activated, so the add-on routes can be reached' ($licence.activated -and $state -and -not [bool]$state.blocked) ("activated $($licence.activated); state $($state.state), blocked $($state.blocked); $($licence.reason)")
 
     $companyId = ''
     try {

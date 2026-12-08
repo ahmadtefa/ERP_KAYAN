@@ -1429,17 +1429,29 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # Product mode uses only the pinned PUBLIC key that is already in the
-          # repository. No private key is generated, requested or stored.
-          $operatorKey = ''
-          foreach ($candidate in @('.\distribution\windows\public-key.pem', '.\distribution\windows\licensing\public-key.pem')) {
-            if (Test-Path -LiteralPath $candidate) { $operatorKey = (Resolve-Path -LiteralPath $candidate).Path; break }
+          # This job's Setup is a proof build, never a customer one, and it has to
+          # be activatable by the machine it is installed on: the installed program
+          # enforces licences and refuses to lower that. The supplier's signing key
+          # is not here and never will be. So this job mints a throwaway key pair,
+          # builds in test-signed mode (the policy refuses the production
+          # fingerprint for that mode), and hands the private half to the proof job
+          # as an artifact. Nothing is released from this run.
+          $keyHome = 'build\ci-licence-keys'
+          if (Test-Path -LiteralPath $keyHome) { Remove-Item -LiteralPath $keyHome -Recurse -Force }
+          & node .\tools\license-generator\kayan-license.mjs init --home $keyHome
+          if ($LASTEXITCODE -ne 0) { throw 'The throwaway licence key pair was not created.' }
+          $printed = (& node .\tools\license-generator\kayan-license.mjs public-key --home $keyHome) -join "`n"
+          $pem = [regex]::Match($printed, '(?s)-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----').Value
+          if (-not $pem) { throw 'The throwaway public key was not printed.' }
+          $operatorKey = Join-Path $keyHome 'public-key.pem'
+          Set-Content -LiteralPath $operatorKey -Value $pem -Encoding ascii
+          foreach ($pinned in @('.\distribution\windows\public-key.pem', '.\distribution\windows\public-key-next.pem')) {
+            Set-Content -LiteralPath $pinned -Value $pem -Encoding ascii
           }
-          if (-not $operatorKey) { throw 'The approved licence public key is missing.' }
-          & node .\scripts\license-build-policy.mjs --mode product --public-key $operatorKey
+          & node .\scripts\license-build-policy.mjs --mode test-signed --public-key $operatorKey
           if ($LASTEXITCODE -ne 0) { throw 'Licence public key validation failed.' }
 
-          & .\distribution\windows\build-installer.ps1 -DisposableSource
+          & .\distribution\windows\build-installer.ps1 -DisposableSource -TestSignedBuild -LicencePublicKeyPath $operatorKey
           if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
 
           $setup = 'build\windows-installer\Almarwa-ERP-Setup.exe'
@@ -1508,6 +1520,15 @@ jobs:
             if (Test-Path $r) { Write-Host "== $r"; Get-Content $r -Tail 40 }
           }
           if ($p.ExitCode -ne 0) { throw "Setup failed with exit code $($p.ExitCode)" }
+
+      - name: Keep the throwaway licence keys for the proof job
+        # The private half stays in this run: it names a machine that no longer
+        # exists after the job, and the artifact is deleted with the run.
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-ci-licence-keys-${{ inputs.proof_sha || github.sha }}
+          path: build/ci-licence-keys/
+          retention-days: 3
 
       - name: Installed licence keys are the pinned current and next public keys
         shell: powershell
@@ -1737,6 +1758,15 @@ jobs:
           github-token: ${{ github.token }}
           path: candidate
 
+      - name: Download the throwaway licence keys made with the Setup
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-ci-licence-keys-${{ inputs.proof_sha || github.sha }}
+          run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+          path: licence-keys
+
       - name: Prove the installed program
         shell: pwsh
         # A stuck window call must end the step, not the whole run's hour: the
@@ -1744,6 +1774,8 @@ jobs:
         timeout-minutes: 35
         run: |
           $parameters = @{ CandidateDir = 'candidate'; ExpectedSourceCommit = '${{ inputs.proof_sha || github.sha }}' }
+          if (Test-Path -LiteralPath 'licence-keys/public-key.pem') { $parameters['LicenceKeysDir'] = 'licence-keys' }
+          else { Write-Host 'no throwaway licence key beside this Setup: the add-on steps will be recorded as not proven' }
           $addon = Get-ChildItem -LiteralPath 'candidate' -Filter 'Almarwa-Addon-*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($addon) { $parameters['AddonSetup'] = $addon.FullName }
           else { Write-Host 'no add-on Setup beside this one: the add-on steps will be recorded as not proven' }
