@@ -1001,7 +1001,10 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
-          if ! ADMIN_USERNAME=ci-admin ADMIN_PASSWORD=CI-only-Admin-Password-12345 python ../scripts/ci-diagnose.py bash -o pipefail -c 'node scripts/scenario-acceptance-cycle.mjs http://127.0.0.1:3010/api/v1 | tee /tmp/kayan-acceptance-cycle.log'; then
+          # The script reads the cycle's own journal lines straight from the
+          # database to prove each figure, so it must be pointed at the same
+          # database its server posts to - not the job's shared one.
+          if ! DATABASE_URL="$CYCLE_DATABASE_URL" ADMIN_USERNAME=ci-admin ADMIN_PASSWORD=CI-only-Admin-Password-12345 python ../scripts/ci-diagnose.py bash -o pipefail -c 'node scripts/scenario-acceptance-cycle.mjs http://127.0.0.1:3010/api/v1 | tee /tmp/kayan-acceptance-cycle.log'; then
             echo "::group::API logs after acceptance cycle failure"
             cat /tmp/kayan-acceptance-api.log
             echo "::endgroup::"
