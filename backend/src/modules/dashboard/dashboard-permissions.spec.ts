@@ -64,6 +64,11 @@ describe('dashboard section permissions', () => {
       revenue: '31.00',
       expenses: '17.00',
       grossResult: '14.00',
+      grossProfit: '20.00',
+      costOfSales: '11.00',
+      operatingExpenses: '9.00',
+      profitIncomplete: false,
+      zeroCostSales: { lines: 0, items: 0 },
       receipts: { total: '9.00' },
       payments: { total: '3.00' },
       cashPosition: '88.00',
@@ -84,7 +89,9 @@ describe('dashboard section permissions', () => {
 
     expect(safe).toMatchObject({ sales: { total: '98.00' }, hasData: true, documentsInPeriod: 4 });
     for (const key of [
-      'purchases', 'revenue', 'expenses', 'grossResult', 'receipts', 'payments',
+      'purchases', 'revenue', 'expenses', 'grossResult', 'grossProfit',
+      'costOfSales', 'operatingExpenses', 'profitIncomplete', 'zeroCostSales',
+      'receipts', 'payments',
       'cashPosition', 'receivables', 'payables', 'stock', 'topCustomers', 'recentDocuments',
     ]) expect(safe).not.toHaveProperty(key);
     expect(safe.previousPeriod).toBeUndefined();

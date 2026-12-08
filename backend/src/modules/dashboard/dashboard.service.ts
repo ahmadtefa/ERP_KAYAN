@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { CashVoucherKind, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { roleCodeSql } from '../accounting/account-map.service';
 import {
   dashboardSectionsFor,
   filterDashboardMonthlyPayload,
@@ -79,22 +80,33 @@ export class DashboardService {
       ? Prisma.sql`AND e."branchId" = ANY(${branches}::uuid[])`
       : Prisma.sql``;
     const branchFilterDoc = branches ? { branchId: { in: branches } } : {};
+    // The same filter for the raw invoice queries below, which alias the table themselves.
+    const branchFilterInvoice = branches
+      ? Prisma.sql`AND i."branchId" = ANY(${branches}::uuid[])`
+      : Prisma.sql``;
 
     const lengthMs = to.getTime() - from.getTime();
     const previousTo = new Date(from.getTime() - 1);
     const previousFrom = new Date(from.getTime() - lengthMs - 1);
 
     // ---------------------------------------------------------- trading
+    // The year-end closing entry moves the trading accounts into retained
+    // earnings. The income statement excludes it so a period keeps the result
+    // it earned; the dashboard must read the same way or the two screens
+    // disagree for every period a close touches.
     const q0 = Promise.resolve(this.prisma.$queryRaw<
-      Array<{ revenue: Prisma.Decimal; expenses: Prisma.Decimal }>
+      Array<{ revenue: Prisma.Decimal; expenses: Prisma.Decimal; costOfSales: Prisma.Decimal }>
     >(Prisma.sql`
       SELECT COALESCE(SUM(CASE WHEN a.type = 'REVENUE' THEN l.credit - l.debit ELSE 0 END), 0) AS revenue,
-             COALESCE(SUM(CASE WHEN a.type = 'EXPENSE' THEN l.debit - l.credit ELSE 0 END), 0) AS expenses
+             COALESCE(SUM(CASE WHEN a.type = 'EXPENSE' THEN l.debit - l.credit ELSE 0 END), 0) AS expenses,
+             COALESCE(SUM(CASE WHEN a.code = ${roleCodeSql('costOfGoodsSold', companyId)}
+                               THEN l.debit - l.credit ELSE 0 END), 0) AS "costOfSales"
         FROM journal_lines l
         JOIN journal_entries e ON e.id = l."journalEntryId"
         JOIN accounts a ON a.id = l."accountId"
        WHERE e."companyId" = ${companyId}::uuid
          AND e.status IN ('POSTED', 'REVERSED')
+         AND (e."sourceType" IS NULL OR e."sourceType" <> 'YEAR_END_CLOSE')
          AND e."entryDate" >= ${from}::date
          AND e."entryDate" <= ${to}::date
          ${branchFilter}
@@ -113,7 +125,7 @@ export class DashboardService {
           invoiceDate: { gte: from, lte: to },
           ...branchFilterDoc,
         },
-        _sum: { totalAmount: true },
+        _sum: { totalAmount: true, taxAmount: true },
         _count: { _all: true },
       }),
       this.prisma.purchaseInvoice.aggregate({
@@ -125,7 +137,33 @@ export class DashboardService {
           invoiceDate: { gte: from, lte: to },
           ...branchFilterDoc,
         },
-        _sum: { totalAmount: true },
+        _sum: { totalAmount: true, taxAmount: true },
+        _count: { _all: true },
+      }),
+      // The notes in the same period: a credit note takes revenue back off the
+      // period, a debit note takes a purchase back. Both carry tax the same way.
+      this.prisma.salesInvoice.aggregate({
+        where: {
+          companyId,
+          deletedAt: null,
+          status: InvoiceStatus.POSTED,
+          documentType: 'CREDIT_NOTE',
+          invoiceDate: { gte: from, lte: to },
+          ...branchFilterDoc,
+        },
+        _sum: { totalAmount: true, taxAmount: true },
+        _count: { _all: true },
+      }),
+      this.prisma.purchaseInvoice.aggregate({
+        where: {
+          companyId,
+          deletedAt: null,
+          status: InvoiceStatus.POSTED,
+          documentType: 'DEBIT_NOTE',
+          invoiceDate: { gte: from, lte: to },
+          ...branchFilterDoc,
+        },
+        _sum: { totalAmount: true, taxAmount: true },
         _count: { _all: true },
       }),
     ]));
@@ -255,6 +293,7 @@ export class DashboardService {
         JOIN accounts a ON a.id = l."accountId"
        WHERE e."companyId" = ${companyId}::uuid
          AND e.status IN ('POSTED', 'REVERSED')
+         AND (e."sourceType" IS NULL OR e."sourceType" <> 'YEAR_END_CLOSE')
          AND e."entryDate" >= ${previousFrom}::date
          AND e."entryDate" <= ${previousTo}::date
          ${branchFilter}
@@ -359,10 +398,29 @@ export class DashboardService {
       },
     }));
 
+    // Lines sold with no cost recorded: the sale posted at full value and the
+    // cost side posted zero, so the profit above is larger than the goods made.
+    // Counted, never hidden, so the screen can say the figure is not complete.
+    const q16 = Promise.resolve(this.prisma.$queryRaw<Array<{ lines: bigint; items: bigint }>>(Prisma.sql`
+      SELECT COUNT(*) AS lines, COUNT(DISTINCT l."itemId") AS items
+        FROM sales_invoice_lines l
+        JOIN sales_invoices i ON i.id = l."invoiceId"
+       WHERE i."companyId" = ${companyId}::uuid
+         AND i."deletedAt" IS NULL
+         AND i.status = 'POSTED'
+         AND i."documentType" = 'INVOICE'
+         AND i."invoiceDate" >= ${from}::date
+         AND i."invoiceDate" <= ${to}::date
+         AND l.quantity > 0
+         AND l."costTotal" = 0
+         ${branchFilterInvoice}
+    `));
+
     // All the independent queries start together: this screen opens on every login, so it waits for the slowest one, not the sum of all of them.
     const [
       trading,
-      [sales, purchases],
+      [sales, purchases, salesNotes, purchaseNotes],
+      zeroCostSales,
       cashRows,
       [receipts, payments],
       cashAccounts,
@@ -377,9 +435,21 @@ export class DashboardService {
       recentSales,
       recentPurchases,
       recentVouchers,
-    ] = await Promise.all([q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15]);
+    ] = await Promise.all([q0, q1, q16, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15]);
     const revenue = new Prisma.Decimal(trading[0]?.revenue ?? 0);
     const expenses = new Prisma.Decimal(trading[0]?.expenses ?? 0);
+    // What the period sold for, before tax: the tax is collected for the state
+    // and is nobody's profit. A credit note issued in the period takes its own
+    // pre-tax value back off, the same way the ledger does.
+    const netOfTax = (
+      sum: { totalAmount?: Prisma.Decimal | null; taxAmount?: Prisma.Decimal | null } | null | undefined,
+    ) => new Prisma.Decimal(sum?.totalAmount ?? 0).minus(sum?.taxAmount ?? 0);
+    const salesNet = netOfTax(sales._sum).minus(netOfTax(salesNotes._sum));
+    const purchasesNet = netOfTax(purchases._sum).minus(netOfTax(purchaseNotes._sum));
+    // Cost of the goods actually sold, from the cost of sales account the
+    // invoices post to - not the purchases of the period, which go to stock.
+    const costOfSales = new Prisma.Decimal(trading[0]?.costOfSales ?? 0);
+    const grossProfit = salesNet.minus(costOfSales);
     const cashPosition = new Prisma.Decimal(cashRows[0]?.net ?? 0);
     const balanceByAccount = new Map(
       cashBalances.map((row) => [row.accountId, new Prisma.Decimal(row.net)]),
@@ -470,13 +540,26 @@ export class DashboardService {
     if (sections.has('sales')) {
       result.sales = {
         total: (sales._sum.totalAmount ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+        net: salesNet.toFixed(MONEY_SCALE),
+        tax: (sales._sum.taxAmount ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
         invoices: sales._count?._all ?? 0,
+        returns: {
+          total: (salesNotes._sum.totalAmount ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+          net: netOfTax(salesNotes._sum).toFixed(MONEY_SCALE),
+          count: salesNotes._count?._all ?? 0,
+        },
       };
     }
     if (sections.has('purchases')) {
       result.purchases = {
         total: (purchases._sum.totalAmount ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+        net: purchasesNet.toFixed(MONEY_SCALE),
+        tax: (purchases._sum.taxAmount ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
         invoices: purchases._count?._all ?? 0,
+        notes: {
+          total: (purchaseNotes._sum.totalAmount ?? new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
+          count: purchaseNotes._count?._all ?? 0,
+        },
       };
     }
     if (sections.has('revenue')) {
@@ -484,7 +567,21 @@ export class DashboardService {
       result.expenses = expenses.toFixed(MONEY_SCALE);
     }
     if (sections.has('profit')) {
+      // Gross profit is the trading result: what was sold, before tax, less the
+      // cost of exactly those goods. Net profit is that minus the operating
+      // expenses. Both come from the same ledger the income statement reads.
+      result.costOfSales = costOfSales.toFixed(MONEY_SCALE);
+      result.grossProfit = grossProfit.toFixed(MONEY_SCALE);
+      result.operatingExpenses = expenses.minus(costOfSales).toFixed(MONEY_SCALE);
       result.grossResult = revenue.minus(expenses).toFixed(MONEY_SCALE);
+      // A sale whose cost never reached the books inflates the profit above.
+      // The figure is still shown; the screen says it is not complete.
+      const zeroCostLines = Number(zeroCostSales[0]?.lines ?? 0);
+      result.profitIncomplete = zeroCostLines > 0;
+      result.zeroCostSales = {
+        lines: zeroCostLines,
+        items: Number(zeroCostSales[0]?.items ?? 0),
+      };
     }
     if (sections.has('movements')) {
       result.receipts = {
@@ -688,6 +785,7 @@ export class DashboardService {
             JOIN accounts a ON a.id = l."accountId"
            WHERE e."companyId" = ${companyId}::uuid
              AND e.status IN ('POSTED', 'REVERSED')
+             AND (e."sourceType" IS NULL OR e."sourceType" <> 'YEAR_END_CLOSE')
              AND e."entryDate" >= ${start}::date
              AND e."entryDate" < ${end}::date
              ${branchFilter}

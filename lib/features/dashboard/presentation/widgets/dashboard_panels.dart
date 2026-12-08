@@ -51,7 +51,7 @@ class MonthlyBarsChart extends StatelessWidget {
     String tooltip(Json row) => [row['month']?.toString() ?? '',
       if(showSales) '${arabic ? 'المبيعات' : 'Sales'}: ${row['sales'] ?? 0}',
       if(showPurchases) '${arabic ? 'المشتريات' : 'Purchases'}: ${row['purchases'] ?? 0}',
-      if(showResult) '${arabic ? 'صافي النتيجة' : 'Net result'}: ${row['result'] ?? 0}',
+      if(showResult) '${arabic ? 'صافي الربح' : 'Net profit'}: ${row['result'] ?? 0}',
     ].join('\n');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -74,7 +74,7 @@ class MonthlyBarsChart extends StatelessWidget {
             if (showResult)
               _Legend(
                 color: resultColor,
-                label: arabic ? 'صافي النتيجة' : 'Net result',
+                label: arabic ? 'صافي الربح' : 'Net profit',
               ),
           ],
         ),

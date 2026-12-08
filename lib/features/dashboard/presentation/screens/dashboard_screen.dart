@@ -300,34 +300,55 @@ class _SummarySections extends StatelessWidget {
     final primary = <_PrimaryMetric>[
       if (sections.contains('sales'))
         _PrimaryMetric(
-          arabic ? 'إجمالي المبيعات' : 'Total sales',
-          money(sales['total']),
+          arabic ? 'المبيعات قبل الضريبة' : 'Sales before tax',
+          money(sales['net']),
           arabic
-              ? '${sales['invoices'] ?? 0} فاتورة'
-              : '${sales['invoices'] ?? 0} invoices',
+              ? '${sales['invoices'] ?? 0} فاتورة، بعد خصم المرتجعات'
+              : '${sales['invoices'] ?? 0} invoices, returns deducted',
           Icons.trending_up_rounded,
           AppTone.success,
           SectionAccents.sales,
         ),
-      if (sections.contains('purchases'))
+      // The trading result in three steps, so nothing on this row reads as
+      // "sales minus purchases": what the goods sold for, what they cost, the
+      // gross profit, and what is left after the running expenses.
+      if (sections.contains('profit'))
         _PrimaryMetric(
-          arabic ? 'إجمالي المشتريات' : 'Total purchases',
-          money(purchases['total']),
-          arabic
-              ? '${purchases['invoices'] ?? 0} فاتورة'
-              : '${purchases['invoices'] ?? 0} invoices',
-          Icons.shopping_bag_outlined,
-          AppTone.info,
-          SectionAccents.purchases,
+          arabic ? 'تكلفة المبيعات' : 'Cost of sales',
+          money(summary['costOfSales']),
+          arabic ? 'تكلفة البضاعة اللي اتباعت' : 'Cost of the goods sold',
+          Icons.local_shipping_outlined,
+          AppTone.neutral,
+          SectionAccents.inventory,
         ),
       if (sections.contains('profit'))
         _PrimaryMetric(
-          arabic ? 'صافي النتيجة' : 'Net result',
-          money(summary['grossResult']),
-          arabic ? 'إيرادات ناقص مصروفات' : 'Revenue less expenses',
+          arabic ? 'مجمل الربح' : 'Gross profit',
+          money(summary['grossProfit']),
+          arabic ? 'المبيعات ناقص تكلفة المبيعات' : 'Sales less cost of sales',
           Icons.insights_rounded,
+          AppTone.success,
+          SectionAccents.insights,
+        ),
+      if (sections.contains('profit'))
+        _PrimaryMetric(
+          arabic ? 'صافي الربح' : 'Net profit',
+          money(summary['grossResult']),
+          arabic ? 'بعد المصروفات التشغيلية' : 'After running expenses',
+          Icons.account_balance_outlined,
           AppTone.info,
           SectionAccents.insights,
+        ),
+      if (sections.contains('purchases'))
+        _PrimaryMetric(
+          arabic ? 'المشتريات قبل الضريبة' : 'Purchases before tax',
+          money(purchases['net']),
+          arabic
+              ? 'بتدخل المخزون، مش مصروف'
+              : 'Goes into stock, not an expense',
+          Icons.shopping_bag_outlined,
+          AppTone.info,
+          SectionAccents.purchases,
         ),
       if (sections.contains('cash'))
         _PrimaryMetric(
@@ -337,6 +358,15 @@ class _SummarySections extends StatelessWidget {
           Icons.account_balance_wallet_outlined,
           AppTone.neutral,
           SectionAccents.cash,
+        ),
+      if (sections.contains('stock'))
+        _PrimaryMetric(
+          arabic ? 'قيمة المخزون' : 'Inventory value',
+          money((summary['stock'] as Map?)?['value']),
+          arabic ? 'قيمة الرصيد المتاح' : 'Current stock value',
+          Icons.inventory_2_outlined,
+          AppTone.success,
+          SectionAccents.inventory,
         ),
       if (sections.contains('receivables'))
         _PrimaryMetric(
@@ -355,15 +385,6 @@ class _SummarySections extends StatelessWidget {
           Icons.local_shipping_outlined,
           AppTone.danger,
           SectionAccents.parties,
-        ),
-      if (sections.contains('stock'))
-        _PrimaryMetric(
-          arabic ? 'قيمة المخزون' : 'Inventory value',
-          money((summary['stock'] as Map?)?['value']),
-          arabic ? 'قيمة الرصيد المتاح' : 'Current stock value',
-          Icons.inventory_2_outlined,
-          AppTone.success,
-          SectionAccents.inventory,
         ),
     ];
 
@@ -449,6 +470,42 @@ class _SummarySections extends StatelessWidget {
                     arabic
                         ? 'لا توجد مستندات في هذه الفترة بعد. ابدأ بتسجيل أول فاتورة أو سند.'
                         : 'There are no documents in this period yet. Raise your first invoice or voucher.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (sections.contains('profit') &&
+            flag(summary, 'profitIncomplete', fallback: false))
+          Container(
+            margin: const EdgeInsets.only(bottom: AppSpacing.md),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.warningSoft,
+              borderRadius: AppRadii.card,
+              border: Border.all(
+                color: AppColors.warning.withValues(alpha: 0.24),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: AppColors.warning,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    arabic
+                        ? 'الربح المعروض أعلى من الحقيقي: ${(summary['zeroCostSales'] as Map?)?['lines'] ?? 0} سطر بيع اتسجل بتكلفة صفر على ${(summary['zeroCostSales'] as Map?)?['items'] ?? 0} صنف. اضبط تكلفة الأصناف دي عشان الرقم يبقى مضبوط.'
+                        : 'This profit is higher than the real one: ${(summary['zeroCostSales'] as Map?)?['lines'] ?? 0} sold lines carry no cost on ${(summary['zeroCostSales'] as Map?)?['items'] ?? 0} items. Set their cost so the figure is right.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: AppColors.textPrimary,
                     ),

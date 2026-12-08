@@ -47,13 +47,30 @@ final Json _summary = <String, dynamic>{
   'to': '2026-10-15',
   'hasData': true,
   'documentsInPeriod': 12,
-  'sales': <String, dynamic>{'total': '150000.0000', 'invoices': 8},
-  'purchases': <String, dynamic>{'total': '90000.0000', 'invoices': 4},
+  'sales': <String, dynamic>{
+    'total': '150000.0000',
+    'net': '130434.7826',
+    'tax': '19565.2174',
+    'invoices': 8,
+    'returns': <String, dynamic>{'total': '0.0000', 'net': '0.0000', 'count': 0},
+  },
+  'purchases': <String, dynamic>{
+    'total': '90000.0000',
+    'net': '78260.8696',
+    'tax': '11739.1304',
+    'invoices': 4,
+    'notes': <String, dynamic>{'total': '0.0000', 'count': 0},
+  },
   'receipts': <String, dynamic>{'total': '120000.0000', 'vouchers': 6},
   'payments': <String, dynamic>{'total': '70000.0000', 'vouchers': 3},
-  'revenue': '160000.0000',
-  'expenses': '40000.0000',
-  'grossResult': '120000.0000',
+  'revenue': '130434.7826',
+  'expenses': '110000.0000',
+  'costOfSales': '80000.0000',
+  'operatingExpenses': '30000.0000',
+  'grossProfit': '50434.7826',
+  'grossResult': '20434.7826',
+  'profitIncomplete': false,
+  'zeroCostSales': <String, dynamic>{'lines': 0, 'items': 0},
   'cashPosition': '55000.0000',
   'cashAccounts': <Map<String, dynamic>>[
     <String, dynamic>{
@@ -132,13 +149,13 @@ void main() {
       final user = AppUser(id: 'role-test', username: 'fixture', fullName: 'Fixture', companyId: 'company-1',
         roles: [role], permissions: _dashboardUser.permissions);
       await _pump(tester, summary: _summary, user: user);
-      expect(find.text('Total sales'), findsOneWidget);
+      expect(find.text('Sales before tax'), findsOneWidget);
       expect(find.text('Inventory value'), findsOneWidget);
     }
     const noStatistics = AppUser(id: 'plain', username: 'fixture', fullName: 'Fixture', companyId: 'company-1',
       roles: ['ADMIN'], permissions: ['dashboard.view', 'dashboard.recent']);
     await _pump(tester, summary: _summary, user: noStatistics);
-    expect(find.text('Total sales'), findsNothing);
+    expect(find.text('Sales before tax'), findsNothing);
   });
 
   testWidgets('Arabic ADMIN dashboard renders existing metrics above recent operations', (tester) async {
@@ -172,8 +189,8 @@ void main() {
       notificationFeedProvider.overrideWith((ref) async => <Json>[]),
     ], child: MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.dark(), locale: const Locale('ar'), localizationsDelegates: AppLocalizations.localizationsDelegates, supportedLocales: AppLocalizations.supportedLocales, home: const Scaffold(body: DashboardScreen())))));
     await tester.pumpAndSettle();
-    expect(find.text('إجمالي المبيعات'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('إجمالي المبيعات')).dy, lessThan(tester.getTopLeft(find.text('S-100')).dy));
+    expect(find.text('المبيعات قبل الضريبة'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('المبيعات قبل الضريبة')).dy, lessThan(tester.getTopLeft(find.text('S-100')).dy));
     await tester.runAsync(() async {
       final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image = await boundary.toImage();
@@ -190,8 +207,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await _pump(tester, summary: _summary, locale: const Locale('ar'));
 
-    expect(find.text('إجمالي المبيعات'), findsOneWidget);
-    expect(find.text('إجمالي المشتريات'), findsOneWidget);
+    expect(find.text('المبيعات قبل الضريبة'), findsOneWidget);
+    expect(find.text('المشتريات قبل الضريبة'), findsOneWidget);
     expect(find.text('قيمة المخزون'), findsOneWidget);
     expect(find.text('شركة الكيان للتجارة'), findsNothing);
     expect(find.text('إجراءات سريعة'), findsNothing);
@@ -207,9 +224,9 @@ void main() {
     };
     await _pump(tester, summary: limited, monthly: <String, dynamic>{'months': []});
 
-    expect(find.text('Total sales'), findsOneWidget);
-    expect(find.text('Total purchases'), findsNothing);
-    expect(find.text('Net result'), findsNothing);
+    expect(find.text('Sales before tax'), findsOneWidget);
+    expect(find.text('Purchases before tax'), findsNothing);
+    expect(find.text('Net profit'), findsNothing);
     expect(find.text('Cash position'), findsNothing);
     expect(find.text('Receivables'), findsNothing);
     expect(find.text('Inventory value'), findsNothing);
@@ -241,8 +258,8 @@ void main() {
   testWidgets('shows a simple localized home when no dashboard indicator is allowed', (tester) async {
     await _pump(tester, summary: <String, dynamic>{'allowedSections': <String>[]});
     expect(find.textContaining('No dashboard indicators are available'), findsOneWidget);
-    expect(find.text('Total sales'), findsNothing);
-    expect(find.text('Total purchases'), findsNothing);
+    expect(find.text('Sales before tax'), findsNothing);
+    expect(find.text('Purchases before tax'), findsNothing);
   });
 
   testWidgets('shows previous-period comparison only when the permitted financial sections exist', (tester) async {
