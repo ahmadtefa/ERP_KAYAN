@@ -143,9 +143,10 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
     final lines = <String>[];
     for (final entry in raw) {
       if (entry is Map) {
+        final warning = Map<String, dynamic>.from(entry);
         final message = _arabic
-            ? text(entry, 'messageAr', fallback: text(entry, 'message'))
-            : text(entry, 'message', fallback: text(entry, 'messageAr'));
+            ? text(warning, 'messageAr', fallback: text(warning, 'message'))
+            : text(warning, 'message', fallback: text(warning, 'messageAr'));
         if (message.isNotEmpty && !lines.contains(message)) lines.add(message);
       } else if ('$entry'.trim().isNotEmpty && !lines.contains('$entry')) {
         lines.add('$entry');
