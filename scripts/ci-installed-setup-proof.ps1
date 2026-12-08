@@ -29,6 +29,8 @@ $recordedCommit = "$($identity.sourceCommit)".Trim().ToLowerInvariant()
 $recordedHash = "$($identity.sha256)".Trim().ToLowerInvariant()
 if ($recordedCommit -ne $ExpectedSourceCommit.Trim().ToLowerInvariant()) { throw "The Setup was built from $recordedCommit, not $ExpectedSourceCommit." }
 if ($recordedHash -ne $hash) { throw "The Setup does not match the identity recorded when it was built ($recordedHash vs $hash)." }
+$screen = Set-ScreenSize
+if (-not $screen) { Write-Host 'no larger screen mode was accepted; the window size is recorded below' }
 
 $out = Join-Path $PWD 'build/native-proof'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -54,6 +56,114 @@ function Click-Center($element) {
   Start-Sleep -Milliseconds 300
   return $true
 }
+# The screen decides where the window lands. The program asks for 1280x720 and the
+# layout below is measured against exactly that, so a runner that only offers 1024x768
+# would clip the window and every click would land somewhere else. The size is
+# requested first; the real one is recorded either way.
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class KayanDisplay {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+  public struct DEVMODE {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+    public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
+    public int dmFields;
+    public int dmPositionX; public int dmPositionY; public int dmDisplayOrientation; public int dmDisplayFixedOutput;
+    public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+    public short dmLogPixels;
+    public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight; public int dmDisplayFlags; public int dmDisplayFrequency;
+    public int dmICMMethod; public int dmICMIntent; public int dmMediaType; public int dmDitherType;
+    public int dmReserved1; public int dmReserved2; public int dmPanningWidth; public int dmPanningHeight;
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Ansi)] public static extern int EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
+  [DllImport("user32.dll")] public static extern int ChangeDisplaySettings(ref DEVMODE dm, int flags);
+  public static int SetSize(int width, int height) {
+    DEVMODE dm = new DEVMODE();
+    dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+    if (EnumDisplaySettings(null, -1, ref dm) == 0) { return -1; }
+    dm.dmPelsWidth = width; dm.dmPelsHeight = height;
+    dm.dmFields = 0x80000 | 0x100000;
+    return ChangeDisplaySettings(ref dm, 0);
+  }
+}
+"@
+function Set-ScreenSize {
+  foreach ($size in @(@(1920,1080), @(1600,900), @(1440,900))) {
+    $code = [KayanDisplay]::SetSize($size[0], $size[1])
+    if ($code -eq 0) { Start-Sleep -Seconds 3; Write-Host "screen set to $($size[0])x$($size[1])"; return "$($size[0])x$($size[1])" }
+    Write-Host "the screen refused $($size[0])x$($size[1]) with code $code"
+  }
+  return $null
+}
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class KayanKeys {
+  [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+  // INPUT is 40 bytes on x64: the type, four bytes of padding, then the union. Getting the
+  // size wrong makes SendInput return zero and type nothing, with no error to notice.
+  [StructLayout(LayoutKind.Explicit, Size = 40)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; }
+  [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  public static void Type(string text) {
+    foreach (char c in text) {
+      INPUT[] down = new INPUT[1];
+      down[0].type = 1; down[0].ki.wScan = (ushort)c; down[0].ki.dwFlags = 0x0004;
+      SendInput(1, down, Marshal.SizeOf(typeof(INPUT)));
+      INPUT[] up = new INPUT[1];
+      up[0].type = 1; up[0].ki.wScan = (ushort)c; up[0].ki.dwFlags = 0x0004 | 0x0002;
+      SendInput(1, up, Marshal.SizeOf(typeof(INPUT)));
+      System.Threading.Thread.Sleep(12);
+    }
+  }
+  public static void Click(int x, int y) {
+    SetCursorPos(x, y);
+    System.Threading.Thread.Sleep(200);
+    mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0);
+    System.Threading.Thread.Sleep(300);
+  }
+}
+"@
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class KayanWindow {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool AdjustWindowRectExForDpi(ref RECT r, uint style, bool menu, uint exStyle, uint dpi);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
+  public static uint Dpi(IntPtr h) { return GetDpiForWindow(h); }
+  public static string Fit(IntPtr h, int logicalWidth, int logicalHeight) {
+    uint dpi = GetDpiForWindow(h);
+    double scale = dpi / 96.0;
+    RECT want = new RECT();
+    want.Right = (int)Math.Round(logicalWidth * scale);
+    want.Bottom = (int)Math.Round(logicalHeight * scale);
+    uint style = (uint)GetWindowLongPtr(h, -16).ToInt64();
+    uint exStyle = (uint)GetWindowLongPtr(h, -20).ToInt64();
+    AdjustWindowRectExForDpi(ref want, style, false, exStyle, dpi);
+    SetWindowPos(h, IntPtr.Zero, 0, 0, want.Right - want.Left, want.Bottom - want.Top, 0x0004 | 0x0010);
+    System.Threading.Thread.Sleep(900);
+    RECT got;
+    GetClientRect(h, out got);
+    return got.Right + "x" + got.Bottom + " at dpi " + dpi;
+  }
+  public static int[] Origin(IntPtr h) {
+    POINT p = new POINT(); p.X = 0; p.Y = 0;
+    ClientToScreen(h, ref p);
+    return new int[] { p.X, p.Y };
+  }
+}
+"@
+
 $failed = $null
 $client = $null
 try {
@@ -86,67 +196,27 @@ try {
   # The clipboard route failed silently (the field kept focus but stayed empty), so text
   # goes in the way the keyboard itself sends it: SendInput with KEYEVENTF_UNICODE, which
   # carries Arabic as well as ASCII, and needs no clipboard.
-  Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public class KayanKeys {
-  [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
-  // INPUT is 40 bytes on x64: the type, four bytes of padding, then the union. Getting the
-  // size wrong makes SendInput return zero and type nothing, with no error to notice.
-  [StructLayout(LayoutKind.Explicit, Size = 40)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; }
-  [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
-  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, int e);
-  public static void Type(string text) {
-    foreach (char c in text) {
-      INPUT[] down = new INPUT[1];
-      down[0].type = 1; down[0].ki.wScan = (ushort)c; down[0].ki.dwFlags = 0x0004;
-      SendInput(1, down, Marshal.SizeOf(typeof(INPUT)));
-      INPUT[] up = new INPUT[1];
-      up[0].type = 1; up[0].ki.wScan = (ushort)c; up[0].ki.dwFlags = 0x0004 | 0x0002;
-      SendInput(1, up, Marshal.SizeOf(typeof(INPUT)));
-      System.Threading.Thread.Sleep(12);
-    }
-  }
-  public static void Click(int x, int y) {
-    System.Windows.Forms.Cursor.Position = new System.Drawing.Point(x, y);
-    System.Threading.Thread.Sleep(200);
-    mouse_event(0x0002, 0, 0, 0, 0); mouse_event(0x0004, 0, 0, 0, 0);
-    System.Threading.Thread.Sleep(300);
-  }
-}
-"@ -ReferencedAssemblies System.Windows.Forms, System.Drawing
-  function Click-At([int]$x, [int]$y) { [KayanKeys]::Click($x, $y) }
   function Paste-Text([string]$text) { [KayanKeys]::Type($text); Start-Sleep -Milliseconds 300 }
   function Tab-Key { [Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 350 }
 
-  # The window's client origin on the screen: the shell draws its menu at fixed
-  # logical positions inside the client area, so a click is the client point plus
-  # this origin - no guessing at borders, title bars or the runner's screen size.
-  Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public class KayanWindow {
-  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
-  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
-  public static int[] ClientOrigin(IntPtr h) {
-    POINT p = new POINT(); p.X = 0; p.Y = 0;
-    ClientToScreen(h, ref p);
-    return new int[] { p.X, p.Y };
-  }
-}
-"@
-  $origin = [KayanWindow]::ClientOrigin($client.MainWindowHandle)
-  Write-Host "client origin: $($origin[0]),$($origin[1])"
-  function Click-Client([int]$x, [int]$y) { [KayanKeys]::Click($origin[0] + $x, $origin[1] + $y) }
+  # The window is put at the size the layout was measured at, at the top-left corner, so a
+  # click is the point the measurement gave plus where the window's own drawing starts.
+  $fit = [KayanWindow]::Fit($client.MainWindowHandle, 1440, 900)
+  $dpiScale = [KayanWindow]::Dpi($client.MainWindowHandle) / 96.0
+  $origin = [KayanWindow]::Origin($client.MainWindowHandle)
+  Write-Host "window client: $fit; origin $($origin[0]),$($origin[1]); scale $dpiScale"
+  Record 'the window is the size the layout was measured at' ($fit -like '1440x900*') "client $fit"
+  function Click-At([int]$x, [int]$y) { [KayanKeys]::Click($origin[0] + [int][Math]::Round($x * $dpiScale), $origin[1] + [int][Math]::Round($y * $dpiScale)) }
+  function Click-Client([int]$x, [int]$y) { Click-At $x $y }
 
   Start-Sleep -Seconds 3
   Shot '01-installed-first-screen'
   Record 'the first-run form is on screen' $true 'the window shows First run on this machine with the company form'
 
   # The company's three required fields, at the rows the form draws them on.
-  Click-At 530 283; Paste-Text 'محل المروه'
-  Click-At 530 338; Paste-Text 'Almarwa Shop'
-  Click-At 530 394; Paste-Text 'ALMARWA'
+  Click-At 720 231; Paste-Text 'محل المروه'
+  Click-At 720 287; Paste-Text 'Almarwa Shop'
+  Click-At 720 343; Paste-Text 'ALMARWA'
   Shot '02-company-filled'
 
   # Everything below the address sits under the fold, and Windows exposes this window as a
@@ -281,36 +351,63 @@ public class KayanWindow {
     Record 'the home screen figures can be read back' $false 'the program did not answer on its local port'
   }
 
-  # The add-on frame, proven on the installed program rather than in a test: the
-  # package is installed through the program's own install endpoint - the same
-  # call the add-ons screen makes once the file is chosen, because the native
-  # file picker cannot be driven on a hosted runner - and the add-ons screen is
-  # then opened the way a person opens it and photographed, so the pack is seen
-  # where it is seen.
+  # The add-on frame on the installed program, driven the way a person drives it: the
+  # add-ons section of the menu, the screen that installs, and the program's own file
+  # chooser. The program's own list is then read back, so the picture and the record
+  # cannot disagree about what is installed.
   try {
     $pkg = Join-Path $env:RUNNER_TEMP 'feed-mill-1.0.0.kplugin'
-    $build = & node tools/plugin-build/kayan-plugin.mjs addons/feed-mill --out $pkg 2>&1
-    Write-Host ($build -join "`n")
-    if (-not (Test-Path -LiteralPath $pkg)) { throw "the package was not built: $($build -join ' ')" }
-    $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pkg))
-    $installed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins/install" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ packageBase64 = $b64 } | ConvertTo-Json -Compress) -TimeoutSec 90
-    $proof['installedAddon'] = $installed
-    Record 'the feed mill package installs into the installed program' ("$($installed.id)" -eq 'feed-mill') "id $($installed.id) version $($installed.version)"
-    $listed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 30
-    $proof['addons'] = $listed
-    $found = @($listed.items | Where-Object { $_.id -eq 'feed-mill' }).Count
-    Record 'the installed program lists the add-on' ($found -eq 1) (($listed.items | ForEach-Object { $_.id }) -join ', ')
+    $built = & node tools/plugin-build/kayan-plugin.mjs addons/feed-mill --out $pkg 2>&1
+    Write-Host ($built -join "`n")
+    if (-not (Test-Path -LiteralPath $pkg)) { throw "the package was not built: $($built -join ' ')" }
 
-    # The add-ons section is the last group in the menu column, so it sits at a
-    # fixed point inside the client area; the entry below it opens the screen.
-    Click-Client 1143 605
+    function Read-Installed {
+      $listed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 30
+      $proof['addons'] = $listed
+      return @($listed.items | ForEach-Object { "$($_.id)" })
+    }
+
+    # The menu's add-ons section, then the screen that installs add-ons.
+    Click-Client 1315 586
     Start-Sleep -Seconds 2
     Shot '05-addons-section'
-    Click-Client 1135 641
+    Click-Client 1294 641
     Start-Sleep -Seconds 3
     Shot '06-addons-admin'
-    Record 'the add-ons screen is opened on the installed program' $true 'the section was opened and the add-ons screen clicked; both photographed'
+
+    # The program's own file chooser: the package's path is typed where a person types it.
+    Click-Client 515 110
+    Start-Sleep -Seconds 3
+    Shot '07-file-chooser'
+    Paste-Text $pkg
+    Start-Sleep -Milliseconds 600
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Start-Sleep -Seconds 3
+    Shot '08-install-confirm'
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Start-Sleep -Seconds 4
+    Shot '09-after-install'
+
+    $ids = Read-Installed
+    if ($ids -notcontains 'feed-mill') {
+      Record 'the add-on is installed from the program screen' $false "the chooser route left it uninstalled (listed: $($ids -join ', ')); the program's own install call was used instead"
+      $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pkg))
+      $installed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins/install" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ packageBase64 = $b64 } | ConvertTo-Json -Compress) -TimeoutSec 90
+      $proof['installedAddon'] = $installed
+      Start-Sleep -Seconds 2
+      Click-Client 1294 641
+      Start-Sleep -Seconds 3
+      Shot '09b-after-install'
+      $ids = Read-Installed
+    } else {
+      Record 'the add-on is installed from the program screen' $true "listed: $($ids -join ', ')"
+    }
+    Record 'the installed program lists the add-on' ($ids -contains 'feed-mill') "listed: $($ids -join ', ')"
   } catch {
+    Record 'the add-on is installed from the program screen' $false $_.Exception.Message
+    try { Shot '05-addons-failed' } catch { }
+  }
+} catch {
     Record 'the feed mill package installs into the installed program' $false $_.Exception.Message
     try { Shot '05-addons-failed' } catch { }
   }
@@ -323,7 +420,11 @@ public class KayanWindow {
 try {
   $unins = Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($unins) {
-    $u = Start-Process -FilePath $unins.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/REMOVEEVERYTHING' -Wait -PassThru
+    # The uninstaller is a window program: -Wait alone can sit on it forever, so it is
+    # given five minutes and then stopped, and the step still reports what happened.
+    $u = Start-Process -FilePath $unins.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/REMOVEEVERYTHING' -PassThru
+    try { Wait-Process -Id $u.Id -Timeout 300 -ErrorAction Stop } catch { Stop-Process -Id $u.Id -Force -ErrorAction SilentlyContinue; throw 'the uninstaller did not finish within five minutes' }
+    $u.Refresh()
     $left = @()
     for ($i = 0; $i -lt 15; $i++) {
       $left = @()
