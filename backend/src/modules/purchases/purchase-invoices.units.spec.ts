@@ -138,7 +138,7 @@ function makeService(itemOverrides: Record<string, any> = {}) {
   };
 
   const numbers = { next: jest.fn().mockResolvedValue('PI-0001') };
-  const posting = { post: jest.fn(async () => ({ id: 'je-1', entryNumber: 'JV-1' })) };
+  const posting = { assertPeriodOpen: jest.fn(async () => undefined), post: jest.fn(async () => ({ id: 'je-1', entryNumber: 'JV-1' })) };
   const accounts = { resolve: jest.fn(async () => ({})) };
   const settings = {
     get: jest.fn(async () => ({

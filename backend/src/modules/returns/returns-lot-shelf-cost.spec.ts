@@ -24,7 +24,7 @@ const RETURN_ID = '88888888-8888-4888-8888-888888888888';
 const RETURN_LINE_ID = '99999999-9999-4999-8999-999999999999';
 const TODAY = new Date('2026-10-18T00:00:00.000Z');
 
-function dependencies(prisma: Record<string, any>, posting = { post: jest.fn(), reverse: jest.fn() }) {
+function dependencies(prisma: Record<string, any>, posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn(), reverse: jest.fn() }) {
   const numbers = { next: jest.fn().mockResolvedValue('RT-0001') };
   const accounts = {
     resolve: jest.fn().mockResolvedValue({
@@ -193,7 +193,7 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
       lot: { id: 'lot-9', remainingQuantity: D(10), batchNumber: 'L-9', unitCost: D(13) },
     });
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-2', entryNumber: 'JE-0002' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-2', entryNumber: 'JE-0002' }), reverse: jest.fn() };
     const { service } = dependencies(prisma, posting);
 
     await service.postPurchaseReturn(COMPANY_ID, USER_ID, RETURN_ID);
@@ -218,7 +218,7 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
       receipt: { id: 'receipt-line-1', batchNumber: null, storageLocationId: null, quantity: D(3), lineNumber: 1, invoiceId: SOURCE_INVOICE_ID, itemId: ITEM_ID },
     });
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-2' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-2' }), reverse: jest.fn() };
     const { service } = dependencies(prisma, posting);
 
     await expect(service.postPurchaseReturn(COMPANY_ID, USER_ID, RETURN_ID)).rejects.toMatchObject({
@@ -234,7 +234,7 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
       shelfSum: D(4),
     });
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-2' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-2' }), reverse: jest.fn() };
     const { service } = dependencies(prisma, posting);
 
     await expect(service.postPurchaseReturn(COMPANY_ID, USER_ID, RETURN_ID)).rejects.toMatchObject({
@@ -313,7 +313,7 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
       $queryRaw: queryRaw,
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-1' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-1' }), reverse: jest.fn() };
     const { service } = dependencies(prisma, posting);
 
     await expect(service.postSalesReturn(COMPANY_ID, USER_ID, RETURN_ID)).rejects.toMatchObject({
@@ -396,7 +396,7 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
       $queryRaw: queryRaw,
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-1' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-1' }), reverse: jest.fn() };
     const { service } = dependencies(prisma, posting);
 
     await expect(service.postSalesReturn(COMPANY_ID, USER_ID, RETURN_ID)).rejects.toMatchObject({
@@ -413,7 +413,7 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
     // them would price from nothing.
     const tx = purchaseTx({ balance: { quantity: D(5), value: D(5) } });
     const prisma = transactionPrisma(tx, 'purchaseInvoice', [document, document]);
-    const posting = { post: jest.fn().mockResolvedValue({ id: 'journal-2', entryNumber: 'JE-0002' }), reverse: jest.fn() };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn().mockResolvedValue({ id: 'journal-2', entryNumber: 'JE-0002' }), reverse: jest.fn() };
     const { service, accounts, ledger } = dependencies(prisma, posting);
 
     await service.postPurchaseReturn(COMPANY_ID, USER_ID, RETURN_ID);
@@ -474,7 +474,7 @@ describe('returns lot, shelf and cost honesty (review 404)', () => {
       $queryRaw: scriptedQueries([[{ quantity: D(5), value: D(1) }]]),
     };
     const prisma = transactionPrisma(tx, 'salesInvoice', [document, document]);
-    const posting = { post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
+    const posting = { assertPeriodOpen: jest.fn().mockResolvedValue(undefined), post: jest.fn(), reverse: jest.fn().mockResolvedValue(undefined) };
     const { service, warehouses } = dependencies(prisma, posting);
 
     await service.reverse(COMPANY_ID, USER_ID, 'sales', RETURN_ID);
