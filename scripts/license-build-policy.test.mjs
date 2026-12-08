@@ -68,6 +68,10 @@ test('Windows build checks both selected and staged keys and marks non-product i
   assert.match(inno, /OutputBaseFilename=\{#SetupBase\}/);
   assert.match(inno, /function InitializeSetup\(\): Boolean/);
   assert.match(inno, /#if KayanBuildKind != "product"[\s\S]*?Result := False/);
+  // A non-product build installs only when the run asks for it in so many words;
+  // without that switch it must still refuse.
+  assert.match(inno, /\{param:PROOFRUN\|0\}[\s\S]*?Result := False/);
+  assert.match(inno, /\{param:PROOFRUN\|0\}'?\)? = '1'[\s\S]*?Result := True/);
   assert.match(inno, /ExistingHash := GetSHA256OfFile\(ExistingKey\);/);
   assert.match(inno, /IncomingHash := GetSHA256OfFile\(IncomingKey\);/);
   assert.match(inno, /Length\(ExistingHash\) <> 64/);

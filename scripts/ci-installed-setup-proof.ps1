@@ -188,7 +188,10 @@ if (-not $screen) { Write-Host 'no larger screen mode was accepted; the window s
 $failed = $null
 $client = $null
 try {
-  $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+  # The proof installs the test-signed Setup it was handed, and that build only
+  # installs when the run says so: it keeps the customer runtime paths, so a
+  # plain install would be refused by design.
+  $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/PROOFRUN=1' -Wait -PassThru
   Record 'the Setup installs silently' ($p.ExitCode -eq 0) "exit code $($p.ExitCode)"
   if ($p.ExitCode -ne 0) { throw "Setup exit code $($p.ExitCode)" }
   if ((Get-Service KayanERPPostgreSQL).Status -ne 'Running') { throw 'The installed PostgreSQL service is not running.' }

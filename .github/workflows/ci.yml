@@ -1528,7 +1528,10 @@ jobs:
           if (-not $setup) { throw 'Expected installer not found in build\windows-installer.' }
           $setup = (Resolve-Path -LiteralPath $setup).Path
           $log = Join-Path $env:RUNNER_TEMP 'kayan-setup.log'
-          $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=$log") -Wait -PassThru
+          # /PROOFRUN=1 is the only way a test-signed build agrees to install: the
+          # installer refuses it otherwise, because its runtime still uses the
+          # customer paths and services. This runner is thrown away after the job.
+          $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/PROOFRUN=1',"/LOG=$log") -Wait -PassThru
           Write-Host "Setup exit code: $($p.ExitCode)"
           if (Test-Path $log) { Get-Content $log -Tail 60 }
           foreach ($r in @('C:\ProgramData\KAYAN-ERP\logs\installer-result.txt','C:\ProgramData\KAYAN-ERP\logs\installer.log')) {

@@ -174,8 +174,18 @@ var
 #endif
 begin
 #if KayanBuildKind != "product"
-  SuppressibleMsgBox('TEST/EVALUATION build: installation is disabled because its runtime is not isolated from customer paths.', mbError, MB_OK, IDOK);
-  Result := False;
+  { A test or evaluation build keeps the customer runtime paths and services, so
+    it must not be installed on a real machine by accident. The install proof
+    runs on a machine that is thrown away when the job ends, and it asks for the
+    install on the command line; anything that does not say /PROOFRUN=1 - a
+    double-click, a plain silent install - is still refused. }
+  if ExpandConstant('{param:PROOFRUN|0}') = '1' then begin
+    Log('Proof run: installing a non-product build on an explicit /PROOFRUN=1.');
+    Result := True;
+  end else begin
+    SuppressibleMsgBox('TEST/EVALUATION build: installation is disabled because its runtime is not isolated from customer paths.', mbError, MB_OK, IDOK);
+    Result := False;
+  end;
 #else
   Result := False;
   ExistingDir := ExpandConstant('{commonappdata}\KAYAN-ERP\license');
