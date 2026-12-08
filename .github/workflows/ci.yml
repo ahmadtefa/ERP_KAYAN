@@ -1615,6 +1615,46 @@ jobs:
           }
           Write-Host 'Fast search: pg_trgm ships with the installed PostgreSQL, the indexes exist, and the planner uses them.'
 
+      # Manufacturing is on hold by the owner's decision, and the base program
+      # must not arrive with it. This is checked on the machine, not in the
+      # repository: what ships is what the installer put there.
+      - name: The base Setup carries no add-on pack and switches none on
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $addonDirs = @(Get-ChildItem -Path $env:ProgramFiles -Recurse -Directory -Filter 'addons' -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like '*KAYAN*' })
+          if ($addonDirs.Count -gt 0) {
+            $listed = ($addonDirs | ForEach-Object { $_.FullName }) -join '; '
+            throw "The base Setup carries an add-on folder: $listed"
+          }
+          Write-Host 'No add-on folder is installed with the base program.'
+
+          $line = Get-Content 'C:\ProgramData\KAYAN-ERP\kayan.env' | Where-Object { $_ -match '^ADMIN_DATABASE_URL=' } | Select-Object -First 1
+          if (-not $line) { throw 'No ADMIN_DATABASE_URL in the machine settings.' }
+          $url = $line.Substring('ADMIN_DATABASE_URL='.Length).Trim().Trim('"')
+          if ($url -notmatch '^postgresql://([^:]+):([^@]+)@([^:/]+):(\d+)/') { throw 'ADMIN_DATABASE_URL has an unexpected shape.' }
+          $pgUser = $Matches[1]; $pgPass = $Matches[2]; $pgHost = $Matches[3]; $pgPort = $Matches[4]
+          Write-Output "::add-mask::$pgPass"
+          $psql = Get-ChildItem -Path $env:ProgramFiles -Recurse -Filter psql.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $psql) { throw 'psql.exe was not found in the installed program.' }
+          $env:PGPASSWORD = $pgPass
+          $env:PGCLIENTENCODING = 'UTF8'
+          function Ask([string]$sql) {
+            $out = & $psql.FullName -h $pgHost -p $pgPort -U $pgUser -d erp_kayan -tA -v ON_ERROR_STOP=1 -c $sql
+            if ($LASTEXITCODE -ne 0) { throw "psql failed: $sql" }
+            return (($out | Out-String).Trim())
+          }
+          $installed = Ask 'SELECT count(*) FROM plugins'
+          $activated = Ask 'SELECT count(*) FROM plugin_companies'
+          Write-Host "installed add-ons: $installed, company activations: $activated"
+          if ([int]$installed -ne 0) { throw "The base Setup arrived with $installed add-on(s) installed." }
+          if ([int]$activated -ne 0) { throw "The base Setup arrived with $activated add-on activation(s)." }
+          $manufacturingSchema = Ask "SELECT count(*) FROM information_schema.schemata WHERE schema_name = 'plugin_manufacturing'"
+          Write-Host "manufacturing schema present: $manufacturingSchema"
+          if ([int]$manufacturingSchema -ne 0) { throw 'The manufacturing add-on schema exists on a base installation.' }
+          Write-Host 'The base Setup carries no add-on pack, installs none, and enables none.'
+
   # The Setup is only worth handing over once it has been installed and used on a machine
   # with nothing on it. This runs on its own fresh runner, after the build job, and takes
   # the exact artifact that job produced - so the proof cannot drift onto another build.
