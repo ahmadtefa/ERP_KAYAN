@@ -122,6 +122,15 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     // H: moved exactly on the 90-day cutoff of 2026-09-30.
     await movement(itemH, main, '2026-07-02', 'IN', '7', '20', 'PURCHASE_INVOICE', 'P-6');
 
+    // Item D's balance is negative, which a healthy database refuses
+    // (stock_balances_quantity_nonnegative). A database restored from an older
+    // version can still hold one, and the report has to show it with a warning
+    // instead of hiding it - so the constraint is lifted for this seed and put
+    // straight back, which is exactly the state the report is asked to cope with.
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE stock_balances DROP CONSTRAINT IF EXISTS stock_balances_quantity_nonnegative',
+    );
+
     // The valuation the ledger agrees with, per item and branch.
     for (const [itemId, branchId, quantity, value] of [
       [itemA, main, '120', '2160'],
@@ -139,6 +148,10 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
         },
       });
     }
+    await prisma.$executeRawUnsafe(
+      // NOT VALID, as the migration adds it: the legacy negative row above has to survive.
+      'ALTER TABLE stock_balances ADD CONSTRAINT stock_balances_quantity_nonnegative CHECK (quantity >= 0) NOT VALID',
+    );
   }, 60000);
 
   afterAll(async () => {

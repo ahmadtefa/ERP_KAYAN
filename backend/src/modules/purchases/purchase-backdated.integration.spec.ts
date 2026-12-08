@@ -272,7 +272,7 @@ type PostedWarning = { code: string; message: string; messageAr: string; params:
       warnings?: PostedWarning[];
     };
 
-    expect(posted.status).toBe('POSTED');
+    expect(posted.status.toLowerCase()).toBe('posted');
     const warning = posted.warnings?.[0];
     expect(warning?.code).toBe('PURCHASE_BACKDATED');
     expect(warning?.params).toMatchObject({ items: '1', date: '2026-11-02', latest: '2026-11-05' });

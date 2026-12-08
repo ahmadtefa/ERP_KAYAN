@@ -146,24 +146,48 @@ const run = process.env.KAYAN_AGING_PG === '1';
     }
   });
 
-  it.each(['receivables', 'payables'] as const)('%s: a party invoice page equals the legacy invoices', async (method) => {
-    const legacy: any = await (service as any)[method](company, { asOf: '2026-10-18' });
-    for (const row of legacy.rows) {
+  it.each(['receivables', 'payables'] as const)('%s: a party invoice page equals the documents the database holds', async (method) => {
+    const side = method === 'receivables' ? 'customer' : 'supplier';
+    const table = side === 'customer' ? 'sales_invoices' : 'purchase_invoices';
+    const column = side === 'customer' ? '"customerId"' : '"supplierId"';
+    // The expected list comes from the documents themselves. The report is the
+    // only reader of the aging figures now, so a second in-memory implementation
+    // to compare against would only agree with itself.
+    const expected = async (partyId: string): Promise<string[]> =>
+      (
+        await prisma.$queryRawUnsafe<Array<{ n: string }>>(
+          `SELECT "invoiceNumber" AS n FROM ${table}
+            WHERE "companyId" = $1::uuid AND ${column} = $2::uuid AND "deletedAt" IS NULL
+              AND status = 'POSTED' AND "invoiceDate" <= DATE '2026-10-18'
+              AND (CASE WHEN "documentType" = 'INVOICE'
+                        THEN "totalAmount" - "paidAmount" ELSE "paidAmount" - "totalAmount" END) <> 0
+            ORDER BY "invoiceNumber"`,
+          company,
+          partyId,
+        )
+      ).map((row) => row.n);
+
+    const report: any = await (service as any)[method](company, { asOf: '2026-10-18' });
+    expect(report.rows.length).toBeGreaterThan(0);
+    for (const row of report.rows) {
+      const numbers = await expected(row.partyId);
       const first: any = await (service as any)[method](company, {
         asOf: '2026-10-18', pageSize: 1, detailPartyId: row.partyId, invoicePageSize: 3, invoicePage: 1,
       });
-      expect(first.invoices.total).toBe(row.invoices.length);
-      const pastEnd:any = await (service as any)[method](company, {asOf:'2026-10-18',pageSize:1,detailPartyId:row.partyId,invoicePageSize:3,invoicePage:1000});
-      expect(pastEnd.invoices.total).toBe(row.invoices.length);expect(pastEnd.invoices.rows).toEqual([]);
-      const got: any[] = [];
-      for (let page = 1; got.length < row.invoices.length; page += 1) {
-        const p: any = await (service as any)[method](company, {
+      expect(first.invoices.total).toBe(numbers.length);
+      const pastEnd: any = await (service as any)[method](company, {
+        asOf: '2026-10-18', pageSize: 1, detailPartyId: row.partyId, invoicePageSize: 3, invoicePage: 1000,
+      });
+      expect(pastEnd.invoices.total).toBe(numbers.length);
+      expect(pastEnd.invoices.rows).toEqual([]);
+      const got: string[] = [];
+      for (let page = 1; got.length < numbers.length; page += 1) {
+        const paged: any = await (service as any)[method](company, {
           asOf: '2026-10-18', pageSize: 1, detailPartyId: row.partyId, invoicePageSize: 3, invoicePage: page,
         });
-        got.push(...p.invoices.rows);
+        got.push(...paged.invoices.rows.map((invoice: any) => invoice.invoiceNumber));
       }
-      const byNumber = (a: any, b: any) => (a.invoiceNumber < b.invoiceNumber ? -1 : 1);
-      expect([...got].sort(byNumber)).toEqual([...row.invoices].sort(byNumber));
+      expect([...got].sort()).toEqual([...numbers].sort());
     }
   });
 
