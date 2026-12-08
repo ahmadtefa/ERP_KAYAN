@@ -3092,7 +3092,7 @@ class _AgingInvoices extends ConsumerWidget {
                       part(day(text(invoice, 'invoiceDate')), 2, style: cell),
                       part(day(text(invoice, 'dueDate')), 2, style: cell),
                       part(
-                        asString(invoice['daysOverdue']),
+                        asString(invoice['daysOverdue']) ?? '',
                         2,
                         end: true,
                         style: cell,
