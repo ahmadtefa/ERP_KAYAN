@@ -41,7 +41,7 @@ describe('barcode label routes', () => {
         return Buffer.from('pdf');
       }),
     };
-    const controller = new InventoryReportsController({} as never, labels as never);
+    const controller = new InventoryReportsController({} as never, labels as never, {} as never);
     const user = {
       companyId: 'company-1',
       isSuperAdmin: false,

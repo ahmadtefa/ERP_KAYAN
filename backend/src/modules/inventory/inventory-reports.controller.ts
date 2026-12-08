@@ -30,7 +30,7 @@ export class InventoryReportsController {
   constructor(
     private readonly service: InventoryReportsService,
     private readonly labels: BarcodeLabelsService,
-    private readonly reorder: ReorderSuggestionService,
+    private readonly reorderSuggestions: ReorderSuggestionService,
   ) {}
 
   /// What to order, how much, and when - per branch, from the balance the
@@ -38,7 +38,7 @@ export class InventoryReportsController {
   /// default because it only reads: the switch is in the company settings.
   @Get('reorder-suggestions')
   @RequirePermissions('inventory.stock.read')
-  reorderSuggestions(
+  reorderSuggestionReport(
     @CurrentUser() user: AuthUser,
     @Query('to') to?: string,
     @Query('branchId') branchId?: string,
@@ -46,10 +46,13 @@ export class InventoryReportsController {
     @Query('itemId') itemId?: string,
     @Query('dueOnly') dueOnly?: string,
   ) {
-    return this.reorder.report(user.companyId, {
+    // A window that is not a number is not a request for a window: the
+    // company's own setting answers instead of a guessed 0.
+    const requested = windowDays === undefined ? undefined : Number(windowDays);
+    return this.reorderSuggestions.report(user.companyId, {
       to,
       branchId,
-      windowDays: windowDays ? Number(windowDays) : undefined,
+      windowDays: requested !== undefined && Number.isFinite(requested) ? requested : undefined,
       itemId,
       dueOnly: dueOnly === 'true',
     });

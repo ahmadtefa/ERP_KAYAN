@@ -15,6 +15,7 @@ describe('company-wide budget report access', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   const user = (roles: string[], totals = false): AuthUser => ({

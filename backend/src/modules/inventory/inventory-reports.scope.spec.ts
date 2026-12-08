@@ -17,8 +17,7 @@ function build() {
   };
   const controller = new InventoryReportsController(
     service as unknown as InventoryReportsService,
-    {} as never,
-  );
+    {} as never, {} as never);
   return { controller, service };
 }
 function user(

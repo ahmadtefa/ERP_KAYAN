@@ -3,7 +3,7 @@ import { InventoryReportsController } from './inventory-reports.controller';
 
 describe('older inventory report routes honour the per-report permission', () => {
   const service = { valuation: jest.fn().mockResolvedValue({}), slowMoving: jest.fn().mockResolvedValue({}), reorder: jest.fn().mockResolvedValue({}) };
-  const controller = new InventoryReportsController(service as never, {} as never);
+  const controller = new InventoryReportsController(service as never, {} as never, {} as never);
   const base = { userId: 'u', companyId: 'c', branchId: 'b', username: 't', isSuperAdmin: false };
   const only = (...permissions: string[]) => ({ ...base, permissions }) as never;
 

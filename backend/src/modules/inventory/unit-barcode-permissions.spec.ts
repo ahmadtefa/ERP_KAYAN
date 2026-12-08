@@ -8,7 +8,7 @@ describe('unit barcode permission', () => {
       addUnit: jest.fn().mockResolvedValue({}),
       updateUnit: jest.fn().mockResolvedValue({}),
     };
-    const controller = new InventoryReportsController(service as never, {} as never);
+    const controller = new InventoryReportsController(service as never, {} as never, {} as never);
     expect(() => controller.addUnit(user, 'i', { unit: 'box', factor: 12, barcode: 'abc' })).toThrow(ForbiddenException);
     expect(() => controller.addUnit(user, 'i', { unit: 'box', factor: 12, barcode: null })).toThrow(ForbiddenException);
     expect(() => controller.updateUnit(user, 'i', 'u', { barcode: null })).toThrow(ForbiddenException);
@@ -19,7 +19,7 @@ describe('unit barcode permission', () => {
   });
   it('allows a barcode manager to supply the barcode', () => {
     const service = { addUnit: jest.fn().mockResolvedValue({}) };
-    const controller = new InventoryReportsController(service as never, {} as never);
+    const controller = new InventoryReportsController(service as never, {} as never, {} as never);
     controller.addUnit({ ...user, permissions: [...user.permissions, 'inventory.barcodes.manage'] }, 'i', { barcode: 'abc' });
     expect(service.addUnit).toHaveBeenCalledTimes(1);
   });
