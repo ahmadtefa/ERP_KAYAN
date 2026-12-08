@@ -15,7 +15,9 @@
  *   4. sell 4 units, post the sales invoice, check stock, COGS, VAT and revenue
  *   5. open a cash box and a bank account, collect, pay, transfer between them
  *   6. return 1 unit from the customer and 2 to the supplier, and check that
- *      stock, revenue, VAT, the receivable, the payable and the ledger move back
+ *      stock, revenue, VAT, the receivable, the payable and the ledger move back;
+ *      then a credit note for value only, which must move the money and not the
+ *      shelf or cost of goods sold
  *   7. write a unit off and check the inventory difference account
  *   8. post a manual entry against a cost center, through submit/approve/post
  *   9. enter and post the opening balances, and refuse a second set
@@ -750,6 +752,69 @@ async function main() {
       lines: [{ originalLineId: saleLineId, quantity: '99' }],
     },
   });
+
+  // A credit note for value only: the customer is credited for a unit that
+  // stays with them, so the shelf must not move and the cost of that unit must
+  // stay in cost of goods sold.
+  const beforeValueOnly = {
+    revenue: await delta('4101'),
+    salesReturns: await delta('4102'),
+    vat: await delta('2103'),
+    receivable: await delta('1103'),
+    cogs: await delta('5101'),
+    inventory: await delta('1104'),
+  };
+  const ledgerBeforeValueOnly = await api(`/inventory/stock/${itemA.id}/ledger`);
+  const movementsBeforeValueOnly = (ledgerBeforeValueOnly.data?.movements ?? []).length;
+  const valueOnlyReturn = await must('create a credit note for value only', '/returns/sales', {
+    method: 'POST',
+    json: {
+      originalInvoiceId: sale.id,
+      returnDate: today,
+      valueOnly: true,
+      reason: 'Price adjustment agreed with the customer',
+      lines: [{ originalLineId: saleLineId, quantity: '1' }],
+    },
+  });
+  if (valueOnlyReturn) {
+    await must('post the value-only credit note', `/returns/sales/${valueOnlyReturn.id}/post`, { method: 'POST' });
+  }
+  const valueOnlyDetail = valueOnlyReturn?.id
+    ? await api(`/returns/sales/${valueOnlyReturn.id}`)
+    : { status: 0, data: null };
+  const ledgerAfterValueOnly = await api(`/inventory/stock/${itemA.id}/ledger`);
+  const stockAfterValueOnly = await api(`/inventory/stock?itemId=${itemA.id}`);
+  const movedBy = async (code, before) => (await delta(code)) - before;
+  check(
+    'a value-only credit note takes 150 of revenue, 21 of VAT and 171 off the customer',
+    near(await movedBy('4102', beforeValueOnly.salesReturns), 150) &&
+      near(await movedBy('4101', beforeValueOnly.revenue), 0) &&
+      near(await movedBy('2103', beforeValueOnly.vat), 21) &&
+      near(await movedBy('1103', beforeValueOnly.receivable), -171),
+    `sales returns ${await movedBy('4102', beforeValueOnly.salesReturns)}, revenue ${await movedBy('4101', beforeValueOnly.revenue)}, ` +
+      `VAT payable ${await movedBy('2103', beforeValueOnly.vat)}, receivable ${await movedBy('1103', beforeValueOnly.receivable)}`,
+  );
+  check(
+    'a value-only credit note moves no stock, no inventory value and no cost of goods sold',
+    (ledgerAfterValueOnly.data?.movements ?? []).length === movementsBeforeValueOnly &&
+      near(await movedBy('1104', beforeValueOnly.inventory), 0) &&
+      near(await movedBy('5101', beforeValueOnly.cogs), 0) &&
+      near(quantityOf(stockAfterValueOnly.data, itemA.id), quantityOf(stockAfterReturns.data, itemA.id)),
+    `movements ${movementsBeforeValueOnly} -> ${(ledgerAfterValueOnly.data?.movements ?? []).length}, ` +
+      `inventory ${await movedBy('1104', beforeValueOnly.inventory)}, COGS ${await movedBy('5101', beforeValueOnly.cogs)}, ` +
+      `on hand ${quantityOf(stockAfterValueOnly.data, itemA.id)}`,
+  );
+  check(
+    'the value-only credit note reads back as a value-only document for 150 and 21 of VAT',
+    valueOnlyDetail.status === 200 &&
+      valueOnlyDetail.data?.status === 'posted' &&
+      valueOnlyDetail.data?.valueOnly === true &&
+      near(valueOnlyDetail.data?.subTotal, 150) &&
+      near(valueOnlyDetail.data?.taxAmount, 21) &&
+      near(valueOnlyDetail.data?.totalAmount, 171),
+    `status ${valueOnlyDetail.status}, value only ${valueOnlyDetail.data?.valueOnly}, ` +
+      `sub-total/tax/total ${valueOnlyDetail.data?.subTotal}/${valueOnlyDetail.data?.taxAmount}/${valueOnlyDetail.data?.totalAmount}`,
+  );
 
   // ─────────────────────────────────────────────── 7. a unit is written off
   const adjustment = await must('record one unit lost as a stock adjustment', '/inventory/stock-documents', {

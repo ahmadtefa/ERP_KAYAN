@@ -253,6 +253,10 @@ export class ReturnsService {
       returnDate: string;
       reason?: string;
       notes?: string;
+      /// Value only: the customer is credited for the goods but none of them
+      /// comes back, so nothing enters stock and no cost leaves cost of goods
+      /// sold. The credit note reverses revenue, VAT and the customer balance.
+      valueOnly?: boolean;
       lines: ReturnLineInput[];
     },
     mayReadCost = true,
@@ -412,14 +416,23 @@ export class ReturnsService {
           currency: original.currency,
           documentType: InvoiceDocumentType.CREDIT_NOTE,
           originalInvoiceId: original.id,
+          valueOnly: dto.valueOnly === true,
           returnReason: dto.reason?.trim() || null,
           subTotal,
           taxAmount: taxAmount,
           totalAmount: rounded.totalAmount,
-          costOfGoods: prepared.reduce(
-            (sum, line) => sum.plus(line.costTotal ?? new Prisma.Decimal(0)),
-            new Prisma.Decimal(0),
-          ),
+          // A value-only return gives no goods back, so it carries no cost of
+          // goods: the cost of those units stays in cost of goods sold. The
+          // lines still keep their share of the original cost, because that
+          // share has to be spent against the original line either way - a
+          // later return of the same line must not hand the same cost back
+          // twice.
+          costOfGoods: dto.valueOnly === true
+            ? new Prisma.Decimal(0)
+            : prepared.reduce(
+                (sum, line) => sum.plus(line.costTotal ?? new Prisma.Decimal(0)),
+                new Prisma.Decimal(0),
+              ),
           notes: dto.notes?.trim() || null,
           createdBy: userId,
           lines: {
@@ -835,7 +848,12 @@ export class ReturnsService {
         returnedSubTotal = returnedSubTotal.plus(returnedLineTotal);
         returnedTaxTotal = returnedTaxTotal.plus(returnedTax);
 
-        if (line.itemId) {
+        // A value-only return credits the customer and leaves the warehouse
+        // alone: no movement, no lot reopened, no shelf refilled and no value
+        // put back into inventory. The cost share of these units was taken off
+        // the original line above, so it stays in cost of goods sold for good
+        // and a later return of the same line cannot claim it again.
+        if (line.itemId && !document.valueOnly) {
           const item = await tx.item.findFirst({
             where: { id: line.itemId, companyId, deletedAt: null },
             select: { id: true, isStockTracked: true, requiresBatch: true },
@@ -1936,7 +1954,11 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
               },
             });
           }
-          if (!line.itemId) continue;
+          // A value-only return never moved stock, so reversing it must not
+          // try to take goods back out of the warehouse. The original line's
+          // returned quantities above are restored either way, which is what
+          // frees it to be returned properly later.
+          if (!line.itemId || document.valueOnly) continue;
           const item = await tx.item.findFirst({
             where: { id: line.itemId, companyId, deletedAt: null },
             select: { id: true, isStockTracked: true },
@@ -2378,6 +2400,7 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
     paidAmount: Prisma.Decimal;
     landedCostAmount?: Prisma.Decimal;
     returnReason?: string | null;
+    valueOnly?: boolean;
     createdAt: Date;
     customer?: { code: string; nameEn: string; nameAr: string } | null;
     supplier?: { code: string; nameEn: string; nameAr: string } | null;
@@ -2401,6 +2424,9 @@ await this.ledger.post(tx, { companyId, branchId: document.branchId, warehouseId
       paidAmount: invoice.paidAmount.toFixed(MONEY_SCALE),
       balanceDue: invoice.totalAmount.minus(invoice.paidAmount).toFixed(MONEY_SCALE),
       returnReason: invoice.returnReason ?? null,
+      // The document says whether it gave value only, so a reader never has to
+      // guess from a missing stock movement why the shelf did not move.
+      valueOnly: invoice.valueOnly === true,
       originalInvoiceNumber: invoice.originalInvoice?.invoiceNumber ?? null,
       customer: invoice.customer ?? null,
       supplier: invoice.supplier ?? null,
