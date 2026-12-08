@@ -49,6 +49,10 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   /// Which classification the customer list is narrowed to; null is all of
   /// them. Only customers have one.
   String? _classFilter;
+  /// Whether the classification report has been asked for yet. It is a report
+  /// read of its own, so it is asked for after the list has painted: opening
+  /// the customer list never waits for it.
+  bool _classificationRequested = false;
   Timer? _searchTimer;
   bool _busy = false;
   final _exitRelay = DraftExitRelay();
@@ -58,6 +62,14 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   void initState() {
     super.initState();
     opsRunAutoCreate(this, _save);
+    // After the first paint, not before it: the card and the picker appear a
+    // moment later instead of holding up the list the screen exists for.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final allowed = _isCustomer &&
+          (ref.read(currentUserProvider)?.can('reports.customer-balances.read') ?? false);
+      if (allowed) setState(() => _classificationRequested = true);
+    });
     _exitGuard = ref.read(draftExitGuardProvider);
     final key = widget.navigationKey;
     if (key != null) _exitGuard.register(key, _exitRelay.canLeave);
@@ -289,7 +301,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     // behind a screen that shows nothing either way.
     final mayReadClassification = _isCustomer &&
         (ref.watch(currentUserProvider)?.can('reports.customer-balances.read') ?? false);
-    final classification = mayReadClassification
+    final classification = mayReadClassification && _classificationRequested
         ? ref.watch(customerClassificationProvider).asData?.value
         : null;
 
@@ -322,7 +334,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               });
             },
           ),
-          if (classification != null && !classification.isEmpty)
+          if (mayReadClassification)
             _ClassificationFilter(
               value: _classFilter,
               arabic: isArabic,
@@ -484,6 +496,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
 
   List<Json> _filter(List<Json> rows) {
     final mayReadClassification = _isCustomer &&
+        _classificationRequested &&
         (ref.read(currentUserProvider)?.can('reports.customer-balances.read') ?? false);
     final classification = mayReadClassification
         ? ref.read(customerClassificationProvider).asData?.value
