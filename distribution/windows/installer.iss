@@ -315,26 +315,63 @@ begin
   Result := Pos('Last completed step: finished', Content) > 0;
 end;
 
+{ Where the program that is installed right now lives. The folder moved from
+  "KAYAN ERP" to "Almarwa ERP", so an upgrade has to look in both: the pre-upgrade
+  check and the database stop must run against the copy that is really installed,
+  not against an empty folder beside it. }
+function LiveInstallRoot(): String;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\database-control.ps1')) then
+    Result := ExpandConstant('{app}')
+  else if FileExists(ExpandConstant('{autopf}\KAYAN ERP\database-control.ps1')) then
+    Result := ExpandConstant('{autopf}\KAYAN ERP');
+end;
+
+{ The program used to live in "KAYAN ERP". An upgrade installs beside that
+  folder, so the old copy is removed through its own uninstaller first: that is
+  the path that stops its service and removes its files, and it keeps the
+  company data, which lives outside both folders. A failure here is logged and
+  never stops the new installation: the new program works either way, and a
+  leftover folder is not worth refusing to install over. }
+function RemoveOldProgramFolder(): String;
+var
+  OldUninstaller: String;
+  ResultCode: Integer;
+begin
+  Result := '';
+  OldUninstaller := ExpandConstant('{autopf}\KAYAN ERP\unins000.exe');
+  if not FileExists(OldUninstaller) then
+    Exit;
+  Log('Removing the program from its old folder: ' + OldUninstaller);
+  if not Exec(OldUninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('The old uninstaller could not be started; the old folder is left as it is.')
+  else
+    Log('The old uninstaller finished with code ' + IntToStr(ResultCode) + '.');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode, LineIndex: Integer;
-  OldControl, CheckArgs, CheckReport: String;
+  OldControl, CheckArgs, CheckReport, Root: String;
   ReportLines: TArrayOfString;
 begin
+  NeedsRestart := False;
   Result := '';
+  Root := LiveInstallRoot();
   { The pre-upgrade data check runs while the old installation is still live:
     a company database whose stock count lines would halt the migration chain
     is found here, before the program stops, before PostgreSQL stops, and
     before a single file is replaced. A machine with no machine settings is a
     fresh install and has nothing to check. }
-  if FileExists(ExpandConstant('{commonappdata}\KAYAN-ERP\kayan.env')) and
-     FileExists(ExpandConstant('{app}\backend\node\node.exe')) and
-     FileExists(ExpandConstant('{app}\database-control.ps1')) then begin
+  if (Root <> '') and
+     FileExists(ExpandConstant('{commonappdata}\KAYAN-ERP\kayan.env')) and
+     FileExists(Root + '\backend\node\node.exe') then begin
     ExtractTemporaryFile('check-warehouse-upgrade.mjs');
     ExtractTemporaryFile('pre-upgrade-check.ps1');
     CheckReport := ExpandConstant('{tmp}\pre-upgrade-report.txt');
     CheckArgs := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\pre-upgrade-check.ps1') + '"' +
-      ' -InstallRoot "' + ExpandConstant('{app}') + '"' +
+      ' -InstallRoot "' + Root + '"' +
       ' -MachineEnv "' + ExpandConstant('{commonappdata}\KAYAN-ERP\kayan.env') + '"' +
       ' -ScriptPath "' + ExpandConstant('{tmp}\check-warehouse-upgrade.mjs') + '"' +
       ' -ReportPath "' + CheckReport + '"';
@@ -353,8 +390,8 @@ begin
     end;
   end;
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM erp_kayan.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  if FileExists(ExpandConstant('{app}\database-control.ps1')) then begin
-    OldControl := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\database-control.ps1') + '" -Action stop';
+  if (Root <> '') and FileExists(Root + '\database-control.ps1') then begin
+    OldControl := '-NoProfile -ExecutionPolicy Bypass -File "' + Root + '\database-control.ps1" -Action stop';
     if not RunPowerShell(OldControl, ResultCode) then begin
       Result := 'Could not run the existing database stop script. Close المروه and retry.';
       exit;
@@ -364,6 +401,10 @@ begin
       exit;
     end;
   end;
+  { The program used to live in "KAYAN ERP". Its database is stopped now, so its
+    own uninstaller removes its files and keeps the company data, which lives
+    outside both folders. A failure here is logged and never stops this install. }
+  OldControl := RemoveOldProgramFolder();
 end;
 
 function CmdLineParamExists(const Value: String): Boolean;
@@ -490,33 +531,6 @@ begin
   Result := RemoveProgramKeepData();
 end;
 
-{ The program used to live in "KAYAN ERP". An upgrade installs beside that
-  folder, so the old copy is removed through its own uninstaller first: that is
-  the path that stops its service and removes its files, and it keeps the
-  company data, which lives outside both folders. A failure here is logged and
-  never stops the new installation: the new program works either way, and a
-  leftover folder is not worth refusing to install over. }
-function RemoveOldProgramFolder(): String;
-var
-  OldUninstaller: String;
-  ResultCode: Integer;
-begin
-  Result := '';
-  OldUninstaller := ExpandConstant('{autopf}\KAYAN ERP\unins000.exe');
-  if not FileExists(OldUninstaller) then
-    Exit;
-  Log('Removing the program from its old folder: ' + OldUninstaller);
-  if not Exec(OldUninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    Log('The old uninstaller could not be started; the old folder is left as it is.')
-  else
-    Log('The old uninstaller finished with code ' + IntToStr(ResultCode) + '.');
-end;
-
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  NeedsRestart := False;
-  Result := RemoveOldProgramFolder();
-end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
