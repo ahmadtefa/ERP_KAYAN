@@ -1,0 +1,126 @@
+{
+  "id": "feed-mill",
+  "nameAr": "مصنع العلف",
+  "nameEn": "Feed mill",
+  "version": "1.0.0",
+  "pluginApi": 1,
+  "coreMin": "0.1.0",
+  "requires": ["manufacturing"],
+  "coreCapabilities": ["journal.post"],
+  "permissions": [
+    {
+      "code": "plugin.feed-mill.formulas.read",
+      "nameAr": "عرض خلطات العلف",
+      "nameEn": "View feed formulas"
+    },
+    {
+      "code": "plugin.feed-mill.formulas.manage",
+      "nameAr": "إدارة خلطات العلف",
+      "nameEn": "Manage feed formulas"
+    },
+    {
+      "code": "plugin.feed-mill.orders.read",
+      "nameAr": "عرض أوامر الطحن",
+      "nameEn": "View milling orders"
+    },
+    {
+      "code": "plugin.feed-mill.orders.manage",
+      "nameAr": "إدارة أوامر الطحن",
+      "nameEn": "Manage milling orders"
+    }
+  ],
+  "migrations": ["0001_init.sql"],
+  "screens": [
+    {
+      "id": "formulas",
+      "titleAr": "خلطات العلف",
+      "type": "list",
+      "endpoint": "formulas",
+      "permission": "plugin.feed-mill.formulas.read",
+      "columns": [
+        { "key": "code", "labelAr": "الكود" },
+        { "key": "nameAr", "labelAr": "الاسم" },
+        { "key": "lines", "labelAr": "عدد الخامات", "type": "number" },
+        { "key": "percentTotal", "labelAr": "مجموع النسب %", "type": "number" },
+        { "key": "costPerTon", "labelAr": "تكلفة الطن", "type": "money" }
+      ]
+    },
+    {
+      "id": "new-formula",
+      "titleAr": "خلطة علف جديدة",
+      "type": "form",
+      "endpoint": "formulas",
+      "permission": "plugin.feed-mill.formulas.manage",
+      "fields": [
+        { "key": "code", "labelAr": "كود الخلطة", "type": "text", "required": true },
+        { "key": "nameAr", "labelAr": "اسم الخلطة", "type": "text", "required": true },
+        { "key": "itemId", "labelAr": "الصنف الناتج", "type": "item", "required": true }
+      ]
+    },
+    {
+      "id": "new-formula-line",
+      "titleAr": "خامة في خلطة",
+      "type": "form",
+      "endpoint": "formula-lines",
+      "permission": "plugin.feed-mill.formulas.manage",
+      "fields": [
+        { "key": "formulaCode", "labelAr": "كود الخلطة", "type": "text", "required": true },
+        { "key": "ingredientItemId", "labelAr": "الخامة", "type": "item", "required": true },
+        { "key": "percent", "labelAr": "النسبة لكل طن %", "type": "number", "required": true },
+        { "key": "costPerTon", "labelAr": "سعر طن الخامة", "type": "money", "required": true }
+      ]
+    },
+    {
+      "id": "orders",
+      "titleAr": "أوامر الطحن",
+      "type": "list",
+      "endpoint": "orders",
+      "permission": "plugin.feed-mill.orders.read",
+      "columns": [
+        { "key": "number", "labelAr": "رقم الأمر" },
+        { "key": "formulaCode", "labelAr": "الخلطة" },
+        { "key": "plannedTons", "labelAr": "المخطط (طن)", "type": "number" },
+        { "key": "producedTons", "labelAr": "المنتج (طن)", "type": "number" },
+        { "key": "wasteTons", "labelAr": "الهالك (طن)", "type": "number" },
+        { "key": "wastePercent", "labelAr": "نسبة الهالك %", "type": "number" },
+        { "key": "bags", "labelAr": "الشكاير", "type": "number" },
+        { "key": "tonCost", "labelAr": "تكلفة الطن", "type": "money" },
+        { "key": "status", "labelAr": "الحالة", "type": "status", "labels": { "OPEN": "مفتوح", "COMPLETED": "مكتمل" } },
+        { "key": "journalNumber", "labelAr": "القيد" }
+      ]
+    },
+    {
+      "id": "new-order",
+      "titleAr": "أمر طحن جديد",
+      "type": "form",
+      "endpoint": "orders",
+      "permission": "plugin.feed-mill.orders.manage",
+      "fields": [
+        { "key": "formulaCode", "labelAr": "كود الخلطة", "type": "text", "required": true },
+        { "key": "tons", "labelAr": "الكمية المطلوبة (طن)", "type": "number", "required": true }
+      ]
+    },
+    {
+      "id": "complete-order",
+      "titleAr": "إتمام أمر طحن",
+      "type": "form",
+      "endpoint": "orders/complete",
+      "permission": "plugin.feed-mill.orders.manage",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        { "key": "producedTons", "labelAr": "الطن السليم المنتج", "type": "number", "required": true },
+        { "key": "wasteTons", "labelAr": "الطن الهالك", "type": "number" },
+        {
+          "key": "bagSizeKg",
+          "labelAr": "وزن الشيكارة",
+          "type": "select",
+          "required": true,
+          "options": [
+            { "value": "25", "labelAr": "25 كجم" },
+            { "value": "50", "labelAr": "50 كجم" }
+          ]
+        }
+      ]
+    }
+  ]
+}
