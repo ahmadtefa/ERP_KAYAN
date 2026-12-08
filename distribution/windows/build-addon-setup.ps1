@@ -78,6 +78,7 @@ $arguments = @(
   "/DAddonNameAr=$nameAr",
   "/DAddonVersion=$version",
   "/DPackageFile=$package",
+  "/DPackageName=$([IO.Path]::GetFileName($package))",
   "/DAddonAppId={{$guid}",
   "/DOutputDir=$OutputDir",
   (Join-Path $PSScriptRoot 'addon-setup.iss')

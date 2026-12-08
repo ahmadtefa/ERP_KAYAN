@@ -29,10 +29,12 @@
   #define OutputDir "..\..\build\addon-setups"
 #endif
 
-; The core installation this add-on attaches to. The same AppId installer.iss
-; registers, because the uninstall entry is how this Setup finds the program.
-#define KayanAppId "{{D1B6074C-12D1-4B4A-9F2C-650A53F15D91}"
-#define KayanUninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\" + KayanAppId + "_is1"
+#ifndef PackageName
+  #error "Use build-addon-setup.ps1: PackageName is not defined."
+#endif
+
+; The folder the program reads packages from. It is this account's own program
+; data, which is why this Setup asks for no administrator rights.
 #define InboxDir "{userappdata}\KAYAN-ERP\addons-inbox"
 
 [Setup]
@@ -64,22 +66,29 @@ Source: "{#PackageFile}"; DestDir: "{#InboxDir}"; Flags: ignoreversion
 ; Only the copy that is still waiting is removed here. Once the program has
 ; installed the package it has moved it, and removing the add-on itself is done
 ; from the add-ons screen - where its data can be kept or dropped on purpose.
-Type: files; Name: "{#InboxDir}\{#PackageFile}"
+Type: files; Name: "{#InboxDir}\{#PackageName}"
 
 [Messages]
 FinishedHeadingLabel=تم تجهيز إضافة {#AddonNameAr}
 FinishedLabel=افتح المروه، وادخل على «الإضافات» ← «إدارة الإضافات». هتلاقي الإضافة مركّبة ومستنية مفتاح التفعيل.%n%nلو البرنامج كان مفتوح، اقفل شاشة الإضافات وافتحها تاني.
 
 [Code]
-function KayanInstallLocation(out Location: String): Boolean;
+{ The core installation this add-on attaches to, by the uninstall entry its own
+  Setup writes: the same AppId as installer.iss. It is written out here rather
+  than assembled from a #define because the value in the registry carries a
+  single brace, while AppId in [Setup] carries the doubled one. }
+const
+  KayanUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{D1B6074C-12D1-4B4A-9F2C-650A53F15D91}_is1';
+
+function KayanInstallLocation(var Location: String): Boolean;
 begin
   { The program is installed for all users by its own Setup, so the uninstall
     entry is normally in the 64-bit machine hive; the other two are checked so a
     machine where it was installed differently still works. }
   Result :=
-    RegQueryStringValue(HKLM64, '{#KayanUninstallKey}', 'InstallLocation', Location) or
-    RegQueryStringValue(HKLM32, '{#KayanUninstallKey}', 'InstallLocation', Location) or
-    RegQueryStringValue(HKCU, '{#KayanUninstallKey}', 'InstallLocation', Location);
+    RegQueryStringValue(HKLM64, KayanUninstallKey, 'InstallLocation', Location) or
+    RegQueryStringValue(HKLM32, KayanUninstallKey, 'InstallLocation', Location) or
+    RegQueryStringValue(HKCU, KayanUninstallKey, 'InstallLocation', Location);
 end;
 
 function InitializeSetup(): Boolean;
