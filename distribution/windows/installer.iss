@@ -32,7 +32,7 @@ AppId={#AppId}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=المروه
-DefaultDirName={autopf}\KAYAN ERP
+DefaultDirName={autopf}\Almarwa ERP
 DefaultGroupName=المروه
 ; The destination is not offered. The uninstaller removes what it installed,
 ; but a user who picked an unrelated folder - C:\Tools, or a folder that
@@ -478,6 +478,34 @@ begin
     Exit;
   end;
   Result := RemoveProgramKeepData();
+end;
+
+{ The program used to live in "KAYAN ERP". An upgrade installs beside that
+  folder, so the old copy is removed through its own uninstaller first: that is
+  the path that stops its service and removes its files, and it keeps the
+  company data, which lives outside both folders. A failure here is logged and
+  never stops the new installation: the new program works either way, and a
+  leftover folder is not worth refusing to install over. }
+function RemoveOldProgramFolder(): String;
+var
+  OldUninstaller: String;
+  ResultCode: Integer;
+begin
+  Result := '';
+  OldUninstaller := ExpandConstant('{autopf}\KAYAN ERP\unins000.exe');
+  if not FileExists(OldUninstaller) then
+    Exit;
+  Log('Removing the program from its old folder: ' + OldUninstaller);
+  if not Exec(OldUninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('The old uninstaller could not be started; the old folder is left as it is.')
+  else
+    Log('The old uninstaller finished with code ' + IntToStr(ResultCode) + '.');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  NeedsRestart := False;
+  Result := RemoveOldProgramFolder();
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

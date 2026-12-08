@@ -204,7 +204,10 @@ function Get-KayanInstallRoot {
       return (Resolve-Path -LiteralPath $entry.InstallLocation).Path
     }
   }
-  $fallback = Join-Path $env:ProgramFiles 'KAYAN ERP'
+  # The program used to live in "KAYAN ERP"; an installation made before the
+  # rename may still be there, so both folders are cleaned.
+  $fallback = Join-Path $env:ProgramFiles 'Almarwa ERP'
+  if (-not (Test-Path -LiteralPath $fallback)) { $fallback = Join-Path $env:ProgramFiles 'KAYAN ERP' }
   if (Test-KayanOwnedFolder $fallback @('erp_kayan.exe')) { return (Resolve-Path -LiteralPath $fallback).Path }
   return $null
 }

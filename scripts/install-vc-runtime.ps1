@@ -38,7 +38,7 @@ $dest = $null
 # installed copy, which is what a support call on a customer machine will have.
 $bundled = @(
     (Join-Path $PSScriptRoot '..\build\windows-installer\KAYAN-ERP\prerequisites\vc_redist.x64.exe'),
-    (Join-Path $env:ProgramFiles 'KAYAN ERP\prerequisites\vc_redist.x64.exe')
+    (Join-Path $env:ProgramFiles 'Almarwa ERP\prerequisites\vc_redist.x64.exe')
 )
 foreach ($candidate in $bundled) {
     if ($candidate -and (Test-Path -LiteralPath $candidate)) { $dest = $candidate; break }

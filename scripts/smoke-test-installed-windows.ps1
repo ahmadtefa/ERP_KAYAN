@@ -16,8 +16,10 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
   throw 'Installer smoke requires a fresh GitHub-hosted Windows VM.'
 }
 $existingData = Join-Path $env:ProgramData 'KAYAN-ERP'
-$existingInstall = Join-Path $env:ProgramFiles 'KAYAN ERP'
+$existingInstall = Join-Path $env:ProgramFiles 'Almarwa ERP'
+$oldInstall = Join-Path $env:ProgramFiles 'KAYAN ERP'
 if ((Test-Path -LiteralPath $existingData) -or (Test-Path -LiteralPath $existingInstall) -or
+    (Test-Path -LiteralPath $oldInstall) -or
     (Get-Service -Name 'KayanERPPostgreSQL' -ErrorAction SilentlyContinue)) {
   throw 'Refusing destructive smoke test: existing KAYAN data, installation or service detected.'
 }
@@ -35,7 +37,7 @@ if ($ExpectedSourceCommit -notmatch '^[0-9a-f]{40}$' -or $env:GITHUB_SHA -ne $Ex
 $setup = (Resolve-Path $SetupPath).Path
 $installLog = Join-Path $env:TEMP "kayan-setup-smoke.log"
 $serviceName = "KayanERPPostgreSQL"
-$installRoot = Join-Path $env:ProgramFiles "KAYAN ERP"
+$installRoot = Join-Path $env:ProgramFiles "Almarwa ERP"
 $backend = Join-Path $installRoot "backend"
 $node = Join-Path $backend "node\node.exe"
 $clientPath = Join-Path $installRoot "erp_kayan.exe"

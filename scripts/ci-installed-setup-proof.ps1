@@ -24,7 +24,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'A fresh hosted Windows runner is required.' }
-$root = Join-Path $env:ProgramFiles 'KAYAN ERP'
+$root = Join-Path $env:ProgramFiles 'Almarwa ERP'
 $data = Join-Path $env:ProgramData 'KAYAN-ERP'
 if ((Test-Path $root) -or (Test-Path $data) -or (Get-Service KayanERPPostgreSQL -ErrorAction SilentlyContinue)) { throw 'An installation already exists on this runner.' }
 # A test-signed build keeps TEST-ONLY in its own file name; the proof reads

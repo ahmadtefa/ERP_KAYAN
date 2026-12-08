@@ -22,7 +22,7 @@
   record | arm | verify | revoke
 
 .PARAMETER InstallRoot
-  The installed application directory, e.g. C:\Program Files\KAYAN ERP
+  The installed application directory, e.g. C:\Program Files\Almarwa ERP
 
 .PARAMETER EvidencePath
   Where the recorded evidence is written. Must survive the reboot, so keep it
@@ -42,7 +42,7 @@ param(
   [ValidateSet('record', 'arm', 'verify', 'revoke')]
   [string]$Phase,
 
-  [string]$InstallRoot = 'C:\Program Files\KAYAN ERP',
+  [string]$InstallRoot = 'C:\Program Files\Almarwa ERP',
 
   [string]$EvidencePath = 'C:\ProgramData\KAYAN-ERP\restart-evidence.json',
 
