@@ -2395,6 +2395,10 @@ class _ExpensesIncomeTab extends ConsumerWidget {
 }
 
 
+/// A decimal string is zero when nothing but zeros, a dot and a sign remain.
+/// Kept as text: no amount in this screen is ever parsed into a double.
+bool _isZeroAmount(String value) => value.replaceAll(RegExp(r'[0.\-+]'), '').isEmpty;
+
 /// Cost-center revenue, expenses and result, with the unattributed bucket and
 /// the ledger reconciliation the API returns. The figures come from posted
 /// entries only; the screen adds nothing to them.
@@ -2414,13 +2418,34 @@ class _CostCentersTab extends ConsumerWidget {
       value: async,
       onRetry: () => ref.invalidate(reportProvider),
       data: (data) {
-        final rows = listOf(data['items']);
+        final centres = listOf(data['items']);
         final unallocated = data['unallocated'] is Map
             ? Map<String, dynamic>.from(data['unallocated'] as Map)
             : <String, dynamic>{};
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
+        // The unattributed lines are a row of the report, not a footnote. They
+        // are real revenue and real expense, and leaving them out of the table
+        // is how a reader adds the rows and does not reach the company total.
+        final unallocatedShown = !_isZeroAmount(text(unallocated, 'revenue')) ||
+            !_isZeroAmount(text(unallocated, 'expenses'));
+        final rows = <Json>[
+          ...centres,
+          if (unallocatedShown)
+            <String, dynamic>{
+              'costCenterId': 'unallocated',
+              'code': '',
+              'nameEn': 'Unallocated',
+              'nameAr': l10n.unallocated,
+              'ownRevenue': text(unallocated, 'revenue'),
+              'ownExpenses': text(unallocated, 'expenses'),
+              'ownResult': text(unallocated, 'result'),
+              'revenue': text(unallocated, 'revenue'),
+              'expenses': text(unallocated, 'expenses'),
+              'result': text(unallocated, 'result'),
+            },
+        ];
         return Column(
           children: [
             _SummaryStrip(
@@ -2442,13 +2467,19 @@ class _CostCentersTab extends ConsumerWidget {
                   ColumnSpec(
                     l10n.costCenter,
                     emphasise: true,
-                    value: (row) =>
-                        '${text(row, 'code')} — '
-                        '${language == 'ar' ? text(row, 'nameAr') : text(row, 'nameEn')}',
+                    value: (row) {
+                      final name = language == 'ar'
+                          ? text(row, 'nameAr', fallback: text(row, 'nameEn'))
+                          : text(row, 'nameEn', fallback: text(row, 'nameAr'));
+                      final code = text(row, 'code');
+                      return code.isEmpty ? name : '$code — $name';
+                    },
                   ),
                   ColumnSpec(
                     l10n.costCenterType,
-                    value: (row) => _costCenterTypeLabel(context, text(row, 'type')),
+                    value: (row) => text(row, 'type').isEmpty
+                        ? '—'
+                        : _costCenterTypeLabel(context, text(row, 'type')),
                   ),
                   ColumnSpec(
                     l10n.ownAmount,
@@ -2472,12 +2503,16 @@ class _CostCentersTab extends ConsumerWidget {
                   ),
                   ColumnSpec(
                     l10n.status,
-                    value: (row) => flag(row, 'isActive', fallback: true)
-                        ? l10n.active
-                        : l10n.inactive,
-                    tone: (row) => flag(row, 'isActive', fallback: true)
-                        ? AppTone.success
-                        : AppTone.neutral,
+                    value: (row) => row['isActive'] == null
+                        ? '—'
+                        : flag(row, 'isActive', fallback: true)
+                            ? l10n.active
+                            : l10n.inactive,
+                    tone: (row) => row['isActive'] == null
+                        ? AppTone.neutral
+                        : flag(row, 'isActive', fallback: true)
+                            ? AppTone.success
+                            : AppTone.neutral,
                   ),
                 ],
                 actions: (row) => [
@@ -2494,27 +2529,6 @@ class _CostCentersTab extends ConsumerWidget {
                 ],
               ),
             ),
-            if (unallocated.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    onPressed: () => _showLines(
-                      context,
-                      ref,
-                      id: 'unallocated',
-                      title: l10n.unallocated,
-                    ),
-                    icon: const Icon(Icons.list_alt_outlined),
-                    label: Text(
-                      '${l10n.unallocated}: '
-                      '${formatAmount(asString(unallocated['revenue']))} / '
-                      '${formatAmount(asString(unallocated['expenses']))}',
-                    ),
-                  ),
-                ),
-              ),
           ],
         );
       },

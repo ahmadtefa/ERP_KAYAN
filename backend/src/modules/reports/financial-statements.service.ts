@@ -925,6 +925,7 @@ export class FinancialStatementsService {
       unallocated: {
         revenue: unallocated.revenue.toFixed(MONEY_SCALE),
         expenses: unallocated.expenses.toFixed(MONEY_SCALE),
+        result: unallocated.revenue.minus(unallocated.expenses).toFixed(MONEY_SCALE),
       },
       totals: {
         revenue: visibleOwn.revenue.toFixed(MONEY_SCALE),
@@ -937,8 +938,17 @@ export class FinancialStatementsService {
       reconciliation: {
         ledgerRevenue: ledger.revenue.toFixed(MONEY_SCALE),
         ledgerExpenses: ledger.expenses.toFixed(MONEY_SCALE),
+        /// The company's own result for the period, straight from the ledger.
+        ledgerResult: ledger.revenue.minus(ledger.expenses).toFixed(MONEY_SCALE),
         attributedRevenue: allOwn.revenue.plus(unallocated.revenue).toFixed(MONEY_SCALE),
         attributedExpenses: allOwn.expenses.plus(unallocated.expenses).toFixed(MONEY_SCALE),
+        /// Every centre's own result plus the unattributed bucket. Equal to
+        /// `ledgerResult` to the piaster, or the report is lying somewhere.
+        attributedResult: allOwn.revenue
+          .plus(unallocated.revenue)
+          .minus(allOwn.expenses)
+          .minus(unallocated.expenses)
+          .toFixed(MONEY_SCALE),
         balanced:
           ledger.revenue.equals(allOwn.revenue.plus(unallocated.revenue)) &&
           ledger.expenses.equals(allOwn.expenses.plus(unallocated.expenses)),
