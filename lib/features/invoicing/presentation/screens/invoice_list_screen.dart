@@ -131,6 +131,30 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
     }
   }
 
+  /// Warnings the server attaches to a committed action.
+  ///
+  /// Posting has already happened, so these inform rather than block: a
+  /// purchase invoice dated before stock that already moved cannot re-cost the
+  /// earlier movements, and the person who posted is the one who needs to know
+  /// that the new cost starts from today.
+  Future<void> _showServerWarnings(Json result) async {
+    final raw = result['warnings'];
+    if (raw is! List || raw.isEmpty || !mounted) return;
+    final lines = <String>[];
+    for (final entry in raw) {
+      if (entry is Map) {
+        final message = _arabic
+            ? text(entry, 'messageAr', fallback: text(entry, 'message'))
+            : text(entry, 'message', fallback: text(entry, 'messageAr'));
+        if (message.isNotEmpty && !lines.contains(message)) lines.add(message);
+      } else if ('$entry'.trim().isNotEmpty && !lines.contains('$entry')) {
+        lines.add('$entry');
+      }
+    }
+    if (lines.isEmpty || !mounted) return;
+    await showAppPlainError(context, lines.join('\n\n'));
+  }
+
   Future<void> _post(Json row) async {
     final l10n = context.l10n;
     final ok = await confirmAction(
@@ -141,9 +165,10 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
     );
     if (!ok || !mounted) return;
 
+    Json? posted;
     setState(() => _busy = true);
     try {
-      await ref.read(apiClientProvider).post('$_basePath/${row['id']}/post');
+      posted = await ref.read(apiClientProvider).post('$_basePath/${row['id']}/post');
       await ref.read(invoiceListProvider(widget.kind).notifier).reload();
       if (mounted) showMessage(context, l10n.invoicePosted);
     } on Failure catch (e) {
@@ -184,6 +209,9 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
         setState(() => _busy = false);
       }
     }
+    // Outside the try: a warning about a posting that already committed is
+    // not a failed posting, and must not be reported as one.
+    if (mounted && posted != null) await _showServerWarnings(posted);
   }
 
   Future<void> _cancelDraft(Json row) async {

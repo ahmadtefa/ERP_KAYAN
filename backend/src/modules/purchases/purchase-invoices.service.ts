@@ -950,7 +950,63 @@ export class PurchaseInvoicesService {
       }, tx);
     }, { maxWait: 10000, timeout: 30000 });
 
-    return this.findOne(companyId, id, mayReadCost);
+    const document = await this.findOne(companyId, id, mayReadCost);
+    // A purchase dated before stock that has already moved cannot re-cost it.
+    // Posting is still allowed - the goods and the money are real - but the
+    // reader is told, in the same response, what the new average does and does
+    // not touch.
+    const warning = await this.backdatedWarning(companyId, id);
+    return warning ? { ...(document as object), warnings: [warning] } : document;
+  }
+
+  /**
+   * Whether this invoice is dated before stock that already moved.
+   *
+   * Nothing here changes a figure: it exists so the person posting is told
+   * that the new cost applies from today forward, that earlier documents keep
+   * the cost frozen on their lines and their posted entries, and that a
+   * correction of an earlier period needs an explicit adjusting entry.
+   */
+  private async backdatedWarning(companyId: string, invoiceId: string) {
+    const invoice = await this.prisma.purchaseInvoice.findFirst({
+      where: { id: invoiceId, companyId },
+      select: { invoiceDate: true, invoiceNumber: true },
+    });
+    if (!invoice) return null;
+    const lines = await this.prisma.purchaseInvoiceLine.findMany({
+      where: { invoiceId },
+      select: { itemId: true },
+    });
+    const itemIds = [
+      ...new Set(lines.map((line) => line.itemId).filter((id): id is string => Boolean(id))),
+    ];
+    if (itemIds.length === 0) return null;
+
+    const [row] = await this.prisma.$queryRaw<Array<{ items: number; latest: Date | null }>>(Prisma.sql`
+      SELECT COUNT(DISTINCT m."itemId")::int AS items, MAX(m."movementDate") AS latest
+        FROM stock_movements m
+       WHERE m."companyId" = ${companyId}::uuid
+         AND m."itemId" = ANY(${itemIds}::uuid[])
+         AND m."movementDate" > ${invoice.invoiceDate}::date
+         AND NOT (m."referenceType" = 'PURCHASE_INVOICE' AND m."referenceId" = ${invoiceId}::uuid)
+    `);
+    const affected = Number(row?.items ?? 0);
+    if (affected === 0) return null;
+
+    const dated = invoice.invoiceDate.toISOString().slice(0, 10);
+    const latest = row?.latest ? row.latest.toISOString().slice(0, 10) : dated;
+    return {
+      code: 'PURCHASE_BACKDATED',
+      params: { items: String(affected), date: dated, latest },
+      message:
+        `This invoice is dated ${dated}, but ${affected} of its items already moved after that date (the latest movement is ${latest}). ` +
+        'The new cost applies from this posting forward: earlier documents keep the cost frozen on their lines and keep their posted entries, ' +
+        'and nothing already posted is re-costed. To correct an earlier period, post an explicit adjusting entry.',
+      messageAr:
+        `تاريخ الفاتورة ${dated} أقدم من حركات مخزون موجودة على ${affected} من أصنافها (آخر حركة ${latest}). ` +
+        'التكلفة الجديدة تسري من الترحيل وطالع: المستندات السابقة بتحتفظ بتكلفتها المجمّدة على سطورها وقيودها المرحّلة، ومفيش أي إعادة تقييم لحركة قديمة. ' +
+        'لو محتاج تصحيح فترة قديمة، اعمله بقيد تسوية صريح.',
+    };
   }
 
   async reverse(companyId: string, userId: string, id: string, mayReadCost = true, branchScope: string[] | null = null) {
