@@ -9,17 +9,6 @@
 -- Nothing here exists for a company until it switches the add-on on, and
 -- switching it off keeps every row.
 
--- Whether the add-on is on for a company, and the account its work in progress
--- posts to. One row per company that has ever switched it on.
-CREATE TABLE IF NOT EXISTS "contracting_addon" (
-  "companyId"    uuid PRIMARY KEY REFERENCES "companies"("id") ON DELETE CASCADE,
-  "enabled"      boolean NOT NULL DEFAULT false,
-  "wipAccountId" uuid NULL REFERENCES "accounts"("id") ON DELETE RESTRICT,
-  "enabledAt"    timestamptz NULL,
-  "enabledBy"    uuid NULL,
-  "updatedAt"    timestamptz NOT NULL DEFAULT now()
-);
-
 -- A stock voucher (إذن صرف / إذن إضافة) against a contract. The link lives here,
 -- not on the program's own stock document table.
 CREATE TABLE IF NOT EXISTS "contracting_stock_links" (

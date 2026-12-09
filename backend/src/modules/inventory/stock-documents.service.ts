@@ -2129,15 +2129,16 @@ export class StockDocumentsService {
   ): Promise<{ wipAccountId: string; amount: Prisma.Decimal; costCenterId: string } | null> {
     if (!document.voucherKind || !['ISSUE', 'RECEIPT'].includes(document.voucherKind)) return null;
     const rows = await tx.$queryRaw<{
-      enabled: boolean; wipAccountId: string | null; contractId: string; costCenterId: string | null;
+      wipAccountId: string; contractId: string; costCenterId: string | null;
     }[]>(Prisma.sql`
-      SELECT a."enabled", a."wipAccountId", k."contractId", c."costCenterId"
+      SELECT a.id AS "wipAccountId", k."contractId", c."costCenterId"
         FROM "contracting_stock_links" k
-        JOIN "contracting_addon" a ON a."companyId" = k."companyId"
         JOIN contracts c ON c.id = k."contractId" AND c."companyId" = k."companyId"
+        JOIN accounts a ON a."companyId" = k."companyId" AND a."deletedAt" IS NULL
+                        AND a."nameAr" = 'أعمال تحت التنفيذ' AND a."isPostable" = true AND a."isActive" = true
        WHERE k."stockDocumentId" = ${document.id}::uuid AND k."companyId" = ${companyId}::uuid`);
     const link = rows[0];
-    if (!link || link.enabled !== true || !link.wipAccountId || !link.costCenterId) return null;
+    if (!link || !link.costCenterId) return null;
     const value = valueChange.abs();
     if (value.isZero()) return null;
     if (document.voucherKind === 'ISSUE') {

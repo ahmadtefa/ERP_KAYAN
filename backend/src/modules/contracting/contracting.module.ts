@@ -7,6 +7,7 @@ import { ContractingInvoicesService } from './contracting-invoices.service';
 import { ContractingController } from './contracting.controller';
 import { ContractingGate } from './contracting.gate';
 import { ContractingService } from './contracting.service';
+import { ContractingWipAccount } from './contracting-wip.service';
 
 /**
  * The contracting add-on («المقاولات»).
@@ -19,6 +20,6 @@ import { ContractingService } from './contracting.service';
 @Module({
   imports: [PrismaModule, AuditModule, AccountingModule],
   controllers: [ContractingController],
-  providers: [ContractingService, ContractingInvoicesService, ContractingGate],
+  providers: [ContractingService, ContractingInvoicesService, ContractingWipAccount, ContractingGate],
 })
 export class ContractingModule {}

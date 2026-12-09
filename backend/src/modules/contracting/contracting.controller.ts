@@ -20,26 +20,6 @@ export class ContractingController {
     private readonly invoices: ContractingInvoicesService,
   ) {}
 
-  // ── the switch ─────────────────────────────────────────────────────────
-
-  @Get('addon')
-  @RequirePermissions('contracting.read')
-  async state(@CurrentUser() user: AuthUser) {
-    return this.contracting.state(user.companyId);
-  }
-
-  @Post('addon/enable')
-  @RequirePermissions('contracting.manage')
-  async enable(@CurrentUser() user: AuthUser) {
-    return this.contracting.enable(user.companyId, user.userId);
-  }
-
-  @Post('addon/disable')
-  @RequirePermissions('contracting.manage')
-  async disable(@CurrentUser() user: AuthUser) {
-    return this.contracting.disable(user.companyId, user.userId);
-  }
-
   // ── the contract tab ───────────────────────────────────────────────────
 
   @Get('overview')
