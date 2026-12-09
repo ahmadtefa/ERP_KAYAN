@@ -72,6 +72,7 @@ const ACCOUNTS: Array<[string, string, string]> = [
   ['1101', 'Cash on hand', 'ASSET'],
   ['1103', 'Accounts receivable', 'ASSET'],
   ['1104', 'Inventory', 'ASSET'],
+  ['2101', 'Accounts payable', 'LIABILITY'],
   ['2103', 'VAT payable', 'LIABILITY'],
   ['4101', 'Sales revenue', 'REVENUE'],
   ['4102', 'Sales returns', 'REVENUE'],
@@ -215,6 +216,26 @@ const vmLacksDynamicImport = !(
     const ledger = new StockLedgerService();
     const returns = new ReturnsService(prisma as never, numbers, posting, accounts, audit as never, warehouses, ledger);
     const cashVouchers = new CashVouchersService(prisma as never, numbers, posting, accounts, audit as never);
+    // The sale's own cash receipt, exactly as the till's sale posts it: the
+    // drawer holds the money the return will hand back. Without it a refund is
+    // a payment out of an empty box, which the office refuses on purpose.
+    const receipt = (await cashVouchers.create(
+      COMPANY,
+      BRANCH,
+      USER,
+      {
+        kind: 'RECEIPT',
+        cashAccountId: CASH,
+        voucherDate: today(),
+        amount: '50.0000',
+        customerId: CUSTOMER,
+        reference: 'POS-01-L1-1:CASH',
+        description: 'POS POS-01 L1-1',
+        allocations: [{ salesInvoiceId: INVOICE, amount: '50.0000' }],
+      },
+      { canApprove: true },
+    )) as { id: string };
+    await cashVouchers.post(COMPANY, USER, receipt.id);
     // The return leg never touches the sales service, the stock documents, the
     // transfer engine or the notification centre: those are the sale's and the
     // office's own paths, and are proved by their own suites.
@@ -338,5 +359,60 @@ const vmLacksDynamicImport = !(
     expect(r.json.returns[0].reason).toBe('POS_SALE_NOT_ARRIVED');
     expect(await returnMovements()).toHaveLength(1);
     expect(await balance(WH_SHOP)).toBe(2);
+  });
+
+  it('9. registering a till gives it a store of its own, without being asked for one', async () => {
+    const res = await fetch(`${base}/api/v1/pos/devices`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: 'POS-02', nameAr: 'كاشير 2', nameEn: 'Till 2', cashAccountId: CASH, branchId: BRANCH }),
+    });
+    const body = await res.json();
+    expect(res.status).toBe(201);
+    const device = body.device ?? body;
+    expect(device.warehouseId).toBeTruthy();
+    // Its own shelf, never the office's: the first warehouse in the company is
+    // HAYAN, and a till registered without naming one must not land there.
+    expect(device.warehouseId).not.toBe(WH_HAYAN);
+    expect(device.warehouseId).not.toBe(WH_SHOP);
+    const shelf = await db.query<{ code: string; nameAr: string; branchId: string }>(
+      `SELECT code, "nameAr", "branchId" FROM warehouses WHERE id = $1`,
+      [device.warehouseId],
+    );
+    expect(shelf.rows[0].code).toBe('POS-02');
+    expect(shelf.rows[0].nameAr).toContain('كاشير 2');
+    expect(shelf.rows[0].branchId).toBe(BRANCH);
+    // And the shelf it sells from is the one it was told about.
+    const grants = await db.query(`SELECT "canReceive" FROM user_warehouse_access WHERE "userId" = $1 AND "warehouseId" = $2`,
+      [device.userId, device.warehouseId]);
+    expect(grants.rows).toHaveLength(1);
+  });
+
+  it('10. a return that hands the cash back posts a payment voucher and answers SYNCED', async () => {
+    const before = await balance(WH_SHOP);
+    // Exactly what the till sends when the customer takes the money back: the
+    // piece's worth in cash, which the drawer pays out as a voucher.
+    const r = await sendReturn({
+      clientKey: 'POS-01-R1-CASH',
+      lines: [{ itemId: ITEM, quantity: '1' }],
+      cashAmount: '10.00',
+      cardAmount: '0',
+    });
+    expect(r.status).toBe(201);
+    expect(r.json.returns[0]).toMatchObject({ status: 'SYNCED', reason: null });
+    expect(await balance(WH_SHOP)).toBe(before + 1);
+    expect(await balance(WH_HAYAN)).toBe(0);
+    // The drawer paid the piece's worth out: one payment voucher, posted, for
+    // the same customer the credit note credited. The seeded receipt that
+    // funded the drawer is the only other voucher on this cash account.
+    const vouchers = await db.query<{ kind: string; status: string; amount: string; customerId: string | null }>(
+      `SELECT kind, status, amount, "customerId" FROM cash_vouchers WHERE "cashAccountId" = $1 ORDER BY kind`,
+      [CASH],
+    );
+    const paid = vouchers.rows.filter((row) => row.kind === 'PAYMENT');
+    expect(paid).toHaveLength(1);
+    expect(paid[0].status).toBe('POSTED');
+    expect(Number(paid[0].amount)).toBe(10);
+    expect(paid[0].customerId).toBe(CUSTOMER);
   });
 });
