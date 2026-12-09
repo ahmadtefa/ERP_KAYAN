@@ -5,7 +5,8 @@
  * file, so it prints from the ordinary print dialogue. In lump mode the items
  * carry a quantity and a unit and no money at all, the money is one line for
  * the whole station, and the tax is taken once on that line and not on the
- * items; in itemized mode each line carries its own price and rate.
+ * items; in itemized mode each line carries its own price and rate, unless the
+ * invoice asks for the item prices to stay off the customer's copy.
  */
 
 export interface PrintInvoice {
@@ -15,6 +16,8 @@ export interface PrintInvoice {
   titleAr: string;
   customerName: string | null;
   pricingMode: string;
+  /// Whether the customer's copy prints a price on each item.
+  showItemPrices: boolean;
   lumpAmount: string;
   lumpTaxRate: number;
   discountType: string | null;
@@ -71,10 +74,14 @@ export function contractingInvoiceHtml(invoice: PrintInvoice, lang: 'ar' | 'en',
   };
 
   const itemized = invoice.pricingMode === 'ITEMIZED';
+  // Money on the paper is the invoice's own choice: an itemized invoice can
+  // still print its items with a quantity and a unit and no price, and then the
+  // customer sees the total without a price per line.
+  const showMoney = itemized && invoice.showItemPrices === true;
   const rows = invoice.lines
     .map((line) => {
       const name = line.description ?? line.itemName ?? '';
-      const money = itemized
+      const money = showMoney
         ? `<td class="num">${escapeHtml(line.unitPrice)}</td><td class="num">${escapeHtml(line.lineTotal)}</td>`
         : '';
       return `<tr>
@@ -87,7 +94,7 @@ export function contractingInvoiceHtml(invoice: PrintInvoice, lang: 'ar' | 'en',
     })
     .join('\n');
 
-  const head = itemized
+  const head = showMoney
     ? `<th>${t.item}</th><th>${t.quantity}</th><th>${t.unit}</th><th>${t.price}</th><th>${t.lineTotal}</th>`
     : `<th>${t.item}</th><th>${t.quantity}</th><th>${t.unit}</th>`;
   const firstHead = `<th>#</th>`;

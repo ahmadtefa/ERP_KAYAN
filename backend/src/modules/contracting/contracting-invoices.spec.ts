@@ -172,6 +172,30 @@ describe('posting the invoice closes the work in progress onto its own cost', ()
     $executeRaw: jest.fn(async () => 1),
   });
 
+  it('item prices stay off the customer copy unless the invoice asks for them', async () => {
+    const { service, inserts } = makeService();
+    jest.spyOn(service, 'get').mockResolvedValue(created);
+
+    await service.create(COMPANY, BRANCH, USER, {
+      contractId: CONTRACT,
+      invoiceDate: '2026-12-01',
+      pricingMode: 'ITEMIZED',
+      lines: [{ itemId: ITEM_A, quantity: '10', unitPrice: '100' }],
+    });
+    expect(inserts[0].sql.sql).toContain('"showItemPrices"');
+    expect((inserts[0].sql.values as unknown[])[8]).toBe(false);
+
+    inserts.length = 0;
+    await service.create(COMPANY, BRANCH, USER, {
+      contractId: CONTRACT,
+      invoiceDate: '2026-12-01',
+      pricingMode: 'ITEMIZED',
+      showItemPrices: true,
+      lines: [{ itemId: ITEM_A, quantity: '10', unitPrice: '100' }],
+    });
+    expect((inserts[0].sql.values as unknown[])[8]).toBe(true);
+  });
+
   it('takes the whole standing balance, and the entry balances', async () => {
     const { service, posted, prisma } = makeService({ standing: '4000' });
     const tx = postingTx();

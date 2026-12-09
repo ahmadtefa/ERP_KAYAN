@@ -59,6 +59,8 @@ export interface ContractingInvoiceInput {
   contractId?: string;
   invoiceDate?: string;
   pricingMode?: string;
+  /// Whether the customer's copy prints a price on each item. Off unless asked.
+  showItemPrices?: unknown;
   lumpAmount?: unknown;
   lumpTaxRate?: unknown;
   discountType?: string | null;
@@ -125,6 +127,11 @@ export class ContractingInvoicesService {
     if (pricingMode !== 'LUMP' && pricingMode !== 'ITEMIZED') {
       throw fieldRefusal('pricingMode', 'اختار طريقة التسعير: مبلغ إجمالي للمحطة أو سعر لكل بند.');
     }
+    // A separate decision from how the total is worked out: the station is sold
+    // as one job, so the customer's copy shows no item prices unless the
+    // invoice says so.
+    const showItemPrices =
+      input.showItemPrices === true || String(input.showItemPrices ?? '').trim().toLowerCase() === 'true';
     const rawLines = Array.isArray(input.lines) ? input.lines : [];
     if (rawLines.length === 0) {
       throw fieldRefusal('lines', 'الفاتورة لازم يكون فيها بند واحد على الأقل (الصنف والكمية والوحدة).');
@@ -137,11 +144,11 @@ export class ContractingInvoicesService {
       const id = randomUUID();
       await tx.$executeRaw(Prisma.sql`
         INSERT INTO "contracting_invoices" (
-          "id", "companyId", "branchId", "contractId", "customerId", "invoiceNumber", "invoiceDate", "pricingMode",
+          "id", "companyId", "branchId", "contractId", "customerId", "invoiceNumber", "invoiceDate", "pricingMode", "showItemPrices",
           "lumpAmount", "lumpTaxRate", "discountType", "discountPercent", "discountAmount",
           "subTotal", "taxAmount", "totalAmount", "notes", "createdBy")
         VALUES (${id}::uuid, ${companyId}::uuid, ${branchId}::uuid, ${contractId}::uuid, ${contract.customerId}::uuid,
-          ${invoiceNumber}, ${invoiceDate}::date, ${pricingMode},
+          ${invoiceNumber}, ${invoiceDate}::date, ${pricingMode}, ${showItemPrices},
           ${totals.lumpAmount.toFixed(4)}::numeric, ${totals.lumpTaxRate.toFixed(4)}::numeric,
           ${totals.discountType}, ${totals.discountPercent.toFixed(4)}::numeric, ${totals.discountAmount.toFixed(4)}::numeric,
           ${totals.subTotal.toFixed(4)}::numeric, ${totals.taxAmount.toFixed(4)}::numeric, ${totals.totalAmount.toFixed(4)}::numeric,
@@ -165,7 +172,7 @@ export class ContractingInvoicesService {
       action: 'CREATE',
       entity: 'contracting_invoices',
       entityId: created,
-      after: { contractId, pricingMode, totalAmount: totals.totalAmount.toFixed(2) },
+      after: { contractId, pricingMode, showItemPrices, totalAmount: totals.totalAmount.toFixed(2) },
     });
     return this.get(companyId, created);
   }
@@ -342,7 +349,8 @@ export class ContractingInvoicesService {
     await this.gate.require(companyId);
     const rows = await this.prisma.$queryRaw<{
       id: string; invoiceNumber: string; invoiceDate: Date; contractId: string; contractCode: string; titleAr: string;
-      customerId: string; customerName: string | null; pricingMode: string; lumpAmount: Prisma.Decimal; lumpTaxRate: Prisma.Decimal;
+      customerId: string; customerName: string | null; pricingMode: string; showItemPrices: boolean;
+      lumpAmount: Prisma.Decimal; lumpTaxRate: Prisma.Decimal;
       discountType: string | null; discountPercent: Prisma.Decimal; discountAmount: Prisma.Decimal;
       subTotal: Prisma.Decimal; taxAmount: Prisma.Decimal; totalAmount: Prisma.Decimal; wipClosed: Prisma.Decimal;
       status: string; journalEntryId: string | null; notes: string | null; postedAt: Date | null;
@@ -423,6 +431,7 @@ export class ContractingInvoicesService {
       customerId: invoice.customerId,
       customerName: invoice.customerName,
       pricingMode: invoice.pricingMode,
+      showItemPrices: Boolean(invoice.showItemPrices),
       lumpAmount: money(invoice.lumpAmount),
       lumpTaxRate: Number(invoice.lumpTaxRate),
       discountType: invoice.discountType,

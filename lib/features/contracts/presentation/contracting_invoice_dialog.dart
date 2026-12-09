@@ -65,6 +65,9 @@ class _ContractingInvoiceDialogState extends ConsumerState<_ContractingInvoiceDi
   final _notes = TextEditingController();
   final _lines = <_Line>[_Line()];
   String _pricingMode = 'LUMP';
+  // Whether the customer's copy prints a price on each item. Off by default:
+  // the station is sold as one job.
+  bool _showItemPrices = false;
   String? _discountType;
   List<Map<String, dynamic>> _items = const [];
   bool _loading = true;
@@ -128,6 +131,7 @@ class _ContractingInvoiceDialogState extends ConsumerState<_ContractingInvoiceDi
         'contractId': widget.contractId,
         'invoiceDate': _date.text.trim(),
         'pricingMode': _pricingMode,
+        'showItemPrices': _showItemPrices,
         if (_pricingMode == 'LUMP') 'lumpAmount': _lumpAmount.text.trim(),
         if (_pricingMode == 'LUMP' && _lumpTaxRate.text.trim().isNotEmpty) 'lumpTaxRate': _lumpTaxRate.text.trim(),
         if (_discountType != null) 'discountType': _discountType,
@@ -193,6 +197,17 @@ class _ContractingInvoiceDialogState extends ConsumerState<_ContractingInvoiceDi
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
+                  if (_pricingMode == 'ITEMIZED')
+                    SwitchListTile(
+                      key: const ValueKey('contracting-invoice-show-prices'),
+                      contentPadding: EdgeInsets.zero,
+                      value: _showItemPrices,
+                      onChanged: (value) => setState(() => _showItemPrices = value),
+                      title: Text(_arabic ? 'إظهار أسعار البنود للعميل' : 'Show item prices to the customer'),
+                      subtitle: Text(_arabic
+                          ? 'مقفول: العميل يشوف الكمية والوحدة والإجمالي بس'
+                          : 'Off: the customer sees quantities, units and the total only'),
+                    ),
                   if (_pricingMode == 'LUMP')
                     Row(
                       children: [

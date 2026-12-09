@@ -7,6 +7,7 @@ const lump: PrintInvoice = {
   titleAr: 'محطة مياه',
   customerName: 'شركة المياه',
   pricingMode: 'LUMP',
+  showItemPrices: false,
   lumpAmount: '9000.00',
   lumpTaxRate: 14,
   discountType: null,
@@ -42,6 +43,7 @@ describe('the supply and installation invoice as it prints', () => {
       {
         ...lump,
         pricingMode: 'ITEMIZED',
+        showItemPrices: true,
         subTotal: '1000.00',
         taxAmount: '140.00',
         totalAmount: '1140.00',
@@ -55,5 +57,28 @@ describe('the supply and installation invoice as it prints', () => {
     expect(html).toContain('100.00');
     expect(html).toContain('1000.00');
     expect(html).toContain('140.00');
+  });
+  it('an itemized invoice can keep its item prices off the customer copy', () => {
+    const html = contractingInvoiceHtml(
+      {
+        ...lump,
+        pricingMode: 'ITEMIZED',
+        showItemPrices: false,
+        subTotal: '1000.00',
+        taxAmount: '140.00',
+        totalAmount: '1140.00',
+        lines: [
+          { lineNumber: 1, description: 'كابل', itemName: 'كابل', quantity: '10.0000', unitName: 'متر', unitPrice: '100.00', lineTotal: '1000.00' },
+        ],
+      },
+      'ar',
+      false,
+    );
+    expect(html).toContain('كابل');
+    expect(html).toContain('<td class="num">10</td>');
+    expect(html).not.toContain('100.00');
+    expect(html).not.toContain('السعر');
+    expect(html).toContain('1000.00');
+    expect(html).toContain('1140.00');
   });
 });
