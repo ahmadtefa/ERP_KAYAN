@@ -27,6 +27,9 @@ export interface PrintInvoice {
   taxAmount: string;
   totalAmount: string;
   status: string;
+  /// The invoice's own note. It prints under the totals, the way the owner
+  /// writes it, and only when there is one.
+  notes: string | null;
   lines: {
     lineNumber: number;
     description: string | null;
@@ -71,6 +74,7 @@ export function contractingInvoiceHtml(invoice: PrintInvoice, lang: 'ar' | 'en',
     total: ar ? 'الإجمالي' : 'Total',
     signature: ar ? 'توقيع المستلم' : 'Received by',
     draft: ar ? 'مسودة - لم تُرحّل' : 'Draft - not posted',
+    notes: ar ? 'ملاحظات' : 'Notes',
   };
 
   const itemized = invoice.pricingMode === 'ITEMIZED';
@@ -114,6 +118,9 @@ export function contractingInvoiceHtml(invoice: PrintInvoice, lang: 'ar' | 'en',
        <tr><td>${t.tax}${taxRate}</td><td class="num">${escapeHtml(invoice.taxAmount)}</td></tr>
        <tr class="grand"><td>${t.total}</td><td class="num">${escapeHtml(invoice.totalAmount)}</td></tr>`;
 
+  const note = (invoice.notes ?? '').trim();
+  const notesBlock = note ? `<div class="notes"><h2>${t.notes}</h2><p>${escapeHtml(note)}</p></div>` : '';
+
   return `<!doctype html>
 <html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}">
 <head>
@@ -134,6 +141,9 @@ export function contractingInvoiceHtml(invoice: PrintInvoice, lang: 'ar' | 'en',
   .totals td { border: none; padding: 1.5mm 2mm; }
   .totals .grand td { font-weight: 700; border-top: 1px solid #999; }
   .draft { margin-top: 6mm; color: #a00; font-weight: 700; }
+  .notes { margin-top: 6mm; }
+  .notes h2 { font-size: 12pt; margin: 0 0 1.5mm; }
+  .notes p { margin: 0; white-space: pre-wrap; }
   .sign { margin-top: 14mm; display: flex; justify-content: space-between; font-size: 11pt; }
   .sign div { border-top: 1px solid #777; padding-top: 2mm; width: 60mm; }
   @media print { .no-print { display: none; } }
@@ -159,6 +169,7 @@ ${rows}
     </tbody>
   </table>
   ${invoice.status === 'DRAFT' ? `<div class="draft">${t.draft}</div>` : ''}
+  ${notesBlock}
   <div class="sign"><div>${t.signature}</div><div></div></div>
 </body>
 </html>`;

@@ -17,6 +17,7 @@ const lump: PrintInvoice = {
   taxAmount: '1260.00',
   totalAmount: '10260.00',
   status: 'POSTED',
+  notes: null,
   lines: [
     { lineNumber: 1, description: 'كابل', itemName: 'كابل', quantity: '20.0000', unitName: 'متر', unitPrice: '0.00', lineTotal: '0.00' },
     { lineNumber: 2, description: 'لوحة', itemName: 'لوحة', quantity: '2.0000', unitName: 'عدد', unitPrice: '0.00', lineTotal: '0.00' },
@@ -80,5 +81,18 @@ describe('the supply and installation invoice as it prints', () => {
     expect(html).not.toContain('السعر');
     expect(html).toContain('1000.00');
     expect(html).toContain('1140.00');
+  });
+  it('the invoice note prints under the totals, and only when there is one', () => {
+    const withNote = contractingInvoiceHtml(
+      { ...lump, notes: 'التركيب يوم 20 ديسمبر\nبعد إذن الموقع' },
+      'ar',
+      false,
+    );
+    expect(withNote).toContain('ملاحظات');
+    expect(withNote).toContain('التركيب يوم 20 ديسمبر');
+    expect(withNote).toContain('بعد إذن الموقع');
+
+    const without = contractingInvoiceHtml({ ...lump, notes: '   ' }, 'ar', false);
+    expect(without).not.toContain('ملاحظات');
   });
 });
