@@ -118,6 +118,11 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['contracts.manage', 'Create contracts, variations and retention releases', 'إنشاء العقود وأوامر التغيير وصرف المحتجز', 'sales'],
   ['contracts.claim.create', 'Prepare and cancel progress claims', 'إعداد المستخلصات وإلغاؤها', 'sales'],
   ['contracts.claim.approve', 'Approve progress claims and issue their invoices', 'اعتماد المستخلصات وإصدار فواتيرها', 'sales'],
+  // The contracting add-on («المقاولات»): its own codes, so the contract tab
+  // and the «توريد وتركيب» invoices can be given to one person without the rest.
+  ['contracting.read', 'View contracting work and station margins', 'عرض أعمال المقاولات وربح المحطة', 'sales'],
+  ['contracting.manage', 'Switch contracting on, link vouchers and create its invoices', 'تفعيل المقاولات وربط الأذون وإصدار فواتيرها', 'sales'],
+  ['contracting.invoice.post', 'Post supply and installation invoices', 'ترحيل فواتير التوريد والتركيب', 'sales'],
   ['installments.read', 'View customer installment plans', 'عرض خطط تقسيط العملاء', 'sales'],
   ['installments.manage', 'Create and change customer installment plans', 'إنشاء وتعديل خطط تقسيط العملاء', 'sales'],
   ['reports.vat-return.read', 'View VAT return', 'عرض إقرار ضريبة القيمة المضافة', 'reports'],

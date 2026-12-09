@@ -37,6 +37,9 @@ export interface PostingRequest {
     | 'CASH_VOUCHER'
     | 'CASH_TRANSFER'
     | 'STOCK_DOCUMENT'
+    /// A «فاتورة توريد وتركيب» from the contracting add-on: it sells the work
+    /// standing in work in progress and takes that work onto its own cost.
+    | 'CONTRACTING_INVOICE'
     | 'OPENING_BALANCE'
     | 'YEAR_END_CLOSE'
     | 'FIXED_ASSET'

@@ -2022,13 +2022,42 @@ export class StockDocumentsService {
             ? { accountId: accounts.inventory, debit: valueChange, description: 'Stock increase' }
             : { accountId: accounts.inventory, credit: valueChange.negated(), description: 'Stock decrease' },
         );
-        journalLines.push(
-          valueChange.greaterThan(0)
-            ? { accountId: accounts.inventoryDifference, credit: valueChange,
-                description: document.reason ?? 'Inventory difference', costCenterId: document.costCenterId }
-            : { accountId: accounts.inventoryDifference, debit: valueChange.negated(),
-                description: document.reason ?? 'Inventory difference', costCenterId: document.costCenterId },
-        );
+        // The contracting add-on's one hook. A voucher that belongs to a
+        // contract puts its counterpart in work in progress instead of the
+        // inventory-difference account; with the add-on off, or the voucher
+        // not linked to a contract, the push below is exactly what it always
+        // was.
+        const contracting = await this.contractingCounterpart(tx, companyId, document, valueChange);
+        if (contracting) {
+          journalLines.push(
+            valueChange.greaterThan(0)
+              ? { accountId: contracting.wipAccountId, credit: contracting.amount,
+                  description: document.reason ?? 'أعمال تحت التنفيذ', costCenterId: contracting.costCenterId }
+              : { accountId: contracting.wipAccountId, debit: contracting.amount,
+                  description: document.reason ?? 'أعمال تحت التنفيذ', costCenterId: contracting.costCenterId },
+          );
+          // Whatever the shelf moved by more than the station did stays a stock
+          // difference: the entry balances, and the station's cost is never
+          // quietly changed by a valuation the station did not cause.
+          const rest = valueChange.abs().minus(contracting.amount);
+          if (!rest.isZero()) {
+            journalLines.push(
+              rest.greaterThan(0)
+                ? { accountId: accounts.inventoryDifference, credit: rest,
+                    description: document.reason ?? 'Inventory difference', costCenterId: document.costCenterId }
+                : { accountId: accounts.inventoryDifference, debit: rest.negated(),
+                    description: document.reason ?? 'Inventory difference', costCenterId: document.costCenterId },
+            );
+          }
+        } else {
+          journalLines.push(
+            valueChange.greaterThan(0)
+              ? { accountId: accounts.inventoryDifference, credit: valueChange,
+                  description: document.reason ?? 'Inventory difference', costCenterId: document.costCenterId }
+              : { accountId: accounts.inventoryDifference, debit: valueChange.negated(),
+                  description: document.reason ?? 'Inventory difference', costCenterId: document.costCenterId },
+          );
+        }
 
         journal = await this.posting.post(tx, {
           companyId,
@@ -2075,6 +2104,82 @@ export class StockDocumentsService {
     }, { maxWait: 10000, timeout: 30000 });
 
     return this.findOne(companyId, id, mayReadCost, voucherBranchId);
+  }
+
+  /**
+   * The contracting add-on's one hook, in the place that already decides where
+   * a stock movement's counterpart goes.
+   *
+   * An issue against a contract takes the material's value to work in progress,
+   * on the contract's own cost centre, instead of to the inventory-difference
+   * account: the material did not go missing, it went to a station. A receipt
+   * against a contract comes back at the cost the material was issued at on
+   * that contract, and never takes the contract's balance below zero; what is
+   * left over stays on inventory differences, because that part is a stock
+   * difference and not the station's cost.
+   *
+   * With the add-on off, or the voucher not linked, this answers null and the
+   * posting is exactly what it always was.
+   */
+  private async contractingCounterpart(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    document: { id: string; voucherKind: string | null },
+    valueChange: Prisma.Decimal,
+  ): Promise<{ wipAccountId: string; amount: Prisma.Decimal; costCenterId: string } | null> {
+    if (!document.voucherKind || !['ISSUE', 'RECEIPT'].includes(document.voucherKind)) return null;
+    const rows = await tx.$queryRaw<{
+      enabled: boolean; wipAccountId: string | null; contractId: string; costCenterId: string | null;
+    }[]>(Prisma.sql`
+      SELECT a."enabled", a."wipAccountId", k."contractId", c."costCenterId"
+        FROM "contracting_stock_links" k
+        JOIN "contracting_addon" a ON a."companyId" = k."companyId"
+        JOIN contracts c ON c.id = k."contractId" AND c."companyId" = k."companyId"
+       WHERE k."stockDocumentId" = ${document.id}::uuid AND k."companyId" = ${companyId}::uuid`);
+    const link = rows[0];
+    if (!link || link.enabled !== true || !link.wipAccountId || !link.costCenterId) return null;
+    const value = valueChange.abs();
+    if (value.isZero()) return null;
+    if (document.voucherKind === 'ISSUE') {
+      return { wipAccountId: link.wipAccountId, amount: value, costCenterId: link.costCenterId };
+    }
+
+    // A receipt: what the material cost when it was issued to this contract.
+    const issued = await tx.$queryRaw<{ itemId: string; quantity: Prisma.Decimal; cost: Prisma.Decimal }[]>(Prisma.sql`
+      SELECT l."itemId", SUM(ABS(l."quantity")) AS quantity, SUM(ABS(l."totalCost")) AS cost
+        FROM "contracting_stock_links" k
+        JOIN stock_documents d ON d.id = k."stockDocumentId" AND d."voucherKind" = 'ISSUE'
+        JOIN stock_document_lines l ON l."documentId" = d.id
+       WHERE k."companyId" = ${companyId}::uuid AND k."contractId" = ${link.contractId}::uuid
+       GROUP BY l."itemId"`);
+    const unitCosts = new Map<string, Prisma.Decimal>();
+    for (const row of issued) {
+      const quantity = new Prisma.Decimal(row.quantity);
+      if (quantity.isZero()) continue;
+      unitCosts.set(row.itemId, new Prisma.Decimal(row.cost).div(quantity));
+    }
+    if (unitCosts.size === 0) return null;
+    const lines = await tx.$queryRaw<{ itemId: string; quantity: Prisma.Decimal }[]>(Prisma.sql`
+      SELECT "itemId", SUM(ABS("quantity")) AS quantity FROM stock_document_lines
+       WHERE "documentId" = ${document.id}::uuid GROUP BY "itemId"`);
+    let issuedCost = new Prisma.Decimal(0);
+    for (const line of lines) {
+      const unit = unitCosts.get(line.itemId);
+      if (!unit) continue;
+      issuedCost = issuedCost.plus(unit.mul(new Prisma.Decimal(line.quantity)));
+    }
+    if (issuedCost.lessThanOrEqualTo(0)) return null;
+    const balance = await tx.$queryRaw<{ balance: Prisma.Decimal }[]>(Prisma.sql`
+      SELECT COALESCE(SUM(l.debit - l.credit), 0) AS balance
+        FROM journal_lines l JOIN journal_entries e ON e.id = l."journalEntryId"
+       WHERE e."companyId" = ${companyId}::uuid AND e.status = 'POSTED'
+         AND l."accountId" = ${link.wipAccountId}::uuid AND l."costCenterId" = ${link.costCenterId}::uuid`);
+    const standing = new Prisma.Decimal(balance[0]?.balance ?? 0);
+    if (standing.lessThanOrEqualTo(0)) return null;
+    const amount = issuedCost.toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+    const capped = amount.greaterThan(standing) ? standing : amount;
+    if (capped.lessThanOrEqualTo(0)) return null;
+    return { wipAccountId: link.wipAccountId, amount: capped, costCenterId: link.costCenterId };
   }
 
   /** Reverses a posted document: opposite movements, and the entry mirror. */
