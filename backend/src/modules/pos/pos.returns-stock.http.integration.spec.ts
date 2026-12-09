@@ -379,4 +379,31 @@ const vmLacksDynamicImport = !(
     expect(await returnMovements()).toHaveLength(1);
     expect(await balance(WH_SHOP)).toBe(2);
   });
+
+  it('9. registering a till gives it a store of its own, without being asked for one', async () => {
+    const res = await fetch(`${base}/api/v1/pos/devices`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: 'POS-02', nameAr: 'كاشير 2', nameEn: 'Till 2', cashAccountId: CASH, branchId: BRANCH }),
+    });
+    const body = await res.json();
+    expect(res.status).toBe(201);
+    const device = body.device ?? body;
+    expect(device.warehouseId).toBeTruthy();
+    // Its own shelf, never the office's: the first warehouse in the company is
+    // HAYAN, and a till registered without naming one must not land there.
+    expect(device.warehouseId).not.toBe(WH_HAYAN);
+    expect(device.warehouseId).not.toBe(WH_SHOP);
+    const shelf = await db.query<{ code: string; nameAr: string; branchId: string }>(
+      `SELECT code, "nameAr", "branchId" FROM warehouses WHERE id = $1`,
+      [device.warehouseId],
+    );
+    expect(shelf.rows[0].code).toBe('POS-02');
+    expect(shelf.rows[0].nameAr).toContain('كاشير 2');
+    expect(shelf.rows[0].branchId).toBe(BRANCH);
+    // And the shelf it sells from is the one it was told about.
+    const grants = await db.query(`SELECT "canReceive" FROM user_warehouse_access WHERE "userId" = $1 AND "warehouseId" = $2`,
+      [device.userId, device.warehouseId]);
+    expect(grants.rows).toHaveLength(1);
+  });
 });

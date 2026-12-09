@@ -191,30 +191,17 @@ class _PosDevicesScreenState extends ConsumerState<PosDevicesScreen> {
   Future<void> _register() async {
     final client = ref.read(apiClientProvider);
     final arabic = _arabic;
-    List<Json> warehouses;
     List<Json> accounts;
     try {
-      warehouses = await client.getList('/inventory/warehouses');
       accounts = await client.getList('/cash/accounts');
     } catch (error) {
       if (mounted) await showAppError(context, error);
       return;
     }
     if (!mounted) return;
-    final usableWarehouses = warehouses
-        .where((row) => flag(row, 'isActive', fallback: true))
-        .toList(growable: false);
-    if (usableWarehouses.isEmpty) {
-      if (mounted) {
-        showMessage(
-          context,
-          arabic
-              ? 'مفيش مخزن متاح. اعمل مخزن الأول من شاشة المخازن، وبعدين سجّل الجهاز.'
-              : 'No warehouse is available. Create one from the warehouses screen, then register the till.',
-        );
-      }
-      return;
-    }
+    // No warehouse is chosen here any more: registering a till creates the till
+    // its own store in the same step, so the office never has to remember to
+    // make one first, and a till can never be pointed at the shop's own shelf.
     // The server sends the kind in lower case ("cash", "bank"); comparing it as it
     // arrives with "CASH" hid every cash box and told the administrator to create
     // one that was already there.
@@ -266,18 +253,10 @@ class _PosDevicesScreenState extends ConsumerState<PosDevicesScreen> {
       ),
       FieldSpec('nameAr', arabic ? 'الاسم (عربي)' : 'Name (Arabic)', required: true),
       FieldSpec('nameEn', arabic ? 'الاسم (إنجليزي)' : 'Name (English)', required: true),
-      FieldSpec(
-        'warehouseId',
-        arabic ? 'المخزن' : 'Warehouse',
-        kind: FieldKind.select,
-        required: true,
-        searchable: true,
-        section: arabic ? 'البيع والتحصيل' : 'Selling and banking',
-        helper: arabic
-            ? 'الجهاز بيبيع من رف المخزن ده، ومخزن واحد لجهاز واحد.'
-            : 'The till sells from this shelf; one till per shelf.',
-        options: [for (final row in usableWarehouses) optionOf(row)],
-      ),
+      // The till's own store is made by the server when it is registered, named
+      // after the till, and it sells from that shelf and no other. Nothing to
+      // pick here: the person registering a machine should not have to think
+      // about shelves at all.
       FieldSpec(
         'cashAccountId',
         arabic ? 'الخزنة' : 'Cash box',

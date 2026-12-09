@@ -438,6 +438,12 @@ export function pglitePrisma(db: PgliteLike) {
     approvalPolicy: {
       levels: { model: 'approvalLevel', table: 'approval_levels', foreignKey: 'policyId' },
     },
+    // A role is created with its permissions in one nested write, which is how
+    // the first till's role comes into being.
+    role: {
+      rolePermissions: { model: 'rolePermission', table: 'role_permissions', foreignKey: 'roleId' },
+      users: { model: 'userRole', table: 'user_roles', foreignKey: 'roleId' },
+    },
   };
 
   /// The relations the posting walks. Prisma loads them with a second query;
