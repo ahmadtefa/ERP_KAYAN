@@ -267,6 +267,21 @@ async function main() {
   ).rows[0];
   check('the audit trail survives', auditRow.n === 1);
 
+  // The catalogue pass writes with the current Prisma client, and that client
+  // carries the delta-sync revision the tills read. Apply just that migration
+  // first: the checks below count the RBAC catalogue, and the migrations after
+  // it fill in grants of their own that would change the numbers being checked.
+  const SYNC = '20261209190000_pos_sync_changes';
+  await client.query('BEGIN');
+  try {
+    await client.query(fs.readFileSync(path.join(MIGRATIONS, SYNC, 'migration.sql'), 'utf8'));
+    await client.query('INSERT INTO "_upgrade_check" (name) VALUES ($1)', [SYNC]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw new Error(`Migration ${SYNC} failed: ${error.message}`);
+  }
+
   // ── the catalogue pass ───────────────────────────────────────────────────
   const seed = spawnSync(
     'npx',

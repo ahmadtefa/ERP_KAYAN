@@ -9,8 +9,8 @@
 //  * Every table has created/updated audit fields and a soft-delete marker.
 
 generator client {
-  provider        = "prisma-client-js"
-  engineType        = "client"
+  provider   = "prisma-client-js"
+  engineType = "client"
 }
 
 datasource db {
@@ -21,22 +21,22 @@ datasource db {
 // ---------------------------------------------------------------- tenancy
 
 model Company {
-  id       String @id @default(uuid()) @db.Uuid
-  code     String @unique
+  id       String  @id @default(uuid()) @db.Uuid
+  code     String  @unique
   nameEn   String
   nameAr   String
   taxId    String? // Egyptian Tax Registration Number
-  currency String @default("EGP") @db.VarChar(3)
-  timezone String @default("Africa/Cairo")
+  currency String  @default("EGP") @db.VarChar(3)
+  timezone String  @default("Africa/Cairo")
 
   // Company profile: contact details shown on reports and documents.
-  phone   String?
-  email   String?
-  address String?
+  phone                  String?
+  email                  String?
+  address                String?
   commercialRegistration String?
-  addressEn String?
-  addressAr String?
-  logoPath String?
+  addressEn              String?
+  addressAr              String?
+  logoPath               String?
 
   // The company logo, stored in the database so a full backup carries it and
   // no file permissions on the server can lose it. Optional at all times:
@@ -57,57 +57,57 @@ model Company {
   updatedBy String?
   deletedAt DateTime?
 
-  branches      Branch[]
+  branches        Branch[]
   pluginCompanies PluginCompany[]
-  users         User[]
-  accounts      Account[]
-  budgets       Budget[]
-  journalEntry  JournalEntry[]
-  roles         Role[]
-  userRoles     UserRole[]
-  auditLogs     AuditLog[]
+  users           User[]
+  accounts        Account[]
+  budgets         Budget[]
+  journalEntry    JournalEntry[]
+  roles           Role[]
+  userRoles       UserRole[]
+  auditLogs       AuditLog[]
 
-  customers        Customer[]
-  suppliers        Supplier[]
-  itemCategories   ItemCategory[]
-  costCenters      CostCenter[]
-  settings         CompanySetting?
-  cashAccounts     CashAccount[]
-  cashVouchers     CashVoucher[]
-  cashTransfers    CashTransfer[]
-  reconciliations  BankReconciliation[]
-  openingBalances  OpeningBalance[]
-  fixedAssets      FixedAsset[]
-  depreciationRuns DepreciationRun[]
-  stockDocuments   StockDocument[]
-  stockTransfers   StockTransfer[]
-  backupRuns       BackupRun[]
-  items            Item[]
-  stockBalances    StockBalance[]
-  stockMovements   StockMovement[]
-  salesInvoices    SalesInvoice[]
-  purchaseInvoices PurchaseInvoice[]
-  fiscalPeriods FiscalPeriod[]
-  quotations    Quotation[]
-  quotationTermTemplates QuotationTermTemplate[]
+  customers                Customer[]
+  suppliers                Supplier[]
+  itemCategories           ItemCategory[]
+  costCenters              CostCenter[]
+  settings                 CompanySetting?
+  cashAccounts             CashAccount[]
+  cashVouchers             CashVoucher[]
+  cashTransfers            CashTransfer[]
+  reconciliations          BankReconciliation[]
+  openingBalances          OpeningBalance[]
+  fixedAssets              FixedAsset[]
+  depreciationRuns         DepreciationRun[]
+  stockDocuments           StockDocument[]
+  stockTransfers           StockTransfer[]
+  backupRuns               BackupRun[]
+  items                    Item[]
+  stockBalances            StockBalance[]
+  stockMovements           StockMovement[]
+  salesInvoices            SalesInvoice[]
+  purchaseInvoices         PurchaseInvoice[]
+  fiscalPeriods            FiscalPeriod[]
+  quotations               Quotation[]
+  quotationTermTemplates   QuotationTermTemplate[]
   quotationColumnTemplates QuotationColumnTemplate[]
 
-  warehouses     Warehouse[]
-  storageLocations StorageLocation[]
-  itemBatches    ItemBatch[]
-  itemCostHistory ItemCostHistory[]
+  warehouses            Warehouse[]
+  storageLocations      StorageLocation[]
+  itemBatches           ItemBatch[]
+  itemCostHistory       ItemCostHistory[]
   itemWarehouseSettings ItemWarehouseSetting[]
-  notifications  Notification[]
-  notificationSettings NotificationSetting[]
-  printPriceSettings   PrintPriceSetting[]
-  approvalPolicies     ApprovalPolicy[]
-  approvalDecisions    ApprovalDecision[]
-  warehouseBalances   WarehouseStockBalance[]
-  stockTakeSessions   StockTakeSession[]
-  userWarehouseAccess UserWarehouseAccess[]
-  priceLists     PriceList[]
-  purchaseOrders PurchaseOrder[]
-  salesOrders    SalesOrder[]
+  notifications         Notification[]
+  notificationSettings  NotificationSetting[]
+  printPriceSettings    PrintPriceSetting[]
+  approvalPolicies      ApprovalPolicy[]
+  approvalDecisions     ApprovalDecision[]
+  warehouseBalances     WarehouseStockBalance[]
+  stockTakeSessions     StockTakeSession[]
+  userWarehouseAccess   UserWarehouseAccess[]
+  priceLists            PriceList[]
+  purchaseOrders        PurchaseOrder[]
+  salesOrders           SalesOrder[]
 
   userProfilePhotos UserProfilePhoto[]
   itemImages        ItemImage[]
@@ -121,8 +121,8 @@ enum BranchKind {
 }
 
 model Branch {
-  id        String @id @default(uuid()) @db.Uuid
-  companyId String @db.Uuid
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @db.Uuid
   code      String
   nameEn    String
   nameAr    String
@@ -146,29 +146,29 @@ model Branch {
   userBranches UserBranch[]
   journalEntry JournalEntry[]
 
-  stockBalances    StockBalance[]
-  stockMovements   StockMovement[]
-  salesInvoices    SalesInvoice[]
-  purchaseInvoices PurchaseInvoice[]
-  cashAccounts     CashAccount[]
-  cashVouchers     CashVoucher[]
-  cashTransfers    CashTransfer[]
-  openingBalances  OpeningBalance[]
-  fixedAssets      FixedAsset[]
-  depreciationRuns DepreciationRun[]
-  stockDocuments   StockDocument[]
-  transfersOut     StockTransfer[] @relation("StockTransferSourceBranch")
-  transfersIn      StockTransfer[] @relation("StockTransferDestinationBranch")
-  warehouses       Warehouse[]
-  storageLocations StorageLocation[]
-  itemBatches      ItemBatch[]
-  itemCostHistory  ItemCostHistory[]
-  notifications    Notification[]
+  stockBalances     StockBalance[]
+  stockMovements    StockMovement[]
+  salesInvoices     SalesInvoice[]
+  purchaseInvoices  PurchaseInvoice[]
+  cashAccounts      CashAccount[]
+  cashVouchers      CashVoucher[]
+  cashTransfers     CashTransfer[]
+  openingBalances   OpeningBalance[]
+  fixedAssets       FixedAsset[]
+  depreciationRuns  DepreciationRun[]
+  stockDocuments    StockDocument[]
+  transfersOut      StockTransfer[]         @relation("StockTransferSourceBranch")
+  transfersIn       StockTransfer[]         @relation("StockTransferDestinationBranch")
+  warehouses        Warehouse[]
+  storageLocations  StorageLocation[]
+  itemBatches       ItemBatch[]
+  itemCostHistory   ItemCostHistory[]
+  notifications     Notification[]
   warehouseBalances WarehouseStockBalance[]
   stockTakeSessions StockTakeSession[]
-  purchaseOrders   PurchaseOrder[]
-  salesOrders      SalesOrder[]
-  quotations       Quotation[]
+  purchaseOrders    PurchaseOrder[]
+  salesOrders       SalesOrder[]
+  quotations        Quotation[]
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -179,17 +179,17 @@ model Branch {
 // ------------------------------------------------------- users & security
 
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  companyId    String    @db.Uuid
+  id           String  @id @default(uuid()) @db.Uuid
+  companyId    String  @db.Uuid
   username     String
   email        String?
   fullNameEn   String
   fullNameAr   String
   passwordHash String // Argon2id. Never stores a plain or reversible value.
-  isActive     Boolean   @default(true)
-  isSuperAdmin Boolean   @default(false)
+  isActive     Boolean @default(true)
+  isSuperAdmin Boolean @default(false)
   /// Increment to revoke every already-issued access token for this user.
-  tokenVersion Int       @default(0)
+  tokenVersion Int     @default(0)
 
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
@@ -206,15 +206,15 @@ model User {
   updatedBy String?
   deletedAt DateTime?
 
-  company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  userRoles    UserRole[]
+  company         Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  userRoles       UserRole[]
   userPermissions UserPermission[]
   warehouseAccess UserWarehouseAccess[]
-  branches     UserBranch[]
-  refreshToken RefreshToken[]
-  auditLogs    AuditLog[]
-  journalEntry JournalEntry[]   @relation("JournalCreatedBy")
-  profilePhoto UserProfilePhoto?
+  branches        UserBranch[]
+  refreshToken    RefreshToken[]
+  auditLogs       AuditLog[]
+  journalEntry    JournalEntry[]        @relation("JournalCreatedBy")
+  profilePhoto    UserProfilePhoto?
 
   @@unique([companyId, username])
   @@unique([companyId, email])
@@ -238,12 +238,12 @@ model UserProfilePhoto {
 }
 
 model Role {
-  id        String  @id @default(uuid()) @db.Uuid
-  companyId String? @db.Uuid // null = system role available to all companies
-  code      String
-  nameEn    String
-  nameAr    String
-  isSystem  Boolean @default(false)
+  id            String  @id @default(uuid()) @db.Uuid
+  companyId     String? @db.Uuid // null = system role available to all companies
+  code          String
+  nameEn        String
+  nameAr        String
+  isSystem      Boolean @default(false)
   /// What the role is for, in the language the administrator reads.
   descriptionEn String?
   descriptionAr String?
@@ -257,7 +257,7 @@ model Role {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company         Company?          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company         Company?         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   rolePermissions RolePermission[]
   userRoles       UserRole[]
 
@@ -266,11 +266,11 @@ model Role {
 }
 
 model Permission {
-  id       String @id @default(uuid()) @db.Uuid
-  code     String @unique // e.g. "accounting.journal.post"
-  nameEn   String
-  nameAr   String
-  module   String
+  id              String           @id @default(uuid()) @db.Uuid
+  code            String           @unique // e.g. "accounting.journal.post"
+  nameEn          String
+  nameAr          String
+  module          String
   rolePermissions RolePermission[]
   userPermissions UserPermission[]
 
@@ -279,8 +279,11 @@ model Permission {
 
 /// Extra permissions granted to one user on top of their roles.
 model UserPermission {
-  userId       String @db.Uuid
-  permissionId String @db.Uuid
+  /// Revision of the delta sync the till pulls (`GET /pos/changes`):
+  /// the row is sent to a machine that holds an older revision.
+  syncRev      BigInt   @default(0)
+  userId       String   @db.Uuid
+  permissionId String   @db.Uuid
   /// An explicit deny that beats every role: deny wins over allow.
   isDenied     Boolean  @default(false)
   /// Why this person was given or refused this permission.
@@ -295,6 +298,9 @@ model UserPermission {
 }
 
 model RolePermission {
+  /// Revision of the delta sync the till pulls (`GET /pos/changes`):
+  /// the row is sent to a machine that holds an older revision.
+  syncRev      BigInt @default(0)
   roleId       String @db.Uuid
   permissionId String @db.Uuid
 
@@ -306,6 +312,9 @@ model RolePermission {
 }
 
 model UserRole {
+  /// Revision of the delta sync the till pulls (`GET /pos/changes`):
+  /// the row is sent to a machine that holds an older revision.
+  syncRev   BigInt  @default(0)
   userId    String  @db.Uuid
   roleId    String  @db.Uuid
   companyId String  @db.Uuid
@@ -333,12 +342,12 @@ model UserBranch {
 
 /// Refresh tokens are stored hashed so a database leak cannot be replayed.
 model RefreshToken {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
-  tokenHash String   @unique
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -362,17 +371,17 @@ enum AccountCodeScheme {
 }
 
 model Account {
-  id          String      @id @default(uuid()) @db.Uuid
-  companyId   String      @db.Uuid
-  code        String
-  nameEn      String
-  nameAr      String
-  type        AccountType
-  parentId    String?     @db.Uuid
-  isPostable  Boolean     @default(true)
-  isActive    Boolean     @default(true)
-  currency    String?     @db.VarChar(3)
-  description String?
+  id            String         @id @default(uuid()) @db.Uuid
+  companyId     String         @db.Uuid
+  code          String
+  nameEn        String
+  nameAr        String
+  type          AccountType
+  parentId      String?        @db.Uuid
+  isPostable    Boolean        @default(true)
+  isActive      Boolean        @default(true)
+  currency      String?        @db.VarChar(3)
+  description   String?
   /// Where this account's cash movements belong in the cash-flow statement
   /// (IAS 7). Null means nobody has classified it yet; the statement then
   /// shows the movement under "unclassified" instead of guessing.
@@ -384,17 +393,17 @@ model Account {
   updatedBy String?
   deletedAt DateTime?
 
-  company  Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  parent   Account? @relation("AccountTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children Account[] @relation("AccountTree")
-  lines    JournalLine[]
-  cashAccounts     CashAccount[]
-  voucherCounter   CashVoucher[]   @relation("VoucherCounterAccount")
-  openingLines     OpeningBalanceLine[]
-  budgets          Budget[]        @relation("BudgetAccount")
-  fixedAssetsAsAsset       FixedAsset[] @relation("AssetCostAccount")
-  fixedAssetsAsAccumulated FixedAsset[] @relation("AssetAccumulatedAccount")
-  fixedAssetsAsExpense     FixedAsset[] @relation("AssetExpenseAccount")
+  company                  Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  parent                   Account?             @relation("AccountTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children                 Account[]            @relation("AccountTree")
+  lines                    JournalLine[]
+  cashAccounts             CashAccount[]
+  voucherCounter           CashVoucher[]        @relation("VoucherCounterAccount")
+  openingLines             OpeningBalanceLine[]
+  budgets                  Budget[]             @relation("BudgetAccount")
+  fixedAssetsAsAsset       FixedAsset[]         @relation("AssetCostAccount")
+  fixedAssetsAsAccumulated FixedAsset[]         @relation("AssetAccumulatedAccount")
+  fixedAssetsAsExpense     FixedAsset[]         @relation("AssetExpenseAccount")
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -436,8 +445,8 @@ model JournalEntry {
 
   /// Total debits and credits are stored denormalised so reports never have
   /// to re-aggregate the lines, and a database constraint can assert balance.
-  totalDebit  Decimal       @db.Decimal(19, 4)
-  totalCredit Decimal       @db.Decimal(19, 4)
+  totalDebit  Decimal @db.Decimal(19, 4)
+  totalCredit Decimal @db.Decimal(19, 4)
 
   reversalOfId String?   @db.Uuid
   postedAt     DateTime?
@@ -446,9 +455,9 @@ model JournalEntry {
   /// The business document this entry came from: SALES_INVOICE, CASH_VOUCHER,
   /// OPENING_BALANCE and so on, with its id and its number. A manual entry has
   /// none. This is what makes a ledger line traceable back to its document.
-  sourceType   String?   @db.VarChar(32)
-  sourceId     String?   @db.Uuid
-  sourceNumber String?   @db.VarChar(64)
+  sourceType   String? @db.VarChar(32)
+  sourceId     String? @db.Uuid
+  sourceNumber String? @db.VarChar(64)
 
   /// Who asked for the entry to be looked at, and who agreed to it. Kept
   /// separately from createdBy so a segregation-of-duties rule can be checked
@@ -461,16 +470,16 @@ model JournalEntry {
   cancelledBy  String?   @db.Uuid
   cancelReason String?
 
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  createdBy String?   @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String?  @db.Uuid
 
-  company    Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch     Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  createdByUser User?       @relation("JournalCreatedBy", fields: [createdBy], references: [id])
-  reversalOf JournalEntry?  @relation("Reversal", fields: [reversalOfId], references: [id])
-  reversals  JournalEntry[] @relation("Reversal")
-  lines      JournalLine[]
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdByUser User?          @relation("JournalCreatedBy", fields: [createdBy], references: [id])
+  reversalOf    JournalEntry?  @relation("Reversal", fields: [reversalOfId], references: [id])
+  reversals     JournalEntry[] @relation("Reversal")
+  lines         JournalLine[]
 
   @@unique([companyId, entryNumber])
   @@index([companyId, entryDate])
@@ -490,9 +499,9 @@ model JournalLine {
   description    String?
   costCenterId   String? @db.Uuid
 
-  entry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
-  account Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  entry       JournalEntry            @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account     Account                 @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  costCenter  CostCenter?             @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   allocations JournalLineAllocation[]
 
   @@unique([journalEntryId, lineNumber])
@@ -521,15 +530,15 @@ enum CostCenterType {
 /// service, and the self-relation is restricted at the database level so a
 /// parent cannot be deleted while a child still points at it.
 model CostCenter {
-  id        String  @id @default(uuid()) @db.Uuid
-  companyId String  @db.Uuid
+  id        String         @id @default(uuid()) @db.Uuid
+  companyId String         @db.Uuid
   code      String
   nameEn    String
   nameAr    String
   type      CostCenterType @default(DEPARTMENT)
-  isActive  Boolean @default(true)
+  isActive  Boolean        @default(true)
 
-  parentId String? @db.Uuid
+  parentId String?      @db.Uuid
   parent   CostCenter?  @relation("CostCenterHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
   children CostCenter[] @relation("CostCenterHierarchy")
 
@@ -544,16 +553,16 @@ model CostCenter {
   updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company         Company                @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  lines           JournalLine[]
-  allocations     JournalLineAllocation[]
-  salesLines      SalesInvoiceLine[]
-  purchaseLines   PurchaseInvoiceLine[]
-  cashVouchers    CashVoucher[]    @relation("VoucherCostCenter")
-  budgets         Budget[]         @relation("CostCenterBudgets")
-  fixedAssets     FixedAsset[]
-  stockDocuments  StockDocument[]  @relation("StockDocumentCostCenter")
-  stockMovements  StockMovement[]
+  company        Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  lines          JournalLine[]
+  allocations    JournalLineAllocation[]
+  salesLines     SalesInvoiceLine[]
+  purchaseLines  PurchaseInvoiceLine[]
+  cashVouchers   CashVoucher[]           @relation("VoucherCostCenter")
+  budgets        Budget[]                @relation("CostCenterBudgets")
+  fixedAssets    FixedAsset[]
+  stockDocuments StockDocument[]         @relation("StockDocumentCostCenter")
+  stockMovements StockMovement[]
 
   @@unique([companyId, code])
   @@index([companyId, isActive])
@@ -568,9 +577,9 @@ model CostCenter {
 /// keeps a report from counting the same amount twice. The service enforces
 /// that the amounts add up to the line amount exactly, at the ledger's scale.
 model JournalLineAllocation {
-  id            String @id @default(uuid()) @db.Uuid
-  journalLineId String @db.Uuid
-  costCenterId  String @db.Uuid
+  id            String  @id @default(uuid()) @db.Uuid
+  journalLineId String  @db.Uuid
+  costCenterId  String  @db.Uuid
   amount        Decimal @db.Decimal(19, 4)
 
   createdAt DateTime @default(now())
@@ -582,7 +591,6 @@ model JournalLineAllocation {
   @@index([costCenterId])
   @@map("journal_line_allocations")
 }
-
 
 // ------------------------------------------------------------- fixed assets
 
@@ -612,20 +620,20 @@ enum DepreciationMethod {
 /// of AssetDepreciation rows, and both must agree with the ledger accounts
 /// named on the asset — the summary report checks exactly that.
 model FixedAsset {
-  id            String @id @default(uuid()) @db.Uuid
-  companyId     String @db.Uuid
-  branchId      String @db.Uuid
-  code          String
-  nameEn        String
-  nameAr        String
-  description   String?
-  category      String? @db.VarChar(60)
-  purchaseDate  DateTime @db.Date
-  inServiceDate DateTime @db.Date
+  id                    String   @id @default(uuid()) @db.Uuid
+  companyId             String   @db.Uuid
+  branchId              String   @db.Uuid
+  code                  String
+  nameEn                String
+  nameAr                String
+  description           String?
+  category              String?  @db.VarChar(60)
+  purchaseDate          DateTime @db.Date
+  inServiceDate         DateTime @db.Date
   /// Where it came from, when the documents exist. Kept as plain references:
   /// the register must also hold assets bought before this system did.
-  supplierId        String? @db.Uuid
-  purchaseInvoiceId String? @db.Uuid
+  supplierId            String?  @db.Uuid
+  purchaseInvoiceId     String?  @db.Uuid
   /// The exact purchase line this asset was capitalised from, when it
   /// was. Together with purchaseQuantity it bounds what may be
   /// capitalised from one line: never more cost or units than the
@@ -633,23 +641,23 @@ model FixedAsset {
   purchaseInvoiceLineId String?  @db.Uuid
   purchaseQuantity      Decimal? @db.Decimal(19, 4)
 
-  cost             Decimal @db.Decimal(19, 4)
-  salvageValue     Decimal @default(0) @db.Decimal(19, 4)
+  cost             Decimal            @db.Decimal(19, 4)
+  salvageValue     Decimal            @default(0) @db.Decimal(19, 4)
   usefulLifeMonths Int
   method           DepreciationMethod @default(STRAIGHT_LINE)
 
-  assetAccountId       String @db.Uuid
-  accumulatedAccountId String @db.Uuid
-  expenseAccountId     String @db.Uuid
+  assetAccountId       String  @db.Uuid
+  accumulatedAccountId String  @db.Uuid
+  expenseAccountId     String  @db.Uuid
   costCenterId         String? @db.Uuid
   location             String?
 
-  status FixedAssetStatus @default(DRAFT)
+  status                    FixedAssetStatus @default(DRAFT)
   /// The acquisition entry (Dr asset / Cr funding), written at activation.
-  acquisitionJournalEntryId String? @db.Uuid
-  disposalDate              DateTime? @db.Date
-  disposalProceeds          Decimal? @db.Decimal(19, 4)
-  disposalJournalEntryId    String? @db.Uuid
+  acquisitionJournalEntryId String?          @db.Uuid
+  disposalDate              DateTime?        @db.Date
+  disposalProceeds          Decimal?         @db.Decimal(19, 4)
+  disposalJournalEntryId    String?          @db.Uuid
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -657,13 +665,13 @@ model FixedAsset {
   updatedBy String?
   deletedAt DateTime?
 
-  company     Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch      Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  assetAccount       Account @relation("AssetCostAccount", fields: [assetAccountId], references: [id], onDelete: Restrict)
-  accumulatedAccount Account @relation("AssetAccumulatedAccount", fields: [accumulatedAccountId], references: [id], onDelete: Restrict)
-  expenseAccount     Account @relation("AssetExpenseAccount", fields: [expenseAccountId], references: [id], onDelete: Restrict)
-  costCenter  CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
-  depreciations AssetDepreciation[]
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch             Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  assetAccount       Account             @relation("AssetCostAccount", fields: [assetAccountId], references: [id], onDelete: Restrict)
+  accumulatedAccount Account             @relation("AssetAccumulatedAccount", fields: [accumulatedAccountId], references: [id], onDelete: Restrict)
+  expenseAccount     Account             @relation("AssetExpenseAccount", fields: [expenseAccountId], references: [id], onDelete: Restrict)
+  costCenter         CostCenter?         @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  depreciations      AssetDepreciation[]
 
   @@unique([companyId, code])
   @@index([companyId, status])
@@ -673,26 +681,26 @@ model FixedAsset {
 /// One monthly depreciation run: one journal entry, one row per asset.
 /// Reviewing a run shows exactly which assets it charged and by how much.
 model DepreciationRun {
-  id          String @id @default(uuid()) @db.Uuid
-  companyId   String @db.Uuid
-  branchId    String @db.Uuid
-  runNumber   String
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @db.Uuid
+  branchId        String    @db.Uuid
+  runNumber       String
   /// Calendar month being charged, "YYYY-MM".
-  periodKey   String @db.VarChar(7)
+  periodKey       String    @db.VarChar(7)
   /// The journal date used: the last day of that month, so a run for a
   /// month inside a closed period is refused by the posting guard.
-  runDate     DateTime @db.Date
-  totalAmount Decimal @db.Decimal(19, 4)
-  journalEntryId String? @db.Uuid
+  runDate         DateTime  @db.Date
+  totalAmount     Decimal   @db.Decimal(19, 4)
+  journalEntryId  String?   @db.Uuid
   /// Set when the run was reversed: its lines are removed (the month can be run again) and this entry undoes the charge.
   reversedAt      DateTime?
-  reversalEntryId String? @db.Uuid
+  reversalEntryId String?   @db.Uuid
 
   createdAt DateTime @default(now())
   createdBy String?
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch  Branch  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  company Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch  Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
   lines   AssetDepreciation[]
 
   @@index([companyId, periodKey])
@@ -703,12 +711,12 @@ model DepreciationRun {
 /// database-level guarantee that no asset is ever depreciated twice for
 /// the same month, whoever asks and however many times.
 model AssetDepreciation {
-  id        String @id @default(uuid()) @db.Uuid
-  companyId String @db.Uuid
-  runId     String @db.Uuid
-  assetId   String @db.Uuid
-  periodKey String @db.VarChar(7)
-  amount    Decimal @db.Decimal(19, 4)
+  id               String  @id @default(uuid()) @db.Uuid
+  companyId        String  @db.Uuid
+  runId            String  @db.Uuid
+  assetId          String  @db.Uuid
+  periodKey        String  @db.VarChar(7)
+  amount           Decimal @db.Decimal(19, 4)
   /// Accumulated depreciation for the asset after this charge, so the
   /// schedule reads without re-summing history.
   accumulatedAfter Decimal @db.Decimal(19, 4)
@@ -840,34 +848,34 @@ model CompanySetting {
   /// a price against the last one paid, a discount against its own invoice, a
   /// shelf against zero, a last movement against the stagnant days - so the
   /// master switch is on by default and every one of them can be turned off.
-  smartAlertsEnabled        Boolean @default(true)
-  purchasePriceAlertEnabled Boolean @default(true)
-  unusualDiscountPercent    Int     @default(10)
-  salePriceGapPercent       Int     @default(10)
+  smartAlertsEnabled          Boolean @default(true)
+  purchasePriceAlertEnabled   Boolean @default(true)
+  unusualDiscountPercent      Int     @default(10)
+  salePriceGapPercent         Int     @default(10)
   negativeBalanceAlertEnabled Boolean @default(true)
-  stagnantStockAlertEnabled Boolean @default(true)
-  stagnantStockDays         Int     @default(90)
+  stagnantStockAlertEnabled   Boolean @default(true)
+  stagnantStockDays           Int     @default(90)
 
   /// The daily summary: one day, said in a paragraph and shown as a table.
   /// It only reads the day's documents and the balances, so it is on by
   /// default, and a company that wants it only in the reports screen can turn
   /// the post-shift copy off.
-  dailySummaryEnabled       Boolean @default(true)
+  dailySummaryEnabled         Boolean @default(true)
   dailySummaryAfterShiftClose Boolean @default(true)
-  dailySummaryTopItems      Int     @default(5)
-  dailySummaryTopDebtors    Int     @default(1)
+  dailySummaryTopItems        Int     @default(5)
+  dailySummaryTopDebtors      Int     @default(1)
 
   /// How each customer is described, and the two lengths of time that decide
   /// it. Written down rather than assumed, because "late" is a claim about
   /// somebody's customer that they should be able to set themselves.
   customerClassificationEnabled Boolean @default(true)
-  customerOverdueDays        Int     @default(30)
-  customerDormantDays        Int     @default(90)
-  customerClassificationReason Boolean @default(true)
+  customerOverdueDays           Int     @default(30)
+  customerDormantDays           Int     @default(90)
+  customerClassificationReason  Boolean @default(true)
 
   /// The shop's own margin on cost, and how the price it produces is rounded.
   /// A null margin means the suggestion has not been switched on yet.
-  salePriceSuggestionEnabled Boolean @default(true)
+  salePriceSuggestionEnabled Boolean  @default(true)
   salePriceTargetMargin      Decimal? @db.Decimal(5, 2)
   salePriceRounding          Decimal  @default(0.50) @db.Decimal(4, 2)
   salePriceShowActualMargin  Boolean  @default(true)
@@ -875,8 +883,8 @@ model CompanySetting {
   /// WhatsApp alerts to the shop's own employees: whether they go out at all,
   /// which company carries them, and the shop's own sender id for the real one.
   whatsappEmployeeAlertsEnabled Boolean @default(false)
-  whatsappProvider               String  @default("local") @db.VarChar(32)
-  whatsappSenderId               String? @db.VarChar(64)
+  whatsappProvider              String  @default("local") @db.VarChar(32)
+  whatsappSenderId              String? @db.VarChar(64)
 
   @@map("company_settings")
 }
@@ -937,7 +945,7 @@ model ApprovalPolicy {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
   levels    ApprovalLevel[]
   decisions ApprovalDecision[]
 
@@ -982,8 +990,8 @@ model ApprovalLevel {
 /// deleted. `level` is the level the decision closes; `APPROVE` at the last
 /// level completes the chain.
 model ApprovalDecision {
-  id        String @id @default(uuid()) @db.Uuid
-  companyId String @db.Uuid
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @db.Uuid
   policyId  String? @db.Uuid
 
   /// The document under approval, e.g. `StockTransfer`.
@@ -995,21 +1003,21 @@ model ApprovalDecision {
   cycle Int @default(1)
 
   /// APPROVE | REJECT | RETURN
-  decision String @db.VarChar(16)
+  decision String  @db.VarChar(16)
   reason   String?
 
-  actorId       String  @db.Uuid
-  actorRoleCode String? @db.VarChar(48)
+  actorId        String   @db.Uuid
+  actorRoleCode  String?  @db.VarChar(48)
   /// Client request key for exact-key reconciliation; NULL on older rows.
-  requestKey    String? @db.VarChar(160)
-  requestHash   String? @db.VarChar(64)
+  requestKey     String?  @db.VarChar(160)
+  requestHash    String?  @db.VarChar(64)
   /// Frozen at decision time: did this APPROVE close the last level of the chain it was decided under. NULL on older rows.
   completesChain Boolean?
 
   createdAt DateTime @default(now())
 
-  company Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  policy  ApprovalPolicy?  @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  company Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  policy  ApprovalPolicy? @relation(fields: [policyId], references: [id], onDelete: SetNull)
 
   @@index([companyId, entityType, entityId, level])
   @@index([companyId, createdAt])
@@ -1027,6 +1035,9 @@ enum CashAccountKind {
 /// ledger account that holds its money. Every voucher names one, so the cash
 /// position is never a guess.
 model CashAccount {
+  /// Revision of the delta sync the till pulls (`GET /pos/changes`):
+  /// the row is sent to a machine that holds an older revision.
+  syncRev   BigInt          @default(0)
   id        String          @id @default(uuid()) @db.Uuid
   companyId String          @db.Uuid
   branchId  String?         @db.Uuid
@@ -1053,12 +1064,12 @@ model CashAccount {
   updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company        Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch         Branch?          @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  account        Account          @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  vouchers       CashVoucher[]
-  transfersOut   CashTransfer[]   @relation("TransferFrom")
-  transfersIn    CashTransfer[]   @relation("TransferTo")
+  company         Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch          Branch?              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  account         Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  vouchers        CashVoucher[]
+  transfersOut    CashTransfer[]       @relation("TransferFrom")
+  transfersIn     CashTransfer[]       @relation("TransferTo")
   reconciliations BankReconciliation[]
 
   @@unique([companyId, code])
@@ -1104,10 +1115,10 @@ model CashVoucher {
   description String?
   reference   String?
 
-  status   InvoiceStatus @default(DRAFT)
-  journalEntryId String? @db.Uuid
-  postedAt DateTime?
-  postedBy String?   @db.Uuid
+  status         InvoiceStatus @default(DRAFT)
+  journalEntryId String?       @db.Uuid
+  postedAt       DateTime?
+  postedBy       String?       @db.Uuid
 
   /// A voucher made by someone who cannot approve receipts and payments waits
   /// here. An approver other than its creator posts it with their own
@@ -1125,15 +1136,15 @@ model CashVoucher {
   createdBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company     Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch      Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  cashAccount CashAccount          @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
-  customer    Customer?            @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  supplier    Supplier?            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  counterAccount Account?          @relation("VoucherCounterAccount", fields: [counterAccountId], references: [id], onDelete: Restrict)
-  costCenter     CostCenter?       @relation("VoucherCostCenter", fields: [costCenterId], references: [id], onDelete: Restrict)
-  reconciliation BankReconciliation? @relation(fields: [reconciliationId], references: [id], onDelete: SetNull)
-  allocations CashVoucherAllocation[]
+  company        Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch         Branch                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  cashAccount    CashAccount             @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  customer       Customer?               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  supplier       Supplier?               @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  counterAccount Account?                @relation("VoucherCounterAccount", fields: [counterAccountId], references: [id], onDelete: Restrict)
+  costCenter     CostCenter?             @relation("VoucherCostCenter", fields: [costCenterId], references: [id], onDelete: Restrict)
+  reconciliation BankReconciliation?     @relation(fields: [reconciliationId], references: [id], onDelete: SetNull)
+  allocations    CashVoucherAllocation[]
 
   @@unique([companyId, voucherNumber])
   @@index([companyId, voucherDate])
@@ -1148,14 +1159,14 @@ model CashVoucher {
 /// Which invoices a voucher settles. Without this the customer's statement
 /// cannot say which invoice the money was for.
 model CashVoucherAllocation {
-  id             String  @id @default(uuid()) @db.Uuid
-  voucherId      String  @db.Uuid
-  salesInvoiceId String? @db.Uuid
+  id                String  @id @default(uuid()) @db.Uuid
+  voucherId         String  @db.Uuid
+  salesInvoiceId    String? @db.Uuid
   purchaseInvoiceId String? @db.Uuid
-  amount         Decimal @db.Decimal(19, 4)
+  amount            Decimal @db.Decimal(19, 4)
 
-  voucher       CashVoucher      @relation(fields: [voucherId], references: [id], onDelete: Cascade)
-  salesInvoice  SalesInvoice?    @relation(fields: [salesInvoiceId], references: [id], onDelete: Restrict)
+  voucher         CashVoucher      @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  salesInvoice    SalesInvoice?    @relation(fields: [salesInvoiceId], references: [id], onDelete: Restrict)
   purchaseInvoice PurchaseInvoice? @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Restrict)
 
   @@index([voucherId])
@@ -1167,29 +1178,29 @@ model CashVoucherAllocation {
 /// Money moved between two of the company's own boxes or banks. It posts one
 /// journal entry and never touches a partner.
 model CashTransfer {
-  id              String        @id @default(uuid()) @db.Uuid
-  companyId       String        @db.Uuid
-  branchId        String        @db.Uuid
-  transferNumber  String
-  transferDate    DateTime      @db.Date
-  fromCashAccountId String      @db.Uuid
-  toCashAccountId   String      @db.Uuid
-  amount          Decimal       @db.Decimal(19, 4)
-  currency        String        @default("EGP") @db.VarChar(3)
-  description     String?
+  id                String   @id @default(uuid()) @db.Uuid
+  companyId         String   @db.Uuid
+  branchId          String   @db.Uuid
+  transferNumber    String
+  transferDate      DateTime @db.Date
+  fromCashAccountId String   @db.Uuid
+  toCashAccountId   String   @db.Uuid
+  amount            Decimal  @db.Decimal(19, 4)
+  currency          String   @default("EGP") @db.VarChar(3)
+  description       String?
 
-  status   InvoiceStatus @default(DRAFT)
-  journalEntryId String? @db.Uuid
-  postedAt DateTime?
-  postedBy String?   @db.Uuid
+  status         InvoiceStatus @default(DRAFT)
+  journalEntryId String?       @db.Uuid
+  postedAt       DateTime?
+  postedBy       String?       @db.Uuid
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   createdBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company       Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch        Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch          Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
   fromCashAccount CashAccount @relation("TransferFrom", fields: [fromCashAccountId], references: [id], onDelete: Restrict)
   toCashAccount   CashAccount @relation("TransferTo", fields: [toCashAccountId], references: [id], onDelete: Restrict)
 
@@ -1213,13 +1224,13 @@ model BankReconciliation {
   bookBalance      Decimal @db.Decimal(19, 4)
   difference       Decimal @db.Decimal(19, 4)
 
-  status   String  @default("DRAFT") @db.VarChar(16)
-  notes    String?
+  status    String   @default("DRAFT") @db.VarChar(16)
+  notes     String?
   createdAt DateTime @default(now())
-  createdBy String? @db.Uuid
+  createdBy String?  @db.Uuid
 
-  company     Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  cashAccount CashAccount  @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  cashAccount CashAccount   @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
   vouchers    CashVoucher[]
 
   @@index([companyId, cashAccountId, statementDate])
@@ -1237,15 +1248,15 @@ model BankReconciliation {
 /// receivable collectable and an opening stock countable instead of being a
 /// number in a ledger nobody can drill into.
 model OpeningBalance {
-  id             String        @id @default(uuid()) @db.Uuid
-  companyId      String        @db.Uuid
-  branchId       String        @db.Uuid
-  warehouseId    String?       @db.Uuid
-  documentNumber   String
-  importFingerprint String?     @db.VarChar(64)
-  asOfDate         DateTime    @db.Date
-  description    String?
-  status         InvoiceStatus @default(DRAFT)
+  id                String        @id @default(uuid()) @db.Uuid
+  companyId         String        @db.Uuid
+  branchId          String        @db.Uuid
+  warehouseId       String?       @db.Uuid
+  documentNumber    String
+  importFingerprint String?       @db.VarChar(64)
+  asOfDate          DateTime      @db.Date
+  description       String?
+  status            InvoiceStatus @default(DRAFT)
 
   totalDebit  Decimal @default(0) @db.Decimal(19, 4)
   totalCredit Decimal @default(0) @db.Decimal(19, 4)
@@ -1259,9 +1270,9 @@ model OpeningBalance {
   createdBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch    Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  warehouse Warehouse?         @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  company   Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch    Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  warehouse Warehouse?           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   lines     OpeningBalanceLine[]
 
   @@unique([companyId, documentNumber])
@@ -1271,16 +1282,16 @@ model OpeningBalance {
 }
 
 model OpeningBalanceLine {
-  id               String @id @default(uuid()) @db.Uuid
-  openingBalanceId String @db.Uuid
-  accountId        String @db.Uuid
-  customerId       String? @db.Uuid
-  supplierId       String? @db.Uuid
-  itemId           String? @db.Uuid
+  id                String  @id @default(uuid()) @db.Uuid
+  openingBalanceId  String  @db.Uuid
+  accountId         String  @db.Uuid
+  customerId        String? @db.Uuid
+  supplierId        String? @db.Uuid
+  itemId            String? @db.Uuid
   /// Shelf of the opening warehouse that receives an item line. Null = unlocated.
   storageLocationId String? @db.Uuid
-  debit            Decimal @default(0) @db.Decimal(19, 4)
-  credit           Decimal @default(0) @db.Decimal(19, 4)
+  debit             Decimal @default(0) @db.Decimal(19, 4)
+  credit            Decimal @default(0) @db.Decimal(19, 4)
 
   /// For an item line: how many units are being opened, and at what cost.
   /// quantity x unitCost must equal debit - the server refuses a line that
@@ -1322,30 +1333,30 @@ model StockTransfer {
   idempotencyKey         String?   @db.VarChar(120)
   costCenterId           String?   @db.Uuid
   createdBy              String    @db.Uuid
-  reviewedBy             String?  @db.Uuid
+  reviewedBy             String?   @db.Uuid
   reviewedAt             DateTime?
-  approvedBy             String?  @db.Uuid
+  approvedBy             String?   @db.Uuid
   approvedAt             DateTime?
-  rejectedBy             String?  @db.Uuid
+  rejectedBy             String?   @db.Uuid
   rejectedAt             DateTime?
   rejectionReason        String?
   /// When the requester opened a configured approval chain, and who did it.
   /// Null on a transfer that used the historical review/approve doors.
-  submittedBy            String?  @db.Uuid
+  submittedBy            String?   @db.Uuid
   submittedAt            DateTime?
   /// Who sent the request back to its author for amendment, when and why.
-  returnedBy             String?  @db.Uuid
+  returnedBy             String?   @db.Uuid
   returnedAt             DateTime?
   returnReason           String?
-  settlementDocumentId   String?  @db.Uuid
-  settlementRequestedBy  String?  @db.Uuid
-  settlementApprovedBy   String?  @db.Uuid
+  settlementDocumentId   String?   @db.Uuid
+  settlementRequestedBy  String?   @db.Uuid
+  settlementApprovedBy   String?   @db.Uuid
   settlementApprovedAt   DateTime?
-  dispatchedBy           String?  @db.Uuid
+  dispatchedBy           String?   @db.Uuid
   dispatchedAt           DateTime?
-  closedBy               String?  @db.Uuid
+  closedBy               String?   @db.Uuid
   closedAt               DateTime?
-  cancelledBy            String?  @db.Uuid
+  cancelledBy            String?   @db.Uuid
   cancelledAt            DateTime?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
@@ -1367,37 +1378,37 @@ model StockTransfer {
 }
 
 model StockTransferLine {
-  id                 String   @id @default(uuid()) @db.Uuid
-  transferId         String   @db.Uuid
-  itemId             String   @db.Uuid
-  lineNumber         Int
-  requestedQuantity  Decimal  @db.Decimal(19, 4)
-  dispatchedQuantity Decimal  @default(0) @db.Decimal(19, 4)
-  receivedQuantity   Decimal  @default(0) @db.Decimal(19, 4)
-  returnedQuantity   Decimal  @default(0) @db.Decimal(19, 4)
-  writtenOffQuantity Decimal  @default(0) @db.Decimal(19, 4)
-  reportedShortage   Decimal  @default(0) @db.Decimal(19, 4)
-  reportedDamage     Decimal  @default(0) @db.Decimal(19, 4)
-  unitCost           Decimal  @default(0) @db.Decimal(19, 4)
-  unitName           String?  @db.VarChar(40)
-  unitFactor         Decimal? @db.Decimal(19, 6)
-  unitQuantity       Decimal? @db.Decimal(19, 4)
-  sourceBatchId      String?  @db.Uuid
-  transitBatchId     String?  @db.Uuid
+  id                      String   @id @default(uuid()) @db.Uuid
+  transferId              String   @db.Uuid
+  itemId                  String   @db.Uuid
+  lineNumber              Int
+  requestedQuantity       Decimal  @db.Decimal(19, 4)
+  dispatchedQuantity      Decimal  @default(0) @db.Decimal(19, 4)
+  receivedQuantity        Decimal  @default(0) @db.Decimal(19, 4)
+  returnedQuantity        Decimal  @default(0) @db.Decimal(19, 4)
+  writtenOffQuantity      Decimal  @default(0) @db.Decimal(19, 4)
+  reportedShortage        Decimal  @default(0) @db.Decimal(19, 4)
+  reportedDamage          Decimal  @default(0) @db.Decimal(19, 4)
+  unitCost                Decimal  @default(0) @db.Decimal(19, 4)
+  unitName                String?  @db.VarChar(40)
+  unitFactor              Decimal? @db.Decimal(19, 6)
+  unitQuantity            Decimal? @db.Decimal(19, 4)
+  sourceBatchId           String?  @db.Uuid
+  transitBatchId          String?  @db.Uuid
   /// The shelf the goods leave from, and the shelf they are put away on.
   /// Null means the item is not location-managed on that side.
   sourceStorageLocationId String?  @db.Uuid
   toStorageLocationId     String?  @db.Uuid
-  notes              String?
-  differenceReason   String?
+  notes                   String?
+  differenceReason        String?
 
-  transfer          StockTransfer   @relation(fields: [transferId], references: [id], onDelete: Cascade)
-  item              Item            @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  sourceBatch       ItemBatch?      @relation("StockTransferSourceBatch", fields: [sourceBatchId], references: [id], onDelete: Restrict)
-  transitBatch      ItemBatch?      @relation("StockTransferTransitBatch", fields: [transitBatchId], references: [id], onDelete: Restrict)
+  transfer              StockTransfer    @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  item                  Item             @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  sourceBatch           ItemBatch?       @relation("StockTransferSourceBatch", fields: [sourceBatchId], references: [id], onDelete: Restrict)
+  transitBatch          ItemBatch?       @relation("StockTransferTransitBatch", fields: [transitBatchId], references: [id], onDelete: Restrict)
   sourceStorageLocation StorageLocation? @relation("StockTransferSourceLocation", fields: [sourceStorageLocationId], references: [id], onDelete: Restrict)
   toStorageLocation     StorageLocation? @relation("StockTransferDestinationLocation", fields: [toStorageLocationId], references: [id], onDelete: Restrict)
-  writeOffDocuments StockDocument[]
+  writeOffDocuments     StockDocument[]
 
   @@unique([transferId, lineNumber])
   @@index([itemId, transferId])
@@ -1406,16 +1417,16 @@ model StockTransferLine {
 
 /// An idempotency fingerprint committed with each state-changing action.
 model StockTransferAction {
-  id            String        @id @default(uuid()) @db.Uuid
-  transferId    String        @db.Uuid
-  companyId     String        @db.Uuid
-  requestKey    String        @db.VarChar(120)
-  requestHash   String        @db.VarChar(64)
-  action        String    @db.VarChar(24)
-  stockDocumentId String?  @db.Uuid
-  resultVersion Int
-  createdAt     DateTime      @default(now())
-  transfer      StockTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  id              String        @id @default(uuid()) @db.Uuid
+  transferId      String        @db.Uuid
+  companyId       String        @db.Uuid
+  requestKey      String        @db.VarChar(120)
+  requestHash     String        @db.VarChar(64)
+  action          String        @db.VarChar(24)
+  stockDocumentId String?       @db.Uuid
+  resultVersion   Int
+  createdAt       DateTime      @default(now())
+  transfer        StockTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
 
   @@unique([companyId, transferId, requestKey])
   @@index([transferId, action])
@@ -1451,21 +1462,21 @@ model StockDocument {
   /// A transfer may name the warehouse the goods leave and the one they
   /// arrive at. A transfer that names neither still works exactly as before:
   /// the branch's default warehouse on both sides.
-  fromWarehouseId String?          @db.Uuid
-  toWarehouseId   String?          @db.Uuid
-  status         InvoiceStatus     @default(DRAFT)
-  editVersion    Int               @default(0)
-  voucherKind    String?           @db.VarChar(10)
-  counterpartyName String?          @db.VarChar(200)
-  reviewedAt     DateTime?
-  reviewedBy     String?           @db.Uuid
+  fromWarehouseId  String?       @db.Uuid
+  toWarehouseId    String?       @db.Uuid
+  status           InvoiceStatus @default(DRAFT)
+  editVersion      Int           @default(0)
+  voucherKind      String?       @db.VarChar(10)
+  counterpartyName String?       @db.VarChar(200)
+  reviewedAt       DateTime?
+  reviewedBy       String?       @db.Uuid
   /// Who approved the document and when. For a write-off (and for a stock
   /// voucher) posting is only possible after this is set, and the approver may
   /// not be the person who created the document.
-  approvedAt     DateTime?
-  approvedBy     String?           @db.Uuid
-  reason         String?
-  notes          String?
+  approvedAt       DateTime?
+  approvedBy       String?       @db.Uuid
+  reason           String?
+  notes            String?
 
   /// A duplicate submission of the same request must not become a second
   /// document. The unique index on (companyId, idempotencyKey) is the guard:
@@ -1484,32 +1495,32 @@ model StockDocument {
   /// The centre that bears the loss or gain of an adjustment or a count.
   /// Transfers never carry one: a movement between two warehouses is not a
   /// cost, and inventing an owner for it would be a lie.
-  costCenterId   String?           @db.Uuid
-  stockTransferLineId String?      @db.Uuid
+  costCenterId        String? @db.Uuid
+  stockTransferLineId String? @db.Uuid
 
   /// Set only by the transfer settlement itself on its write-off: posting
   /// keeps the dispatch cost the line carries instead of repricing the issue
   /// at the warehouse average, so the goods leave transit at the value they
   /// arrived with and the variance journal is built on the same figure.
-  statedLineCost Boolean           @default(false)
+  statedLineCost Boolean @default(false)
 
-  journalEntryId String?           @db.Uuid
+  journalEntryId String?   @db.Uuid
   postedAt       DateTime?
-  postedBy       String?           @db.Uuid
+  postedBy       String?   @db.Uuid
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   createdBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company       Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch        Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  fromWarehouse Warehouse?         @relation("StockDocumentFromWarehouse", fields: [fromWarehouseId], references: [id], onDelete: Restrict)
-  toWarehouse   Warehouse?         @relation("StockDocumentToWarehouse", fields: [toWarehouseId], references: [id], onDelete: Restrict)
-  costCenter    CostCenter?        @relation("StockDocumentCostCenter", fields: [costCenterId], references: [id], onDelete: Restrict)
-  stockTransferLine StockTransferLine? @relation(fields: [stockTransferLineId], references: [id], onDelete: Restrict)
-  lines         StockDocumentLine[]
-  creationRequests StockDocumentCreationRequest[]
+  company           Company                        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch            Branch                         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  fromWarehouse     Warehouse?                     @relation("StockDocumentFromWarehouse", fields: [fromWarehouseId], references: [id], onDelete: Restrict)
+  toWarehouse       Warehouse?                     @relation("StockDocumentToWarehouse", fields: [toWarehouseId], references: [id], onDelete: Restrict)
+  costCenter        CostCenter?                    @relation("StockDocumentCostCenter", fields: [costCenterId], references: [id], onDelete: Restrict)
+  stockTransferLine StockTransferLine?             @relation(fields: [stockTransferLineId], references: [id], onDelete: Restrict)
+  lines             StockDocumentLine[]
+  creationRequests  StockDocumentCreationRequest[]
 
   @@unique([companyId, documentNumber])
   @@unique([companyId, idempotencyKey])
@@ -1520,12 +1531,12 @@ model StockDocument {
 
 /// Idempotency records for stock-document creation; legacy clients may omit a key.
 model StockDocumentCreationRequest {
-  companyId   String @db.Uuid
-  branchId    String @db.Uuid
-  requestKey  String @db.VarChar(128)
-  requestHash String @db.VarChar(64)
-  documentId  String @db.Uuid
-  createdAt   DateTime @default(now())
+  companyId   String        @db.Uuid
+  branchId    String        @db.Uuid
+  requestKey  String        @db.VarChar(128)
+  requestHash String        @db.VarChar(64)
+  documentId  String        @db.Uuid
+  createdAt   DateTime      @default(now())
   document    StockDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
 
   @@id([companyId, branchId, requestKey])
@@ -1533,14 +1544,14 @@ model StockDocumentCreationRequest {
 }
 
 model StockDocumentLine {
-  id              String  @id @default(uuid()) @db.Uuid
-  documentId      String  @db.Uuid
-  itemId          String  @db.Uuid
-  quantity        Decimal @db.Decimal(19, 4)
-  unitCost        Decimal @default(0) @db.Decimal(19, 4)
+  id              String   @id @default(uuid()) @db.Uuid
+  documentId      String   @db.Uuid
+  itemId          String   @db.Uuid
+  quantity        Decimal  @db.Decimal(19, 4)
+  unitCost        Decimal  @default(0) @db.Decimal(19, 4)
   /// quantity x unitCost, snapshotted so a line's share of the loss cannot
   /// drift when the warehouse average moves afterwards.
-  totalCost       Decimal @default(0) @db.Decimal(19, 4)
+  totalCost       Decimal  @default(0) @db.Decimal(19, 4)
   countedQuantity Decimal? @db.Decimal(19, 4)
   notes           String?
   lineNumber      Int
@@ -1552,8 +1563,8 @@ model StockDocumentLine {
 
   /// A write-off (or a lot-controlled transfer) may name the lot it moves,
   /// and the shelf it sat on. Null on legacy rows.
-  batchId           String? @db.Uuid
-  storageLocationId String? @db.Uuid
+  batchId             String? @db.Uuid
+  storageLocationId   String? @db.Uuid
   /// Transfer only: the shelf of the receiving warehouse. Null means the goods arrive unlocated.
   toStorageLocationId String? @db.Uuid
 
@@ -1574,23 +1585,22 @@ model StockDocumentLine {
 /// "when did we last have a good copy?" reads a table instead of guessing
 /// from file names.
 model BackupRun {
-  id         String   @id @default(uuid()) @db.Uuid
-  companyId  String?  @db.Uuid
-  kind       String   @db.VarChar(24) // FULL | COMPANY_JSON | SCHEDULED
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String?   @db.Uuid
+  kind       String    @db.VarChar(24) // FULL | COMPANY_JSON | SCHEDULED
   fileName   String
-  sizeBytes  BigInt   @default(0)
-  status     String   @db.VarChar(16) // SUCCESS | FAILED | VERIFIED
+  sizeBytes  BigInt    @default(0)
+  status     String    @db.VarChar(16) // SUCCESS | FAILED | VERIFIED
   message    String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   verifiedAt DateTime?
-  createdBy  String?  @db.Uuid
+  createdBy  String?   @db.Uuid
 
   company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
   @@index([companyId, createdAt])
   @@map("backup_runs")
 }
-
 
 // ------------------------------------------------------- document numbering
 
@@ -1610,7 +1620,7 @@ model BackupRun {
 model DocumentSequence {
   companyId String @db.Uuid
   key       String @db.VarChar(40) // e.g. JOURNAL
-  prefix    String @db.VarChar(10) @default("DOC")
+  prefix    String @default("DOC") @db.VarChar(10)
   nextValue Int    @default(1)
 
   updatedAt DateTime @updatedAt
@@ -1650,15 +1660,18 @@ model AuditLog {
 // can group by partner reliably.
 
 model Customer {
-  id          String  @id @default(uuid()) @db.Uuid
-  companyId   String  @db.Uuid
-  code        String
-  nameEn      String
-  nameAr      String
-  phone       String?
-  email       String?
-  taxNumber   String?
-  address     String?
+  /// Revision of the delta sync the till pulls (`GET /pos/changes`):
+  /// the row is sent to a machine that holds an older revision.
+  syncRev   BigInt  @default(0)
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @db.Uuid
+  code      String
+  nameEn    String
+  nameAr    String
+  phone     String?
+  email     String?
+  taxNumber String?
+  address   String?
 
   /// Informational until credit checking is implemented.
   /// REQUIRES BUSINESS DECISION: whether a sale may exceed this limit.
@@ -1691,8 +1704,8 @@ model Customer {
   updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  priceList     PriceList?     @relation(fields: [priceListId], references: [id], onDelete: Restrict)
+  company       Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  priceList     PriceList?           @relation(fields: [priceListId], references: [id], onDelete: Restrict)
   salesInvoices SalesInvoice[]
   salesOrders   SalesOrder[]
   quotations    Quotation[]
@@ -1706,17 +1719,17 @@ model Customer {
 }
 
 model Supplier {
-  id          String  @id @default(uuid()) @db.Uuid
-  companyId   String  @db.Uuid
-  code        String
-  nameEn      String
-  nameAr      String
-  phone       String?
-  email       String?
-  taxNumber   String?
-  address     String?
-  isActive    Boolean @default(true)
-  notes       String?
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @db.Uuid
+  code      String
+  nameEn    String
+  nameAr    String
+  phone     String?
+  email     String?
+  taxNumber String?
+  address   String?
+  isActive  Boolean @default(true)
+  notes     String?
 
   /// How many days this supplier gives before payment is due.
   paymentTermDays Int @default(0)
@@ -1731,19 +1744,19 @@ model Supplier {
   updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company          Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  priceList        PriceList?        @relation(fields: [priceListId], references: [id], onDelete: Restrict)
+  company          Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  priceList        PriceList?           @relation(fields: [priceListId], references: [id], onDelete: Restrict)
   purchaseInvoices PurchaseInvoice[]
   purchaseOrders   PurchaseOrder[]
   cashVouchers     CashVoucher[]
   openingLines     OpeningBalanceLine[]
+  /// How long this supplier usually takes to deliver, in days. Null means the
+  /// company default applies.
+  leadTimeDays     Int?
 
   @@unique([companyId, code])
   @@index([companyId, nameEn])
   @@map("suppliers")
-  /// How long this supplier usually takes to deliver, in days. Null means the
-  /// company default applies.
-  leadTimeDays Int?
 }
 
 // ═══════════════════════════════════════════════════════ inventory
@@ -1767,9 +1780,9 @@ model FiscalPeriod {
   status    PeriodStatus @default(OPEN)
 
   closedAt  DateTime?
-  closedBy  String?      @db.Uuid
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  closedBy  String?   @db.Uuid
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
 
@@ -1779,13 +1792,16 @@ model FiscalPeriod {
 }
 
 model Item {
-  id       String  @id @default(uuid()) @db.Uuid
-  companyId String @db.Uuid
-  code     String
-  nameEn   String
-  nameAr   String
-  unit     String  @default("unit")
-  barcode  String?
+  /// Revision of the delta sync the till pulls (`GET /pos/changes`):
+  /// the row is sent to a machine that holds an older revision.
+  syncRev   BigInt  @default(0)
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @db.Uuid
+  code      String
+  nameEn    String
+  nameAr    String
+  unit      String  @default("unit")
+  barcode   String?
 
   /// Default selling price. The invoice line may override it.
   salePrice Decimal @default(0) @db.Decimal(19, 4)
@@ -1810,7 +1826,7 @@ model Item {
   /// VAT rate for this item. Null means "use the company default",
   /// which is not the same as 0 ("exempt"): a shop that changes its VAT rate
   /// should not have to edit every item.
-  taxRate         Decimal?  @db.Decimal(9, 4)
+  taxRate Decimal? @db.Decimal(9, 4)
 
   isStockTracked Boolean @default(true)
   isActive       Boolean @default(true)
@@ -1826,19 +1842,19 @@ model Item {
   // off. Each switch is off by default, so an existing item keeps behaving
   // exactly as it did and a business opts in per item.
   /// A receipt has to name a lot, and an issue allocates one.
-  requiresBatch        Boolean @default(false)
+  requiresBatch             Boolean @default(false)
   /// The receipt has to carry the day the lot was made.
-  requiresProductionDate Boolean @default(false)
+  requiresProductionDate    Boolean @default(false)
   /// The receipt has to carry the day the lot expires.
-  requiresExpiryDate Boolean @default(false)
+  requiresExpiryDate        Boolean @default(false)
   /// Pick the earliest-expiring lot first. On by default.
-  useFefo              Boolean @default(true)
+  useFefo                   Boolean @default(true)
   /// Whether an expired lot may be issued at all. Off by default.
-  allowExpiredIssue    Boolean @default(false)
+  allowExpiredIssue         Boolean @default(false)
   /// When an expired lot may be issued, does it need a second person?
   expiredIssueNeedsApproval Boolean @default(false)
 
-  notes          String?
+  notes String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -1846,26 +1862,26 @@ model Item {
   updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company        Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  category       ItemCategory?        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  units          ItemUnit[]
-  stockBalances  StockBalance[]
-  stockMovements StockMovement[]
-  salesLines     SalesInvoiceLine[]
-  purchaseLines  PurchaseInvoiceLine[]
-  openingLines   OpeningBalanceLine[]
+  company            Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  category           ItemCategory?           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  units              ItemUnit[]
+  stockBalances      StockBalance[]
+  stockMovements     StockMovement[]
+  salesLines         SalesInvoiceLine[]
+  purchaseLines      PurchaseInvoiceLine[]
+  openingLines       OpeningBalanceLine[]
   stockDocumentLines StockDocumentLine[]
   stockTransferLines StockTransferLine[]
-  priceListItems PriceListItem[]
+  priceListItems     PriceListItem[]
   purchaseOrderLines PurchaseOrderLine[]
-  salesOrderLines SalesOrderLine[]
-  quotationLines QuotationLine[]
-  batches        ItemBatch[]
-  costHistory    ItemCostHistory[]
-  warehouseSettings ItemWarehouseSetting[]
-  warehouseBalances WarehouseStockBalance[]
-  stockTakeLines    StockTakeLine[]
-  image             ItemImage?
+  salesOrderLines    SalesOrderLine[]
+  quotationLines     QuotationLine[]
+  batches            ItemBatch[]
+  costHistory        ItemCostHistory[]
+  warehouseSettings  ItemWarehouseSetting[]
+  warehouseBalances  WarehouseStockBalance[]
+  stockTakeLines     StockTakeLine[]
+  image              ItemImage?
 
   @@unique([companyId, code])
   @@index([companyId, nameEn])
@@ -1903,9 +1919,9 @@ enum StockDirection {
 /// Append-only stock ledger. Exactly like journal entries, a movement is never
 /// edited or deleted - a correction is a new opposite movement.
 model StockMovement {
-  id           String         @id @default(uuid()) @db.Uuid
-  companyId    String         @db.Uuid
-  branchId     String         @db.Uuid
+  id        String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  branchId  String @db.Uuid
 
   /// Where the goods physically sat. Null means the movement was recorded
   /// before warehouses existed, or without naming one; the warehouse reports
@@ -1927,9 +1943,9 @@ model StockMovement {
   /// than "500"), and the factor is frozen at the moment of the movement so a
   /// later change to the unit's definition cannot restate history.
   /// Null on movements recorded before units were snapshotted.
-  enteredUnit     String?        @db.VarChar(40)
-  enteredQuantity Decimal?       @db.Decimal(19, 4)
-  unitFactor      Decimal?       @db.Decimal(19, 6)
+  enteredUnit     String?  @db.VarChar(40)
+  enteredQuantity Decimal? @db.Decimal(19, 4)
+  unitFactor      Decimal? @db.Decimal(19, 6)
 
   /// Which lot moved, and from which shelf. Null on movements recorded
   /// before batches and locations existed; those are still valid, they simply
@@ -1941,7 +1957,7 @@ model StockMovement {
   /// line for a receipt). Lets a reversal or a return find its own receipt
   /// without guessing from order or size. Null on movements recorded before
   /// it existed.
-  sourceLineId String? @db.Uuid
+  sourceLineId String?  @db.Uuid
   /// Cost per unit of the LOT the goods arrived in at a lot-carrying transfer receipt. Evidence for an exact reversal; null when unknown (legacy).
   lotUnitCost  Decimal? @db.Decimal(18, 4)
 
@@ -1962,12 +1978,12 @@ model StockMovement {
   createdAt DateTime @default(now())
   createdBy String?  @db.Uuid
 
-  company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch    Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  item      Item       @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  warehouse Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
-  batch     ItemBatch? @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch          Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  item            Item             @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  warehouse       Warehouse?       @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  costCenter      CostCenter?      @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  batch           ItemBatch?       @relation(fields: [batchId], references: [id], onDelete: Restrict)
   storageLocation StorageLocation? @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
 
   @@index([companyId, itemId, movementDate])
@@ -2052,10 +2068,10 @@ model SalesInvoice {
   /// the two kinds of discount separately without recomputing history.
   lineDiscountTotal Decimal @default(0) @db.Decimal(19, 4)
 
-  subTotal     Decimal @default(0) @db.Decimal(19, 4)
-  taxAmount    Decimal @default(0) @db.Decimal(19, 4)
-  totalAmount  Decimal @default(0) @db.Decimal(19, 4)
-  paidAmount   Decimal @default(0) @db.Decimal(19, 4)
+  subTotal    Decimal @default(0) @db.Decimal(19, 4)
+  taxAmount   Decimal @default(0) @db.Decimal(19, 4)
+  totalAmount Decimal @default(0) @db.Decimal(19, 4)
+  paidAmount  Decimal @default(0) @db.Decimal(19, 4)
 
   /// Cost of the goods sold, captured at posting time from the stock ledger.
   /// Storing it keeps the gross profit of a posted invoice stable even after
@@ -2066,8 +2082,8 @@ model SalesInvoice {
   warehouseId String? @db.Uuid
 
   /// The order this invoice fulfils, when it was raised from one.
-  salesOrderId String? @db.Uuid
-  orderConversionKey String? @db.VarChar(128)
+  salesOrderId        String? @db.Uuid
+  orderConversionKey  String? @db.VarChar(128)
   orderConversionHash String? @db.VarChar(64)
 
   notes          String?
@@ -2080,15 +2096,15 @@ model SalesInvoice {
   createdBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company  Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch   Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  customer Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  warehouse Warehouse?    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  salesOrder SalesOrder?  @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
-  lines    SalesInvoiceLine[]
-  allocations CashVoucherAllocation[]
-  originalInvoice SalesInvoice?  @relation("SalesReturns", fields: [originalInvoiceId], references: [id], onDelete: Restrict)
-  returns         SalesInvoice[] @relation("SalesReturns")
+  company         Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch          Branch                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customer        Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  warehouse       Warehouse?              @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  salesOrder      SalesOrder?             @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
+  lines           SalesInvoiceLine[]
+  allocations     CashVoucherAllocation[]
+  originalInvoice SalesInvoice?           @relation("SalesReturns", fields: [originalInvoiceId], references: [id], onDelete: Restrict)
+  returns         SalesInvoice[]          @relation("SalesReturns")
 
   /// The quotation this invoice was raised from, when it was. A quotation
   /// converts at most once; the unique key on the quotation side is what
@@ -2103,15 +2119,15 @@ model SalesInvoice {
   // paper in the customer's hand, and sends one client key per sale so a
   // batch resent after a dropped connection is not booked twice. The unique
   // key below is the guard itself, not a comment about one.
-  posDeviceId String? @db.Uuid
-  clientKey   String? @db.VarChar(120)
+  posDeviceId      String?   @db.Uuid
+  clientKey        String?   @db.VarChar(120)
   /// Fingerprint of the sale's own content, so the same key with different
   /// numbers is refused instead of silently accepted.
   clientKeyHash    String?   @db.VarChar(64)
   posReceiptNumber String?   @db.VarChar(40)
   /// When the till rang the sale. The invoice date stays the business day it
   /// was sold on; this is the clock of the machine that sold it.
-  posSoldAt DateTime?
+  posSoldAt        DateTime?
 
   @@unique([companyId, salesOrderId, orderConversionKey], map: "sales_invoice_order_conversion_key")
   @@unique([companyId, invoiceNumber])
@@ -2124,19 +2140,19 @@ model SalesInvoice {
 }
 
 model SalesInvoiceLine {
-  id        String @id @default(uuid()) @db.Uuid
-  invoiceId String @db.Uuid
+  id          String  @id @default(uuid()) @db.Uuid
+  invoiceId   String  @db.Uuid
   orderLineId String? @db.Uuid
-  lineNumber Int
-  itemId    String? @db.Uuid
+  lineNumber  Int
+  itemId      String? @db.Uuid
 
   isAdditionalCharge Boolean @default(false)
-  description String
-  quantity    Decimal @db.Decimal(19, 4)
-  unitPrice   Decimal @db.Decimal(19, 4)
-  taxRate     Decimal @default(0) @db.Decimal(9, 4)
-  taxAmount   Decimal @default(0) @db.Decimal(19, 4)
-  lineTotal   Decimal @db.Decimal(19, 4)
+  description        String
+  quantity           Decimal @db.Decimal(19, 4)
+  unitPrice          Decimal @db.Decimal(19, 4)
+  taxRate            Decimal @default(0) @db.Decimal(9, 4)
+  taxAmount          Decimal @default(0) @db.Decimal(19, 4)
+  lineTotal          Decimal @db.Decimal(19, 4)
 
   discountPercent Decimal @default(0) @db.Decimal(9, 4)
   discountAmount  Decimal @default(0) @db.Decimal(19, 4)
@@ -2156,15 +2172,15 @@ model SalesInvoiceLine {
   /// How much of this line has already been returned. A return may not take
   /// more than what is left, which is what stops the same goods being
   /// credited twice.
-  returnedQuantity Decimal @default(0) @db.Decimal(19, 4)
+  returnedQuantity  Decimal @default(0) @db.Decimal(19, 4)
   /// Net sales value already credited by posted returns, for exact partial-return rounding.
-  returnedSubTotal Decimal @default(0) @db.Decimal(19, 4)
+  returnedSubTotal  Decimal @default(0) @db.Decimal(19, 4)
   /// Exact cost already credited back by posted returns, used to assign the
   /// rounding remainder to the last partial return.
   returnedCostTotal Decimal @default(0) @db.Decimal(19, 4)
   /// Tax already credited by posted returns; the last partial return receives
   /// the rounding remainder so a full return exactly reverses the invoice.
-  returnedTaxTotal Decimal @default(0) @db.Decimal(19, 4)
+  returnedTaxTotal  Decimal @default(0) @db.Decimal(19, 4)
 
   /// On a return line only: the line of the original invoice it gives back.
   /// Naming the line - not just the item - is what makes "return half of it"
@@ -2194,16 +2210,16 @@ model SalesInvoiceLine {
   // later change to the item's unit factor or price never rewrites history.
   // `quantity` always stays the internal, base-unit quantity used by stock.
   /// The unit label the user picked, e.g. "carton". Null = base unit (legacy).
-  unitName String? @db.VarChar(40)
+  unitName     String?  @db.VarChar(40)
   /// Base units contained in one chosen unit, copied from ItemUnit at entry.
-  unitFactor Decimal? @db.Decimal(19, 6)
+  unitFactor   Decimal? @db.Decimal(19, 6)
   /// What the user typed, measured in `unitName` (e.g. 1 carton).
   unitQuantity Decimal? @db.Decimal(19, 4)
 
-  orderLine SalesOrderLine? @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
-  invoice SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  item    Item?        @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  orderLine    SalesOrderLine?    @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  invoice      SalesInvoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item         Item?              @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  costCenter   CostCenter?        @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   originalLine SalesInvoiceLine?  @relation("SalesReturnLines", fields: [originalLineId], references: [id], onDelete: Restrict)
   returnedBy   SalesInvoiceLine[] @relation("SalesReturnLines")
 
@@ -2215,9 +2231,9 @@ model SalesInvoiceLine {
 
 /// A purchase invoice from a supplier.
 model PurchaseInvoice {
-  id            String        @id @default(uuid()) @db.Uuid
-  companyId     String        @db.Uuid
-  branchId      String        @db.Uuid
+  id            String @id @default(uuid()) @db.Uuid
+  companyId     String @db.Uuid
+  branchId      String @db.Uuid
   invoiceNumber String
 
   /// The supplier's own document number, kept for reconciliation.
@@ -2242,19 +2258,19 @@ model PurchaseInvoice {
   /// Sum of the line-level discounts on this document.
   lineDiscountTotal Decimal @default(0) @db.Decimal(19, 4)
 
-  subTotal    Decimal @default(0) @db.Decimal(19, 4)
-  taxAmount   Decimal @default(0) @db.Decimal(19, 4)
-  totalAmount      Decimal @default(0) @db.Decimal(19, 4)
-  paidAmount       Decimal @default(0) @db.Decimal(19, 4)
-  landedCostAmount Decimal @default(0) @db.Decimal(19, 4)
-  landedCostCharges Json   @default("[]")
+  subTotal          Decimal @default(0) @db.Decimal(19, 4)
+  taxAmount         Decimal @default(0) @db.Decimal(19, 4)
+  totalAmount       Decimal @default(0) @db.Decimal(19, 4)
+  paidAmount        Decimal @default(0) @db.Decimal(19, 4)
+  landedCostAmount  Decimal @default(0) @db.Decimal(19, 4)
+  landedCostCharges Json    @default("[]")
 
   /// The warehouse the goods arrived at. Null means the branch's default.
   warehouseId String? @db.Uuid
 
   /// The order this invoice fulfils, when it was raised from one.
-  purchaseOrderId String? @db.Uuid
-  orderConversionKey String? @db.VarChar(128)
+  purchaseOrderId     String? @db.Uuid
+  orderConversionKey  String? @db.VarChar(128)
   orderConversionHash String? @db.VarChar(64)
 
   notes          String?
@@ -2267,15 +2283,15 @@ model PurchaseInvoice {
   createdBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company  Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch   Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  supplier Supplier         @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  warehouse Warehouse?      @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
-  lines    PurchaseInvoiceLine[]
-  allocations CashVoucherAllocation[]
-  originalInvoice PurchaseInvoice?  @relation("PurchaseReturns", fields: [originalInvoiceId], references: [id], onDelete: Restrict)
-  returns         PurchaseInvoice[] @relation("PurchaseReturns")
+  company         Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch          Branch                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  supplier        Supplier                @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  warehouse       Warehouse?              @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  purchaseOrder   PurchaseOrder?          @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  lines           PurchaseInvoiceLine[]
+  allocations     CashVoucherAllocation[]
+  originalInvoice PurchaseInvoice?        @relation("PurchaseReturns", fields: [originalInvoiceId], references: [id], onDelete: Restrict)
+  returns         PurchaseInvoice[]       @relation("PurchaseReturns")
 
   @@unique([companyId, purchaseOrderId, orderConversionKey], map: "purchase_invoice_order_conversion_key")
   @@unique([companyId, invoiceNumber])
@@ -2287,11 +2303,11 @@ model PurchaseInvoice {
 }
 
 model PurchaseInvoiceLine {
-  id        String @id @default(uuid()) @db.Uuid
-  invoiceId String @db.Uuid
+  id          String  @id @default(uuid()) @db.Uuid
+  invoiceId   String  @db.Uuid
   orderLineId String? @db.Uuid
-  lineNumber Int
-  itemId    String? @db.Uuid
+  lineNumber  Int
+  itemId      String? @db.Uuid
 
   description String
   quantity    Decimal @db.Decimal(19, 4)
@@ -2307,15 +2323,15 @@ model PurchaseInvoiceLine {
   /// Tax already credited by posted returns for this invoice line.
   returnedTaxTotal   Decimal @default(0) @db.Decimal(19, 4)
 
-  discountPercent  Decimal @default(0) @db.Decimal(9, 4)
-  discountAmount   Decimal @default(0) @db.Decimal(19, 4)
+  discountPercent Decimal @default(0) @db.Decimal(9, 4)
+  discountAmount  Decimal @default(0) @db.Decimal(19, 4)
 
   /// PERCENT or AMOUNT, describing the line discount above. Null means none.
-  discountType String? @db.VarChar(16)
+  discountType          String?  @db.VarChar(16)
   /// Quantity x unit price before any discount.
-  grossLineTotal Decimal? @db.Decimal(19, 4)
+  grossLineTotal        Decimal? @db.Decimal(19, 4)
   /// This line's share of the document-level discount.
-  invoiceDiscountAmount Decimal @default(0) @db.Decimal(19, 4)
+  invoiceDiscountAmount Decimal  @default(0) @db.Decimal(19, 4)
 
   returnedQuantity Decimal @default(0) @db.Decimal(19, 4)
   /// Net purchase value already credited by posted returns.
@@ -2328,9 +2344,9 @@ model PurchaseInvoiceLine {
 
   // ── Multi-unit of measure snapshot (null on legacy rows; see SalesInvoiceLine) ──
   /// The unit label the user picked, e.g. "carton". Null = base unit (legacy).
-  unitName String? @db.VarChar(40)
+  unitName     String?  @db.VarChar(40)
   /// Base units contained in one chosen unit, copied from ItemUnit at entry.
-  unitFactor Decimal? @db.Decimal(19, 6)
+  unitFactor   Decimal? @db.Decimal(19, 6)
   /// What the user typed, measured in `unitName` (e.g. 5 cartons).
   unitQuantity Decimal? @db.Decimal(19, 4)
 
@@ -2343,23 +2359,21 @@ model PurchaseInvoiceLine {
   batchExpiryDate     DateTime? @db.Date
   /// The bin the goods were put away in, when the person who received them
   /// knew it. Null means the warehouse, without a shelf.
-  storageLocationId String? @db.Uuid
+  storageLocationId   String?   @db.Uuid
 
-  orderLine PurchaseOrderLine? @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
-  invoice PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  item    Item?           @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  storageLocation StorageLocation? @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
-  costCenter CostCenter?  @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
-  originalLine PurchaseInvoiceLine?  @relation("PurchaseReturnLines", fields: [originalLineId], references: [id], onDelete: Restrict)
-  returnedBy   PurchaseInvoiceLine[] @relation("PurchaseReturnLines")
+  orderLine       PurchaseOrderLine?    @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  invoice         PurchaseInvoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item            Item?                 @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  storageLocation StorageLocation?      @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
+  costCenter      CostCenter?           @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  originalLine    PurchaseInvoiceLine?  @relation("PurchaseReturnLines", fields: [originalLineId], references: [id], onDelete: Restrict)
+  returnedBy      PurchaseInvoiceLine[] @relation("PurchaseReturnLines")
 
   @@unique([invoiceId, lineNumber])
   @@index([orderLineId])
   @@index([itemId])
   @@map("purchase_invoice_lines")
 }
-
-
 
 // --------------------------------------------------------------- quotations
 
@@ -2368,16 +2382,16 @@ model PurchaseInvoiceLine {
 /// given, and a change is made by raising a new revision.
 
 model QuotationTermTemplate {
-  id        String   @id @default(uuid()) @db.Uuid
-  companyId String   @db.Uuid
+  id        String    @id @default(uuid()) @db.Uuid
+  companyId String    @db.Uuid
   title     String
   body      String
-  sortOrder Int      @default(0)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  createdBy String?  @db.Uuid
-  updatedBy String?  @db.Uuid
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  createdBy String?   @db.Uuid
+  updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
@@ -2390,16 +2404,16 @@ model QuotationTermTemplate {
 /// The quotation itself owns a copy of the columns, so editing a template
 /// later never rewrites an offer that was already sent.
 model QuotationColumnTemplate {
-  id        String   @id @default(uuid()) @db.Uuid
-  companyId String   @db.Uuid
-  name      String   @db.VarChar(120)
+  id        String    @id @default(uuid()) @db.Uuid
+  companyId String    @db.Uuid
+  name      String    @db.VarChar(120)
   columns   Json
-  isDefault Boolean  @default(false)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  createdBy String?  @db.Uuid
-  updatedBy String?  @db.Uuid
+  isDefault Boolean   @default(false)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  createdBy String?   @db.Uuid
+  updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
@@ -2437,15 +2451,15 @@ enum QuotationEventType {
 /// reserves stock or changes a customer balance; only converting it into an
 /// invoice, through the ordinary invoice posting workflow, can do that.
 model Quotation {
-  id              String         @id @default(uuid()) @db.Uuid
-  companyId       String         @db.Uuid
-  branchId        String         @db.Uuid
+  id              String          @id @default(uuid()) @db.Uuid
+  companyId       String          @db.Uuid
+  branchId        String          @db.Uuid
   quotationNumber String
-  quotationDate   DateTime       @db.Date
-  validUntil      DateTime?      @db.Date
-  customerId      String         @db.Uuid
+  quotationDate   DateTime        @db.Date
+  validUntil      DateTime?       @db.Date
+  customerId      String          @db.Uuid
   status          QuotationStatus @default(DRAFT)
-  currency        String         @default("EGP") @db.VarChar(3)
+  currency        String          @default("EGP") @db.VarChar(3)
 
   /// The revision chain: the first offer is version 1, and revising an issued
   /// offer creates version 2 as a new draft while the old one keeps exactly
@@ -2475,8 +2489,8 @@ model Quotation {
   /// the VAT charged on the discounted net value. Both are snapshotted so an
   /// issued offer keeps printing exactly as it did. Tax is applied exactly
   /// once, after every discount, never on top of an already-taxed value.
-  taxRate     Decimal @default(0) @db.Decimal(9, 4)
-  taxAmount   Decimal @default(0) @db.Decimal(19, 4)
+  taxRate   Decimal @default(0) @db.Decimal(9, 4)
+  taxAmount Decimal @default(0) @db.Decimal(19, 4)
 
   /// Frozen totals, recomputed whenever a draft is saved. Stored so a printed
   /// quotation never has to be recalculated from a different price list.
@@ -2486,13 +2500,13 @@ model Quotation {
 
   /// تصميم المستند (أنماط الخطوط، الألوان، المحاذاة لكل عنصر) يُحفظ مع
   /// العرض ويُستعاد عند الطباعة أو المعاينة.
-  design        Json? @default("{}")
+  design Json? @default("{}")
 
   /// Who signs the offer. Taken from the company profile or typed on the
   /// quotation, and snapshotted when it is issued.
-  managerName       String?
-  responsibleName   String?
-  responsiblePhone  String?
+  managerName      String?
+  responsibleName  String?
+  responsiblePhone String?
 
   /// Whether the company's tax registration number is printed. Snapshotted
   /// with the rest of the issued content, so a later settings change does not
@@ -2518,12 +2532,12 @@ model Quotation {
   updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company          Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch           Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  customer         Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  convertedInvoice SalesInvoice?   @relation(fields: [convertedInvoiceId], references: [id], onDelete: Restrict)
-  revisionOf       Quotation?      @relation("QuotationRevisions", fields: [revisionOfId], references: [id], onDelete: Restrict)
-  revisions        Quotation[]     @relation("QuotationRevisions")
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch           Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customer         Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  convertedInvoice SalesInvoice?    @relation(fields: [convertedInvoiceId], references: [id], onDelete: Restrict)
+  revisionOf       Quotation?       @relation("QuotationRevisions", fields: [revisionOfId], references: [id], onDelete: Restrict)
+  revisions        Quotation[]      @relation("QuotationRevisions")
   tables           QuotationTable[]
   events           QuotationEvent[]
 
@@ -2537,16 +2551,16 @@ model Quotation {
 /// One titled table inside a quotation. An offer for a kitchen may have a
 /// "Cabinets" table and an "Appliances" table, each with its own discount.
 model QuotationTable {
-  id            String @id @default(uuid()) @db.Uuid
-  quotationId   String @db.Uuid
-  title         String
-  sortOrder     Int
+  id          String @id @default(uuid()) @db.Uuid
+  quotationId String @db.Uuid
+  title       String
+  sortOrder   Int
 
   /// This table's own line-column layout, independent of the quotation's
   /// other tables. Null means "inherit the quotation-level layout"
   /// (Quotation.columns), which is what every table created before
   /// per-table layouts existed must keep doing.
-  columns Json?
+  columns         Json?
   discountType    String? @db.VarChar(16)
   discountPercent Decimal @default(0) @db.Decimal(9, 4)
   discountAmount  Decimal @default(0) @db.Decimal(19, 4)
@@ -2562,22 +2576,22 @@ model QuotationTable {
 }
 
 model QuotationLine {
-  id            String @id @default(uuid()) @db.Uuid
-  tableId       String @db.Uuid
-  lineNumber    Int
-  itemId        String? @db.Uuid
-  description   String
+  id              String  @id @default(uuid()) @db.Uuid
+  tableId         String  @db.Uuid
+  lineNumber      Int
+  itemId          String? @db.Uuid
+  description     String
   /// Copied from the item at the time the line was written, or typed. Never
   /// guessed: an unknown origin prints as blank.
   countryOfOrigin String? @db.VarChar(80)
-  unit          String?
-  quantity      Decimal @db.Decimal(19, 4)
-  unitPrice     Decimal @db.Decimal(19, 4)
-  lineTotal     Decimal @db.Decimal(19, 4)
+  unit            String?
+  quantity        Decimal @db.Decimal(19, 4)
+  unitPrice       Decimal @db.Decimal(19, 4)
+  lineTotal       Decimal @db.Decimal(19, 4)
   /// Values for user-defined columns, keyed by column key. Kept in one JSON
   /// column so adding a user-named column never requires a new database
   /// column.
-  customValues  Json? @default("{}")
+  customValues    Json?   @default("{}")
 
   table QuotationTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
   item  Item?          @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -2590,14 +2604,14 @@ model QuotationLine {
 /// Follow-up history: every status change, note and contact attempt, with the
 /// person and the time. This is what makes "where is that offer?" answerable.
 model QuotationEvent {
-  id          String              @id @default(uuid()) @db.Uuid
-  quotationId String              @db.Uuid
+  id          String             @id @default(uuid()) @db.Uuid
+  quotationId String             @db.Uuid
   type        QuotationEventType
   fromStatus  QuotationStatus?
   toStatus    QuotationStatus?
   note        String?
-  userId      String?             @db.Uuid
-  createdAt   DateTime            @default(now())
+  userId      String?            @db.Uuid
+  createdAt   DateTime           @default(now())
 
   quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
 
@@ -2635,22 +2649,22 @@ model ItemCategory {
 /// "dozen" and 24 for "carton". Stock is always kept in the base unit, so a
 /// report never has to add unlike things.
 model ItemUnit {
-  id     String @id @default(uuid()) @db.Uuid
-  itemId String @db.Uuid
+  id     String  @id @default(uuid()) @db.Uuid
+  itemId String  @db.Uuid
   unit   String
   /// How many base units one of this unit contains. The base unit itself is 1.
   factor Decimal @db.Decimal(19, 6)
 
-  barcode       String?
-  salePrice     Decimal? @db.Decimal(19, 4)
-  purchasePrice Decimal? @db.Decimal(19, 4)
-  isDefaultSale Boolean  @default(false)
-  isDefaultPurchase Boolean @default(false)
+  barcode           String?
+  salePrice         Decimal? @db.Decimal(19, 4)
+  purchasePrice     Decimal? @db.Decimal(19, 4)
+  isDefaultSale     Boolean  @default(false)
+  isDefaultPurchase Boolean  @default(false)
 
   /// A short label for printed columns; the unit name is used when empty.
-  abbreviation String?
+  abbreviation    String?
   /// Whole quantities only when false (a carton that is never sold by the half).
-  allowFraction Boolean @default(true)
+  allowFraction   Boolean @default(true)
   /// Where the unit may be chosen. Both default to true, as every unit did
   /// before these flags existed.
   usedInSales     Boolean @default(true)
@@ -2681,9 +2695,9 @@ model ItemUnit {
 /// A warehouse never crosses a branch, and a document that names none uses
 /// the branch's default.
 model Warehouse {
-  id        String @id @default(uuid()) @db.Uuid
-  companyId String @db.Uuid
-  branchId  String @db.Uuid
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @db.Uuid
+  branchId  String  @db.Uuid
   code      String
   nameEn    String
   nameAr    String
@@ -2712,25 +2726,25 @@ model Warehouse {
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   branch  Branch  @relation(fields: [branchId], references: [id], onDelete: Restrict)
 
-  parent               Warehouse?        @relation("WarehouseTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children             Warehouse[]       @relation("WarehouseTree")
+  parent   Warehouse?  @relation("WarehouseTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Warehouse[] @relation("WarehouseTree")
 
-  movements            StockMovement[]
-  storageLocations     StorageLocation[]
-  batches              ItemBatch[]
-  costHistory          ItemCostHistory[]
-  itemSettings         ItemWarehouseSetting[]
-  notifications        Notification[]
-  balances             WarehouseStockBalance[]
-  stockTakeSessions    StockTakeSession[]
-  userAccess           UserWarehouseAccess[]
-  salesInvoices        SalesInvoice[]
-  purchaseInvoices     PurchaseInvoice[]
-  stockDocumentsFrom   StockDocument[] @relation("StockDocumentFromWarehouse")
-  stockDocumentsTo     StockDocument[] @relation("StockDocumentToWarehouse")
-  transfersOut          StockTransfer[] @relation("StockTransferSourceWarehouse")
-  transfersIn           StockTransfer[] @relation("StockTransferDestinationWarehouse")
-  openingBalances      OpeningBalance[]
+  movements          StockMovement[]
+  storageLocations   StorageLocation[]
+  batches            ItemBatch[]
+  costHistory        ItemCostHistory[]
+  itemSettings       ItemWarehouseSetting[]
+  notifications      Notification[]
+  balances           WarehouseStockBalance[]
+  stockTakeSessions  StockTakeSession[]
+  userAccess         UserWarehouseAccess[]
+  salesInvoices      SalesInvoice[]
+  purchaseInvoices   PurchaseInvoice[]
+  stockDocumentsFrom StockDocument[]         @relation("StockDocumentFromWarehouse")
+  stockDocumentsTo   StockDocument[]         @relation("StockDocumentToWarehouse")
+  transfersOut       StockTransfer[]         @relation("StockTransferSourceWarehouse")
+  transfersIn        StockTransfer[]         @relation("StockTransferDestinationWarehouse")
+  openingBalances    OpeningBalance[]
 
   @@unique([companyId, code])
   @@index([companyId, branchId])
@@ -2749,15 +2763,15 @@ enum OrderStatus {
 }
 
 model PurchaseOrder {
-  id          String      @id @default(uuid()) @db.Uuid
-  companyId   String      @db.Uuid
-  branchId    String      @db.Uuid
-  supplierId  String      @db.Uuid
-  orderNumber String
-  orderDate   DateTime    @db.Date
-  expectedDate DateTime?  @db.Date
-  status      OrderStatus @default(DRAFT)
-  currency    String      @default("EGP") @db.VarChar(3)
+  id           String      @id @default(uuid()) @db.Uuid
+  companyId    String      @db.Uuid
+  branchId     String      @db.Uuid
+  supplierId   String      @db.Uuid
+  orderNumber  String
+  orderDate    DateTime    @db.Date
+  expectedDate DateTime?   @db.Date
+  status       OrderStatus @default(DRAFT)
+  currency     String      @default("EGP") @db.VarChar(3)
 
   subTotal    Decimal @default(0) @db.Decimal(19, 4)
   taxAmount   Decimal @default(0) @db.Decimal(19, 4)
@@ -2787,10 +2801,10 @@ model PurchaseOrder {
 }
 
 model PurchaseOrderLine {
-  id          String  @id @default(uuid()) @db.Uuid
-  orderId     String  @db.Uuid
+  id          String @id @default(uuid()) @db.Uuid
+  orderId     String @db.Uuid
   lineNumber  Int
-  itemId      String  @db.Uuid
+  itemId      String @db.Uuid
   description String
 
   quantity         Decimal @db.Decimal(19, 4)
@@ -2811,8 +2825,8 @@ model PurchaseOrderLine {
   unitQuantity Decimal? @db.Decimal(19, 4)
 
   invoiceLines PurchaseInvoiceLine[]
-  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  item  Item          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  order        PurchaseOrder         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item         Item                  @relation(fields: [itemId], references: [id], onDelete: Restrict)
 
   @@unique([orderId, lineNumber])
   @@index([orderId])
@@ -2820,15 +2834,15 @@ model PurchaseOrderLine {
 }
 
 model SalesOrder {
-  id          String      @id @default(uuid()) @db.Uuid
-  companyId   String      @db.Uuid
-  branchId    String      @db.Uuid
-  customerId  String      @db.Uuid
-  orderNumber String
-  orderDate   DateTime    @db.Date
-  deliveryDate DateTime?  @db.Date
-  status      OrderStatus @default(DRAFT)
-  currency    String      @default("EGP") @db.VarChar(3)
+  id           String      @id @default(uuid()) @db.Uuid
+  companyId    String      @db.Uuid
+  branchId     String      @db.Uuid
+  customerId   String      @db.Uuid
+  orderNumber  String
+  orderDate    DateTime    @db.Date
+  deliveryDate DateTime?   @db.Date
+  status       OrderStatus @default(DRAFT)
+  currency     String      @default("EGP") @db.VarChar(3)
 
   subTotal    Decimal @default(0) @db.Decimal(19, 4)
   taxAmount   Decimal @default(0) @db.Decimal(19, 4)
@@ -2858,10 +2872,10 @@ model SalesOrder {
 }
 
 model SalesOrderLine {
-  id          String  @id @default(uuid()) @db.Uuid
-  orderId     String  @db.Uuid
+  id          String @id @default(uuid()) @db.Uuid
+  orderId     String @db.Uuid
   lineNumber  Int
-  itemId      String  @db.Uuid
+  itemId      String @db.Uuid
   description String
 
   quantity         Decimal @db.Decimal(19, 4)
@@ -2880,8 +2894,8 @@ model SalesOrderLine {
   unitQuantity Decimal? @db.Decimal(19, 4)
 
   invoiceLines SalesInvoiceLine[]
-  order SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  item  Item       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  order        SalesOrder         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item         Item               @relation(fields: [itemId], references: [id], onDelete: Restrict)
 
   @@unique([orderId, lineNumber])
   @@index([orderId])
@@ -2894,8 +2908,8 @@ model SalesOrderLine {
 /// supplies the default when the line is left blank, which is what stops the
 /// same price being typed from memory on every order.
 model PriceList {
-  id        String  @id @default(uuid()) @db.Uuid
-  companyId String  @db.Uuid
+  id        String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
   code      String
   nameEn    String
   nameAr    String
@@ -3006,29 +3020,29 @@ model Budget {
 // path re-syncs it after the rows come back (see LicensingService.reconcile).
 
 model LicenseInstallation {
-  id           String    @id @default(uuid()) @db.Uuid
+  id          String    @id @default(uuid()) @db.Uuid
   /// The identifier the issuing tool wrote into every key it made.
-  licenseId    String    @unique
+  licenseId   String    @unique
   /// The company this licence belongs to (one licence per company). Null only
   /// for a licence no company has used yet; set once, on first use.
-  companyId    String?   @unique @db.Uuid
-  machineId    String
+  companyId   String?   @unique @db.Uuid
+  machineId   String
   /// Free text the operator typed into the issuing tool. Never the company's
   /// trade name, tax number or anything read from the books.
-  customerRef  String?
-  issuedAt     DateTime
-  startsAt     DateTime
+  customerRef String?
+  issuedAt    DateTime
+  startsAt    DateTime
   /// null means perpetual: no renewal date and no expiry.
-  expiresAt    DateTime?
-  seatLimit    Int
+  expiresAt   DateTime?
+  seatLimit   Int
   /// ACTIVE, or SUSPENDED when a confirmed clock tamper stops the program.
-  status       String    @default("ACTIVE")
-  lastKeyId    String?
-  lastSeenAt   DateTime?
-  clockState   String    @default("OK")
-  clockNote    String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  status      String    @default("ACTIVE")
+  lastKeyId   String?
+  lastSeenAt  DateTime?
+  clockState  String    @default("OK")
+  clockNote   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@map("license_installations")
 }
@@ -3084,11 +3098,11 @@ model LicenseSeatUsage {
 /// The licence's own history: issued, renewed, seats, transferred, clock
 /// warnings. Append-only from the application's point of view.
 model LicenseEvent {
-  id          String   @id @default(uuid()) @db.Uuid
-  licenseId   String?
-  type        String
-  detail      String?  @db.Text
-  occurredAt  DateTime @default(now())
+  id         String   @id @default(uuid()) @db.Uuid
+  licenseId  String?
+  type       String
+  detail     String?  @db.Text
+  occurredAt DateTime @default(now())
 
   @@index([licenseId, occurredAt])
   @@map("license_events")
@@ -3097,18 +3111,19 @@ model LicenseEvent {
 /// Durable identities for retrying order creation and draft edits.
 /// Legacy order-creation clients may omit a key; draft edits require one.
 model OrderCreationRequest {
-  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String @db.Uuid
-  branchId  String @db.Uuid
-  kind      String @db.VarChar(8)
-  requestKey String @db.VarChar(128)
-  requestHash String @db.VarChar(64)
-  orderId   String @db.Uuid
-  createdAt DateTime @default(now())
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @db.Uuid
+  branchId    String   @db.Uuid
+  kind        String   @db.VarChar(8)
+  requestKey  String   @db.VarChar(128)
+  requestHash String   @db.VarChar(64)
+  orderId     String   @db.Uuid
+  createdAt   DateTime @default(now())
 
   @@unique([companyId, branchId, kind, requestKey])
   @@map("order_creation_requests")
 }
+
 /// The tree is a self-reference rather than five tables, because a warehouse
 /// that names only a zone must still be addressable, and a shop that adds a
 /// fifth level next year must not need a migration. `kind` says which level a
@@ -3127,22 +3142,22 @@ model StorageLocation {
   nameEn String
   nameAr String
 
-  isActive  Boolean @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  createdBy String? @db.Uuid
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  createdBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company   Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch    Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  warehouse Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  parent    StorageLocation?  @relation("LocationTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children  StorageLocation[] @relation("LocationTree")
-  movements StockMovement[]
-  stockDocumentLines StockDocumentLine[]
-  purchaseInvoiceLines PurchaseInvoiceLine[]
-  stockTransferSourceLines StockTransferLine[] @relation("StockTransferSourceLocation")
-  stockTransferDestinationLines StockTransferLine[] @relation("StockTransferDestinationLocation")
+  company                       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch                        Branch                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  warehouse                     Warehouse             @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  parent                        StorageLocation?      @relation("LocationTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children                      StorageLocation[]     @relation("LocationTree")
+  movements                     StockMovement[]
+  stockDocumentLines            StockDocumentLine[]
+  purchaseInvoiceLines          PurchaseInvoiceLine[]
+  stockTransferSourceLines      StockTransferLine[]   @relation("StockTransferSourceLocation")
+  stockTransferDestinationLines StockTransferLine[]   @relation("StockTransferDestinationLocation")
 
   @@unique([warehouseId, code])
   @@index([companyId, warehouseId, kind])
@@ -3219,22 +3234,22 @@ model ItemBatch {
   sourceId     String? @db.Uuid
   sourceNumber String? @db.VarChar(48)
 
-  storageLocationId String? @db.Uuid
+  storageLocationId String?   @db.Uuid
   notes             String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  createdBy         String?  @db.Uuid
-  updatedBy         String?  @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  createdBy         String?   @db.Uuid
+  updatedBy         String?   @db.Uuid
   deletedAt         DateTime?
 
-  company   Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch    Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  warehouse Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  item      Item             @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  movements StockMovement[]
-  stockDocumentLines StockDocumentLine[]
-  stockTakeLines     StockTakeLine[]
-  transferSourceLines StockTransferLine[] @relation("StockTransferSourceBatch")
+  company              Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch               Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  warehouse            Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  item                 Item                @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  movements            StockMovement[]
+  stockDocumentLines   StockDocumentLine[]
+  stockTakeLines       StockTakeLine[]
+  transferSourceLines  StockTransferLine[] @relation("StockTransferSourceBatch")
   transferTransitLines StockTransferLine[] @relation("StockTransferTransitBatch")
 
   @@unique([warehouseId, itemId, batchNumber])
@@ -3251,21 +3266,21 @@ model ItemBatch {
 /// event that changed the average, with the figures before and after. It is
 /// append-only for the same reason the ledger is.
 model ItemCostHistory {
-  id          String @id @default(uuid()) @db.Uuid
-  companyId   String @db.Uuid
-  branchId    String @db.Uuid
+  id          String  @id @default(uuid()) @db.Uuid
+  companyId   String  @db.Uuid
+  branchId    String  @db.Uuid
   warehouseId String? @db.Uuid
-  itemId      String @db.Uuid
+  itemId      String  @db.Uuid
 
-  occurredAt DateTime @db.Date
-  quantityIn Decimal  @default(0) @db.Decimal(19, 4)
-  valueIn    Decimal  @default(0) @db.Decimal(19, 4)
-  quantityAfter Decimal @db.Decimal(19, 4)
-  valueAfter    Decimal @db.Decimal(19, 4)
-  unitCostAfter Decimal @db.Decimal(19, 6)
+  occurredAt    DateTime @db.Date
+  quantityIn    Decimal  @default(0) @db.Decimal(19, 4)
+  valueIn       Decimal  @default(0) @db.Decimal(19, 4)
+  quantityAfter Decimal  @db.Decimal(19, 4)
+  valueAfter    Decimal  @db.Decimal(19, 4)
+  unitCostAfter Decimal  @db.Decimal(19, 6)
 
-  sourceType String  @db.VarChar(32)
-  sourceId   String? @db.Uuid
+  sourceType String   @db.VarChar(32)
+  sourceId   String?  @db.Uuid
   createdAt  DateTime @default(now())
   createdBy  String?  @db.Uuid
 
@@ -3290,6 +3305,9 @@ model ItemCostHistory {
 /// warehouse that bought at 30 is not priced at the average of a warehouse
 /// that bought at 15.
 model WarehouseStockBalance {
+  /// Revision of the delta sync the till pulls (`GET /pos/changes`):
+  /// the row is sent to a machine that holds an older revision.
+  syncRev     BigInt @default(0)
   companyId   String @db.Uuid
   branchId    String @db.Uuid
   warehouseId String @db.Uuid
@@ -3355,9 +3373,9 @@ model StockTakeSession {
   warehouseId String? @db.Uuid
   code        String  @db.VarChar(32)
   /// FULL or PARTIAL. A partial count names the items it covers.
-  scope       String  @db.VarChar(16) @default("FULL")
+  scope       String  @default("FULL") @db.VarChar(16)
   /// DRAFT -> COUNTING -> REVIEW -> APPROVED -> POSTED, or CANCELLED.
-  status      String  @db.VarChar(16) @default("DRAFT")
+  status      String  @default("DRAFT") @db.VarChar(16)
 
   /// Set the moment the session starts: the quantities it compares against are
   /// frozen here, so counting for an hour does not shift the target.
@@ -3374,16 +3392,16 @@ model StockTakeSession {
   cancelledAt DateTime?
   cancelledBy String?   @db.Uuid
 
-  createdAt DateTime @default(now())
-  createdBy String?  @db.Uuid
-  updatedAt DateTime @updatedAt
+  createdAt         DateTime @default(now())
+  createdBy         String?  @db.Uuid
+  updatedAt         DateTime @updatedAt
   /// Client key of the create request and a fingerprint of its content; NULL on older sessions.
-  createRequestKey  String? @db.VarChar(120)
-  createRequestHash String? @db.VarChar(64)
+  createRequestKey  String?  @db.VarChar(120)
+  createRequestHash String?  @db.VarChar(64)
 
-  company   Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch    Branch    @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  warehouse Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch    Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  warehouse Warehouse?      @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   lines     StockTakeLine[]
 
   @@unique([companyId, code])
@@ -3393,20 +3411,20 @@ model StockTakeSession {
 }
 
 model StockTakeLine {
-  id        String  @id @default(uuid()) @db.Uuid
-  sessionId String  @db.Uuid
-  itemId    String  @db.Uuid
-  batchId   String? @db.Uuid
+  id                String  @id @default(uuid()) @db.Uuid
+  sessionId         String  @db.Uuid
+  itemId            String  @db.Uuid
+  batchId           String? @db.Uuid
   /// The shelf this row counts. Null is the unlocated bucket of the item (and lot).
   storageLocationId String? @db.Uuid
 
-  systemQuantity  Decimal  @default(0) @db.Decimal(19, 4)
-  countedQuantity Decimal? @db.Decimal(19, 4)
+  systemQuantity   Decimal  @default(0) @db.Decimal(19, 4)
+  countedQuantity  Decimal? @db.Decimal(19, 4)
   /// The warehouse average when the session froze it: the variance is valued at
   /// the cost that was true at the moment it was counted.
-  unitCost        Decimal  @default(0) @db.Decimal(19, 4)
-  varianceQuantity Decimal @default(0) @db.Decimal(19, 4)
-  varianceValue    Decimal @default(0) @db.Decimal(19, 4)
+  unitCost         Decimal  @default(0) @db.Decimal(19, 4)
+  varianceQuantity Decimal  @default(0) @db.Decimal(19, 4)
+  varianceValue    Decimal  @default(0) @db.Decimal(19, 4)
 
   countedAt DateTime?
   countedBy String?   @db.Uuid
@@ -3431,20 +3449,20 @@ model StockTakeLine {
 /// fact a hundred times, and the unique index turns the ninety-nine repeats
 /// into no-ops instead of a wall of identical alarms.
 model Notification {
-  id        String  @id @default(uuid()) @db.Uuid
-  companyId String  @db.Uuid
-  branchId  String? @db.Uuid
+  id          String  @id @default(uuid()) @db.Uuid
+  companyId   String  @db.Uuid
+  branchId    String? @db.Uuid
   warehouseId String? @db.Uuid
 
   /// STOCK_EXPIRY_SOON, STOCK_EXPIRED, STOCK_BELOW_MINIMUM, ... A string,
   /// because a new kind of alert must not need a migration.
-  type     String @db.VarChar(48)
+  type         String @db.VarChar(48)
   /// INFO, WARNING or CRITICAL.
-  severity String @default("INFO") @db.VarChar(16)
+  severity     String @default("INFO") @db.VarChar(16)
   /// 1, 2 or 3. Ordering a text column alphabetically puts WARNING last, so
   /// the rank is stored beside the word a person reads.
-  severityRank Int @default(1)
-  status   String @default("OPEN") @db.VarChar(16)
+  severityRank Int    @default(1)
+  status       String @default("OPEN") @db.VarChar(16)
 
   /// Which roles the setting addressed. Empty means every role that holds the
   /// permission. A list on the row, not a join, so an alert raised yesterday
@@ -3464,25 +3482,25 @@ model Notification {
 
   /// What to open when the alert is clicked, and what may not be shown to a
   /// person without the permission to see it.
-  entityType String? @db.VarChar(32)
-  entityId   String? @db.Uuid
-  entityRef  String? @db.VarChar(120)
-  actionPath String? @db.VarChar(200)
-  permission String? @db.VarChar(64)
+  entityType      String? @db.VarChar(32)
+  entityId        String? @db.Uuid
+  entityRef       String? @db.VarChar(120)
+  actionPath      String? @db.VarChar(200)
+  permission      String? @db.VarChar(64)
   /// Set when the alert is one person's own news (a decision on their request).
   recipientUserId String? @db.Uuid
 
   /// One fact, one row: the unique index below is the whole duplicate policy.
-  dedupeKey String @db.VarChar(200)
+  dedupeKey String    @db.VarChar(200)
   dueAt     DateTime?
 
   createdAt  DateTime  @default(now())
   readAt     DateTime?
   archivedAt DateTime?
 
-  company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch    Branch?    @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  warehouse Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  company    Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch     Branch?                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  warehouse  Warehouse?              @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   userStates NotificationUserState[]
 
   @@unique([companyId, dedupeKey])
@@ -3555,16 +3573,16 @@ model NotificationSetting {
   companyId String @db.Uuid
   type      String @db.VarChar(48)
 
-  isEnabled       Boolean @default(true)
-  severity        String? @db.VarChar(16)
+  isEnabled        Boolean @default(true)
+  severity         String? @db.VarChar(16)
   /// Which roles may see it. Empty means everybody who may see the module.
-  roles           Json?
+  roles            Json?
   /// Which warehouses it covers. Empty means all of them.
-  warehouseIds    Json?
+  warehouseIds     Json?
   /// Days before expiry to announce, e.g. [90, 60, 30, 7, 0].
-  expiryDays      Json?
+  expiryDays       Json?
   /// How often the scanner may raise this kind again for the same fact.
-  repeatAfterHours Int   @default(24)
+  repeatAfterHours Int     @default(24)
 
   updatedAt DateTime @updatedAt
   updatedBy String?  @db.Uuid
@@ -3591,9 +3609,9 @@ model PrintPriceSetting {
   /// slug, a stock document or the label sheet), or "default".
   documentType String @db.VarChar(48)
 
-  showSalePrice      Boolean @default(true)
-  showCost           Boolean @default(true)
-  showPurchasePrice  Boolean @default(true)
+  showSalePrice     Boolean @default(true)
+  showCost          Boolean @default(true)
+  showPurchasePrice Boolean @default(true)
 
   updatedAt DateTime @default(now()) @updatedAt
   updatedBy String?  @db.Uuid
@@ -3636,19 +3654,19 @@ model PosDevice {
   companyId String @db.Uuid
   branchId  String @db.Uuid
   /// The code the person reads on the machine and types when pairing.
-  code   String @db.VarChar(24)
-  nameAr String @db.VarChar(80)
-  nameEn String @db.VarChar(80)
+  code      String @db.VarChar(24)
+  nameAr    String @db.VarChar(80)
+  nameEn    String @db.VarChar(80)
 
   /// Everything a sale from this till lands on.
-  warehouseId   String @db.Uuid
-  cashAccountId String @db.Uuid
+  warehouseId   String  @db.Uuid
+  cashAccountId String  @db.Uuid
   /// Where the card part of a sale lands (a bank cash account). Optional: a
   /// till that only takes cash does not need one.
   bankAccountId String? @db.Uuid
-  customerId    String @db.Uuid
+  customerId    String  @db.Uuid
   /// The account the machine signs in as (role POS_DEVICE).
-  userId String @db.Uuid
+  userId        String  @db.Uuid
 
   /// A sale larger than the warehouse holds: true posts it and books the
   /// shortfall as a stock difference; false holds it for a person.
@@ -3679,35 +3697,35 @@ model PosDevice {
 /// One sale as the till sent it: the idempotency record, the outcome, and
 /// what to tell the machine the next time it asks.
 model PosSale {
-  id        String @id @default(uuid()) @db.Uuid
-  companyId String @db.Uuid
-  deviceId  String @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @db.Uuid
+  deviceId        String    @db.Uuid
   /// `<device code>-<till sequence>`, chosen on the machine before printing.
-  clientKey   String @db.VarChar(120)
-  payloadHash String @db.VarChar(64)
+  clientKey       String    @db.VarChar(120)
+  payloadHash     String    @db.VarChar(64)
   /// SYNCED (it became an invoice), HELD (a person must decide) or
   /// REFUSED (it can never become an invoice as sent).
-  status    String  @db.VarChar(16)
-  invoiceId String? @db.Uuid
+  status          String    @db.VarChar(16)
+  invoiceId       String?   @db.Uuid
   /// Machine-readable reason code for a held or refused sale.
-  reason  String? @db.VarChar(64)
-  message String?
+  reason          String?   @db.VarChar(64)
+  message         String?
   /// The device's own clock and the money, kept even when no invoice exists
   /// yet so the till's figures are never lost.
-  soldAt      DateTime
-  totalAmount Decimal  @db.Decimal(19, 4)
+  soldAt          DateTime
+  totalAmount     Decimal   @db.Decimal(19, 4)
   /// How the customer paid, as the till sent it, and the receipts that settle
   /// the invoice. A sale with no amounts is not settled by the till; with
   /// amounts it is settled once `settledAt` is set.
-  cashAmount    Decimal?  @db.Decimal(19, 4)
-  cardAmount    Decimal?  @db.Decimal(19, 4)
-  cashVoucherId String?   @db.Uuid
-  cardVoucherId String?   @db.Uuid
-  settledAt     DateTime?
+  cashAmount      Decimal?  @db.Decimal(19, 4)
+  cardAmount      Decimal?  @db.Decimal(19, 4)
+  cashVoucherId   String?   @db.Uuid
+  cardVoucherId   String?   @db.Uuid
+  settledAt       DateTime?
   /// Who rang the sale and which shift it belongs to, as the till recorded
   /// them when the sale was made (so an offline sale keeps both).
-  cashierUserId String?   @db.Uuid
-  shiftId       String?   @db.VarChar(64)
+  cashierUserId   String?   @db.Uuid
+  shiftId         String?   @db.VarChar(64)
   /// A second arrival of the same key with different content is refused, not
   /// booked. The refusal is kept on the same row because the key is unique:
   /// how many times it happened, the fingerprint of the refused content, a
@@ -3717,8 +3735,8 @@ model PosSale {
   lastRefusedDiff String?   @db.VarChar(500)
   lastRefusedAt   DateTime?
   lastRefusedBy   String?   @db.Uuid
-  receivedAt  DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  receivedAt      DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@unique([companyId, deviceId, clientKey])
   @@index([companyId, status])
@@ -3734,34 +3752,34 @@ model PosSale {
 /// it belongs to. Such a return waits (PENDING) instead of being refused for
 /// something nobody did wrong.
 model PosReturn {
-  id        String @id @default(uuid()) @db.Uuid
-  companyId String @db.Uuid
-  deviceId  String @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @db.Uuid
+  deviceId        String    @db.Uuid
   /// `<device code>-R<till sequence>`.
-  clientKey   String @db.VarChar(120)
-  payloadHash String @db.VarChar(64)
+  clientKey       String    @db.VarChar(120)
+  payloadHash     String    @db.VarChar(64)
   /// The sale's clientKey, as the till printed it on the receipt.
-  saleClientKey String @db.VarChar(120)
+  saleClientKey   String    @db.VarChar(120)
   /// SYNCED (it became a posted credit note), HELD (a person must decide),
   /// REFUSED (it can never become one as sent) or PENDING (the sale it returns
   /// has not arrived yet; send it again).
-  status String @db.VarChar(16)
+  status          String    @db.VarChar(16)
   /// The credit note this return became, and its number as the office shows it.
-  returnInvoiceId String? @db.Uuid
-  returnNumber    String? @db.VarChar(40)
+  returnInvoiceId String?   @db.Uuid
+  returnNumber    String?   @db.VarChar(40)
   /// Machine-readable reason for a held, refused or waiting return.
-  reason  String? @db.VarChar(64)
-  message String?
+  reason          String?   @db.VarChar(64)
+  message         String?
   /// The till's own clock, the money it handed back, and the number of times
   /// this row was sent. Kept so the till's figures survive whatever happens.
-  returnedAt  DateTime
-  totalAmount Decimal   @db.Decimal(19, 4)
-  cashAmount  Decimal?  @db.Decimal(19, 4)
-  cardAmount  Decimal?  @db.Decimal(19, 4)
-  tries       Int       @default(0)
-  lastTryAt   DateTime?
-  receivedAt  DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  returnedAt      DateTime
+  totalAmount     Decimal   @db.Decimal(19, 4)
+  cashAmount      Decimal?  @db.Decimal(19, 4)
+  cardAmount      Decimal?  @db.Decimal(19, 4)
+  tries           Int       @default(0)
+  lastTryAt       DateTime?
+  receivedAt      DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@unique([companyId, deviceId, clientKey])
   @@index([companyId, status])
@@ -3772,16 +3790,16 @@ model PosReturn {
 /// One sync request. Kept so a disputed sale can be traced to the batch it
 /// arrived in, and so a machine that keeps failing is visible.
 model PosSyncBatch {
-  id        String   @id @default(uuid()) @db.Uuid
-  companyId String   @db.Uuid
-  deviceId  String   @db.Uuid
-  batchKey  String   @db.VarChar(120)
-  payloadHash String @db.VarChar(64)
-  received  Int      @default(0)
-  synced    Int      @default(0)
-  held      Int      @default(0)
-  refused   Int      @default(0)
-  receivedAt DateTime @default(now())
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  deviceId    String   @db.Uuid
+  batchKey    String   @db.VarChar(120)
+  payloadHash String   @db.VarChar(64)
+  received    Int      @default(0)
+  synced      Int      @default(0)
+  held        Int      @default(0)
+  refused     Int      @default(0)
+  receivedAt  DateTime @default(now())
 
   @@unique([companyId, deviceId, batchKey])
   @@map("pos_sync_batches")
@@ -3824,4 +3842,29 @@ model PluginCompany {
 
   @@id([pluginId, companyId])
   @@map("plugin_companies")
+}
+
+/// The company's delta-sync revision: one number, bumped by a trigger with
+/// every change to anything a till mirrors. A till sends the revision it holds
+/// and gets back only what is newer.
+model PosSyncState {
+  companyId String   @id @db.Uuid
+  rev       BigInt   @default(0)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("pos_sync_state")
+}
+
+/// A row that was deleted, kept as a marker so a till can drop it too. Without
+/// it a machine would keep selling an item the office removed.
+model PosSyncTombstone {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  entity    String
+  entityId  String   @db.Uuid
+  rev       BigInt
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([companyId, rev])
+  @@map("pos_sync_tombstones")
 }

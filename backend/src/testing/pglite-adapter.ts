@@ -61,9 +61,14 @@ function revive(row: Row): Row {
     if (
       typeof value === 'string' &&
       /^-?\d+(\.\d+)?$/.test(value) &&
-      /quantity|value|cost|price|amount|factor|tax|discount|total|shortage|damage|reorderlevel/i.test(key)
+      /quantity|value|cost|price|amount|factor|tax|discount|total|shortage|damage|reorderlevel|limit|balance|rate/i.test(key)
     ) {
       out[key] = new Prisma.Decimal(value);
+    } else if (/^(rev|syncRev)$/i.test(key) && (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)))) {
+      // Prisma hands back a BigInt for a bigint column. PGlite hands back the
+      // column as a number (or its digits), and either one breaks every
+      // comparison the delta read makes, so the value is rebuilt as a BigInt.
+      out[key] = BigInt(value);
     } else if (value instanceof Date) {
       out[key] = value;
     } else if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
@@ -145,7 +150,13 @@ export interface PgliteLike {
 
 export function pglitePrisma(db: PgliteLike) {
   const q = async (text: string, params: unknown[] = []): Promise<Row[]> => {
-    const result = await db.query(text, params);
+    // A bigint column (the sync revision) is compared against a bigint value.
+    // PGlite takes parameters as text and lets PostgreSQL type them, so the
+    // bigint travels as its decimal digits rather than as a JS BigInt.
+    const result = await db.query(
+      text,
+      params.map((value) => (typeof value === 'bigint' ? value.toString() : value)),
+    );
     return result.rows.map(revive);
   };
 
@@ -156,8 +167,66 @@ export function pglitePrisma(db: PgliteLike) {
     start = 1,
   ): string => {
     if (!where || Object.keys(where).length === 0) return '';
-    const parts: string[] = [];
+    // A compound unique (`companyId_deviceId_clientKey`) is Prisma's shorthand
+    // for the columns it names. The till looks its own rows up that way, so the
+    // shorthand is unpacked here instead of reaching SQL as an unknown column.
+    const OPERATORS = ['gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not', 'contains', 'startsWith', 'endsWith', 'equals', 'mode'];
+    // A to-many relation filter (`branches: { some: { branchId } }`) is a
+    // subquery in Prisma, not a column. Dropping it would widen the read to
+    // every user in the company, so the child table is asked directly. Keyed
+    // by the parent table, because `lines` means a different child on each.
+    const TO_MANY: Record<string, Record<string, { table: string; foreignKey: string }>> = {
+      users: { branches: { table: 'user_branches', foreignKey: 'userId' } },
+      stock_take_sessions: { lines: { table: 'stock_take_lines', foreignKey: 'sessionId' } },
+    };
+    const flat: Row = {};
     for (const [field, value] of Object.entries(where)) {
+      const isShorthand =
+        field.includes('_') &&
+        value !== null &&
+        typeof value === 'object' &&
+        !(value instanceof Date) &&
+        !Prisma.Decimal.isDecimal(value) &&
+        !OPERATORS.some((op) => op in (value as Row));
+      if (isShorthand) {
+        for (const [inner, innerValue] of Object.entries(value as Row)) flat[inner] = innerValue;
+      } else {
+        flat[field] = value;
+      }
+    }
+    const parts: string[] = [];
+    for (const [field, value] of Object.entries(flat)) {
+      // Prisma's logical combinators are not columns. Dropping them (which this
+      // adapter used to do) turned a freeze check into no check at all, so each
+      // one is rendered as the group it is.
+      if ((field === 'OR' || field === 'AND') && Array.isArray(value)) {
+        const rendered: string[] = [];
+        for (const condition of value as Row[]) {
+          const innerParams: unknown[] = [];
+          const innerSql = whereToSql(table, condition, innerParams);
+          const offset = params.length;
+          params.push(...innerParams);
+          rendered.push(
+            innerSql
+              .replace(/^ WHERE /, '')
+              .replace(/\$(\d+)/g, (_all, n: string) => `$${Number(n) + offset}`),
+          );
+        }
+        if (rendered.length) parts.push(`(${rendered.join(field === 'OR' ? ' OR ' : ' AND ')})`);
+        continue;
+      }
+      if (field === 'NOT') {
+        const innerParams: unknown[] = [];
+        const innerSql = whereToSql(table, (Array.isArray(value) ? value[0] : value) as Row, innerParams);
+        const offset = params.length;
+        params.push(...innerParams);
+        parts.push(
+          `NOT (${innerSql
+            .replace(/^ WHERE /, '')
+            .replace(/\$(\d+)/g, (_all, n: string) => `$${Number(n) + offset}`)})`,
+        );
+        continue;
+      }
       // Prisma reads an explicit null as IS NULL; undefined means "no filter".
       // Skipping nulls would silently widen `deletedAt: null` to include every
       // soft-deleted row, which is the opposite of what the caller asked for.
@@ -169,6 +238,20 @@ export function pglitePrisma(db: PgliteLike) {
       }
       if (typeof value === 'object' && value !== null && !(value instanceof Date) && !Prisma.Decimal.isDecimal(value)) {
         const ops = value as Record<string, unknown>;
+        const relation = TO_MANY[table]?.[field];
+        if (relation && ('some' in ops || 'none' in ops)) {
+          const inner = ((ops.some ?? ops.none) as Row) ?? {};
+          const innerParams: unknown[] = [];
+          const innerWhere = whereToSql(relation.table, inner, innerParams);
+          // The child query numbers its own placeholders from one; they are
+          // lifted into the parent's list, so each one moves by the offset.
+          const offset = params.length;
+          params.push(...innerParams);
+          const shifted = innerWhere.replace(/\$(\d+)/g, (_all, n: string) => `$${Number(n) + offset}`);
+          const exists = `EXISTS (SELECT 1 FROM "${relation.table}" WHERE "${relation.foreignKey}" = "${table}"."id"${shifted.replace(' WHERE ', ' AND ')})`;
+          parts.push('none' in ops ? `NOT ${exists}` : exists);
+          continue;
+        }
         if ('gt' in ops) {
           params.push(ops.gt);
           parts.push(`"${col}" > $${params.length}`);
@@ -197,7 +280,61 @@ export function pglitePrisma(db: PgliteLike) {
           }
           continue;
         }
-        continue;
+        if ('notIn' in ops) {
+          const list = ops.notIn as unknown[];
+          if (list.length === 0) {
+            parts.push('TRUE');
+          } else {
+            const placeholders = list.map((v) => {
+              params.push(v);
+              return `$${params.length}`;
+            });
+            parts.push(`"${col}" NOT IN (${placeholders.join(',')})`);
+          }
+          continue;
+        }
+        if ('not' in ops) {
+          // Prisma's `not: null` is IS NOT NULL, and `not: value` is <>. An
+          // ignored `not` widens the read to rows the caller excluded, which is
+          // how the till's own store appeared in the office's list.
+          const excluded = ops.not;
+          if (excluded === null) {
+            parts.push(`"${col}" IS NOT NULL`);
+          } else if (excluded && typeof excluded === 'object' && !(excluded instanceof Date) && !Prisma.Decimal.isDecimal(excluded)) {
+            const innerParams: unknown[] = [];
+            const innerWhere = whereToSql(table, { [field]: excluded }, innerParams);
+            const offset = params.length;
+            params.push(...innerParams);
+            parts.push(`NOT (${innerWhere.replace(/^ WHERE /, '')})`.replace(/\$(\d+)/g, (_all, n: string) => `$${Number(n) + offset}`));
+          } else {
+            params.push(excluded);
+            parts.push(`"${col}" <> $${params.length}`);
+          }
+          continue;
+        }
+        if ('equals' in ops) {
+          if (ops.equals === null) {
+            parts.push(`"${col}" IS NULL`);
+          } else {
+            params.push(ops.equals);
+            parts.push(`"${col}" = $${params.length}`);
+          }
+          continue;
+        }
+        const like = 'contains' in ops || 'startsWith' in ops || 'endsWith' in ops;
+        if (like) {
+          const raw = String(ops.contains ?? ops.startsWith ?? ops.endsWith ?? '');
+          const pattern = 'contains' in ops
+            ? `%${raw}%`
+            : 'startsWith' in ops
+              ? `${raw}%`
+              : `%${raw}`;
+          params.push(pattern);
+          const operator = ops.mode === 'insensitive' ? 'ILIKE' : 'LIKE';
+          parts.push(`"${col}" ${operator} $${params.length}`);
+          continue;
+        }
+        throw new Error(`pglite-adapter: the where operator on "${field}" is not implemented`);
       }
       params.push(value);
       parts.push(`"${col}" = $${params.length}`);
@@ -284,6 +421,11 @@ export function pglitePrisma(db: PgliteLike) {
     string,
     Record<string, { model: string; table: string; foreignKey: string }>
   > = {
+    // A voucher is always written with its allocations, even when the list is
+    // empty: the nested key is consumed here instead of being sent as a column.
+    cashVoucher: {
+      allocations: { model: 'cashVoucherAllocation', table: 'cash_voucher_allocations', foreignKey: 'voucherId' },
+    },
     journalEntry: {
       lines: { model: 'journalLine', table: 'journal_lines', foreignKey: 'journalEntryId' },
     },
@@ -311,6 +453,12 @@ export function pglitePrisma(db: PgliteLike) {
     },
     approvalPolicy: {
       levels: { model: 'approvalLevel', table: 'approval_levels', foreignKey: 'policyId' },
+    },
+    // A role is created with its permissions in one nested write, which is how
+    // the first till's role comes into being.
+    role: {
+      rolePermissions: { model: 'rolePermission', table: 'role_permissions', foreignKey: 'roleId' },
+      users: { model: 'userRole', table: 'user_roles', foreignKey: 'roleId' },
     },
   };
 
@@ -388,6 +536,11 @@ export function pglitePrisma(db: PgliteLike) {
         table: 'journal_line_allocations',
         foreignKey: 'journalLineId',
       },
+    },
+    // What the vouchers service reads back after it writes a voucher.
+    cashVoucher: {
+      cashAccount: { model: 'cashAccount', table: 'cash_accounts', foreignKey: 'id', parentField: 'cashAccountId' },
+      allocations: { model: 'cashVoucherAllocation', table: 'cash_voucher_allocations', foreignKey: 'voucherId' },
     },
   };
 
@@ -488,13 +641,42 @@ export function pglitePrisma(db: PgliteLike) {
         const rows = await self.findMany({ ...args, take: 1 });
         return rows[0] ?? null;
       },
+      upsert: async (args: Row) => {
+        const api = self as unknown as {
+          findFirst: (a: Row) => Promise<Row | null>;
+          update: (a: Row) => Promise<Row>;
+          create: (a: Row) => Promise<Row>;
+        };
+        const found = await api.findFirst({ where: args.where as Row });
+        if (found) return api.update({ where: args.where as Row, data: args.update as Row });
+        return api.create({ data: args.create as Row });
+      },
       count: async (args: Row = {}) => {
         const params: unknown[] = [];
         const where = whereToSql(table, args.where as Row, params);
         const rows = await q(`SELECT count(*)::int AS n FROM "${table}"${where}`, params);
         return Number(rows[0]?.n ?? 0);
       },
-      create: async (args: Row) => createWithChildren(model, table, { ...(args.data as Row) }),
+      create: async (args: Row) => {
+        // Prisma's own error codes are what the services branch on: a duplicate
+        // key has to arrive as P2002, not as the raw pg 23505, or a resend is
+        // treated as a crash instead of "this row is already here".
+        const data = { ...(args.data as Row) };
+        for (const [key, value] of Object.entries(data)) {
+          const op = value as Row;
+          if (op && typeof op === 'object' && 'increment' in op) data[key] = op.increment;
+          if (op && typeof op === 'object' && 'decrement' in op) data[key] = -(op.decrement as number);
+        }
+        try {
+          return await createWithChildren(model, table, data);
+        } catch (error) {
+          const code = (error as { code?: string }).code;
+          if (code === '23505') {
+            throw new Prisma.PrismaClientKnownRequestError(`${model} already exists`, { code: 'P2002', clientVersion: 'test' });
+          }
+          throw error;
+        }
+      },
       createMany: async (args: Row) => {
         const rows = (args.data as Row[]) ?? [];
         for (const row of rows) await createWithChildren(model, table, { ...row });
@@ -834,6 +1016,11 @@ export function pglitePrisma(db: PgliteLike) {
     approvalPolicy: plainModel('approvalPolicy', 'approval_policies'),
     approvalLevel: plainModel('approvalLevel', 'approval_levels'),
     approvalDecision: plainModel('approvalDecision', 'approval_decisions'),
+    // A till return hands cash back through a payment voucher: the voucher row
+    // and its allocations are ordinary tables, so the refund leg runs as the
+    // real CashVouchersService here instead of stopping on a missing model.
+    cashVoucher: plainModel('cashVoucher', 'cash_vouchers'),
+    cashVoucherAllocation: plainModel('cashVoucherAllocation', 'cash_voucher_allocations'),
     salesInvoice: plainModel('salesInvoice', 'sales_invoices'),
     salesInvoiceLine: plainModel('salesInvoiceLine', 'sales_invoice_lines'),
     journalEntry: plainModel('journalEntry', 'journal_entries'),
@@ -843,6 +1030,8 @@ export function pglitePrisma(db: PgliteLike) {
     // to the accounts an entry moves; without this model every posting through
     // the adapter would fail on a missing method instead of being checked.
     cashAccount: plainModel('cashAccount', 'cash_accounts'),
+    company: plainModel('company', 'companies'),
+    companySetting: plainModel('companySetting', 'company_settings'),
     customer: plainModel('customer', 'customers'),
     supplier: plainModel('supplier', 'suppliers'),
     purchaseInvoice: plainModel('purchaseInvoice', 'purchase_invoices'),
@@ -853,6 +1042,26 @@ export function pglitePrisma(db: PgliteLike) {
     openingBalance: plainModel('openingBalance', 'opening_balances'),
     fiscalPeriod: plainModel('fiscalPeriod', 'fiscal_periods'),
     costCenter: plainModel('costCenter', 'cost_centers'),
+    // The till: the device row a machine signs in as, the sale keys it sent,
+    // the returns it sent and the batch rows that answer them. The POS specs
+    // drive the real PosService, so these four are ordinary tables here.
+    posDevice: plainModel('posDevice', 'pos_devices'),
+    posSale: plainModel('posSale', 'pos_sales'),
+    posReturn: plainModel('posReturn', 'pos_returns'),
+    posSyncBatch: plainModel('posSyncBatch', 'pos_sync_batches'),
+    // The company's sync revision and the tombstone trail behind the delta
+    // read: ordinary tables, no arithmetic of their own.
+    posSyncState: plainModel('posSyncState', 'pos_sync_state'),
+    posSyncTombstone: plainModel('posSyncTombstone', 'pos_sync_tombstones'),
+    userBranch: plainModel('userBranch', 'user_branches'),
+    permission: plainModel('permission', 'permissions'),
+    role: plainModel('role', 'roles'),
+    rolePermission: plainModel('rolePermission', 'role_permissions'),
+    userPermission: plainModel('userPermission', 'user_permissions'),
+    userRole: plainModel('userRole', 'user_roles'),
+    // The till's own shelf: the access rows and the permissions a registering
+    // device grants itself, read back by bootstrap and by the permission check.
+    userWarehouseAccess: plainModel('userWarehouseAccess', 'user_warehouse_access'),
 
     // The per-shelf cost trail the engine writes after every issue. Not asserted
     // here, but it must accept the row or the issue cannot complete.
@@ -938,7 +1147,19 @@ export function pglitePrisma(db: PgliteLike) {
     },
   };
 
-  return client;
+  /// A model this adapter has not implemented yet must say so by name. Prisma
+  /// hands back `undefined` for nothing, so the honest failure is a TypeError
+  /// somewhere deep in the service; naming the model turns that into one line.
+  return new Proxy(client as unknown as Row, {
+    get: (target, key: string | symbol) => {
+      if (typeof key === 'symbol' || key in target) return (target as Row)[key as string];
+      if (key.startsWith('$') || key.startsWith('_')) return undefined;
+      const missing = (): never => {
+        throw new Error(`pglite-adapter: the "${String(key)}" model is not implemented in this test adapter`);
+      };
+      return new Proxy({}, { get: () => missing });
+    },
+  }) as never;
 }
 
 export { UUID_RE };

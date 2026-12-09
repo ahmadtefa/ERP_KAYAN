@@ -21,8 +21,11 @@ export class RegisterPosDeviceDto {
   @IsString() @Length(2, 24) @Matches(/^[A-Za-z0-9-]+$/) code!: string;
   @IsString() @Length(1, 80) nameAr!: string;
   @IsString() @Length(1, 80) nameEn!: string;
-  /// The shelf this till sells from. One till per shelf.
-  @IsUUID() warehouseId!: string;
+  /// The shelf this till sells from. One till per shelf. Omitted: KAYAN
+  /// creates the till its own store ("مخزن <name>") and binds it here, so
+  /// registering a till is one step and no shop can be pointed at the office's
+  /// warehouse by mistake.
+  @IsOptional() @IsUUID() warehouseId?: string;
   /// The box its cash lands in at the end of the shift.
   @IsUUID() cashAccountId!: string;
   /// Omitted: the branch the person registering is working in.
@@ -71,6 +74,9 @@ export class PosSaleDto {
   /// its own line on the receipt. KAYAN has to record the same split - net,
   /// tax, total - instead of adding tax on top of a price that already had it.
   @IsOptional() @IsBoolean() pricesIncludeTax?: boolean;
+  /// A till sells from its own store and no other. Sent only to be refused:
+  /// naming a different warehouse is an error, never a silent redirect.
+  @IsOptional() @IsUUID() warehouseId?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosSaleLineDto)
   lines!: PosSaleLineDto[];
   @IsOptional() @IsIn(['PERCENT', 'AMOUNT']) discountType?: string;
@@ -130,6 +136,9 @@ export class PosReturnDto {
   /// return; the credit note itself is the office's document.
   @IsOptional() @IsString() @Matches(/^\d{1,12}(\.\d{1,4})?$/) cashAmount?: string;
   @IsOptional() @IsString() @Matches(/^\d{1,12}(\.\d{1,4})?$/) cardAmount?: string;
+  /// As on a sale: a return goes back to the warehouse of the invoice it
+  /// returns, and naming another one is refused rather than obeyed.
+  @IsOptional() @IsUUID() warehouseId?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => PosReturnLineDto)
   lines!: PosReturnLineDto[];
 }

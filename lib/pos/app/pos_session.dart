@@ -2,6 +2,7 @@ import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/token_store.dart';
 import '../pos_client.dart';
+import '../pos_delta.dart';
 import '../pos_models.dart';
 import '../sale_queue.dart';
 import 'pos_storage.dart';
@@ -84,12 +85,49 @@ class PosSession {
     try {
       final fresh = await client.bootstrap();
       await storage.writeCatalogue(fresh);
+      // The revision this whole answer is as of, so the next pull is a delta
+      // rather than another whole catalogue.
+      final rev = '${fresh['rev'] ?? ''}';
+      if (rev.isNotEmpty) await storage.writeSyncRev(rev);
       return PosBootstrap(fresh, fromServer: true);
     } on Object catch (error) {
       final cached = await storage.readCatalogue();
       if (cached == null) rethrow;
       return PosBootstrap(cached, fromServer: false, reason: error.toString());
     }
+  }
+
+  /// Brings the catalogue up to date with the least the server has to send.
+  ///
+  /// The machine asks for what changed since the revision it holds. When the
+  /// office does not know that revision - a restored backup, a machine from
+  /// another shop - it says `full: true` and the whole catalogue is taken
+  /// again. A machine that cannot reach the office keeps the catalogue it has:
+  /// the till sells offline, and the difference is settled when the network
+  /// comes back.
+  ///
+  /// Returns the catalogue as it now stands, and whether anything changed.
+  Future<PosBootstrap> refresh() async {
+    final held = await storage.readSyncRev();
+    final cached = await storage.readCatalogue();
+    if (held == null || cached == null) return loadBootstrap();
+
+    final Map<String, dynamic> answer;
+    try {
+      answer = await client.changes(sinceRev: held);
+    } on Object {
+      return PosBootstrap(cached, fromServer: false);
+    }
+    if (answer['full'] == true) return loadBootstrap();
+    if (answer['unchanged'] == true) {
+      return PosBootstrap(cached, fromServer: true);
+    }
+
+    final merged = applyPosDelta(cached, answer);
+    await storage.writeCatalogue(merged);
+    final rev = '${answer['rev'] ?? held}';
+    await storage.writeSyncRev(rev);
+    return PosBootstrap(merged, fromServer: true);
   }
 
   Future<void> addSale(PosSale sale) => queue.add(sale);

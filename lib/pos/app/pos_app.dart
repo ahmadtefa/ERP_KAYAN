@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../pos_catalog.dart';
+import '../sale_queue.dart';
 import '../screens/pos_cashier_screen.dart';
 import 'pos_session.dart';
 import 'pos_storage.dart';
@@ -191,17 +194,77 @@ class PosSellingGate extends StatefulWidget {
   State<PosSellingGate> createState() => _PosSellingGateState();
 }
 
-class _PosSellingGateState extends State<PosSellingGate> {
+class _PosSellingGateState extends State<PosSellingGate> with WidgetsBindingObserver {
   late Future<_Loaded> _loaded = _load();
+
+  /// The session and catalogue as they stand now. Kept beside the future so a
+  /// refresh can redraw the till without going back through the loading state.
+  _Loaded? _current;
+  Timer? _poll;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back on the till after the screen was off: ask at once instead of
+    // waiting for the next tick.
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
 
   Future<_Loaded> _load() async {
     final session = await (widget.openSession?.call() ?? PosSession.open(widget.settings, widget.storage));
     final bootstrap = await session.loadBootstrap();
-    return _Loaded(session, bootstrap);
+    final loaded = _Loaded(session, bootstrap);
+    _current = loaded;
+    // Every ten seconds the till asks what changed at the office. A price the
+    // manager changed at the desk is on the machine before the next customer.
+    _poll ??= Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
+    return loaded;
+  }
+
+  /// Asks the office for what changed since the revision this till holds and
+  /// redraws with it. A failure is not shown to the cashier: the till keeps
+  /// selling from the catalogue it already has, and the next tick tries again.
+  Future<void> _refresh() async {
+    final loaded = _current;
+    if (loaded == null || _refreshing) return;
+    _refreshing = true;
+    try {
+      final next = await loaded.session.refresh();
+      if (!mounted || !next.fromServer) return;
+      _current = _Loaded(loaded.session, next);
+      setState(() {});
+    } on Object {
+      /* offline: the catalogue we have is the catalogue we sell from */
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  /// The sale queue drains first, then the catalogue is brought up to date -
+  /// the moment the network comes back is exactly when the till catches up.
+  Future<SyncOutcome> _syncThenRefresh() async {
+    final outcome = await _current!.session.sync();
+    await _refresh();
+    return outcome;
   }
 
   @override
   Widget build(BuildContext context) {
+    final current = _current;
+    if (current != null) return _screen(current);
     return FutureBuilder<_Loaded>(
       future: _loaded,
       builder: (context, snapshot) {
@@ -241,18 +304,21 @@ class _PosSellingGateState extends State<PosSellingGate> {
             ),
           );
         }
-        final loaded = snapshot.requireData;
-        final session = loaded.session;
-        return PosCashierScreen(
-          catalog: PosCatalog.fromBootstrap(loaded.bootstrap.data),
-          deviceCode: widget.settings.deviceCode,
-          cashierName: widget.settings.cashierName.isEmpty ? widget.settings.username : widget.settings.cashierName,
-          onSale: session.addSale,
-          pendingCount: () => session.pendingCount,
-          sync: session.sync,
-          startSequence: session.queue.totalCount + 1,
-        );
+        return _screen(snapshot.requireData);
       },
+    );
+  }
+
+  Widget _screen(_Loaded loaded) {
+    final session = loaded.session;
+    return PosCashierScreen(
+      catalog: PosCatalog.fromBootstrap(loaded.bootstrap.data),
+      deviceCode: widget.settings.deviceCode,
+      cashierName: widget.settings.cashierName.isEmpty ? widget.settings.username : widget.settings.cashierName,
+      onSale: session.addSale,
+      pendingCount: () => session.pendingCount,
+      sync: _syncThenRefresh,
+      startSequence: session.queue.totalCount + 1,
     );
   }
 }

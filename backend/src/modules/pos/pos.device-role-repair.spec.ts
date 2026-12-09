@@ -23,7 +23,12 @@ describe('the till role is given its permission, even on an older installation',
       : [];
     const prisma: Record<string, any> = {
       branch: { findFirst: jest.fn(async () => ({ id: 'b-1', isActive: true, nameAr: 'فرع', nameEn: 'Branch' })) },
-      warehouse: { findFirst: jest.fn(async () => ({ id: 'w-1', isActive: true, code: 'W1' })) },
+      warehouse: {
+        findFirst: jest.fn(async () => ({ id: 'w-1', isActive: true, code: 'W1' })),
+        // Registration asks which store codes are already taken, so the till's
+        // own store gets a free one; nothing is taken in this company.
+        findMany: jest.fn(async () => []),
+      },
       cashAccount: { findFirst: jest.fn(async () => ({ id: 'c-1', isActive: true, code: 'CA', branchId: 'b-1', kind: 'CASH' })) },
       posDevice: {
         findFirst: jest.fn(async () => null),
