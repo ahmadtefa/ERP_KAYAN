@@ -113,12 +113,6 @@ export class ContractingInvoicesService {
     const contractId = String(input.contractId ?? '').trim();
     if (!contractId) throw fieldRefusal('contractId', 'اختار العقد.');
     const contract = await this.contracting.contractRow(this.prisma, companyId, contractId);
-    if (contract.status !== 'OPEN') {
-      throw new BadRequestException({
-        code: 'CONTRACTING_CONTRACT_CLOSED',
-        message: `العقد ${contract.code} مقفول، ومش ممكن تصدر عليه فاتورة توريد وتركيب.`,
-      });
-    }
     const invoiceDate = isoDate(input.invoiceDate, 'invoiceDate');
     const pricingMode = String(input.pricingMode ?? '').trim().toUpperCase();
     if (pricingMode !== 'LUMP' && pricingMode !== 'ITEMIZED') {

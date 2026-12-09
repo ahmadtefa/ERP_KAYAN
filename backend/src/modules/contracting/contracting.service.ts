@@ -65,6 +65,40 @@ export class ContractingService {
     return this.prisma.$transaction((tx) => this.attachCostCenter(tx, companyId, userId, contract));
   }
 
+  /** One cost centre per contract, so every figure of a station reads per contract. */
+  private async attachCostCenter(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    userId: string,
+    contract: ContractRow,
+  ): Promise<string> {
+    const taken = await tx.costCenter.findFirst({
+      where: { companyId, code: contract.code },
+      select: { id: true },
+    });
+    if (taken) {
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE contracts SET "costCenterId" = ${taken.id}::uuid, "updatedAt" = now()
+         WHERE id = ${contract.id}::uuid AND "companyId" = ${companyId}::uuid`);
+      return taken.id;
+    }
+    const created = await tx.costCenter.create({
+      data: {
+        companyId,
+        code: contract.code,
+        nameAr: contract.titleAr,
+        nameEn: contract.code,
+        createdBy: userId,
+        updatedBy: userId,
+      },
+      select: { id: true },
+    });
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE contracts SET "costCenterId" = ${created.id}::uuid, "updatedAt" = now()
+       WHERE id = ${contract.id}::uuid AND "companyId" = ${companyId}::uuid`);
+    return created.id;
+  }
+
   async contractRow(
     client: Pick<Prisma.TransactionClient, '$queryRaw'>,
     companyId: string,
@@ -105,13 +139,7 @@ export class ContractingService {
         message: `الإذن ${document.documentNumber} اترحّل خلاص، ومش ممكن يتغيّر عقده بعد الترحيل. الإصلاح: اربط العقد على إذن لسه مسودة.`,
       });
     }
-    const contract = await this.contractRow(this.prisma, companyId, contractId);
-    if (contract.status !== 'OPEN') {
-      throw new BadRequestException({
-        code: 'CONTRACTING_CONTRACT_CLOSED',
-        message: `العقد ${contract.code} مقفول، ومش ممكن يتربط بيه صرف جديد.`,
-      });
-    }
+    await this.contractRow(this.prisma, companyId, contractId);
     await this.costCenterOf(companyId, userId, contractId);
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO "contracting_stock_links" ("stockDocumentId", "companyId", "contractId", "createdBy")
