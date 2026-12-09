@@ -68,6 +68,13 @@ export interface ContractingInvoiceInput {
   lines?: ContractingInvoiceLineInput[];
 }
 
+export interface ContractingReturnInput {
+  returnDate?: string;
+  netAmount?: unknown;
+  taxAmount?: unknown;
+  reason?: string;
+}
+
 interface PricedLine {
   lineNumber: number;
   itemId: string;
@@ -356,16 +363,37 @@ export class ContractingInvoicesService {
         FROM "contracting_invoice_lines" l LEFT JOIN items it ON it.id = l."itemId"
        WHERE l."invoiceId" = ${id}::uuid ORDER BY l."lineNumber"`);
 
-    // Per-line margin: the cost this invoice took on is shared over the lines
-    // by their value, with the remainder on the last line, so the line margins
-    // always add up to the invoice's own margin.
+    const returns = await this.prisma.$queryRaw<{
+      id: string; returnNumber: string; returnDate: Date; net: Prisma.Decimal; tax: Prisma.Decimal;
+      total: Prisma.Decimal; cost: Prisma.Decimal; reason: string | null; journalEntryId: string | null;
+    }[]>(Prisma.sql`
+      SELECT id, "returnNumber", "returnDate", net, tax, total, cost, reason, "journalEntryId"
+        FROM "contracting_invoice_returns"
+       WHERE "invoiceId" = ${id}::uuid AND "companyId" = ${companyId}::uuid
+       ORDER BY "returnDate", "createdAt"`);
+    const returnedNet = returns.reduce((sum, row) => sum.plus(row.net), new Prisma.Decimal(0));
+    const returnedTax = returns.reduce((sum, row) => sum.plus(row.tax), new Prisma.Decimal(0));
+    const returnedCost = returns.reduce((sum, row) => sum.plus(row.cost), new Prisma.Decimal(0));
+
+    // Per-line margin: what is left of the invoice's own cost and of its own
+    // sale once the returns have come off, shared over the lines by their
+    // value, with the remainder on the last line, so the line margins always
+    // add up to the invoice's margin.
     const netTotal = invoice.subTotal;
+    const effectiveCost = round4(invoice.wipClosed.minus(returnedCost));
+    const effectiveNet = round4(invoice.subTotal.minus(returnedNet));
     let allocatedCost = new Prisma.Decimal(0);
+    let allocatedReturn = new Prisma.Decimal(0);
     const priced = lines.map((line, index) => {
-      const share = index === lines.length - 1
-        ? round4(invoice.wipClosed.minus(allocatedCost))
-        : round4(netTotal.isZero() ? new Prisma.Decimal(0) : invoice.wipClosed.mul(line.lineTotal).div(netTotal));
+      const last = index === lines.length - 1;
+      const share = last
+        ? round4(effectiveCost.minus(allocatedCost))
+        : round4(netTotal.isZero() ? new Prisma.Decimal(0) : effectiveCost.mul(line.lineTotal).div(netTotal));
+      const returnedShare = last
+        ? round4(returnedNet.minus(allocatedReturn))
+        : round4(netTotal.isZero() ? new Prisma.Decimal(0) : returnedNet.mul(line.lineTotal).div(netTotal));
       allocatedCost = allocatedCost.plus(share);
+      allocatedReturn = allocatedReturn.plus(returnedShare);
       return {
         id: line.id,
         lineNumber: line.lineNumber,
@@ -380,7 +408,8 @@ export class ContractingInvoicesService {
         taxAmount: money(line.taxAmount),
         grossLineTotal: money(line.grossLineTotal),
         costShare: money(share),
-        margin: money(round4(line.lineTotal.minus(share))),
+        returnedNet: money(returnedShare),
+        margin: money(round4(line.lineTotal.minus(returnedShare).minus(share))),
       };
     });
 
@@ -403,13 +432,178 @@ export class ContractingInvoicesService {
       taxAmount: money(invoice.taxAmount),
       totalAmount: money(invoice.totalAmount),
       wipClosed: money(invoice.wipClosed),
-      margin: money(round4(invoice.subTotal.minus(invoice.wipClosed))),
+      returnedNet: money(returnedNet),
+      returnedTax: money(returnedTax),
+      returnedCost: money(returnedCost),
+      netOfReturns: money(effectiveNet),
+      margin: money(round4(effectiveNet.minus(effectiveCost))),
       status: invoice.status,
       journalEntryId: invoice.journalEntryId,
       notes: invoice.notes,
       postedAt: invoice.postedAt ? invoice.postedAt.toISOString() : null,
       lines: priced,
+      returns: returns.map((row) => ({
+        id: row.id,
+        returnNumber: row.returnNumber,
+        returnDate: row.returnDate.toISOString().slice(0, 10),
+        net: money(row.net),
+        tax: money(row.tax),
+        total: money(row.total),
+        cost: money(row.cost),
+        reason: row.reason,
+        journalEntryId: row.journalEntryId,
+      })),
     };
+  }
+
+  // ── a sales return on a posted invoice ─────────────────────────────────
+
+  /**
+   * «مردود على فاتورة توريد وتركيب».
+   *
+   * The customer gives back part of the work. The sale and its tax come off the
+   * invoice, and the cost that invoice had taken onto itself goes back into the
+   * contract's work in progress. Nothing about the contract changes state: the
+   * next invoice on the contract closes that cost again, which is what keeps a
+   * station that was invoiced and partly returned from staying closed.
+   */
+  async returnInvoice(companyId: string, userId: string, id: string, input: ContractingReturnInput) {
+    const state = await this.gate.require(companyId);
+    const wipAccountId = state.wipAccountId;
+    if (!wipAccountId) {
+      throw new BadRequestException({ code: 'CONTRACTING_ADDON_OFF', message: 'إضافة المقاولات مقفولة للشركة دي.' });
+    }
+    const returnDate = isoDate(input.returnDate, 'returnDate');
+    const requestedNet = decimalOf(input.netAmount, 'netAmount', { min: 0 });
+    if (requestedNet.lessThanOrEqualTo(0)) {
+      throw fieldRefusal('netAmount', 'قيمة المردود لازم تكون أكبر من صفر.');
+    }
+    const reason = String(input.reason ?? '').trim().slice(0, 1000) || null;
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{
+        id: string; branchId: string; contractId: string; customerId: string; invoiceNumber: string;
+        invoiceDate: Date; subTotal: Prisma.Decimal; taxAmount: Prisma.Decimal; wipClosed: Prisma.Decimal; status: string;
+      }[]>(Prisma.sql`
+        SELECT id, "branchId", "contractId", "customerId", "invoiceNumber", "invoiceDate",
+               "subTotal", "taxAmount", "wipClosed", status
+          FROM "contracting_invoices" WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid FOR UPDATE`);
+      const invoice = rows[0];
+      if (!invoice) throw new NotFoundException({ code: 'CONTRACTING_INVOICE_NOT_FOUND', message: 'الفاتورة مش موجودة.' });
+      if (invoice.status !== 'POSTED') {
+        throw new BadRequestException({
+          code: 'CONTRACTING_INVOICE_NOT_POSTED',
+          message: `الفاتورة ${invoice.invoiceNumber} مش مترحّلة، فمفيش مردود عليها.`,
+        });
+      }
+      const sums = await tx.$queryRaw<{ net: Prisma.Decimal; tax: Prisma.Decimal; cost: Prisma.Decimal }[]>(Prisma.sql`
+        SELECT COALESCE(SUM(net), 0) AS net, COALESCE(SUM(tax), 0) AS tax, COALESCE(SUM(cost), 0) AS cost
+          FROM "contracting_invoice_returns"
+         WHERE "invoiceId" = ${invoice.id}::uuid AND "companyId" = ${companyId}::uuid`);
+      const returnedNet = new Prisma.Decimal(sums[0]?.net ?? 0);
+      const returnedTax = new Prisma.Decimal(sums[0]?.tax ?? 0);
+      const returnedCost = new Prisma.Decimal(sums[0]?.cost ?? 0);
+
+      const remainingNet = round4(invoice.subTotal.minus(returnedNet));
+      if (requestedNet.greaterThan(remainingNet)) {
+        throw new BadRequestException({
+          code: 'CONTRACTING_RETURN_OVER_NET',
+          message: `المردود أكبر من الباقي من الفاتورة: الباقي ${remainingNet.toFixed(2)}.`,
+        });
+      }
+      const remainingTax = round4(invoice.taxAmount.minus(returnedTax));
+      const rawTax = input.taxAmount;
+      const tax = rawTax === undefined || rawTax === null || String(rawTax).trim() === ''
+        ? (invoice.subTotal.isZero() ? new Prisma.Decimal(0) : round4(invoice.taxAmount.mul(requestedNet).div(invoice.subTotal)))
+        : decimalOf(rawTax, 'taxAmount', { min: 0, allowZero: true });
+      if (tax.greaterThan(remainingTax)) {
+        throw new BadRequestException({
+          code: 'CONTRACTING_RETURN_OVER_TAX',
+          message: `ضريبة المردود أكبر من الباقي من ضريبة الفاتورة: الباقي ${remainingTax.toFixed(2)}.`,
+        });
+      }
+      // The cost comes back in the same proportion the sale did, and never
+      // beyond what this invoice actually closed.
+      const remainingCost = round4(invoice.wipClosed.minus(returnedCost));
+      const proportionalCost = invoice.subTotal.isZero()
+        ? new Prisma.Decimal(0)
+        : round4(invoice.wipClosed.mul(requestedNet).div(invoice.subTotal));
+      const costBack = proportionalCost.greaterThan(remainingCost) ? remainingCost : proportionalCost;
+      const total = round4(requestedNet.plus(tax));
+
+      const contract = await this.contracting.contractRow(tx, companyId, invoice.contractId);
+      const costCenterId = contract.costCenterId ?? (await this.contracting.costCenterOf(companyId, userId, contract.id));
+      const accounts = await this.accounts.resolve(tx, companyId, [
+        'salesReturns',
+        'vatPayable',
+        'accountsReceivable',
+        'costOfGoodsSold',
+      ]);
+      const returnNumber = await this.numbers.next(tx, companyId, 'CONTRACTING_INVOICE_RETURN', 'TR');
+      const returnId = randomUUID();
+
+      const lines: PostingLine[] = [
+        {
+          accountId: accounts.salesReturns,
+          debit: requestedNet,
+          description: `مردود فاتورة توريد وتركيب ${invoice.invoiceNumber}`,
+          costCenterId,
+        },
+      ];
+      if (tax.greaterThan(0)) {
+        lines.push({ accountId: accounts.vatPayable, debit: tax, description: `ضريبة مردود ${invoice.invoiceNumber}` });
+      }
+      lines.push({
+        accountId: accounts.accountsReceivable,
+        credit: total,
+        description: `مردود ${returnNumber} - ${contract.code}`,
+      });
+      if (costBack.greaterThan(0)) {
+        lines.push(
+          { accountId: wipAccountId, debit: costBack, description: `رجوع تكلفة المحطة - ${contract.code}`, costCenterId },
+          { accountId: accounts.costOfGoodsSold, credit: costBack, description: `عكس تكلفة ${invoice.invoiceNumber}`, costCenterId },
+        );
+      }
+
+      const journal = await this.posting.post(tx, {
+        companyId,
+        branchId: invoice.branchId,
+        userId,
+        entryDate: new Date(`${returnDate}T00:00:00Z`),
+        description: `مردود فاتورة توريد وتركيب ${invoice.invoiceNumber} - ${contract.code}`,
+        sourceType: 'CONTRACTING_INVOICE_RETURN',
+        sourceId: returnId,
+        sourceNumber: returnNumber,
+        lines,
+      });
+
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "contracting_invoice_returns" (
+          "id", "companyId", "branchId", "invoiceId", "contractId", "returnNumber", "returnDate",
+          "net", "tax", "total", "cost", "reason", "journalEntryId", "postedAt", "createdBy")
+        VALUES (${returnId}::uuid, ${companyId}::uuid, ${invoice.branchId}::uuid, ${invoice.id}::uuid,
+          ${invoice.contractId}::uuid, ${returnNumber}, ${returnDate}::date,
+          ${requestedNet.toFixed(4)}::numeric, ${tax.toFixed(4)}::numeric, ${total.toFixed(4)}::numeric,
+          ${costBack.toFixed(4)}::numeric, ${reason}, ${journal.id}::uuid, now(), ${userId}::uuid)`);
+
+      return { id: returnId, returnNumber, journalId: journal.id, net: requestedNet, tax, cost: costBack };
+    }, { maxWait: 10000, timeout: 30000 });
+
+    await this.audit.record({
+      companyId,
+      userId,
+      action: 'RETURN',
+      entity: 'contracting_invoice_returns',
+      entityId: result.id,
+      after: {
+        invoiceId: id,
+        returnNumber: result.returnNumber,
+        net: result.net.toFixed(2),
+        costBack: result.cost.toFixed(2),
+        journalEntryId: result.journalId,
+      },
+    });
+    return this.get(companyId, id);
   }
 
   // ── posting ────────────────────────────────────────────────────────────

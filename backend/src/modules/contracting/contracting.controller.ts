@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/commo
 
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
-import { ContractingInvoicesService, ContractingInvoiceInput } from './contracting-invoices.service';
+import { ContractingInvoicesService, ContractingInvoiceInput, ContractingReturnInput } from './contracting-invoices.service';
 import { ContractingService } from './contracting.service';
 
 /**
@@ -98,6 +98,16 @@ export class ContractingController {
   @RequirePermissions('contracting.invoice.post')
   async post(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.invoices.post(user.companyId, user.userId, id);
+  }
+
+  @Post('invoices/:id/return')
+  @RequirePermissions('contracting.invoice.post')
+  async returnInvoice(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: ContractingReturnInput,
+  ) {
+    return this.invoices.returnInvoice(user.companyId, user.userId, id, body ?? {});
   }
 
   @Post('invoices/:id/cancel')

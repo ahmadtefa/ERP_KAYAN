@@ -15,6 +15,7 @@ const AR = '88888888-8888-4888-8888-888888888888';
 const REVENUE = '99999999-9999-4999-8999-999999999999';
 const VAT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const COGS = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const SALES_RETURNS = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 /**
  * The figures of «فاتورة توريد وتركيب» and of «ربح المحطة».
@@ -71,7 +72,7 @@ function makeService(options: { standing?: string; enabled?: boolean } = {}) {
   };
   const numbers = { next: jest.fn(async () => 'TI-000001') };
   const accounts = {
-    resolve: jest.fn(async () => ({ accountsReceivable: AR, salesRevenue: REVENUE, vatPayable: VAT, costOfGoodsSold: COGS })),
+    resolve: jest.fn(async () => ({ accountsReceivable: AR, salesRevenue: REVENUE, salesReturns: SALES_RETURNS, vatPayable: VAT, costOfGoodsSold: COGS })),
   };
   const posting = {
     post: jest.fn(async (_tx: unknown, request: any) => {
@@ -226,11 +227,76 @@ describe('per-line margins add up to the invoice margin', () => {
           unitPrice: D('33.3333'), taxRate: D(14), lineTotal: D('333.3333'), taxAmount: D('46.67'), grossLineTotal: D('333.3333') },
         { id: 'l2', lineNumber: 2, itemId: ITEM_B, itemName: 'لوحة', description: null, quantity: D(1), unitName: 'عدد',
           unitPrice: D('666.6667'), taxRate: D(14), lineTotal: D('666.6667'), taxAmount: D('93.33'), grossLineTotal: D('666.6667') },
-      ]);
+      ])
+      .mockResolvedValueOnce([]);
 
     const invoice = await service.get(COMPANY, 'invoice-1');
     const margins = invoice.lines.reduce((sum, line) => sum.plus(line.margin), D(0));
     expect(margins.toFixed(2)).toBe('700.00');
     expect(invoice.margin).toBe('700.00');
+  });
+});
+
+describe('a sales return on a posted supply and installation invoice', () => {
+  const returnTx = (overrides: Record<string, unknown> = {}) => ({
+    $queryRaw: jest.fn()
+      .mockResolvedValueOnce([{
+        id: 'invoice-1', branchId: BRANCH, contractId: CONTRACT, customerId: CUSTOMER, invoiceNumber: 'TI-000001',
+        invoiceDate: new Date('2026-12-01'), subTotal: D('9000'), taxAmount: D('1260'), wipClosed: D('4000'),
+        status: 'POSTED', ...overrides,
+      }])
+      .mockResolvedValueOnce([{ net: D('0'), tax: D('0'), cost: D('0') }]),
+    $executeRaw: jest.fn(async () => 1),
+  });
+
+  it('takes the sale and its tax off the customer, and puts the same share of the cost back into work in progress', async () => {
+    const { service, posted, prisma } = makeService();
+    const tx = returnTx();
+    prisma.$transaction = jest.fn(async (work: (client: unknown) => unknown) => work(tx)) as never;
+    jest.spyOn(service, 'get').mockResolvedValue(created);
+
+    await service.returnInvoice(COMPANY, USER, 'invoice-1', { returnDate: '2026-12-05', netAmount: '3000' });
+
+    const request = posted[0];
+    expect(request.sourceType).toBe('CONTRACTING_INVOICE_RETURN');
+    const lines = request.lines as Array<{ accountId: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal }>;
+    // 3,000 of a 9,000 sale, with its own 14% tax of 420.
+    expect(lines).toContainEqual(expect.objectContaining({ accountId: SALES_RETURNS, debit: D('3000') }));
+    expect(lines).toContainEqual(expect.objectContaining({ accountId: VAT, debit: D('420') }));
+    expect(lines).toContainEqual(expect.objectContaining({ accountId: AR, credit: D('3420') }));
+    // A third of the 4,000 cost goes back to the station's work in progress.
+    expect(lines).toContainEqual(expect.objectContaining({ accountId: WIP, debit: D('1333.3333') }));
+    expect(lines).toContainEqual(expect.objectContaining({ accountId: COGS, credit: D('1333.3333') }));
+    const debit = lines.reduce((sum, line) => sum.plus(line.debit ?? 0), D(0));
+    const credit = lines.reduce((sum, line) => sum.plus(line.credit ?? 0), D(0));
+    expect(debit.toFixed(4)).toBe(credit.toFixed(4));
+    const stored = (tx.$executeRaw as jest.Mock).mock.calls[0][0] as Prisma.Sql;
+    expect(stored.values).toContain('1333.3333');
+  });
+
+  it('never returns more than the invoice still carries', async () => {
+    const { service, prisma } = makeService();
+    const tx = returnTx();
+    (tx.$queryRaw as jest.Mock).mockReset()
+      .mockResolvedValueOnce([{
+        id: 'invoice-1', branchId: BRANCH, contractId: CONTRACT, customerId: CUSTOMER, invoiceNumber: 'TI-000001',
+        invoiceDate: new Date('2026-12-01'), subTotal: D('9000'), taxAmount: D('1260'), wipClosed: D('4000'), status: 'POSTED',
+      }])
+      .mockResolvedValueOnce([{ net: D('8000'), tax: D('1120'), cost: D('3555.5556') }]);
+    prisma.$transaction = jest.fn(async (work: (client: unknown) => unknown) => work(tx)) as never;
+
+    await expect(
+      service.returnInvoice(COMPANY, USER, 'invoice-1', { returnDate: '2026-12-05', netAmount: '2000' }),
+    ).rejects.toMatchObject({ response: { code: 'CONTRACTING_RETURN_OVER_NET' } });
+  });
+
+  it('refuses a return on an invoice that was never posted', async () => {
+    const { service, prisma } = makeService();
+    const tx = returnTx({ status: 'DRAFT' });
+    prisma.$transaction = jest.fn(async (work: (client: unknown) => unknown) => work(tx)) as never;
+
+    await expect(
+      service.returnInvoice(COMPANY, USER, 'invoice-1', { returnDate: '2026-12-05', netAmount: '100' }),
+    ).rejects.toMatchObject({ response: { code: 'CONTRACTING_INVOICE_NOT_POSTED' } });
   });
 });
