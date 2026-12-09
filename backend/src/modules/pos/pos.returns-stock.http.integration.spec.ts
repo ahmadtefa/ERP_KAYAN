@@ -237,7 +237,7 @@ const vmLacksDynamicImport = !(
     class M {}
 
     serviceRef = service;
-    app = await NestFactory.create(M, { logger: ['error'] });
+    app = await NestFactory.create(M, { logger: false });
     app.use((req: any, _res: any, next: () => void) => {
       req.user = {
         userId: USER,
@@ -329,6 +329,46 @@ const vmLacksDynamicImport = !(
     expect(await returnMovements()).toHaveLength(1);
     expect(await creditNotes()).toHaveLength(1);
     expect(await balance(WH_SHOP)).toBe(2);
+  });
+
+  it('6. the till is told about its own store only, and nothing about the office', async () => {
+    const res = await fetch(`${base}/api/v1/pos/bootstrap`);
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.warehouses).toHaveLength(1);
+    expect(body.warehouses[0].id).toBe(WH_SHOP);
+    expect(body.warehouses[0].isShop).toBe(true);
+    expect(body.canSeeCompanyWarehouses).toBe(false);
+    expect(body.companyWarehouses).toEqual([]);
+  });
+
+  it('7. with the permission the office warehouses appear, read only, and the till still sells from its own', async () => {
+    const ROLE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const PERM = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    await db.exec(`
+      INSERT INTO permissions (id, code, "nameEn", "nameAr", module) VALUES ('${PERM}', 'pos.companywarehouses.read', 'View the company warehouses at the till (read only)', 'عرض مخازن الشركة في نقطة البيع (قراءة فقط)', 'pos');
+      INSERT INTO roles (id, "companyId", code, "nameEn", "nameAr", "updatedAt") VALUES ('${ROLE}', '${COMPANY}', 'POS_DEVICE', 'Till', 'جهاز', now());
+      INSERT INTO user_roles ("userId", "roleId", "companyId", "branchId") VALUES ('${USER}', '${ROLE}', '${COMPANY}', '${BRANCH}');
+      INSERT INTO role_permissions ("roleId", "permissionId") VALUES ('${ROLE}', '${PERM}');
+    `);
+    const res = await fetch(`${base}/api/v1/pos/bootstrap`);
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.canSeeCompanyWarehouses).toBe(true);
+    expect(body.companyWarehouses).toHaveLength(1);
+    expect(body.companyWarehouses[0].id).toBe(WH_HAYAN);
+    expect(Object.keys(body.companyWarehouses[0]).sort()).toEqual(['code', 'id', 'isActive', 'nameAr', 'nameEn']);
+    expect(body.warehouses).toHaveLength(1);
+    expect(body.warehouses[0].id).toBe(WH_SHOP);
+  });
+
+  it('8. a return that names another warehouse is refused and moves nothing', async () => {
+    const before = (await returnMovements()).length;
+    const r = await sendReturn({ clientKey: 'POS-01-R1-77', warehouseId: WH_HAYAN });
+    expect(r.status).toBe(400);
+    expect(r.json.code).toBe('POS_OTHER_WAREHOUSE');
+    expect(await returnMovements()).toHaveLength(before);
+    expect(await balance(WH_HAYAN)).toBe(0);
   });
 
   it('5. a return whose sale never arrived waits and writes nothing', async () => {

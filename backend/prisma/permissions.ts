@@ -290,5 +290,11 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   // Point of sale. Configuring machines is a person's job; `pos.device` is
   // what a till's own account holds, and it reaches nothing else.
   ['pos.devices.manage', 'Register and revoke point-of-sale devices', 'تسجيل وإلغاء أجهزة نقاط البيع', 'pos'],
-  ['pos.device', 'Sell from a point-of-sale device', 'البيع من جهاز نقطة بيع', 'pos']
+  ['pos.device', 'Sell from a point-of-sale device', 'البيع من جهاز نقطة بيع', 'pos'],
+  [
+    'pos.companywarehouses.read',
+    "View the company's warehouses at the till (read only)",
+    'عرض مخازن الشركة في نقطة البيع (قراءة فقط)',
+    'pos',
+  ]
 ];

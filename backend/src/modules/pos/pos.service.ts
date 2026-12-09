@@ -311,14 +311,20 @@ export class PosService {
     if (!branch) throw new BadRequestException({ code: 'POS_BRANCH_MISSING', message: 'الفرع غير موجود. / The branch does not exist.' });
     if (!branch.isActive) throw new BadRequestException({ code: 'POS_BRANCH_INACTIVE', message: 'الفرع موقوف. / The branch is inactive.' });
 
-    const warehouse = await this.prisma.warehouse.findFirst({
-      where: { id: dto.warehouseId, companyId, branchId, deletedAt: null },
-      select: { id: true, isActive: true, code: true },
-    });
-    if (!warehouse) {
-      throw new BadRequestException({ code: 'POS_WAREHOUSE_MISSING', message: 'المخزن غير موجود في هذا الفرع. / That warehouse is not in this branch.' });
+    // A named warehouse is honoured (an older screen may still send one), but
+    // the normal path is none: the till gets its own store, created here, so
+    // the shop never has to remember which shelf a machine sells from and can
+    // never point it at the office's warehouse.
+    if (dto.warehouseId) {
+      const warehouse = await this.prisma.warehouse.findFirst({
+        where: { id: dto.warehouseId, companyId, branchId, deletedAt: null },
+        select: { id: true, isActive: true, code: true },
+      });
+      if (!warehouse) {
+        throw new BadRequestException({ code: 'POS_WAREHOUSE_MISSING', message: 'المخزن غير موجود في هذا الفرع. / That warehouse is not in this branch.' });
+      }
+      if (!warehouse.isActive) throw new BadRequestException({ code: 'POS_WAREHOUSE_INACTIVE', message: 'المخزن موقوف. / The warehouse is inactive.' });
     }
-    if (!warehouse.isActive) throw new BadRequestException({ code: 'POS_WAREHOUSE_INACTIVE', message: 'المخزن موقوف. / The warehouse is inactive.' });
 
     const cashAccount = await this.prisma.cashAccount.findFirst({
       where: { id: dto.cashAccountId, companyId, deletedAt: null },
@@ -347,10 +353,9 @@ export class PosService {
     const taken = await this.prisma.posDevice.findFirst({ where: { companyId, code }, select: { id: true } });
     if (taken) throw new ConflictException({ code: 'POS_DEVICE_CODE_TAKEN', message: `كود الجهاز ${code} مستخدم بالفعل. / Device code ${code} is already in use.` });
 
-    const shelfTaken = await this.prisma.posDevice.findFirst({
-      where: { companyId, warehouseId: dto.warehouseId },
-      select: { code: true },
-    });
+    const shelfTaken = dto.warehouseId
+      ? await this.prisma.posDevice.findFirst({ where: { companyId, warehouseId: dto.warehouseId }, select: { code: true } })
+      : null;
     if (shelfTaken) {
       throw new ConflictException({
         code: 'POS_WAREHOUSE_TAKEN',
@@ -378,7 +383,29 @@ export class PosService {
       throw new ConflictException({ code: 'POS_USERNAME_TAKEN', message: `اسم المستخدم ${username} مستخدم بالفعل. / The username ${username} is already taken.` });
     }
 
+    // A free code for the till's store: its own device code, and a suffix only
+    // when the office already uses that code for something else.
+    const takenCodes = new Set(
+      (await this.prisma.warehouse.findMany({ where: { companyId, code: { startsWith: code } }, select: { code: true } })).map((row) => row.code),
+    );
+    let shelfCode = code;
+    for (let n = 2; takenCodes.has(shelfCode); n += 1) shelfCode = `${code}-${n}`;
+
     const created = await this.prisma.$transaction(async (tx) => {
+      const shelf = dto.warehouseId
+        ? { id: dto.warehouseId }
+        : await tx.warehouse.create({
+            data: {
+              companyId,
+              branchId,
+              code: shelfCode,
+              nameAr: `مخزن ${dto.nameAr}`,
+              nameEn: `${dto.nameEn} store`,
+              isActive: true,
+              createdBy: actorId,
+            },
+            select: { id: true },
+          });
       const customer = await tx.customer.create({
         data: {
           companyId,
@@ -405,7 +432,7 @@ export class PosService {
       });
 
       await tx.userBranch.create({ data: { userId: user.id, branchId } });
-      await this.grantOwnWarehouse(tx, companyId, user.id, dto.warehouseId);
+      await this.grantOwnWarehouse(tx, companyId, user.id, shelf.id);
       await tx.userRole.create({ data: { userId: user.id, roleId: role.id, companyId, branchId } });
 
       const device = await tx.posDevice.create({
@@ -415,7 +442,7 @@ export class PosService {
           code,
           nameAr: dto.nameAr,
           nameEn: dto.nameEn,
-          warehouseId: dto.warehouseId,
+          warehouseId: shelf.id,
           cashAccountId: dto.cashAccountId,
           bankAccountId: dto.bankAccountId ?? null,
           customerId: customer.id,
@@ -436,7 +463,7 @@ export class PosService {
       action: 'CREATE',
       entity: 'pos_devices',
       entityId: created.device.id,
-      after: { code, warehouseId: dto.warehouseId, cashAccountId: dto.cashAccountId },
+      after: { code, warehouseId: created.device.warehouseId, cashAccountId: dto.cashAccountId },
     });
 
     return {
@@ -810,15 +837,23 @@ export class PosService {
       select: { nameAr: true, nameEn: true, currency: true },
     });
 
-    /// Every warehouse in the office, so the till can show them all and offer a
-    /// transfer from or to any of them (1068 v4, 4.3). `isShop` marks the one
-    /// warehouse this device sells from: the shop store is a real warehouse,
-    /// and the till sells from it and no other (1068 v4, 2.2).
-    const warehouses = await this.prisma.warehouse.findMany({
-      where: { companyId, deletedAt: null },
-      orderBy: [{ isActive: 'desc' }, { code: 'asc' }],
+    /// The till's own store, and nothing else: it sells from this shelf and no
+    /// other, so this is the whole list it works from. The office's warehouses
+    /// are a separate, read-only list sent only when the signed-in till user
+    /// holds `pos.companywarehouses.read`; the two are never merged, and no
+    /// balance in the till's screen is a sum of them.
+    const own = await this.prisma.warehouse.findFirst({
+      where: { id: device.warehouseId, companyId },
       select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true },
     });
+    const maySeeCompany = await this.maySeeCompanyWarehouses(companyId, userId);
+    const companyWarehouses = maySeeCompany
+      ? await this.prisma.warehouse.findMany({
+          where: { companyId, deletedAt: null, id: { not: device.warehouseId } },
+          orderBy: [{ isActive: 'desc' }, { code: 'asc' }],
+          select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true },
+        })
+      : [];
 
     return {
       device: {
@@ -829,13 +864,18 @@ export class PosService {
       cashiers: await this.cashierRoster(companyId, device),
       customers: await this.customerRoster(companyId, sinceDate),
       company: { id: companyId, nameAr: company?.nameAr ?? '', nameEn: company?.nameEn ?? '', currency: company?.currency ?? 'EGP' },
-      warehouses: warehouses.map((row) => ({
+      warehouses: own
+        ? [{ id: own.id, code: own.code, nameAr: own.nameAr, nameEn: own.nameEn, isActive: own.isActive, isShop: true }]
+        : [],
+      /// Read only, and only for a user the office allowed: name and code, no
+      /// balance, no transfer, no selling. Absent means the till shows nothing.
+      canSeeCompanyWarehouses: maySeeCompany,
+      companyWarehouses: companyWarehouses.map((row) => ({
         id: row.id,
         code: row.code,
         nameAr: row.nameAr,
         nameEn: row.nameEn,
         isActive: row.isActive,
-        isShop: row.id === device.warehouseId,
       })),
       /// What the shelf held when the machine last asked. A snapshot, not a
       /// promise: the till keeps selling and the difference is settled at sync.
@@ -1108,6 +1148,7 @@ export class PosService {
   /// not dropped, because the customer has already paid and walked out.
   async syncSales(companyId: string, userId: string, dto: SyncPosSalesDto) {
     const device = await this.deviceOf(userId, companyId);
+    this.assertOwnWarehouse(device, dto.sales);
     await this.assertTillVersion(companyId, dto.clientVersion);
 
     await this.recordBatch(companyId, device, dto);
@@ -1169,6 +1210,7 @@ export class PosService {
   /// Every return carries its own key, so a resend books nothing twice.
   async syncReturns(companyId: string, userId: string, dto: SyncPosReturnsDto) {
     const device = await this.deviceOf(userId, companyId);
+    this.assertOwnWarehouse(device, dto.returns);
     await this.assertTillVersion(companyId, dto.clientVersion);
     await this.recordReturnBatch(companyId, device, dto);
     const results: PosReturnResult[] = [];
@@ -2442,6 +2484,45 @@ export class PosService {
       throw new BadRequestException({ code: 'POS_DEVICE_REVOKED', message: 'هذا الجهاز ملغى. / This device has been revoked.' });
     }
     return device;
+  }
+
+  /// Whether this till's user may see the office's warehouses (read only).
+  /// The permission is granted to a person or to a role, exactly like every
+  /// other one in KAYAN; a till without it is told nothing about the office's
+  /// shelves at all.
+  private async maySeeCompanyWarehouses(companyId: string, userId: string): Promise<boolean> {
+    const permission = await this.prisma.permission.findFirst({
+      where: { code: 'pos.companywarehouses.read' },
+      select: { id: true },
+    });
+    if (!permission) return false;
+    const direct = await this.prisma.userPermission.findFirst({
+      where: { userId, permissionId: permission.id },
+      select: { isDenied: true },
+    });
+    if (direct) return !direct.isDenied;
+    const roles = await this.prisma.userRole.findMany({ where: { userId }, select: { roleId: true } });
+    if (!roles.length) return false;
+    const viaRole = await this.prisma.rolePermission.findFirst({
+      where: { permissionId: permission.id, roleId: { in: roles.map((row) => row.roleId) } },
+      select: { roleId: true },
+    });
+    return Boolean(viaRole);
+  }
+
+  /// A till names its own warehouse or none at all. Naming another one is a
+  /// refusal, not a redirect: a sale booked on the office's shelf would take
+  /// stock the shop never held, and the shop would never see the difference.
+  private assertOwnWarehouse(device: DeviceRow, rows: Array<{ warehouseId?: string }>): void {
+    for (const row of rows) {
+      if (row.warehouseId && row.warehouseId !== device.warehouseId) {
+        throw new BadRequestException({
+          code: 'POS_OTHER_WAREHOUSE',
+          message: 'الجهاز ده بيبيع ويرجّع على مخزنه هو بس. / This till sells and returns on its own store only.',
+          params: { warehouseId: row.warehouseId },
+        });
+      }
+    }
   }
 
   private async branchOfActor(companyId: string, actorId: string): Promise<string> {
