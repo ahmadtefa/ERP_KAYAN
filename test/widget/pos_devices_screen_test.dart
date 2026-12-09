@@ -201,7 +201,7 @@ void main() {
     );
   });
 
-  testWidgets('registering a till chooses a shelf and a box from the lists and shows the code', (
+  testWidgets('registering a till chooses a box from the list and shows the code', (
     tester,
   ) async {
     final api = _PosApi();
@@ -213,14 +213,13 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), 'كاشير جديد');
     await tester.enterText(find.byType(TextFormField).at(2), 'New till');
 
-    // The warehouse and the cash box are picked by name, never by uuid.
+    // The cash box (and the optional bank) are picked by name, never by uuid.
+    // There is no shelf to pick: the till's own store is made by the server
+    // when the till is registered, so the person registering it never has to
+    // think about shelves - and a till can never be pointed at the shop's own.
     final selects = find.byType(SearchableSelectField);
-    expect(selects, findsNWidgets(3));
+    expect(selects, findsNWidgets(2));
     await tester.tap(selects.at(0));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('MAIN — Main store').last);
-    await tester.pumpAndSettle();
-    await tester.tap(selects.at(1));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CA1 — Front box').last);
     await tester.pumpAndSettle();
@@ -231,8 +230,9 @@ void main() {
     expect(api.postBodies, hasLength(1));
     final body = api.postBodies.single.$2 as Map<String, dynamic>;
     expect(body['code'], 'POS-03');
-    expect(body['warehouseId'], 'wh-1');
     expect(body['cashAccountId'], 'ca-1');
+    // No shelf is named: the office makes the till its own store on registration.
+    expect(body.containsKey('warehouseId'), isFalse);
     // The bank was left empty: nothing is sent for it, so the till takes cash only.
     expect(body.containsKey('bankAccountId'), isFalse);
     // and the one-time code is on the screen, with what to do with it
@@ -256,7 +256,7 @@ void main() {
     // not as an empty list: the case of the kind the server sends must not
     // hide it again.
     final selects = find.byType(SearchableSelectField);
-    await tester.tap(selects.at(1));
+    await tester.tap(selects.at(0));
     await tester.pumpAndSettle();
     expect(find.textContaining('الخزنة الرئيسية'), findsWidgets);
     expect(tester.takeException(), isNull);
