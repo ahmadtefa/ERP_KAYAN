@@ -410,6 +410,11 @@ export function pglitePrisma(db: PgliteLike) {
     string,
     Record<string, { model: string; table: string; foreignKey: string }>
   > = {
+    // A voucher is always written with its allocations, even when the list is
+    // empty: the nested key is consumed here instead of being sent as a column.
+    cashVoucher: {
+      allocations: { model: 'cashVoucherAllocation', table: 'cash_voucher_allocations', foreignKey: 'voucherId' },
+    },
     journalEntry: {
       lines: { model: 'journalLine', table: 'journal_lines', foreignKey: 'journalEntryId' },
     },
@@ -520,6 +525,11 @@ export function pglitePrisma(db: PgliteLike) {
         table: 'journal_line_allocations',
         foreignKey: 'journalLineId',
       },
+    },
+    // What the vouchers service reads back after it writes a voucher.
+    cashVoucher: {
+      cashAccount: { model: 'cashAccount', table: 'cash_accounts', foreignKey: 'id', parentField: 'cashAccountId' },
+      allocations: { model: 'cashVoucherAllocation', table: 'cash_voucher_allocations', foreignKey: 'voucherId' },
     },
   };
 
@@ -995,6 +1005,11 @@ export function pglitePrisma(db: PgliteLike) {
     approvalPolicy: plainModel('approvalPolicy', 'approval_policies'),
     approvalLevel: plainModel('approvalLevel', 'approval_levels'),
     approvalDecision: plainModel('approvalDecision', 'approval_decisions'),
+    // A till return hands cash back through a payment voucher: the voucher row
+    // and its allocations are ordinary tables, so the refund leg runs as the
+    // real CashVouchersService here instead of stopping on a missing model.
+    cashVoucher: plainModel('cashVoucher', 'cash_vouchers'),
+    cashVoucherAllocation: plainModel('cashVoucherAllocation', 'cash_voucher_allocations'),
     salesInvoice: plainModel('salesInvoice', 'sales_invoices'),
     salesInvoiceLine: plainModel('salesInvoiceLine', 'sales_invoice_lines'),
     journalEntry: plainModel('journalEntry', 'journal_entries'),

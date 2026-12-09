@@ -1451,7 +1451,7 @@ export class PosService {
     // gets no voucher: the note stands, and a person looks at the drawer.
     const note = await this.prisma.salesInvoice.findFirst({
       where: { id: returnInvoiceId, companyId, deletedAt: null },
-      select: { totalAmount: true },
+      select: { totalAmount: true, customerId: true },
     });
     const worth = note ? new Prisma.Decimal(note.totalAmount) : new Prisma.Decimal(0);
     if (cash.plus(card).greaterThan(worth)) {
@@ -1465,7 +1465,7 @@ export class PosService {
     }
     if (cash.greaterThan(0)) {
       try {
-        await this.refundVoucher(companyId, device, userId, row, returnInvoiceId, cash);
+        await this.refundVoucher(companyId, device, userId, row, returnInvoiceId, cash, note?.customerId ?? device.customerId);
       } catch (error) {
         return this.rememberReturn(companyId, device, row, payloadHash, {
           status: 'HELD',
@@ -1494,6 +1494,7 @@ export class PosService {
     row: PosReturnDto,
     returnInvoiceId: string,
     amount: Prisma.Decimal,
+    customerId: string,
   ): Promise<string> {
     const reference = `${row.clientKey}:REFUND`.slice(0, 120);
     // One return, one voucher: a till that resends after a timeout must not
@@ -1502,7 +1503,7 @@ export class PosService {
     // the voucher the first posted.
     return this.prisma.$transaction(async () => {
       await this.prisma.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${reference}))`);
-      return this.refundVoucherLocked(companyId, device, userId, row, returnInvoiceId, amount, reference);
+      return this.refundVoucherLocked(companyId, device, userId, row, returnInvoiceId, amount, reference, customerId);
     }, { maxWait: 10000, timeout: 60000 });
   }
 
@@ -1514,6 +1515,7 @@ export class PosService {
     returnInvoiceId: string,
     amount: Prisma.Decimal,
     reference: string,
+    customerId: string,
   ): Promise<string> {
     const earlier = await this.prisma.cashVoucher.findFirst({
       where: { companyId, reference, deletedAt: null, status: 'POSTED' as never },
@@ -1527,6 +1529,11 @@ export class PosService {
       {
         kind: 'PAYMENT',
         cashAccountId: device.cashAccountId,
+        // The credit note credited this customer's account, so the cash going
+        // back out is booked against the same customer. A payment with no name
+        // on it and nothing to settle is refused by the office: the money has
+        // to come from somewhere, and here it comes back to them.
+        customerId,
         // The till's own day, never in the future: the drawer is counted by that day.
         voucherDate: this.returnDay(row.returnedAt, new Date(row.returnedAt)),
         amount: amount.toFixed(4),
