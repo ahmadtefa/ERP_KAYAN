@@ -799,6 +799,14 @@ class _StockVoucherCreateScreenState
       _notes = TextEditingController();
   final _lines = <_VoucherLine>[_VoucherLine()];
   String? _warehouse, _center, _scope;
+
+  /// The contract a new voucher is issued to, so its cost lands in the station's
+  /// «أعمال تحت التنفيذ». It is the add-on's own link, written after the
+  /// voucher itself is saved.
+  String? _contract;
+  List<Json> _contracts = const [];
+  bool get _mayLinkContract =>
+      ref.read(currentUserProvider)?.can('contracting.manage') ?? false;
   int? _editVersion;
   bool get _mayEnterCost =>
       ref.read(currentUserProvider)?.can('inventory.cost.read') ?? false;
@@ -831,6 +839,26 @@ class _StockVoucherCreateScreenState
     widget.exitRelay?.attach(_confirmExit);
     _options = _loadOptions();
     _loadPending();
+    _loadContracts();
+  }
+
+  /// The open contracts, for the picker. A build without the contracting
+  /// add-on simply answers nothing, and then there is no picker to show.
+  Future<void> _loadContracts() async {
+    if (_editing || !_mayLinkContract) return;
+    try {
+      final body = await ref
+          .read(apiClientProvider)
+          .getObject('/contracting/contracts');
+      final items = (body['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      if (mounted) setState(() => _contracts = items);
+    } catch (_) {
+      // No add-on, or no permission to read it: the voucher is written without
+      // a contract, exactly as it was before.
+    }
   }
 
   Future<List<List<Json>>> _loadOptions() async {
@@ -1437,6 +1465,19 @@ class _StockVoucherCreateScreenState
         throw const FormatException('Unexpected voucher response');
       }
       if (id.isEmpty) throw const FormatException('Voucher response has no id');
+      if (!_editing && _contract != null && _contract!.isNotEmpty) {
+        // The voucher is saved; the contract link is the add-on's own record of
+        // it. If it cannot be written the voucher still stands, and the person
+        // is told so rather than left thinking the station was charged.
+        try {
+          await api.post(
+            '/contracting/links',
+            body: {'stockDocumentId': id, 'contractId': _contract},
+          );
+        } catch (error) {
+          if (mounted) showAppError(context, error);
+        }
+      }
       await _store!.complete(_scope!);
       if (mounted) {
         _dirty = false;
@@ -1734,6 +1775,32 @@ class _StockVoucherCreateScreenState
                                         centers.isNotEmpty
                                 ? _label(context, 'مطلوب', 'Required')
                                 : _srv('costCenterId'),
+                          ),
+                        if (!_editing && _mayLinkContract && _contracts.isNotEmpty)
+                          DropdownButtonFormField<String?>(
+                            key: const ValueKey('voucher-contract'),
+                            initialValue: _contract,
+                            decoration: InputDecoration(
+                              labelText: _label(
+                                context,
+                                'العقد (اختياري) - يروح الصرف على أعمال تحت التنفيذ',
+                                'Contract (optional) - the cost goes to work in progress',
+                              ),
+                            ),
+                            items: [
+                              DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text(_label(context, 'بدون عقد', 'No contract')),
+                              ),
+                              for (final row in _contracts)
+                                DropdownMenuItem<String?>(
+                                  value: text(row, 'id'),
+                                  child: Text(
+                                    '${text(row, 'code')} • ${text(row, 'titleAr')}',
+                                  ),
+                                ),
+                            ],
+                            onChanged: (v) => setState(() => _contract = v),
                           ),
                         if (widget.kind == 'ISSUE' &&
                             centers.isEmpty &&

@@ -468,6 +468,11 @@ export class ContractingService {
           titleAr: row.titleAr,
           customerName: row.customerName,
           invoicedNet: row.invoicedNet,
+          // The two cost columns the accountant asked for: what was spent on
+          // the contract, and what the invoices have actually been charged.
+          issuedCost: row.issuedCost,
+          returnedCost: row.returnedCost,
+          closedCost: row.closedCost,
           cost: row.cost,
           margin: row.margin,
           marginPercent: row.marginPercent,

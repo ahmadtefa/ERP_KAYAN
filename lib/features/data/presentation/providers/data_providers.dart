@@ -302,6 +302,20 @@ class ReportLinkBuilder {
     return '$_base/sales/quotations/$id/print?${_encode(query)}';
   }
 
+  /// Opens the supply-and-install invoice as it prints, in a new tab.
+  Future<String> contractingInvoicePrint({
+    required String id,
+    required String language,
+    bool auto = true,
+  }) async {
+    final query = <String, String>{
+      'lang': language,
+      if (auto) 'auto': '1',
+      'ticket': await _downloadTicket(),
+    };
+    return '$_base/contracting/invoices/$id/print?${_encode(query)}';
+  }
+
   /// The quotation as the finished PDF the customer receives.
   Future<DownloadRequest> quotationPdf({
     required String id,

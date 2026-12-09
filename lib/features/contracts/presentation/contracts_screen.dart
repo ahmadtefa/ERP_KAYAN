@@ -9,6 +9,7 @@ import '../../../shared/widgets/state_views.dart';
 import '../../auth/presentation/providers/auth_providers.dart';
 import '../../common/presentation/providers/resource_providers.dart';
 import '../../common/presentation/screens/module_scaffold.dart';
+import 'contracting_tab.dart';
 
 /// Contracts and progress claims (المستخلصات): the customer's contract, the
 /// work claimed so far, the advance recovered and the retention held back.
@@ -65,7 +66,20 @@ class _ContractsScreenState extends ConsumerState<ContractsScreen> {
           IconButton(tooltip: _arabic ? 'تحديث' : 'Refresh', icon: const Icon(Icons.refresh), onPressed: () => ref.invalidate(contractsProvider)),
         ],
       ),
-      body: AsyncStateView<List<Json>>(
+      body: DefaultTabController(
+        length: 2,
+        child: Column(
+          children: [
+            TabBar(
+              tabs: [
+                Tab(key: const ValueKey('contracts-tab-contracts'), text: _arabic ? 'العقود' : 'Contracts'),
+                Tab(key: const ValueKey('contracts-tab-contracting'), text: _arabic ? 'المقاولات' : 'Contracting'),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  AsyncStateView<List<Json>>(
         value: async,
         onRetry: () => ref.read(contractsProvider.notifier).reload(),
         isEmpty: (rows) => rows.isEmpty,
@@ -91,6 +105,13 @@ class _ContractsScreenState extends ConsumerState<ContractsScreen> {
               tooltip: _arabic ? 'فتح العقد ومستخلصاته' : 'Open the contract and its claims',
               icon: const Icon(Icons.open_in_new, size: 20),
               onPressed: () => _open(row),
+            ),
+          ],
+        ),
+                  ),
+                  const ContractingTab(),
+                ],
+              ),
             ),
           ],
         ),

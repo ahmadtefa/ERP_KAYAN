@@ -1,8 +1,12 @@
-import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+
+import { AllowQueryToken } from '../../common/decorators/allow-query-token.decorator';
 
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { ContractingInvoicesService, ContractingInvoiceInput, ContractingReturnInput } from './contracting-invoices.service';
+import { contractingInvoiceHtml, PrintInvoice } from './contracting-invoice-print';
 import { ContractingService } from './contracting.service';
 
 /**
@@ -98,6 +102,24 @@ export class ContractingController {
   @RequirePermissions('contracting.invoice.post')
   async post(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.invoices.post(user.companyId, user.userId, id);
+  }
+
+  /// The page that prints. A browser page, not a file: it prints itself from
+  /// the ordinary print dialogue.
+  @Get('invoices/:id/print')
+  @AllowQueryToken()
+  @RequirePermissions('contracting.read')
+  async print(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query() query: { lang?: string; auto?: string },
+    @Res() response: Response,
+  ): Promise<void> {
+    const invoice = await this.invoices.get(user.companyId, id);
+    const lang = query.lang === 'en' ? 'en' : 'ar';
+    response.setHeader('Cache-Control', 'no-store');
+    response.type('text/html; charset=utf-8');
+    response.send(contractingInvoiceHtml(invoice as unknown as PrintInvoice, lang, query.auto === '1' || query.auto === 'true'));
   }
 
   @Post('invoices/:id/return')
