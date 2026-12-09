@@ -79,6 +79,13 @@ const NOT_PER_COMPANY_DATA: Record<string, string> = {
   licenseKeyRecord: 'licence key material must never be written into a backup file',
   licenseSeatUsage: 'licence seat accounting belongs to this installation',
   licenseEvent: 'licence audit trail belongs to this installation',
+  // The till sync revision and its tombstones are this installation's
+  // bookkeeping: the numbers are handed out by triggers as rows are written, so
+  // a restored company can never carry the same ones. Left out, a restored
+  // office has no revision row, which makes every till take one full pull -
+  // the correct answer for a machine whose office was rebuilt.
+  posSyncState: 'the till revision trail belongs to this installation; a restored shop takes one full pull',
+  posSyncTombstone: 'the till revision trail belongs to this installation; a restored shop takes one full pull',
 };
 
 describe('the company backup covers every table that belongs to a company', () => {

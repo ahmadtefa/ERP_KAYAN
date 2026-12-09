@@ -740,7 +740,18 @@ export class BackupService {
     // Bytes cannot survive JSON as bytes. Encode them once, on the way out, so
     // every return path below writes base64 into the file.
     const encode = (rows: Array<Record<string, unknown>>) =>
-      this.encodeBinaryFields(rows, spec.binaryFields);
+      // The sync revision is this installation's bookkeeping, not the shop's
+      // data: it is handed out by triggers as rows are written, so a restored
+      // company could never carry the same numbers, and a till that kept its
+      // own would ask for changes it has already been sent. Left out of the
+      // file, every row comes back at revision 0 and the restored office has
+      // no revision row at all - which makes each till take one full pull,
+      // exactly what a machine should do after its office is rebuilt.
+      this.encodeBinaryFields(rows, spec.binaryFields).map((row) => {
+        if (!('syncRev' in row)) return row;
+        const { syncRev: _revision, ...rest } = row as Record<string, unknown>;
+        return rest;
+      });
 
     if (spec.scope === 'company') {
       return encode((await delegate.findMany({ where: { companyId } })) as Array<
