@@ -29,6 +29,13 @@ CREATE TABLE IF NOT EXISTS "pos_sync_tombstones" (
 CREATE INDEX IF NOT EXISTS "pos_sync_tombstones_company_rev_idx"
   ON "pos_sync_tombstones" ("companyId", "rev");
 
+-- Every company that already exists starts at revision 0. Without this row a
+-- machine would be told "take the whole catalogue" on every single pull, for
+-- ever, because there would be no revision to compare its own against.
+INSERT INTO "pos_sync_state" ("companyId", "rev")
+SELECT "id", 0 FROM "companies" WHERE "deletedAt" IS NULL
+ON CONFLICT ("companyId") DO NOTHING;
+
 ALTER TABLE "items"                    ADD COLUMN IF NOT EXISTS "syncRev" bigint NOT NULL DEFAULT 0;
 ALTER TABLE "customers"                ADD COLUMN IF NOT EXISTS "syncRev" bigint NOT NULL DEFAULT 0;
 ALTER TABLE "cash_accounts"            ADD COLUMN IF NOT EXISTS "syncRev" bigint NOT NULL DEFAULT 0;
@@ -55,6 +62,11 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- The revision a row carries when the counter itself cannot be read: the top
+-- of the range, so every machine - whatever revision it holds - receives that
+-- row on its next pull. Losing the counter must not lose a change.
+-- (9223372036854775807 is the largest bigint.)
+
 -- Stamps the row with the company's next revision. A till reads everything
 -- stamped above the revision it already holds.
 CREATE OR REPLACE FUNCTION pos_sync_touch(p_company uuid) RETURNS bigint AS $$
@@ -64,9 +76,10 @@ BEGIN
   END IF;
   RETURN pos_sync_bump(p_company);
 EXCEPTION WHEN OTHERS THEN
-  -- Bookkeeping never blocks a sale: no new revision, and the till falls back
-  -- to a full pull because the change it is missing is not stamped.
-  RETURN NULL;
+  -- Bookkeeping never blocks a sale. The change still has to reach every till,
+  -- so the row is stamped with the top revision instead of the next one: the
+  -- pull is then a superset of what changed, never a gap.
+  RETURN 9223372036854775807;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -109,6 +122,14 @@ BEGIN
   END IF;
   RETURN OLD;
 EXCEPTION WHEN OTHERS THEN
+  -- The delete itself stands; the machine is still told to drop the row, at
+  -- the top revision, so the tombstone is never missed either.
+  BEGIN
+    INSERT INTO pos_sync_tombstones ("companyId", "entity", "entityId", "rev")
+    VALUES (OLD."companyId", TG_ARGV[0], OLD.id, 9223372036854775807);
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
   RETURN OLD;
 END;
 $$ LANGUAGE plpgsql;

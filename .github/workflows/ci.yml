@@ -313,6 +313,21 @@ jobs:
           PGPASSWORD: ci
         run: python ../scripts/ci-diagnose.py node scripts/verify-rbac-upgrade.mjs
 
+      # Delta sync for the till arrives as an upgrade of an installation that
+      # is already selling. The check builds a database at the schema before
+      # the sync columns, fills it with the rows a trading shop has, applies
+      # the migration and proves nothing was lost, that a change stamps only
+      # itself, that a deletion leaves a tombstone, that a second run changes
+      # nothing, and that a broken revision counter still lets the shop write
+      # (the row then carries the top revision so no till can miss it).
+      - name: Prove the till delta-sync upgrade on a populated database
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: ci
+          PGPASSWORD: ci
+        run: python ../scripts/ci-diagnose.py node scripts/verify-pos-sync-upgrade.mjs
+
       # The release guard decides whether a Windows build may overwrite a
       # published download; a wrong answer there is not recoverable.
       - name: Prove the release guard refuses a published release

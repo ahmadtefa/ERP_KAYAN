@@ -817,11 +817,22 @@ export class PosService {
   /// revision yet, or holds one the office cannot describe the changes for.
   async changes(companyId: string, userId: string, sinceRaw?: string) {
     const device = await this.deviceOf(userId, companyId);
-    const state = await this.prisma.posSyncState.findUnique({
-      where: { companyId },
-      select: { rev: true },
-    });
-    const rev = state?.rev ?? BigInt(0);
+    let state: { rev: bigint } | null = null;
+    try {
+      state = await this.prisma.posSyncState.findUnique({
+        where: { companyId },
+        select: { rev: true },
+      });
+    } catch {
+      // The revision trail itself cannot be read. A machine that cannot be
+      // told what changed takes the whole catalogue, which is always correct.
+      return { full: true, rev: '0' };
+    }
+    // No revision trail at all: same answer, for the same reason. (Every
+    // company gets a row with the migration, so this is a database the
+    // migration has not reached.)
+    if (!state) return { full: true, rev: '0' };
+    const rev = state.rev;
 
     const asked = String(sinceRaw ?? '').trim();
     if (!asked) return { full: true, rev: rev.toString() };

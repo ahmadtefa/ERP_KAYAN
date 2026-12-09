@@ -260,6 +260,30 @@ describe('GET /pos/changes keeps a till up to date without a full pull', () => {
     expect(r.json.full).toBe(true);
   });
 
+  it('10. a counter that cannot be written never blocks the change and never loses it', async () => {
+    // The revision counter is bookkeeping. If it is unusable the shop must keep
+    // selling, and the change must still reach every till.
+    const before = await rev();
+    await db.exec(`ALTER TABLE pos_sync_state RENAME TO pos_sync_state_off`);
+    // The row goes in with the counter unusable: nothing may fail here.
+    await db.exec(`
+      INSERT INTO items (id, "companyId", code, "nameEn", "nameAr", unit, "isStockTracked",
+                         "requiresBatch", "useFefo", "allowExpiredIssue", "salePrice", "updatedAt")
+      VALUES ('abababab-abab-4bab-8bab-abababababab', '${COMPANY}', 'IT-2', 'Coffee', 'قهوة', 'قطعة',
+              true, false, false, false, 20, now());`);
+    // It carries the top revision, so no machine can miss it.
+    const stamped = await db.query<{ syncRev: string }>(
+      `SELECT "syncRev"::text AS "syncRev" FROM items WHERE code = 'IT-2'`,
+    );
+    expect(stamped.rows[0]?.syncRev).toBe('9223372036854775807');
+    // And the till is told to take the whole catalogue rather than a delta it
+    // cannot date.
+    const r = await changes(before.toString());
+    expect(r.status).toBe(200);
+    expect(r.json.full).toBe(true);
+    await db.exec(`ALTER TABLE pos_sync_state_off RENAME TO pos_sync_state`);
+  });
+
   it('9. something that is not a revision number is refused, not guessed', async () => {
     const r = await changes('yesterday');
     expect(r.status).toBe(400);
