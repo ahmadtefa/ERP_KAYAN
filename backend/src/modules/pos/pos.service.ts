@@ -1050,7 +1050,26 @@ export class PosService {
       serverVersion: APP_VERSION,
       minClientVersion: await this.minTillVersion(companyId),
       serverTime: new Date().toISOString(),
+      /// The revision this whole answer is as of. The machine keeps it and
+      /// asks for changes from there, so a full pull is followed by deltas
+      /// rather than by another full pull.
+      rev: await this.syncRevOf(companyId),
     };
+  }
+
+  /// The company's sync revision as a decimal string. A trail that cannot be
+  /// read answers "0": a machine that starts from 0 asks for everything it
+  /// does not hold, which is always safe.
+  private async syncRevOf(companyId: string): Promise<string> {
+    try {
+      const state = await this.prisma.posSyncState.findUnique({
+        where: { companyId },
+        select: { rev: true },
+      });
+      return (state?.rev ?? BigInt(0)).toString();
+    } catch {
+      return '0';
+    }
   }
 
   /// The oldest till this company accepts. Empty setting: this server's own

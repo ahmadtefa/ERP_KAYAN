@@ -284,6 +284,15 @@ describe('GET /pos/changes keeps a till up to date without a full pull', () => {
     await db.exec(`ALTER TABLE pos_sync_state_off RENAME TO pos_sync_state`);
   });
 
+  it('11. the full bootstrap names the revision it is as of', async () => {
+    // A machine that has just taken the whole catalogue must be able to ask
+    // for changes from there, not take the whole catalogue again.
+    const res = await fetch(`${base}/api/v1/pos/bootstrap`);
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.rev).toBe((await rev()).toString());
+  });
+
   it('9. something that is not a revision number is refused, not guessed', async () => {
     const r = await changes('yesterday');
     expect(r.status).toBe(400);
