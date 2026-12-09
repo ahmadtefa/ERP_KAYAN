@@ -119,8 +119,16 @@ function build(options: {
     },
     // The cash boxes and banks a till sells and banks into, named for the list.
     cashAccount: { findMany: jest.fn(async () => []) },
-    permission: { findMany: jest.fn(async () => [{ id: 'p-read' }, { id: 'p-create' }, { id: 'p-post' }]) },
-    userPermission: { create: jest.fn(async () => ({})) },
+    permission: {
+      findMany: jest.fn(async () => [{ id: 'p-read' }, { id: 'p-create' }, { id: 'p-post' }]),
+      // Whether a till may see the office's shelves is a person-or-role grant
+      // (pos.companywarehouses.read). This mock holds neither, which is the
+      // ordinary till: it is told about its own store and nothing else.
+      findFirst: jest.fn(async () => null),
+    },
+    userPermission: { create: jest.fn(async () => ({})), findFirst: jest.fn(async () => null) },
+    userRole: { findMany: jest.fn(async () => []) },
+    rolePermission: { findFirst: jest.fn(async () => null) },
     customer: {
       // The till reads the customers it may name on a sale, and finds one by
       // a phone typed with spaces or without them.
@@ -326,27 +334,29 @@ describe('a sale from a till', () => {
     expect(raised).toHaveLength(0);
   });
 
-  // Acceptance criteria (owner, 1073 follow-up): a sale posts to the device's
-  // own warehouse, whatever the request says, and a retry does the same.
-  it('a sale that names another warehouse still posts to the device\'s own warehouse, on the first send and on a retry', async () => {
+  // The owner's rule for this phase: a till sells on its own shelf only. A sale
+  // that names somebody else's shelf is therefore refused outright, not quietly
+  // moved to the till's own store - a silent redirect would hide the machine
+  // asking for the wrong shelf, and the shop would never learn it happened.
+  it('a sale that names another warehouse is refused, on the first send and on a retry', async () => {
     const t = build({ item: { id: 'item-1', code: 'IT-1', nameAr: 'صنف', nameEn: 'Item', unit: 'pc', isStockTracked: true, isActive: true, deletedAt: null, updatedAt: new Date('2026-12-01'), barcode: null, purchasePrice: null, taxRate: null, salePrice: D(100) } });
     // The till's own request tries to name somebody else's shelf.
     const body = { sales: [{ ...(sale() as unknown as Record<string, unknown>), warehouseId: 'wh-somewhere-else' }] } as never;
-    await t.service.syncSales(COMPANY, USER, body);
-    const first = t.sales.createInTransaction.mock.calls[0] as unknown as [string, string, string];
-    expect(first[0]).toBe(COMPANY);
-    expect(first[1]).toBe(BRANCH); // the device's branch, not the one the request named
-    // the shelf that is read and adjusted is the device's own
-    expect(t.prisma.warehouseStockBalance.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ warehouseId: WAREHOUSE }) }),
-    );
-    // A retried offline sale sends the same body again: it still books on the
-    // device's branch and still checks the device's own shelf, so a retry can
-    // never land on somebody else's warehouse.
-    await t.service.syncSales(COMPANY, USER, body);
-    for (const call of t.sales.createInTransaction.mock.calls as unknown as Array<[string, string, string]>) {
-      expect(call[1]).toBe(BRANCH);
-    }
+    await expect(t.service.syncSales(COMPANY, USER, body)).rejects.toMatchObject({
+      response: { code: 'POS_OTHER_WAREHOUSE' },
+    });
+    // Nothing was booked, on any shelf.
+    expect(t.sales.createInTransaction).not.toHaveBeenCalled();
+    expect(t.prisma.warehouseStockBalance.findMany).not.toHaveBeenCalled();
+    // A retried offline sale sends the same body again: it is refused the same
+    // way, so a retry can never land on somebody else's warehouse either.
+    await expect(t.service.syncSales(COMPANY, USER, body)).rejects.toMatchObject({
+      response: { code: 'POS_OTHER_WAREHOUSE' },
+    });
+    expect(t.sales.createInTransaction).not.toHaveBeenCalled();
+    // The till's own shelf is still what a sale that names nothing books on.
+    await t.service.syncSales(COMPANY, USER, { sales: [sale()] } as never);
+    expect(t.sales.createInTransaction).toHaveBeenCalledTimes(1);
     expect(t.prisma.warehouseStockBalance.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ warehouseId: WAREHOUSE }) }),
     );
