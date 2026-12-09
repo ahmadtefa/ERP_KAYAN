@@ -25,6 +25,25 @@ export interface ContractRow {
   contractValue: Prisma.Decimal;
 }
 
+export interface VoucherFigures {
+  issuedCost: Prisma.Decimal;
+  returnedCost: Prisma.Decimal;
+  wipBalance: Prisma.Decimal;
+  issueDocuments: number;
+}
+
+export interface InvoiceFigures {
+  invoicedNet: Prisma.Decimal;
+  invoicedTax: Prisma.Decimal;
+  invoicedTotal: Prisma.Decimal;
+  closedCost: Prisma.Decimal;
+  invoiceCount: number;
+  returnedNet: Prisma.Decimal;
+  returnedTax: Prisma.Decimal;
+  returnedTotal: Prisma.Decimal;
+  returnedCost: Prisma.Decimal;
+}
+
 export interface ContractFigures {
   /** Value of what was issued to the station, from the vouchers' own postings. */
   issuedCost: Prisma.Decimal;
@@ -209,7 +228,7 @@ export class ContractingService {
     companyId: string,
     wipAccountId: string,
     contractId?: string,
-  ): Promise<Map<string, { issuedCost: Prisma.Decimal; returnedCost: Prisma.Decimal; wipBalance: Prisma.Decimal; issueDocuments: number }>> {
+  ): Promise<Map<string, VoucherFigures>> {
     const scope = contractId ? Prisma.sql`AND k."contractId" = ${contractId}::uuid` : Prisma.empty;
     const rows = await client.$queryRaw<{
       contractId: string;
@@ -230,7 +249,7 @@ export class ContractingService {
         LEFT JOIN journal_lines l ON l."journalEntryId" = e.id AND l."accountId" = ${wipAccountId}::uuid
        WHERE k."companyId" = ${companyId}::uuid ${scope}
        GROUP BY k."contractId"`);
-    const map = new Map<string, { issuedCost: Prisma.Decimal; returnedCost: Prisma.Decimal; wipBalance: Prisma.Decimal; issueDocuments: number }>();
+    const map = new Map<string, VoucherFigures>();
     for (const row of rows) {
       map.set(row.contractId, {
         issuedCost: n4(row.issuedCost),
@@ -242,12 +261,20 @@ export class ContractingService {
     return map;
   }
 
-  /** What the posted invoices of these contracts closed onto their own cost. */
+  /**
+   * What the posted invoices of these contracts closed onto their own cost, and
+   * what came back off them.
+   *
+   * Both sides are read gross here and netted in `figuresOf`: the accountant's
+   * two cost columns are «المصروف على العقد» (issued less what came back) and
+   * «المحمّل على الفواتير» (closed less what a return gave back), and sales and
+   * margin are read on the same net basis.
+   */
   private async invoiceFigures(
     client: Pick<Prisma.TransactionClient, '$queryRaw'>,
     companyId: string,
     contractId?: string,
-  ): Promise<Map<string, { invoicedNet: Prisma.Decimal; invoicedTax: Prisma.Decimal; invoicedTotal: Prisma.Decimal; closedCost: Prisma.Decimal; invoiceCount: number }>> {
+  ): Promise<Map<string, InvoiceFigures>> {
     const scope = contractId ? Prisma.sql`AND "contractId" = ${contractId}::uuid` : Prisma.empty;
     const rows = await client.$queryRaw<{
       contractId: string;
@@ -266,35 +293,59 @@ export class ContractingService {
         FROM "contracting_invoices"
        WHERE "companyId" = ${companyId}::uuid AND status = 'POSTED' ${scope}
        GROUP BY "contractId"`);
-    const map = new Map<string, { invoicedNet: Prisma.Decimal; invoicedTax: Prisma.Decimal; invoicedTotal: Prisma.Decimal; closedCost: Prisma.Decimal; invoiceCount: number }>();
+    const returnScope = contractId ? Prisma.sql`AND i."contractId" = ${contractId}::uuid` : Prisma.empty;
+    const returns = await client.$queryRaw<{
+      contractId: string;
+      returnedNet: Prisma.Decimal;
+      returnedTax: Prisma.Decimal;
+      returnedTotal: Prisma.Decimal;
+      returnedCost: Prisma.Decimal;
+    }[]>(Prisma.sql`
+      SELECT i."contractId",
+             COALESCE(SUM(r.net), 0) AS "returnedNet",
+             COALESCE(SUM(r.tax), 0) AS "returnedTax",
+             COALESCE(SUM(r.total), 0) AS "returnedTotal",
+             COALESCE(SUM(r.cost), 0) AS "returnedCost"
+        FROM "contracting_invoice_returns" r
+        JOIN "contracting_invoices" i ON i.id = r."invoiceId" AND i."companyId" = r."companyId"
+       WHERE r."companyId" = ${companyId}::uuid ${returnScope}
+       GROUP BY i."contractId"`);
+    const returned = new Map(returns.map((row) => [row.contractId, row]));
+    const map = new Map<string, InvoiceFigures>();
     for (const row of rows) {
+      const back = returned.get(row.contractId);
       map.set(row.contractId, {
         invoicedNet: n4(row.invoicedNet),
         invoicedTax: n4(row.invoicedTax),
         invoicedTotal: n4(row.invoicedTotal),
         closedCost: n4(row.closedCost),
         invoiceCount: Number(row.invoiceCount),
+        returnedNet: n4(back?.returnedNet ?? 0),
+        returnedTax: n4(back?.returnedTax ?? 0),
+        returnedTotal: n4(back?.returnedTotal ?? 0),
+        returnedCost: n4(back?.returnedCost ?? 0),
       });
     }
     return map;
   }
 
-  private figuresOf(
-    voucher: { issuedCost: Prisma.Decimal; returnedCost: Prisma.Decimal; wipBalance: Prisma.Decimal; issueDocuments: number } | undefined,
-    invoice: { invoicedNet: Prisma.Decimal; invoicedTax: Prisma.Decimal; invoicedTotal: Prisma.Decimal; closedCost: Prisma.Decimal; invoiceCount: number } | undefined,
-  ): ContractFigures {
-    const issuedCost = voucher?.issuedCost ?? new Prisma.Decimal(0);
-    const returnedCost = voucher?.returnedCost ?? new Prisma.Decimal(0);
-    const wipBalance = voucher?.wipBalance ?? new Prisma.Decimal(0);
-    const closedCost = invoice?.closedCost ?? new Prisma.Decimal(0);
+  private figuresOf(voucher: VoucherFigures | undefined, invoice: InvoiceFigures | undefined): ContractFigures {
+    const zero = new Prisma.Decimal(0);
+    const issuedCost = voucher?.issuedCost ?? zero;
+    const returnedCost = voucher?.returnedCost ?? zero;
+    const wipBalance = voucher?.wipBalance ?? zero;
+    const grossClosed = invoice?.closedCost ?? zero;
+    const closedBack = invoice?.returnedCost ?? zero;
     return {
       issuedCost,
       returnedCost,
-      openWip: n4(wipBalance.minus(closedCost)),
-      closedCost,
-      invoicedNet: invoice?.invoicedNet ?? new Prisma.Decimal(0),
-      invoicedTax: invoice?.invoicedTax ?? new Prisma.Decimal(0),
-      invoicedTotal: invoice?.invoicedTotal ?? new Prisma.Decimal(0),
+      // What the invoices closed, less what a return gave back to the station.
+      closedCost: n4(grossClosed.minus(closedBack)),
+      // Issued less returned, less what the invoices still hold.
+      openWip: n4(wipBalance.minus(grossClosed).plus(closedBack)),
+      invoicedNet: n4((invoice?.invoicedNet ?? zero).minus(invoice?.returnedNet ?? zero)),
+      invoicedTax: n4((invoice?.invoicedTax ?? zero).minus(invoice?.returnedTax ?? zero)),
+      invoicedTotal: n4((invoice?.invoicedTotal ?? zero).minus(invoice?.returnedTotal ?? zero)),
       invoiceCount: invoice?.invoiceCount ?? 0,
       issueDocuments: voucher?.issueDocuments ?? 0,
     };
