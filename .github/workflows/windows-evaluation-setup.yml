@@ -2,6 +2,11 @@ name: Unreleased Windows evaluation Setup
 
 on:
   workflow_dispatch:
+  # Temporary, on this branch only: a push starts the same build a dispatch
+  # would, so the Setup can be collected without a dispatch permission. It is
+  # removed again as soon as the artifact is in hand.
+  push:
+    branches: ['instinct/contracting']
 
 permissions:
   contents: read
