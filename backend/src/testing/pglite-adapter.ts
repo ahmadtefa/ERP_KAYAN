@@ -156,8 +156,27 @@ export function pglitePrisma(db: PgliteLike) {
     start = 1,
   ): string => {
     if (!where || Object.keys(where).length === 0) return '';
-    const parts: string[] = [];
+    // A compound unique (`companyId_deviceId_clientKey`) is Prisma's shorthand
+    // for the columns it names. The till looks its own rows up that way, so the
+    // shorthand is unpacked here instead of reaching SQL as an unknown column.
+    const OPERATORS = ['gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not', 'contains', 'startsWith', 'endsWith', 'equals', 'mode'];
+    const flat: Row = {};
     for (const [field, value] of Object.entries(where)) {
+      const isShorthand =
+        field.includes('_') &&
+        value !== null &&
+        typeof value === 'object' &&
+        !(value instanceof Date) &&
+        !Prisma.Decimal.isDecimal(value) &&
+        !OPERATORS.some((op) => op in (value as Row));
+      if (isShorthand) {
+        for (const [inner, innerValue] of Object.entries(value as Row)) flat[inner] = innerValue;
+      } else {
+        flat[field] = value;
+      }
+    }
+    const parts: string[] = [];
+    for (const [field, value] of Object.entries(flat)) {
       // Prisma reads an explicit null as IS NULL; undefined means "no filter".
       // Skipping nulls would silently widen `deletedAt: null` to include every
       // soft-deleted row, which is the opposite of what the caller asked for.
@@ -488,13 +507,42 @@ export function pglitePrisma(db: PgliteLike) {
         const rows = await self.findMany({ ...args, take: 1 });
         return rows[0] ?? null;
       },
+      upsert: async (args: Row) => {
+        const api = self as unknown as {
+          findFirst: (a: Row) => Promise<Row | null>;
+          update: (a: Row) => Promise<Row>;
+          create: (a: Row) => Promise<Row>;
+        };
+        const found = await api.findFirst({ where: args.where as Row });
+        if (found) return api.update({ where: args.where as Row, data: args.update as Row });
+        return api.create({ data: args.create as Row });
+      },
       count: async (args: Row = {}) => {
         const params: unknown[] = [];
         const where = whereToSql(table, args.where as Row, params);
         const rows = await q(`SELECT count(*)::int AS n FROM "${table}"${where}`, params);
         return Number(rows[0]?.n ?? 0);
       },
-      create: async (args: Row) => createWithChildren(model, table, { ...(args.data as Row) }),
+      create: async (args: Row) => {
+        // Prisma's own error codes are what the services branch on: a duplicate
+        // key has to arrive as P2002, not as the raw pg 23505, or a resend is
+        // treated as a crash instead of "this row is already here".
+        const data = { ...(args.data as Row) };
+        for (const [key, value] of Object.entries(data)) {
+          const op = value as Row;
+          if (op && typeof op === 'object' && 'increment' in op) data[key] = op.increment;
+          if (op && typeof op === 'object' && 'decrement' in op) data[key] = -(op.decrement as number);
+        }
+        try {
+          return await createWithChildren(model, table, data);
+        } catch (error) {
+          const code = (error as { code?: string }).code;
+          if (code === '23505') {
+            throw new Prisma.PrismaClientKnownRequestError(`${model} already exists`, { code: 'P2002', clientVersion: 'test' });
+          }
+          throw error;
+        }
+      },
       createMany: async (args: Row) => {
         const rows = (args.data as Row[]) ?? [];
         for (const row of rows) await createWithChildren(model, table, { ...row });
@@ -853,6 +901,14 @@ export function pglitePrisma(db: PgliteLike) {
     openingBalance: plainModel('openingBalance', 'opening_balances'),
     fiscalPeriod: plainModel('fiscalPeriod', 'fiscal_periods'),
     costCenter: plainModel('costCenter', 'cost_centers'),
+    // The till: the device row a machine signs in as, the sale keys it sent,
+    // the returns it sent and the batch rows that answer them. The POS specs
+    // drive the real PosService, so these four are ordinary tables here.
+    posDevice: plainModel('posDevice', 'pos_devices'),
+    posSale: plainModel('posSale', 'pos_sales'),
+    posReturn: plainModel('posReturn', 'pos_returns'),
+    posSyncBatch: plainModel('posSyncBatch', 'pos_sync_batches'),
+    userBranch: plainModel('userBranch', 'user_branches'),
 
     // The per-shelf cost trail the engine writes after every issue. Not asserted
     // here, but it must accept the row or the issue cannot complete.

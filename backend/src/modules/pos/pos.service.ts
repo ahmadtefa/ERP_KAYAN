@@ -1168,9 +1168,18 @@ export class PosService {
       refused: results.filter((row) => row.status === 'REFUSED').length,
       waiting: results.filter((row) => row.status === 'PENDING').length,
     };
+    // `waiting` is an answer to the till, not a column: pos_sync_batches keeps
+    // the four the schema names. Writing all five threw on every return, after
+    // the credit note had already been posted, so the till was told the whole
+    // request failed and resent a return the office had already booked.
     await this.prisma.posSyncBatch.updateMany({
       where: { companyId, deviceId: device.id, batchKey: dto.batchKey },
-      data: counts,
+      data: {
+        received: counts.received,
+        synced: counts.synced,
+        held: counts.held,
+        refused: counts.refused,
+      },
     });
     await this.prisma.posDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date(), lastSyncAt: new Date() } });
     return { batchKey: dto.batchKey, ...counts, returns: results };
