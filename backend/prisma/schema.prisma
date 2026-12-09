@@ -3843,3 +3843,28 @@ model PluginCompany {
   @@id([pluginId, companyId])
   @@map("plugin_companies")
 }
+
+/// The company's delta-sync revision: one number, bumped by a trigger with
+/// every change to anything a till mirrors. A till sends the revision it holds
+/// and gets back only what is newer.
+model PosSyncState {
+  companyId String   @id @db.Uuid
+  rev       BigInt   @default(0)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("pos_sync_state")
+}
+
+/// A row that was deleted, kept as a marker so a till can drop it too. Without
+/// it a machine would keep selling an item the office removed.
+model PosSyncTombstone {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  entity    String
+  entityId  String   @db.Uuid
+  rev       BigInt
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([companyId, rev])
+  @@map("pos_sync_tombstones")
+}

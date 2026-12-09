@@ -801,6 +801,147 @@ export class PosService {
     }));
   }
 
+  // ──────────────────────────────────────────────────────── changes ──
+
+  /// What changed on the office since the revision the till holds (owner,
+  /// 2026-12-09: the sync must be live, without a person pressing anything).
+  ///
+  /// One revision covers everything a till mirrors: the catalogue and its
+  /// prices, the shelf this till sells from, the customers, the boxes it banks
+  /// into, and the grants that decide what it may do. A machine that was off
+  /// for a week catches up in one small answer instead of re-reading the whole
+  /// catalogue, and anything deleted comes back as a tombstone so the till
+  /// drops it instead of selling it for ever.
+  ///
+  /// `full: true` means "ask for the whole bootstrap": the machine has no
+  /// revision yet, or holds one the office cannot describe the changes for.
+  async changes(companyId: string, userId: string, sinceRaw?: string) {
+    const device = await this.deviceOf(userId, companyId);
+    const state = await this.prisma.posSyncState.findUnique({
+      where: { companyId },
+      select: { rev: true },
+    });
+    const rev = state?.rev ?? BigInt(0);
+
+    const asked = String(sinceRaw ?? '').trim();
+    if (!asked) return { full: true, rev: rev.toString() };
+    if (!/^\d+$/.test(asked)) {
+      throw new BadRequestException({
+        code: 'POS_SINCE_INVALID',
+        message: 'since لازم يكون رقم إصدار. / since must be a revision number.',
+      });
+    }
+    const since = BigInt(asked);
+    // A revision the office does not know (a restored backup, a machine from
+    // another company) is answered with the whole catalogue, never with a
+    // half-empty one: the till must not sell from a picture it cannot trust.
+    if (since > rev) return { full: true, rev: rev.toString() };
+    if (since === rev) return { full: false, rev: rev.toString(), unchanged: true };
+
+    const [items, balances, customers, accounts, tombstones] = await Promise.all([
+      this.prisma.item.findMany({
+        where: { companyId, syncRev: { gt: since } },
+        orderBy: { code: 'asc' },
+        select: {
+          id: true, code: true, barcode: true, nameAr: true, nameEn: true, unit: true,
+          salePrice: true, taxRate: true, isStockTracked: true, isActive: true, deletedAt: true, updatedAt: true,
+        },
+      }),
+      this.prisma.warehouseStockBalance.findMany({
+        where: { companyId, warehouseId: device.warehouseId, syncRev: { gt: since } },
+        select: { itemId: true, quantity: true },
+      }),
+      this.prisma.customer.findMany({
+        where: { companyId, syncRev: { gt: since } },
+        orderBy: { code: 'asc' },
+        select: {
+          id: true, code: true, nameAr: true, nameEn: true, phone: true,
+          isActive: true, creditLimit: true, paymentTermDays: true, deletedAt: true, updatedAt: true,
+        },
+      }),
+      this.prisma.cashAccount.findMany({
+        where: { companyId, syncRev: { gt: since } },
+        orderBy: { code: 'asc' },
+        select: { id: true, code: true, nameAr: true, nameEn: true, kind: true, isActive: true, deletedAt: true },
+      }),
+      this.prisma.posSyncTombstone.findMany({
+        where: { companyId, rev: { gt: since } },
+        orderBy: { rev: 'asc' },
+        select: { entity: true, entityId: true },
+      }),
+    ]);
+
+    // The grants decide what the till may do, so a change to any of them makes
+    // the office resend the permission list rather than leave the machine with
+    // an old answer.
+    const [directGrants, roleGrants, roles] = await Promise.all([
+      this.prisma.userPermission.findFirst({
+        where: { userId, syncRev: { gt: since } },
+        select: { userId: true },
+      }),
+      this.prisma.userRole.findMany({
+        where: { userId, companyId, syncRev: { gt: since } },
+        select: { roleId: true },
+      }),
+      this.prisma.userRole.findMany({ where: { userId, companyId }, select: { roleId: true } }),
+    ]);
+    const rolePermissionsChanged = roles.length
+      ? Boolean(
+          await this.prisma.rolePermission.findFirst({
+            where: { roleId: { in: roles.map((row) => row.roleId) }, syncRev: { gt: since } },
+            select: { roleId: true },
+          }),
+        )
+      : false;
+    const grantsChanged = Boolean(directGrants) || roleGrants.length > 0 || rolePermissionsChanged;
+
+    const answer: Record<string, unknown> = {
+      full: false,
+      rev: rev.toString(),
+      items: items.map((row) => ({
+        id: row.id,
+        code: row.code,
+        barcode: row.barcode,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        unit: row.unit,
+        salePrice: row.salePrice.toFixed(4),
+        taxRate: row.taxRate === null ? null : row.taxRate.toFixed(4),
+        isStockTracked: row.isStockTracked,
+        isActive: row.isActive && row.deletedAt === null,
+        isDeleted: row.deletedAt !== null,
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      stock: balances.map((row) => ({ itemId: row.itemId, quantity: row.quantity.toFixed(4) })),
+      customers: customers.map((row) => ({
+        id: row.id,
+        code: row.code,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        phone: row.phone,
+        isActive: row.isActive && row.deletedAt === null,
+        isDeleted: row.deletedAt !== null,
+        creditLimit: row.creditLimit.toFixed(4),
+        paymentTermDays: row.paymentTermDays,
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      accounts: accounts.map((row) => ({
+        id: row.id,
+        code: row.code,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        kind: row.kind,
+        isActive: row.isActive && row.deletedAt === null,
+        isDeleted: row.deletedAt !== null,
+      })),
+      deleted: tombstones.map((row) => ({ entity: row.entity, id: row.entityId })),
+    };
+    if (grantsChanged) {
+      answer.canSeeCompanyWarehouses = await this.maySeeCompanyWarehouses(companyId, userId);
+    }
+    return answer;
+  }
+
   // ───────────────────────────────────────────────────────── bootstrap ──
 
   /// Everything the till needs to sell with no network: the catalogue, the

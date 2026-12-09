@@ -64,6 +64,15 @@ export class PosController {
     return this.service.bootstrap(user.companyId, user.userId, since);
   }
 
+  /// What changed since the revision the till holds. The machine asks this on
+  /// its own every ten seconds, and at once when the network comes back or the
+  /// program opens: no person presses anything to keep the catalogue live.
+  @Get('changes')
+  @RequirePermissions('pos.device')
+  changes(@CurrentUser() user: AuthUser, @Query('since') since?: string) {
+    return this.service.changes(user.companyId, user.userId, since);
+  }
+
   @Post('cashier/sign-in')
   @RequirePermissions('pos.device')
   cashierSignIn(@CurrentUser() user: AuthUser, @Body() dto: PosCashierSignInDto, @Req() request: { ip?: string }) {

@@ -64,6 +64,11 @@ function revive(row: Row): Row {
       /quantity|value|cost|price|amount|factor|tax|discount|total|shortage|damage|reorderlevel|limit|balance|rate/i.test(key)
     ) {
       out[key] = new Prisma.Decimal(value);
+    } else if (/^(rev|syncRev)$/i.test(key) && (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)))) {
+      // Prisma hands back a BigInt for a bigint column. PGlite hands back the
+      // column as a number (or its digits), and either one breaks every
+      // comparison the delta read makes, so the value is rebuilt as a BigInt.
+      out[key] = BigInt(value);
     } else if (value instanceof Date) {
       out[key] = value;
     } else if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
@@ -145,7 +150,13 @@ export interface PgliteLike {
 
 export function pglitePrisma(db: PgliteLike) {
   const q = async (text: string, params: unknown[] = []): Promise<Row[]> => {
-    const result = await db.query(text, params);
+    // A bigint column (the sync revision) is compared against a bigint value.
+    // PGlite takes parameters as text and lets PostgreSQL type them, so the
+    // bigint travels as its decimal digits rather than as a JS BigInt.
+    const result = await db.query(
+      text,
+      params.map((value) => (typeof value === 'bigint' ? value.toString() : value)),
+    );
     return result.rows.map(revive);
   };
 
@@ -1038,6 +1049,10 @@ export function pglitePrisma(db: PgliteLike) {
     posSale: plainModel('posSale', 'pos_sales'),
     posReturn: plainModel('posReturn', 'pos_returns'),
     posSyncBatch: plainModel('posSyncBatch', 'pos_sync_batches'),
+    // The company's sync revision and the tombstone trail behind the delta
+    // read: ordinary tables, no arithmetic of their own.
+    posSyncState: plainModel('posSyncState', 'pos_sync_state'),
+    posSyncTombstone: plainModel('posSyncTombstone', 'pos_sync_tombstones'),
     userBranch: plainModel('userBranch', 'user_branches'),
     permission: plainModel('permission', 'permissions'),
     role: plainModel('role', 'roles'),
