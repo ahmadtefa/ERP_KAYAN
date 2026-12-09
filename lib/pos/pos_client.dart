@@ -76,6 +76,15 @@ class PosClient {
     return api.get('/pos/bootstrap', query: query.isEmpty ? null : query);
   }
 
+  /// What changed at the office since [sinceRev], the revision this machine
+  /// holds. No revision (a till that has never pulled) asks for everything.
+  Future<Map<String, dynamic>> changes({String? sinceRev}) async {
+    final query = <String, dynamic>{
+      if (sinceRev != null && sinceRev.isNotEmpty) 'since': sinceRev,
+    };
+    return api.get('/pos/changes', query: query.isEmpty ? null : query);
+  }
+
   /// Asks the server what became of sales the till is unsure about.
   Future<List<PosSaleResult>> status(List<String> clientKeys) async {
     if (clientKeys.isEmpty) return const <PosSaleResult>[];

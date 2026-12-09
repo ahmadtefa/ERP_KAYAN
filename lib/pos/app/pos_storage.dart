@@ -25,6 +25,7 @@ class PosStorage {
   File get _settingsFile => File('${directory.path}${Platform.pathSeparator}till.json');
   File get queueFile => File('${directory.path}${Platform.pathSeparator}sales-queue.json');
   File get _catalogueFile => File('${directory.path}${Platform.pathSeparator}catalogue.json');
+  File get _syncFile => File('${directory.path}${Platform.pathSeparator}sync-rev.json');
 
   Future<PosSettings?> readSettings() async {
     if (!await _settingsFile.exists()) return null;
@@ -59,7 +60,30 @@ class PosStorage {
 
   Future<void> writeCatalogue(Map<String, dynamic> bootstrap) async {
     await directory.create(recursive: true);
-    await _catalogueFile.writeAsString(jsonEncode(bootstrap), flush: true);
+    // Written beside the real file and moved into place, so a machine that
+    // loses power mid-write opens on the last complete catalogue instead of
+    // half of one.
+    final staging = File('${_catalogueFile.path}.new');
+    await staging.writeAsString(jsonEncode(bootstrap), flush: true);
+    await staging.rename(_catalogueFile.path);
+  }
+
+  /// The revision the catalogue in this folder is as of, or null when the
+  /// machine has never completed a pull.
+  Future<String?> readSyncRev() async {
+    if (!await _syncFile.exists()) return null;
+    try {
+      final decoded = jsonDecode(await _syncFile.readAsString());
+      final rev = decoded is Map ? '${decoded['rev'] ?? ''}' : '';
+      return rev.isEmpty ? null : rev;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> writeSyncRev(String rev) async {
+    await directory.create(recursive: true);
+    await _syncFile.writeAsString(jsonEncode({'rev': rev}), flush: true);
   }
 }
 
