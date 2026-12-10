@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsNumber,
@@ -36,6 +37,10 @@ export class PurchaseInvoiceLineDto {
   @IsOptional() @IsString() unitPrice?: string;
 
   @IsOptional() @Transform(({ value }) => typeof value === 'number' && Number.isFinite(value) ? String(value) : value) @IsString() taxRate?: string;
+
+  /// The company may not claim this line's tax back. It is part of what the
+  /// goods cost, so it goes into their value instead of the VAT account.
+  @IsOptional() @IsBoolean() nonDeductibleTax?: boolean;
 
   /// The department, administrative unit or project the cost was incurred for.
   @IsOptional() @IsUUID() costCenterId?: string;

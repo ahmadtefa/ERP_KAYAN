@@ -38,6 +38,7 @@ import { boundCoverageMissing, legacyIdentityAmbiguous, legacyIdentityError, rec
 import { batchPolicyOf, receiptProblems } from '../../common/warehouse/batch-policy';
 import { AccountMapService } from '../accounting/account-map.service';
 import { splitInputVat } from './input-vat-split';
+import { lineTaxAndCost } from './line-tax-cost';
 import { DocumentNumberService } from '../accounting/document-number.service';
 import { attributedLines } from '../accounting/cost-center-attribution';
 import { PostingService } from '../accounting/posting.service';
@@ -83,6 +84,10 @@ interface PreparedLine {
   discountAmount: Prisma.Decimal;
   invoiceDiscountAmount: Prisma.Decimal;
   landedCostAmount: Prisma.Decimal;
+  /// The company may not claim this line's tax back, so it becomes part of the
+  /// goods' cost instead of the VAT account.
+  nonDeductibleTax: boolean;
+  nonDeductibleTaxAmount: Prisma.Decimal;
   inventoryCostTotal: Prisma.Decimal;
   costCenterId: string | null;
   /// The shelf the goods are put on. Optional; validated against the posting warehouse.
@@ -228,6 +233,10 @@ export class PurchaseInvoicesService {
         discountAmount: l.discountAmount.toFixed(MONEY_SCALE),
         invoiceDiscountAmount: l.invoiceDiscountAmount.toFixed(MONEY_SCALE),
         landedCostAmount: mayReadCost ? l.landedCostAmount.toFixed(MONEY_SCALE) : null,
+        // The flag is the company's own decision about this line, so the screen
+        // can show it back; the amount behind it is a cost figure.
+        nonDeductibleTax: l.nonDeductibleTax,
+        nonDeductibleTaxAmount: mayReadCost ? l.nonDeductibleTaxAmount.toFixed(MONEY_SCALE) : null,
         inventoryCostTotal: mayReadCost ? l.inventoryCostTotal.toFixed(MONEY_SCALE) : null,
         costCenterId: l.costCenterId ?? null,
         storageLocationId: l.storageLocationId ?? null,
@@ -360,6 +369,8 @@ export class PurchaseInvoicesService {
               discountAmount: l.discountAmount,
               invoiceDiscountAmount: l.invoiceDiscountAmount,
               landedCostAmount: l.landedCostAmount,
+              nonDeductibleTax: l.nonDeductibleTax,
+              nonDeductibleTaxAmount: l.nonDeductibleTaxAmount,
               inventoryCostTotal: l.inventoryCostTotal,
               costCenterId: l.costCenterId,
               storageLocationId: l.storageLocationId,
@@ -529,6 +540,8 @@ export class PurchaseInvoicesService {
               discountAmount: line.discountAmount,
               invoiceDiscountAmount: line.invoiceDiscountAmount,
               landedCostAmount: line.landedCostAmount,
+              nonDeductibleTax: line.nonDeductibleTax,
+              nonDeductibleTaxAmount: line.nonDeductibleTaxAmount,
               inventoryCostTotal: line.inventoryCostTotal,
               costCenterId: line.costCenterId,
               storageLocationId: line.storageLocationId,
@@ -655,7 +668,9 @@ export class PurchaseInvoicesService {
             taxRate: line.taxRate, taxAmount: line.taxAmount, lineTotal: line.lineTotal,
             grossLineTotal: line.grossLineTotal, discountType: line.discountType,
             discountPercent: line.discountPercent, discountAmount: line.discountAmount,
-            invoiceDiscountAmount: line.invoiceDiscountAmount, landedCostAmount: line.landedCostAmount, inventoryCostTotal: line.inventoryCostTotal,
+            invoiceDiscountAmount: line.invoiceDiscountAmount, landedCostAmount: line.landedCostAmount,
+            nonDeductibleTax: line.nonDeductibleTax, nonDeductibleTaxAmount: line.nonDeductibleTaxAmount,
+            inventoryCostTotal: line.inventoryCostTotal,
             costCenterId: line.costCenterId, unitName: line.unitName, unitFactor: line.unitFactor, unitQuantity: line.unitQuantity,
           })) },
         },
@@ -915,7 +930,12 @@ export class PurchaseInvoicesService {
       const inputVat = invoice.taxAmount.isZero()
         ? [{ accountId: accounts.vatReceivable, debit: invoice.taxAmount, description: 'VAT on purchases' }]
         : splitInputVat({
-            lines: invoice.lines.map((line) => ({ taxRate: line.taxRate, taxAmount: line.taxAmount })),
+            // Only the claimable part: what the company may not claim is already
+            // inside the goods' cost on the inventory line below.
+            lines: invoice.lines.map((line) => ({
+              taxRate: line.taxRate,
+              taxAmount: line.taxAmount.minus(line.nonDeductibleTaxAmount),
+            })),
             configs: (await this.settings.get(companyId, tx)).inputVatAccounts ?? [],
             receivableAccountId: accounts.vatReceivable,
           });
@@ -1693,6 +1713,8 @@ export class PurchaseInvoicesService {
         discountAmount: lineDiscount.amount,
         invoiceDiscountAmount: new Prisma.Decimal(0),
         landedCostAmount: new Prisma.Decimal(0),
+        nonDeductibleTax: raw.nonDeductibleTax === true,
+        nonDeductibleTaxAmount: new Prisma.Decimal(0),
         inventoryCostTotal: lineDiscount.net,
         costCenterId,
         storageLocationId: raw.storageLocationId ?? null,
@@ -1761,12 +1783,21 @@ export class PurchaseInvoicesService {
 
     const lines = discounted.map((line, index) => {
       const lineLandedCost = new Prisma.Decimal(allocated[index]);
+      // Tax the company may not claim back becomes part of the goods' cost, so
+      // the line carries both the tax and the higher inventory value.
+      const tax = lineTaxAndCost({
+        lineTotal: line.lineTotal,
+        landedCostAmount: lineLandedCost,
+        taxRate: line.taxRate,
+        allocatedTax: allocatedTax[index],
+        nonDeductibleTax: line.nonDeductibleTax,
+      });
       return {
         ...line,
-        taxAmount: line.lineTotal.mul(line.taxRate).div(100).toDecimalPlaces(MONEY_SCALE)
-          .plus(allocatedTax[index]),
+        taxAmount: tax.taxAmount,
+        nonDeductibleTaxAmount: tax.nonDeductibleTaxAmount,
         landedCostAmount: lineLandedCost,
-        inventoryCostTotal: line.lineTotal.plus(lineLandedCost),
+        inventoryCostTotal: tax.inventoryCostTotal,
       };
     });
     return { lines, documentDiscount: allocation.discount, lineDiscountTotal };
