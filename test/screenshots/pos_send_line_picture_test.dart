@@ -184,6 +184,42 @@ void main() {
     await _shoot(tester, key, 'pos-last-send-attempt-after-restart-ar');
   });
 
+  testWidgets('the refusal the office sends names the item and the shelf', skip: !enabled, (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // The sentence pos.service.ts writes when the till's own shelf cannot cover
+    // the sale, with the item and this till's balance in it.
+    const refusal =
+        'البيعة معلّقة: الكمية أكبر من رصيد مخزن الجهاز — '
+        'M1 لبن كامل الدسم 1 لتر — المتاح في مخزن الجهاز 2.0000 والمطلوب 5.0000. '
+        'راجع الجرد، أو خلّي المكتب يسمح بالبيع فوق المخزون.';
+
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      app(
+        store: _MemoryStore(),
+        key: key,
+        sync: () async => const SyncOutcome(
+          sent: 0,
+          synced: 0,
+          held: 1,
+          refused: 1,
+          failure: refusal,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final line =
+        tester.widget<Text>(find.byKey(const Key('lastSendAttempt'))).data!;
+    expect(line, contains('M1'));
+    expect(line, contains('المتاح في مخزن الجهاز'));
+    await _shoot(tester, key, 'pos-refusal-names-item-and-shelf-ar');
+  });
+
   testWidgets('a send that went through says so', skip: !enabled, (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
