@@ -279,18 +279,73 @@ export class ReportsService {
 
     const totalRevenue = revenue.reduce((s, r) => s.plus(r.amount), new Prisma.Decimal(0));
     const totalExpenses = expenses.reduce((s, r) => s.plus(r.amount), new Prisma.Decimal(0));
+    const netProfit = totalRevenue.minus(totalExpenses);
+    const prior = await this.priorPeriodReturns(companyId, tb.from, tb.to, query.branchId);
 
     return {
       from: tb.from,
       to: tb.to,
       revenue,
       expenses,
+      /// A return against a sale from an earlier period is not this period's
+      /// trade: its revenue and its cost both belong to the period that sold
+      /// the goods. It stays in the ledger figures below - the ledger is what
+      /// it is - and is shown on its own line so the period's margin is not
+      /// read against a sale that happened last month.
+      priorPeriodReturns: {
+        count: prior.count,
+        revenue: prior.revenue.toFixed(MONEY_SCALE),
+        cost: prior.cost.toFixed(MONEY_SCALE),
+        profit: prior.profit.toFixed(MONEY_SCALE),
+      },
       totals: {
         revenue: totalRevenue.toFixed(MONEY_SCALE),
         expenses: totalExpenses.toFixed(MONEY_SCALE),
-        netProfit: totalRevenue.minus(totalExpenses).toFixed(MONEY_SCALE),
+        netProfit: netProfit.toFixed(MONEY_SCALE),
+        // The same profit with those returns taken out: what this period's own
+        // sales and costs earned.
+        periodNetProfit: netProfit.plus(prior.profit).toFixed(MONEY_SCALE),
+        priorPeriodReturns: prior.profit.toFixed(MONEY_SCALE),
       },
     };
+  }
+
+  /**
+   * Returns booked in this period against invoices dated before it.
+   *
+   * Only the return document knows which invoice it gives back, so this reads
+   * the documents rather than the ledger: a credit note whose original invoice
+   * is dated before the period start. The amount is net of tax, the way every
+   * other revenue figure is.
+   */
+  private async priorPeriodReturns(
+    companyId: string,
+    from: string,
+    to: string,
+    branchId?: string,
+  ): Promise<{ count: number; revenue: Prisma.Decimal; cost: Prisma.Decimal; profit: Prisma.Decimal }> {
+    const branchFilter = branchId ? Prisma.sql`AND r."branchId" = ${branchId}::uuid` : Prisma.sql``;
+    const rows = await this.prisma.$queryRaw<
+      { count: number; revenue: string | null; cost: string | null }[]
+    >(Prisma.sql`
+      SELECT COUNT(*)::int AS "count",
+             COALESCE(SUM(r."totalAmount" - r."taxAmount"), 0)::text AS revenue,
+             COALESCE(SUM(r."costOfGoods"), 0)::text AS cost
+        FROM sales_invoices r
+        JOIN sales_invoices o ON o.id = r."originalInvoiceId"
+       WHERE r."companyId" = ${companyId}::uuid
+         AND r."deletedAt" IS NULL
+         AND r.status = 'POSTED'
+         AND r."documentType" = 'CREDIT_NOTE'::"InvoiceDocumentType"
+         AND r."invoiceDate" >= ${from}::date
+         AND r."invoiceDate" <= ${to}::date
+         AND o."invoiceDate" < ${from}::date
+         ${branchFilter}
+    `);
+    const row = rows[0];
+    const revenue = new Prisma.Decimal(row?.revenue ?? 0);
+    const cost = new Prisma.Decimal(row?.cost ?? 0);
+    return { count: row?.count ?? 0, revenue, cost, profit: revenue.minus(cost) };
   }
 
   /**

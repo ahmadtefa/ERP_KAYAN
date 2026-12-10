@@ -608,6 +608,12 @@ class _ProfitAndLossTab extends ConsumerWidget {
             : <String, dynamic>{};
         final revenue = listOf(data['revenue']);
         final expenses = listOf(data['expenses']);
+        // Returns against an earlier period's sales, and the profit without them.
+        final prior = data['priorPeriodReturns'] is Map
+            ? Map<String, dynamic>.from(data['priorPeriodReturns'] as Map)
+            : <String, dynamic>{};
+        final priorCount = int.tryParse('${prior['count'] ?? 0}') ?? 0;
+        final priorProfit = asString(prior['profit']) ?? '0';
 
         return SingleChildScrollView(
           child: Padding(
@@ -640,6 +646,45 @@ class _ProfitAndLossTab extends ConsumerWidget {
                     ),
                   ],
                 ),
+                // A return against a sale from an earlier period is not this
+                // period's trade. The ledger figure above still holds it; this
+                // line says what the period earned without it.
+                if (priorCount > 0) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.priorPeriodReturns,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                      Text(
+                        formatAmount(
+                          priorProfit.startsWith('-')
+                              ? priorProfit.substring(1)
+                              : '-$priorProfit',
+                        ),
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.periodNetProfit,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      Text(
+                        formatAmount(asString(totals['periodNetProfit'])),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

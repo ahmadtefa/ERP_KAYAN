@@ -656,6 +656,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netProfit => 'Net profit';
 
   @override
+  String get priorPeriodReturns => 'Returns on prior-period sales';
+
+  @override
+  String get periodNetProfit => 'Net profit without prior-period returns';
+
+  @override
   String get totals => 'Totals';
 
   @override

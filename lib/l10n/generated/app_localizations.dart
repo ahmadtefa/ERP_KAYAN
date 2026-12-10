@@ -1352,6 +1352,18 @@ abstract class AppLocalizations {
   /// **'Net profit'**
   String get netProfit;
 
+  /// No description provided for @priorPeriodReturns.
+  ///
+  /// In en, this message translates to:
+  /// **'Returns on prior-period sales'**
+  String get priorPeriodReturns;
+
+  /// No description provided for @periodNetProfit.
+  ///
+  /// In en, this message translates to:
+  /// **'Net profit without prior-period returns'**
+  String get periodNetProfit;
+
   /// No description provided for @totals.
   ///
   /// In en, this message translates to:

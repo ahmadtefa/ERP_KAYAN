@@ -655,6 +655,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get netProfit => 'صافي الربح';
 
   @override
+  String get priorPeriodReturns => 'مرتجعات على مبيعات فترة سابقة';
+
+  @override
+  String get periodNetProfit => 'صافي ربح الفترة بدون مرتجعات فترات سابقة';
+
+  @override
   String get totals => 'الإجماليات';
 
   @override

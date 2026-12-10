@@ -189,6 +189,52 @@ describe('customer and supplier balance reports', () => {
   });
 });
 
+describe('a return against an earlier period gets its own line', () => {
+  // A November sale returned in December is not December's trade. It stays in
+  // the ledger figures, and the statement shows it on its own line so the
+  // period's margin is read against the sales that period actually made.
+  const serviceWith = (aggregate: { count: number; revenue: string; cost: string }) => {
+    const prisma = {
+      account: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn(async (statement: unknown) => {
+        const sql = (statement as { sql?: string; strings?: string[] })?.sql
+          ?? (statement as { strings?: string[] })?.strings?.join(' ') ?? '';
+        return sql.includes('CREDIT_NOTE') ? [aggregate] : [];
+      }),
+    };
+    return { prisma, service: new ReportsService(prisma as unknown as PrismaService) };
+  };
+
+  it('reads the returns of the period whose original invoice is older', async () => {
+    const { prisma, service } = serviceWith({ count: 2, revenue: '2400.0000', cost: '1600.0000' });
+    const result = await service.profitAndLoss('company', { from: '2026-12-01', to: '2026-12-08' });
+    expect(result.priorPeriodReturns).toEqual({
+      count: 2,
+      revenue: '2400.0000',
+      cost: '1600.0000',
+      profit: '800.0000',
+    });
+    // The ledger still holds the return, so the statement shows the same profit
+    // twice: as it stands, and without the earlier period's return.
+    expect(result.totals.priorPeriodReturns).toBe('800.0000');
+    expect(result.totals.periodNetProfit).toBe('800.0000');
+    const statements = prisma.$queryRaw.mock.calls
+      .map(([statement]) => (statement as { sql?: string; strings?: string[] }).sql
+        ?? (statement as { strings?: string[] }).strings?.join(' ') ?? '')
+      .join(' ');
+    expect(statements).toContain('CREDIT_NOTE');
+    expect(statements).toContain('o."invoiceDate" < ');
+  });
+
+  it('shows nothing to separate when the return belongs to the same period', async () => {
+    const { service } = serviceWith({ count: 0, revenue: '0', cost: '0' });
+    const result = await service.profitAndLoss('company', { from: '2026-12-01', to: '2026-12-31' });
+    expect(result.priorPeriodReturns.count).toBe(0);
+    expect(result.totals.priorPeriodReturns).toBe('0.0000');
+    expect(result.totals.periodNetProfit).toBe(result.totals.netProfit);
+  });
+});
+
 describe('a closed year keeps its real figures', () => {
   const d = (value: number) => new Prisma.Decimal(value);
 

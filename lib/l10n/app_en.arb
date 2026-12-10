@@ -209,6 +209,8 @@
   "revenue": "Revenue",
   "expenses": "Expenses",
   "netProfit": "Net profit",
+  "priorPeriodReturns": "Returns on prior-period sales",
+  "periodNetProfit": "Net profit without prior-period returns",
   "totals": "Totals",
   "difference": "Difference",
   "balanced": "The ledger balances",
