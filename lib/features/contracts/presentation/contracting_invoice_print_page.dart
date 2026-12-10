@@ -117,20 +117,24 @@ class _ContractingInvoicePrintPageState extends ConsumerState<_ContractingInvoic
     final lines = (invoice['lines'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final returns = (invoice['returns'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
 
-    TextStyle head = const TextStyle(fontWeight: FontWeight.w700, fontSize: 18);
-    TextStyle label = TextStyle(color: AppColors.textSecondary, fontSize: 12);
-    TextStyle cell = const TextStyle(fontSize: 13);
+    // The document's own family, so a line drawn from raw spans (the meta row)
+    // prints in the same font as the rest of the page instead of falling back to
+    // whatever the platform picks.
+    final family = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+    TextStyle head = TextStyle(fontWeight: FontWeight.w700, fontSize: 18, fontFamily: family);
+    TextStyle label = TextStyle(color: AppColors.textSecondary, fontSize: 12, fontFamily: family);
+    TextStyle cell = TextStyle(fontSize: 13, fontFamily: family);
 
+    // A row of two plain texts rather than one raw span: the document prints in
+    // the program's own font, and a raw span falls back to the platform's.
     Widget meta(String name, String value) => Padding(
           padding: const EdgeInsets.only(left: 24, bottom: 4),
-          child: RichText(
-            text: TextSpan(
-              style: cell,
-              children: [
-                TextSpan(text: '$name: ', style: label),
-                TextSpan(text: value, style: const TextStyle(fontWeight: FontWeight.w600)),
-              ],
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$name: ', style: label),
+              Text(value, style: cell.copyWith(fontWeight: FontWeight.w600)),
+            ],
           ),
         );
 
