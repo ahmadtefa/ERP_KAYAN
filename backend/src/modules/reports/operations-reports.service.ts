@@ -1,6 +1,7 @@
-import { grossProfit } from '../../common/accounting/gross-profit';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { CashVoucherKind, InvoiceDocumentType, InvoiceStatus, Prisma } from '@prisma/client';
+
+import { grossProfit } from '../../common/accounting/gross-profit';
 
 import { companyToday } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
