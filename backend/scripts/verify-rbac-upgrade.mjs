@@ -327,14 +327,21 @@ async function main() {
   // by an older build holds nothing added since, so every screen behind a newer
   // permission was dark for the one person meant to have all of them. The pass
   // tops that role up to the whole catalogue and removes nothing.
+  // Everything the catalogue actually grants: a permission row nothing ships
+  // any more is not something an ADMIN has to hold.
   const adminMissing = (
     await client.query(
       `SELECT count(*)::int AS n FROM permissions p
-       WHERE NOT EXISTS (
+       WHERE EXISTS (
+         SELECT 1 FROM role_permissions rp2
+         JOIN roles r2 ON r2.id = rp2."roleId"
+         WHERE rp2."permissionId" = p.id AND r2."companyId" = $2
+       )
+       AND NOT EXISTS (
          SELECT 1 FROM role_permissions rp
          WHERE rp."roleId" = $1 AND rp."permissionId" = p.id
        )`,
-      [ADMIN_ROLE],
+      [ADMIN_ROLE, COMPANY],
     )
   ).rows[0];
   const legacyGrantKept = (
