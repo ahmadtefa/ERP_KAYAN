@@ -9,6 +9,7 @@ import '../../shared/widgets/table_stripes.dart';
 import '../pos_cart.dart';
 import '../pos_catalog.dart';
 import '../pos_format.dart';
+import '../app/pos_app.dart' show describePosError;
 import '../pos_models.dart';
 import '../sale_queue.dart';
 import 'pos_pay_dialog.dart';
@@ -127,6 +128,12 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   /// the screen follows.
   bool _dark = false;
 
+  /// آخر محاولة إرسال: وقتها، نجحت ولا لأ، وسبب الفشل لو فشلت. السطر بيفضل
+  /// ظاهر على الشاشة بعد المحاولة، عشان الفشل ما يعديش في صمت.
+  DateTime? _lastAttemptAt;
+  bool? _lastAttemptOk;
+  String? _lastAttemptReason;
+
   /// The scheme of the theme this screen renders. Widgets built from this
   /// state sit above the [Theme] widget in the tree, so [Theme.of] would
   /// give them the app's theme instead of the till's.
@@ -156,12 +163,25 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     try {
       final outcome = await sync();
       if (!mounted) return;
+      final at = _now();
       setState(() {
         _online = outcome.failure == null;
-        if (_online ?? false) _lastSync = _now();
+        _lastAttemptAt = at;
+        _lastAttemptOk = outcome.failure == null;
+        _lastAttemptReason = outcome.failure;
+        if (_online ?? false) _lastSync = at;
       });
-    } on Object {
-      if (mounted) setState(() => _online = false);
+    } on Object catch (error) {
+      // A send that blew up is still a send we tried: the reason goes on the
+      // line instead of vanishing into a bare catch.
+      if (mounted) {
+        setState(() {
+          _online = false;
+          _lastAttemptAt = _now();
+          _lastAttemptOk = false;
+          _lastAttemptReason = describePosError(error);
+        });
+      }
     } finally {
       _syncing = false;
     }
@@ -379,6 +399,10 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
                               // item. Enter adds, and the cursor comes back.
                               const SizedBox(height: 8),
                               _addBar(),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6, left: 4),
+                                child: _lastAttemptText(),
+                              ),
                             ],
                           ),
                         ),
@@ -528,6 +552,24 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     if (count == 2) return 'فيه فاتورتين مستنية الترحيل';
     if (count <= 10) return 'فيه $count فواتير مستنية الترحيل';
     return 'فيه $count فاتورة مستنية الترحيل';
+  }
+
+  /// «آخر محاولة إرسال: 10:30 / نجحت» أو «… / فشلت — السبب». سطر ثابت تحت
+  /// شريط الإضافة، بيسجّل آخر محاولة إرسال بالتلاتة: الوقت، النتيجة، والسبب.
+  Widget _lastAttemptText() {
+    final at = _lastAttemptAt;
+    final ok = _lastAttemptOk;
+    String two(int value) => value.toString().padLeft(2, '0');
+    final line = at == null
+        ? 'آخر محاولة إرسال: لسه ماحصلتش'
+        : ok == true
+            ? 'آخر محاولة إرسال: ${two(at.hour)}:${two(at.minute)} / نجحت'
+            : 'آخر محاولة إرسال: ${two(at.hour)}:${two(at.minute)} / فشلت — ${_lastAttemptReason ?? 'من غير سبب مسجل'}';
+    return Text(
+      line,
+      key: const Key('lastSendAttempt'),
+      style: TextStyle(fontSize: 13, color: ok == false ? const Color(0xFFC62828) : PosColors.mute),
+    );
   }
 
   Widget _statusText() {

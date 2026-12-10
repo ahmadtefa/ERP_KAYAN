@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'dart:io';
 
 /// What this till remembers between runs: which server it belongs to, its own
@@ -32,7 +33,10 @@ class PosStorage {
     try {
       final decoded = jsonDecode(await _settingsFile.readAsString());
       return decoded is Map<String, dynamic> ? PosSettings.fromJson(decoded) : null;
-    } on Object {
+    } on Object catch (error) {
+      // An unreadable pairing file means the till asks to be paired again; the
+      // reason still goes to the log instead of disappearing.
+      debugPrint('till settings unreadable: $error');
       return null;
     }
   }
@@ -53,7 +57,8 @@ class PosStorage {
     try {
       final decoded = jsonDecode(await _catalogueFile.readAsString());
       return decoded is Map<String, dynamic> ? decoded : null;
-    } on Object {
+    } on Object catch (error) {
+      debugPrint('catalogue file unreadable: $error');
       return null;
     }
   }
@@ -76,7 +81,8 @@ class PosStorage {
       final decoded = jsonDecode(await _syncFile.readAsString());
       final rev = decoded is Map ? '${decoded['rev'] ?? ''}' : '';
       return rev.isEmpty ? null : rev;
-    } on Object {
+    } on Object catch (error) {
+      debugPrint('sync revision unreadable: $error');
       return null;
     }
   }
