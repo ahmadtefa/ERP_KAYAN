@@ -2411,7 +2411,10 @@ export class PosService {
     });
     const byItem = new Map(balances.map((row) => [row.itemId, row]));
 
-    const short: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal }> = [];
+    const short: Array<{
+      itemId: string; code: string; nameAr: string;
+      quantity: Prisma.Decimal; available: Prisma.Decimal; unitCost: Prisma.Decimal;
+    }> = [];
     for (const item of tracked) {
       const need = wanted.get(item.id) ?? new Prisma.Decimal(0);
       const have = byItem.get(item.id)?.quantity ?? new Prisma.Decimal(0);
@@ -2423,7 +2426,7 @@ export class PosService {
         const unitCost = row && row.quantity.greaterThan(0)
           ? row.value.dividedBy(row.quantity).toDecimalPlaces(4)
           : item.purchasePrice ?? new Prisma.Decimal(0);
-        short.push({ itemId: item.id, code: item.code, nameAr: item.nameAr, quantity: need.minus(have), unitCost });
+        short.push({ itemId: item.id, code: item.code, nameAr: item.nameAr, quantity: need.minus(have), available: have, unitCost });
       }
     }
     return short;
@@ -2437,7 +2440,7 @@ export class PosService {
     device: DeviceRow,
     userId: string,
     sale: PosSaleDto,
-    shortfalls: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal }>,
+    shortfalls: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; available: Prisma.Decimal; unitCost: Prisma.Decimal }>,
   ): Promise<string> {
     const document = await this.stockDocuments.create(
       companyId,
@@ -2842,14 +2845,20 @@ export class PosService {
     return total.toDecimalPlaces(4);
   }
 
+  /// Why the till's own shelf cannot cover the sale: the item, what this
+  /// warehouse holds, and how much the sale asks for. Another warehouse of the
+  /// company holding the same item changes none of these numbers, because this
+  /// till sells from its own shelf only.
   private shortMessage(
-    shortfalls: Array<{ code: string; nameAr: string; quantity: Prisma.Decimal }>,
+    shortfalls: Array<{ code: string; nameAr: string; quantity: Prisma.Decimal; available: Prisma.Decimal }>,
     posted: boolean,
   ): string {
-    const list = shortfalls.map((row) => `${row.code} ${row.nameAr} (${row.quantity.toFixed(4)})`).join('، ');
+    const list = shortfalls
+      .map((row) => `${row.code} ${row.nameAr} — المتاح في مخزن الجهاز ${row.available.toFixed(4)} والمطلوب ${row.available.plus(row.quantity).toFixed(4)}`)
+      .join('، ');
     return posted
       ? `سُجّل فرق مخزون: ${list}`
-      : `البيعة معلّقة: الكمية أكبر من رصيد مخزن الجهاز — ${list}. راجع الجرد، أو خلّي المكتب يسمح بالبيع فوق المخزون. / Held: the sale is more than the shelf holds — ${list}.`;
+      : `البيعة معلّقة: الكمية أكبر من رصيد مخزن الجهاز — ${list}. راجع الجرد، أو خلّي المكتب يسمح بالبيع فوق المخزون. / Held: the sale is more than this till's shelf holds — ${list}.`;
   }
 
   private hash(value: string): string {
