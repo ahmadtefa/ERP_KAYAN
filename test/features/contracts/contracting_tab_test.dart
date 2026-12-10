@@ -12,9 +12,12 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../widget/test_harness.dart';
 
 class _Api extends ApiClient {
-  _Api({this.lump = true}) : super(AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'), FakeTokenStore());
+  _Api({this.lump = true, this.showItemPrices = false, this.notes})
+      : super(AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'), FakeTokenStore());
 
   final bool lump;
+  final bool showItemPrices;
+  final String? notes;
   final posted = <String>[];
 
   @override
@@ -69,6 +72,8 @@ class _Api extends ApiClient {
         'id': 'i-1', 'invoiceNumber': 'TI-000001', 'invoiceDate': '2026-12-02',
         'contractCode': 'K-1', 'titleAr': 'محطة مياه', 'customerName': 'شركة المياه',
         'pricingMode': lump ? 'LUMP' : 'ITEMIZED',
+        'showItemPrices': showItemPrices,
+        'notes': notes,
         'subTotal': '9000.00', 'taxAmount': '1260.00', 'totalAmount': '10260.00', 'wipClosed': '3000.00',
         'discountAmount': '0.00', 'status': 'POSTED', 'returns': <Map<String, dynamic>>[],
         'lines': [
@@ -90,12 +95,12 @@ class _Api extends ApiClient {
   }
 }
 
-Future<_Api> _pump(WidgetTester tester, Widget child, {List<String> permissions = const ['contracting.read', 'contracting.manage', 'contracting.invoice.post'], bool lump = true}) async {
+Future<_Api> _pump(WidgetTester tester, Widget child, {List<String> permissions = const ['contracting.read', 'contracting.manage', 'contracting.invoice.post'], bool lump = true, bool showItemPrices = false, String? notes}) async {
   tester.view.physicalSize = const Size(1600, 1100);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final api = _Api(lump: lump);
+  final api = _Api(lump: lump, showItemPrices: showItemPrices, notes: notes);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -178,5 +183,63 @@ void main() {
     expect(find.text('السعر'), findsNothing);
     expect(find.text('0.00'), findsNothing);
     expect(find.text('10260.00'), findsOneWidget);
+  });
+
+  testWidgets('an itemized invoice set to totals only shows no item price on screen, and its notes are on the page', (tester) async {
+    late WidgetRef captured;
+    await _pump(
+      tester,
+      Consumer(
+        builder: (context, ref, _) {
+          captured = ref;
+          return TextButton(
+            onPressed: () => openContractingInvoicePrint(context, captured, invoiceId: 'i-1', arabic: true),
+            child: const Text('فتح'),
+          );
+        },
+      ),
+      lump: false,
+      showItemPrices: false,
+      notes: 'التسليم بعد التركيب والاختبار',
+    );
+
+    await tester.tap(find.text('فتح'));
+    await tester.pumpAndSettle();
+
+    // Itemized, but the invoice says the prices stay off the page.
+    expect(find.text('السعر'), findsNothing);
+    expect(find.text('0.00'), findsNothing);
+    // The money is still there as totals.
+    expect(find.text('الإجمالي قبل الضريبة'), findsOneWidget);
+    expect(find.text('10260.00'), findsOneWidget);
+    // The note the office typed is on the page it prints.
+    expect(find.text('ملاحظات'), findsOneWidget);
+    expect(find.text('التسليم بعد التركيب والاختبار'), findsOneWidget);
+  });
+
+  testWidgets('an itemized invoice that shows its prices still shows the price columns', (tester) async {
+    late WidgetRef captured;
+    await _pump(
+      tester,
+      Consumer(
+        builder: (context, ref, _) {
+          captured = ref;
+          return TextButton(
+            onPressed: () => openContractingInvoicePrint(context, captured, invoiceId: 'i-1', arabic: true),
+            child: const Text('فتح'),
+          );
+        },
+      ),
+      lump: false,
+      showItemPrices: true,
+    );
+
+    await tester.tap(find.text('فتح'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('السعر'), findsOneWidget);
+    expect(find.text('الإجمالي'), findsWidgets);
+    expect(find.text('0.00'), findsWidgets);
+    expect(find.text('ملاحظات'), findsNothing);
   });
 }

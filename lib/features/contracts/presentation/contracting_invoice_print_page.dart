@@ -109,6 +109,11 @@ class _ContractingInvoicePrintPageState extends ConsumerState<_ContractingInvoic
 
   Widget _document(Json invoice, bool ar) {
     final itemized = text(invoice, 'pricingMode') == 'ITEMIZED';
+    // «إجمالي فقط» hides every item price. The switch is the invoice's own
+    // showItemPrices, not the pricing mode: an itemized invoice may still be
+    // printed with no price on any line, exactly as the printed page does it.
+    final showMoney = itemized && invoice['showItemPrices'] == true;
+    final note = (invoice['notes'] as String? ?? '').trim();
     final lines = (invoice['lines'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final returns = (invoice['returns'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
 
@@ -169,8 +174,8 @@ class _ContractingInvoicePrintPageState extends ConsumerState<_ContractingInvoic
             1: const FlexColumnWidth(3),
             2: const FixedColumnWidth(70),
             3: const FixedColumnWidth(70),
-            if (itemized) 4: const FixedColumnWidth(90),
-            if (itemized) 5: const FixedColumnWidth(100),
+            if (showMoney) 4: const FixedColumnWidth(90),
+            if (showMoney) 5: const FixedColumnWidth(100),
           },
           children: [
             TableRow(
@@ -180,8 +185,8 @@ class _ContractingInvoicePrintPageState extends ConsumerState<_ContractingInvoic
                 _th(ar ? 'البند' : 'Item', cell),
                 _th(ar ? 'الكمية' : 'Quantity', cell, end: true),
                 _th(ar ? 'الوحدة' : 'Unit', cell),
-                if (itemized) _th(ar ? 'السعر' : 'Price', cell, end: true),
-                if (itemized) _th(ar ? 'الإجمالي' : 'Total', cell, end: true),
+                if (showMoney) _th(ar ? 'السعر' : 'Price', cell, end: true),
+                if (showMoney) _th(ar ? 'الإجمالي' : 'Total', cell, end: true),
               ],
             ),
             for (final line in lines)
@@ -191,8 +196,8 @@ class _ContractingInvoicePrintPageState extends ConsumerState<_ContractingInvoic
                   _td(text(line, 'description', fallback: text(line, 'itemName')), cell),
                   _td(_qty(text(line, 'quantity')), cell, end: true),
                   _td(text(line, 'unitName'), cell),
-                  if (itemized) _td(text(line, 'unitPrice'), cell, end: true),
-                  if (itemized) _td(text(line, 'lineTotal'), cell, end: true),
+                  if (showMoney) _td(text(line, 'unitPrice'), cell, end: true),
+                  if (showMoney) _td(text(line, 'lineTotal'), cell, end: true),
                 ],
               ),
           ],
@@ -223,6 +228,18 @@ class _ContractingInvoicePrintPageState extends ConsumerState<_ContractingInvoic
             child: Text(
               ar ? 'مسودة - لم تُرحّل' : 'Draft - not posted',
               style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w700),
+            ),
+          ),
+        if (note.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(ar ? 'ملاحظات' : 'Notes', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                const SizedBox(height: 4),
+                Text(note, style: cell),
+              ],
             ),
           ),
         if (returns.isNotEmpty) ...[
