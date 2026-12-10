@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show Dio;
 import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/token_store.dart';
@@ -25,9 +26,9 @@ class PosSession {
 
   /// Opens the session of an already paired till. The sign-in tokens are in
   /// the keystore from the pairing; the queue file is opened (or created).
-  static Future<PosSession> open(PosSettings settings, PosStorage storage, {TokenStore? tokens}) async {
+  static Future<PosSession> open(PosSettings settings, PosStorage storage, {TokenStore? tokens, Dio? dio}) async {
     await storage.directory.create(recursive: true);
-    final api = _api(settings.serverUrl, tokens ?? TokenStore());
+    final api = _api(settings.serverUrl, tokens ?? TokenStore(), dio: dio);
     final queue = await SaleQueue.open(storage.queueFile);
     return PosSession._(
       settings: settings,
@@ -76,7 +77,7 @@ class PosSession {
     return settings;
   }
 
-  static ApiClient _api(String baseUrl, TokenStore tokens) => ApiClient(AppConfig.forLocalServer(baseUrl), tokens);
+  static ApiClient _api(String baseUrl, TokenStore tokens, {Dio? dio}) => ApiClient(AppConfig.forLocalServer(baseUrl), tokens, dio: dio);
 
   /// The catalogue and rules the till sells with. Online it comes from the
   /// server and is kept in a file; with no network the last copy is used, so
