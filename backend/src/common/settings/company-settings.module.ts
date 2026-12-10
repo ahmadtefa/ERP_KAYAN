@@ -23,6 +23,10 @@ export interface CompanySettings {
   /// behaviour: the whole of it on the mapped VAT receivable account.
   inputVatAccounts: InputVatAccountConfig[];
   pricesIncludeTax: boolean;
+  /// Selling a stock item whose cost is still zero would book the whole price
+  /// as profit. Off by default; a company that means to sell that way says so
+  /// and the setting carries the warning with it.
+  allowZeroCostSale: boolean;
   inventoryValuation: string;
   approvalRequiredForJournal: boolean;
   segregationOfDuties: boolean;
@@ -199,6 +203,11 @@ export class CompanySettingsService {
       }
       if (dto.staleStockCountHours !== undefined) {
         data.staleStockCountHours = this.count(dto.staleStockCountHours, 'staleStockCountHours', 0, 8760);
+      }
+      if (dto.allowZeroCostSale !== undefined) {
+        // A company that turns this on is choosing to sell uncosted stock, so
+        // the change is written down loudly in the audit trail.
+        data.allowZeroCostSale = this.flag(dto.allowZeroCostSale, 'allowZeroCostSale');
       }
       if (dto.inventoryValuation !== undefined) {
         const method = String(dto.inventoryValuation).toUpperCase();
@@ -393,6 +402,7 @@ export class CompanySettingsService {
     taxRate: Prisma.Decimal;
     inputVatAccounts?: Prisma.JsonValue;
     pricesIncludeTax: boolean;
+    allowZeroCostSale?: boolean;
     inventoryValuation: string;
     approvalRequiredForJournal: boolean;
     segregationOfDuties: boolean;
@@ -439,6 +449,7 @@ export class CompanySettingsService {
       taxRate: row.taxRate.toFixed(4),
       inputVatAccounts: storedInputVatAccounts(row.inputVatAccounts),
       pricesIncludeTax: row.pricesIncludeTax,
+      allowZeroCostSale: row.allowZeroCostSale === true,
       inventoryValuation: row.inventoryValuation,
       approvalRequiredForJournal: row.approvalRequiredForJournal,
       segregationOfDuties: row.segregationOfDuties,

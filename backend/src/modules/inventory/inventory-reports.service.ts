@@ -629,6 +629,13 @@ export class InventoryReportsService {
     // comparison rather than a ledger of 0 and a difference equal to all the stock.
     const noInventoryAccount = ledgerRows[0]?.accounts !== undefined && Number(ledgerRows[0].accounts) === 0;
 
+    // Stock standing on a shelf with no cost behind it. The report names these
+    // instead of letting the total look complete: their sale would book the
+    // whole price as profit, and their value is missing from the valuation.
+    const zeroCost = rows.filter(
+      (row) => row.averageCost.isZero() && new Prisma.Decimal(row.quantity).greaterThan(0),
+    );
+
     return {
       valuationMethod: settings.inventoryValuation,
       rows: rows.map((row) => ({
@@ -636,7 +643,19 @@ export class InventoryReportsService {
         value: mayReadCost ? row.value.toFixed(MONEY_SCALE) : null,
         averageCost: mayReadCost ? row.averageCost.toFixed(MONEY_SCALE) : null,
       })),
+      // Withheld from a caller who may not read costs: the list itself says
+      // these items carry no cost.
+      zeroCostItems: mayReadCost
+        ? zeroCost.map((row) => ({
+            itemCode: row.itemCode,
+            itemNameAr: row.itemNameAr,
+            itemNameEn: row.itemNameEn,
+            branchCode: row.branchCode,
+            quantity: row.quantity,
+          }))
+        : null,
       totals: {
+        zeroCostItems: mayReadCost ? zeroCost.length : null,
         value: mayReadCost ? totalValue.toFixed(MONEY_SCALE) : null,
         // The ledger comparison is itself a cost reconciliation: withhold the
         // whole block from callers who may not read costs.

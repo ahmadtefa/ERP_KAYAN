@@ -174,7 +174,7 @@ async function seedShelf(db: PGlite, quantity: number, value: number) {
 }
 
 /// The production service, wired to real collaborators over PGlite.
-function serviceWith(db: PGlite) {
+function serviceWith(db: PGlite, allowZeroCostSale = false) {
   const prisma = pglitePrisma(db as never);
   const ledger = new StockLedgerService();
   // The real audit service, writing real audit_rows. A stub here would let a
@@ -201,7 +201,7 @@ function serviceWith(db: PGlite) {
     new AccountMapService(),
     // Company tax policy is configuration, not behaviour under test here; a
     // zero rate keeps the journal to the accounts this suite seeded.
-    { get: async () => ({ defaultTaxRate: D(0), pricesIncludeTax: false }) } as never,
+    { get: async () => ({ defaultTaxRate: D(0), pricesIncludeTax: false, allowZeroCostSale }) } as never,
     new WarehouseService(prisma as never, audit as never),
     {} as never,
     audit as never,
@@ -314,6 +314,35 @@ const vmLacksDynamicImport = !(
       );
       expect(Number(line.rows[0].u)).toBe(6);
       expect(Number(line.rows[0].t)).toBe(24);
+    });
+
+    it('refuses to sell stock that carries no cost, and names the fix', async () => {
+      const lot = await seedLot(db, 'L-ZERO', 10, isoDaysAhead(365), 0);
+      await seedShelf(db, 10, 0);
+      await seedDraftInvoice(db, 2);
+      const { service } = serviceWith(db);
+
+      const error = await service.post(COMPANY, USER, INVOICE).catch((thrown) => thrown);
+      expect(error.getResponse().code).toBe('SALES_ZERO_COST_ITEM');
+      // The refusal is total: nothing left the shelf, no journal, still a draft.
+      expect(await remaining(db, lot)).toBe(10);
+      expect(await shelf(db)).toBe(10);
+      expect(await invoiceStatus(db)).toBe('draft');
+      const journal = await db.query(`SELECT id FROM journal_entries WHERE "sourceId"=$1`, [INVOICE]);
+      expect(journal.rows).toHaveLength(0);
+    });
+
+    it('posts the same invoice when the company allows selling at zero cost', async () => {
+      const lot = await seedLot(db, 'L-ZERO', 10, isoDaysAhead(365), 0);
+      await seedShelf(db, 10, 0);
+      await seedDraftInvoice(db, 2);
+      const { service } = serviceWith(db, true);
+
+      const posted = await service.post(COMPANY, USER, INVOICE);
+
+      expect(posted.status).toBe('posted');
+      expect(await remaining(db, lot)).toBe(8);
+      expect(await invoiceStatus(db)).toBe('posted');
     });
 
     it('writes a balanced journal entry, one per document', async () => {

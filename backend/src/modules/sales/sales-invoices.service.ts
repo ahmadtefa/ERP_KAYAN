@@ -998,6 +998,9 @@ export class SalesInvoicesService {
           invoice.lines.flatMap((l) => (l.itemId ? [l.itemId] : [])),
         );
       }
+      // One read for the whole document: whether the company allows selling
+      // stock that carries no cost, so every line obeys the same decision.
+      const settings = await this.settings.get(companyId, tx);
       let costOfGoods = new Prisma.Decimal(0);
       const costByLine = new Map<string, { unitCost: Prisma.Decimal; costTotal: Prisma.Decimal }>();
 
@@ -1202,6 +1205,22 @@ export class SalesInvoicesService {
         // number per line, whatever number of lots that line left from.
         const unitCost = new Prisma.Decimal(issued.unitCost);
         const costTotal = new Prisma.Decimal(issued.value);
+
+        // Stock that carries no cost books the whole price as profit and leaves
+        // the shelf's value behind it. That is a costing mistake, not a sale, so
+        // it is refused with the fix named - unless the company has said it
+        // means to sell this way.
+        if (unitCost.isZero() && !settings.allowZeroCostSale) {
+          throw new BadRequestException({
+            code: 'SALES_ZERO_COST_ITEM',
+            message:
+              `الصنف ${item.code} تكلفته صفر، فالسطر كان هيسجل السعر كله ربح وهو مش ربح. ` +
+              'حدّد تكلفته (تسوية تكلفة أو فاتورة شراء) ثم رحّل، أو اسمح بالبيع بتكلفة صفر من إعدادات الشركة. / ' +
+              `Item ${item.code} has no cost, so this line would book the whole price as profit. ` +
+              'Set its cost (a cost adjustment or a purchase invoice) and post again, or allow selling at zero cost in the company settings.',
+            params: { line: line.lineNumber, code: item.code },
+          });
+        }
 
         costOfGoods = costOfGoods.plus(costTotal);
         costByLine.set(line.id, { unitCost, costTotal });
