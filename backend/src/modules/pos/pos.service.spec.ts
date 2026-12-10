@@ -480,6 +480,14 @@ describe('a sale from a till', () => {
     expect(dto.notes).toContain('130.00');
   });
 
+  it('tells the till the balance left on its shelf the moment the sale is booked', async () => {
+    const { service } = build({ stock: [{ itemId: 'item-1', quantity: D(2), value: D(100) }] });
+    const result = await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+    expect(result.sales[0].status).toBe('SYNCED');
+    // The machine shows the new balance without waiting for its next pull.
+    expect(result.sales[0].stock).toEqual([{ itemId: 'item-1', quantity: '2.0000' }]);
+  });
+
   it('never treats a service line as a shortfall', async () => {
     const { service, stockDocuments } = build({
       item: { id: 'item-1', code: 'SRV', nameAr: 'خدمة', isStockTracked: false, purchasePrice: null },

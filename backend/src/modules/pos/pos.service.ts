@@ -80,6 +80,10 @@ export interface PosSaleResult {
   /// Machine-readable reason for a held or refused sale.
   reason: string | null;
   message: string | null;
+  /// The shelf's balance for every item the sale touched, once it was booked.
+  /// The till shows the new balance the moment the sale is accepted instead of
+  /// waiting for its next pull.
+  stock?: Array<{ itemId: string; quantity: string }>;
 }
 
 /// What happened to one return, as the till is told.
@@ -2037,9 +2041,25 @@ export class PosService {
     await this.noteOldPrices(companyId, device, sale, invoiceId, invoiceNumber);
 
     const result: PosSaleResult = { clientKey: sale.clientKey, status: 'SYNCED', invoiceId, invoiceNumber, reason: null, message: null };
+    result.stock = await this.shelfAfter(companyId, device.warehouseId, sale);
     await this.remember(companyId, device, sale, bookedTotal, payloadHash, result);
     if (!this.hasPayment(sale)) return result;
     return this.settle(companyId, device, userId, sale, result, { cashVoucherId: null, cardVoucherId: null, settledAt: null });
+  }
+
+  /// What is left on the till's own shelf for the items it just sold.
+  private async shelfAfter(
+    companyId: string,
+    warehouseId: string,
+    sale: PosSaleDto,
+  ): Promise<Array<{ itemId: string; quantity: string }>> {
+    const itemIds = [...new Set(sale.lines.map((line) => line.itemId).filter(Boolean))];
+    if (itemIds.length === 0) return [];
+    const rows = await this.prisma.warehouseStockBalance.findMany({
+      where: { companyId, warehouseId, itemId: { in: itemIds } },
+      select: { itemId: true, quantity: true },
+    });
+    return rows.map((row) => ({ itemId: row.itemId, quantity: row.quantity.toFixed(4) }));
   }
 
   private hasPayment(sale: PosSaleDto): boolean {
