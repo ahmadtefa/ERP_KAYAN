@@ -7,8 +7,6 @@ import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/widgets/user_photo.dart';
 import '../../features/licensing/presentation/widgets/licence_gate.dart';
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
-import '../../features/plugins/domain/plugin_screen.dart';
-import '../../features/plugins/presentation/providers/plugins_providers.dart';
 import '../../features/search/presentation/search_dialog.dart';
 import '../../features/settings/presentation/providers/edition_provider.dart';
 import '../../features/settings/presentation/providers/locale_provider.dart';
@@ -73,7 +71,7 @@ class _NavItem {
 /// The menu is grouped by the job it belongs to, not alphabetically. Groups
 /// with no visible item disappear entirely, so a cashier never sees an empty
 /// "Accounting" heading.
-enum _NavGroup { overview, accounting, parties, inventory, sales, purchases, insights, administration, addons }
+enum _NavGroup { overview, accounting, parties, inventory, sales, purchases, insights, administration }
 
 
 /// Sub-headings inside an open section. Inventory has fourteen entries and
@@ -208,7 +206,6 @@ IconData _iconForGroup(_NavGroup group) => switch (group) {
   _NavGroup.purchases => Icons.shopping_cart_rounded,
   _NavGroup.insights => Icons.insights_rounded,
   _NavGroup.administration => Icons.settings_rounded,
-  _NavGroup.addons => Icons.extension_rounded,
 };
 
 SectionAccent _accentForGroup(_NavGroup group) => switch (group) {
@@ -220,9 +217,6 @@ SectionAccent _accentForGroup(_NavGroup group) => switch (group) {
   _NavGroup.purchases => SectionAccents.purchases,
   _NavGroup.insights => SectionAccents.insights,
   _NavGroup.administration => SectionAccents.administration,
-  // Add-ons share the administration tone on purpose: they are something the
-  // administrator installed, not a family of the business like sales.
-  _NavGroup.addons => SectionAccents.administration,
 };
 
 /// Adaptive chrome around every authenticated screen.
@@ -650,6 +644,17 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         permissions: const ['inventory.warehouses.read'],
         group: _NavGroup.inventory,
       ),
+      // The price of what is already on the shelf, changed on its own. Its own
+      // grant: seeing stock is not permission to re-value it.
+      _NavItem(
+        AppRoutes.costAdjustment,
+        Icons.price_change_outlined,
+        Localizations.localeOf(context).languageCode == 'ar'
+            ? 'تسوية تكلفة'
+            : 'Cost adjustment',
+        permissions: const ['inventory.cost-adjust.manage'],
+        group: _NavGroup.inventory,
+      ),
       // The lots behind the stock. Reading them is its own grant: a person can
       // be allowed to see quantities without seeing what each lot cost.
       _NavItem(
@@ -860,34 +865,26 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     // never actually seen in this state; showing everything keeps the previous
     // behaviour instead of flashing an empty rail.
     if (user == null) return items;
-    // No add-ons entry in the menu. The owner decided there is no add-ons
-    // screen at all: an addition is built into the program with its code in its
-    // own folder, so the menu carries no door to a screen that may be empty.
-    // Add-ons the server says are enabled for this company. Each declared
-    // screen is its own entry under one heading, labelled with the add-on's
-    // own title, and opened at its own route so two add-ons never share a
-    // page. A screen that declared a permission is hidden from a person who
-    // does not hold it, the same courtesy the core entries give.
-    for (final screen in ref.watch(pluginScreensProvider).value ?? const <PluginScreen>[]) {
-      items.add(
-        _NavItem(
-          screen.route,
-          Icons.extension_outlined,
-          screen.titleAr,
-          permissions: screen.permission == null ? null : [screen.permission!],
-          group: _NavGroup.addons,
-        ),
-      );
-    }
-    // A warehouse-only company sees only the screens the server keeps open.
-    final warehouseOnly =
-        ref.watch(editionModeProvider).value == EditionMode.warehouseOnly;
+    // No add-ons anywhere in the program. The owner decided there is no
+    // add-ons screen and no add-ons menu: an addition is built into the
+    // program with its code in its own folder, so the menu carries no door to
+    // a screen that may be empty and no route opens one.
+    // A company running one of the narrower editions sees only the screens the
+    // server keeps open for it; the rest of the menu would be refused anyway.
+    final edition = ref.watch(editionModeProvider).value;
     return items
         .where((item) => item.allows(user.can))
-        .where((item) => !warehouseOnly || isWarehouseOnlyPath(item.path))
+        .where((item) => _editionAllows(edition, item.path))
         .toList(growable: false);
   }
 }
+
+/// Whether the menu offers a screen under the edition this company runs.
+bool _editionAllows(EditionMode? edition, String path) => switch (edition) {
+      EditionMode.warehouseOnly => isWarehouseOnlyPath(path),
+      EditionMode.contractingOnly => isContractingOnlyPath(path),
+      _ => true,
+    };
 
 /// Editors live under their list route (`/sales/quotations/new`), so the
 /// parent entry stays highlighted while the form is open.
@@ -1003,7 +1000,6 @@ class _Sidebar extends StatelessWidget {
       _NavGroup.purchases => arabic ? 'المشتريات' : 'Purchasing',
       _NavGroup.insights => arabic ? 'التحليل' : 'Insights',
       _NavGroup.administration => arabic ? 'الإدارة والبيانات' : 'Administration',
-      _NavGroup.addons => arabic ? 'الإضافات' : 'Add-ons',
     };
   }
 }
@@ -1019,8 +1015,15 @@ class _SidebarBrand extends ConsumerWidget {
     final theme = Theme.of(context);
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     // The company's own mark when one is saved; the emblem until then.
+    // The tile follows the shape of the mark it holds. A company logo is
+    // usually wider than it is tall (three to one is common), so a square
+    // tile drew it as a thin sliver in the middle of a white box - which
+    // reads as a cropped logo rather than a small one. The tile is a little
+    // wider in the open sidebar and stays inside the icon rail when the menu
+    // is collapsed, and the mark is always drawn whole inside it.
+    final logoWidth = extended ? 56.0 : 30.0;
     final logo = Container(
-      width: 34,
+      width: logoWidth,
       height: 34,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
@@ -1033,6 +1036,7 @@ class _SidebarBrand extends ConsumerWidget {
       ),
       child: CompanyBrandMark(
         height: 28,
+        width: logoWidth - 6,
         fallback: const BrandEmblem(forceLight: true),
       ),
     );
@@ -1058,14 +1062,26 @@ class _SidebarBrand extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  companyName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: _sidebarText(context),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
+                // The company's name is shown in full, never shortened. It is
+                // drawn on its own line at a smaller size, and scaled down
+                // only as far as it must be to fit the narrowest screen the
+                // program supports (1280 with the menu open). A name that ends
+                // in an ellipsis is a name a person cannot read.
+                SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      companyName,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: _sidebarText(context),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
                   ),
                 ),
                 Text(

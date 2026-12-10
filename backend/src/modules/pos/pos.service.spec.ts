@@ -480,6 +480,14 @@ describe('a sale from a till', () => {
     expect(dto.notes).toContain('130.00');
   });
 
+  it('tells the till the balance left on its shelf the moment the sale is booked', async () => {
+    const { service } = build({ stock: [{ itemId: 'item-1', quantity: D(2), value: D(100) }] });
+    const result = await service.syncSales(COMPANY, USER, { batchKey: 'b1', sales: [sale()] });
+    expect(result.sales[0].status).toBe('SYNCED');
+    // The machine shows the new balance without waiting for its next pull.
+    expect(result.sales[0].stock).toEqual([{ itemId: 'item-1', quantity: '2.0000' }]);
+  });
+
   it('never treats a service line as a shortfall', async () => {
     const { service, stockDocuments } = build({
       item: { id: 'item-1', code: 'SRV', nameAr: 'خدمة', isStockTracked: false, purchasePrice: null },
@@ -498,21 +506,52 @@ describe('a sale from a till', () => {
   });
 });
 
+/// A database for the pairing route, with the till's own store in whatever
+/// state the test needs it: live, missing, or deleted by mistake.
+function pairingPrisma(options: { shelf?: { id: string; deletedAt: Date | null } | null; taken?: string[] } = {}) {
+  const created: Array<Record<string, unknown>> = [];
+  const prisma = {
+    posDevice: {
+      findMany: jest.fn(async () => [
+        {
+          ...deviceRow({
+            pairingCodeHash: hashText('ABC12345'),
+            revokedAt: null,
+            createdBy: USER,
+          }),
+        },
+      ]),
+      update: jest.fn(async () => ({})),
+    },
+    user: {
+      findFirst: jest.fn(async () => ({ id: USER, username: 'pos-pos-01' })),
+      update: jest.fn(async () => ({})),
+    },
+    refreshToken: { updateMany: jest.fn(async () => ({ count: 0 })) },
+    warehouse: {
+      findFirst: jest.fn(async () => (options.shelf === undefined ? { id: WAREHOUSE, deletedAt: null } : options.shelf)),
+      findMany: jest.fn(async () => (options.taken ?? []).map((code) => ({ code }))),
+      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        created.push(data);
+        return { id: 'wh-new' };
+      }),
+    },
+    userWarehouseAccess: { create: jest.fn(async () => ({})) },
+    permission: { findMany: jest.fn(async () => []) },
+    userPermission: { create: jest.fn(async () => ({})) },
+    auditLog: { create: jest.fn(async () => ({})) },
+    $transaction: jest.fn(async (input: unknown): Promise<unknown> =>
+      typeof input === 'function'
+        ? (input as (t: unknown) => unknown)(prisma)
+        : Promise.all(input as Array<Promise<unknown>>),
+    ),
+  };
+  return { prisma, created };
+}
+
 describe('pairing a till', () => {
   it('spends the code and sets a fresh password', async () => {
-    const prisma = {
-      posDevice: {
-        findMany: jest.fn(async () => [
-          { id: DEVICE, companyId: COMPANY, userId: USER, revokedAt: null, pairingCodeHash: hashText('ABC12345') },
-        ]),
-        update: jest.fn(async () => ({})),
-      },
-      user: { findFirst: jest.fn(async () => ({ id: USER, username: 'pos-pos-01' })), update: jest.fn(async () => ({})) },
-      refreshToken: { updateMany: jest.fn(async () => ({ count: 0 })) },
-      $transaction: jest.fn(async (input: unknown) =>
-        typeof input === 'function' ? (input as (t: unknown) => unknown)({}) : Promise.all(input as Array<Promise<unknown>>),
-      ),
-    };
+    const { prisma } = pairingPrisma();
     const audit = { record: jest.fn(async () => undefined) };
     const service = new PosService(prisma as never, {} as never, {} as never, {} as never, {} as never, audit as never, {} as never, {} as never, {} as never);
 
@@ -536,6 +575,56 @@ describe('pairing a till', () => {
     await expect(service.pair({ deviceCode: 'POS-01', pairingCode: 'WRONGCODE' })).rejects.toMatchObject({
       response: { code: 'POS_PAIRING_INVALID' },
     });
+  });
+
+  it('gives the till a store named after the machine when it pairs without one', async () => {
+    const { prisma, created } = pairingPrisma({ shelf: null });
+    const audit = { record: jest.fn(async () => undefined) };
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, {} as never, audit as never, {} as never, {} as never, {} as never);
+
+    await service.pair({ deviceCode: 'pos-01', pairingCode: 'abc12345' });
+
+    expect(created).toHaveLength(1);
+    expect(created[0].nameAr).toBe('مخزن المروه لايت — كاشير 1');
+    expect(created[0].nameEn).toBe('Almarwa Lite store — Till 1');
+    expect(created[0].code).toBe('POS-01');
+    // The machine now sells from the store it was given, and the store is
+    // granted to the machine's own account.
+    expect(prisma.posDevice.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { warehouseId: 'wh-new' } }),
+    );
+    expect(prisma.userWarehouseAccess.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ warehouseId: 'wh-new', canIssue: true }) }),
+    );
+  });
+
+  it('never creates a second store for a till that already has one', async () => {
+    const { prisma, created } = pairingPrisma({ shelf: { id: WAREHOUSE, deletedAt: null } });
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never, {} as never, {} as never, {} as never);
+
+    await service.pair({ deviceCode: 'pos-01', pairingCode: 'abc12345' });
+
+    expect(created).toHaveLength(0);
+    expect(prisma.warehouse.create).not.toHaveBeenCalled();
+  });
+
+  it('makes the store again after it was deleted, with a free code', async () => {
+    const { prisma, created } = pairingPrisma({
+      shelf: { id: WAREHOUSE, deletedAt: new Date('2026-12-01T00:00:00.000Z') },
+      taken: ['POS-01', 'POS-01-2'],
+    });
+    const audit = { record: jest.fn(async () => undefined) };
+    const service = new PosService(prisma as never, {} as never, {} as never, {} as never, {} as never, audit as never, {} as never, {} as never, {} as never);
+
+    await service.pair({ deviceCode: 'pos-01', pairingCode: 'abc12345' });
+
+    expect(created).toHaveLength(1);
+    expect(created[0].code).toBe('POS-01-3');
+    // The replacement is on the trail: a store that vanished and came back is
+    // something the owner must be able to see.
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'warehouses', entityId: 'wh-new' }),
+    );
   });
 });
 

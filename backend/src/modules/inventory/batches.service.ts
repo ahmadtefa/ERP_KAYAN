@@ -1094,10 +1094,11 @@ export class BatchesService {
         const expired = lots.filter(
           (lot) => lot.expiryDate && daysUntil(lot.expiryDate, today) < 0,
         ).length;
-        throw new BadRequestException({ code: 'BATCHES_ISSUE_TX_E122', message: `الرصيد غير كافٍ في الدفعات المتاحة: ينقص ${selection.shortfall.toFixed(MONEY_SCALE)}. / ` +
+        throw new BadRequestException({ code: 'BATCHES_ISSUE_TX_E122', message: `مش ممكن نصرف: الكمية المطلوبة من الدفعات المتاحة أكبر من المتاح — ينقص ${selection.shortfall.toFixed(MONEY_SCALE)}. اختار دفعة تانية فيها رصيد يكفي أو قلّل الكمية. / ` +
             `Not enough stock in the available lots: ${selection.shortfall.toFixed(MONEY_SCALE)} short.` +
             (expired > 0
-              ? ` (${expired} lot(s) exist but have expired; issuing them needs permission.)`
+              ? ` (فيه ${expired} دفعة موجودة لكن منتهية، وصرفها محتاج صلاحية.) / ` +
+                `(${expired} lot(s) exist but have expired; issuing them needs permission.)`
               : ''), params: { shortfall: selection.shortfall.toFixed(MONEY_SCALE) } });
       }
 
@@ -1273,8 +1274,8 @@ export class BatchesService {
       }
     }
     if (onHand.lessThan(quantity)) {
-      throw new BadRequestException({ code: 'LOT_WAREHOUSE_SHORT', message: `الرصيد غير كافٍ في هذا المخزن: ${onHand.toFixed(MONEY_SCALE)} متاح، ` +
-          `${quantity.toFixed(MONEY_SCALE)} مطلوب. / Not enough stock in this warehouse.` });
+      throw new BadRequestException({ code: 'LOT_WAREHOUSE_SHORT', message: `مش ممكن نصرف: رصيد المخزن ${onHand.toFixed(MONEY_SCALE)} والمطلوب ${quantity.toFixed(MONEY_SCALE)}. ` +
+          `قلّل الكمية أو اختار مخزن تاني. / Not enough stock in this warehouse.` });
     }
     const cost = issueAtAverage({ quantity: onHand, value: shelf.value }, quantity);
     await tx.stockMovement.create({

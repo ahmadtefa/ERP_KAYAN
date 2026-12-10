@@ -742,7 +742,7 @@ const placedNow = async (db: PGlite) => {
       expect(err?.response?.message).toContain('40.0000');
       expect(err?.response?.message).toContain('IT-1');
       expect(err?.response?.message).toContain('The invoice was not saved');
-      expect(err?.response?.message).toContain('لم تُحفظ الفاتورة');
+      expect(err?.response?.message).toContain('مش ممكن نحفظ الفاتورة');
       expect(err?.response?.errors.lines).toHaveLength(1);
       expect(err?.response?.errors.lines[0]).toMatchObject({ lineNumbers: [1], itemCode: 'IT-1', requested: '41.0000', available: '40.0000', scope: 'WAREHOUSE' });
       expect(await invoiceCount()).toBe(0);

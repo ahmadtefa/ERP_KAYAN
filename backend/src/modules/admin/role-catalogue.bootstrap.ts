@@ -137,7 +137,61 @@ export class RoleCatalogueBootstrap implements OnApplicationBootstrap {
         `Role catalogue: added ${created} role(s) across ${companies.length} company(ies)`,
       );
     }
+    // After the roles exist: a role created a moment ago already holds every
+    // code, so only an ADMIN that predates the code has anything to receive.
+    await this.topUpAdminRoles(permissionIdByCode);
     return { created, companies: companies.length };
+  }
+
+  /// Adds the catalogue codes a system ADMIN role is missing.
+  ///
+  /// The catalogue is written when a company is created and the role sync above
+  /// only creates roles it does not find, so an ADMIN created by an older build
+  /// holds nothing added since. Every screen behind such a permission is then
+  /// closed to every user of that company except the vendor account. This adds
+  /// the missing codes to the ADMIN role alone: nothing is removed, no custom
+  /// role is touched, and a second run has nothing left to add.
+  private async topUpAdminRoles(permissionIdByCode: Map<string, string>): Promise<number> {
+    const codes = PERMISSIONS.map(([code]) => code);
+    const admins = await this.prisma.role.findMany({
+      where: { code: 'ADMIN', isSystem: true, deletedAt: null },
+      select: {
+        id: true,
+        companyId: true,
+        rolePermissions: { select: { permission: { select: { code: true } } } },
+      },
+    });
+    let granted = 0;
+    for (const role of admins) {
+      const held = new Set(role.rolePermissions.map((row) => row.permission.code));
+      const missing = codes.filter((code) => !held.has(code));
+      const ids = missing
+        .map((code) => permissionIdByCode.get(code))
+        .filter((id): id is string => Boolean(id));
+      if (ids.length === 0) continue;
+      const created = await this.prisma.rolePermission.createMany({
+        data: ids.map((permissionId) => ({ roleId: role.id, permissionId })),
+        skipDuplicates: true,
+      });
+      granted += created.count;
+      if (created.count > 0 && this.audit?.record) {
+        await this.audit.record({
+          companyId: role.companyId,
+          userId: null,
+          action: 'role.permissions_granted',
+          entity: 'roles',
+          entityId: role.id,
+          before: { permissions: [] },
+          after: { permissions: missing, reason: 'permissions added by a newer build' },
+        });
+      }
+    }
+    if (granted > 0) {
+      this.logger.log(
+        `Role catalogue: granted ${granted} permission(s) an ADMIN role was missing`,
+      );
+    }
+    return granted;
   }
 
   /// Explicit, manual upgrade for ONE company (never run at start-up): the

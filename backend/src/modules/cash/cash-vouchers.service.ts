@@ -342,8 +342,8 @@ export class CashVouchersService {
           throw new BadRequestException({
             code: 'CASH_SAVE_BALANCE_SHORT',
             message:
-              `لم يُحفظ سند الصرف: أدنى رصيد تصل إليه الخزنة أو البنك (${cashAccount.code}) من تاريخ السند فصاعدًا هو ${available.toFixed(MONEY_SCALE)} والمبلغ المطلوب ${amount.toFixed(MONEY_SCALE)}. ` +
-              `قلّل المبلغ إلى الرصيد المتاح أو سجّل سند قبض بتاريخ لا يتأخر عن سند الصرف، ثم احفظ مرة أخرى. لم يُنشأ أي سند. / ` +
+              `مش ممكن نحفظ سند الصرف: (${cashAccount.code}) أقل رصيد هيوصله من تاريخ السند ${available.toFixed(MONEY_SCALE)}، والمبلغ المطلوب ${amount.toFixed(MONEY_SCALE)}. ` +
+              `قلّل المبلغ للمتاح، أو سجّل سند قبض بتاريخ قبل سند الصرف (لو فيه قبض حصل فعلًا)، أو اختار خزينة أو بنك تاني، وبعدها احفظ تاني. مفيش سند اتُنشأ. / ` +
               `The payment voucher was not saved: the cash or bank account (${cashAccount.code}) runs as low as ${available.toFixed(MONEY_SCALE)} from the voucher's date onward and the payment is ${amount.toFixed(MONEY_SCALE)}. ` +
               `Lower the amount to the available balance or record a receipt dated no later than the payment, then save again. No voucher was created.`,
             errors: {

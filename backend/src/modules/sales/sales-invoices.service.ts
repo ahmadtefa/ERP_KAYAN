@@ -850,16 +850,16 @@ export class SalesInvoicesService {
       const whereAr = scope === 'WAREHOUSE' ? `في المخزن ${whCode}` : 'في فرع الفاتورة';
       const whereEn = scope === 'WAREHOUSE' ? `in warehouse ${whCode}` : 'in the invoice branch';
       return mayReadStock
-        ? { ar: `${label} (سطر ${lineList}): المطلوب ${f(need.total)} والمتاح ${whereAr} ${f(have)} ${item.unit}`,
-            en: `${item.code} ${item.nameEn} (line ${lineList}): requested ${f(need.total)}, available ${whereEn} ${f(have)} ${item.unit}` }
+        ? { ar: `${label} (سطر ${lineList}): المطلوب ${f(need.total)} والمتاح ${whereAr} ${f(have)} ${item.unit} — ينقص ${f(need.total.minus(have))}`,
+            en: `${item.code} ${item.nameEn} (line ${lineList}): requested ${f(need.total)}, available ${whereEn} ${f(have)} ${item.unit} - short by ${f(need.total.minus(have))}` }
         : { ar: `${label} (سطر ${lineList}): المطلوب ${f(need.total)} أكبر من المتاح ${whereAr}`,
             en: `${item.code} ${item.nameEn} (line ${lineList}): requested ${f(need.total)} is more than is available ${whereEn}` };
     });
     throw new BadRequestException({
       code: 'SALES_SAVE_STOCK_SHORT',
       message:
-        `لم تُحفظ الفاتورة: الكمية أكبر من رصيد المخزون. ${parts.map((p) => p.ar).join('؛ ')}. ` +
-        `خفّض الكمية إلى المتاح أو غيّر المخزن أو احذف الصنف من الفاتورة ثم احفظ من جديد؛ بياناتك كما أدخلتها ولم يُنشأ مستند. / ` +
+        `مش ممكن نحفظ الفاتورة: الكمية أكبر من رصيد المخزون. ${parts.map((p) => p.ar).join('؛ ')}. ` +
+        `قلّل الكمية للمتاح، أو اختار مخزن تاني فيه رصيد يكفي، أو احذف الصنف من الفاتورة، وبعدها احفظ تاني. بياناتك محفوظة ومفيش مستند اتُنشأ. / ` +
         `The invoice was not saved: the quantity is more than the stock on hand. ${parts.map((p) => p.en).join('; ')}. ` +
         `Lower the quantity to what is available, choose another warehouse, or remove the item, then save again; your entries are kept and no document was created.`,
       errors: {

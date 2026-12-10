@@ -230,7 +230,7 @@ export class CompanySettingsService {
       if (dto.editionMode !== undefined) {
         const mode = String(dto.editionMode).toUpperCase();
         if (!EDITION_MODES.includes(mode as EditionMode)) {
-          throw fieldError('editionMode', 'القيمة يجب أن تكون النسخة الكاملة أو نسخة المخازن فقط');
+          throw fieldError('editionMode', 'القيمة يجب أن تكون النسخة الكاملة أو نسخة المخازن أو نسخة المقاولات');
         }
         // Reversible and touches no data: it only decides which routes answer.
         // It is audited like every other change in this table.
@@ -462,7 +462,12 @@ export class CompanySettingsService {
       managerName: row.managerName,
       salesManagerName: row.salesManagerName,
       salesManagerPhone: row.salesManagerPhone,
-      editionMode: row.editionMode === 'WAREHOUSE_ONLY' ? 'WAREHOUSE_ONLY' : 'FULL',
+      editionMode:
+        row.editionMode === 'WAREHOUSE_ONLY'
+          ? 'WAREHOUSE_ONLY'
+          : row.editionMode === 'CONTRACTING_ONLY'
+            ? 'CONTRACTING_ONLY'
+            : 'FULL',
       reorderEnabled: row.reorderEnabled !== false,
       reorderDefaultLeadDays: row.reorderDefaultLeadDays ?? 7,
       reorderWindowDays: row.reorderWindowDays ?? 30,

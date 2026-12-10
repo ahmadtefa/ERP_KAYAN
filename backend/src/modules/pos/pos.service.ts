@@ -51,6 +51,12 @@ export const POS_DEVICE_ROLE = 'POS_DEVICE';
 /// How long the administrator's one-time pairing code stays usable.
 const PAIRING_MINUTES = 30;
 
+/// The name the manager sees for a till's own store. It says which machine the
+/// store belongs to, so two tills in one shop are never confused, and it says
+/// where the goods come from: the Almarwa Lite till, not the office.
+const LITE_SHELF_AR = 'مخزن المروه لايت';
+const LITE_SHELF_EN = 'Almarwa Lite store';
+
 /// Digits of a phone number as the shop would compare them: Egypt's country
 /// code folded into the leading 0, spaces and signs gone. Null when what is
 /// left cannot be a phone number, which means "no customer number".
@@ -74,6 +80,10 @@ export interface PosSaleResult {
   /// Machine-readable reason for a held or refused sale.
   reason: string | null;
   message: string | null;
+  /// The shelf's balance for every item the sale touched, once it was booked.
+  /// The till shows the new balance the moment the sale is accepted instead of
+  /// waiting for its next pull.
+  stock?: Array<{ itemId: string; quantity: string }>;
 }
 
 /// What happened to one return, as the till is told.
@@ -399,8 +409,8 @@ export class PosService {
               companyId,
               branchId,
               code: shelfCode,
-              nameAr: `مخزن ${dto.nameAr}`,
-              nameEn: `${dto.nameEn} store`,
+              nameAr: `${LITE_SHELF_AR} — ${dto.nameAr}`,
+              nameEn: `${LITE_SHELF_EN} — ${dto.nameEn}`,
               isActive: true,
               createdBy: actorId,
             },
@@ -486,7 +496,19 @@ export class PosService {
     this.pairingThrottle.check(deviceCode, clientIp);
     const candidates = await this.prisma.posDevice.findMany({
       where: { code: deviceCode, pairingCodeHash: { not: null }, pairingExpiresAt: { gt: new Date() } },
-      select: { id: true, companyId: true, userId: true, revokedAt: true, pairingCodeHash: true },
+      select: {
+        id: true,
+        companyId: true,
+        userId: true,
+        revokedAt: true,
+        pairingCodeHash: true,
+        branchId: true,
+        code: true,
+        nameAr: true,
+        nameEn: true,
+        warehouseId: true,
+        createdBy: true,
+      },
     });
     const wanted = this.hash(dto.pairingCode.trim().toUpperCase());
     const device = candidates.find((row) => row.pairingCodeHash === wanted);
@@ -502,6 +524,12 @@ export class PosService {
       throw new BadRequestException({ code: 'POS_DEVICE_REVOKED', message: 'هذا الجهاز ملغى. / This device has been revoked.' });
     }
     this.pairingThrottle.cleared(deviceCode, clientIp);
+
+    // The machine and the office have just met, so this is the moment to make
+    // sure the till has its own store: created here if the office never made
+    // one, and made again if it was deleted. Two pairings of one machine never
+    // leave two stores behind.
+    await this.ensureShelf(device);
 
     const user = await this.prisma.user.findFirst({
       where: { id: device.userId, isActive: true, deletedAt: null },
@@ -651,6 +679,76 @@ export class PosService {
   /// The till's account may see and receive into its own warehouse and no
   /// other: one warehouse-access row (which makes the account restricted to
   /// it) plus ordinary user permissions for the receiving documents.
+  /// The store the till sells from, guaranteed to exist.
+  ///
+  /// A registered machine gets its store from the office; a machine that pairs
+  /// on a database where that store was deleted would otherwise have nothing to
+  /// sell from. The store is created once per machine, named after it, and only
+  /// created again after it was deleted.
+  private async ensureShelf(device: {
+    id: string;
+    companyId: string;
+    branchId: string;
+    code: string;
+    nameAr: string;
+    nameEn: string;
+    userId: string;
+    warehouseId: string;
+    createdBy: string | null;
+  }): Promise<string> {
+    const current = await this.prisma.warehouse.findFirst({
+      where: { id: device.warehouseId, companyId: device.companyId },
+      select: { id: true, deletedAt: true },
+    });
+    if (current && current.deletedAt === null) return current.id;
+
+    // A free code for the store: the machine's own code, and a suffix only when
+    // the office already uses that code for something else.
+    const taken = new Set(
+      (
+        await this.prisma.warehouse.findMany({
+          where: { companyId: device.companyId, code: { startsWith: device.code } },
+          select: { code: true },
+        })
+      ).map((row) => row.code),
+    );
+    let shelfCode = device.code;
+    for (let n = 2; taken.has(shelfCode); n += 1) shelfCode = `${device.code}-${n}`;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const shelf = await tx.warehouse.create({
+        data: {
+          companyId: device.companyId,
+          branchId: device.branchId,
+          code: shelfCode,
+          nameAr: `${LITE_SHELF_AR} — ${device.nameAr}`,
+          nameEn: `${LITE_SHELF_EN} — ${device.nameEn}`,
+          isActive: true,
+          createdBy: device.createdBy,
+        },
+        select: { id: true },
+      });
+      await tx.posDevice.update({
+        where: { id: device.id },
+        data: { warehouseId: shelf.id },
+      });
+      await this.grantOwnWarehouse(tx, device.companyId, device.userId, shelf.id);
+      return shelf;
+    });
+    await this.audit.record({
+      companyId: device.companyId,
+      action: 'CREATE',
+      entity: 'warehouses',
+      entityId: created.id,
+      after: {
+        code: shelfCode,
+        forDevice: device.code,
+        replaced: current?.deletedAt ? 'deleted store' : null,
+      },
+    });
+    return created.id;
+  }
+
   private async grantOwnWarehouse(
     tx: Pick<Prisma.TransactionClient, 'userWarehouseAccess' | 'permission' | 'userPermission'>,
     companyId: string,
@@ -950,6 +1048,30 @@ export class PosService {
     if (grantsChanged) {
       answer.canSeeCompanyWarehouses = await this.maySeeCompanyWarehouses(companyId, userId);
     }
+    // The office's own stores, for a till user the office allowed to look: the
+    // balances that moved since that revision, each beside the store it belongs
+    // to. Read only - the till sells from its own shelf, and nothing here is
+    // ever checked before a sale.
+    const maySee = await this.maySeeCompanyWarehouses(companyId, userId);
+    if (maySee) {
+      const others = await this.prisma.warehouse.findMany({
+        where: { companyId, deletedAt: null, id: { not: device.warehouseId } },
+        select: { id: true },
+      });
+      const moved = await this.prisma.warehouseStockBalance.findMany({
+        where: {
+          companyId,
+          warehouseId: { in: others.map((row) => row.id) },
+          ...(since ? { syncRev: { gt: since } } : {}),
+        },
+        select: { warehouseId: true, itemId: true, quantity: true },
+      });
+      answer.companyWarehouseStock = moved.map((row) => ({
+        warehouseId: row.warehouseId,
+        itemId: row.itemId,
+        quantity: row.quantity.toFixed(4),
+      }));
+    }
     return answer;
   }
 
@@ -1020,8 +1142,20 @@ export class PosService {
         ? [{ id: own.id, code: own.code, nameAr: own.nameAr, nameEn: own.nameEn, isActive: own.isActive, isShop: true }]
         : [],
       /// Read only, and only for a user the office allowed: name and code, no
-      /// balance, no transfer, no selling. Absent means the till shows nothing.
+      /// transfer, no selling. The balances below are the same read: they are
+      /// shown beside the warehouse they belong to and are never the shelf a
+      /// sale is checked against. Absent means the till shows nothing.
       canSeeCompanyWarehouses: maySeeCompany,
+      companyWarehouseStock: maySeeCompany
+        ? (await this.prisma.warehouseStockBalance.findMany({
+            where: { companyId, warehouseId: { in: companyWarehouses.map((row) => row.id) } },
+            select: { warehouseId: true, itemId: true, quantity: true },
+          })).map((row) => ({
+            warehouseId: row.warehouseId,
+            itemId: row.itemId,
+            quantity: row.quantity.toFixed(4),
+          }))
+        : [],
       companyWarehouses: companyWarehouses.map((row) => ({
         id: row.id,
         code: row.code,
@@ -1943,9 +2077,25 @@ export class PosService {
     await this.noteOldPrices(companyId, device, sale, invoiceId, invoiceNumber);
 
     const result: PosSaleResult = { clientKey: sale.clientKey, status: 'SYNCED', invoiceId, invoiceNumber, reason: null, message: null };
+    result.stock = await this.shelfAfter(companyId, device.warehouseId, sale);
     await this.remember(companyId, device, sale, bookedTotal, payloadHash, result);
     if (!this.hasPayment(sale)) return result;
     return this.settle(companyId, device, userId, sale, result, { cashVoucherId: null, cardVoucherId: null, settledAt: null });
+  }
+
+  /// What is left on the till's own shelf for the items it just sold.
+  private async shelfAfter(
+    companyId: string,
+    warehouseId: string,
+    sale: PosSaleDto,
+  ): Promise<Array<{ itemId: string; quantity: string }>> {
+    const itemIds = [...new Set(sale.lines.map((line) => line.itemId).filter(Boolean))];
+    if (itemIds.length === 0) return [];
+    const rows = await this.prisma.warehouseStockBalance.findMany({
+      where: { companyId, warehouseId, itemId: { in: itemIds } },
+      select: { itemId: true, quantity: true },
+    });
+    return rows.map((row) => ({ itemId: row.itemId, quantity: row.quantity.toFixed(4) }));
   }
 
   private hasPayment(sale: PosSaleDto): boolean {
@@ -2297,7 +2447,10 @@ export class PosService {
     });
     const byItem = new Map(balances.map((row) => [row.itemId, row]));
 
-    const short: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal }> = [];
+    const short: Array<{
+      itemId: string; code: string; nameAr: string;
+      quantity: Prisma.Decimal; available: Prisma.Decimal; unitCost: Prisma.Decimal;
+    }> = [];
     for (const item of tracked) {
       const need = wanted.get(item.id) ?? new Prisma.Decimal(0);
       const have = byItem.get(item.id)?.quantity ?? new Prisma.Decimal(0);
@@ -2309,7 +2462,7 @@ export class PosService {
         const unitCost = row && row.quantity.greaterThan(0)
           ? row.value.dividedBy(row.quantity).toDecimalPlaces(4)
           : item.purchasePrice ?? new Prisma.Decimal(0);
-        short.push({ itemId: item.id, code: item.code, nameAr: item.nameAr, quantity: need.minus(have), unitCost });
+        short.push({ itemId: item.id, code: item.code, nameAr: item.nameAr, quantity: need.minus(have), available: have, unitCost });
       }
     }
     return short;
@@ -2323,7 +2476,7 @@ export class PosService {
     device: DeviceRow,
     userId: string,
     sale: PosSaleDto,
-    shortfalls: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal }>,
+    shortfalls: Array<{ itemId: string; code: string; nameAr: string; quantity: Prisma.Decimal; available: Prisma.Decimal; unitCost: Prisma.Decimal }>,
   ): Promise<string> {
     const document = await this.stockDocuments.create(
       companyId,
@@ -2728,14 +2881,20 @@ export class PosService {
     return total.toDecimalPlaces(4);
   }
 
+  /// Why the till's own shelf cannot cover the sale: the item, what this
+  /// warehouse holds, and how much the sale asks for. Another warehouse of the
+  /// company holding the same item changes none of these numbers, because this
+  /// till sells from its own shelf only.
   private shortMessage(
-    shortfalls: Array<{ code: string; nameAr: string; quantity: Prisma.Decimal }>,
+    shortfalls: Array<{ code: string; nameAr: string; quantity: Prisma.Decimal; available: Prisma.Decimal }>,
     posted: boolean,
   ): string {
-    const list = shortfalls.map((row) => `${row.code} ${row.nameAr} (${row.quantity.toFixed(4)})`).join('، ');
+    const list = shortfalls
+      .map((row) => `${row.code} ${row.nameAr} — المتاح في مخزن الجهاز ${row.available.toFixed(4)} والمطلوب ${row.available.plus(row.quantity).toFixed(4)}`)
+      .join('، ');
     return posted
       ? `سُجّل فرق مخزون: ${list}`
-      : `البيعة معلّقة: الكمية أكبر من رصيد مخزن الجهاز — ${list}. راجع الجرد أو اسمح بالبيع فوق المخزون. / Held: the sale is more than the shelf holds — ${list}.`;
+      : `البيعة معلّقة: الكمية أكبر من رصيد مخزن الجهاز — ${list}. راجع الجرد، أو خلّي المكتب يسمح بالبيع فوق المخزون. / Held: the sale is more than this till's shelf holds — ${list}.`;
   }
 
   private hash(value: string): string {
