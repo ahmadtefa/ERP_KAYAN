@@ -54,6 +54,46 @@ describe('OperationsReportsService', () => {
     expect(report.totals.outstanding).toBe('64.0000');
   });
 
+  // The agreement the review asked for: one period, one invoice and the return
+  // that takes part of it back. The sales report, the invoice screen and the
+  // profit and loss statement must land on the same number, so the identity is
+  // asserted here in the one form they all share: revenue before tax less cost,
+  // with a return subtracting both.
+  it('agrees with the invoice screen and the ledger on the profit of one period', async () => {
+    const invoice = {
+      id: 'inv-1', invoiceNumber: 'S-1', invoiceDate: new Date('2026-03-05'), dueDate: new Date('2026-04-05'),
+      documentType: 'INVOICE', status: 'POSTED',
+      subTotal: money(1000), discountAmount: money(0), taxAmount: money(140), totalAmount: money(1140),
+      paidAmount: money(0), costOfGoods: money(600),
+      customer: { id: 'c-1', code: 'C01', nameEn: 'Acme', nameAr: 'أكمي' },
+    };
+    const creditNote = {
+      id: 'cn-1', invoiceNumber: 'CN-1', invoiceDate: new Date('2026-03-20'), dueDate: null,
+      documentType: 'CREDIT_NOTE', status: 'POSTED',
+      subTotal: money(200), discountAmount: money(0), taxAmount: money(28), totalAmount: money(228),
+      paidAmount: money(0), costOfGoods: money(120),
+      customer: { id: 'c-1', code: 'C01', nameEn: 'Acme', nameAr: 'أكمي' },
+    };
+    const prisma = prismaStub({
+      salesInvoice: { findMany: jest.fn(async () => [invoice, creditNote]) },
+    });
+    const service = new OperationsReportsService(prisma as never);
+
+    const report = await service.sales('company-1', { from: '2026-03-01', to: '2026-03-31' });
+
+    const sale = report.rows.find((row) => row.invoiceNumber === 'S-1')!;
+    const credit = report.rows.find((row) => row.invoiceNumber === 'CN-1')!;
+    // 1,000 revenue before tax less 600 cost; the return gives back 200 and 120.
+    expect(sale.grossProfit).toBe('400.0000');
+    expect(credit.grossProfit).toBe('-80.0000');
+    expect(report.totals.grossProfit).toBe('320.0000');
+
+    // The same identity the statement reads off the ledger.
+    const revenueBeforeTax = new Prisma.Decimal(1000).minus(200);
+    const cost = new Prisma.Decimal(600).minus(120);
+    expect(revenueBeforeTax.minus(cost).toFixed(4)).toBe(report.totals.grossProfit);
+  });
+
   it('filters sales by customer and rejects an unknown status', async () => {
     const findMany = jest.fn(async (_args: Record<string, any>) => [] as unknown[]);
     const service = new OperationsReportsService(

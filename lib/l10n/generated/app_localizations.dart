@@ -1352,6 +1352,30 @@ abstract class AppLocalizations {
   /// **'Net profit'**
   String get netProfit;
 
+  /// No description provided for @priorPeriodReturns.
+  ///
+  /// In en, this message translates to:
+  /// **'Returns on prior-period sales'**
+  String get priorPeriodReturns;
+
+  /// No description provided for @periodNetProfit.
+  ///
+  /// In en, this message translates to:
+  /// **'Net profit without prior-period returns'**
+  String get periodNetProfit;
+
+  /// No description provided for @allowZeroCostSale.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow selling at zero cost'**
+  String get allowZeroCostSale;
+
+  /// No description provided for @allowZeroCostSaleWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning this on lets an item whose cost is still zero be sold, booking its whole price as profit. Leave it off and set the item cost instead.'**
+  String get allowZeroCostSaleWarning;
+
   /// No description provided for @totals.
   ///
   /// In en, this message translates to:

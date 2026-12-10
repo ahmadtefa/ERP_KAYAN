@@ -4,7 +4,7 @@ import { CompanySettingsService } from './company-settings.module';
 
 const before = {
   companyId:'company',taxRate:new Prisma.Decimal(14),pricesIncludeTax:false,
-  allowNegativeStock:false,inventoryValuation:'WEIGHTED_AVERAGE',approvalRequiredForJournal:false,
+  inventoryValuation:'WEIGHTED_AVERAGE',approvalRequiredForJournal:false,
   segregationOfDuties:false,backupRetentionCount:10,backupIntervalHours:24,
   maxDiscountPercent:new Prisma.Decimal(100),showTaxIdOnQuotations:true,
   managerName:null,salesManagerName:null,salesManagerPhone:null,

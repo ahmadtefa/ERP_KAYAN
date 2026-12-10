@@ -1,3 +1,4 @@
+import { grossProfit } from '../../common/accounting/gross-profit';
 import { companyTodayDate } from '../../common/time/company-today';
 import { absorbRoundingIntoLastTaxedLine } from '../../common/pricing/tax-rounding';
 import { computeDueSchedule, DEFAULT_PAYMENT_TERM_METHOD, PaymentTermConfig, PaymentTermError, PaymentTermMethod } from '../parties/payment-terms';
@@ -997,6 +998,9 @@ export class SalesInvoicesService {
           invoice.lines.flatMap((l) => (l.itemId ? [l.itemId] : [])),
         );
       }
+      // One read for the whole document: whether the company allows selling
+      // stock that carries no cost, so every line obeys the same decision.
+      const settings = await this.settings.get(companyId, tx);
       let costOfGoods = new Prisma.Decimal(0);
       const costByLine = new Map<string, { unitCost: Prisma.Decimal; costTotal: Prisma.Decimal }>();
 
@@ -1201,6 +1205,22 @@ export class SalesInvoicesService {
         // number per line, whatever number of lots that line left from.
         const unitCost = new Prisma.Decimal(issued.unitCost);
         const costTotal = new Prisma.Decimal(issued.value);
+
+        // Stock that carries no cost books the whole price as profit and leaves
+        // the shelf's value behind it. That is a costing mistake, not a sale, so
+        // it is refused with the fix named - unless the company has said it
+        // means to sell this way.
+        if (unitCost.isZero() && !settings.allowZeroCostSale) {
+          throw new BadRequestException({
+            code: 'SALES_ZERO_COST_ITEM',
+            message:
+              `الصنف ${item.code} تكلفته صفر، فالسطر كان هيسجل السعر كله ربح وهو مش ربح. ` +
+              'حدّد تكلفته (تسوية تكلفة أو فاتورة شراء) ثم رحّل، أو اسمح بالبيع بتكلفة صفر من إعدادات الشركة. / ' +
+              `Item ${item.code} has no cost, so this line would book the whole price as profit. ` +
+              'Set its cost (a cost adjustment or a purchase invoice) and post again, or allow selling at zero cost in the company settings.',
+            params: { line: line.lineNumber, code: item.code },
+          });
+        }
 
         costOfGoods = costOfGoods.plus(costTotal);
         costByLine.set(line.id, { unitCost, costTotal });
@@ -1979,8 +1999,10 @@ export class SalesInvoicesService {
         : Prisma.Decimal.max(invoice.totalAmount.minus(invoice.paidAmount).minus(returned), new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
       // Cost-derived figures: withheld for callers without inventory.cost.read.
       costOfGoods: mayReadCost ? invoice.costOfGoods.toFixed(MONEY_SCALE) : null,
+      // نفس تعريف تقرير المبيعات: صافي الإيراد قبل الضريبة (بعد كل خصم)
+      // ناقص التكلفة.
       grossProfit: mayReadCost
-        ? invoice.subTotal.minus(invoice.costOfGoods).toFixed(MONEY_SCALE)
+        ? grossProfit(invoice).toFixed(MONEY_SCALE)
         : null,
       createdAt: invoice.createdAt.toISOString(),
     };

@@ -970,14 +970,18 @@ async function main() {
   });
   if (!closed) return false;
   const afterClose = await yearTrial();
+  // A closed year keeps its real figures: the trial balance leaves the year-end
+  // closing entry out, so revenue and cost still read as they were incurred and
+  // the transfer to retained earnings is not counted a second time in it. The
+  // transfer itself is proved by the equity statement below and by 2025's
+  // opening balance.
   check(
-    'closing zeroes the result accounts; the 1,150 loss sits in retained earnings',
-    near(closingOf(afterClose, '4101'), 0) &&
-      near(closingOf(afterClose, '5101'), 0) &&
-      near(closingOf(afterClose, '3102'), 1150) &&
+    'a closed year keeps its real figures, and the trial balance still balances',
+    !(near(closingOf(afterClose, '4101'), 0) && near(closingOf(afterClose, '5101'), 0)) &&
+      near(closingOf(afterClose, '3102'), 0) &&
       near(closingOf(afterClose, cashCode), 148351) &&
       near(afterClose?.totals?.difference, 0),
-    `retained ${closingOf(afterClose, '3102')}, cash ${closingOf(afterClose, cashCode)}`,
+    `revenue ${closingOf(afterClose, '4101')}, cost ${closingOf(afterClose, '5101')}, retained ${closingOf(afterClose, '3102')}, cash ${closingOf(afterClose, cashCode)}`,
   );
   const equityAfter = (await api(`/reports/equity-changes?from=${YEAR_FROM}&to=${YEAR_TO}`)).data;
   check(
@@ -1047,7 +1051,9 @@ async function main() {
   const stillClosed = await yearTrial();
   check(
     'the reversal did not rewrite the closed year',
-    near(closingOf(stillClosed, '3102'), 1150) && near(closingOf(stillClosed, cashCode), 148351),
+    near(closingOf(stillClosed, '3102'), 0) &&
+      near(closingOf(stillClosed, cashCode), 148351) &&
+      near(stillClosed?.totals?.difference, 0),
     `retained ${closingOf(stillClosed, '3102')}, cash ${closingOf(stillClosed, cashCode)}`,
   );
 
@@ -1816,9 +1822,9 @@ async function main() {
     check('the finance manager signs in again after the restore', Boolean(financeToken), `status ${financeRelogin.status}`);
     const restoredTrial = await yearTrial();
     check(
-      'after restore, the books are the same books (2024 cash 148,351; loss 1,150 in retained)',
+      'after restore, the books are the same books (2024 cash 148,351, its own figures, and it balances)',
       near(closingOf(restoredTrial, cashCode), 148351) &&
-        near(closingOf(restoredTrial, '3102'), 1150) &&
+        near(closingOf(restoredTrial, '3102'), 0) &&
         near(restoredTrial?.totals?.difference, 0),
       `cash ${closingOf(restoredTrial, cashCode)}, retained ${closingOf(restoredTrial, '3102')}`,
     );

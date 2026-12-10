@@ -655,6 +655,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get netProfit => 'صافي الربح';
 
   @override
+  String get priorPeriodReturns => 'مرتجعات على مبيعات فترة سابقة';
+
+  @override
+  String get periodNetProfit => 'صافي ربح الفترة بدون مرتجعات فترات سابقة';
+
+  @override
+  String get allowZeroCostSale => 'السماح بالبيع بتكلفة صفر';
+
+  @override
+  String get allowZeroCostSaleWarning =>
+      'تشغيله معناه إن صنف تكلفته لسه صفر يتباع، وسعره كله يتسجل ربح وهو مش ربح. سيبه مقفول وحدّد تكلفة الأصناف بدل كده.';
+
+  @override
   String get totals => 'الإجماليات';
 
   @override

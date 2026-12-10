@@ -656,6 +656,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netProfit => 'Net profit';
 
   @override
+  String get priorPeriodReturns => 'Returns on prior-period sales';
+
+  @override
+  String get periodNetProfit => 'Net profit without prior-period returns';
+
+  @override
+  String get allowZeroCostSale => 'Allow selling at zero cost';
+
+  @override
+  String get allowZeroCostSaleWarning =>
+      'Turning this on lets an item whose cost is still zero be sold, booking its whole price as profit. Leave it off and set the item cost instead.';
+
+  @override
   String get totals => 'Totals';
 
   @override

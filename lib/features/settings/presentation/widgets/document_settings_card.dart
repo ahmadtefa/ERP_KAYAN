@@ -33,6 +33,7 @@ class _DocumentSettingsCardState extends ConsumerState<DocumentSettingsCard> {
   final _salesPhone = TextEditingController();
   final _errors = <String, String>{};
   bool _showTaxId = true;
+  bool _allowZeroCostSale = false;
   bool _loaded = false;
   bool _saving = false;
 
@@ -62,6 +63,10 @@ class _DocumentSettingsCardState extends ConsumerState<DocumentSettingsCard> {
         _salesManager.text = text(settings, 'salesManagerName');
         _salesPhone.text = text(settings, 'salesManagerPhone');
         _showTaxId = flag(settings, 'showTaxIdOnQuotations', fallback: true);
+        // Off unless the company has said otherwise: selling stock that carries
+        // no cost books the whole price as profit.
+        _allowZeroCostSale =
+            flag(settings, 'allowZeroCostSale', fallback: false);
       });
     });
   }
@@ -104,6 +109,7 @@ class _DocumentSettingsCardState extends ConsumerState<DocumentSettingsCard> {
             body: {
               'maxDiscountPercent': _maxDiscount.text.trim(),
               'showTaxIdOnQuotations': _showTaxId,
+              'allowZeroCostSale': _allowZeroCostSale,
               'managerName': _manager.text.trim(),
               'salesManagerName': _salesManager.text.trim(),
               'salesManagerPhone': _salesPhone.text.trim(),
@@ -268,6 +274,15 @@ class _DocumentSettingsCardState extends ConsumerState<DocumentSettingsCard> {
                       : null,
                   title: Text(l10n.showTaxIdOnQuotations),
                   subtitle: Text(l10n.taxIdLegalNote),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _allowZeroCostSale,
+                  onChanged: canEdit
+                      ? (value) => setState(() => _allowZeroCostSale = value)
+                      : null,
+                  title: Text(l10n.allowZeroCostSale),
+                  subtitle: Text(l10n.allowZeroCostSaleWarning),
                 ),
                 if (!canEdit)
                   Text(

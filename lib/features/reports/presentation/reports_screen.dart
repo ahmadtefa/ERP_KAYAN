@@ -124,7 +124,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     'receivables-reconciliation', 'payables-reconciliation', 'fixed-assets',
     'cost-centers', 'budgets', 'reconciliation-center', 'vat-return',
     'stagnant-stock', 'receivables-aging', 'item-profit',
-    'reorder-suggestions', 'daily-summary',
+    'reorder-suggestions', 'daily-summary', 'stock-valuation',
   ];
 
   @override
@@ -241,6 +241,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               Tab(text: _t(context, 'ربح الأصناف', 'Item profit')),
               Tab(text: _t(context, 'اقتراحات إعادة الطلب', 'Reorder suggestions')),
               Tab(text: _t(context, 'ملخص اليوم', 'Daily summary')),
+              Tab(text: _t(context, 'تقييم المخزون', 'Stock valuation')),
             ].asMap().entries
                 .where((entry) => _visibleTabs.contains(entry.key))
                 .map((entry) => entry.value)
@@ -356,6 +357,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               25 => const _ItemProfitTab(),
               26 => const _ReorderTab(),
               27 => const _DailySummaryTab(),
+              28 => const _StockValuationTab(),
               _ => _ReconciliationCenterTab(
                 onOpenTab: _openOriginalTab,
               ),
@@ -395,6 +397,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     25 => 'item-profit',
     26 => 'reorder-suggestions',
     27 => 'daily-summary',
+    28 => 'stock-valuation',
     _ => 'reconciliation-center',
   };
 
@@ -413,6 +416,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
       'fixed-assets' => 'accounting.fixedassets.read',
       // The same grant the other stock reports answer to.
       'stagnant-stock' => 'inventory.stock.read',
+      'stock-valuation' => 'inventory.stock.read',
       'reorder-suggestions' => 'inventory.stock.read',
       // The summary is the same day's numbers the sales report shows.
       'daily-summary' => 'reports.sales.read',
@@ -608,6 +612,12 @@ class _ProfitAndLossTab extends ConsumerWidget {
             : <String, dynamic>{};
         final revenue = listOf(data['revenue']);
         final expenses = listOf(data['expenses']);
+        // Returns against an earlier period's sales, and the profit without them.
+        final prior = data['priorPeriodReturns'] is Map
+            ? Map<String, dynamic>.from(data['priorPeriodReturns'] as Map)
+            : <String, dynamic>{};
+        final priorCount = int.tryParse('${prior['count'] ?? 0}') ?? 0;
+        final priorProfit = asString(prior['profit']) ?? '0';
 
         return SingleChildScrollView(
           child: Padding(
@@ -640,6 +650,45 @@ class _ProfitAndLossTab extends ConsumerWidget {
                     ),
                   ],
                 ),
+                // A return against a sale from an earlier period is not this
+                // period's trade. The ledger figure above still holds it; this
+                // line says what the period earned without it.
+                if (priorCount > 0) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.priorPeriodReturns,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                      Text(
+                        formatAmount(
+                          priorProfit.startsWith('-')
+                              ? priorProfit.substring(1)
+                              : '-$priorProfit',
+                        ),
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.periodNetProfit,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      Text(
+                        formatAmount(asString(totals['periodNetProfit'])),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -3521,6 +3570,75 @@ class _DailySummaryTab extends ConsumerWidget {
               ],
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+/// The stock valuation, and under it the items standing on a shelf with no cost
+/// behind them: selling one would book its whole price as profit, so the report
+/// names them instead of letting its total look complete.
+class _StockValuationTab extends ConsumerWidget {
+  const _StockValuationTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return _RowsTab(
+      path: '/inventory/reports/valuation',
+      summary: {
+        'value': _t(context, 'قيمة المخزون', 'Stock value'),
+        'ledgerValue': _t(context, 'رصيد حساب المخزون', 'Inventory account'),
+        'difference': _t(context, 'الفرق', 'Difference'),
+        'zeroCostItems': _t(context, 'أصناف بتكلفة صفر', 'Items with no cost'),
+      },
+      columns: [
+        ColumnSpec(
+          _t(context, 'كود الصنف', 'Item code'),
+          value: (r) => text(r, 'itemCode'),
+          emphasise: true,
+        ),
+        ColumnSpec(
+          _t(context, 'اسم الصنف', 'Item'),
+          value: (r) => arabic ? text(r, 'itemNameAr') : text(r, 'itemNameEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'الوحدة', 'Unit'),
+          value: (r) => text(r, 'unit'),
+        ),
+        ColumnSpec(
+          _t(context, 'الفرع', 'Branch'),
+          value: (r) => text(r, 'branchCode'),
+        ),
+        ColumnSpec(
+          _t(context, 'الكمية', 'Quantity'),
+          numeric: true,
+          value: (r) => asString(r['quantity']) ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'متوسط التكلفة', 'Average cost'),
+          numeric: true,
+          value: (r) => r['averageCost'] == null
+              ? '—'
+              : formatAmount(asString(r['averageCost'])),
+        ),
+        ColumnSpec(
+          _t(context, 'القيمة', 'Value'),
+          numeric: true,
+          value: (r) =>
+              r['value'] == null ? '—' : formatAmount(asString(r['value'])),
+        ),
+      ],
+      note: (data) {
+        final zero = listOf(data['zeroCostItems']);
+        if (zero.isEmpty) return null;
+        final codes = zero.take(8).map((row) => text(row, 'itemCode')).join('، ');
+        final more = zero.length > 8 ? _t(context, ' وغيرها', ' and others') : '';
+        return _t(
+          context,
+          '${zero.length} صنف على الرفوف بتكلفة صفر ($codes$more): بيعه هيسجل سعره كله ربح. حدّد تكلفته من فاتورة شراء أو تسوية تكلفة.',
+          '${zero.length} items stand on a shelf with no cost ($codes$more): selling one would book its whole price as profit. Set its cost from a purchase invoice or a cost adjustment.',
         );
       },
     );

@@ -766,6 +766,9 @@ model CompanySetting {
   /// When true, the prices typed on a sales line already include VAT and the
   /// tax is backed out of them instead of being added.
   pricesIncludeTax Boolean @default(false)
+  /// Selling stock that carries no cost books the whole price as profit. Off by
+  /// default: the sale is refused until the item has a cost.
+  allowZeroCostSale Boolean @default(false)
 
   /// A sale that would take stock below zero is refused unless this is on.
   /// Turning it on is a deliberate act by an administrator, and it is recorded
@@ -2316,6 +2319,11 @@ model PurchaseInvoiceLine {
   taxAmount   Decimal @default(0) @db.Decimal(19, 4)
   lineTotal   Decimal @db.Decimal(19, 4)
 
+  /// Tax on this line the company may not claim back. It is part of what the
+  /// goods cost, so it enters stock (and any asset they become) rather than
+  /// the VAT account.
+  nonDeductibleTax       Boolean @default(false)
+  nonDeductibleTaxAmount Decimal @default(0) @db.Decimal(19, 4)
   /// Purchase-cost add-on distributed across invoice lines by line value.
   landedCostAmount   Decimal @default(0) @db.Decimal(19, 4)
   inventoryCostTotal Decimal @default(0) @db.Decimal(19, 4)

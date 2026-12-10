@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { CashVoucherKind, InvoiceDocumentType, InvoiceStatus, Prisma } from '@prisma/client';
 
+import { grossProfit } from '../../common/accounting/gross-profit';
+
 import { companyToday } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
@@ -97,6 +99,10 @@ export class OperationsReportsService {
           total: acc.total.plus(row.totalAmount.times(sg)),
           paid: acc.paid.plus(row.paidAmount.times(sg)),
           costOfGoods: acc.costOfGoods.plus(row.costOfGoods.times(sg)),
+          // مجمل الربح بيتجمع من نفس تعريف السطر: صافي الإيراد قبل الضريبة
+          // ناقص التكلفة، والمرتجع بعلامة سالبة. عشان مجموع التقرير ما يختلفش
+          // عن مجموع السطور ولا عن شاشة الفاتورة.
+          profit: acc.profit.plus(grossProfit(row)),
         };
       },
       {
@@ -106,6 +112,7 @@ export class OperationsReportsService {
         total: new Prisma.Decimal(0),
         paid: new Prisma.Decimal(0),
         costOfGoods: new Prisma.Decimal(0),
+        profit: new Prisma.Decimal(0),
       },
     );
 
@@ -125,11 +132,8 @@ export class OperationsReportsService {
         // Cost-derived figures are gated by inventory.cost.read; selling
         // figures above remain available to any reports reader.
         costOfGoods: mayReadCost ? row.costOfGoods.toFixed(MONEY_SCALE) : null,
-        grossProfit: mayReadCost
-          // profit is on sales without VAT; a credit note shows its profit as a negative figure
-          ? row.totalAmount.minus(row.taxAmount).minus(row.costOfGoods)
-              .times(row.documentType === InvoiceDocumentType.CREDIT_NOTE ? -1 : 1).toFixed(MONEY_SCALE)
-          : null,
+        // profit is on sales without VAT; a credit note shows its profit as a negative figure
+        grossProfit: mayReadCost ? grossProfit(row).toFixed(MONEY_SCALE) : null,
       })),
       totals: {
         documents: rows.length,
@@ -140,9 +144,7 @@ export class OperationsReportsService {
         paid: totals.paid.toFixed(MONEY_SCALE),
         outstanding: totals.total.minus(totals.paid).toFixed(MONEY_SCALE),
         costOfGoods: mayReadCost ? totals.costOfGoods.toFixed(MONEY_SCALE) : null,
-        grossProfit: mayReadCost
-          ? totals.total.minus(totals.tax).minus(totals.costOfGoods).toFixed(MONEY_SCALE)
-          : null,
+        grossProfit: mayReadCost ? totals.profit.toFixed(MONEY_SCALE) : null,
       },
     };
   }

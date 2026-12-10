@@ -1,6 +1,10 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import {
+  IDLE_CLOCK_ARRIVAL_TYPES,
+  IDLE_CLOCK_SALE_TYPES,
+} from '../../common/accounting/idle-clock';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { CompanySettingsService } from '../../common/settings/company-settings.module';
 import { NotificationsService } from './notifications.service';
@@ -343,23 +347,36 @@ export class SmartAlertsService {
   /// number of days.
   private async stagnantStock(companyId: string, day: string, stagnantDays: number): Promise<number> {
     const rows = await this.prisma.$queryRaw<BalanceRow[]>(Prisma.sql`
-      WITH last_move AS (
+      -- The idle clock is the last sale, the same rule the stagnant stock report
+      -- uses. A transfer, an adjustment, a count, a purchase return, an asset
+      -- activation or a reversal never restarts it; an item that has never been
+      -- sold runs from the day its stock first arrived, never from the latest
+      -- purchase.
+      WITH last_sale AS (
         SELECT "branchId", "itemId", MAX("movementDate") AS last_date
           FROM stock_movements
          WHERE "companyId" = ${companyId}::uuid
+           AND "referenceType" IN (${Prisma.join([...IDLE_CLOCK_SALE_TYPES])})
+         GROUP BY 1, 2
+      ), arrived AS (
+        SELECT "branchId", "itemId", MIN("movementDate") AS last_date
+          FROM stock_movements
+         WHERE "companyId" = ${companyId}::uuid
+           AND "referenceType" IN (${Prisma.join([...IDLE_CLOCK_ARRIVAL_TYPES])})
          GROUP BY 1, 2
       )
       SELECT sb."branchId", sb."itemId", it.code, it."nameAr", it."nameEn",
              sb.quantity::text AS quantity,
-             COALESCE(lm.last_date, it."createdAt"::date)::text AS "lastMovement",
-             (${day}::date - COALESCE(lm.last_date, it."createdAt"::date))::int AS "daysIdle"
+             COALESCE(ls.last_date, ar.last_date, it."createdAt"::date)::text AS "lastMovement",
+             (${day}::date - COALESCE(ls.last_date, ar.last_date, it."createdAt"::date))::int AS "daysIdle"
         FROM stock_balances sb
         JOIN items it ON it.id = sb."itemId"
-        LEFT JOIN last_move lm ON lm."itemId" = sb."itemId" AND lm."branchId" = sb."branchId"
+        LEFT JOIN last_sale ls ON ls."itemId" = sb."itemId" AND ls."branchId" = sb."branchId"
+        LEFT JOIN arrived ar ON ar."itemId" = sb."itemId" AND ar."branchId" = sb."branchId"
        WHERE sb."companyId" = ${companyId}::uuid
          AND sb.quantity > 0
          AND it."deletedAt" IS NULL
-         AND (${day}::date - COALESCE(lm.last_date, it."createdAt"::date)) >= ${stagnantDays}
+         AND (${day}::date - COALESCE(ls.last_date, ar.last_date, it."createdAt"::date)) >= ${stagnantDays}
     `);
     for (const row of rows) {
       const idle = row.daysIdle ?? 0;
