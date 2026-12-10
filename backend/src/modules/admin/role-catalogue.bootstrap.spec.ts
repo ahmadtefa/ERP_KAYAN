@@ -12,6 +12,9 @@ function build(
   // What the installation's permission catalogue holds when the program starts.
   // A company created by an older build has only the codes of that build.
   initial: Array<{ id: string; code: string }> = PERMISSIONS,
+  // The ADMIN roles already in the database, with the codes they hold. A role
+  // created by an older build holds only the codes of that build.
+  admins: Array<{ id: string; companyId: string; codes: string[] }> = [],
 ) {
   const created: Array<{ data: Record<string, unknown> }> = [];
   const catalogue = [...initial];
@@ -38,10 +41,35 @@ function build(
     },
     company: { findMany: jest.fn().mockResolvedValue([{ id: 'company-1' }]) },
     role: {
-      findMany: jest.fn().mockResolvedValue(existing),
+      findMany: jest.fn(async (args?: { where?: { code?: string } }) => {
+        // The ADMIN top-up asks for the system administrator roles and what
+        // each already holds; the role sync asks for the codes a company has.
+        if (args?.where?.code === 'ADMIN') {
+          return admins.map((role) => ({
+            id: role.id,
+            companyId: role.companyId,
+            rolePermissions: role.codes.map((code) => ({ permission: { code } })),
+          }));
+        }
+        return existing;
+      }),
       create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
         created.push({ data });
         return { id: `role-${String(data.code)}` };
+      }),
+    },
+    rolePermission: {
+      createMany: jest.fn(async ({ data }: { data: Array<{ roleId: string; permissionId: string }> }) => {
+        let count = 0;
+        for (const row of data) {
+          const admin = admins.find((candidate) => candidate.id === row.roleId);
+          if (!admin) continue;
+          const code = catalogue.find((entry) => entry.id === row.permissionId)?.code;
+          if (!code || admin.codes.includes(code)) continue;
+          admin.codes.push(code);
+          count += 1;
+        }
+        return { count };
       }),
     },
   };
@@ -119,6 +147,53 @@ describe('role catalogue at start-up', () => {
     for (const grant of grants) {
       expect(ids.has(grant.permissionId)).toBe(true);
     }
+  });
+
+  it('grants the codes a newer build added to an ADMIN role that predates them', async () => {
+    // A company created before contracts existed: its ADMIN holds only what
+    // that build shipped, and every screen behind the newer code stays shut.
+    const admins = [{ id: 'role-admin', companyId: 'company-1', codes: ['dashboard.view'] }];
+    const { service, prisma } = build([{ code: 'ADMIN' }], PERMISSIONS, admins);
+
+    await service.ensureAllCompanies();
+
+    expect(admins[0].codes).toEqual(
+      expect.arrayContaining(['dashboard.view', 'sales.invoices.read', 'sales.invoices.post', 'admin.roles.manage']),
+    );
+    // Only the ADMIN role is touched, and nothing is taken away.
+    const grants = prisma.rolePermission.createMany.mock.calls[0][0].data as Array<{ roleId: string }>;
+    expect(new Set(grants.map((row) => row.roleId))).toEqual(new Set(['role-admin']));
+
+    // A second start finds nothing missing.
+    await service.ensureAllCompanies();
+    expect(prisma.rolePermission.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes one audit line naming the codes it granted to an ADMIN role', async () => {
+    const admins = [{ id: 'role-admin', companyId: 'company-1', codes: [] }];
+    const { prisma } = build([{ code: 'ADMIN' }], PERMISSIONS, admins);
+    const audit = { record: jest.fn(async (_input: unknown) => undefined) };
+    const service = new RoleCatalogueBootstrap(prisma as never, audit as never);
+
+    await service.ensureAllCompanies();
+
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    const line = audit.record.mock.calls[0][0] as {
+      companyId: string;
+      action: string;
+      entityId: string;
+      after: { permissions: string[] };
+    };
+    expect(line.companyId).toBe('company-1');
+    expect(line.action).toBe('role.permissions_granted');
+    expect(line.entityId).toBe('role-admin');
+    expect(line.after.permissions).toContain('admin.roles.manage');
+  });
+
+  it('leaves a company with no ADMIN role alone', async () => {
+    const { service, prisma } = build([{ code: 'ACCOUNTANT' }], PERMISSIONS, []);
+    await service.ensureAllCompanies();
+    expect(prisma.rolePermission.createMany).not.toHaveBeenCalled();
   });
 
   it('does nothing when the permission catalogue has not been seeded yet', async () => {

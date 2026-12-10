@@ -51,6 +51,12 @@ export const POS_DEVICE_ROLE = 'POS_DEVICE';
 /// How long the administrator's one-time pairing code stays usable.
 const PAIRING_MINUTES = 30;
 
+/// The name the manager sees for a till's own store. It says which machine the
+/// store belongs to, so two tills in one shop are never confused, and it says
+/// where the goods come from: the Almarwa Lite till, not the office.
+const LITE_SHELF_AR = 'مخزن المروه لايت';
+const LITE_SHELF_EN = 'Almarwa Lite store';
+
 /// Digits of a phone number as the shop would compare them: Egypt's country
 /// code folded into the leading 0, spaces and signs gone. Null when what is
 /// left cannot be a phone number, which means "no customer number".
@@ -399,8 +405,8 @@ export class PosService {
               companyId,
               branchId,
               code: shelfCode,
-              nameAr: `مخزن ${dto.nameAr}`,
-              nameEn: `${dto.nameEn} store`,
+              nameAr: `${LITE_SHELF_AR} — ${dto.nameAr}`,
+              nameEn: `${LITE_SHELF_EN} — ${dto.nameEn}`,
               isActive: true,
               createdBy: actorId,
             },
@@ -486,7 +492,19 @@ export class PosService {
     this.pairingThrottle.check(deviceCode, clientIp);
     const candidates = await this.prisma.posDevice.findMany({
       where: { code: deviceCode, pairingCodeHash: { not: null }, pairingExpiresAt: { gt: new Date() } },
-      select: { id: true, companyId: true, userId: true, revokedAt: true, pairingCodeHash: true },
+      select: {
+        id: true,
+        companyId: true,
+        userId: true,
+        revokedAt: true,
+        pairingCodeHash: true,
+        branchId: true,
+        code: true,
+        nameAr: true,
+        nameEn: true,
+        warehouseId: true,
+        createdBy: true,
+      },
     });
     const wanted = this.hash(dto.pairingCode.trim().toUpperCase());
     const device = candidates.find((row) => row.pairingCodeHash === wanted);
@@ -502,6 +520,12 @@ export class PosService {
       throw new BadRequestException({ code: 'POS_DEVICE_REVOKED', message: 'هذا الجهاز ملغى. / This device has been revoked.' });
     }
     this.pairingThrottle.cleared(deviceCode, clientIp);
+
+    // The machine and the office have just met, so this is the moment to make
+    // sure the till has its own store: created here if the office never made
+    // one, and made again if it was deleted. Two pairings of one machine never
+    // leave two stores behind.
+    await this.ensureShelf(device);
 
     const user = await this.prisma.user.findFirst({
       where: { id: device.userId, isActive: true, deletedAt: null },
@@ -651,6 +675,76 @@ export class PosService {
   /// The till's account may see and receive into its own warehouse and no
   /// other: one warehouse-access row (which makes the account restricted to
   /// it) plus ordinary user permissions for the receiving documents.
+  /// The store the till sells from, guaranteed to exist.
+  ///
+  /// A registered machine gets its store from the office; a machine that pairs
+  /// on a database where that store was deleted would otherwise have nothing to
+  /// sell from. The store is created once per machine, named after it, and only
+  /// created again after it was deleted.
+  private async ensureShelf(device: {
+    id: string;
+    companyId: string;
+    branchId: string;
+    code: string;
+    nameAr: string;
+    nameEn: string;
+    userId: string;
+    warehouseId: string;
+    createdBy: string | null;
+  }): Promise<string> {
+    const current = await this.prisma.warehouse.findFirst({
+      where: { id: device.warehouseId, companyId: device.companyId },
+      select: { id: true, deletedAt: true },
+    });
+    if (current && current.deletedAt === null) return current.id;
+
+    // A free code for the store: the machine's own code, and a suffix only when
+    // the office already uses that code for something else.
+    const taken = new Set(
+      (
+        await this.prisma.warehouse.findMany({
+          where: { companyId: device.companyId, code: { startsWith: device.code } },
+          select: { code: true },
+        })
+      ).map((row) => row.code),
+    );
+    let shelfCode = device.code;
+    for (let n = 2; taken.has(shelfCode); n += 1) shelfCode = `${device.code}-${n}`;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const shelf = await tx.warehouse.create({
+        data: {
+          companyId: device.companyId,
+          branchId: device.branchId,
+          code: shelfCode,
+          nameAr: `${LITE_SHELF_AR} — ${device.nameAr}`,
+          nameEn: `${LITE_SHELF_EN} — ${device.nameEn}`,
+          isActive: true,
+          createdBy: device.createdBy,
+        },
+        select: { id: true },
+      });
+      await tx.posDevice.update({
+        where: { id: device.id },
+        data: { warehouseId: shelf.id },
+      });
+      await this.grantOwnWarehouse(tx, device.companyId, device.userId, shelf.id);
+      return shelf;
+    });
+    await this.audit.record({
+      companyId: device.companyId,
+      action: 'CREATE',
+      entity: 'warehouses',
+      entityId: created.id,
+      after: {
+        code: shelfCode,
+        forDevice: device.code,
+        replaced: current?.deletedAt ? 'deleted store' : null,
+      },
+    });
+    return created.id;
+  }
+
   private async grantOwnWarehouse(
     tx: Pick<Prisma.TransactionClient, 'userWarehouseAccess' | 'permission' | 'userPermission'>,
     companyId: string,
