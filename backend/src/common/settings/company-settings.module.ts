@@ -23,7 +23,6 @@ export interface CompanySettings {
   /// behaviour: the whole of it on the mapped VAT receivable account.
   inputVatAccounts: InputVatAccountConfig[];
   pricesIncludeTax: boolean;
-  allowNegativeStock: boolean;
   inventoryValuation: string;
   approvalRequiredForJournal: boolean;
   segregationOfDuties: boolean;
@@ -200,12 +199,6 @@ export class CompanySettingsService {
       }
       if (dto.staleStockCountHours !== undefined) {
         data.staleStockCountHours = this.count(dto.staleStockCountHours, 'staleStockCountHours', 0, 8760);
-      }
-      if (dto.allowNegativeStock !== undefined) {
-        const value = this.flag(dto.allowNegativeStock, 'allowNegativeStock');
-        // Turning this on changes what the system guarantees about stock, so it
-        // is written down loudly in the audit trail rather than silently saved.
-        data.allowNegativeStock = value;
       }
       if (dto.inventoryValuation !== undefined) {
         const method = String(dto.inventoryValuation).toUpperCase();
@@ -400,7 +393,6 @@ export class CompanySettingsService {
     taxRate: Prisma.Decimal;
     inputVatAccounts?: Prisma.JsonValue;
     pricesIncludeTax: boolean;
-    allowNegativeStock: boolean;
     inventoryValuation: string;
     approvalRequiredForJournal: boolean;
     segregationOfDuties: boolean;
@@ -447,7 +439,6 @@ export class CompanySettingsService {
       taxRate: row.taxRate.toFixed(4),
       inputVatAccounts: storedInputVatAccounts(row.inputVatAccounts),
       pricesIncludeTax: row.pricesIncludeTax,
-      allowNegativeStock: row.allowNegativeStock,
       inventoryValuation: row.inventoryValuation,
       approvalRequiredForJournal: row.approvalRequiredForJournal,
       segregationOfDuties: row.segregationOfDuties,

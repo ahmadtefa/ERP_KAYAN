@@ -1337,8 +1337,6 @@ export class StockDocumentsService {
         initialDocument.lines.some((line) => !line.quantity.greaterThan(0))) {
       throw new BadRequestException({ code: 'TRANSFER_QTY_NOT_POSITIVE', message: 'Transfer quantities must be positive before posting' });
     }
-    const settings = await this.settings.get(companyId);
-
     await this.prisma.$transaction(async (tx) => {
       // Claim the row before reading the lines used for posting. An edit or
       // workflow transition may have committed after the preliminary read;
@@ -1503,7 +1501,10 @@ export class StockDocumentsService {
           const fromBalance = await this.balance(tx, companyId, document.fromBranchId as string, line.itemId);
           const availableQty = fromBalance?.quantity ?? new Prisma.Decimal(0);
           const availableValue = fromBalance?.value ?? new Prisma.Decimal(0);
-          if (availableQty.lessThan(line.quantity) && !settings.allowNegativeStock) {
+          // A stock issue never takes the shelf below zero. The old setting that
+          // allowed it is gone: it changed nothing anyone could rely on and left
+          // the ledger able to hold a negative balance.
+          if (availableQty.lessThan(line.quantity)) {
             throw new BadRequestException({ code: 'STOCKDOC_TRANSFER_SHORT_STOCK', message: `Not enough stock to transfer: ${availableQty.toFixed(MONEY_SCALE)} on hand, ` +
                 `${line.quantity.toFixed(MONEY_SCALE)} requested.` });
           }
@@ -1612,7 +1613,7 @@ export class StockDocumentsService {
             sourceLineId: line.id,
             referenceNumber: document.documentNumber,
             userId,
-            requireStock: !settings.allowNegativeStock,
+            requireStock: true,
             warehouseId: fromWarehouseId,
             batchId: line.batchId ?? null,
             storageLocationId: line.storageLocationId ?? null,
@@ -1780,8 +1781,8 @@ export class StockDocumentsService {
             warehouseId: toWarehouseId,
             itemId: line.itemId,
             quantity: quantity.abs(),
-            // An issue/negative adjustment cannot overdraw its selected pile,
-            // even if legacy company settings allow negative stock elsewhere.
+            // An issue/negative adjustment cannot overdraw its selected pile.
+            // There is no setting that relaxes this any more.
             allowNegative: false,
             reference: document.documentNumber,
           });
@@ -1933,7 +1934,7 @@ export class StockDocumentsService {
           sourceLineId: line.id,
           referenceNumber: document.documentNumber,
           userId,
-          requireStock: direction === StockDirection.OUT && !settings.allowNegativeStock,
+          requireStock: direction === StockDirection.OUT,
           warehouseId: toWarehouseId,
           costCenterId: document.costCenterId,
           costEstimated,

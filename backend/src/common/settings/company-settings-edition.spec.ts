@@ -4,7 +4,7 @@ import { CompanySettingsService } from './company-settings.module';
 import { EditionModeService } from './edition-mode';
 
 const row = {
-  companyId: 'company', taxRate: new Prisma.Decimal(0), pricesIncludeTax: false, allowNegativeStock: false,
+  companyId: 'company', taxRate: new Prisma.Decimal(0), pricesIncludeTax: false, 
   inventoryValuation: 'WEIGHTED_AVERAGE', approvalRequiredForJournal: false, segregationOfDuties: false,
   backupRetentionCount: 3, backupIntervalHours: 24, maxDiscountPercent: new Prisma.Decimal(100),
   showTaxIdOnQuotations: true, managerName: null, salesManagerName: null, salesManagerPhone: null,
