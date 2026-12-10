@@ -1,3 +1,4 @@
+import { grossProfit } from '../../common/accounting/gross-profit';
 import { companyTodayDate } from '../../common/time/company-today';
 import { absorbRoundingIntoLastTaxedLine } from '../../common/pricing/tax-rounding';
 import { computeDueSchedule, DEFAULT_PAYMENT_TERM_METHOD, PaymentTermConfig, PaymentTermError, PaymentTermMethod } from '../parties/payment-terms';
@@ -1979,8 +1980,10 @@ export class SalesInvoicesService {
         : Prisma.Decimal.max(invoice.totalAmount.minus(invoice.paidAmount).minus(returned), new Prisma.Decimal(0)).toFixed(MONEY_SCALE),
       // Cost-derived figures: withheld for callers without inventory.cost.read.
       costOfGoods: mayReadCost ? invoice.costOfGoods.toFixed(MONEY_SCALE) : null,
+      // نفس تعريف تقرير المبيعات: صافي الإيراد قبل الضريبة (بعد كل خصم)
+      // ناقص التكلفة.
       grossProfit: mayReadCost
-        ? invoice.subTotal.minus(invoice.costOfGoods).toFixed(MONEY_SCALE)
+        ? grossProfit(invoice).toFixed(MONEY_SCALE)
         : null,
       createdAt: invoice.createdAt.toISOString(),
     };
