@@ -1097,7 +1097,8 @@ export class BatchesService {
         throw new BadRequestException({ code: 'BATCHES_ISSUE_TX_E122', message: `الرصيد غير كافٍ في الدفعات المتاحة: ينقص ${selection.shortfall.toFixed(MONEY_SCALE)}. / ` +
             `Not enough stock in the available lots: ${selection.shortfall.toFixed(MONEY_SCALE)} short.` +
             (expired > 0
-              ? ` (${expired} lot(s) exist but have expired; issuing them needs permission.)`
+              ? ` (فيه ${expired} دفعة موجودة لكن منتهية، وصرفها محتاج صلاحية.) / ` +
+                `(${expired} lot(s) exist but have expired; issuing them needs permission.)`
               : ''), params: { shortfall: selection.shortfall.toFixed(MONEY_SCALE) } });
       }
 
