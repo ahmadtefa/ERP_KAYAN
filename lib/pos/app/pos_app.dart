@@ -246,8 +246,10 @@ class _PosSellingGateState extends State<PosSellingGate> with WidgetsBindingObse
       if (!mounted || !next.fromServer) return;
       _current = _Loaded(loaded.session, next);
       setState(() {});
-    } on Object {
-      /* offline: the catalogue we have is the catalogue we sell from */
+    } on Object catch (error) {
+      // Offline: the catalogue we have is the catalogue we sell from. The
+      // reason is logged so a catalogue that keeps failing is not invisible.
+      debugPrint('pos catalogue refresh failed: $error');
     } finally {
       _refreshing = false;
     }
