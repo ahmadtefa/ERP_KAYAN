@@ -1048,6 +1048,30 @@ export class PosService {
     if (grantsChanged) {
       answer.canSeeCompanyWarehouses = await this.maySeeCompanyWarehouses(companyId, userId);
     }
+    // The office's own stores, for a till user the office allowed to look: the
+    // balances that moved since that revision, each beside the store it belongs
+    // to. Read only - the till sells from its own shelf, and nothing here is
+    // ever checked before a sale.
+    const maySee = await this.maySeeCompanyWarehouses(companyId, userId);
+    if (maySee) {
+      const others = await this.prisma.warehouse.findMany({
+        where: { companyId, deletedAt: null, id: { not: device.warehouseId } },
+        select: { id: true },
+      });
+      const moved = await this.prisma.warehouseStockBalance.findMany({
+        where: {
+          companyId,
+          warehouseId: { in: others.map((row) => row.id) },
+          ...(since ? { syncRev: { gt: since } } : {}),
+        },
+        select: { warehouseId: true, itemId: true, quantity: true },
+      });
+      answer.companyWarehouseStock = moved.map((row) => ({
+        warehouseId: row.warehouseId,
+        itemId: row.itemId,
+        quantity: row.quantity.toFixed(4),
+      }));
+    }
     return answer;
   }
 
@@ -1118,8 +1142,20 @@ export class PosService {
         ? [{ id: own.id, code: own.code, nameAr: own.nameAr, nameEn: own.nameEn, isActive: own.isActive, isShop: true }]
         : [],
       /// Read only, and only for a user the office allowed: name and code, no
-      /// balance, no transfer, no selling. Absent means the till shows nothing.
+      /// transfer, no selling. The balances below are the same read: they are
+      /// shown beside the warehouse they belong to and are never the shelf a
+      /// sale is checked against. Absent means the till shows nothing.
       canSeeCompanyWarehouses: maySeeCompany,
+      companyWarehouseStock: maySeeCompany
+        ? (await this.prisma.warehouseStockBalance.findMany({
+            where: { companyId, warehouseId: { in: companyWarehouses.map((row) => row.id) } },
+            select: { warehouseId: true, itemId: true, quantity: true },
+          })).map((row) => ({
+            warehouseId: row.warehouseId,
+            itemId: row.itemId,
+            quantity: row.quantity.toFixed(4),
+          }))
+        : [],
       companyWarehouses: companyWarehouses.map((row) => ({
         id: row.id,
         code: row.code,
