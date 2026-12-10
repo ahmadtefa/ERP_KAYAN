@@ -117,8 +117,9 @@ interface RawRow {
  *  * the idle clock is the last sale. A transfer, an adjustment, a stock count,
  *    a purchase return, an asset activation or a reversal is the company moving
  *    or correcting its own goods, so none of them may make dead stock look
- *    fresh; an item that has never been sold runs from the day it arrived (its
- *    opening balance or its latest purchase), never from nothing;
+ *    fresh; an item that has never been sold runs from the day its stock first
+ *    arrived (its opening balance or its first purchase), never from nothing
+ *    and never from the latest purchase;
  *  * the cost is the pre-tax average cost of the unit - the stock valuation
  *    already carries it before tax, because a purchase posts its inventory
  *    line before VAT - and a row whose cost came from a fallback (last
@@ -204,8 +205,9 @@ export class StagnantInventoryService {
                   m."createdAt" DESC, m."referenceNumber" DESC NULLS LAST
       ), arrived AS (
         -- Where the goods came from, used only for an item that has never been
-        -- sold: it still has an age, and it runs from the day the stock arrived
-        -- rather than from nothing.
+        -- sold: it still has an age, and it runs from the day the stock FIRST
+        -- arrived - not from the latest purchase, or buying more of something
+        -- nobody wants would hide that it is not selling.
         SELECT DISTINCT ON (m."itemId", m."branchId")
                m."itemId", m."branchId", m."movementDate" AS "arrivedDate",
                m."referenceType", m."referenceNumber", m."referenceId",
@@ -216,8 +218,8 @@ export class StagnantInventoryService {
            AND m."movementDate" <= ${to}::date
            AND m."referenceType" IN (${Prisma.join([...IDLE_CLOCK_ARRIVAL_TYPES])})
            ${branchFilter}
-         ORDER BY m."itemId", m."branchId", m."movementDate" DESC,
-                  m."createdAt" DESC, m."referenceNumber" DESC NULLS LAST
+         ORDER BY m."itemId", m."branchId", m."movementDate" ASC,
+                  m."createdAt" ASC, m."referenceNumber" ASC NULLS LAST
       ), chosen AS (
         -- One anchor per item and branch: the last sale, else the last sale
         -- anywhere in the company, else the arrival. An opening balance keeps

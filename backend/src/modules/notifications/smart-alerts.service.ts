@@ -350,7 +350,8 @@ export class SmartAlertsService {
       -- The idle clock is the last sale, the same rule the stagnant stock report
       -- uses. A transfer, an adjustment, a count, a purchase return, an asset
       -- activation or a reversal never restarts it; an item that has never been
-      -- sold runs from the day it arrived.
+      -- sold runs from the day its stock first arrived, never from the latest
+      -- purchase.
       WITH last_sale AS (
         SELECT "branchId", "itemId", MAX("movementDate") AS last_date
           FROM stock_movements
@@ -358,7 +359,7 @@ export class SmartAlertsService {
            AND "referenceType" IN (${Prisma.join([...IDLE_CLOCK_SALE_TYPES])})
          GROUP BY 1, 2
       ), arrived AS (
-        SELECT "branchId", "itemId", MAX("movementDate") AS last_date
+        SELECT "branchId", "itemId", MIN("movementDate") AS last_date
           FROM stock_movements
          WHERE "companyId" = ${companyId}::uuid
            AND "referenceType" IN (${Prisma.join([...IDLE_CLOCK_ARRIVAL_TYPES])})

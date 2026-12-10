@@ -30,6 +30,7 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
   const itemL = 'f5000000-0000-4000-8000-000000000031';
   const itemM = 'f5000000-0000-4000-8000-000000000032';
   const itemN = 'f5000000-0000-4000-8000-000000000033';
+  const itemP = 'f5000000-0000-4000-8000-000000000034';
   const invoice = 'f5000000-0000-4000-8000-000000000021';
 
   let prisma: PrismaClient;
@@ -69,6 +70,7 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     await item(itemL, 'L-1001', 'صنف اتحرك داخليًا بعد البيع', 'قطعة');
     await item(itemM, 'M-2001', 'صنف اتشرى ومارجعش اتباع', 'قطعة');
     await item(itemN, 'N-3001', 'صنف اتشرى تاني بعد البيع', 'قطعة');
+    await item(itemP, 'P-1001', 'صنف اتشرى مرتين ومارجعش اتباع', 'قطعة');
 
     // The sale the customer was billed for, so the last party can be named.
     await prisma.salesInvoice.create({
@@ -165,6 +167,10 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     await movement(itemN, main, '2026-01-01', 'IN', '100', '5', 'PURCHASE_INVOICE', 'P-11');
     await movement(itemN, main, '2026-02-01', 'OUT', '20', '5', 'SALES_INVOICE', 'S-12');
     await movement(itemN, main, '2026-09-20', 'IN', '50', '5', 'PURCHASE_INVOICE', 'P-12');
+    // P: bought twice and never sold. Buying more of it does not make it fresh:
+    // the age runs from the first arrival.
+    await movement(itemP, main, '2026-01-01', 'IN', '10', '10', 'PURCHASE_INVOICE', 'P-13');
+    await movement(itemP, main, '2026-09-20', 'IN', '10', '10', 'PURCHASE_INVOICE', 'P-14');
 
     // Item D's balance is negative, which a healthy database refuses
     // (stock_balances_quantity_nonnegative). A database restored from an older
@@ -188,6 +194,7 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
       [itemL, main, '76', '760'],
       [itemM, main, '45', '900'],
       [itemN, main, '130', '650'],
+      [itemP, main, '20', '200'],
     ] as const) {
       await prisma.stockBalance.create({
         data: {
@@ -306,6 +313,15 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     expect(n.lastMovementType).toBe('SALES_INVOICE');
     expect(n.ageDays).toBe(241);
     expect(n.value).toBe('650.00');
+  });
+
+  it('runs an item that was never sold from its first arrival, not from a later purchase', async () => {
+    const data = await report();
+    const p = data.rows.find((row) => row.itemCode === 'P-1001')!;
+    expect(p.lastMovementOn).toBe('2026-01-01');
+    expect(p.lastMovementType).toBe('PURCHASE_INVOICE');
+    expect(p.ageDays).toBe(272);
+    expect(p.value).toBe('200.00');
   });
 
   it('hides a zero balance by default and shows it when asked', async () => {
