@@ -1062,14 +1062,26 @@ class _SidebarBrand extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  companyName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: _sidebarText(context),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
+                // The company's name is shown in full, never shortened. It is
+                // drawn on its own line at a smaller size, and scaled down
+                // only as far as it must be to fit the narrowest screen the
+                // program supports (1280 with the menu open). A name that ends
+                // in an ellipsis is a name a person cannot read.
+                SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      companyName,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: _sidebarText(context),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
                   ),
                 ),
                 Text(

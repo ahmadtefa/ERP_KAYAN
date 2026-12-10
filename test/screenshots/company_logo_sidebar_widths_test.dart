@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:erp_kayan/app/router/app_router.dart';
@@ -100,7 +99,11 @@ Future<void> _loadFonts() async {
   }
 }
 
-Future<GlobalKey> _pumpShell(WidgetTester tester, double width) async {
+Future<GlobalKey> _pumpShell(
+  WidgetTester tester,
+  double width, {
+  Map<String, dynamic> branding = _branding,
+}) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -130,7 +133,7 @@ Future<GlobalKey> _pumpShell(WidgetTester tester, double width) async {
           authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
           apiClientProvider.overrideWithValue(_Api()),
           currentUserProvider.overrideWithValue(screenshotAdmin),
-          companyBrandingProvider.overrideWith((ref) async => _branding),
+          companyBrandingProvider.overrideWith((ref) async => branding),
           companyLogoBytesProvider.overrideWith((ref, key) async => _logo),
           chartOfAccountsProvider.overrideWith(
             FakeChartOfAccountsController.new,
@@ -173,7 +176,12 @@ Future<void> _shoot(WidgetTester tester, GlobalKey shot, String name) async {
 }
 
 /// Where the mark landed, and how much room is left to its right.
-void _expectInside(WidgetTester tester, double width, {required bool extended}) {
+void _expectInside(
+  WidgetTester tester,
+  double width, {
+  required bool extended,
+  String companyName = 'شركة النور للمقاولات',
+}) {
   final marks = find.byType(CompanyBrandMark);
   expect(marks, findsOneWidget, reason: 'the header draws one company mark');
   final rect = tester.getRect(marks);
@@ -186,6 +194,15 @@ void _expectInside(WidgetTester tester, double width, {required bool extended}) 
   );
   expect(rect.left, greaterThan(0));
   expect(rect.height, greaterThan(10));
+
+  // The company's name is never shortened: it is one line, and the header
+  // scales it down rather than ending it with an ellipsis.
+  if (extended) {
+    final name = tester.widget<Text>(find.text(companyName));
+    expect(name.overflow, isNot(TextOverflow.ellipsis));
+    expect(name.maxLines, 1);
+    expect(find.text('نظام إدارة الأعمال'), findsOneWidget);
+  }
   expect(tester.takeException(), isNull);
 }
 
@@ -218,4 +235,21 @@ void main() {
       },
     );
   }
+
+  testWidgets('a long company name is scaled to fit at 1280, never cut short', (
+    tester,
+  ) async {
+    const long = 'شركة النور للمقاولات والتوريدات العمومية والتجارة الدولية';
+    await _pumpShell(
+      tester,
+      1280,
+      branding: {..._branding, 'nameAr': long},
+    );
+    _expectInside(tester, 1280, extended: true, companyName: long);
+    // Drawn whole: the text keeps every character, and the header scales it
+    // down instead of replacing the end with an ellipsis.
+    final fitted = tester.widget<FittedBox>(find.byType(FittedBox).first);
+    expect(fitted.fit, BoxFit.scaleDown);
+    expect(tester.takeException(), isNull);
+  });
 }
