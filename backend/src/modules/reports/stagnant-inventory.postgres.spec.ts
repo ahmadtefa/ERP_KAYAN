@@ -27,6 +27,9 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
   const itemH = 'f5000000-0000-4000-8000-000000000017';
   const itemJ = 'f5000000-0000-4000-8000-000000000018';
   const itemK = 'f5000000-0000-4000-8000-000000000019';
+  const itemL = 'f5000000-0000-4000-8000-000000000031';
+  const itemM = 'f5000000-0000-4000-8000-000000000032';
+  const itemN = 'f5000000-0000-4000-8000-000000000033';
   const invoice = 'f5000000-0000-4000-8000-000000000021';
 
   let prisma: PrismaClient;
@@ -63,6 +66,9 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     await item(itemH, 'H-6001', 'صنف اتحرك على الحد', 'قطعة');
     await item(itemJ, 'J-8001', 'صنف اتحول بين فرعين', 'قطعة');
     await item(itemK, 'K-9001', 'صنف اتحول بين مخزنين', 'قطعة');
+    await item(itemL, 'L-1001', 'صنف اتحرك داخليًا بعد البيع', 'قطعة');
+    await item(itemM, 'M-2001', 'صنف اتشرى ومارجعش اتباع', 'قطعة');
+    await item(itemN, 'N-3001', 'صنف اتشرى تاني بعد البيع', 'قطعة');
 
     // The sale the customer was billed for, so the last party can be named.
     await prisma.salesInvoice.create({
@@ -138,6 +144,28 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     await movement(itemK, main, '2026-09-01', 'OUT', '50', '10', 'STOCK_TRANSFER_OUT', 'T-2');
     await movement(itemK, main, '2026-09-01', 'IN', '50', '10', 'STOCK_TRANSFER_IN', 'T-2');
 
+    // L: sold on 2026-02-01, then five internal documents in September - an
+    // adjustment, a count, a purchase return, an asset activation and a
+    // reversal of the sale. None of them is a sale, so the goods are idle 241
+    // days, not nine.
+    await movement(itemL, main, '2026-01-01', 'IN', '100', '10', 'PURCHASE_INVOICE', 'P-9');
+    await movement(itemL, main, '2026-02-01', 'OUT', '20', '10', 'SALES_INVOICE', 'S-11');
+    await movement(itemL, main, '2026-09-20', 'OUT', '1', '10', 'STOCK_ADJUSTMENT', 'ADJ-1');
+    await movement(itemL, main, '2026-09-21', 'OUT', '1', '10', 'STOCK_COUNT', 'CNT-1');
+    await movement(itemL, main, '2026-09-22', 'OUT', '2', '10', 'PURCHASE_RETURN', 'PR-1');
+    await movement(itemL, main, '2026-09-23', 'OUT', '1', '10', 'FIXED_ASSET_ACTIVATION', 'FA-1');
+    await movement(itemL, main, '2026-09-24', 'IN', '1', '10', 'SALES_INVOICE_REVERSAL', 'S-11-R');
+    // M: bought and never sold, then part of it returned to the supplier. The
+    // purchase return does not restart the clock, so the age runs from the day
+    // the stock arrived.
+    await movement(itemM, main, '2026-03-01', 'IN', '50', '20', 'PURCHASE_INVOICE', 'P-10');
+    await movement(itemM, main, '2026-09-25', 'OUT', '5', '20', 'PURCHASE_RETURN', 'PR-2');
+    // N: sold on 2026-02-01 and bought again in September. Buying goods does not
+    // mean they moved in the market, so the age still runs from the sale.
+    await movement(itemN, main, '2026-01-01', 'IN', '100', '5', 'PURCHASE_INVOICE', 'P-11');
+    await movement(itemN, main, '2026-02-01', 'OUT', '20', '5', 'SALES_INVOICE', 'S-12');
+    await movement(itemN, main, '2026-09-20', 'IN', '50', '5', 'PURCHASE_INVOICE', 'P-12');
+
     // Item D's balance is negative, which a healthy database refuses
     // (stock_balances_quantity_nonnegative). A database restored from an older
     // version can still hold one, and the report has to show it with a warning
@@ -157,6 +185,9 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
       [itemH, main, '7', '140'],
       [itemJ, alex, '100', '1850'],
       [itemK, main, '50', '500'],
+      [itemL, main, '76', '760'],
+      [itemM, main, '45', '900'],
+      [itemN, main, '130', '650'],
     ] as const) {
       await prisma.stockBalance.create({
         data: {
@@ -248,6 +279,33 @@ const run = process.env.KAYAN_STAGNANT_PG === '1';
     expect(k.lastMovementOn).toBe('2026-01-10');
     expect(k.lastMovementType).toBe('PURCHASE_INVOICE');
     expect(k.lastMovementOtherBranch).toBe(false);
+  });
+
+  it('runs the idle age from the last sale, not from later internal documents', async () => {
+    const data = await report();
+    const l = data.rows.find((row) => row.itemCode === 'L-1001')!;
+    expect(l.lastMovementOn).toBe('2026-02-01');
+    expect(l.lastMovementType).toBe('SALES_INVOICE');
+    expect(l.ageDays).toBe(241);
+    expect(l.value).toBe('760.00');
+  });
+
+  it('runs an item that was never sold from the day it arrived, not from a purchase return', async () => {
+    const data = await report();
+    const m = data.rows.find((row) => row.itemCode === 'M-2001')!;
+    expect(m.lastMovementOn).toBe('2026-03-01');
+    expect(m.lastMovementType).toBe('PURCHASE_INVOICE');
+    expect(m.ageDays).toBe(213);
+    expect(m.value).toBe('900.00');
+  });
+
+  it('does not let a later purchase restart the idle age of stock that has not sold', async () => {
+    const data = await report();
+    const n = data.rows.find((row) => row.itemCode === 'N-3001')!;
+    expect(n.lastMovementOn).toBe('2026-02-01');
+    expect(n.lastMovementType).toBe('SALES_INVOICE');
+    expect(n.ageDays).toBe(241);
+    expect(n.value).toBe('650.00');
   });
 
   it('hides a zero balance by default and shows it when asked', async () => {

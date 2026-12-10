@@ -124,10 +124,11 @@ const vmReady =
     }
   };
 
-  const movement = async (itemId: string, date: string) => {
+  /// A real market movement: the idle clock only follows a sale.
+  const movement = async (itemId: string, date: string, referenceType = 'SALES_INVOICE') => {
     await prisma.$executeRawUnsafe(
       `INSERT INTO stock_movements(id,"companyId","branchId","itemId","movementDate",direction,quantity,"unitCost","totalCost","referenceType")
-       VALUES (gen_random_uuid(),'${COMPANY}','${BRANCH}','${itemId}','${date}','IN',1,1,1,'TEST')`,
+       VALUES (gen_random_uuid(),'${COMPANY}','${BRANCH}','${itemId}','${date}','IN',1,1,1,'${referenceType}')`,
     );
   };
 
@@ -212,6 +213,20 @@ const vmReady =
     expect(rows).toHaveLength(1);
     expect(rows[0].bodyAr).toContain('110');
     expect(rows[0].bodyAr).toContain('2026-08-20');
+  });
+
+  it('does not let an internal document reset the idle clock', async () => {
+    await balance(ITEM_FIRST, '5');
+    await movement(ITEM_FIRST, '2026-01-05');
+    // A stock adjustment in December is the company correcting its own goods,
+    // not a sale: the item is still idle from January.
+    await movement(ITEM_FIRST, '2026-12-01', 'STOCK_ADJUSTMENT');
+
+    const counts = await service.scan(COMPANY, '2026-12-08');
+    expect(counts.stagnantStock).toBe(1);
+    const bodies = (await raised(STAGNANT_STOCK)).map((row) => row.bodyAr).join('\n');
+    expect(bodies).toContain('2026-01-05');
+    expect(bodies).not.toContain('2026-12-01');
   });
 
   it('raises nothing when the master switch is off', async () => {
