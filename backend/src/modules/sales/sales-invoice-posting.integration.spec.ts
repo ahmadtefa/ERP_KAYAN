@@ -327,7 +327,7 @@ const vmLacksDynamicImport = !(
       // The refusal is total: nothing left the shelf, no journal, still a draft.
       expect(await remaining(db, lot)).toBe(10);
       expect(await shelf(db)).toBe(10);
-      expect(await invoiceStatus(db)).toBe('draft');
+      expect(await invoiceStatus(db)).toBe('DRAFT');
       const journal = await db.query(`SELECT id FROM journal_entries WHERE "sourceId"=$1`, [INVOICE]);
       expect(journal.rows).toHaveLength(0);
     });
@@ -342,7 +342,7 @@ const vmLacksDynamicImport = !(
 
       expect(posted.status).toBe('posted');
       expect(await remaining(db, lot)).toBe(8);
-      expect(await invoiceStatus(db)).toBe('posted');
+      expect(await invoiceStatus(db)).toBe('POSTED');
     });
 
     it('writes a balanced journal entry, one per document', async () => {
