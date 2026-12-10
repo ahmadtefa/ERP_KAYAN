@@ -11,9 +11,6 @@ import { companyToday, dayInZone } from '../../common/time/company-today';
 
 const MONEY = 2;
 
-/** Which stock documents count as a real movement. An opening balance is not one. */
-const OPENING_TYPES = [...IDLE_CLOCK_OPENING_TYPES];
-
 /**
  * A transfer moves goods between two stores of the same company. It is not a
  * sale, so it must not restart the idle clock (decision 32): both legs are
