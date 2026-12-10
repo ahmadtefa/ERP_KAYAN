@@ -858,15 +858,22 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     // add-ons screen and no add-ons menu: an addition is built into the
     // program with its code in its own folder, so the menu carries no door to
     // a screen that may be empty and no route opens one.
-    // A warehouse-only company sees only the screens the server keeps open.
-    final warehouseOnly =
-        ref.watch(editionModeProvider).value == EditionMode.warehouseOnly;
+    // A company running one of the narrower editions sees only the screens the
+    // server keeps open for it; the rest of the menu would be refused anyway.
+    final edition = ref.watch(editionModeProvider).value;
     return items
         .where((item) => item.allows(user.can))
-        .where((item) => !warehouseOnly || isWarehouseOnlyPath(item.path))
+        .where((item) => _editionAllows(edition, item.path))
         .toList(growable: false);
   }
 }
+
+/// Whether the menu offers a screen under the edition this company runs.
+bool _editionAllows(EditionMode? edition, String path) => switch (edition) {
+      EditionMode.warehouseOnly => isWarehouseOnlyPath(path),
+      EditionMode.contractingOnly => isContractingOnlyPath(path),
+      _ => true,
+    };
 
 /// Editors live under their list route (`/sales/quotations/new`), so the
 /// parent entry stays highlighted while the form is open.

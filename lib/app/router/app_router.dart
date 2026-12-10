@@ -161,6 +161,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (edition == EditionMode.warehouseOnly) {
         if (onLogin || !isWarehouseOnlyPath(location)) return warehouseOnlyHome;
       }
+      if (edition == EditionMode.contractingOnly) {
+        if (onLogin || !isContractingOnlyPath(location)) return contractingOnlyHome;
+      }
       if (onLogin) return AppRoutes.dashboard;
       // A quotation editor opened from a saved or shared address needs the same
       // permission as the button that normally opens it; without it the person

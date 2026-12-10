@@ -5,10 +5,11 @@ import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../providers/edition_provider.dart';
 
-/// The company-level switch between the full program and the warehouse-only
-/// edition. Same program and same data: the switch only hides sales,
-/// purchasing and accounting (and the server refuses them). It can be turned
-/// back at any time, and nothing is deleted either way.
+/// The company-level switch between the editions of the same program.
+///
+/// One program, one database: the edition only decides which screens the
+/// company keeps (and the server refuses the rest). It can be turned back at
+/// any time, and nothing is deleted either way.
 class EditionCard extends ConsumerStatefulWidget {
   const EditionCard({super.key});
 
@@ -21,24 +22,46 @@ class _EditionCardState extends ConsumerState<EditionCard> {
 
   bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
 
-  Future<void> _change(bool warehouseOnly) async {
+  String _code(EditionMode mode) => switch (mode) {
+        EditionMode.warehouseOnly => 'WAREHOUSE_ONLY',
+        EditionMode.contractingOnly => 'CONTRACTING_ONLY',
+        EditionMode.full => 'FULL',
+      };
+
+  String _title(EditionMode mode) {
+    final ar = _ar;
+    return switch (mode) {
+      EditionMode.full => ar ? 'النسخة الكاملة' : 'Full program',
+      EditionMode.warehouseOnly => ar ? 'نسخة المخازن فقط' : 'Warehouse-only edition',
+      EditionMode.contractingOnly => ar ? 'نسخة المقاولات' : 'Contracting edition',
+    };
+  }
+
+  String _subtitle(EditionMode mode) {
+    final ar = _ar;
+    return switch (mode) {
+      EditionMode.full => ar
+          ? 'كل الشاشات، بحسب صلاحيات كل مستخدم.'
+          : 'Every screen, according to each user’s permissions.',
+      EditionMode.warehouseOnly => ar
+          ? 'المخازن والأصناف والجرد والتحويلات فقط، وتخفي المبيعات والمشتريات والمحاسبة.'
+          : 'Only items, warehouses, counts and transfers; sales, purchasing and accounting are hidden.',
+      EditionMode.contractingOnly => ar
+          ? 'العقود والمستخلصات والمخزن والموردين والعملاء والمحاسبة الأساسية والخزينة والبنوك والمشتريات والتقارير، وتخفي فواتير البيع وعروض الأسعار والرواتب والأقساط ونقاط البيع.'
+          : 'Contracts and claims, the store, suppliers and customers, the accounting core, cash and banks, purchases and reports. Sales invoices, quotations, payroll, installments and the POS are hidden.',
+    };
+  }
+
+  Future<void> _change(EditionMode mode) async {
     final ar = _ar;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(
-          warehouseOnly
-              ? (ar ? 'تفعيل نسخة المخازن فقط' : 'Switch to the warehouse-only edition')
-              : (ar ? 'العودة إلى النسخة الكاملة' : 'Switch back to the full edition'),
-        ),
+        title: Text(_title(mode)),
         content: Text(
-          warehouseOnly
-              ? (ar
-                  ? 'ستُخفى شاشات المبيعات والمشتريات والمحاسبة والنقدية وغيرها، ويرفض الخادم فتحها. تبقى كل البيانات كما هي ويمكنك العودة في أي وقت. هل تريد المتابعة؟'
-                  : 'Sales, purchasing, accounting, cash and the other screens will be hidden and the server will refuse them. All data stays as it is and you can switch back at any time. Continue?')
-              : (ar
-                  ? 'ستظهر كل الشاشات من جديد بحسب صلاحيات كل مستخدم. هل تريد المتابعة؟'
-                  : 'All screens return, according to each user’s permissions. Continue?'),
+          ar
+              ? '${_subtitle(mode)} تبقى كل البيانات كما هي ويمكنك تغيير النسخة في أي وقت. هل تريد المتابعة؟'
+              : '${_subtitle(mode)} All data stays as it is and the edition can be changed at any time. Continue?',
         ),
         actions: [
           TextButton(
@@ -57,7 +80,7 @@ class _EditionCardState extends ConsumerState<EditionCard> {
     try {
       await ref.read(apiClientProvider).patch(
         '/accounting/settings',
-        body: {'editionMode': warehouseOnly ? 'WAREHOUSE_ONLY' : 'FULL'},
+        body: {'editionMode': _code(mode)},
       );
       ref.invalidate(editionModeProvider);
     } catch (error) {
@@ -72,24 +95,31 @@ class _EditionCardState extends ConsumerState<EditionCard> {
     final ar = _ar;
     final canEdit = ref.watch(currentUserProvider)?.isSuperAdmin == true;
     final mode = ref.watch(editionModeProvider).value ?? EditionMode.full;
-    final warehouseOnly = mode == EditionMode.warehouseOnly;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(ar ? 'نسخة المخازن فقط' : 'Warehouse-only edition'),
-              subtitle: Text(
-                ar
-                    ? 'تُظهر شاشات المخازن والأصناف والجرد والتحويلات فقط، وتخفي المبيعات والمشتريات والمحاسبة. البيانات لا تُحذف، ويمكن إلغاء التفعيل في أي وقت.'
-                    : 'Shows only items, warehouses, counts and transfers, and hides sales, purchasing and accounting. No data is deleted and it can be turned off at any time.',
-              ),
-              value: warehouseOnly,
-              onChanged: canEdit && !_saving ? _change : null,
+            Text(
+              ar ? 'نسخة البرنامج' : 'Program edition',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
+            const SizedBox(height: 8),
+            for (final option in EditionMode.values)
+              ListTile(
+                key: ValueKey('edition-${_code(option)}'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  option == mode
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: option == mode ? Theme.of(context).colorScheme.primary : null,
+                ),
+                title: Text(_title(option)),
+                subtitle: Text(_subtitle(option)),
+                onTap: canEdit && !_saving && option != mode ? () => _change(option) : null,
+              ),
             if (!canEdit)
               Text(
                 ar

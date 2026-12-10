@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 
-import { EditionGuard, EditionModeService, apiPathOf, warehouseOnlyAllows } from './edition-mode';
+import { EditionGuard, EditionModeService, apiPathOf, contractingOnlyAllows, warehouseOnlyAllows } from './edition-mode';
 
 function contextFor(url: string, companyId: string | null = 'c1') {
   return {
@@ -10,7 +10,7 @@ function contextFor(url: string, companyId: string | null = 'c1') {
   } as never;
 }
 
-function guardWith(mode: 'FULL' | 'WAREHOUSE_ONLY' | null) {
+function guardWith(mode: 'FULL' | 'WAREHOUSE_ONLY' | 'CONTRACTING_ONLY' | null) {
   const findUnique = jest.fn().mockResolvedValue(mode ? { editionMode: mode } : null);
   const service = new EditionModeService({ companySetting: { findUnique } } as never);
   return { guard: new EditionGuard(service), findUnique, service };
@@ -44,6 +44,33 @@ describe('warehouse-only edition: which routes stay open', () => {
     expect(warehouseOnlyAllows(apiPathOf('/api/v1/SALES/invoices'))).toBe(false);
     expect(warehouseOnlyAllows(apiPathOf('/api/v1/inventory/'))).toBe(true);
     expect(warehouseOnlyAllows(apiPathOf('/api/v1/inventory/../sales/invoices'))).toBe(false);
+  });
+});
+
+describe('contracting edition: which routes stay open', () => {
+  const open = [
+    '/auth/login', '/health', '/setup/status', '/license/status', '/backup/restore',
+    '/contracting/overview', '/contracting/contracts', '/contracting/invoices/i-1',
+    '/inventory/items', '/inventory/stock-documents/vouchers/abc', '/serials',
+    '/parties/customers', '/parties/suppliers', '/accounting/journal-entries',
+    '/accounting/chart-of-accounts', '/accounting/settings', '/cash/vouchers', '/cheques',
+    '/purchases/invoices', '/reports/trial-balance', '/currencies', '/admin/users',
+    '/company/profile', '/companies/my-edition', '/exports/lists/journal-entries/download',
+    '/import/items',
+  ];
+  const closed = [
+    '/sales/invoices', '/sales/invoices/abc/post', '/quotations', '/orders/sales',
+    '/returns/sales', '/hr/payroll', '/installments', '/commissions', '/withholding',
+    '/fixed-assets', '/pos/sales', '/pos/devices', '/dashboard/summary', '/search',
+    '/contractingx', '/partiesx/customers',
+  ];
+  it.each(open)('allows %s', (path) => expect(contractingOnlyAllows(path)).toBe(true));
+  it.each(closed)('refuses %s', (path) => expect(contractingOnlyAllows(path)).toBe(false));
+
+  it('is read the way the router reads it', () => {
+    expect(contractingOnlyAllows(apiPathOf('/api/v1//contracting//overview'))).toBe(true);
+    expect(contractingOnlyAllows(apiPathOf('/api/v1/inventory/../sales/invoices'))).toBe(false);
+    expect(contractingOnlyAllows(apiPathOf('/api/v1/SALES/invoices'))).toBe(false);
   });
 });
 
@@ -81,6 +108,15 @@ describe('EditionGuard', () => {
     service.forget('c1');
     await guard.canActivate(contextFor('/api/v1/sales/invoices')).catch(() => undefined);
     expect(findUnique).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes a trading route in the contracting edition and opens the contracting ones', async () => {
+    const { guard } = guardWith('CONTRACTING_ONLY');
+    await expect(guard.canActivate(contextFor('/api/v1/contracting/overview'))).resolves.toBe(true);
+    await expect(guard.canActivate(contextFor('/api/v1/accounting/journal-entries'))).resolves.toBe(true);
+    const error = await guard.canActivate(contextFor('/api/v1/sales/invoices')).catch((e) => e);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect((error as ForbiddenException).getResponse()).toMatchObject({ code: 'EDITION_MODULE_DISABLED' });
   });
 
   it('is per company: one company in warehouse mode does not close another', async () => {

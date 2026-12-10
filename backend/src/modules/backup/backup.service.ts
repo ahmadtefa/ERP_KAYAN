@@ -948,7 +948,11 @@ export class BackupService {
       select: { editionMode: true },
     });
     const liveEdition: EditionMode | null = liveSettings
-      ? (liveSettings.editionMode === 'WAREHOUSE_ONLY' ? 'WAREHOUSE_ONLY' : 'FULL')
+      ? liveSettings.editionMode === 'WAREHOUSE_ONLY'
+        ? 'WAREHOUSE_ONLY'
+        : liveSettings.editionMode === 'CONTRACTING_ONLY'
+          ? 'CONTRACTING_ONLY'
+          : 'FULL'
       : null;
 
     const isMatch =
