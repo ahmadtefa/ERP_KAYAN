@@ -7,6 +7,8 @@ import { ExportModule } from '../export/export.module';
 import { BarcodeLabelsService } from './barcode-labels.service';
 import { BatchesController } from './batches.controller';
 import { BatchesService } from './batches.service';
+import { CostAdjustmentsController } from './cost-adjustments.controller';
+import { CostAdjustmentsService } from './cost-adjustments.service';
 import { ItemWarehouseSettingsController } from './item-warehouse-settings.controller';
 import { ItemWarehouseSettingsService } from './item-warehouse-settings.service';
 import { StorageLocationsController } from './locations.controller';
@@ -55,6 +57,7 @@ import { WarehousesController } from './warehouses.controller';
     StockTakesController,
     WarehouseAccessController,
     ItemImageController,
+    CostAdjustmentsController,
   ],
   providers: [
     ItemsService,
@@ -67,6 +70,7 @@ import { WarehousesController } from './warehouses.controller';
     ReorderSuggestionService,
     BarcodeLabelsService,
     BatchesService,
+    CostAdjustmentsService,
     StorageLocationsService,
     ItemWarehouseSettingsService,
     StockTakesService,

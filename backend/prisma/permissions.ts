@@ -39,6 +39,7 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['inventory.items.create', 'Add items', 'إضافة أصناف', 'inventory'],
   ['inventory.items.update', 'Edit items', 'تعديل الأصناف', 'inventory'],
   ['inventory.stock.read', 'View stock balances', 'عرض أرصدة المخزون', 'inventory'],
+  ['inventory.cost-adjust.manage', 'Adjust the cost of stock already in a warehouse', 'تسوية تكلفة المخزون في المخزن', 'inventory'],
   ['inventory.stock.review', 'Review stock vouchers', 'مراجعة أذون المخزون', 'inventory'],
   ['inventory.stock.approve', 'Approve stock vouchers', 'اعتماد أذون المخزون', 'inventory'],
   ['inventory.stock.voucher.create', 'Create and edit warehouse receipt/issue vouchers', 'إنشاء وتعديل أذون الإضافة والصرف', 'inventory'],

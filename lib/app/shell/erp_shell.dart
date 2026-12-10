@@ -644,6 +644,17 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         permissions: const ['inventory.warehouses.read'],
         group: _NavGroup.inventory,
       ),
+      // The price of what is already on the shelf, changed on its own. Its own
+      // grant: seeing stock is not permission to re-value it.
+      _NavItem(
+        AppRoutes.costAdjustment,
+        Icons.price_change_outlined,
+        Localizations.localeOf(context).languageCode == 'ar'
+            ? 'تسوية تكلفة'
+            : 'Cost adjustment',
+        permissions: const ['inventory.cost-adjust.manage'],
+        group: _NavGroup.inventory,
+      ),
       // The lots behind the stock. Reading them is its own grant: a person can
       // be allowed to see quantities without seeing what each lot cost.
       _NavItem(

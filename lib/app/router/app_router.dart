@@ -33,6 +33,7 @@ import '../../features/inventory/presentation/screens/expiry_alerts_screen.dart'
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
 import '../../features/inventory/presentation/screens/storage_locations_screen.dart';
 import '../../features/inventory/presentation/screens/item_thresholds_screen.dart';
+import '../../features/inventory/presentation/screens/cost_adjustment_screen.dart';
 import '../../features/inventory/presentation/screens/stock_takes_screen.dart';
 import '../../features/inventory/presentation/screens/write_offs_screen.dart';
 import '../../features/inventory/presentation/screens/stock_documents_screen.dart';
@@ -129,6 +130,7 @@ class AppRoutes {
   static const notifications = '/notifications';
   static const storageLocations = '/inventory/locations';
   static const itemThresholds = '/inventory/thresholds';
+  static const costAdjustment = '/inventory/cost-adjustment';
   static const stockTakes = '/inventory/stock-takes';
   static const writeOffs = '/inventory/write-offs';
   static const warehouseAccess = '/inventory/warehouse-access';
@@ -315,6 +317,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                               ? StorageLocationsScreen()
                               : route.path == AppRoutes.itemThresholds
                                 ? ItemThresholdsScreen()
+                              : route.path == AppRoutes.costAdjustment
+                                ? CostAdjustmentScreen()
                                 : route.path == AppRoutes.stockTakes
                                   ? StockTakesScreen()
                                   : route.path == AppRoutes.installments
@@ -361,6 +365,7 @@ const _guardedShellPaths = <String>{
   AppRoutes.expiryAlerts,
   AppRoutes.storageLocations,
   AppRoutes.itemThresholds,
+  AppRoutes.costAdjustment,
   AppRoutes.stockTakes,
   AppRoutes.writeOffs,
   AppRoutes.stockDocuments,
@@ -413,6 +418,7 @@ const _shellRoutes = <({String path, Widget child})>[
   (path: AppRoutes.expiryAlerts, child: ExpiryAlertsScreen()),
   (path: AppRoutes.storageLocations, child: StorageLocationsScreen()),
   (path: AppRoutes.itemThresholds, child: ItemThresholdsScreen()),
+  (path: AppRoutes.costAdjustment, child: CostAdjustmentScreen()),
   (path: AppRoutes.stockTakes, child: StockTakesScreen()),
   (path: AppRoutes.writeOffs, child: WriteOffsScreen()),
   (path: AppRoutes.stockDocuments, child: StockDocumentsScreen()),
