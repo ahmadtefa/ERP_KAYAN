@@ -112,8 +112,12 @@ export class ReportsService {
   ) {
     const { from, to } = await this.period(companyId, query);
     // The income statement reports what the business earned, so the closing entry that
-    // sweeps the result into equity must not cancel it out.
-    const closeFilter = options.excludeYearEndClose
+    // sweeps the result into equity must not cancel it out. The trial balance is read the
+    // same way by default: a closed year must still show the figures it earned instead of
+    // zeroing them, exactly as the equity statement already does. A caller that wants the
+    // closing movement has to ask for it.
+    const excludeClose = options.excludeYearEndClose ?? true;
+    const closeFilter = excludeClose
       ? Prisma.sql`AND (e."sourceType" IS NULL OR e."sourceType" <> 'YEAR_END_CLOSE')`
       : Prisma.sql``;
     const branchFilter = query.branchId ? Prisma.sql`AND e."branchId" = ${query.branchId}::uuid` : Prisma.sql``;

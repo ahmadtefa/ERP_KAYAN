@@ -188,3 +188,48 @@ describe('customer and supplier balance reports', () => {
     expect((calls[1][0] as Prisma.Sql).values).toContain('branch-1');
   });
 });
+
+describe('a closed year keeps its real figures', () => {
+  const d = (value: number) => new Prisma.Decimal(value);
+
+  const serviceWith = () => {
+    const prisma = {
+      account: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    return {
+      prisma,
+      service: new ReportsService(prisma as unknown as PrismaService),
+    };
+  };
+
+  const sqlText = (call: unknown[]): string => {
+    const statement = call[0] as { strings?: string[]; sql?: string };
+    return statement?.strings?.join(' ') ?? statement?.sql ?? '';
+  };
+
+  it('the trial balance leaves the closing entry out by default', async () => {
+    const { prisma, service } = serviceWith();
+    await service.trialBalance('company', { from: '2026-01-01', to: '2026-12-31' });
+    const statements = prisma.$queryRaw.mock.calls.map(sqlText).join(' ');
+    expect(statements).toContain('YEAR_END_CLOSE');
+  });
+
+  it('the profit and loss statement reads the same figures', async () => {
+    const { prisma, service } = serviceWith();
+    await service.profitAndLoss('company', { from: '2026-01-01', to: '2026-12-31' });
+    const statements = prisma.$queryRaw.mock.calls.map(sqlText).join(' ');
+    expect(statements).toContain('YEAR_END_CLOSE');
+  });
+
+  it('a caller can still ask for the closing movement', async () => {
+    const { prisma, service } = serviceWith();
+    await service.trialBalance(
+      'company',
+      { from: '2026-01-01', to: '2026-12-31' },
+      { excludeYearEndClose: false },
+    );
+    const statements = prisma.$queryRaw.mock.calls.map(sqlText).join(' ');
+    expect(statements).not.toContain('YEAR_END_CLOSE');
+  });
+});
