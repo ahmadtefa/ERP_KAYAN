@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import '../company_stores.dart';
 import '../pos_catalog.dart';
 import '../sale_queue.dart';
 import '../screens/pos_cashier_screen.dart';
@@ -321,6 +322,7 @@ class _PosSellingGateState extends State<PosSellingGate> with WidgetsBindingObse
       pendingCount: () => session.pendingCount,
       sync: _syncThenRefresh,
       startSequence: session.queue.totalCount + 1,
+      companyStores: companyStoresFromBootstrap(loaded.bootstrap.data),
     );
   }
 }

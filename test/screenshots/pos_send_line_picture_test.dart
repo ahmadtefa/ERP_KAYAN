@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:decimal/decimal.dart';
+import 'package:erp_kayan/pos/company_stores.dart';
 import 'package:erp_kayan/pos/last_send_attempt.dart';
 import 'package:erp_kayan/pos/pos_catalog.dart';
 import 'package:erp_kayan/pos/sale_queue.dart';
@@ -105,6 +106,7 @@ void main() {
     required PosSendAttemptStore store,
     Future<SyncOutcome> Function()? sync,
     GlobalKey? key,
+    List<CompanyStore> stores = const <CompanyStore>[],
   }) {
     final till = PosCashierScreen(
       catalog: catalog,
@@ -113,6 +115,7 @@ void main() {
       clock: () => DateTime(2026, 12, 10, 10, 30),
       sync: sync,
       attemptStore: store,
+      companyStores: stores,
       pendingCount: () => 3,
       onSale: (_) async {},
     );
@@ -182,6 +185,51 @@ void main() {
       contains('09:05'),
     );
     await _shoot(tester, key, 'pos-last-send-attempt-after-restart-ar');
+  });
+
+  testWidgets('the office stores panel, read only', skip: !enabled, (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final stores = companyStoresFromBootstrap({
+      'canSeeCompanyWarehouses': true,
+      'items': [
+        {'id': 'i1', 'code': 'M1', 'nameAr': 'لبن كامل الدسم 1 لتر', 'salePrice': '42', 'isActive': true},
+        {'id': 'i2', 'code': 'B7', 'nameAr': 'عيش فينو ٥ قطع', 'salePrice': '15', 'isActive': true},
+        {'id': 'i3', 'code': 'OIL3', 'nameAr': 'زيت عافية ١ لتر', 'salePrice': '70', 'isActive': true},
+      ],
+      'companyWarehouses': [
+        {'id': 'w1', 'code': 'WH-01', 'nameAr': 'المخزن الرئيسي'},
+        {'id': 'w2', 'code': 'WH-02', 'nameAr': 'مخزن الفرع'},
+      ],
+      'companyWarehouseStock': [
+        {'warehouseId': 'w1', 'itemId': 'i1', 'quantity': '12.0000'},
+        {'warehouseId': 'w1', 'itemId': 'i2', 'quantity': '3.0000'},
+        {'warehouseId': 'w1', 'itemId': 'i3', 'quantity': '0.5000'},
+        {'warehouseId': 'w2', 'itemId': 'i1', 'quantity': '2.0000'},
+      ],
+    });
+
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      app(
+        store: _MemoryStore(
+          PosSendAttempt(at: DateTime(2026, 12, 10, 10, 30), ok: true),
+        ),
+        key: key,
+        stores: stores,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('companyStoresBtn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('companyStoresPanel')), findsOneWidget);
+    expect(find.text('WH-02 مخزن الفرع'), findsOneWidget);
+    await _shoot(tester, key, 'pos-company-stores-panel-ar');
   });
 
   testWidgets('the refusal the office sends names the item and the shelf', skip: !enabled, (tester) async {

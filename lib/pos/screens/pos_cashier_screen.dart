@@ -8,6 +8,7 @@ import '../../app/theme/design_tokens.dart';
 import '../../shared/widgets/table_stripes.dart';
 import '../pos_cart.dart';
 import '../pos_catalog.dart';
+import '../company_stores.dart';
 import '../last_send_attempt.dart';
 import '../pos_format.dart';
 import '../app/pos_app.dart' show describePosError;
@@ -82,6 +83,7 @@ class PosCashierScreen extends StatefulWidget {
     this.startSequence = 1,
     this.clock,
     this.attemptStore = const PrefsPosSendAttemptStore(),
+    this.companyStores = const <CompanyStore>[],
   });
 
   final PosCatalog catalog;
@@ -109,6 +111,10 @@ class PosCashierScreen extends StatefulWidget {
   /// Where the last send attempt is kept, so the line still tells the truth
   /// after the till is closed and opened again.
   final PosSendAttemptStore attemptStore;
+
+  /// The office's own stores, read only, for a user the office allowed to look.
+  /// Empty means the panel is not on the screen at all, not an empty panel.
+  final List<CompanyStore> companyStores;
 
   @override
   State<PosCashierScreen> createState() => _PosCashierScreenState();
@@ -139,6 +145,10 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   DateTime? _lastAttemptAt;
   bool? _lastAttemptOk;
   String? _lastAttemptReason;
+
+  /// Whether the office's stores panel is open. It opens in place, so a
+  /// cashier reads it without leaving the invoice.
+  bool _showCompanyStores = false;
 
   /// The scheme of the theme this screen renders. Widgets built from this
   /// state sit above the [Theme] widget in the tree, so [Theme.of] would
@@ -599,6 +609,56 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     );
   }
 
+  /// The office's stores, opened in place: what each one holds, and nothing to
+  /// press. The sale still comes from this machine's own shelf.
+  Widget _companyStoresPanel() {
+    return Card(
+      key: const Key('companyStoresPanel'),
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('مخازن المكتب — قراءة فقط', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            const Text(
+              'البيع من مخزن الجهاز بس. الأرصدة دي للعلم، ومفيش تحويل من هنا.',
+              style: TextStyle(fontSize: 11, color: PosColors.mute),
+            ),
+            const SizedBox(height: 10),
+            for (final store in widget.companyStores) ...[
+              Text(
+                '${store.code} ${store.nameAr}',
+                key: Key('companyStore-${store.code}'),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+              const SizedBox(height: 4),
+              if (store.lines.isEmpty)
+                const Padding(
+                  padding: EdgeInsetsDirectional.only(start: 8, bottom: 6),
+                  child: Text('مفيش أرصدة مسجّلة هنا.', style: TextStyle(fontSize: 11, color: PosColors.mute)),
+                )
+              else
+                for (final line in store.lines)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 8, bottom: 2),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('${line.code} ${line.nameAr}', style: const TextStyle(fontSize: 12))),
+                        Text(posQuantity(line.quantity), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _statusText() {
     final pending = widget.pendingCount();
     final waiting = pending > 0 ? ' · ${_pendingLine(pending)}' : '';
@@ -892,6 +952,16 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
             onPressed: has ? () => unawaited(_clearAll()) : null,
             child: const Text('تفريغ'),
           ),
+          if (widget.companyStores.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const Key('companyStoresBtn'),
+              icon: const Icon(Icons.warehouse_outlined, size: 18),
+              onPressed: () => setState(() => _showCompanyStores = !_showCompanyStores),
+              label: Text(_showCompanyStores ? 'إخفاء مخازن المكتب' : 'مخازن المكتب'),
+            ),
+            if (_showCompanyStores) _companyStoresPanel(),
+          ],
         ],
       ),
     );
