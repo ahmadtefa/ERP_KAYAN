@@ -232,7 +232,7 @@ const invoiceStatus = async (db: PGlite): Promise<string> => {
     `SELECT status AS s FROM sales_invoices WHERE id = $1`,
     [INVOICE],
   );
-  return String(rows.rows[0].s).toLowerCase();
+  return String(rows.rows[0].s).toUpperCase();
 };
 
 const shelf = async (db: PGlite): Promise<number> => {
