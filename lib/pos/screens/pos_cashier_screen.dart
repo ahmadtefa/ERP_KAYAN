@@ -8,6 +8,7 @@ import '../../app/theme/design_tokens.dart';
 import '../../shared/widgets/table_stripes.dart';
 import '../pos_cart.dart';
 import '../pos_catalog.dart';
+import '../last_send_attempt.dart';
 import '../pos_format.dart';
 import '../app/pos_app.dart' show describePosError;
 import '../pos_models.dart';
@@ -80,6 +81,7 @@ class PosCashierScreen extends StatefulWidget {
     this.syncEvery = const Duration(seconds: 30),
     this.startSequence = 1,
     this.clock,
+    this.attemptStore = const PrefsPosSendAttemptStore(),
   });
 
   final PosCatalog catalog;
@@ -103,6 +105,10 @@ class PosCashierScreen extends StatefulWidget {
   final int startSequence;
   /// The time source; tests give a fixed one. Null means the real clock.
   final DateTime Function()? clock;
+
+  /// Where the last send attempt is kept, so the line still tells the truth
+  /// after the till is closed and opened again.
+  final PosSendAttemptStore attemptStore;
 
   @override
   State<PosCashierScreen> createState() => _PosCashierScreenState();
@@ -142,6 +148,7 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreLastAttempt());
     if (widget.sync != null) {
       _timer = Timer.periodic(widget.syncEvery, (_) => unawaited(_runSync()));
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_runSync()));
@@ -155,6 +162,25 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
     _focus.dispose();
     super.dispose();
   }
+
+  /// The line a previous run left: a failure that happened before the till was
+  /// closed is the one the cashier needs to see when it opens again.
+  Future<void> _restoreLastAttempt() async {
+    final saved = await widget.attemptStore.read();
+    if (!mounted || saved == null) return;
+    final current = _lastAttemptAt;
+    if (current != null && !saved.at.isAfter(current)) return;
+    setState(() {
+      _lastAttemptAt = saved.at;
+      _lastAttemptOk = saved.ok;
+      _lastAttemptReason = saved.reason;
+    });
+  }
+
+  /// Writes the attempt down as well as on the screen. The screen keeps the
+  /// truth even if this fails, so the failure is logged, not swallowed.
+  Future<void> _rememberLastAttempt(DateTime at, bool ok, String? reason) =>
+      widget.attemptStore.write(PosSendAttempt(at: at, ok: ok, reason: reason));
 
   Future<void> _runSync() async {
     final sync = widget.sync;
@@ -171,17 +197,21 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
         _lastAttemptReason = outcome.failure;
         if (_online ?? false) _lastSync = at;
       });
+      unawaited(_rememberLastAttempt(at, outcome.failure == null, outcome.failure));
     } on Object catch (error) {
       // A send that blew up is still a send we tried: the reason goes on the
       // line instead of vanishing into a bare catch.
+      final at = _now();
+      final reason = describePosError(error);
       if (mounted) {
         setState(() {
           _online = false;
-          _lastAttemptAt = _now();
+          _lastAttemptAt = at;
           _lastAttemptOk = false;
-          _lastAttemptReason = describePosError(error);
+          _lastAttemptReason = reason;
         });
       }
+      unawaited(_rememberLastAttempt(at, false, reason));
     } finally {
       _syncing = false;
     }
@@ -557,14 +587,11 @@ class _PosCashierScreenState extends State<PosCashierScreen> {
   /// «آخر محاولة إرسال: 10:30 / نجحت» أو «… / فشلت — السبب». سطر ثابت تحت
   /// شريط الإضافة، بيسجّل آخر محاولة إرسال بالتلاتة: الوقت، النتيجة، والسبب.
   Widget _lastAttemptText() {
-    final at = _lastAttemptAt;
     final ok = _lastAttemptOk;
-    String two(int value) => value.toString().padLeft(2, '0');
-    final line = at == null
-        ? 'آخر محاولة إرسال: لسه ماحصلتش'
-        : ok == true
-            ? 'آخر محاولة إرسال: ${two(at.hour)}:${two(at.minute)} / نجحت'
-            : 'آخر محاولة إرسال: ${two(at.hour)}:${two(at.minute)} / فشلت — ${_lastAttemptReason ?? 'من غير سبب مسجل'}';
+    final at = _lastAttemptAt;
+    final line = posLastSendLine(
+      at == null ? null : PosSendAttempt(at: at, ok: ok == true, reason: _lastAttemptReason),
+    );
     return Text(
       line,
       key: const Key('lastSendAttempt'),

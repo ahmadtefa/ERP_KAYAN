@@ -1,4 +1,5 @@
 import 'package:decimal/decimal.dart';
+import 'package:erp_kayan/pos/last_send_attempt.dart';
 import 'package:erp_kayan/pos/pos_catalog.dart';
 import 'package:erp_kayan/pos/sale_queue.dart';
 import 'package:erp_kayan/pos/screens/pos_cashier_screen.dart';
@@ -12,7 +13,11 @@ void main() {
     PosItem(id: 'milk', code: 'M1', barcode: '6221034500011', nameAr: 'لبن كامل الدسم 1 لتر', price: Decimal.parse('42')),
   ]);
 
-  Future<void> open(WidgetTester tester, Future<SyncOutcome> Function() sync) async {
+  Future<void> open(
+    WidgetTester tester,
+    Future<SyncOutcome> Function()? sync, {
+    PosSendAttemptStore? store,
+  }) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -25,6 +30,7 @@ void main() {
           cashierName: 'محمود',
           clock: () => DateTime(2026, 12, 10, 10, 30),
           sync: sync,
+          attemptStore: store ?? _MemoryStore(),
           pendingCount: () => 0,
           onSale: (_) async {},
         ),
@@ -34,6 +40,44 @@ void main() {
   }
 
   String line(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('lastSendAttempt'))).data!;
+
+  testWidgets('a failure from before the till was closed is on the line when it opens again', (tester) async {
+    final store = _MemoryStore(
+      PosSendAttempt(
+        at: DateTime(2026, 12, 10, 9, 5),
+        ok: false,
+        reason: 'مفيش اتصال بالمكتب',
+      ),
+    );
+
+    await open(tester, null, store: store);
+
+    final text = line(tester);
+    expect(text, contains('09:05'));
+    expect(text, contains('فشلت'));
+    expect(text, contains('مفيش اتصال بالمكتب'));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('every attempt is written down, so a restart keeps it', (tester) async {
+    final store = _MemoryStore();
+
+    await open(
+      tester,
+      () async => const SyncOutcome(sent: 0, synced: 0, held: 0, refused: 0, failure: 'المكتب رفض الفاتورة'),
+      store: store,
+    );
+
+    final saved = store.saved;
+    expect(saved, isNotNull);
+    expect(saved!.ok, isFalse);
+    expect(saved.reason, 'المكتب رفض الفاتورة');
+    expect(saved.at, DateTime(2026, 12, 10, 10, 30));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
 
   testWidgets('a send the server refused is written on the line with its reason', (tester) async {
     await open(tester, () async => const SyncOutcome(sent: 0, synced: 0, held: 0, refused: 0, failure: 'مفيش اتصال بالمكتب'));
@@ -72,4 +116,17 @@ void main() {
     expect(find.byKey(const Key('lastSendAttempt')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+}
+
+/// Keeps what the screen wrote, the way the real prefs store does.
+class _MemoryStore implements PosSendAttemptStore {
+  _MemoryStore([this.saved]);
+
+  PosSendAttempt? saved;
+
+  @override
+  Future<PosSendAttempt?> read() async => saved;
+
+  @override
+  Future<void> write(PosSendAttempt attempt) async => saved = attempt;
 }
