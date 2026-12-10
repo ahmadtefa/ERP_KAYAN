@@ -1015,8 +1015,15 @@ class _SidebarBrand extends ConsumerWidget {
     final theme = Theme.of(context);
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     // The company's own mark when one is saved; the emblem until then.
+    // The tile follows the shape of the mark it holds. A company logo is
+    // usually wider than it is tall (three to one is common), so a square
+    // tile drew it as a thin sliver in the middle of a white box - which
+    // reads as a cropped logo rather than a small one. The tile is a little
+    // wider in the open sidebar and stays inside the icon rail when the menu
+    // is collapsed, and the mark is always drawn whole inside it.
+    final logoWidth = extended ? 56.0 : 30.0;
     final logo = Container(
-      width: 34,
+      width: logoWidth,
       height: 34,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
@@ -1029,6 +1036,7 @@ class _SidebarBrand extends ConsumerWidget {
       ),
       child: CompanyBrandMark(
         height: 28,
+        width: logoWidth - 6,
         fallback: const BrandEmblem(forceLight: true),
       ),
     );
