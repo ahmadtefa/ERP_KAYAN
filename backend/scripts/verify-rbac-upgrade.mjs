@@ -322,12 +322,32 @@ async function main() {
       [COMPANY],
     )
   ).rows[0];
-  // The pass adds roles; it does not rewrite the permissions of a role a
-  // company already had, so the legacy ADMIN keeps the single grant it had.
+  // A custom role a company tuned keeps exactly what it had (ACCOUNTANT above).
+  // The system ADMIN is the one exception, and deliberately so: an ADMIN created
+  // by an older build holds nothing added since, so every screen behind a newer
+  // permission was dark for the one person meant to have all of them. The pass
+  // tops that role up to the whole catalogue and removes nothing.
+  const adminMissing = (
+    await client.query(
+      `SELECT count(*)::int AS n FROM permissions p
+       WHERE NOT EXISTS (
+         SELECT 1 FROM role_permissions rp
+         WHERE rp."roleId" = $1 AND rp."permissionId" = p.id
+       )`,
+      [ADMIN_ROLE],
+    )
+  ).rows[0];
+  const legacyGrantKept = (
+    await client.query(
+      `SELECT count(*)::int AS n FROM role_permissions
+       WHERE "roleId" = $1 AND "permissionId" = $2`,
+      [ADMIN_ROLE, PERM_ROLES_ID],
+    )
+  ).rows[0];
   check(
-    'the pre-existing ADMIN role was not rewritten either',
-    adminGrants.n === 1,
-    `${adminGrants.n} permission(s)`,
+    'the pre-existing ADMIN role is topped up to the whole catalogue, and keeps its own grant',
+    adminMissing.n === 0 && legacyGrantKept.n === 1 && adminGrants.n > 1,
+    `${adminGrants.n} permission(s), ${adminMissing.n} missing from the catalogue`,
   );
 
   const clerkStillClerk = (
