@@ -2849,7 +2849,7 @@ export class PosService {
     const list = shortfalls.map((row) => `${row.code} ${row.nameAr} (${row.quantity.toFixed(4)})`).join('، ');
     return posted
       ? `سُجّل فرق مخزون: ${list}`
-      : `البيعة معلّقة: الكمية أكبر من رصيد مخزن الجهاز — ${list}. راجع الجرد أو اسمح بالبيع فوق المخزون. / Held: the sale is more than the shelf holds — ${list}.`;
+      : `البيعة معلّقة: الكمية أكبر من رصيد مخزن الجهاز — ${list}. راجع الجرد، أو خلّي المكتب يسمح بالبيع فوق المخزون. / Held: the sale is more than the shelf holds — ${list}.`;
   }
 
   private hash(value: string): string {
