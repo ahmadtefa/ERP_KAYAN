@@ -1,6 +1,5 @@
 import 'package:decimal/decimal.dart';
 import 'package:erp_kayan/pos/pos_catalog.dart';
-import 'package:erp_kayan/pos/pos_models.dart';
 import 'package:erp_kayan/pos/sale_queue.dart';
 import 'package:erp_kayan/pos/screens/pos_cashier_screen.dart';
 import 'package:flutter/material.dart';
