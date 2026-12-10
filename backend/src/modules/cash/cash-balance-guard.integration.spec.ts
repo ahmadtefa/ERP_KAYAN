@@ -149,7 +149,7 @@ const vmReady =
       code: 'CASH_SAVE_BALANCE_SHORT',
       errors: { cashAccountCode: 'CA1', requested: '150.0000', available: '100.0000' },
     });
-    expect(failure.response.message).toMatch(/لم يُحفظ سند الصرف/);
+    expect(failure.response.message).toMatch(/مش ممكن نحفظ سند الصرف/);
     expect(failure.response.message).toMatch(/was not saved/);
 
     // Only the receipt exists, and the next payment takes the FIRST number:
