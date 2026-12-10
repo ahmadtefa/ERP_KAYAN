@@ -767,7 +767,9 @@ class _BalancesTab extends ConsumerWidget {
                     value: (r) => formatAmount(amount(r, 'paid')),
                   ),
                   ColumnSpec(
-                    l10n.balance,
+                    // أي رقم يطابق أي حساب: عمود الرصيد هو حساب المدينين،
+                    // وعمود الصافي هو كشف الحساب، والفرق بينهم هو «على الحساب».
+                    _t(context, 'الرصيد (مدينون)', 'Balance (receivables)'),
                     numeric: true,
                     value: (r) => formatAmount(asString(r['balance'])),
                     emphasise: !showsOnAccount,
@@ -779,7 +781,7 @@ class _BalancesTab extends ConsumerWidget {
                       value: (r) => formatAmount(amount(r, 'onAccount')),
                     ),
                     ColumnSpec(
-                      _t(context, 'الصافي', 'Net'),
+                      _t(context, 'الصافي (كشف الحساب)', 'Net (statement)'),
                       numeric: true,
                       value: (r) => formatAmount(amount(r, 'netBalance')),
                       emphasise: true,
