@@ -49,13 +49,13 @@ export class CustomerCreditService {
     if (!mayDiscloseBalance) {
       throw new ConflictException({
         code: 'CUSTOMER_CREDIT_LIMIT_EXCEEDED',
-        message: 'This invoice needs credit approval before it can be posted.',
+        message: 'الفاتورة محتاجة موافقة على حد الائتمان قبل الترحيل. الفاتورة لسه مسودة. / This invoice needs credit approval before it can be posted.',
       });
     }
     throw new ConflictException({
       code: 'CUSTOMER_CREDIT_LIMIT_EXCEEDED',
       message:
-        `Posting this invoice would take ${check.customerName} to ${check.projected.toFixed(SCALE)}, ` +
+        `ترحيل الفاتورة يخلي رصيد العميل فوق حد الائتمان. محتاج موافقة مستخدم عنده صلاحية الموافقة. الفاتورة لسه مسودة. / Posting this invoice would take ${check.customerName} to ${check.projected.toFixed(SCALE)}, ` +
         `above the credit limit of ${check.creditLimit.toFixed(SCALE)}. It needs approval from someone allowed to approve credit overrides.`,
       customerId: check.customerId,
       creditLimit: check.creditLimit.toFixed(SCALE),
@@ -94,13 +94,13 @@ export class CustomerCreditService {
     if (!mayDiscloseBalance) {
       throw new ConflictException({
         code: 'CUSTOMER_PAYMENT_TERM_EXCEEDED',
-        message: 'This customer is past the agreed payment period. The invoice needs approval before it can be posted.',
+        message: 'العميل عدّى مدة السداد المتفق عليها. الفاتورة محتاجة موافقة قبل الترحيل، ولسه مسودة. / This customer is past the agreed payment period. The invoice needs approval before it can be posted.',
       });
     }
     throw new ConflictException({
       code: 'CUSTOMER_PAYMENT_TERM_EXCEEDED',
       message:
-        `${check.customerName} has ${check.overdueCount} overdue invoice(s) totalling ${check.overdue.toFixed(SCALE)} ` +
+        `العميل عنده فواتير متأخرة عن مدة السداد. محتاج موافقة مستخدم عنده صلاحية الموافقة. الفاتورة لسه مسودة. / ${check.customerName} has ${check.overdueCount} overdue invoice(s) totalling ${check.overdue.toFixed(SCALE)} ` +
         `(oldest due ${check.oldestDue})` +
         (check.penalty.greaterThan(0) ? `, late penalty so far ${check.penalty.toFixed(SCALE)}` : '') +
         '. The invoice needs approval from someone allowed to approve credit overrides.',

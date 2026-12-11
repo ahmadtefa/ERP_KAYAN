@@ -150,21 +150,21 @@ export class CompanySettingsService {
             if (!account) {
               throw new BadRequestException({
                 code: 'VAT_ACCOUNT_NOT_FOUND',
-                message: 'One of the chosen VAT accounts does not exist in this company chart of accounts',
+                message: 'حساب ضريبة من المختارين مش موجود في دليل حسابات الشركة. اختار حسابًا من الدليل ثم احفظ. لم يُحفظ شيء. / One of the chosen VAT accounts does not exist in this company chart of accounts',
                 params: { accountId: id },
               });
             }
             if (!account.isPostable) {
               throw new BadRequestException({
                 code: 'VAT_ACCOUNT_GROUPING',
-                message: `Account ${account.code} is a grouping account and cannot receive postings`,
+                message: `الحساب المختار للضريبة حساب تجميعي وميقبلش ترحيل. اختار حسابًا فرعيًا. لم يُحفظ شيء. / Account ${account.code} is a grouping account and cannot receive postings`,
                 params: { code: account.code },
               });
             }
             if (!account.isActive) {
               throw new BadRequestException({
                 code: 'VAT_ACCOUNT_INACTIVE',
-                message: `Account ${account.code} is inactive`,
+                message: `الحساب المختار للضريبة موقوف. فعّله أو اختار حسابًا تاني. لم يُحفظ شيء. / Account ${account.code} is inactive`,
                 params: { code: account.code },
               });
             }

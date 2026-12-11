@@ -1022,7 +1022,7 @@ export class ItemsService {
     if (raw === '') return null;
     const days = Number(raw);
     if (!Number.isInteger(days) || days < 1 || days > 180) {
-      throw new BadRequestException({ code: 'ITEMS_LEAD_TIME_RANGE', message: 'The lead time must be a whole number of days between 1 and 180' });
+      throw new BadRequestException({ code: 'ITEMS_LEAD_TIME_RANGE', message: 'مدة التوريد لازم تكون عدد أيام صحيح من ١ إلى ١٨٠. صحّح الرقم ثم احفظ. لم يُحفظ شيء. / The lead time must be a whole number of days between 1 and 180' });
     }
     return days;
   }

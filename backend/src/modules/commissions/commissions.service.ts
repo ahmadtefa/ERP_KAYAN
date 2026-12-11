@@ -154,7 +154,7 @@ export class CommissionsService {
         INSERT INTO commission_tiers (id,"companyId","fromPercent","ratePercent") VALUES (${id}::uuid, ${companyId}::uuid, ${rateToPercent(from)}, ${rateToPercent(rate)})`);
     } catch (error) {
       if (String((error as Error).message).includes('commission_tiers_from')) {
-        throw new ConflictException({ code: 'TIER_DUPLICATE', message: 'A band with that achievement already exists', field: 'fromPercent' });
+        throw new ConflictException({ code: 'TIER_DUPLICATE', message: 'فيه شريحة بنفس نسبة الإنجاز بالفعل. عدّل الشريحة الموجودة أو غيّر البداية. لم يُحفظ شيء. / A band with that achievement already exists', field: 'fromPercent' });
       }
       throw error;
     }
@@ -165,7 +165,7 @@ export class CommissionsService {
   async updateTier(companyId: string, userId: string, id: string, input: { fromPercent?: unknown; ratePercent?: unknown }) {
     const [cur] = await this.prisma.$queryRaw<Tier[]>(Prisma.sql`
       SELECT id, "fromPercent", "ratePercent" FROM commission_tiers WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
-    if (!cur) throw new NotFoundException({ code: 'TIER_NOT_FOUND', message: 'That band does not exist' });
+    if (!cur) throw new NotFoundException({ code: 'TIER_NOT_FOUND', message: 'الشريحة دي مش موجودة. حدّث الشاشة واختار شريحة من القائمة. لم يُحفظ شيء. / That band does not exist' });
     const from = input.fromPercent === undefined ? Number(cur.fromPercent) : rateToPercent(rules('fromPercent', () => parseTierFrom(input.fromPercent)));
     const rate = input.ratePercent === undefined ? Number(cur.ratePercent) : rateToPercent(rules('ratePercent', () => parseRate(input.ratePercent)));
     try {
@@ -173,7 +173,7 @@ export class CommissionsService {
         UPDATE commission_tiers SET "fromPercent" = ${from}, "ratePercent" = ${rate}, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
     } catch (error) {
       if (String((error as Error).message).includes('commission_tiers_from')) {
-        throw new ConflictException({ code: 'TIER_DUPLICATE', message: 'A band with that achievement already exists', field: 'fromPercent' });
+        throw new ConflictException({ code: 'TIER_DUPLICATE', message: 'فيه شريحة بنفس نسبة الإنجاز بالفعل. عدّل الشريحة الموجودة أو غيّر البداية. لم يُحفظ شيء. / A band with that achievement already exists', field: 'fromPercent' });
       }
       throw error;
     }
@@ -185,7 +185,7 @@ export class CommissionsService {
   async deleteTier(companyId: string, userId: string, id: string) {
     const [cur] = await this.prisma.$queryRaw<Tier[]>(Prisma.sql`
       SELECT id, "fromPercent", "ratePercent" FROM commission_tiers WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
-    if (!cur) throw new NotFoundException({ code: 'TIER_NOT_FOUND', message: 'That band does not exist' });
+    if (!cur) throw new NotFoundException({ code: 'TIER_NOT_FOUND', message: 'الشريحة دي مش موجودة. حدّث الشاشة واختار شريحة من القائمة. لم يُحفظ شيء. / That band does not exist' });
     await this.prisma.$executeRaw(Prisma.sql`DELETE FROM commission_tiers WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid`);
     await this.repriceCompany(companyId);
     await this.audit.record({ companyId, userId, action: 'COMMISSION_TIER_DELETE', entity: 'commission_tiers', entityId: id, before: this.tierView(cur) });

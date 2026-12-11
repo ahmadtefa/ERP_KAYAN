@@ -2146,7 +2146,7 @@ export class ImportService {
       if (!current) {
         throw new BadRequestException({
           code: 'IMPORT_ROW_VANISHED',
-          message: `Item ${code} no longer exists. Nothing was saved; run the preview again.`,
+          message: `الصنف اتشال من الملف قبل الحفظ. أعد تحميل الملف وجرّب تاني. لم يُحفظ شيء. / Item ${code} no longer exists. Nothing was saved; run the preview again.`,
           params: { code },
         });
       }
@@ -2241,7 +2241,7 @@ export class ImportService {
       if (!current) {
         throw new BadRequestException({
           code: 'IMPORT_ROW_VANISHED',
-          message: `Customer ${code} no longer exists. Nothing was saved; run the preview again.`,
+          message: `العميل اتشال من الملف قبل الحفظ. أعد تحميل الملف وجرّب تاني. لم يُحفظ شيء. / Customer ${code} no longer exists. Nothing was saved; run the preview again.`,
           params: { code },
         });
       }
@@ -2264,7 +2264,7 @@ export class ImportService {
       if (!current) {
         throw new BadRequestException({
           code: 'IMPORT_ROW_VANISHED',
-          message: `Supplier ${code} no longer exists. Nothing was saved; run the preview again.`,
+          message: `المورد اتشال من الملف قبل الحفظ. أعد تحميل الملف وجرّب تاني. لم يُحفظ شيء. / Supplier ${code} no longer exists. Nothing was saved; run the preview again.`,
           params: { code },
         });
       }
