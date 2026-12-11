@@ -342,6 +342,7 @@ class _InventoryReportsScreenState
               ),
             ),
             if (totals is Map) _totals(Map<String, dynamic>.from(totals)),
+            _openingAndClosing(data),
             Expanded(
               child: rows.isEmpty
                   ? Center(
@@ -502,9 +503,12 @@ class _InventoryReportsScreenState
     // The balance is what a card is for, so it comes before the details of each
     // movement instead of off the far edge of the table.
     const balanceFirst = ['date', 'balanceQuantity', 'balanceValue'];
+    // The report sends the item's name in both languages; the table shows the
+    // reader's one, so an Arabic table carries no column of English names.
+    final hidden = _arabic ? 'itemNameEn' : 'itemNameAr';
     final keys = [
       ...balanceFirst.where(row.containsKey),
-      ...row.keys.where((key) => !balanceFirst.contains(key)),
+      ...row.keys.where((key) => !balanceFirst.contains(key) && key != hidden),
     ];
     return [
       for (final key in keys)
@@ -659,6 +663,34 @@ class _InventoryReportsScreenState
     final asText = asString(value);
     if (asText == null) return false;
     return num.tryParse(asText) != null;
+  }
+
+  /// Where a card starts and where it ends, above its rows.
+  ///
+  /// A running balance is only readable against its two ends: the rows say what
+  /// happened between them, not what the item stood at before the period began.
+  Widget _openingAndClosing(Json data) {
+    final opening = data['opening'];
+    final closing = data['closing'];
+    if (opening is! Map || closing is! Map) return const SizedBox.shrink();
+    final openingQty = asString(opening['quantity']);
+    final closingQty = asString(closing['quantity']);
+    final closingValue = asString(closing['value']);
+    if (openingQty == null && closingQty == null) return const SizedBox.shrink();
+    final line = _arabic
+        ? 'رصيد افتتاحي ${_shown('quantity', openingQty)} / '
+              'رصيد ختامي ${_shown('quantity', closingQty)}'
+              '${closingValue == null ? '' : ' بقيمة ${_shown('value', closingValue)}'}'
+        : 'Opening ${_shown('quantity', openingQty)} / '
+              'Closing ${_shown('quantity', closingQty)}'
+              '${closingValue == null ? '' : ' worth ${_shown('value', closingValue)}'}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(line, style: Theme.of(context).textTheme.titleSmall),
+      ),
+    );
   }
 
   Widget _totals(Json totals) {
