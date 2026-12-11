@@ -749,6 +749,19 @@ class _CashScreenState extends ConsumerState<CashScreen>
     );
   }
 
+  /// «CASH-1 · الخزنة الرئيسية» - the code first so two boxes with similar names never look alike.
+  String _accountLabel(Json row, bool isArabic) {
+    final account = row['cashAccount'];
+    if (account is! Map) return '—';
+    final box = <String, dynamic>{
+      for (final entry in account.entries) '${entry.key}': entry.value,
+    };
+    final code = text(box, 'code');
+    final name = isArabic ? text(box, 'nameAr') : text(box, 'nameEn');
+    if (code.isEmpty) return name.isEmpty ? '—' : name;
+    return name.isEmpty ? code : '$code · $name';
+  }
+
   Widget _vouchersTab() {
     final l10n = context.l10n;
     final vouchers = ref.watch(cashVouchersProvider);
@@ -800,10 +813,20 @@ class _CashScreenState extends ConsumerState<CashScreen>
                       ? l10n.receipt
                       : l10n.payment,
                 ),
+                // Which box or bank the money moved in or out of: the thing an accountant looks for
+                // first when scanning vouchers, and it used to be two clicks away inside the details.
+                ColumnSpec(
+                  l10n.cashAccount,
+                  flex: 2,
+                  value: (r) => _accountLabel(r, isArabic),
+                ),
                 ColumnSpec(
                   l10n.party,
                   flex: 2,
-                  value: (r) => partnerName(r, arabic: isArabic),
+                  value: (r) {
+                    final name = partnerName(r, arabic: isArabic);
+                    return name.isEmpty ? '—' : name;
+                  },
                 ),
                 ColumnSpec(
                   l10n.amount,
