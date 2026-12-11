@@ -21,8 +21,11 @@ export class RegisterPosDeviceDto {
   @IsString() @Length(2, 24) @Matches(/^[A-Za-z0-9-]+$/) code!: string;
   @IsString() @Length(1, 80) nameAr!: string;
   @IsString() @Length(1, 80) nameEn!: string;
-  /// The shelf this till sells from. One till per shelf.
-  @IsUUID() warehouseId!: string;
+  /// The shelf this till sells from. One till per shelf. Omitted: the office
+  /// creates the till a store of its own ("مخزن <name>", coded on the device
+  /// code) and binds it here, so registering a till is one step. A named
+  /// warehouse is still honoured for an older screen.
+  @IsOptional() @IsUUID() warehouseId?: string;
   /// The box its cash lands in at the end of the shift.
   @IsUUID() cashAccountId!: string;
   /// Omitted: the branch the person registering is working in.

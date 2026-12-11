@@ -264,14 +264,18 @@ export class PosService {
     if (!branch) throw new BadRequestException({ code: 'POS_BRANCH_MISSING', message: 'الفرع غير موجود. / The branch does not exist.' });
     if (!branch.isActive) throw new BadRequestException({ code: 'POS_BRANCH_INACTIVE', message: 'الفرع موقوف. / The branch is inactive.' });
 
-    const warehouse = await this.prisma.warehouse.findFirst({
-      where: { id: dto.warehouseId, companyId, branchId, deletedAt: null },
-      select: { id: true, isActive: true, code: true },
-    });
-    if (!warehouse) {
-      throw new BadRequestException({ code: 'POS_WAREHOUSE_MISSING', message: 'المخزن غير موجود في هذا الفرع. / That warehouse is not in this branch.' });
+    // A named shelf is honoured (an older screen still sends one) and must be this
+    // branch's own, active, and free. No shelf named: the till gets its own below.
+    if (dto.warehouseId) {
+      const warehouse = await this.prisma.warehouse.findFirst({
+        where: { id: dto.warehouseId, companyId, branchId, deletedAt: null },
+        select: { id: true, isActive: true, code: true },
+      });
+      if (!warehouse) {
+        throw new BadRequestException({ code: 'POS_WAREHOUSE_MISSING', message: 'المخزن غير موجود في هذا الفرع. / That warehouse is not in this branch.' });
+      }
+      if (!warehouse.isActive) throw new BadRequestException({ code: 'POS_WAREHOUSE_INACTIVE', message: 'المخزن موقوف. / The warehouse is inactive.' });
     }
-    if (!warehouse.isActive) throw new BadRequestException({ code: 'POS_WAREHOUSE_INACTIVE', message: 'المخزن موقوف. / The warehouse is inactive.' });
 
     const cashAccount = await this.prisma.cashAccount.findFirst({
       where: { id: dto.cashAccountId, companyId, deletedAt: null },
@@ -300,15 +304,17 @@ export class PosService {
     const taken = await this.prisma.posDevice.findFirst({ where: { companyId, code }, select: { id: true } });
     if (taken) throw new ConflictException({ code: 'POS_DEVICE_CODE_TAKEN', message: `كود الجهاز ${code} مستخدم بالفعل. / Device code ${code} is already in use.` });
 
-    const shelfTaken = await this.prisma.posDevice.findFirst({
-      where: { companyId, warehouseId: dto.warehouseId },
-      select: { code: true },
-    });
-    if (shelfTaken) {
-      throw new ConflictException({
-        code: 'POS_WAREHOUSE_TAKEN',
-        message: `المخزن مربوط بالفعل بالجهاز ${shelfTaken.code}. لكل جهاز مخزنه الخاص. / That warehouse already belongs to device ${shelfTaken.code}: every till keeps its own shelf.`,
+    if (dto.warehouseId) {
+      const shelfTaken = await this.prisma.posDevice.findFirst({
+        where: { companyId, warehouseId: dto.warehouseId },
+        select: { code: true },
       });
+      if (shelfTaken) {
+        throw new ConflictException({
+          code: 'POS_WAREHOUSE_TAKEN',
+          message: `المخزن مربوط بالفعل بالجهاز ${shelfTaken.code}. لكل جهاز مخزنه الخاص. / That warehouse already belongs to device ${shelfTaken.code}: every till keeps its own shelf.`,
+        });
+      }
     }
 
     // The role has to exist before the account can hold it. It is not part of
@@ -357,8 +363,22 @@ export class PosService {
         select: { id: true },
       });
 
+      // No shelf named: the till is given one of its own, named after it and coded
+      // on its device code, so no shop can be pointed at another shop's stock.
+      const warehouseId = dto.warehouseId ?? (await tx.warehouse.create({
+        data: {
+          companyId,
+          branchId,
+          code: `POS-${code}`,
+          nameAr: `مخزن ${dto.nameAr}`,
+          nameEn: `${dto.nameEn} store`,
+          isActive: true,
+        },
+        select: { id: true },
+      })).id;
+
       await tx.userBranch.create({ data: { userId: user.id, branchId } });
-      await this.grantOwnWarehouse(tx, companyId, user.id, dto.warehouseId);
+      await this.grantOwnWarehouse(tx, companyId, user.id, warehouseId);
       await tx.userRole.create({ data: { userId: user.id, roleId: role.id, companyId, branchId } });
 
       const device = await tx.posDevice.create({
@@ -368,7 +388,7 @@ export class PosService {
           code,
           nameAr: dto.nameAr,
           nameEn: dto.nameEn,
-          warehouseId: dto.warehouseId,
+          warehouseId,
           cashAccountId: dto.cashAccountId,
           bankAccountId: dto.bankAccountId ?? null,
           customerId: customer.id,
@@ -389,7 +409,7 @@ export class PosService {
       action: 'CREATE',
       entity: 'pos_devices',
       entityId: created.device.id,
-      after: { code, warehouseId: dto.warehouseId, cashAccountId: dto.cashAccountId },
+      after: { code, warehouseId: created.device.warehouseId, cashAccountId: dto.cashAccountId },
     });
 
     return {
