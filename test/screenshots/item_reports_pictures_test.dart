@@ -121,6 +121,7 @@ void main() {
               body: InventoryReportsScreen(
                 initialReportSlug: slug,
                 initialItemId: '55555555-5555-4555-8555-555555555501',
+                initialItemLabel: 'I-1 - متحرك',
               ),
             ),
           ),

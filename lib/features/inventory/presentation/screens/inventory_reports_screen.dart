@@ -105,14 +105,19 @@ final _selectedReportProvider =
 ///
 /// The item screen opens the report on the item it was pressed on, so the
 /// person never has to find that item again in a picker.
-String itemReportRoute(String slug, String itemId) =>
-    '/inventory/reports?report=$slug&itemId=${Uri.encodeQueryComponent(itemId)}';
+String itemReportRoute(String slug, String itemId, {String? label}) {
+  final name = label == null || label.isEmpty
+      ? ''
+      : '&itemName=${Uri.encodeQueryComponent(label)}';
+  return '/inventory/reports?report=$slug&itemId=${Uri.encodeQueryComponent(itemId)}$name';
+}
 
 class InventoryReportsScreen extends ConsumerStatefulWidget {
   const InventoryReportsScreen({
     super.key,
     this.initialReportSlug,
     this.initialItemId,
+    this.initialItemLabel,
   });
 
   final String? initialReportSlug;
@@ -120,6 +125,10 @@ class InventoryReportsScreen extends ConsumerStatefulWidget {
   /// The item the report was opened on, when it was opened from the item
   /// itself. Null leaves the report to the screen's own picker.
   final String? initialItemId;
+
+  /// That item's code and name, so the filter reads as the item and not as the
+  /// identifier the route carries.
+  final String? initialItemLabel;
 
   @override
   ConsumerState<InventoryReportsScreen> createState() =>
@@ -372,7 +381,9 @@ class _InventoryReportsScreenState
         asString(filter['itemId']) ?? widget.initialItemId ?? '';
     final label = chosen.isEmpty
         ? (_arabic ? 'اختر صنفًا' : 'Choose an item')
-        : (asString(filter['itemLabel']) ?? chosen);
+        : (asString(filter['itemLabel']) ??
+            widget.initialItemLabel ??
+            chosen);
     return OutlinedButton.icon(
       onPressed: () async {
         final item = await showItemPicker(context);
@@ -488,12 +499,22 @@ class _InventoryReportsScreenState
   /// named them rather than mapped through a per-report dictionary that would
   /// have to be kept in step with twenty reports.
   List<ColumnSpec> _columnsFor(Json row) {
+    // The balance is what a card is for, so it comes before the details of each
+    // movement instead of off the far edge of the table.
+    const balanceFirst = ['date', 'balanceQuantity', 'balanceValue'];
+    final keys = [
+      ...balanceFirst.where(row.containsKey),
+      ...row.keys.where((key) => !balanceFirst.contains(key)),
+    ];
     return [
-      for (final key in row.keys)
+      for (final key in keys)
         ColumnSpec(
           _heading(key),
           value: (r) => _shown(key, asString(r[key])),
           numeric: _looksNumeric(row, key),
+          textDirection: _looksNumeric(row, key) || _isDateKey(key)
+              ? TextDirection.ltr
+              : null,
         ),
     ];
   }
@@ -524,6 +545,21 @@ class _InventoryReportsScreenState
     'noSalePrice': ['بدون سعر بيع', 'No sale price'],
     'noCategory': ['بدون تصنيف', 'No category'],
     'noCost': ['بدون تكلفة معروفة', 'No known cost'],
+    // The item card and the item movement report.
+    'quantityIn': ['الكمية الداخلة', 'Quantity in'],
+    'quantityOut': ['الكمية الخارجة', 'Quantity out'],
+    'balanceQuantity': ['الرصيد الجاري', 'Running balance'],
+    'balanceValue': ['قيمة الرصيد', 'Balance value'],
+    'batchNumber': ['رقم الدفعة', 'Batch number'],
+    'warehouse': ['المخزن', 'Warehouse'],
+    'direction': ['الاتجاه', 'Direction'],
+    'type': ['نوع المستند', 'Document type'],
+    'reference': ['المرجع', 'Reference'],
+    'itemNameEn': ['اسم الصنف', 'Item name'],
+    'itemNameAr': ['اسم الصنف بالعربية', 'Item name (Arabic)'],
+    'opening': ['الرصيد الافتتاحي', 'Opening'],
+    'closing': ['الرصيد الختامي', 'Closing'],
+    'rowCount': ['عدد السجلات', 'Rows'],
   };
 
   /// A flag the report sends as true/false, named in the reader's language.
@@ -535,6 +571,22 @@ class _InventoryReportsScreenState
 
   /// The data quality report sends a machine value per row so the same answer
   /// serves both languages; the screen is what names it.
+  /// The directions and document types the server sends as codes.
+  static const _codes = <String, List<String>>{
+    'IN': ['داخل', 'In'],
+    'OUT': ['خارج', 'Out'],
+    'PURCHASE_INVOICE': ['فاتورة شراء', 'Purchase invoice'],
+    'SALES_INVOICE': ['فاتورة بيع', 'Sales invoice'],
+    'PURCHASE_RETURN': ['مرتجع شراء', 'Purchase return'],
+    'SALES_RETURN': ['مرتجع بيع', 'Sales return'],
+    'STOCK_DOCUMENT': ['مستند مخزون', 'Stock document'],
+    'TRANSFER': ['تحويل', 'Transfer'],
+    'WRITE_OFF': ['إعدام', 'Write-off'],
+    'COUNT': ['جرد', 'Stock count'],
+    'OPENING_BALANCE': ['رصيد افتتاحي', 'Opening balance'],
+    'ADJUSTMENT': ['تسوية', 'Adjustment'],
+  };
+
   static const _kinds = <String, List<String>>{
     'duplicateBarcode': ['باركود مكرر', 'Duplicate barcode'],
     'noSalePrice': ['بدون سعر بيع', 'No sale price'],
@@ -557,12 +609,33 @@ class _InventoryReportsScreenState
 
   static final _longDecimal = RegExp(r'^-?\d+\.\d{3,}$');
 
+  static bool _isDateKey(String key) {
+    final lower = key.toLowerCase();
+    return lower == 'date' ||
+        lower.endsWith('date') ||
+        lower.endsWith('at') ||
+        lower == 'lastmovement';
+  }
+
   /// Money keeps two decimals; quantities keep what they need but never
   /// fewer than two, so 125.5000 reads 125.50.
   String _shown(String key, String? raw) {
     final flag = _flags[key];
     if (flag != null) {
       return raw == 'true' ? flag[_arabic ? 0 : 1] : '';
+    }
+    if (raw != null && _isDateKey(key)) {
+      // The server sends an instant; the shop reads a day.
+      final day = DateTime.tryParse(raw)?.toLocal();
+      if (day != null) {
+        final month = day.month.toString().padLeft(2, '0');
+        final date = day.day.toString().padLeft(2, '0');
+        return '${day.year}-$month-$date';
+      }
+    }
+    if (raw != null) {
+      final code = _codes[raw];
+      if (code != null) return code[_arabic ? 0 : 1];
     }
     if (key == 'kind' && raw != null) {
       final known = _kinds[raw];

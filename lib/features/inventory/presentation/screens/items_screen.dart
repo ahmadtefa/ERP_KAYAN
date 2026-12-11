@@ -1213,7 +1213,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                     : 'Item card',
                 icon: const Icon(Icons.receipt_long_outlined, size: 20),
                 onPressed: () => context.push(
-                  itemReportRoute('item-card', text(row, 'id')),
+                  itemReportRoute('item-card', text(row, 'id'), label: _itemLabel(row)),
                 ),
               ),
               IconButton(
@@ -1222,7 +1222,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                     : 'Item movement',
                 icon: const Icon(Icons.timeline_outlined, size: 20),
                 onPressed: () => context.push(
-                  itemReportRoute('item-movement', text(row, 'id')),
+                  itemReportRoute('item-movement', text(row, 'id'), label: _itemLabel(row)),
                 ),
               ),
               if (canReadLocations)
@@ -1287,6 +1287,16 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         },
       ),
     );
+  }
+
+  /// The item as the shop names it: its code and its name.
+  String _itemLabel(Json row) {
+    final code = text(row, 'code');
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final name = ar
+        ? (text(row, 'nameAr').isNotEmpty ? text(row, 'nameAr') : text(row, 'nameEn'))
+        : (text(row, 'nameEn').isNotEmpty ? text(row, 'nameEn') : text(row, 'nameAr'));
+    return name.isEmpty ? code : '$code - $name';
   }
 
   /// The table, with the "show more" line under it when the server holds more

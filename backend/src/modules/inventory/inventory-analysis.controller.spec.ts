@@ -391,7 +391,9 @@ describe("the CSV export file itself", () => {
     expect(sent.charCodeAt(0)).toBe(0xfeff);
     const [header, first] = sent.slice(1).split("\r\n");
     // The second row's extra columns are not dropped with the first row's keys.
-    expect(header).toBe("warehouseCode,note,extra,at,plus");
+    // The file is read by the shop: a known column carries its Arabic heading,
+    // and a key with no heading keeps its own name.
+    expect(header).toBe("كود المخزن,note,extra,at,plus");
     expect(first).toContain("'=1+1");
     expect(sent).toContain("'-2");
     expect(sent).toContain("'@sum");

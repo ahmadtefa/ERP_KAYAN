@@ -347,6 +347,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         ? InventoryReportsScreen(
                                             initialReportSlug: state.uri.queryParameters['report'],
                                             initialItemId: state.uri.queryParameters['itemId'],
+                                            initialItemLabel: state.uri.queryParameters['itemName'],
                                           )
                                         : route.path == AppRoutes.reports
                                           ? ReportsScreen(initialTab: state.uri.queryParameters['tab'])

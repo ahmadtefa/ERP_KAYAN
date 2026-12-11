@@ -49,6 +49,39 @@ const REPORT_COST_KEYS = [
  * cost entry. Kept explicit so a purchase-price denial cannot silently widen. */
 const REPORT_PURCHASE_PRICE_KEYS = ["purchasePrice", "estimatedOrderCost"] as const;
 
+/** The Arabic heading for each column the inventory reports send. A key with no
+ * entry keeps its own name rather than inventing one. */
+const REPORT_HEADINGS_AR: Record<string, string> = {
+  date: "التاريخ",
+  reference: "المرجع",
+  type: "نوع المستند",
+  direction: "الاتجاه",
+  warehouse: "المخزن",
+  warehouseCode: "كود المخزن",
+  warehouseName: "المخزن",
+  warehouseNameAr: "المخزن",
+  warehouseNameEn: "المخزن",
+  batchNumber: "رقم الدفعة",
+  quantity: "الكمية",
+  quantityIn: "الكمية الداخلة",
+  quantityOut: "الكمية الخارجة",
+  balanceQuantity: "الرصيد الجاري",
+  balanceValue: "قيمة الرصيد",
+  unitCost: "تكلفة الوحدة",
+  avgCost: "متوسط التكلفة",
+  value: "القيمة",
+  totalValue: "إجمالي القيمة",
+  costEstimated: "تكلفة تقديرية",
+  itemCode: "كود الصنف",
+  itemName: "الصنف",
+  itemNameAr: "اسم الصنف",
+  itemNameEn: "اسم الصنف",
+  itemCount: "عدد الأصناف",
+  expiryDate: "تاريخ الانتهاء",
+  status: "الحالة",
+  kind: "المشكلة",
+};
+
 @Controller("inventory/reports")
 export class InventoryAnalysisController {
   constructor(private readonly service: InventoryAnalysisService) {}
@@ -88,12 +121,15 @@ export class InventoryAnalysisController {
       (report as { rows?: Array<Record<string, unknown>> }).rows ?? [];
     // The column list is every key any row carries, in first-seen order: a
     // first row missing a key used to drop that column from the whole file.
-    const header: string[] = [];
+    const keys: string[] = [];
     for (const row of rows) {
       for (const key of Object.keys(row)) {
-        if (!header.includes(key)) header.push(key);
+        if (!keys.includes(key)) keys.push(key);
       }
     }
+    // The file is read by the shop, so its headings are the shop's words: a
+    // column called quantityIn over Arabic figures is a file nobody can read.
+    const header = keys.map((key) => REPORT_HEADINGS_AR[key] ?? key);
     const escape = (value: unknown) => {
       if (value === null || value === undefined) return "";
       let text =
@@ -107,7 +143,7 @@ export class InventoryAnalysisController {
     };
     const csv = [
       header.join(","),
-      ...rows.map((row) => header.map((key) => escape(row[key])).join(",")),
+      ...rows.map((row) => keys.map((key) => escape(row[key])).join(",")),
     ].join("\r\n");
     response.setHeader("Content-Type", "text/csv; charset=utf-8");
     response.setHeader(
