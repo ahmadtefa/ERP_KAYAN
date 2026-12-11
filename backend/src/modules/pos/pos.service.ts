@@ -49,6 +49,10 @@ export const POS_DEVICE_ROLE = 'POS_DEVICE';
 
 /// How long the administrator's one-time pairing code stays usable.
 const PAIRING_MINUTES = 30;
+/// A return whose credit note is a draft the till may finish by sending it again: the post failed
+/// for a reason a person can clear (the period was closed, or the posting itself failed). Any other
+/// HELD reason needs the office's own hand, so the till is answered with what was stored.
+const RETRYABLE_POST_REASONS = new Set(['POS_RETURN_POST_FAILED', 'PERIOD_CLOSED', 'RETURN_PERIOD_CLOSED']);
 
 /// Digits of a phone number as the shop would compare them: Egypt's country
 /// code folded into the leading 0, spaces and signs gone. Null when what is
@@ -1205,8 +1209,10 @@ export class PosService {
           message: 'المرتجع مسجل على السيرفر بمحتوى مختلف. / This return is recorded with different content.',
         };
       }
-      // The credit note is a draft: this arrival is the retry that posts it.
-      if (seen.status === 'HELD' && seen.reason === 'POS_RETURN_POST_FAILED' && seen.returnInvoiceId) {
+      // The credit note is a draft: this arrival is the retry that posts it. A return the office
+      // refused because its period was closed is retried the same way: once the period is open, the
+      // same draft is posted, so no second credit note and no second movement is ever written.
+      if (seen.status === 'HELD' && seen.returnInvoiceId && RETRYABLE_POST_REASONS.has(seen.reason ?? '')) {
         try {
           await this.returns.postSalesReturn(companyId, userId, seen.returnInvoiceId, true, null);
         } catch (error) {
@@ -2489,6 +2495,11 @@ export class PosService {
 
   private messageOf(error: unknown, fallback: string): string {
     const response = (error as { getResponse?: () => unknown })?.getResponse?.();
+    // The till's own screens are Arabic first: a refusal it shows a cashier has to be the Arabic
+    // sentence the office wrote, which names the period and the way out.
+    if (response && typeof response === 'object' && typeof (response as { messageAr?: unknown }).messageAr === 'string') {
+      return (response as { messageAr: string }).messageAr;
+    }
     if (response && typeof response === 'object' && typeof (response as { message?: unknown }).message === 'string') {
       return (response as { message: string }).message;
     }

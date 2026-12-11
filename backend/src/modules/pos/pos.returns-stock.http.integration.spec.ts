@@ -365,6 +365,41 @@ const vmLacksDynamicImport = !(
   // pairing acceptance run (a till registered with no warehouse named lands on POS-POS-01),
   // not here: this harness has no role/permission tables for the account registration creates.
 
+  it('6. a return refused because its period is closed writes nothing, and one resend after the period opens finishes it', async () => {
+    const before = await balance(WH_SHOP);
+    const movementsBefore = (await returnMovements()).length;
+    const notesBefore = (await creditNotes()).length;
+    // The period the return is dated in is closed, the way a shop closes a month.
+    await db.query(
+      `INSERT INTO fiscal_periods (id, "companyId", code, "nameEn", "nameAr", "startDate", "endDate", status, "updatedAt")
+       VALUES (gen_random_uuid(), $1, '2026-12', 'December', 'ديسمبر', $2::date, $2::date, 'CLOSED', now())`,
+      [COMPANY, today()],
+    );
+    const closed = await sendReturn({ clientKey: 'POS-01-R1-CLOSED', lines: [{ itemId: ITEM, quantity: '1' }] });
+    expect(closed.status).toBe(201);
+    expect(closed.json.returns[0]).toMatchObject({ status: 'HELD', reason: 'PERIOD_CLOSED' });
+    // The cashier is told which period, from when to when, and what to do - in Arabic.
+    expect(closed.json.returns[0].message).toContain('2026-12');
+    expect(closed.json.returns[0].message).toContain('مقفولة');
+    // Nothing moved: the shelf is where it was and no credit note was posted.
+    expect(await balance(WH_SHOP)).toBe(before);
+    expect(await returnMovements()).toHaveLength(movementsBefore);
+    expect((await creditNotes()).filter((note) => note.status === 'POSTED')).toHaveLength(notesBefore);
+    // A second send while the period is still closed answers the same, and books nothing twice.
+    const stillClosed = await sendReturn({ clientKey: 'POS-01-R1-CLOSED', lines: [{ itemId: ITEM, quantity: '1' }] });
+    expect(stillClosed.json.returns[0]).toMatchObject({ status: 'HELD', reason: 'PERIOD_CLOSED' });
+    expect((await creditNotes())).toHaveLength(notesBefore + 1);
+    expect(await balance(WH_SHOP)).toBe(before);
+    // The period opens: one more send finishes the same draft, and moves the shelf once.
+    await db.query(`UPDATE fiscal_periods SET status = 'OPEN' WHERE "companyId" = $1 AND code = '2026-12'`, [COMPANY]);
+    const opened = await sendReturn({ clientKey: 'POS-01-R1-CLOSED', lines: [{ itemId: ITEM, quantity: '1' }] });
+    expect(opened.status).toBe(201);
+    expect(opened.json.returns[0]).toMatchObject({ status: 'SYNCED', reason: null });
+    expect(await balance(WH_SHOP)).toBe(before + 1);
+    expect(await returnMovements()).toHaveLength(movementsBefore + 1);
+    expect(await creditNotes()).toHaveLength(notesBefore + 1);
+  });
+
   it('10. a return that hands the cash back posts a payment voucher and answers SYNCED', async () => {
     const before = await balance(WH_SHOP);
     // Exactly what the till sends when the customer takes the money back: the
