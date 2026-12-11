@@ -1,0 +1,74 @@
+{
+  "from": "2026-12-01",
+  "to": "2026-12-31",
+  "rows": [
+    {
+      "itemId": "10020000-0000-4000-8000-000000001002",
+      "code": "1002",
+      "nameAr": "سكر",
+      "nameEn": "Sugar",
+      "unit": "قطعة",
+      "quantity": "5.000",
+      "revenue": "1000.00",
+      "tax": "150.00",
+      "cost": "500.00",
+      "margin": "500.00",
+      "marginPercent": "50.00",
+      "movements": 1,
+      "alert": null,
+      "costKnown": true,
+      "suggestedPrice": null,
+      "priceDifference": null
+    },
+    {
+      "itemId": "10010000-0000-4000-8000-000000001001",
+      "code": "1001",
+      "nameAr": "شاي",
+      "nameEn": "Tea",
+      "unit": "قطعة",
+      "quantity": "10.000",
+      "revenue": "1000.00",
+      "tax": "150.00",
+      "cost": "600.00",
+      "margin": "400.00",
+      "marginPercent": "40.00",
+      "movements": 1,
+      "alert": null,
+      "costKnown": true,
+      "suggestedPrice": null,
+      "priceDifference": null
+    },
+    {
+      "itemId": "10030000-0000-4000-8000-000000001003",
+      "code": "1003",
+      "nameAr": "بن",
+      "nameEn": "Coffee",
+      "unit": "قطعة",
+      "quantity": "2.000",
+      "revenue": "100.00",
+      "tax": "15.00",
+      "cost": "160.00",
+      "margin": "-60.00",
+      "marginPercent": "-60.00",
+      "movements": 1,
+      "alert": "BELOW_COST",
+      "costKnown": true,
+      "suggestedPrice": null,
+      "priceDifference": null
+    }
+  ],
+  "totals": {
+    "revenue": "2100.00",
+    "tax": "315.00",
+    "cost": "1260.00",
+    "margin": "840.00",
+    "marginPercent": "40.00",
+    "items": 3
+  },
+  "excluded": {
+    "items": 0,
+    "revenue": "0.00",
+    "quantity": "0.000"
+  },
+  "canSeeCost": true
+}
