@@ -839,6 +839,10 @@ model CompanySetting {
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  /// Settling one party's receivable against its payable. On unless the shop
+  /// turns it off: the document is explicit and never a side effect, so a shop
+  /// that never trades both ways simply never opens it.
+  partyOffsetEnabled     Boolean @default(true)
   /// The reorder suggestion: on by default because it only reads the
   /// movements and the balance the company already has.
   reorderEnabled         Boolean @default(true)
@@ -1661,6 +1665,64 @@ model AuditLog {
 // Trading partners of the company. They are master data: an invoice
 // references a customer or a supplier, never a free-text name, so a report
 // can group by partner reliably.
+
+
+/// One firm kept as a customer and as a supplier, settled against itself: this
+/// document closes part of what it owes us against part of what we owe it. It
+/// posts Dr payables / Cr receivables for one amount, and it marks the invoices
+/// it settles as paid, oldest first, so the aging buckets keep telling the truth.
+model PartyOffset {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @db.Uuid
+  branchId      String   @db.Uuid
+  offsetNumber  String
+  offsetDate    DateTime @db.Date
+  customerId    String   @db.Uuid
+  supplierId    String   @db.Uuid
+  amount        Decimal  @db.Decimal(19, 4)
+  currency      String   @default("EGP") @db.VarChar(3)
+  reference     String?
+  notes         String?
+  status        InvoiceStatus @default(DRAFT)
+  journalEntryId String?  @db.Uuid
+  postedAt      DateTime?
+  /// A cancelled settlement points at the one it cancelled: the posted document
+  /// itself is never edited, only mirrored.
+  reversalOfId  String?  @db.Uuid
+  createdBy     String?  @db.Uuid
+  deletedAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  lines         PartyOffsetLine[]
+
+  @@unique([companyId, offsetNumber])
+  @@index([companyId, customerId])
+  @@index([companyId, supplierId])
+  @@index([companyId, offsetDate])
+  @@map("party_offsets")
+}
+
+/// Which invoice on which side the settlement closed, and by how much. The
+/// lines are what a reversal reads to give the invoices their open amount back.
+model PartyOffsetLine {
+  id        String          @id @default(uuid()) @db.Uuid
+  offsetId  String          @db.Uuid
+  side      PartyOffsetSide
+  invoiceId String          @db.Uuid
+  amount    Decimal         @db.Decimal(19, 4)
+
+  offset    PartyOffset     @relation(fields: [offsetId], references: [id], onDelete: Cascade)
+
+  @@index([offsetId])
+  @@index([invoiceId])
+  @@map("party_offset_lines")
+}
+
+enum PartyOffsetSide {
+  SALES
+  PURCHASE
+}
 
 model Customer {
   /// Revision of the delta sync the till pulls (`GET /pos/changes`):

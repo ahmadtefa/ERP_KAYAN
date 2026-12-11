@@ -69,6 +69,9 @@ export interface PostingRequest {
     /// original value: the difference between what the original entry gave
     /// back and what the shelf could return, on inventory differences.
     | 'REVERSAL_VALUATION'
+    /// One firm kept as both customer and supplier, settled against
+    /// itself: payables debited, receivables credited, no cash moved.
+    | 'PARTY_OFFSET'
     | 'MANUAL';
   sourceId: string;
   sourceNumber: string;

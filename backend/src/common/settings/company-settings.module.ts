@@ -76,6 +76,9 @@ export interface CompanySettings {
   salePriceRounding: string;
   salePriceShowActualMargin: boolean;
   whatsappEmployeeAlertsEnabled: boolean;
+  /// Settling one firm's debt to it against its own debt on it. Off
+  /// closes the document for shops that never trade both ways.
+  partyOffsetEnabled: boolean;
   /// Which company carries the message: the local provider records it and
   /// sends nothing, the cloud provider uses the shop's own business account.
   whatsappProvider: string;
@@ -312,6 +315,9 @@ export class CompanySettingsService {
       if (dto.whatsappEmployeeAlertsEnabled !== undefined) {
         data.whatsappEmployeeAlertsEnabled = this.flag(dto.whatsappEmployeeAlertsEnabled, 'whatsappEmployeeAlertsEnabled');
       }
+      if (dto.partyOffsetEnabled !== undefined) {
+        data.partyOffsetEnabled = this.flag(dto.partyOffsetEnabled, 'partyOffsetEnabled');
+      }
       if (dto.whatsappProvider !== undefined) {
         const provider = String(dto.whatsappProvider).trim();
         if (!['local', 'cloud'].includes(provider)) {
@@ -437,6 +443,7 @@ export class CompanySettingsService {
     customerDormantDays?: number;
     customerClassificationReason?: boolean;
     whatsappEmployeeAlertsEnabled?: boolean;
+    partyOffsetEnabled?: boolean;
     whatsappProvider?: string;
     whatsappSenderId?: string | null;
     salePriceSuggestionEnabled?: boolean;
@@ -496,6 +503,7 @@ export class CompanySettingsService {
       salePriceRounding: (row.salePriceRounding ?? new Prisma.Decimal(0.5)).toFixed(2),
       salePriceShowActualMargin: row.salePriceShowActualMargin !== false,
       whatsappEmployeeAlertsEnabled: row.whatsappEmployeeAlertsEnabled === true,
+      partyOffsetEnabled: row.partyOffsetEnabled !== false,
       whatsappProvider: row.whatsappProvider === 'cloud' ? 'cloud' : 'local',
       whatsappSenderId: row.whatsappSenderId ?? null,
     };

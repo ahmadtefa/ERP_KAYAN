@@ -1,11 +1,17 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../../common/audit/audit.module';
+import { PrismaModule } from '../../common/prisma/prisma.module';
+import { AccountingModule } from '../accounting/accounting.module';
 import { CustomersController } from './customers.controller';
 import { PartiesService } from './parties.service';
+import { PartyOffsetsController } from './party-offsets.controller';
+import { PartyOffsetsService } from './party-offsets.service';
 import { SuppliersController } from './suppliers.controller';
 
 @Module({
-  controllers: [CustomersController, SuppliersController],
-  providers: [PartiesService],
-  exports: [PartiesService],
+  imports: [AuditModule, PrismaModule, AccountingModule],
+  controllers: [CustomersController, SuppliersController, PartyOffsetsController],
+  providers: [PartiesService, PartyOffsetsService],
+  exports: [PartiesService, PartyOffsetsService],
 })
 export class PartiesModule {}
