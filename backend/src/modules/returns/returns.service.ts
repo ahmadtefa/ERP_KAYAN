@@ -748,6 +748,10 @@ export class ReturnsService {
         throw new BadRequestException({ code: 'RETURN_SOURCE_NOT_POSTED', message: 'The source sales invoice is no longer posted; this return cannot be posted.' });
       }
 
+      // The return is dated by its own document: a closed period refuses it
+      // before a single stock movement is written.
+      await this.posting.assertPeriodOpen(tx, companyId, document.invoiceDate);
+
       const claimed = await tx.salesInvoice.updateMany({
         where: { id: document.id, status: InvoiceStatus.DRAFT, deletedAt: null },
         data: { status: InvoiceStatus.POSTED },
