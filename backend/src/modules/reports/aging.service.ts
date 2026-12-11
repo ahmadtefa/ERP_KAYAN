@@ -103,7 +103,30 @@ export class AgingService {
          AND i.status = 'POSTED'
          AND i."invoiceDate" <= ${asOfDate}::date
          ${partyFilter ? Prisma.sql`AND i.${partyColumn} = ${partyFilter}::uuid` : Prisma.sql``}
-         ${query.branchId ? Prisma.sql`AND i."branchId" = ${query.branchId}::uuid` : Prisma.sql``}`;
+         ${query.branchId ? Prisma.sql`AND i."branchId" = ${query.branchId}::uuid` : Prisma.sql``}
+      -- An opening balance is a debt the party already had when the books
+      -- started: without it the buckets stop short of the control account and
+      -- the difference line carries the same money for ever. It ages from the
+      -- day the opening document was drawn, so an old balance reads as old.
+      UNION ALL
+      SELECT ob.id, line.${partyColumn} AS pid, ob."documentNumber" AS "invoiceNumber",
+             ob."asOfDate" AS "invoiceDate", NULL::date AS "dueDate",
+             'OPENING'::text AS dtype,
+             SUM(${side === 'customer' ? Prisma.sql`line.debit - line.credit` : Prisma.sql`line.credit - line.debit`}) AS total,
+             0::numeric AS paid,
+             ob."journalEntryId" AS jid,
+             SUM(${side === 'customer' ? Prisma.sql`line.debit - line.credit` : Prisma.sql`line.credit - line.debit`}) AS bal,
+             (${asOfDate}::date - ob."asOfDate") AS days
+        FROM opening_balance_lines line
+        JOIN opening_balances ob ON ob.id = line."openingBalanceId"
+       WHERE ob."companyId" = ${companyId}::uuid
+         AND ob."deletedAt" IS NULL
+         AND ob.status = 'POSTED'
+         AND ob."asOfDate" <= ${asOfDate}::date
+         AND line.${partyColumn} IS NOT NULL
+         ${partyFilter ? Prisma.sql`AND line.${partyColumn} = ${partyFilter}::uuid` : Prisma.sql``}
+         ${query.branchId ? Prisma.sql`AND ob."branchId" = ${query.branchId}::uuid` : Prisma.sql``}
+       GROUP BY ob.id, ob."documentNumber", ob."asOfDate", ob."journalEntryId", line.${partyColumn}`;
     const bucketed = Prisma.sql`
       SELECT d.*, CASE WHEN d.days <= 0 THEN 'current' WHEN d.days <= 30 THEN 'd1_30'
                        WHEN d.days <= 60 THEN 'd31_60' WHEN d.days <= 90 THEN 'd61_90'
