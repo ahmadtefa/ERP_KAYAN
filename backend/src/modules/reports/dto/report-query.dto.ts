@@ -1,5 +1,6 @@
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsInt,
   IsOptional,
@@ -21,6 +22,11 @@ export class PeriodQueryDto {
   /// Used by the balance reports, which are read as at a single date rather
   /// than over a range.
   @IsOptional() @IsDateString() asOf?: string;
+
+  /// The balance reports keep every party with a movement and hide the ones
+  /// with no document at all. This asks for those too, each at zero: a shop
+  /// that wants to see its whole customer list in one table.
+  @IsOptional() @IsBoolean() @Transform(({ value }) => value === true || value === 'true' || value === '1') showZero?: boolean;
 }
 
 /// The account ledger: one account's lines over a period, paged.

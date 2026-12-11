@@ -151,9 +151,23 @@ describe('customer and supplier balance reports', () => {
     expect(result.rows[0].netBalance).toBe('-150.0000');
   });
 
-  it('drops a party with nothing owing and no credit', async () => {
+  it('keeps a party whose invoices are all paid, at zero, instead of dropping them from the list', async () => {
+    // A shop that sells for cash has every customer at zero. Dropping them left
+    // the balances report with an empty table on a company full of customers.
     const result = await serviceFor([partyRow({ invoiced: '100', paid: '100' })]).customerBalances('company', {});
-    expect(result.rows).toHaveLength(0);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({ balance: '0.0000', invoiced: '100.0000', paid: '100.0000' });
+    expect(result.count).toBe(1);
+    expect(result.totalBalance).toBe('0.0000');
+  });
+
+  it('drops a party with no document at all, and lists it when showZero asks', async () => {
+    const hidden = await serviceFor([partyRow()]).customerBalances('company', {});
+    expect(hidden.rows).toHaveLength(0);
+    expect(hidden.count).toBe(0);
+    const shown = await serviceFor([partyRow()]).customerBalances('company', { showZero: true });
+    expect(shown.rows).toHaveLength(1);
+    expect(shown.rows[0].balance).toBe('0.0000');
   });
 
   it('flips the sign of an opening balance on the supplier side', async () => {

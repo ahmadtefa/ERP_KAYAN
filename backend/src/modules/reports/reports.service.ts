@@ -439,7 +439,7 @@ export class ReportsService {
   /// What each customer still owes: an invoice adds what is left to pay, a
   /// credit note takes it off, money paid on account is a credit, and an
   /// opening balance is part of what is owed.
-  async customerBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
+  async customerBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string; showZero?: boolean }) {
     // The balance is read as of the end of the period the person chose when no explicit date is sent.
     const asOfText = query.asOf || query.to;
     let asOf = asOfText
@@ -449,10 +449,7 @@ export class ReportsService {
     if (asOfText && /^\d{4}-\d{2}-\d{2}$/.test(asOfText)) asOf = new Date(asOf.getTime() + 24 * 60 * 60 * 1000 - 1);
 
     const rows = await this.partyBalances(companyId, 'customer', asOf, query.branchId);
-    return {
-      asOf: asOf.toISOString().slice(0, 10),
-      rows: rows
-        .map((r) => {
+    const mapped = rows.map((r) => {
           const invoiced = new Prisma.Decimal(r.invoiced);
           const notes = new Prisma.Decimal(r.notes);
           const paid = new Prisma.Decimal(r.paid);
@@ -473,17 +470,17 @@ export class ReportsService {
             onAccount: onAccount.toFixed(MONEY_SCALE),
             netBalance: balance.minus(onAccount).toFixed(MONEY_SCALE),
           };
-        })
-        .filter(
-          (r) =>
-            !new Prisma.Decimal(r.balance).isZero() ||
-            !new Prisma.Decimal(r.onAccount).isZero(),
-        ),
+        });
+    const kept = this.partiesWithMovement(mapped, query.showZero);
+    return {
+      asOf: asOf.toISOString().slice(0, 10),
+      ...this.balanceTotals(kept),
+      rows: kept,
     };
   }
 
   /** The mirror image: what the company still owes each supplier. */
-  async supplierBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string }) {
+  async supplierBalances(companyId: string, query: { asOf?: string | null; to?: string | null; branchId?: string; showZero?: boolean }) {
     // The balance is read as of the end of the period the person chose when no explicit date is sent.
     const asOfText = query.asOf || query.to;
     let asOf = asOfText
@@ -493,10 +490,7 @@ export class ReportsService {
     if (asOfText && /^\d{4}-\d{2}-\d{2}$/.test(asOfText)) asOf = new Date(asOf.getTime() + 24 * 60 * 60 * 1000 - 1);
 
     const rows = await this.partyBalances(companyId, 'supplier', asOf, query.branchId);
-    return {
-      asOf: asOf.toISOString().slice(0, 10),
-      rows: rows
-        .map((r) => {
+    const mapped = rows.map((r) => {
           const invoiced = new Prisma.Decimal(r.invoiced);
           const notes = new Prisma.Decimal(r.notes);
           const paid = new Prisma.Decimal(r.paid);
@@ -519,12 +513,45 @@ export class ReportsService {
             onAccount: onAccount.toFixed(MONEY_SCALE),
             netBalance: balance.minus(onAccount).toFixed(MONEY_SCALE),
           };
-        })
-        .filter(
-          (r) =>
-            !new Prisma.Decimal(r.balance).isZero() ||
-            !new Prisma.Decimal(r.onAccount).isZero(),
-        ),
+        });
+    const kept = this.partiesWithMovement(mapped, query.showZero);
+    return {
+      asOf: asOf.toISOString().slice(0, 10),
+      ...this.balanceTotals(kept),
+      rows: kept,
+    };
+  }
+
+  /// A party stays in the balances report when anything moved on its account,
+  /// even if the movements cancel out: a customer whose invoices are all paid
+  /// still belongs in the list, at 0.00. Only a party with no document at all
+  /// is left out, and `showZero` asks for those too, at zero.
+  private partiesWithMovement<
+    T extends { invoiced: string; notes: string; paid: string; openingBalance: string; onAccount: string },
+  >(rows: T[], showZero?: boolean): T[] {
+    if (showZero) return rows;
+    const zero = (value: string) => new Prisma.Decimal(value).isZero();
+    return rows.filter(
+      (row) =>
+        !zero(row.invoiced) ||
+        !zero(row.notes) ||
+        !zero(row.paid) ||
+        !zero(row.openingBalance) ||
+        !zero(row.onAccount),
+    );
+  }
+
+  /// What the table says above its rows: how many parties it lists and what
+  /// they add up to, so an empty table reads as a zero rather than as a screen
+  /// nobody can tell from a failure.
+  private balanceTotals<T extends { balance: string; onAccount: string }>(rows: T[]) {
+    const balance = rows.reduce((sum, row) => sum.plus(new Prisma.Decimal(row.balance)), new Prisma.Decimal(0));
+    const onAccount = rows.reduce((sum, row) => sum.plus(new Prisma.Decimal(row.onAccount)), new Prisma.Decimal(0));
+    return {
+      count: rows.length,
+      totalBalance: balance.toFixed(MONEY_SCALE),
+      totalOnAccount: onAccount.toFixed(MONEY_SCALE),
+      totalNet: balance.minus(onAccount).toFixed(MONEY_SCALE),
     };
   }
 

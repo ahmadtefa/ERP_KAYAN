@@ -745,27 +745,86 @@ class _SheetSection extends StatelessWidget {
   }
 }
 
-class _BalancesTab extends ConsumerWidget {
+class _BalancesTab extends ConsumerStatefulWidget {
   const _BalancesTab({required this.path, required this.isCustomer});
 
   final String path;
   final bool isCustomer;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_BalancesTab> createState() => _BalancesTabState();
+}
+
+class _BalancesTabState extends ConsumerState<_BalancesTab> {
+  /// A shop that sells for cash has every customer at zero. The report keeps
+  /// them (they are the shop's customers, and a zero is an answer), and this
+  /// asks for the ones with no document at all as well.
+  bool _showZero = false;
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
     final period = ref.watch(periodProvider);
+    final path = widget.path;
     final async = ref.watch(
-      reportProvider('$path?asOf=${period.to}'),
+      reportProvider('$path?asOf=${period.to}${_showZero ? '&showZero=true' : ''}'),
     );
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
+
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${_t(context, 'الرصيد حتى تاريخ', 'Balance as of')}: ${text(async.value ?? const <String, dynamic>{}, 'asOf', fallback: period.to)}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Checkbox(
+                value: _showZero,
+                onChanged: (value) => setState(() => _showZero = value ?? false),
+              ),
+              Text(_t(context, 'إظهار اللي رصيده صفر', 'Show zero balances')),
+            ],
+          ),
+        ],
+      ),
+    );
 
     return AsyncStateView<Json>(
       value: async,
       onRetry: () => ref.invalidate(reportProvider),
       data: (data) {
         final rows = listOf(data['rows']);
-        if (rows.isEmpty) return EmptyView(message: l10n.noBalances);
+        // The count and the total come with the answer, so a table with no rows
+        // says "zero customers, zero balance" instead of leaving the person
+        // unable to tell an empty answer from a broken screen.
+        final count = (data['count'] as num?)?.toInt() ?? rows.length;
+        final summary = Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              '${_t(context, 'العدد', 'Count')}: $count — '
+              '${_t(context, 'إجمالي الرصيد', 'Total balance')}: ${formatAmount(amount(data, 'totalBalance'))}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        );
+        if (rows.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              summary,
+              Expanded(child: EmptyView(message: l10n.noBalances)),
+            ],
+          );
+        }
         // A partner who left money on account has no document balance: the
         // report keeps the row (it explains a control-account difference) but
         // a table that stops at `balance` would print 0.00 and hide why. The
@@ -775,16 +834,8 @@ class _BalancesTab extends ConsumerWidget {
         );
         return Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  '${_t(context, 'الرصيد حتى تاريخ', 'Balance as of')}: ${text(data, 'asOf', fallback: period.to)}',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
-            ),
+            header,
+            summary,
             Expanded(
               child: RecordsTable(
                 rows: rows,
@@ -795,7 +846,7 @@ class _BalancesTab extends ConsumerWidget {
                     emphasise: true,
                   ),
                   ColumnSpec(
-                    isCustomer ? l10n.customer : l10n.supplier,
+                    widget.isCustomer ? l10n.customer : l10n.supplier,
                     value: (r) => localizedRecordName(r, arabic: arabic),
                   ),
                   ColumnSpec(
@@ -804,7 +855,7 @@ class _BalancesTab extends ConsumerWidget {
                     value: (r) => formatAmount(amount(r, 'openingBalance')),
                   ),
                   ColumnSpec(
-                    isCustomer
+                    widget.isCustomer
                         ? _t(context, 'إجمالي الفواتير', 'Invoiced')
                         : _t(context, 'إجمالي فواتير الشراء', 'Purchased'),
                     numeric: true,
