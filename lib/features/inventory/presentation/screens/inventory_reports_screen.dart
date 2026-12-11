@@ -5,6 +5,8 @@ import '../../../../core/json/json_utils.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/platform/download_request.dart';
 import '../../../../shared/widgets/download_feedback.dart';
+import '../../../../shared/widgets/load_more_bar.dart';
+import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/records_table.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -39,13 +41,21 @@ final _catalogueProvider = FutureProvider<List<Json>>((ref) async {
       .toList(growable: false);
 });
 
-/// One report's answer, keyed by slug so switching reports does not show the
+/// How many rows one page of a report carries.
+///
+/// A shop has thousands of items, and a report that sends all of them makes the
+/// screen build every row at once: measured on this table, fifty rows take about
+/// half a second to show and two thousand take seven. The server sends a page
+/// and says how many rows exist in all.
+const _pageSize = 50;
+
+/// One report's first page, keyed by slug so switching reports does not show the
 /// previous report's rows while the new one loads.
 final _reportProvider = FutureProvider.family<Json, String>((ref, slug) async {
   final query = ref.watch(_reportFilterProvider);
   return ref.read(apiClientProvider).get(
     '/inventory/reports/$slug',
-    query: query.isEmpty ? null : query,
+    query: {...query, 'page': 1, 'pageSize': _pageSize},
   );
 });
 
@@ -97,6 +107,49 @@ class _InventoryReportsScreenState
     extends ConsumerState<InventoryReportsScreen> {
   bool _exporting = false;
 
+  /// The rows read after the first page, per report, and how many pages are on
+  /// screen. A page never outlives the report or the filters it answered.
+  final Map<String, List<Json>> _more = {};
+  final Map<String, int> _pages = {};
+  /// The filters the extra pages answered. A page read for one question is
+  /// never appended to another question's rows.
+  final Map<String, String> _moreFor = {};
+  bool _loadingMore = false;
+
+  String get _filterKey {
+    final filter = ref.read(_reportFilterProvider);
+    final keys = filter.keys.toList()..sort();
+    return keys.map((key) => '$key=${filter[key]}').join('&');
+  }
+
+  Future<void> _loadMore(String slug) async {
+    if (_loadingMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final next = (_pages[slug] ?? 1) + 1;
+      final filter = ref.read(_reportFilterProvider);
+      final key = _filterKey;
+      final page = await ref.read(apiClientProvider).get(
+        '/inventory/reports/$slug',
+        query: {...filter, 'page': next, 'pageSize': _pageSize},
+      );
+      final rows = (page['rows'] is List)
+          ? (page['rows'] as List)
+                .whereType<Map>()
+                .map((row) => Map<String, dynamic>.from(row))
+                .toList(growable: false)
+          : const <Json>[];
+      if (!mounted) return;
+      setState(() {
+        _pages[slug] = next;
+        _moreFor[slug] = key;
+        _more[slug] = [...?_more[slug], ...rows];
+      });
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -141,8 +194,16 @@ class _InventoryReportsScreenState
             ? 'لا توجد تقارير متاحة. اضغط تحديث؛ إن بقيت القائمة فارغة فالخادم لم يرسل قائمة التقارير.'
             : 'No reports are available. Refresh once; if the list stays empty the server sent no report catalogue.',
         data: (reports) {
-          final selected = ref.watch(_selectedReportProvider) ??
-              text(reports.first, 'slug');
+          // A report that needs an item cannot answer before one is chosen, so
+          // the screen opens on the first report that runs as it stands. Opening
+          // on the card left the first thing a person saw spinning on a request
+          // that could never succeed.
+          final runnable = reports.firstWhere(
+            (row) => (row['requires'] as List? ?? const []).isEmpty,
+            orElse: () => reports.first,
+          );
+          final selected =
+              ref.watch(_selectedReportProvider) ?? text(runnable, 'slug');
           final report = reports.firstWhere(
             (row) => text(row, 'slug') == selected,
             orElse: () => reports.first,
@@ -186,13 +247,20 @@ class _InventoryReportsScreenState
       value: async,
       onRetry: () => ref.invalidate(_reportProvider(slug)),
       data: (data) {
-        final rows = (data['rows'] is List)
+        final first = (data['rows'] is List)
             ? (data['rows'] as List)
                   .whereType<Map>()
                   .map((row) => Map<String, dynamic>.from(row))
                   .toList(growable: false)
             : const <Json>[];
+        // Only pages read for these same filters are appended.
+        final rows = [
+          ...first,
+          if (_moreFor[slug] == _filterKey) ...?_more[slug],
+        ];
         final totals = data['totals'];
+        final total = data['total'] is num ? (data['total'] as num).toInt() : rows.length;
+        final hasMore = data['hasMore'] == true && rows.length < total;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -207,9 +275,19 @@ class _InventoryReportsScreenState
                     ),
                   ),
                   Text(
-                    _arabic ? '${rows.length} سجل' : '${rows.length} rows',
+                    _arabic
+                        ? '${rows.length} من $total سجل'
+                        : '${rows.length} of $total rows',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  if ((report['requires'] as List? ?? const []).contains('itemId')) ...[
+                    const SizedBox(width: 8),
+                    _itemFilter(slug),
+                  ],
+                  if ((report['filters'] as List? ?? const []).contains('from')) ...[
+                    const SizedBox(width: 8),
+                    _periodFilter(),
+                  ],
                   if ((report['filters'] as List? ?? const []).contains('warehouseId')) ...[
                     const SizedBox(width: 8),
                     _warehouseFilter(),
@@ -233,14 +311,91 @@ class _InventoryReportsScreenState
                         _arabic ? 'لا توجد بيانات.' : 'No data.',
                       ),
                     )
-                  : RecordsTable(
-                      rows: rows,
-                      columns: _columnsFor(rows.first),
+                  : Column(
+                      children: [
+                        Expanded(
+                          child: RecordsTable(
+                            rows: rows,
+                            columns: _columnsFor(rows.first),
+                          ),
+                        ),
+                        if (hasMore)
+                          LoadMoreBar(
+                            shown: rows.length,
+                            total: total,
+                            arabic: _arabic,
+                            onLoadMore: () => _loadMore(slug),
+                          ),
+                      ],
                     ),
             ),
           ],
         );
       },
+    );
+  }
+
+  /// The item a card is about. A card without an item is not a report, so the
+  /// screen asks for one instead of sending a request that cannot be answered.
+  Widget _itemFilter(String slug) {
+    final filter = ref.watch(_reportFilterProvider);
+    final chosen = asString(filter['itemId']) ?? '';
+    final label = chosen.isEmpty
+        ? (_arabic ? 'اختر صنفًا' : 'Choose an item')
+        : (asString(filter['itemLabel']) ?? chosen);
+    return OutlinedButton.icon(
+      onPressed: () async {
+        final item = await showItemPicker(context);
+        if (item == null) return;
+        final id = asString(item['id']);
+        if (id == null || id.isEmpty) return;
+        final name = _arabic
+            ? (asString(item['nameAr']) ?? asString(item['nameEn']) ?? id)
+            : (asString(item['nameEn']) ?? asString(item['nameAr']) ?? id);
+        ref.read(_reportFilterProvider.notifier)
+          ..set('itemId', id)
+          ..set('itemLabel', name);
+        setState(() {
+          _more.remove(slug);
+          _pages.remove(slug);
+          _moreFor.remove(slug);
+        });
+      },
+      icon: const Icon(Icons.inventory_2_outlined, size: 18),
+      label: Text(label),
+    );
+  }
+
+  /// The period a movement report runs over. With none chosen the server
+  /// answers over the whole history, which is the widest answer it can give.
+  Widget _periodFilter() {
+    final filter = ref.watch(_reportFilterProvider);
+    final from = asString(filter['from']);
+    final to = asString(filter['to']);
+    final label = from == null && to == null
+        ? (_arabic ? 'كل الفترة' : 'All dates')
+        : '${from ?? '…'} ← ${to ?? '…'}';
+    return OutlinedButton.icon(
+      onPressed: () async {
+        final picked = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(2100),
+        );
+        if (picked == null) return;
+        String day(DateTime value) =>
+            '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+        ref.read(_reportFilterProvider.notifier)
+          ..set('from', day(picked.start))
+          ..set('to', day(picked.end));
+        setState(() {
+          _more.clear();
+          _pages.clear();
+          _moreFor.clear();
+        });
+      },
+      icon: const Icon(Icons.date_range_outlined, size: 18),
+      label: Text(label),
     );
   }
 

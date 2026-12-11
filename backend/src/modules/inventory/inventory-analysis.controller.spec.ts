@@ -58,7 +58,7 @@ describe("inventory report grants", () => {
       totals: { value: "25.0000" },
     })),
   };
-  const controller = new InventoryAnalysisController(service as never);
+  (service as Record<string, unknown>).runAll = (service as unknown as { run: unknown }).run;  const controller = new InventoryAnalysisController(service as never);
   const user = (
     warehouseAccess: ReturnType<typeof grant>[] | undefined = [grant(whA)],
     overrides: Partial<AuthUser> = {},
@@ -370,6 +370,7 @@ describe("the CSV export file itself", () => {
         ],
       })),
     };
+    (csvService as Record<string, unknown>).runAll = (csvService as unknown as { run: unknown }).run;
     const csvController = new InventoryAnalysisController(csvService as never);
     const csvUser: AuthUser = {
       companyId: "company-1",

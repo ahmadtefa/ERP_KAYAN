@@ -17,8 +17,22 @@ export interface ReportFilter {
   itemId?: string;
   categoryId?: string;
   days?: number;
+  /// How many movements a card may show.
   limit?: number;
+  /// Which page of a list report the caller wants, and how wide it is. A card
+  /// ignores both: its rows are a running balance, and a page cut out of the
+  /// middle would carry a closing figure that belongs to another page.
+  page?: number;
+  pageSize?: number;
 }
+
+/// The reports whose rows are one item's running balance rather than a list of
+/// records. They are read whole, and they say so when they are cut.
+const CARD_REPORTS = new Set(['item-card', 'item-movement']);
+
+/// The widest page the server will send, so a caller cannot ask for the whole
+/// table back and freeze the screen it was trying to protect.
+const MAX_PAGE_SIZE = 500;
 
 /// The reports a warehouse manager asks for, answered from the books.
 ///
@@ -42,8 +56,10 @@ export class InventoryAnalysisService {
   catalogue() {
     return {
       reports: [
-        { slug: 'item-card', titleEn: 'Item card', titleAr: 'بطاقة الصنف', filters: ['itemId', 'warehouseId', 'from', 'to'] },
-        { slug: 'item-movement', titleEn: 'Item movement', titleAr: 'حركة الصنف', filters: ['itemId', 'warehouseId', 'from', 'to'] },
+        // A card is one item's running balance: it cannot answer without the
+        // item, and the screen must ask for one before it calls.
+        { slug: 'item-card', titleEn: 'Item card', titleAr: 'بطاقة الصنف', filters: ['itemId', 'warehouseId', 'from', 'to'], requires: ['itemId'] },
+        { slug: 'item-movement', titleEn: 'Item movement', titleAr: 'حركة الصنف', filters: ['itemId', 'warehouseId', 'from', 'to'], requires: ['itemId'] },
         { slug: 'balance-by-warehouse', titleEn: 'Balance by warehouse', titleAr: 'الرصيد حسب المخزن', filters: ['warehouseId', 'itemId', 'categoryId'] },
         { slug: 'balance-by-branch', titleEn: 'Balance by branch', titleAr: 'الرصيد حسب الفرع', filters: ['branchId', 'itemId'] },
         { slug: 'valuation-by-warehouse', titleEn: 'Valuation by warehouse', titleAr: 'تقييم المخزون لكل مخزن', filters: ['warehouseId'] },
@@ -67,7 +83,46 @@ export class InventoryAnalysisService {
     };
   }
 
+  /// Every list report answers one page at a time.
+  ///
+  /// The shop has thousands of items, and a report that sends all of them makes
+  /// the screen build thousands of rows at once - seconds of frozen window for
+  /// a table the person reads one screenful of. The figures above the table are
+  /// computed over the whole report before the page is cut, so a total never
+  /// means "the total of this page".
   async run(slug: string, companyId: string, filter: ReportFilter, scope: WarehouseScope = null) {
+    const report = await this.dispatch(slug, companyId, filter, scope);
+    return this.page(slug, report, filter);
+  }
+
+  /// The whole report, with no page cut. The CSV export needs every row the
+  /// report can answer, and a caller that wants a page asks through run().
+  async runAll(slug: string, companyId: string, filter: ReportFilter, scope: WarehouseScope = null) {
+    return this.dispatch(slug, companyId, filter, scope);
+  }
+
+  private page(slug: string, report: unknown, filter: ReportFilter): unknown {
+    const rows = (report as { rows?: unknown } | null)?.rows;
+    if (CARD_REPORTS.has(slug) || !Array.isArray(rows)) return report;
+    const requested = filter.pageSize;
+    // No page asked for means the whole report, which is what the report's own
+    // tests and the export read. The HTTP API always names a page.
+    if (requested === undefined || !Number.isFinite(requested) || requested <= 0) return report;
+    const pageSize = Math.min(Math.floor(requested), MAX_PAGE_SIZE);
+    const page = filter.page !== undefined && Number.isFinite(filter.page) && filter.page > 0 ? Math.floor(filter.page) : 1;
+    const total = rows.length;
+    const start = (page - 1) * pageSize;
+    return {
+      ...(report as Record<string, unknown>),
+      rows: rows.slice(start, start + pageSize),
+      total,
+      page,
+      pageSize,
+      hasMore: start + pageSize < total,
+    };
+  }
+
+  private async dispatch(slug: string, companyId: string, filter: ReportFilter, scope: WarehouseScope) {
     switch (slug) {
       case 'item-card':
         return this.itemCard(companyId, filter, scope);

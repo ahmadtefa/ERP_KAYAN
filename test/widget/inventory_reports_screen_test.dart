@@ -165,7 +165,8 @@ void main() {
   testWidgets('the totals the report returns are shown', (tester) async {
     await pump(tester, _ReportsApi());
     expect(find.textContaining('Quantity: 132.5'), findsOneWidget);
-    expect(find.text('2 rows'), findsOneWidget);
+    // The line names how many rows are on screen out of how many exist.
+    expect(find.text('2 of 2 rows'), findsOneWidget);
   });
 
   testWidgets('choosing another report asks for that one', (tester) async {
@@ -232,18 +233,20 @@ void main() {
     await tester.tap(find.widgetWithText(CheckboxListTile, 'BR2 · Second store'));
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
-    expect(api.reportQueries.last, {'warehouseIds': 'wh-1'});
+    expect(api.reportQueries.last, {'warehouseIds': 'wh-1', 'page': 1, 'pageSize': 50});
     await tester.tap(find.text('Warehouses: 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(CheckboxListTile, 'BR2 · Second store'));
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(api.reportQueries.last, {'warehouseIds': 'wh-1'});
+    expect(api.reportQueries.last, {'warehouseIds': 'wh-1', 'page': 1, 'pageSize': 50});
     await tester.tap(find.text('Warehouses: 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('All assigned'));
     await tester.pumpAndSettle();
-    expect(api.reportQueries.last, isNull);
+    // Clearing the warehouse filter still asks for the page: the page is the
+    // shape of every report request, not a filter.
+    expect(api.reportQueries.last, {'page': 1, 'pageSize': 50});
   });
 
   testWidgets('Arabic reads the Arabic titles and mirrors', (tester) async {

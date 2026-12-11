@@ -83,7 +83,7 @@ export class InventoryAnalysisController {
     if (!user.isSuperAdmin && !user.permissions.includes('inventory.export')) {
       throw new ForbiddenException({ code: 'INVENTORY_EXPORT_PERMISSION', message: 'Missing permission: inventory.export' });
     }
-    const report = await this.run(user, slug, query);
+    const report = await this.runAll(user, slug, query);
     const rows =
       (report as { rows?: Array<Record<string, unknown>> }).rows ?? [];
     // The column list is every key any row carries, in first-seen order: a
@@ -124,6 +124,22 @@ export class InventoryAnalysisController {
     @Param("slug") slug: string,
     @Query() query: InventoryReportQuery,
   ) {
+    const { filter, scope, access } = this.scopeOf(user, slug, query);
+    // The API always names a page. A report that sends every item makes the
+    // screen build every row at once, and the shop has thousands of them.
+    filter.page = Number(query.page ?? 1) || 1;
+    filter.pageSize = Number(query.pageSize ?? 50) || 50;
+    return this.answer(user, slug, filter, scope, access, false);
+  }
+
+  /// The same report with no page cut, for the CSV file: an export that wrote
+  /// only the rows on screen would be a smaller report than the one asked for.
+  private runAll(user: AuthUser, slug: string, query: InventoryReportQuery) {
+    const { filter, scope, access } = this.scopeOf(user, slug, query);
+    return this.answer(user, slug, filter, scope, access, true);
+  }
+
+  private scopeOf(user: AuthUser, slug: string, query: InventoryReportQuery) {
     this.assertReportPermission(user, slug);
     const access = resolveInventoryReportAccess(user, query);
     assertWarehouseReportSupported(slug, access);
@@ -144,10 +160,23 @@ export class InventoryAnalysisController {
     }
 
     const scope = access.branchId ? [access.branchId] : warehouseScopeOf(user);
+    return { filter, scope, access };
+  }
+
+  private answer(
+    user: AuthUser,
+    slug: string,
+    filter: ReportFilter,
+    scope: ReturnType<typeof warehouseScopeOf>,
+    access: ReturnType<typeof resolveInventoryReportAccess>,
+    whole: boolean,
+  ) {
     // Redaction makes the shape vary by permission, so the public return type
     // stays the service's report type rather than the narrowed redacted one.
-    return this.service
-      .run(slug, user.companyId, filter, scope)
+    const answer = whole
+      ? this.service.runAll(slug, user.companyId, filter, scope)
+      : this.service.run(slug, user.companyId, filter, scope);
+    return answer
       .then((report): unknown => {
         // The report figures are named per report, so the report-specific
         // names join the shared redaction sets instead of a second recursive

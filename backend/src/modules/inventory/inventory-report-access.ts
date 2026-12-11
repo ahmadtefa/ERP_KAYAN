@@ -17,7 +17,13 @@ export interface InventoryReportQuery {
   itemId?: string;
   categoryId?: string;
   days?: string;
+  /// How many movements a card may show. Its own cap, not the page size.
   limit?: string;
+  /// Which page of a list report the screen is reading. A card ignores these:
+  /// its rows are a running balance, and a balance cut in the middle would
+  /// report a closing figure that belongs to another page.
+  page?: string;
+  pageSize?: string;
 }
 
 export interface InventoryReportAccess {
