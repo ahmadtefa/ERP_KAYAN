@@ -90,7 +90,7 @@ const vmReady =
     await draftInvoice(1, 1200);
     const hidden = await service.post(COMPANY, CREATOR, inv(1), true, undefined, { mayDiscloseBalance: false }).catch((e: any) => e);
     expect(hidden.getStatus?.()).toBe(409);
-    expect(hidden.response).toEqual({ code: 'CUSTOMER_CREDIT_LIMIT_EXCEEDED', message: 'This invoice needs credit approval before it can be posted.' });
+    expect(hidden.response).toEqual({ code: 'CUSTOMER_CREDIT_LIMIT_EXCEEDED', message: 'الفاتورة محتاجة موافقة على حد الائتمان قبل الترحيل. الفاتورة لسه مسودة. / This invoice needs credit approval before it can be posted.' });
     const shown = await service.post(COMPANY, CREATOR, inv(1), true, undefined, { mayDiscloseBalance: true }).catch((e: any) => e);
     expect(shown.response.projectedBalance).toBe('1200.0000');
     expect(await status(inv(1))).toBe('DRAFT');

@@ -186,7 +186,7 @@ const ready =
     expect(fm.json.projectedBalance).toBeUndefined();
     const poster = await call('poster', 'POST', `/sales/invoices/${INV_A}/post`, {}); // no card permission, no aggregate role
     expect(poster.status).toBe(409);
-    expect(poster.json).toMatchObject({ errorCode: 'CUSTOMER_CREDIT_LIMIT_EXCEEDED', message: 'This invoice needs credit approval before it can be posted.' });
+    expect(poster.json).toMatchObject({ errorCode: 'CUSTOMER_CREDIT_LIMIT_EXCEEDED', message: 'الفاتورة محتاجة موافقة على حد الائتمان قبل الترحيل. الفاتورة لسه مسودة. / This invoice needs credit approval before it can be posted.' });
     expect(poster.json.projectedBalance).toBeUndefined();
     expect(JSON.stringify(poster.json)).not.toMatch(/1200|1000/);
     const branchA = await call('branchA', 'POST', `/sales/invoices/${INV_A}/post`, {}); // branch-limited FM: has everything, still no figures

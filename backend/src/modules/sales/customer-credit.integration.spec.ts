@@ -102,7 +102,7 @@ const vmReady =
     await run(`UPDATE sales_invoices SET "createdBy"='${CREATOR}' WHERE id='${draft(7)}'`);
     // without permission to read the card the failure is confidential
     const hidden = await prisma.$transaction((tx: any) => credit.assertCanPost(tx, COMPANY, draft(7), false)).catch((e: any) => e);
-    expect(hidden.response).toEqual({ code: 'CUSTOMER_CREDIT_LIMIT_EXCEEDED', message: 'This invoice needs credit approval before it can be posted.' });
+    expect(hidden.response).toEqual({ code: 'CUSTOMER_CREDIT_LIMIT_EXCEEDED', message: 'الفاتورة محتاجة موافقة على حد الائتمان قبل الترحيل. الفاتورة لسه مسودة. / This invoice needs credit approval before it can be posted.' });
     const shown = await prisma.$transaction((tx: any) => credit.assertCanPost(tx, COMPANY, draft(7), true)).catch((e: any) => e);
     expect(shown.response.currentBalance).toBeDefined();
     // the creator cannot sign for it; an approver outside the branch scope cannot see it

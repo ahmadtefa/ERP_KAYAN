@@ -185,7 +185,7 @@ const vmReady =
       const e: any = await post(id(4), false).catch((x: any) => x);
       expect(e.response).toEqual({
         code: 'CUSTOMER_PAYMENT_TERM_EXCEEDED',
-        message: 'This customer is past the agreed payment period. The invoice needs approval before it can be posted.',
+        message: 'العميل عدّى مدة السداد المتفق عليها. الفاتورة محتاجة موافقة قبل الترحيل، ولسه مسودة. / This customer is past the agreed payment period. The invoice needs approval before it can be posted.',
       });
     });
 
