@@ -60,7 +60,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     if (!token) {
-      throw new UnauthorizedException('Missing bearer token');
+      throw new UnauthorizedException('مفيش جلسة دخول على الطلب ده. سجّل الدخول من جديد. / 'Missing bearer token');
     }
 
     let payload: {
@@ -78,13 +78,13 @@ export class JwtAuthGuard implements CanActivate {
       });
     } catch {
       // Never echo the underlying JWT error: it leaks library internals.
-      throw new UnauthorizedException('Invalid or expired token');
+      throw new UnauthorizedException('الجلسة غير صالحة أو انتهت. سجّل الدخول من جديد. / 'Invalid or expired token');
     }
 
     // A download ticket is a navigation credential, not a session: it may be
     // used only where the route opted in, and never as a bearer token.
     if (fromQueryCredential && payload.typ !== DOWNLOAD_TICKET_TYPE) {
-      throw new UnauthorizedException('A ticket is required for this address');
+      throw new UnauthorizedException('الرابط ده محتاج تصريح تنزيل صالح. افتحه من البرنامج من جديد. / 'A ticket is required for this address');
     }
     if (!fromQueryCredential && payload.typ === DOWNLOAD_TICKET_TYPE) {
       throw new UnauthorizedException({ code: 'AUTH_TICKET_NOT_BEARER', message: 'A download ticket cannot be used as a bearer token' });

@@ -34,7 +34,7 @@ export function nextChequeStatus(direction: ChequeDirection, status: ChequeStatu
   const move = MOVES[direction][action];
   if (!move || !move.from.includes(status)) {
     throw new ChequeMoveError(
-      `A ${direction === 'RECEIVED' ? 'received' : 'issued'} cheque that is ${status.toLowerCase()} cannot be ${verb(action)}`,
+      `الشيك في الحالة دي ميقدرش ينفّذ الحركة دي. راجع حالة الشيك وحدّث الشاشة وجرّب تاني. لم يتغير شيء. / A ${direction === 'RECEIVED' ? 'received' : 'issued'} cheque that is ${status.toLowerCase()} cannot be ${verb(action)}``A ${direction === 'RECEIVED' ? 'received' : 'issued'} cheque that is ${status.toLowerCase()} cannot be ${verb(action)}`,
     );
   }
   return move.to;

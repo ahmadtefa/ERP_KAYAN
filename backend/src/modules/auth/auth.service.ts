@@ -412,7 +412,7 @@ export class AuthService {
     });
 
     if (!stored || stored.expiresAt < new Date()) {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthorizedException('الجلسة انتهت أو مش صالحة. سجّل الدخول من جديد. / 'Invalid or expired refresh token');
     }
     // Grace window for a lost answer. A refresh that succeeded on the server
     // but whose reply never reached the program (a bad network connection)
@@ -425,7 +425,7 @@ export class AuthService {
     if (stored.revokedAt) {
       const sinceRotation = Date.now() - new Date(stored.revokedAt).getTime();
       if (sinceRotation > refreshGraceSeconds() * 1000 || typeof this.prisma.refreshToken.findFirst !== 'function') {
-        throw new UnauthorizedException('Invalid or expired refresh token');
+        throw new UnauthorizedException('الجلسة انتهت أو مش صالحة. سجّل الدخول من جديد. / 'Invalid or expired refresh token');
       }
       const successor = await this.prisma.refreshToken.findFirst({
         where: {
@@ -436,7 +436,7 @@ export class AuthService {
         },
         select: { id: true },
       });
-      if (!successor) throw new UnauthorizedException('Invalid or expired refresh token');
+      if (!successor) throw new UnauthorizedException('الجلسة انتهت أو مش صالحة. سجّل الدخول من جديد. / 'Invalid or expired refresh token');
       withinGrace = true;
     }
 
@@ -463,7 +463,7 @@ export class AuthService {
         data: { revokedAt: new Date() },
       });
       if (rotation.count !== 1) {
-        throw new UnauthorizedException('Invalid or expired refresh token');
+        throw new UnauthorizedException('الجلسة انتهت أو مش صالحة. سجّل الدخول من جديد. / 'Invalid or expired refresh token');
       }
     }
     const effective = resolveEffectivePermissions(

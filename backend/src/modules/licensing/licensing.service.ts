@@ -824,7 +824,7 @@ export class LicensingService implements OnModuleInit {
     if (payload.type !== expected) {
       throw new ForbiddenException({
         detail:
-          `This is a ${describeType(payload.type)} key, and this screen applies ` +
+          `المفتاح ده نوعه مختلف عن الشاشة اللي بتستخدمها. استخدم الشاشة المطابقة لنوع المفتاح. لم يتغير شيء. / This is a ${describeType(payload.type)} key, and this screen applies ` +
           `${describeType(expected)} keys. Use the matching screen.`,
         code: 'LICENSE_KEY_WRONG_TYPE',
       });
@@ -835,7 +835,7 @@ export class LicensingService implements OnModuleInit {
     if (issuedAt.getTime() > now.getTime() + 86_400_000) {
       throw new ForbiddenException({
         detail:
-          'This key is dated in the future relative to this computer. Check the date and time of the machine, then try again.',
+          'تاريخ المفتاح بعد تاريخ الجهاز. صحّح تاريخ ووقت الجهاز ثم جرّب تاني. لم يتغير شيء. / This key is dated in the future relative to this computer. Check the date and time of the machine, then try again.',
         code: 'LICENSE_KEY_FUTURE',
       });
     }
@@ -845,7 +845,7 @@ export class LicensingService implements OnModuleInit {
     // A separately signed transfer to this machine remains the repair path.
     if (existing && existing.machineId !== this.machineId() && payload.type !== 'TRANSFER') {
       throw new ForbiddenException({
-        detail: 'This licence belongs to a different computer. Preserve the data and request an authorised transfer.',
+        detail: 'المفتاح ده لجهاز تاني. احفظ البيانات واطلب نقل ترخيص معتمد من المورّد. لم يتغير شيء. / This licence belongs to a different computer. Preserve the data and request an authorised transfer.',
         code: 'LICENSE_KEY_WRONG_MACHINE',
       });
     }
@@ -858,7 +858,7 @@ export class LicensingService implements OnModuleInit {
     if (replay) {
       throw new ForbiddenException({
         detail:
-          'This key was already used on this installation. A key is spent once it has been applied; ask the supplier for a new one.',
+          'المفتاح ده استُخدم قبل كده على التركيب ده. المفتاح بيتصرف مرة واحدة، اطلب من المورّد مفتاحًا جديدًا. / This key was already used on this installation. A key is spent once it has been applied; ask the supplier for a new one.',
         code: 'LICENSE_KEY_ALREADY_USED',
       });
     }
@@ -867,7 +867,7 @@ export class LicensingService implements OnModuleInit {
     if (this.store.current.appliedKeys.includes(payload.keyId)) {
       throw new ForbiddenException({
         detail:
-          'This key was already used on this installation. A key is spent once it has been applied; ask the supplier for a new one.',
+          'المفتاح ده استُخدم قبل كده على التركيب ده. المفتاح بيتصرف مرة واحدة، اطلب من المورّد مفتاحًا جديدًا. / This key was already used on this installation. A key is spent once it has been applied; ask the supplier for a new one.',
         code: 'LICENSE_KEY_ALREADY_USED',
       });
     }
@@ -876,7 +876,7 @@ export class LicensingService implements OnModuleInit {
       if (payload.machineId !== this.machineId()) {
         throw new ForbiddenException({
           detail:
-            'This key was issued for a different computer. Send the supplier the activation code shown on this screen so a key for this machine can be issued.',
+            'المفتاح صادر لجهاز تاني. ابعت للمورّد كود التفعيل اللي على الشاشة عشان يصدر مفتاحًا لجهازك. / This key was issued for a different computer. Send the supplier the activation code shown on this screen so a key for this machine can be issued.',
           code: 'LICENSE_KEY_WRONG_MACHINE',
         });
       }
@@ -885,7 +885,7 @@ export class LicensingService implements OnModuleInit {
       if (existing.licenseId !== payload.licenseId) {
         throw new ForbiddenException({
           detail:
-            'This key belongs to a different licence from the one installed on this computer.',
+            'المفتاح ده بيخص ترخيصًا غير المركّب على الجهاز. راجع الترخيص الحالي واطلب المفتاح الصحيح. لم يتغير شيء. / This key belongs to a different licence from the one installed on this computer.',
           code: 'LICENSE_KEY_WRONG_LICENSE',
         });
       }
@@ -896,7 +896,7 @@ export class LicensingService implements OnModuleInit {
     if (payload.type === 'ACTIVATION' && existing) {
       throw new ForbiddenException({
         detail:
-          'This computer already holds a licence. Use a renewal key to extend it or a seat key to raise the limit; a second activation key would replace nothing.',
+          'الجهاز عليه ترخيص بالفعل. للتجديد استخدم مفتاح تجديد، ولزيادة المقاعد مفتاح مقاعد، ومفتاح التفعيل التاني مش بيتقبل. / This computer already holds a licence. Use a renewal key to extend it or a seat key to raise the limit; a second activation key would replace nothing.',
         code: 'LICENSE_ALREADY_ACTIVE',
       });
     }
@@ -912,7 +912,7 @@ export class LicensingService implements OnModuleInit {
     ) {
       throw new ForbiddenException({
         detail:
-          'There is no licence on this computer to change. Apply a new activation key first.',
+          'مفيش ترخيص على الجهاز يتعدّل. طبّق مفتاح تفعيل جديد الأول. / There is no licence on this computer to change. Apply a new activation key first.',
         code: 'LICENSE_NOT_INSTALLED',
       });
     }
@@ -1067,7 +1067,7 @@ export class LicensingService implements OnModuleInit {
     if (seatLimit > 0 && seatLimit < used) {
       throw new ForbiddenException({
         detail:
-          `This key would set the seat limit to ${seatLimit}, but ${used} account(s) ` +
+          `المفتاح ده بيحدد المقاعد بعدد أقل من المستخدمين الموجودين. قلّل الحسابات المستخدمة أو اطلب مفتاحًا بعدد مقاعد أكبر. لم يتغير شيء. / This key would set the seat limit to ${seatLimit}, but ${used} account(s) ` +
           'are already in use and a removed account never returns its seat. ' +
           'Ask the supplier for a key that covers at least that many.',
         code: 'LICENSE_SEATS_BELOW_USED',
@@ -1172,7 +1172,7 @@ export class LicensingService implements OnModuleInit {
     if (limit < used) {
       throw new ForbiddenException({
         detail:
-          `This key would set the seat limit to ${limit}, but ${used} account(s) ` +
+          `المفتاح ده بيحدد المقاعد بعدد أقل من المستخدمين الموجودين. قلّل الحسابات المستخدمة أو اطلب مفتاحًا بعدد مقاعد أكبر. لم يتغير شيء. / This key would set the seat limit to ${limit}, but ${used} account(s) ` +
           'are already in use and a removed account never returns its seat. ' +
           'Ask the supplier for a key that covers at least that many.',
         code: 'LICENSE_SEATS_BELOW_USED',
@@ -1206,7 +1206,7 @@ export class LicensingService implements OnModuleInit {
     if (state.seatLimit < used) {
       throw new ForbiddenException({
         detail:
-          `The licence being moved records ${state.seatLimit} seat(s), but this ` +
+          `الترخيص المنقول مسجّل بعدد مقاعد أقل من المستخدمين على التركيب ده. راجع المقاعد قبل النقل. لم يتغير شيء. / The licence being moved records ${state.seatLimit} seat(s), but this ` +
           `installation already holds ${used} account(s). Ask the supplier for a ` +
           'seat key for the new machine before transferring.',
         code: 'LICENSE_SEATS_BELOW_USED',
@@ -1311,7 +1311,7 @@ export class LicensingService implements OnModuleInit {
     if (!(await this.isOtherCompanyLicence(tx, row))) this.assertLicenseIdentity(row?.licenseId);
     if (this.isEnforced() && row && row.machineId !== this.machineId()) {
       throw new ForbiddenException({
-        detail: 'This licence belongs to a different computer. Preserve the data and request an authorised transfer.',
+        detail: 'المفتاح ده لجهاز تاني. احفظ البيانات واطلب نقل ترخيص معتمد من المورّد. لم يتغير شيء. / This licence belongs to a different computer. Preserve the data and request an authorised transfer.',
         code: 'LICENSE_KEY_WRONG_MACHINE',
       });
     }
@@ -1356,7 +1356,7 @@ export class LicensingService implements OnModuleInit {
     if (limit > 0 && used >= limit) {
       throw new ForbiddenException({
         detail:
-          `This licence allows ${limit} user account(s) and all of them are in use. ` +
+          `الترخيص ده بيسمح بعدد حسابات أقل من المستخدمين الحاليين. عطّل أو احذف حسابًا قبل الترقية. لم يتغير شيء. / This licence allows ${limit} user account(s) and all of them are in use. ` +
           'Deleting or deactivating an account does not return its seat. Ask the ' +
           'supplier for a seat-increase key, then apply it on the licence screen.',
         code: 'LICENSE_SEATS_EXHAUSTED',
@@ -1670,7 +1670,7 @@ export class LicensingService implements OnModuleInit {
         });
         if (result.count !== 1) {
           throw new ForbiddenException({
-            detail: 'The licence changed during reconciliation. Check its current state and retry.',
+            detail: 'الترخيص اتغير أثناء المطابقة. راجع حالته الحالية وجرّب تاني. / The licence changed during reconciliation. Check its current state and retry.',
             code: 'LICENSE_RECONCILE_STALE',
           });
         }
@@ -1733,7 +1733,7 @@ export class LicensingService implements OnModuleInit {
     }
     if (row.machineId !== this.machineId()) {
       throw new ForbiddenException({
-        detail: 'This licence belongs to a different computer. Preserve the data and request an authorised transfer.',
+        detail: 'المفتاح ده لجهاز تاني. احفظ البيانات واطلب نقل ترخيص معتمد من المورّد. لم يتغير شيء. / This licence belongs to a different computer. Preserve the data and request an authorised transfer.',
         code: 'LICENSE_KEY_WRONG_MACHINE',
       });
     }
@@ -1744,7 +1744,7 @@ export class LicensingService implements OnModuleInit {
     if (lastSeen && now.getTime() < lastSeen.getTime() - CLOCK_WARN_MS) {
       throw new ForbiddenException({
         detail:
-          'The system date is still earlier than the last recorded run. Correct the date and time of this computer first, then confirm again.',
+          'تاريخ النظام لسه قبل آخر تشغيل مسجل. صحّح تاريخ ووقت الجهاز ثم جرّب تاني. / The system date is still earlier than the last recorded run. Correct the date and time of this computer first, then confirm again.',
         code: 'LICENSE_CLOCK_STILL_BEHIND',
       });
     }
