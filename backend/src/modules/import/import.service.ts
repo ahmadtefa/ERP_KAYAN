@@ -687,7 +687,7 @@ export class ImportService {
         !(codeField.aliases ?? []).some((alias) => headerKeys.includes(alias))) {
       throw new BadRequestException(
         headerKeys.length === 0
-          ? { code: 'IMPORT_NO_HEADERS', message: 'الملف مفيهوش عناوين أعمدة مقروءة. ابدأ من القالب اللي على الشاشة. لم يُحفظ شيء. / 'The file has no readable column headers. Start from the template on this screen.' }
+          ? { code: 'IMPORT_NO_HEADERS', message: 'الملف مفيهوش عناوين أعمدة مقروءة. ابدأ من القالب اللي على الشاشة. لم يُحفظ شيء. / The file has no readable column headers. Start from the template on this screen.' }
           : {
               code: 'IMPORT_NO_CODE_COLUMN',
               message: `The file has no "${codeField.labelEn}" column. Add one (or use the template) - without it a row cannot be matched to a record.`,
