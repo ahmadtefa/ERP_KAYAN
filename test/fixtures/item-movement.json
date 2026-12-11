@@ -1,0 +1,49 @@
+{
+  "slug": "item-movement",
+  "truncated": false,
+  "rows": [
+    {
+      "date": "2026-12-03T00:00:00.000Z",
+      "itemCode": "I-1",
+      "itemNameEn": "Moved",
+      "itemNameAr": "متحرك",
+      "warehouse": "W",
+      "direction": "IN",
+      "quantity": "6.0000",
+      "unitCost": "60.0000",
+      "costEstimated": false,
+      "value": "360.0000",
+      "reference": "PI-2",
+      "type": "PURCHASE_INVOICE"
+    },
+    {
+      "date": "2026-12-02T00:00:00.000Z",
+      "itemCode": "I-1",
+      "itemNameEn": "Moved",
+      "itemNameAr": "متحرك",
+      "warehouse": "W",
+      "direction": "OUT",
+      "quantity": "4.0000",
+      "unitCost": "60.0000",
+      "costEstimated": false,
+      "value": "240.0000",
+      "reference": "SI-1",
+      "type": "SALES_INVOICE"
+    },
+    {
+      "date": "2026-12-01T00:00:00.000Z",
+      "itemCode": "I-1",
+      "itemNameEn": "Moved",
+      "itemNameAr": "متحرك",
+      "warehouse": "W",
+      "direction": "IN",
+      "quantity": "10.0000",
+      "unitCost": "60.0000",
+      "costEstimated": false,
+      "value": "600.0000",
+      "reference": "PI-1",
+      "type": "PURCHASE_INVOICE"
+    }
+  ],
+  "rowCount": 3
+}

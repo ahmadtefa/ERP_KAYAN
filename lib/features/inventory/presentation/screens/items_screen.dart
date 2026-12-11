@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../operations/ops_auto_create.dart';
 
@@ -20,6 +21,7 @@ import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/form_sheet.dart';
 import '../../../../shared/widgets/load_more_bar.dart';
 import '../../../../shared/widgets/records_table.dart';
+import 'inventory_reports_screen.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../accounting/presentation/screens/journal_entries_screen.dart';
@@ -1202,6 +1204,27 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               ),
             ],
             actions: (row) => [
+              // The item's own report, on the item that was pressed. Reading a
+              // card is the question a person asks while looking at the item,
+              // not a separate trip to the reports screen to find it again.
+              IconButton(
+                tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'بطاقة الصنف'
+                    : 'Item card',
+                icon: const Icon(Icons.receipt_long_outlined, size: 20),
+                onPressed: () => context.push(
+                  itemReportRoute('item-card', text(row, 'id')),
+                ),
+              ),
+              IconButton(
+                tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'حركة الصنف'
+                    : 'Item movement',
+                icon: const Icon(Icons.timeline_outlined, size: 20),
+                onPressed: () => context.push(
+                  itemReportRoute('item-movement', text(row, 'id')),
+                ),
+              ),
               if (canReadLocations)
                 IconButton(
                   tooltip: Localizations.localeOf(context).languageCode == 'ar'

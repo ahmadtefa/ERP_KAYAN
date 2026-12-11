@@ -51,11 +51,19 @@ const _pageSize = 50;
 
 /// One report's first page, keyed by slug so switching reports does not show the
 /// previous report's rows while the new one loads.
-final _reportProvider = FutureProvider.family<Json, String>((ref, slug) async {
-  final query = ref.watch(_reportFilterProvider);
+final _reportProvider =
+    FutureProvider.family<Json, ({String slug, String? itemId})>((ref, key) async {
+  final filter = ref.watch(_reportFilterProvider);
   return ref.read(apiClientProvider).get(
-    '/inventory/reports/$slug',
-    query: {...query, 'page': 1, 'pageSize': _pageSize},
+    '/inventory/reports/${key.slug}',
+    query: {
+      ...filter,
+      // A card opened from the item itself carries that item until the person
+      // chooses another one here.
+      'itemId': filter['itemId'] ?? key.itemId,
+      'page': 1,
+      'pageSize': _pageSize,
+    }..removeWhere((_, value) => value == null),
   );
 });
 
@@ -93,10 +101,25 @@ class _SelectedReport extends Notifier<String?> {
 final _selectedReportProvider =
     NotifierProvider<_SelectedReport, String?>(_SelectedReport.new);
 
+/// The route an item's own card and movement report live at.
+///
+/// The item screen opens the report on the item it was pressed on, so the
+/// person never has to find that item again in a picker.
+String itemReportRoute(String slug, String itemId) =>
+    '/inventory/reports?report=$slug&itemId=${Uri.encodeQueryComponent(itemId)}';
+
 class InventoryReportsScreen extends ConsumerStatefulWidget {
-  const InventoryReportsScreen({super.key, this.initialReportSlug});
+  const InventoryReportsScreen({
+    super.key,
+    this.initialReportSlug,
+    this.initialItemId,
+  });
 
   final String? initialReportSlug;
+
+  /// The item the report was opened on, when it was opened from the item
+  /// itself. Null leaves the report to the screen's own picker.
+  final String? initialItemId;
 
   @override
   ConsumerState<InventoryReportsScreen> createState() =>
@@ -131,7 +154,12 @@ class _InventoryReportsScreenState
       final key = _filterKey;
       final page = await ref.read(apiClientProvider).get(
         '/inventory/reports/$slug',
-        query: {...filter, 'page': next, 'pageSize': _pageSize},
+        query: {
+          ...filter,
+          'itemId': filter['itemId'] ?? widget.initialItemId,
+          'page': next,
+          'pageSize': _pageSize,
+        }..removeWhere((_, value) => value == null),
       );
       final rows = (page['rows'] is List)
           ? (page['rows'] as List)
@@ -147,15 +175,6 @@ class _InventoryReportsScreenState
       });
     } finally {
       if (mounted) setState(() => _loadingMore = false);
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    final initial = widget.initialReportSlug;
-    if (initial != null && initial.isNotEmpty) {
-      ref.read(_selectedReportProvider.notifier).select(initial);
     }
   }
 
@@ -202,8 +221,14 @@ class _InventoryReportsScreenState
             (row) => (row['requires'] as List? ?? const []).isEmpty,
             orElse: () => reports.first,
           );
+          // A report named by the route (the item screen opens one) is the
+          // starting point; the list takes over as soon as one is pressed.
+          final routed = widget.initialReportSlug;
           final selected =
-              ref.watch(_selectedReportProvider) ?? text(runnable, 'slug');
+              ref.watch(_selectedReportProvider) ??
+              (routed != null && routed.isNotEmpty
+                  ? routed
+                  : text(runnable, 'slug'));
           final report = reports.firstWhere(
             (row) => text(row, 'slug') == selected,
             orElse: () => reports.first,
@@ -239,13 +264,17 @@ class _InventoryReportsScreenState
 
   Widget _result(Json report) {
     final slug = text(report, 'slug');
-    final async = ref.watch(_reportProvider(slug));
+    final async = ref.watch(
+      _reportProvider((slug: slug, itemId: widget.initialItemId)),
+    );
     final mayExport =
         ref.watch(currentUserProvider)?.can('inventory.export') ?? false;
 
     return AsyncStateView<Json>(
       value: async,
-      onRetry: () => ref.invalidate(_reportProvider(slug)),
+      onRetry: () => ref.invalidate(
+        _reportProvider((slug: slug, itemId: widget.initialItemId)),
+      ),
       data: (data) {
         final first = (data['rows'] is List)
             ? (data['rows'] as List)
@@ -339,7 +368,8 @@ class _InventoryReportsScreenState
   /// screen asks for one instead of sending a request that cannot be answered.
   Widget _itemFilter(String slug) {
     final filter = ref.watch(_reportFilterProvider);
-    final chosen = asString(filter['itemId']) ?? '';
+    final chosen =
+        asString(filter['itemId']) ?? widget.initialItemId ?? '';
     final label = chosen.isEmpty
         ? (_arabic ? 'اختر صنفًا' : 'Choose an item')
         : (asString(filter['itemLabel']) ?? chosen);

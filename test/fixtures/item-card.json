@@ -1,0 +1,60 @@
+{
+  "slug": "item-card",
+  "opening": {
+    "quantity": "0.0000",
+    "value": "0.0000"
+  },
+  "closing": {
+    "quantity": "12.0000",
+    "value": "720.0000"
+  },
+  "rows": [
+    {
+      "date": "2026-12-01T00:00:00.000Z",
+      "reference": "PI-1",
+      "type": "PURCHASE_INVOICE",
+      "direction": "IN",
+      "warehouse": "W",
+      "batchNumber": null,
+      "quantityIn": "10.0000",
+      "quantityOut": null,
+      "unitCost": "60.0000",
+      "costEstimated": false,
+      "value": "600.0000",
+      "balanceQuantity": "10.0000",
+      "balanceValue": "600.0000"
+    },
+    {
+      "date": "2026-12-02T00:00:00.000Z",
+      "reference": "SI-1",
+      "type": "SALES_INVOICE",
+      "direction": "OUT",
+      "warehouse": "W",
+      "batchNumber": null,
+      "quantityIn": null,
+      "quantityOut": "4.0000",
+      "unitCost": "60.0000",
+      "costEstimated": false,
+      "value": "-240.0000",
+      "balanceQuantity": "6.0000",
+      "balanceValue": "360.0000"
+    },
+    {
+      "date": "2026-12-03T00:00:00.000Z",
+      "reference": "PI-2",
+      "type": "PURCHASE_INVOICE",
+      "direction": "IN",
+      "warehouse": "W",
+      "batchNumber": null,
+      "quantityIn": "6.0000",
+      "quantityOut": null,
+      "unitCost": "60.0000",
+      "costEstimated": false,
+      "value": "360.0000",
+      "balanceQuantity": "12.0000",
+      "balanceValue": "720.0000"
+    }
+  ],
+  "rowCount": 3,
+  "truncated": false
+}

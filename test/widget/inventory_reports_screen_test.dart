@@ -56,6 +56,13 @@ class _ReportsApi extends ApiClient {
             'titleAr': 'قرب انتهاء الصلاحية',
             'filters': ['days', 'warehouseId'],
           },
+          {
+            'slug': 'item-card',
+            'titleEn': 'Item card',
+            'titleAr': 'بطاقة الصنف',
+            'filters': ['itemId', 'warehouseId', 'from', 'to'],
+            'requires': ['itemId'],
+          },
         ],
       };
     }
@@ -106,6 +113,7 @@ void main() {
       'inventory.stock.read',
       'inventory.export',
     ],
+    Widget screen = const InventoryReportsScreen(),
   }) async {
     tester.view.physicalSize = const Size(1700, 1000);
     tester.view.devicePixelRatio = 1;
@@ -129,7 +137,7 @@ void main() {
           locale: locale,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const Scaffold(body: InventoryReportsScreen()),
+          home: Scaffold(body: screen),
         ),
       ),
     );
@@ -247,6 +255,28 @@ void main() {
     // Clearing the warehouse filter still asks for the page: the page is the
     // shape of every report request, not a filter.
     expect(api.reportQueries.last, {'page': 1, 'pageSize': 50});
+  });
+
+  testWidgets('an item opens its own card: the report is asked for that item', (
+    tester,
+  ) async {
+    // What the item screen's two actions push.
+    expect(
+      itemReportRoute('item-card', 'item-42'),
+      '/inventory/reports?report=item-card&itemId=item-42',
+    );
+    final api = _ReportsApi();
+    await pump(
+      tester,
+      api,
+      screen: const InventoryReportsScreen(
+        initialReportSlug: 'item-card',
+        initialItemId: 'item-42',
+      ),
+    );
+    // The card was asked for, with the item the action named.
+    expect(api.reportCalls.last, '/inventory/reports/item-card');
+    expect(api.reportQueries.last?['itemId'], 'item-42');
   });
 
   testWidgets('Arabic reads the Arabic titles and mirrors', (tester) async {
