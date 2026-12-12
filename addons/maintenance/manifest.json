@@ -1,0 +1,321 @@
+{
+  "id": "maintenance",
+  "nameAr": "الصيانة",
+  "nameEn": "Maintenance",
+  "version": "1.0.0",
+  "pluginApi": 1,
+  "coreMin": "0.1.0",
+  "permissions": [
+    {
+      "code": "plugin.maintenance.devices.read",
+      "nameAr": "عرض الأجهزة",
+      "nameEn": "View devices"
+    },
+    {
+      "code": "plugin.maintenance.devices.manage",
+      "nameAr": "إدارة الأجهزة",
+      "nameEn": "Manage devices"
+    },
+    {
+      "code": "plugin.maintenance.orders.read",
+      "nameAr": "عرض أوامر الصيانة",
+      "nameEn": "View maintenance orders"
+    },
+    {
+      "code": "plugin.maintenance.orders.manage",
+      "nameAr": "إنشاء وتعديل أوامر الصيانة",
+      "nameEn": "Create and edit maintenance orders"
+    },
+    {
+      "code": "plugin.maintenance.stock.move",
+      "nameAr": "صرف القطع ورجوعها للمخزن",
+      "nameEn": "Issue and return spare parts"
+    },
+    {
+      "code": "plugin.maintenance.invoices.issue",
+      "nameAr": "إصدار فاتورة الصيانة",
+      "nameEn": "Issue the maintenance invoice"
+    },
+    {
+      "code": "plugin.maintenance.reports.read",
+      "nameAr": "عرض تقارير الصيانة",
+      "nameEn": "View maintenance reports"
+    }
+  ],
+  "requires": [],
+  "coreCapabilities": ["journal.post", "masterdata.read", "stock.adjust", "sales.invoice.create"],
+  "migrations": ["0001_init.sql"],
+  "screens": [
+    {
+      "id": "orders",
+      "titleAr": "أوامر الصيانة",
+      "type": "list",
+      "endpoint": "orders",
+      "permission": "plugin.maintenance.orders.read",
+      "columns": [
+        { "key": "number", "labelAr": "رقم الأمر" },
+        { "key": "orderDate", "labelAr": "التاريخ", "type": "date" },
+        { "key": "customerName", "labelAr": "العميل" },
+        { "key": "deviceName", "labelAr": "الجهاز" },
+        { "key": "technicianName", "labelAr": "الفني" },
+        { "key": "status", "labelAr": "الحالة", "type": "status", "labels": { "DRAFT": "مسودة", "WAITING_PART": "بانتظار قطعة", "IN_PROGRESS": "تحت التنفيذ", "DELIVERED": "مسلَّم", "CANCELLED": "ملغي" } },
+        { "key": "invoiceTotal", "labelAr": "الفاتورة", "type": "money" },
+        { "key": "profit", "labelAr": "الربح", "type": "money" }
+      ]
+    },
+    {
+      "id": "new-order",
+      "titleAr": "أمر صيانة جديد",
+      "type": "form",
+      "endpoint": "orders",
+      "permission": "plugin.maintenance.orders.manage",
+      "fields": [
+        { "key": "customerId", "labelAr": "العميل", "type": "customer", "required": true },
+        { "key": "deviceName", "labelAr": "الجهاز", "type": "text" },
+        { "key": "serial", "labelAr": "الرقم التسلسلي / IMEI", "type": "text" },
+        { "key": "fault", "labelAr": "العطل", "type": "text", "required": true },
+        { "key": "technicianName", "labelAr": "الفني", "type": "text" },
+        { "key": "taxRate", "labelAr": "نسبة الضريبة %", "type": "number" },
+        { "key": "noParts", "labelAr": "صيانة بدون قطع", "type": "checkbox" },
+        { "key": "orderDate", "labelAr": "التاريخ (YYYY-MM-DD)", "type": "date" },
+        { "key": "notes", "labelAr": "ملاحظات", "type": "text" }
+      ]
+    },
+    {
+      "id": "order-status",
+      "titleAr": "تغيير حالة الأمر",
+      "type": "form",
+      "endpoint": "orders/status",
+      "permission": "plugin.maintenance.orders.manage",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        {
+          "key": "status",
+          "labelAr": "الحالة",
+          "type": "select",
+          "required": true,
+          "options": [
+            { "value": "WAITING_PART", "labelAr": "بانتظار قطعة" },
+            { "value": "IN_PROGRESS", "labelAr": "تحت التنفيذ" },
+            { "value": "DELIVERED", "labelAr": "مسلَّم" },
+            { "value": "CANCELLED", "labelAr": "ملغي" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "add-part",
+      "titleAr": "إضافة قطعة للأمر",
+      "type": "form",
+      "endpoint": "orders/parts",
+      "permission": "plugin.maintenance.orders.manage",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        { "key": "itemId", "labelAr": "الصنف من المخزن", "type": "item", "required": true },
+        { "key": "quantity", "labelAr": "الكمية", "type": "number", "required": true },
+        { "key": "unitPrice", "labelAr": "سعر البيع للوحدة", "type": "money" }
+      ]
+    },
+    {
+      "id": "add-service",
+      "titleAr": "إضافة بند خدمة",
+      "type": "form",
+      "endpoint": "orders/service-lines",
+      "permission": "plugin.maintenance.orders.manage",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        {
+          "key": "kind",
+          "labelAr": "نوع البند",
+          "type": "select",
+          "required": true,
+          "options": [
+            { "value": "INSPECTION", "labelAr": "رسوم كشف / زيارة" },
+            { "value": "LABOR", "labelAr": "أجرة صيانة" },
+            { "value": "DISCOUNT", "labelAr": "خصم" }
+          ]
+        },
+        { "key": "description", "labelAr": "البيان", "type": "text" },
+        { "key": "amount", "labelAr": "المبلغ", "type": "money", "required": true }
+      ]
+    },
+    {
+      "id": "issue-parts",
+      "titleAr": "صرف القطع",
+      "type": "form",
+      "endpoint": "orders/issue-parts",
+      "permission": "plugin.maintenance.stock.move",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true }
+      ]
+    },
+    {
+      "id": "return-parts",
+      "titleAr": "رجوع قطع للمخزن",
+      "type": "form",
+      "endpoint": "orders/return-parts",
+      "permission": "plugin.maintenance.stock.move",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        { "key": "itemId", "labelAr": "الصنف الراجع", "type": "item", "required": true },
+        { "key": "quantity", "labelAr": "الكمية الراجعة", "type": "number", "required": true }
+      ]
+    },
+    {
+      "id": "issue-invoice",
+      "titleAr": "إصدار فاتورة الصيانة",
+      "type": "form",
+      "endpoint": "orders/invoice",
+      "permission": "plugin.maintenance.invoices.issue",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        { "key": "hideParts", "labelAr": "إخفاء تفاصيل القطع في الفاتورة", "type": "checkbox" }
+      ]
+    },
+    {
+      "id": "cancel-order",
+      "titleAr": "إلغاء أمر صيانة",
+      "type": "form",
+      "endpoint": "orders/cancel",
+      "permission": "plugin.maintenance.orders.manage",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
+        { "key": "reason", "labelAr": "سبب الإلغاء", "type": "text", "required": true }
+      ]
+    },
+    {
+      "id": "devices",
+      "titleAr": "الأجهزة",
+      "type": "list",
+      "endpoint": "devices",
+      "permission": "plugin.maintenance.devices.read",
+      "columns": [
+        { "key": "customerName", "labelAr": "العميل" },
+        { "key": "nameAr", "labelAr": "الجهاز" },
+        { "key": "brand", "labelAr": "الماركة" },
+        { "key": "model", "labelAr": "الموديل" },
+        { "key": "serial", "labelAr": "السيريال" },
+        { "key": "ordersCount", "labelAr": "عدد الصيانات", "type": "number" },
+        { "key": "lastServiceDate", "labelAr": "آخر صيانة", "type": "date" }
+      ]
+    },
+    {
+      "id": "new-device",
+      "titleAr": "جهاز جديد",
+      "type": "form",
+      "endpoint": "devices",
+      "permission": "plugin.maintenance.devices.manage",
+      "fields": [
+        { "key": "customerId", "labelAr": "العميل", "type": "customer", "required": true },
+        { "key": "nameAr", "labelAr": "الجهاز", "type": "text", "required": true },
+        { "key": "brand", "labelAr": "الماركة", "type": "text" },
+        { "key": "model", "labelAr": "الموديل", "type": "text" },
+        { "key": "serial", "labelAr": "السيريال / IMEI", "type": "text" },
+        { "key": "purchaseDate", "labelAr": "تاريخ الشراء (YYYY-MM-DD)", "type": "date" },
+        { "key": "warrantyMonths", "labelAr": "الضمان بالأشهر", "type": "number" }
+      ]
+    },
+    {
+      "id": "device-history",
+      "titleAr": "سجل صيانة الأجهزة",
+      "type": "list",
+      "endpoint": "devices/history",
+      "permission": "plugin.maintenance.devices.read",
+      "columns": [
+        { "key": "deviceName", "labelAr": "الجهاز" },
+        { "key": "serial", "labelAr": "السيريال" },
+        { "key": "customerName", "labelAr": "العميل" },
+        { "key": "number", "labelAr": "رقم الأمر" },
+        { "key": "orderDate", "labelAr": "التاريخ", "type": "date" },
+        { "key": "fault", "labelAr": "العطل" },
+        { "key": "status", "labelAr": "الحالة", "type": "status", "labels": { "DRAFT": "مسودة", "WAITING_PART": "بانتظار قطعة", "IN_PROGRESS": "تحت التنفيذ", "DELIVERED": "مسلَّم", "CANCELLED": "ملغي" } },
+        { "key": "invoiceTotal", "labelAr": "الفاتورة", "type": "money" }
+      ]
+    },
+    {
+      "id": "report-orders",
+      "titleAr": "ربحية أوامر الصيانة",
+      "type": "list",
+      "endpoint": "reports/order-profit",
+      "permission": "plugin.maintenance.reports.read",
+      "columns": [
+        { "key": "number", "labelAr": "رقم الأمر" },
+        { "key": "customerName", "labelAr": "العميل" },
+        { "key": "partsRevenue", "labelAr": "قطع", "type": "money" },
+        { "key": "laborRevenue", "labelAr": "أجرة", "type": "money" },
+        { "key": "inspectionRevenue", "labelAr": "كشف", "type": "money" },
+        { "key": "discount", "labelAr": "خصم", "type": "money" },
+        { "key": "netRevenue", "labelAr": "صافي الإيراد", "type": "money" },
+        { "key": "partsCost", "labelAr": "تكلفة القطع", "type": "money" },
+        { "key": "profit", "labelAr": "الربح", "type": "money" },
+        { "key": "margin", "labelAr": "الهامش %", "type": "number" }
+      ]
+    },
+    {
+      "id": "report-period",
+      "titleAr": "ربحية الصيانة للفترة",
+      "type": "list",
+      "endpoint": "reports/period-profit",
+      "permission": "plugin.maintenance.reports.read",
+      "columns": [
+        { "key": "period", "labelAr": "الشهر" },
+        { "key": "orders", "labelAr": "عدد الأوامر", "type": "number" },
+        { "key": "partsRevenue", "labelAr": "قطع", "type": "money" },
+        { "key": "laborRevenue", "labelAr": "أجرة", "type": "money" },
+        { "key": "inspectionRevenue", "labelAr": "كشف", "type": "money" },
+        { "key": "discount", "labelAr": "خصم", "type": "money" },
+        { "key": "netRevenue", "labelAr": "صافي الإيراد", "type": "money" },
+        { "key": "partsCost", "labelAr": "تكلفة القطع", "type": "money" },
+        { "key": "profit", "labelAr": "الربح", "type": "money" }
+      ]
+    },
+    {
+      "id": "report-technicians",
+      "titleAr": "أداء الفنيين",
+      "type": "list",
+      "endpoint": "reports/technicians",
+      "permission": "plugin.maintenance.reports.read",
+      "columns": [
+        { "key": "technicianName", "labelAr": "الفني" },
+        { "key": "orders", "labelAr": "الأوامر", "type": "number" },
+        { "key": "delivered", "labelAr": "المسلَّمة", "type": "number" },
+        { "key": "averageDays", "labelAr": "متوسط زمن الإنجاز (يوم)", "type": "number" },
+        { "key": "lateOrders", "labelAr": "متأخرة", "type": "number" },
+        { "key": "netRevenue", "labelAr": "صافي الإيراد", "type": "money" },
+        { "key": "profit", "labelAr": "الربح", "type": "money" }
+      ]
+    },
+    {
+      "id": "report-faults",
+      "titleAr": "الأعطال المتكررة والأجهزة",
+      "type": "list",
+      "endpoint": "reports/faults",
+      "permission": "plugin.maintenance.reports.read",
+      "columns": [
+        { "key": "deviceName", "labelAr": "الجهاز" },
+        { "key": "serial", "labelAr": "السيريال" },
+        { "key": "customerName", "labelAr": "العميل" },
+        { "key": "ordersCount", "labelAr": "عدد الأوامر", "type": "number" },
+        { "key": "lastOrderDate", "labelAr": "آخر أمر", "type": "date" },
+        { "key": "lastFault", "labelAr": "آخر عطل" }
+      ]
+    },
+    {
+      "id": "report-open",
+      "titleAr": "الأوامر المفتوحة والمتأخرة",
+      "type": "list",
+      "endpoint": "reports/open-orders",
+      "permission": "plugin.maintenance.reports.read",
+      "columns": [
+        { "key": "number", "labelAr": "رقم الأمر" },
+        { "key": "customerName", "labelAr": "العميل" },
+        { "key": "deviceName", "labelAr": "الجهاز" },
+        { "key": "technicianName", "labelAr": "الفني" },
+        { "key": "status", "labelAr": "الحالة", "type": "status", "labels": { "DRAFT": "مسودة", "WAITING_PART": "بانتظار قطعة", "IN_PROGRESS": "تحت التنفيذ" } },
+        { "key": "orderDate", "labelAr": "تاريخ الاستلام", "type": "date" },
+        { "key": "ageDays", "labelAr": "عمر الأمر (يوم)", "type": "number" },
+        { "key": "partsIssued", "labelAr": "قطع مصروفة", "type": "number" }
+      ]
+    }
+  ]
+}

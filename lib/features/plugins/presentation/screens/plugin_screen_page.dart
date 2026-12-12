@@ -6,6 +6,7 @@ import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
+import '../../../../shared/widgets/customer_picker_dialog.dart';
 import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/records_table.dart';
 import '../../../../shared/widgets/state_views.dart';
@@ -198,6 +199,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
           body[field.key] = _values[field.key] == true;
         case 'select':
         case 'item':
+        case 'customer':
           body[field.key] = _values[field.key];
         case 'number':
           final raw = _controllers[field.key]!.text.trim();
@@ -293,7 +295,10 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     final label = field.required ? '${field.labelAr} *' : field.labelAr;
     String? validate(String? value) {
       if (!field.required) return null;
-      final filled = field.type == 'checkbox' || field.type == 'select' || field.type == 'item'
+      final filled = field.type == 'checkbox' ||
+          field.type == 'select' ||
+          field.type == 'item' ||
+          field.type == 'customer'
           ? _values[field.key] != null && _values[field.key] != false
           : (value ?? '').trim().isNotEmpty;
       return filled ? null : context.l10n.requiredField;
@@ -334,6 +339,35 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
                 ? context.l10n.requiredField
                 : null,
             suffixIcon: const Icon(Icons.inventory_2_outlined),
+          ),
+          child: Text(
+            _itemLabels[field.key] ?? chosenId ?? '',
+          ),
+        ),
+      );
+    }
+    if (field.type == 'customer') {
+      final chosenId = _values[field.key] as String?;
+      return InkWell(
+        key: ValueKey('plugin-field-${field.key}'),
+        onTap: () async {
+          final customer = await showCustomerPicker(context, title: field.labelAr);
+          if (customer == null || !mounted) return;
+          setState(() {
+            _values[field.key] = '${customer['id']}';
+            _itemLabels[field.key] = text(customer, 'nameAr').isNotEmpty
+                ? text(customer, 'nameAr')
+                : text(customer, 'nameEn');
+          });
+        },
+        child: InputDecorator(
+          isEmpty: chosenId == null,
+          decoration: InputDecoration(
+            labelText: label,
+            errorText: field.required && _submitted && chosenId == null
+                ? context.l10n.requiredField
+                : null,
+            suffixIcon: const Icon(Icons.people_outline),
           ),
           child: Text(
             _itemLabels[field.key] ?? chosenId ?? '',

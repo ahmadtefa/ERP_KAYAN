@@ -1523,16 +1523,26 @@ jobs:
       # Each add-on ships as its own Setup. It is built here, from the same
       # commit as the program's Setup, so the pair that is proven is the pair
       # that would be handed over.
-      - name: Build the manufacturing add-on Setup
+      - name: Build each add-on's own Setup
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\distribution\windows\build-addon-setup.ps1 -AddonId manufacturing
-          if ($LASTEXITCODE -ne 0) { throw 'The add-on Setup build failed.' }
+          # One Setup per add-on, every one of them from this same commit: a
+          # hand-over is the program's Setup plus the add-ons' Setups, and the
+          # set that is proven is the set that is handed over.
+          $addons = @('manufacturing', 'maintenance')
+          foreach ($addonId in $addons) {
+            & .\distribution\windows\build-addon-setup.ps1 -AddonId $addonId
+            if ($LASTEXITCODE -ne 0) { throw "The add-on Setup build failed for '$addonId'." }
+          }
           $built = @(Get-ChildItem -LiteralPath 'build\addon-setups' -Filter 'Almarwa-Addon-*.exe' -ErrorAction SilentlyContinue)
-          if ($built.Count -ne 1) { throw "Expected exactly one add-on Setup, found $($built.Count)." }
-          Write-Host ("::notice title=Add-on Setup::" + $built[0].Name + " SHA256=" + (Get-FileHash -LiteralPath $built[0].FullName -Algorithm SHA256).Hash)
-          Get-Content -LiteralPath (Join-Path 'build\addon-setups' ($built[0].BaseName + '.identity.json')) -ErrorAction SilentlyContinue
+          if ($built.Count -ne $addons.Count) {
+            throw "Expected $($addons.Count) add-on Setups, found $($built.Count)."
+          }
+          foreach ($setup in $built) {
+            Write-Host ("::notice title=Add-on Setup::" + $setup.Name + " SHA256=" + (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash)
+            Get-Content -LiteralPath (Join-Path 'build\addon-setups' ($setup.BaseName + '.identity.json')) -ErrorAction SilentlyContinue
+          }
 
       - name: Upload the add-on Setup
         uses: actions/upload-artifact@v4
