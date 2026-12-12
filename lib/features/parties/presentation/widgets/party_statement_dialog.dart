@@ -584,6 +584,8 @@ String _statementKind(String kind, bool arabic) => switch (kind.trim().toUpperCa
   'DEBIT_NOTE' => arabic ? 'مرتجع مشتريات' : 'Purchase return',
   'CASH_RECEIPT' => arabic ? 'سند قبض' : 'Receipt voucher',
   'CASH_PAYMENT' => arabic ? 'سند صرف' : 'Payment voucher',
+  'PARTY_OFFSET' => arabic ? 'مقاصة طرف' : 'Party settlement',
+  'PARTY_OFFSET_REVERSAL' => arabic ? 'عكس مقاصة' : 'Settlement reversal',
   _ => kind.trim().isEmpty ? '—' : kind,
 };
 

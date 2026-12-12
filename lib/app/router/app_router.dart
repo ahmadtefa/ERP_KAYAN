@@ -46,6 +46,7 @@ import '../../features/invoicing/presentation/screens/invoice_list_screen.dart';
 import '../../features/invoicing/presentation/screens/return_editor_screen.dart';
 import '../../features/invoicing/presentation/screens/returns_screen.dart';
 import '../../features/parties/presentation/screens/parties_screen.dart';
+import '../../features/parties/presentation/screens/party_offsets_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/quotations/presentation/screens/quotation_editor_screen.dart';
 import '../../features/quotations/presentation/screens/quotation_list_screen.dart';
@@ -97,6 +98,7 @@ class AppRoutes {
   static const installments = '/sales/installments';
   static const customers = '/parties/customers';
   static const suppliers = '/parties/suppliers';
+  static const partyOffsets = '/parties/offsets';
   static const items = '/inventory/items';
   static const stock = '/inventory/stock';
   static const salesOrders = '/sales/orders';
@@ -362,7 +364,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 const _guardedShellPaths = <String>{
-  AppRoutes.administration, AppRoutes.chartOfAccounts, AppRoutes.budgets, AppRoutes.fiscalPeriods, AppRoutes.fixedAssets, AppRoutes.costCenters, AppRoutes.items, AppRoutes.customers, AppRoutes.suppliers, AppRoutes.cash, AppRoutes.cheques, AppRoutes.withholding, AppRoutes.serials, AppRoutes.commissions, AppRoutes.payroll, AppRoutes.contracts, AppRoutes.currencies, AppRoutes.installments, AppRoutes.companySettings, AppRoutes.journalEntries, AppRoutes.salesInvoices, AppRoutes.purchaseInvoices,
+  AppRoutes.administration, AppRoutes.chartOfAccounts, AppRoutes.budgets, AppRoutes.fiscalPeriods, AppRoutes.fixedAssets, AppRoutes.costCenters, AppRoutes.items, AppRoutes.customers, AppRoutes.suppliers, AppRoutes.partyOffsets, AppRoutes.cash, AppRoutes.cheques, AppRoutes.withholding, AppRoutes.serials, AppRoutes.commissions, AppRoutes.payroll, AppRoutes.contracts, AppRoutes.currencies, AppRoutes.installments, AppRoutes.companySettings, AppRoutes.journalEntries, AppRoutes.salesInvoices, AppRoutes.purchaseInvoices,
   AppRoutes.salesOrders, AppRoutes.purchaseOrders, AppRoutes.stock,
   AppRoutes.warehouses, AppRoutes.openingBalances,
   AppRoutes.batches,
@@ -415,6 +417,7 @@ const _shellRoutes = <({String path, Widget child})>[
     path: AppRoutes.suppliers,
     child: PartiesScreen(kind: PartyKind.supplier),
   ),
+  (path: AppRoutes.partyOffsets, child: PartyOffsetsScreen()),
   (path: AppRoutes.items, child: ItemsScreen()),
   (path: AppRoutes.stock, child: StockScreen()),
   (path: AppRoutes.warehouses, child: WarehousesScreen()),

@@ -575,6 +575,15 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         group: _NavGroup.parties,
       ),
       _NavItem(
+        AppRoutes.partyOffsets,
+        Icons.compare_arrows,
+        Localizations.localeOf(context).languageCode == 'ar'
+            ? 'مقاصة الأطراف'
+            : 'Party settlements',
+        permissions: const ['parties.suppliers.read'],
+        group: _NavGroup.parties,
+      ),
+      _NavItem(
         AppRoutes.items,
         Icons.category_outlined,
         l10n.items,

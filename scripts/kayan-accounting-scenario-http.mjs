@@ -200,6 +200,75 @@ async function main() {
   check(quantity.toFixed(4) === '70.0000', `stock should be 70 after buying 100 and selling 30, found ${quantity}`);
   check(value.toFixed(4) === expectedValue.toFixed(4), `stock value should be ${expectedValue.toFixed(4)} at the purchase cost, found ${value}`);
 
+  // ---- settling one firm against itself -------------------------------------------------
+  // A firm the shop both sells to and buys from: after these documents it owes 50,000 more
+  // than it did and we owe it 30,000 more than we did, and 30,000 is settled. Whatever the
+  // books already held stays in the sum, so the check is on what this scenario adds.
+  const pairBefore = await call('GET', `/parties/offsets/preview?customerId=${customer.id}&supplierId=${supplier.id}`, { token });
+  const customerBefore = money(pairBefore.customerOpen);
+  const supplierBefore = money(pairBefore.supplierOpen);
+
+  const supplier2 = await call('POST', '/parties/suppliers', {
+    token,
+    body: { code: `SCN-S2-${stamp}`, nameEn: 'Stock supplier', nameAr: 'مورد المخزون' },
+  });
+  const stockItem = await call('POST', '/inventory/items', {
+    token,
+    body: { code: `SCN-SK-${stamp}`, nameEn: 'Settlement stock', nameAr: 'صنف المقاصة', unit: 'قطعة', isStockTracked: true, salePrice: '50', purchasePrice: '50' },
+  });
+  for (const [party, quantity] of [[supplier2.id, '1000'], [supplier.id, '600']]) {
+    const invoice = await call('POST', '/purchases/invoices', {
+      token,
+      body: { invoiceDate: today, supplierId: party, warehouseId: warehouse.id, lines: [{ itemId: stockItem.id, quantity, unitPrice: '50', taxRate: '0' }] },
+    });
+    await call('POST', `/purchases/invoices/${invoice.id}/post`, { token });
+  }
+  const bigSale = await call('POST', '/sales/invoices', {
+    token,
+    body: { invoiceDate: today, customerId: customer.id, warehouseId: warehouse.id, lines: [{ itemId: stockItem.id, quantity: '1000', unitPrice: '50', taxRate: '0' }] },
+  });
+  await call('POST', `/sales/invoices/${bigSale.id}/post`, { token });
+
+  const expectedCustomer = customerBefore + 50000;
+  const expectedSupplier = supplierBefore + 30000;
+  const expectedSettleable = Math.min(expectedCustomer, expectedSupplier);
+  const pair = await call('GET', `/parties/offsets/preview?customerId=${customer.id}&supplierId=${supplier.id}`, { token });
+  record('settlement: customer open / supplier open / available', `${fixed(pair.customerOpen)} / ${fixed(pair.supplierOpen)} / ${fixed(pair.settleable)}`);
+  check(fixed(pair.customerOpen) === fixed(expectedCustomer), `the customer should owe ${fixed(expectedCustomer)}, the server says ${pair.customerOpen}`);
+  check(fixed(pair.supplierOpen) === fixed(expectedSupplier), `we should owe the supplier ${fixed(expectedSupplier)}, the server says ${pair.supplierOpen}`);
+  check(fixed(pair.settleable) === fixed(expectedSettleable), `the available amount should be ${fixed(expectedSettleable)}, the server says ${pair.settleable}`);
+  check(Array.isArray(pair.customerDocuments) && pair.customerDocuments.length > 0, 'the preview did not list the open customer documents');
+  check(Array.isArray(pair.supplierDocuments) && pair.supplierDocuments.length > 0, 'the preview did not list the open supplier documents');
+
+  const offset = await call('POST', '/parties/offsets', {
+    token,
+    body: { customerId: customer.id, supplierId: supplier.id, offsetDate: today, amount: '30000' },
+  });
+  await call('POST', `/parties/offsets/${offset.id}/post`, { token });
+  record('settlement posted', `${offset.offsetNumber} 30,000`);
+
+  const statement = await call('GET', `/parties/customers/statement/${customer.id}?to=${today}`, { token });
+  const offsetLine = (statement.rows ?? []).find((row) => row.type === 'PARTY_OFFSET');
+  record('settlement line on the customer statement', offsetLine ? `${offsetLine.number} credit ${offsetLine.credit}` : 'missing');
+  check(offsetLine !== undefined, 'the settlement does not appear on the customer statement');
+  check(offsetLine !== undefined && fixed(offsetLine.credit) === '30000.0000', `the statement line should credit 30,000, it says ${offsetLine?.credit}`);
+  record('customer statement closing balance', statement.closingBalance);
+  check(
+    fixed(statement.closingBalance) === fixed(expectedCustomer - 30000),
+    `the statement should close at ${fixed(expectedCustomer - 30000)}, it closes at ${statement.closingBalance}`,
+  );
+
+  const supplierStatement = await call('GET', `/parties/suppliers/statement/${supplier.id}?to=${today}`, { token });
+  record('supplier statement closing balance', supplierStatement.closingBalance);
+  check(
+    fixed(supplierStatement.closingBalance) === fixed(-(expectedSupplier - 30000)),
+    `the supplier statement should close at ${fixed(-(expectedSupplier - 30000))}, it closes at ${supplierStatement.closingBalance}`,
+  );
+
+  const afterTrial = await call('GET', `/reports/trial-balance?from=${yearStart}&to=${today}`, { token });
+  record('trial balance after the settlement: difference', afterTrial.totals.difference);
+  check(fixed(afterTrial.totals.difference) === '0.0000', `the trial balance stopped balancing after the settlement: ${afterTrial.totals.difference}`);
+
   const center = await call('GET', `/reports/reconciliation-center?asOf=${today}`, { token });
   for (const section of center.sections ?? []) {
     record(`reconciliation ${section.key}`, `${section.status} ${section.difference ?? ''}`.trim());

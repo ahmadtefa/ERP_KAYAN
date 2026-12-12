@@ -9,6 +9,7 @@ import { FiscalPeriodsService } from '../accounting/fiscal-periods.service';
 import { PostingService } from '../accounting/posting.service';
 import { AgingService } from '../reports/aging.service';
 import { ReportsService } from '../reports/reports.service';
+import { PartiesService } from './parties.service';
 import { PartyOffsetsService } from './party-offsets.service';
 
 const CO = '11111111-1111-4111-8111-111111111111';
@@ -207,6 +208,32 @@ const vmReady =
     const trial = await trialBalance();
     expect(trial.debit).toBe(trial.credit);
     await expect(offsets.reverse(CO, USER, rows[0].id)).rejects.toMatchObject({ response: { code: 'ONLY_POSTED_REVERSE' } });
+  });
+
+  // A settlement is a movement on the partner's statement like any other, and a
+  // cancelled one must not vanish: the shop reads the sheet to answer "where did
+  // the money go", so both the offset and the entry that cancelled it stand there.
+  it('the statement carries the settlement, and the mirror that cancelled it', async () => {
+    const parties = new PartiesService(prisma as never, new AuditService(prisma as never));
+
+    const customer = await parties.statement(CO, 'customer', CUSTOMER, { to: '2026-12-31' });
+    const offsetRow = customer.rows.find((row) => row.type === 'PARTY_OFFSET');
+    const mirrorRow = customer.rows.find((row) => row.type === 'PARTY_OFFSET_REVERSAL');
+    expect(offsetRow).toBeDefined();
+    expect(mirrorRow).toBeDefined();
+    // The settlement lowered what the customer owed, so it credits them; the
+    // mirror gives it back, so it debits.
+    expect(offsetRow).toMatchObject({ credit: '700.0000', debit: '0.0000', status: 'REVERSED' });
+    expect(mirrorRow).toMatchObject({ debit: '700.0000', credit: '0.0000' });
+    expect(customer.closingBalance).toBe('1000.0000');
+
+    const supplier = await parties.statement(CO, 'supplier', SUPPLIER, { to: '2026-12-31' });
+    const supplierOffset = supplier.rows.find((row) => row.type === 'PARTY_OFFSET');
+    const supplierMirror = supplier.rows.find((row) => row.type === 'PARTY_OFFSET_REVERSAL');
+    expect(supplierOffset).toMatchObject({ debit: '700.0000', credit: '0.0000' });
+    expect(supplierMirror).toMatchObject({ credit: '700.0000', debit: '0.0000' });
+    // The statement is debit-positive, so a supplier we owe 700 closes at -700.
+    expect(supplier.closingBalance).toBe('-700.0000');
   });
 
   it('settles the oldest invoice first, not the largest', async () => {

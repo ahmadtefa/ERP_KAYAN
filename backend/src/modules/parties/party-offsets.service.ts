@@ -76,12 +76,18 @@ export class PartyOffsetsService {
   /// take: the smaller of the two, never the sum.
   async preview(companyId: string, query: { customerId: string; supplierId: string; asOf?: string }) {
     const asOf = query.asOf ? new Date(`${query.asOf.slice(0, 10)}T00:00:00.000Z`) : new Date();
-    const [customerOpen, supplierOpen] = await Promise.all([
+    const [customerOpen, supplierOpen, customerDocuments, supplierDocuments] = await Promise.all([
       this.openOf(this.prisma as never, companyId, 'SALES', query.customerId, asOf),
       this.openOf(this.prisma as never, companyId, 'PURCHASE', query.supplierId, asOf),
+      this.openDocuments(companyId, 'SALES', query.customerId, asOf),
+      this.openDocuments(companyId, 'PURCHASE', query.supplierId, asOf),
     ]);
     return {
       asOf: asOf.toISOString().slice(0, 10),
+      // The documents the settlement will mark paid, oldest first, so the screen can
+      // show what the money is going against instead of only a total.
+      customerDocuments,
+      supplierDocuments,
       // What the balance reports and the aging show, notes and all.
       customerOpen: customerOpen.net.toFixed(SCALE),
       supplierOpen: supplierOpen.net.toFixed(SCALE),
@@ -321,6 +327,31 @@ export class PartyOffsetsService {
       after: { reason: reason ?? null, amount: new Prisma.Decimal(offset.amount).toFixed(SCALE) },
     });
     return { id: offset.id, status: 'reversed' };
+  }
+
+  /// The open documents on one side, oldest first: what a settlement marks paid.
+  private async openDocuments(companyId: string, side: Side, partyId: string, asOf: Date) {
+    const table = side === 'SALES' ? Prisma.sql`sales_invoices` : Prisma.sql`purchase_invoices`;
+    const column = side === 'SALES' ? Prisma.sql`"customerId"` : Prisma.sql`"supplierId"`;
+    const rows = await this.prisma.$queryRaw<Array<{ id: string; number: string; date: Date; total: string; paid: string; open: string }>>(Prisma.sql`
+      SELECT id, "invoiceNumber" AS number, "invoiceDate" AS date,
+             "totalAmount"::text AS total, "paidAmount"::text AS paid,
+             ("totalAmount" - "paidAmount")::text AS open
+        FROM ${table}
+       WHERE "companyId" = ${companyId}::uuid AND ${column} = ${partyId}::uuid
+         AND status = 'POSTED' AND "deletedAt" IS NULL
+         AND "documentType" = 'INVOICE' AND "totalAmount" > "paidAmount"
+         AND "invoiceDate" <= ${asOf}::date
+       ORDER BY "invoiceDate" ASC, "invoiceNumber" ASC
+       LIMIT 200`);
+    return rows.map((row) => ({
+      id: row.id,
+      number: row.number,
+      date: row.date instanceof Date ? row.date.toISOString().slice(0, 10) : String(row.date).slice(0, 10),
+      total: new Prisma.Decimal(row.total).toFixed(SCALE),
+      paid: new Prisma.Decimal(row.paid).toFixed(SCALE),
+      open: new Prisma.Decimal(row.open).toFixed(SCALE),
+    }));
   }
 
   /// The open amount on one side, as the aging report reads it: an invoice

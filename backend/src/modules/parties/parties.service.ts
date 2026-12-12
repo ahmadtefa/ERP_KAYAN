@@ -497,7 +497,7 @@ export class PartiesService {
       ...(kind === 'customer' ? { customerId: id } : { supplierId: id }),
     } as const;
 
-    const [invoices, vouchersRaw] = await Promise.all([
+    const [invoices, offsets, vouchersRaw] = await Promise.all([
       kind === 'customer'
         ? this.prisma.salesInvoice.findMany({
             where: invoiceWhere,
@@ -525,6 +525,29 @@ export class PartiesService {
             },
             orderBy: { invoiceDate: 'asc' },
           }),
+      // A settlement between this partner and itself is a movement on the statement
+      // like any other: it lowers what a customer owes and what we owe a supplier.
+      this.prisma.partyOffset.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          // A cancelled settlement still happened, so it stays on the statement with
+          // the mirror entry that cancelled it - the same way the journal keeps both.
+          status: { in: ['POSTED', 'REVERSED'] },
+          ...(query.branchId ? { branchId: query.branchId } : {}),
+          ...(kind === 'customer' ? { customerId: id } : { supplierId: id }),
+        },
+        select: {
+          id: true,
+          offsetNumber: true,
+          offsetDate: true,
+          amount: true,
+          notes: true,
+          status: true,
+          journalEntryId: true,
+        },
+        orderBy: { offsetDate: 'asc' },
+      }),
       this.prisma.cashVoucher.findMany({
         where: {
           companyId,
@@ -602,6 +625,48 @@ export class PartiesService {
         debit,
         credit,
         status: invoice.status,
+      });
+    }
+    // A cancelled settlement is mirrored by a journal entry, and that entry carries the
+    // date the cancellation happened. The statement reads it so the offset and its
+    // cancellation both stand on the page instead of the line quietly disappearing.
+    const reversedEntryIds = offsets
+      .filter((offset) => offset.status === 'REVERSED' && offset.journalEntryId)
+      .map((offset) => offset.journalEntryId as string);
+    const mirrors = reversedEntryIds.length
+      ? await this.prisma.journalEntry.findMany({
+          where: { companyId, reversalOfId: { in: reversedEntryIds } },
+          select: { entryNumber: true, entryDate: true, reversalOfId: true },
+        })
+      : [];
+    const mirrorOf = new Map(mirrors.map((row) => [row.reversalOfId as string, row]));
+    for (const offset of offsets) {
+      // The settlement posts Dr payables / Cr receivables, so it credits a customer's
+      // statement and debits a supplier's - the same side the ledger moved.
+      const amount = offset.amount;
+      const debit = kind === 'supplier' ? amount : new Prisma.Decimal(0);
+      const credit = kind === 'customer' ? amount : new Prisma.Decimal(0);
+      all.push({
+        date: offset.offsetDate,
+        type: 'PARTY_OFFSET',
+        id: offset.id,
+        number: offset.offsetNumber,
+        description: offset.notes ?? '',
+        debit,
+        credit,
+        status: offset.status,
+      });
+      if (offset.status !== 'REVERSED') continue;
+      const mirror = offset.journalEntryId ? mirrorOf.get(offset.journalEntryId) : undefined;
+      all.push({
+        date: mirror?.entryDate ?? offset.offsetDate,
+        type: 'PARTY_OFFSET_REVERSAL',
+        id: `${offset.id}-reversal`,
+        number: mirror?.entryNumber ?? offset.offsetNumber,
+        description: `عكس مقاصة ${offset.offsetNumber}`,
+        debit: credit,
+        credit: debit,
+        status: 'POSTED',
       });
     }
     for (const voucher of vouchers) {

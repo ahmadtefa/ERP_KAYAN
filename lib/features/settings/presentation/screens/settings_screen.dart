@@ -17,6 +17,7 @@ import '../widgets/input_vat_accounts_card.dart';
 import '../widgets/reorder_settings_card.dart';
 import '../widgets/smart_alerts_settings_card.dart';
 import '../widgets/customer_classification_settings_card.dart';
+import '../widgets/party_offset_settings_card.dart';
 import '../widgets/sale_price_suggestion_settings_card.dart';
 import '../widgets/whatsapp_settings_card.dart';
 import '../widgets/daily_summary_settings_card.dart';
@@ -149,6 +150,7 @@ class SettingsScreen extends ConsumerWidget {
         const SmartAlertsSettingsCard(),
         const DailySummarySettingsCard(),
         const CustomerClassificationSettingsCard(),
+        const PartyOffsetSettingsCard(),
         const SalePriceSuggestionSettingsCard(),
         const WhatsappSettingsCard(),
         const SearchIndexCard(),
