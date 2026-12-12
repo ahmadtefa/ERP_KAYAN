@@ -79,6 +79,13 @@ export interface PluginStockLine {
 
 export interface PluginStockRequest {
   documentDate: string;
+  /**
+   * A key that makes the movement repeatable: the same key with the same lines
+   * returns the document that already exists instead of moving the goods twice.
+   * An add-on that retries after a failure therefore cannot take a part out of
+   * the store twice.
+   */
+  idempotencyKey?: string;
   /** The warehouse the goods leave or arrive at. Omitted means the branch's default. */
   warehouseId?: string;
   reason: string;
@@ -135,6 +142,15 @@ export interface PluginInvoiceResult {
   subTotal: string;
   taxAmount: string;
   totalAmount: string;
+  /**
+   * `draft` means the invoice exists and the program refused to post it (a
+   * credit limit, a closed period, an approval policy). The add-on records it
+   * as a draft and can post it later; nothing is thrown away and no second
+   * invoice is written by a retry.
+   */
+  status: 'posted' | 'draft';
+  /** The program's own sentence when the posting was refused. */
+  message: string;
   costJournalStatus: 'posted' | 'draft' | 'none';
 }
 
@@ -144,6 +160,7 @@ export interface PluginCoreApi {
   findItem: (itemId: string) => Promise<PluginItemLookup>;
   adjustStock: (request: PluginStockRequest) => Promise<PluginStockResult>;
   createInvoice: (request: PluginInvoiceRequest) => Promise<PluginInvoiceResult>;
+  postInvoice: (invoiceId: string, partsCost?: string) => Promise<PluginInvoiceResult>;
 }
 
 const MONEY_SCALE = 4;
@@ -231,6 +248,10 @@ export class PluginCore {
       createInvoice: async (request) => {
         requireCapability('sales.invoice.create');
         return this.createInvoice(user, request);
+      },
+      postInvoice: async (invoiceId, partsCost) => {
+        requireCapability('sales.invoice.create');
+        return this.postInvoice(user, String(invoiceId ?? ''), partsCost);
       },
     };
   }
@@ -425,7 +446,7 @@ export class PluginCore {
           ...(request.warehouseId ? { branchId, toWarehouseId: request.warehouseId } : {}),
           lines: lines.map((line) => ({ itemId: line.itemId, quantity: String(line.quantity) })),
         },
-        true,
+        request.idempotencyKey ? { idempotencyKey: request.idempotencyKey } : true,
       );
     } catch (error) {
       this.refused(error, 'البرنامج رفض حركة المخزون');
@@ -525,33 +546,50 @@ export class PluginCore {
     } catch (error) {
       this.refused(error, 'البرنامج رفض إنشاء فاتورة الصيانة');
     }
-    try {
-      await this.invoices.post(user.companyId, user.userId, created!.id);
-    } catch (error) {
-      // The invoice exists as a draft, which is the truth of what happened; the
-      // sentence says so, so the workshop knows to look for it rather than to
-      // write the order off as uninvoiced.
-      this.refused(error, `البرنامج رفض ترحيل فاتورة الصيانة (اتسجلت كمسودة برقم ${created!.id.slice(0, 8)})`);
-    }
-    const posted = await this.invoices.findOne(user.companyId, created!.id);
+    return this.postAndCost(user, branchId, created!.id, request.partsCost, request.invoiceDate);
+  }
 
-    const partsCost = Number(String(request.partsCost ?? '0'));
+  /**
+   * Posts an invoice that already exists, and the cost it carries with it.
+   *
+   * Called straight after creating one, and again later when a refused posting
+   * is retried: the invoice is the same document either way, so a retry can
+   * never raise a second one.
+   */
+  private async postAndCost(
+    user: AuthUser,
+    branchId: string,
+    invoiceId: string,
+    partsCost: string | undefined,
+    entryDate: string,
+  ): Promise<PluginInvoiceResult> {
+    let refusal = '';
+    try {
+      await this.invoices.post(user.companyId, user.userId, invoiceId);
+    } catch (error) {
+      if (error instanceof PluginFailure) throw error;
+      refusal = this.refusalMessage(error);
+    }
+    const posted = await this.invoices.findOne(user.companyId, invoiceId);
+    const status: 'posted' | 'draft' = refusal ? 'draft' : 'posted';
+
+    const cost = Number(String(partsCost ?? '0'));
     let costJournalStatus: 'posted' | 'draft' | 'none' = 'none';
-    if (Number.isFinite(partsCost) && partsCost > 0) {
+    if (status === 'posted' && Number.isFinite(cost) && cost > 0) {
       const accounts = await this.accounts.resolve(this.prisma as never, user.companyId, [
         'costOfGoodsSold',
         'workInProgress',
       ]);
       const description = `تكلفة صيانة — فاتورة ${posted.invoiceNumber}`;
-      const cost = await this.writeJournal(user, branchId, {
-        entryDate: request.invoiceDate,
+      const costEntry = await this.writeJournal(user, branchId, {
+        entryDate,
         description,
         lines: [
-          { accountId: accounts.costOfGoodsSold, debit: fixed(partsCost), description },
-          { accountId: accounts.workInProgress, credit: fixed(partsCost), description },
+          { accountId: accounts.costOfGoodsSold, debit: fixed(cost), description },
+          { accountId: accounts.workInProgress, credit: fixed(cost), description },
         ],
       } as CreateJournalEntryDto);
-      costJournalStatus = cost.status;
+      costJournalStatus = costEntry.status;
     }
 
     return {
@@ -560,7 +598,28 @@ export class PluginCore {
       subTotal: posted.subTotal.toString(),
       taxAmount: posted.taxAmount.toString(),
       totalAmount: posted.totalAmount.toString(),
+      status,
+      message: refusal,
       costJournalStatus,
     };
+  }
+
+  /** Posts an existing draft invoice, by id. */
+  private async postInvoice(user: AuthUser, invoiceId: string, partsCost?: string): Promise<PluginInvoiceResult> {
+    this.requirePermission(user, 'sales.invoices.create', 'إنشاء فواتير البيع');
+    this.requirePermission(user, 'sales.invoices.post', 'ترحيل فواتير البيع');
+    const branchId = this.requireBranch(user);
+    if (!invoiceId) {
+      throw new PluginFailure(400, 'رقم الفاتورة مطلوب. الإصلاح: أعد المحاولة من أمر الصيانة.');
+    }
+    const existing = await this.invoices.findOne(user.companyId, invoiceId);
+    return this.postAndCost(user, branchId, invoiceId, partsCost, existing.invoiceDate ?? new Date().toISOString().slice(0, 10));
+  }
+
+  /** The program's own sentence for a refusal, as text. */
+  private refusalMessage(error: unknown): string {
+    const response = (error as { response?: { message?: unknown } })?.response;
+    const raw = response?.message ?? (error as { message?: string })?.message ?? '';
+    return Array.isArray(raw) ? raw.join('، ') : String(raw ?? '').trim();
   }
 }

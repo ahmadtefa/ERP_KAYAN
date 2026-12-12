@@ -181,11 +181,25 @@ async function main() {
   const shelfAfterIssue = await shelf();
   expect('stock on the shelf after issuing one part', shelfAfterIssue.toFixed(4), '9.0000');
 
+  // ── issuing twice must not move the goods twice ──────────────────────────
+  // The first issue succeeded; asking again finds nothing left to issue and
+  // refuses, so the shelf cannot lose a second part to a retry.
+  let secondIssueRefused = false;
+  try {
+    await call('POST', '/plugins/maintenance/orders/issue-parts', { token, body: { number: order.number } });
+  } catch {
+    secondIssueRefused = true;
+  }
+  expect('a repeated issue is refused', secondIssueRefused, true);
+  const shelfAfterSecondIssue = await shelf();
+  expect('stock on the shelf after a repeated issue', shelfAfterSecondIssue.toFixed(4), '9.0000');
+
   // ── the invoice ──────────────────────────────────────────────────────────
   const invoice = (await call('POST', '/plugins/maintenance/orders/invoice', {
     token,
     body: { number: order.number },
   })).item;
+  expect('the invoice posted', invoice.status, 'posted');
   // 300 of parts + 150 visit + 150 labour − 50 discount = 550; 14% = 77.
   expect('invoice number', `${invoice.invoiceNumber}`.length > 0, true);
   expect('invoice subtotal', money(invoice.subTotal), '550.0000');
@@ -210,6 +224,18 @@ async function main() {
   if (!row) throw new Error('the order is missing from the profitability report');
   expect('order profit in the report', money(row.profit), '300.0000');
   expect('order parts cost in the report', money(row.partsCost), '250.0000');
+
+  // ── invoicing twice must not raise a second invoice ──────────────────────
+  let secondInvoiceRefused = false;
+  try {
+    await call('POST', '/plugins/maintenance/orders/invoice', { token, body: { number: order.number } });
+  } catch {
+    secondInvoiceRefused = true;
+  }
+  expect('a repeated invoice is refused', secondInvoiceRefused, true);
+  const invoices = rowsOf(await call('GET', '/sales/invoices?page=1&pageSize=100', { token }));
+  const mine = invoices.filter((row) => `${row.customer?.id ?? row.customerId}` === `${customer.id}`);
+  expect('invoices raised for this customer', mine.length, 1);
 
   const delivered = (await call('POST', '/plugins/maintenance/orders/status', {
     token,

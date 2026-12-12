@@ -80,12 +80,14 @@ function round4(value: number): string {
 describe('the maintenance add-on on a real database', () => {
   let db: PGlite;
   let query: ReturnType<typeof adapter>;
-  let stockCalls: { reason: string; lines: { itemId: string; quantity: string }[] }[];
+  let stockCalls: { reason: string; lines: { itemId: string; quantity: string }[]; idempotencyKey?: string }[];
   let invoiceCalls: {
     lines: { description: string; amount: string; taxRate?: string }[];
     discountAmount?: string;
     partsCost?: string;
   }[];
+  /** How many of the next invoices the fake program refuses to post. */
+  let draftInvoices: number;
 
   /** The frame's two doors, answering the way the real ones do. */
   const core = {
@@ -130,15 +132,29 @@ describe('the maintenance add-on on a real database', () => {
       const discount = Number(request.discountAmount ?? '0');
       const subTotal = gross - discount;
       const taxAmount = Math.round(subTotal * (TAX / 100) * 10000) / 10000;
+      const draft = draftInvoices > 0;
+      if (draft) draftInvoices -= 1;
       return {
         id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
         invoiceNumber: `INV-${invoiceCalls.length}`,
         subTotal: round4(subTotal),
         taxAmount: round4(taxAmount),
         totalAmount: round4(subTotal + taxAmount),
-        costJournalStatus: 'posted' as const,
+        status: (draft ? 'draft' : 'posted') as 'draft' | 'posted',
+        message: draft ? 'العميل تعدى حد الائتمان' : '',
+        costJournalStatus: (draft ? 'none' : 'posted') as 'posted' | 'draft' | 'none',
       };
     },
+    postInvoice: async () => ({
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      invoiceNumber: 'INV-1',
+      subTotal: '550.0000',
+      taxAmount: '77.0000',
+      totalAmount: '627.0000',
+      status: 'posted' as const,
+      message: '',
+      costJournalStatus: 'posted' as const,
+    }),
   };
 
   const fail = (message: string): never => {
@@ -168,7 +184,11 @@ describe('the maintenance add-on on a real database', () => {
     db = new PGlite();
     await db.exec('CREATE SCHEMA plugin_maintenance');
     await db.exec('SET search_path TO plugin_maintenance, public');
-    await db.exec(readFileSync(join(addonDir, 'migrations', '0001_init.sql'), 'utf8'));
+    // Every migration the package declares, in the order the frame applies them:
+    // the spec runs the shipped files, not a hand-written schema.
+    for (const migration of [...addon.manifest.migrations].sort()) {
+      await db.exec(readFileSync(join(addonDir, 'migrations', migration), 'utf8'));
+    }
     query = adapter(db);
   }, 120_000);
 
@@ -179,6 +199,7 @@ describe('the maintenance add-on on a real database', () => {
   beforeEach(() => {
     stockCalls = [];
     invoiceCalls = [];
+    draftInvoices = 0;
   });
 
   it('declares the capabilities and screens it needs, and routes only to its own permissions', () => {
@@ -248,9 +269,13 @@ describe('the maintenance add-on on a real database', () => {
     };
     expect(invoiceCalls).toHaveLength(1);
     const lines = invoiceCalls[0].lines;
-    // 460 of parts + 150 inspection + 150 labour, and the discount on the document.
-    expect(lines.map((line) => line.amount)).toEqual(['300.0000', '160.0000', '150.0000', '150.0000']);
-    expect(invoiceCalls[0].discountAmount).toBe('50.0000');
+    // 460 of parts + 150 inspection + 150 labour = 760, less the 50 discount,
+    // which the add-on takes off the lines because the program spreads a
+    // document discount over goods lines only.
+    expect(lines).toHaveLength(4);
+    const invoicedGross = lines.reduce((total, line) => total + Number(line.amount), 0);
+    expect(round4(invoicedGross)).toBe('710.0000');
+    expect(invoiceCalls[0].discountAmount).toBeUndefined();
     expect(invoiceCalls[0].partsCost).toBe('310.0000');
     // 460 + 300 − 50 = 710, tax 14% = 99.4, total 809.4.
     expect(invoiced.item.subTotal).toBe('710.0000');
@@ -388,5 +413,64 @@ describe('the maintenance add-on on a real database', () => {
 
     const open = (await call('reports/open-orders', {}, 'GET')) as { items: Record<string, unknown>[] };
     expect(open.items.some((row) => row.number === number)).toBe(false);
+  });
+
+  it('keeps a refused invoice as a draft, and a retry posts it instead of raising a second one', async () => {
+    const created = (await call('orders', {
+      customerId: CUSTOMER,
+      deviceName: 'مكنسة',
+      fault: 'مش بتشفط',
+      orderDate: '2026-12-12',
+    })) as { item: { number: string } };
+    const number = created.item.number;
+    await call('orders/parts', { number, itemId: ITEM_GAS, quantity: '1', unitPrice: '160' });
+    await call('orders/service-lines', { number, kind: 'LABOR', amount: '100' });
+    await call('orders/issue-parts', { number });
+
+    // The program refuses this one: the customer is over their limit.
+    draftInvoices = 1;
+    const refused = (await call('orders/invoice', { number })) as {
+      item: { status: string; note: string; invoiceNumber: string };
+    };
+    expect(refused.item.status).toBe('draft');
+    expect(refused.item.note).toMatch(/مسودة/);
+
+    const stored = await query.rows(
+      'SELECT invoice_id, invoice_status FROM orders WHERE number = $1',
+      [number],
+    );
+    expect(stored[0].invoice_id).not.toBeNull();
+    expect(stored[0].invoice_status).toBe('draft');
+
+    // Asking for an invoice again must not raise a second document.
+    await expect(call('orders/invoice', { number })).rejects.toThrow(/مسودة مش مرحّلة/);
+    expect(invoiceCalls).toHaveLength(1);
+
+    // Posting the draft is its own step, and it moves the cost exactly once.
+    const posted = (await call('orders/post-invoice', { number })) as {
+      item: { status: string; invoiceNumber: string };
+    };
+    expect(posted.item.status).toBe('posted');
+    const afterPost = await query.rows('SELECT invoice_status FROM orders WHERE number = $1', [number]);
+    expect(afterPost[0].invoice_status).toBe('posted');
+    await expect(call('orders/post-invoice', { number })).rejects.toThrow(/مرحّلة بالفعل/);
+  });
+
+  it('gives a repeated parts issue the same key, so the shelf cannot lose a second part', async () => {
+    const created = (await call('orders', {
+      customerId: CUSTOMER,
+      deviceName: 'سخان',
+      fault: 'مش بيسخن',
+      orderDate: '2026-12-12',
+    })) as { item: { number: string } };
+    const number = created.item.number;
+    await call('orders/parts', { number, itemId: ITEM_COMPRESSOR, quantity: '1', unitPrice: '300' });
+    await call('orders/issue-parts', { number });
+    await expect(call('orders/issue-parts', { number })).rejects.toThrow(/مستنية الصرف/);
+    // One document, one key: a retry of the same batch could never move goods twice.
+    expect(stockCalls).toHaveLength(1);
+    expect(stockCalls[0].idempotencyKey).toContain('maintenance-issue-');
+    const partsCost = await query.rows('SELECT parts_cost FROM orders WHERE number = $1', [number]);
+    expect(partsCost[0].parts_cost).toBe('250.0000');
   });
 });

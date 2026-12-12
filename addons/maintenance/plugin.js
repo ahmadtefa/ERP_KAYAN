@@ -670,6 +670,11 @@ module.exports = {
               warehouseId: text(order.warehouse_id) || undefined,
               reason: `صرف قطع غيار لأمر صيانة ${order.number}`,
               lines,
+              // The key names exactly this batch. A retry after a failure finds
+              // the same document instead of taking the parts out a second time,
+              // and a genuinely new batch (different parts or quantities) gets a
+              // key of its own.
+              idempotencyKey: `maintenance-issue-${order.id}-${parts.map((part) => `${part.itemId}:${part.remaining}`).join('|')}`,
             });
 
             let cost = 0;
@@ -771,6 +776,7 @@ module.exports = {
               warehouseId: text(order.warehouse_id) || undefined,
               reason: `رجوع قطع من أمر صيانة ${order.number}`,
               lines: [{ itemId, quantity: money(quantity) }],
+              idempotencyKey: `maintenance-return-${order.id}-${itemId}-${quantity}-${part.outstanding}`,
             });
             const unitCost = Number(text(part.cost) || '0');
             const lineCost = Number(
@@ -828,8 +834,12 @@ module.exports = {
             }
             if (order.invoice_id) {
               fail(
-                `الأمر ${order.number} له فاتورة بالفعل (${order.invoice_number}). ` +
-                  'الإصلاح: راجع الفاتورة من شاشة فواتير البيع.',
+                `الأمر ${order.number} له فاتورة بالفعل (${order.invoice_number}${
+                  text(order.invoice_status) === 'draft' ? ' — مسودة مش مرحّلة' : ''
+                }). ` +
+                  (text(order.invoice_status) === 'draft'
+                    ? 'الإصلاح: رحّل المسودة من شاشة «ترحيل فاتورة مسودة» بدل إصدار فاتورة جديدة.'
+                    : 'الإصلاح: راجع الفاتورة من شاشة فواتير البيع.'),
               );
             }
             const parts = await db.rows(
@@ -898,22 +908,65 @@ module.exports = {
                   'الإصلاح: قلّل الخصم لحد ما يبقى أقل من أو يساوي قيمة البنود.',
               );
             }
+            if (gross - discount <= 0) {
+              fail(
+                'الفاتورة هتطلع بقيمة صفر بعد الخصم، والبرنامج ما يقبلش فاتورة صفرية. ' +
+                  'الإصلاح: قلّل الخصم أو أضف بند خدمة.',
+              );
+            }
+
+            // The program spreads a document discount over goods lines only, and
+            // a maintenance invoice is made of service lines: there is nothing
+            // for it to spread over. The discount is therefore taken off the
+            // lines here, in exact proportion and to the fils, so the customer
+            // pays the same figure either way; the order keeps the discount as a
+            // line of its own for the profitability report.
+            if (discount > 0) {
+              const grossCents = Math.round(gross * 10000);
+              const discountCents = Math.round(discount * 10000);
+              let left = discountCents;
+              for (const [index, line] of lines.entries()) {
+                const valueCents = Math.round(Number(line.amount) * 10000);
+                const share = index === lines.length - 1
+                  ? left
+                  : Math.min(left, Math.floor((valueCents * discountCents) / grossCents));
+                left -= share;
+                line.amount = money((valueCents - share) / 10000);
+              }
+              for (let index = lines.length - 1; index >= 0 && left > 0; index -= 1) {
+                const valueCents = Math.round(Number(lines[index].amount) * 10000);
+                const take = Math.min(left, valueCents);
+                left -= take;
+                lines[index].amount = money((valueCents - take) / 10000);
+              }
+              if (left > 0) {
+                fail('الخصم أكبر من قيمة البنود. الإصلاح: قلّل الخصم وأعد المحاولة.');
+              }
+              for (let index = lines.length - 1; index >= 0; index -= 1) {
+                if (Number(lines[index].amount) <= 0) lines.splice(index, 1);
+              }
+            }
 
             const invoice = await core.createInvoice({
               invoiceDate: today(),
               customerId: order.customer_id,
               lines,
-              discountAmount: discount > 0 ? money(discount) : undefined,
-              notes: `أمر صيانة ${order.number}${order.fault ? ` — ${order.fault}` : ''}`,
+              notes: `أمر صيانة ${order.number}${order.fault ? ` — ${order.fault}` : ''}${
+                discount > 0 ? ` — خصم ${money(discount)}` : ''
+              }`,
               partsCost: text(order.parts_cost) || '0',
             });
 
+            // The invoice id is written down whether or not the program posted
+            // it: a refused posting leaves a draft, and a retry must find that
+            // draft instead of raising a second invoice.
             await db.run(
               `UPDATE orders
                   SET invoice_id = $2::uuid, invoice_number = $3,
                       invoice_subtotal = $4::numeric, invoice_tax = $5::numeric, invoice_total = $6::numeric,
-                      invoiced_at = now(),
-                      status = CASE WHEN status = 'DRAFT' THEN 'IN_PROGRESS' ELSE status END
+                      invoice_status = $7,
+                      invoiced_at = CASE WHEN $7 = 'posted' THEN now() ELSE invoiced_at END,
+                      status = CASE WHEN status = 'DRAFT' AND $7 = 'posted' THEN 'IN_PROGRESS' ELSE status END
                 WHERE id = $1::uuid`,
               [
                 order.id,
@@ -922,18 +975,62 @@ module.exports = {
                 invoice.subTotal,
                 invoice.taxAmount,
                 invoice.totalAmount,
+                text(invoice.status) || 'posted',
               ],
             );
             return {
               item: {
                 orderNumber: order.number,
                 invoiceNumber: invoice.invoiceNumber,
+                status: text(invoice.status) || 'posted',
                 subTotal: invoice.subTotal,
                 taxAmount: invoice.taxAmount,
                 totalAmount: invoice.totalAmount,
                 partsCost: text(order.parts_cost) || '0',
                 costJournalStatus: text(invoice.costJournalStatus) || '',
                 hideParts,
+                note:
+                  text(invoice.status) === 'draft'
+                    ? `الفاتورة ${invoice.invoiceNumber} اتسجلت كمسودة والبرنامج رفض ترحيلها: ${text(invoice.message)} — صحّح السبب وأعد ترحيلها من شاشة «ترحيل فاتورة مسودة»، مش من هنا.`
+                    : '',
+              },
+            };
+          },
+        },
+
+        {
+          method: 'POST',
+          path: 'orders/post-invoice',
+          permission: 'plugin.maintenance.invoices.issue',
+          handler: async ({ db, body, core, fail }) => {
+            const source = body || {};
+            const order = await orderByNumber(db, source.number, fail);
+            if (!order.invoice_id) {
+              fail(`الأمر ${order.number} مفيش له فاتورة لسه. الإصلاح: أصدر الفاتورة الأول.`);
+            }
+            if (text(order.invoice_status) === 'posted') {
+              fail(`فاتورة الأمر ${order.number} (${order.invoice_number}) مرحّلة بالفعل.`);
+            }
+            const invoice = await core.postInvoice(order.invoice_id, text(order.parts_cost) || '0');
+            if (text(invoice.status) !== 'posted') {
+              fail(
+                `البرنامج رفض ترحيل الفاتورة ${invoice.invoiceNumber} مرة تانية: ${text(invoice.message)}`,
+              );
+            }
+            await db.run(
+              `UPDATE orders
+                  SET invoice_status = 'posted', invoiced_at = now(),
+                      invoice_subtotal = $2::numeric, invoice_tax = $3::numeric, invoice_total = $4::numeric,
+                      status = CASE WHEN status = 'DRAFT' THEN 'IN_PROGRESS' ELSE status END
+                WHERE id = $1::uuid`,
+              [order.id, invoice.subTotal, invoice.taxAmount, invoice.totalAmount],
+            );
+            return {
+              item: {
+                orderNumber: order.number,
+                invoiceNumber: invoice.invoiceNumber,
+                status: 'posted',
+                totalAmount: invoice.totalAmount,
               },
             };
           },
