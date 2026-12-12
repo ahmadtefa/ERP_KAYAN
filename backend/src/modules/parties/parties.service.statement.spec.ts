@@ -8,6 +8,7 @@ function stub(data: {
   party?: unknown;
   invoices?: unknown[];
   vouchers?: unknown[];
+  offsets?: unknown[];
 }) {
   return {
     customer: {
@@ -28,6 +29,15 @@ function stub(data: {
     },
     cashVoucher: {
       findMany: jest.fn(async () => data.vouchers ?? []),
+    },
+    // The statement reads the settlements between the partner and itself, and the
+    // entries that cancelled them. A statement with none answers empty, which is what
+    // these cases are about.
+    partyOffset: {
+      findMany: jest.fn(async () => data.offsets ?? []),
+    },
+    journalEntry: {
+      findMany: jest.fn(async () => []),
     },
     $transaction: jest.fn(async (work: unknown[]) => Promise.all(work)),
     $queryRaw: jest.fn(async () => []),
