@@ -19,6 +19,7 @@ class _ReportsApi extends ApiClient {
     this.failCatalogue = false,
     this.failReport = false,
     this.pdfAvailable = true,
+    this.bilingual = false,
   })
     : super(
         AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
@@ -30,6 +31,10 @@ class _ReportsApi extends ApiClient {
 
   /// Whether this installation can build a PDF itself, as the catalogue says.
   bool pdfAvailable;
+
+  /// Whether the rows carry each name in both languages, as the real report
+  /// does for the item and the warehouse.
+  bool bilingual;
   final reportCalls = <String>[];
   final reportQueries = <Map<String, dynamic>?>[];
   @override
@@ -93,19 +98,26 @@ class _ReportsApi extends ApiClient {
         'totals': {'lots': 1},
       };
     }
+    final bilingual = this.bilingual;
     return {
       'slug': 'balance-by-warehouse',
       'rows': [
         {
           'warehouseCode': 'MAIN',
           'warehouseNameEn': 'Main store',
+          if (bilingual) 'warehouseNameAr': 'المخزن الرئيسي',
           'itemCode': 'I-1',
+          if (bilingual) 'itemNameEn': 'Item one',
+          if (bilingual) 'itemNameAr': 'صنف أول',
           'quantity': '125.5000',
         },
         {
           'warehouseCode': 'BR2',
           'warehouseNameEn': 'Second store',
+          if (bilingual) 'warehouseNameAr': 'المخزن الثاني',
           'itemCode': 'I-2',
+          if (bilingual) 'itemNameEn': 'Item two',
+          if (bilingual) 'itemNameAr': 'صنف ثان',
           'quantity': '7.0000',
         },
       ],
@@ -387,5 +399,66 @@ void main() {
     // told to print a page that never appeared.
     expect(find.textContaining('حفظ كـPDF'), findsNothing);
     expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('Arabic names each column once and in Arabic', (tester) async {
+    await pump(
+      tester,
+      _ReportsApi(bilingual: true),
+      locale: const Locale('ar'),
+    );
+    // The name the report sends in both languages is one column, in Arabic.
+    expect(find.text('المخزن'), findsOneWidget);
+    expect(find.text('صنف أول'), findsOneWidget);
+    expect(find.text('Main store'), findsNothing);
+    expect(find.text('Item one'), findsNothing);
+    // No heading is left in the server's own words.
+    for (final heading in [
+      'warehouseNameAr',
+      'warehouseNameEn',
+      'Warehouse name en',
+      'itemNameEn',
+      'Item name en',
+    ]) {
+      expect(find.text(heading), findsNothing, reason: heading);
+    }
+  });
+
+  testWidgets('English keeps the English name and hides the Arabic one', (
+    tester,
+  ) async {
+    await pump(tester, _ReportsApi(bilingual: true));
+    expect(find.text('Warehouse'), findsOneWidget);
+    expect(find.text('Item'), findsOneWidget);
+    expect(find.text('Item name'), findsNothing);
+    expect(find.text('المخزن الرئيسي'), findsNothing);
+    expect(find.text('صنف أول'), findsNothing);
+  });
+
+  testWidgets('a PDF the server cannot build falls back to the print page', (
+    tester,
+  ) async {
+    final files = <String>[];
+    final pages = <String>[];
+    downloadFileHandler = (request) async {
+      files.add(request.url);
+      throw const DownloadFailure('PDF_RENDER_E115');
+    };
+    openInNewTabHandler = (url) async => pages.add(url);
+    addTearDown(() => downloadFileHandler = downloadFile);
+    addTearDown(() => openInNewTabHandler = openInNewTab);
+    await pump(
+      tester,
+      _ReportsApi(pdfAvailable: true),
+      locale: const Locale('ar'),
+    );
+    await tester.tap(find.text('PDF'));
+    await tester.pumpAndSettle();
+    // It asked for the PDF, and when that failed it opened the page that
+    // prints to the same file instead of leaving an error and no report.
+    expect(files.single, contains('/export.pdf'));
+    expect(pages.single, contains('/export.html'));
+    expect(find.textContaining('حفظ كـPDF'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
   });
 }

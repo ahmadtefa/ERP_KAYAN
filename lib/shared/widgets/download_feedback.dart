@@ -29,20 +29,28 @@ Future<void> Function(String url) openInNewTabHandler = openInNewTab;
 /// The [onStart] and [onDone] callbacks let the button that started this
 /// show that it is working, which is the difference between "nothing
 /// happened" and "wait a moment" on a slow machine.
-Future<void> runDownload(
+/// Returns whether the file was handed over, so a caller with a second way to
+/// produce the same document can take it instead of leaving the person with an
+/// error and no file. [reportErrors] is false when the caller will say what
+/// happened itself.
+Future<bool> runDownload(
   BuildContext context,
   Future<DownloadRequest> request, {
   VoidCallback? onStart,
   VoidCallback? onDone,
+  bool reportErrors = true,
 }) async {
   onStart?.call();
   try {
     await downloadFileHandler(await request);
-    if (!context.mounted) return;
+    if (!context.mounted) return true;
     _say(context, context.l10n.downloadStarted, isError: false);
+    return true;
   } catch (error) {
-    if (!context.mounted) return;
-    _say(context, _classify(error), isError: true);
+    if (context.mounted && reportErrors) {
+      _say(context, _classify(error), isError: true);
+    }
+    return false;
   } finally {
     onDone?.call();
   }

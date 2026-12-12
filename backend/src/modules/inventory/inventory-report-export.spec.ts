@@ -165,3 +165,91 @@ describe('an inventory report as a workbook and a page', () => {
     });
   });
 });
+
+/// A report whose rows name the warehouse and the item in both languages, as
+/// the real balance report does.
+///
+/// The file is read by the shop, so it carries one column per name, in Arabic:
+/// two columns called «المخزن» say one thing twice, and a heading in English
+/// over Arabic figures is a file nobody asked for.
+describe('the file names every column in the shop\'s language', () => {
+  const rows = [
+    {
+      warehouseCode: 'MAIN',
+      warehouseNameEn: 'Main store',
+      warehouseNameAr: 'المخزن الرئيسي',
+      itemCode: 'I-1',
+      itemNameEn: 'Item one',
+      itemNameAr: 'صنف أول',
+      quantity: '125.5000',
+      value: '600.0000',
+    },
+  ];
+  const report = { slug: 'balance-by-warehouse', rows, totals: { value: '600.0000' } };
+  const service = {
+    catalogue: () => ({
+      reports: [
+        { slug: 'balance-by-warehouse', titleEn: 'Balance by warehouse', titleAr: 'الرصيد حسب المخزن' },
+      ],
+    }),
+    run: async () => report,
+    runAll: async () => report,
+  };
+  const prisma = {
+    company: {
+      findUnique: async () => ({
+        code: 'CO',
+        nameEn: 'Company',
+        nameAr: 'شركة المروه',
+        taxId: null,
+        phone: null,
+        address: null,
+        addressEn: null,
+        addressAr: null,
+      }),
+    },
+  };
+  const controller = () =>
+    new InventoryAnalysisController(
+      service as never,
+      new InventoryReportExportService(prisma as never, new PdfService() as never),
+    );
+  const capture = async (format: string, lang = 'ar') => {
+    const sent: { body?: unknown } = {};
+    const response = { setHeader: () => undefined, send: (body: unknown) => { sent.body = body; } };
+    await controller().exportFile(user, 'balance-by-warehouse', format, { lang }, response as never);
+    return sent;
+  };
+
+  it('puts one Arabic heading over each name in the workbook', async () => {
+    const workbook = new Workbook();
+    await workbook.xlsx.load(new Uint8Array((await capture('xlsx')).body as Buffer).buffer as never);
+    const sheet = workbook.worksheets[0];
+    const text = sheet
+      .getSheetValues()
+      .flat()
+      .filter((cell): cell is string => typeof cell === 'string');
+    expect(text).toContain('المخزن');
+    expect(text).toContain('الصنف');
+    // One heading per name, not one per language.
+    expect(text.filter((cell) => cell === 'المخزن')).toHaveLength(1);
+    expect(text.filter((cell) => cell === 'الصنف')).toHaveLength(1);
+    expect(text).not.toContain('Warehouse name en');
+    expect(text).not.toContain('warehouseNameEn');
+    expect(text).not.toContain('Item name en');
+    // The Arabic names are the figures' neighbours; the English ones stay out.
+    expect(text).toContain('المخزن الرئيسي');
+    expect(text).toContain('صنف أول');
+    expect(text).not.toContain('Main store');
+    expect(text).not.toContain('Item one');
+  });
+
+  it('prints the same Arabic headings on the page', async () => {
+    const html = String((await capture('html')).body);
+    expect(html).toContain('المخزن');
+    expect(html).toContain('الصنف');
+    expect(html).not.toContain('Warehouse name en');
+    expect(html).not.toContain('Main store');
+    expect(html).toContain('125.5');
+  });
+});

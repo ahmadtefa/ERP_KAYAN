@@ -15,25 +15,69 @@ export const REPORT_HEADINGS_AR: Record<string, string> = {
   warehouseName: 'المخزن',
   warehouseNameAr: 'المخزن',
   warehouseNameEn: 'المخزن',
+  branchCode: 'كود الفرع',
+  branchName: 'الفرع',
+  branchNameAr: 'الفرع',
+  branchNameEn: 'الفرع',
   batchNumber: 'رقم الدفعة',
   quantity: 'الكمية',
   quantityIn: 'الكمية الداخلة',
   quantityOut: 'الكمية الخارجة',
   balanceQuantity: 'الرصيد الجاري',
   balanceValue: 'قيمة الرصيد',
+  unit: 'الوحدة',
   unitCost: 'تكلفة الوحدة',
   avgCost: 'متوسط التكلفة',
+  averageCost: 'متوسط التكلفة',
   value: 'القيمة',
   totalValue: 'إجمالي القيمة',
+  totalCost: 'التكلفة',
   costEstimated: 'تكلفة تقديرية',
   itemCode: 'كود الصنف',
   itemName: 'الصنف',
-  itemNameAr: 'اسم الصنف',
-  itemNameEn: 'اسم الصنف',
+  itemNameAr: 'الصنف',
+  itemNameEn: 'الصنف',
   itemCount: 'عدد الأصناف',
   expiryDate: 'تاريخ الانتهاء',
+  productionDate: 'تاريخ الإنتاج',
+  lastMovement: 'آخر حركة',
   status: 'الحالة',
   kind: 'المشكلة',
+  onHand: 'الرصيد المتاح',
+  minimum: 'الحد الأدنى',
+  maximum: 'الحد الأقصى',
+  reorder: 'كمية إعادة الطلب',
+  shortage: 'النقص',
+  remainingQuantity: 'الكمية المتبقية',
+  countedQuantity: 'الكمية المحسوبة',
+  documentNumber: 'رقم المستند',
+  documentDate: 'تاريخ المستند',
+  reason: 'السبب',
+  fromWarehouse: 'من مخزن',
+  toWarehouse: 'إلى مخزن',
+  approvedBy: 'اعتمده',
+  approvedAt: 'تاريخ الاعتماد',
+  journalEntryId: 'القيد المحاسبي',
+  lines: 'السطور',
+  stockValue: 'قيمة المخزون',
+  ledgerValue: 'قيمة الدفاتر',
+  difference: 'الفرق',
+  matched: 'مطابق',
+  at: 'التاريخ والوقت',
+  user: 'المستخدم',
+  action: 'الإجراء',
+  entity: 'السجل',
+  entityId: 'رقم السجل',
+  details: 'التفاصيل',
+  barcode: 'الباركود',
+  copies: 'عدد التكرارات',
+  lots: 'التشغيلات',
+  rows: 'عدد السجلات',
+  rowCount: 'عدد السجلات',
+  duplicateBarcodes: 'باركود مكرر',
+  noSalePrice: 'بدون سعر بيع',
+  noCategory: 'بدون تصنيف',
+  noCost: 'بدون تكلفة معروفة',
 };
 
 /// The English heading for the same keys, so the file can be read in either
@@ -48,39 +92,108 @@ const REPORT_HEADINGS_EN: Record<string, string> = {
   warehouseName: 'Warehouse',
   warehouseNameAr: 'Warehouse',
   warehouseNameEn: 'Warehouse',
+  branchCode: 'Branch code',
+  branchName: 'Branch',
+  branchNameAr: 'Branch',
+  branchNameEn: 'Branch',
   batchNumber: 'Batch number',
   quantity: 'Quantity',
   quantityIn: 'Quantity in',
   quantityOut: 'Quantity out',
   balanceQuantity: 'Running balance',
   balanceValue: 'Balance value',
+  unit: 'Unit',
   unitCost: 'Unit cost',
   avgCost: 'Average cost',
+  averageCost: 'Average cost',
   value: 'Value',
   totalValue: 'Total value',
+  totalCost: 'Cost',
   costEstimated: 'Estimated cost',
   itemCode: 'Item code',
   itemName: 'Item',
-  itemNameAr: 'Item name',
-  itemNameEn: 'Item name',
+  itemNameAr: 'Item',
+  itemNameEn: 'Item',
   itemCount: 'Items',
   expiryDate: 'Expiry date',
+  productionDate: 'Production date',
+  lastMovement: 'Last movement',
   status: 'Status',
   kind: 'Problem',
+  onHand: 'On hand',
+  minimum: 'Minimum',
+  maximum: 'Maximum',
+  reorder: 'Reorder quantity',
+  shortage: 'Shortage',
+  remainingQuantity: 'Remaining quantity',
+  countedQuantity: 'Counted quantity',
+  documentNumber: 'Document number',
+  documentDate: 'Document date',
+  reason: 'Reason',
+  fromWarehouse: 'From warehouse',
+  toWarehouse: 'To warehouse',
+  approvedBy: 'Approved by',
+  approvedAt: 'Approved at',
+  journalEntryId: 'Journal entry',
+  lines: 'Lines',
+  stockValue: 'Stock value',
+  ledgerValue: 'Ledger value',
+  difference: 'Difference',
+  matched: 'Matched',
+  at: 'When',
+  user: 'User',
+  action: 'Action',
+  entity: 'Record',
+  entityId: 'Record id',
+  details: 'Details',
+  barcode: 'Barcode',
+  copies: 'Copies',
+  lots: 'Lots',
+  rows: 'Rows',
+  rowCount: 'Rows',
+  duplicateBarcodes: 'Duplicate barcodes',
+  noSalePrice: 'No sale price',
+  noCategory: 'No category',
+  noCost: 'No known cost',
 };
+
+/// The columns whose heading is still the server's own key.
+///
+/// Nothing should be in here: a column the shop cannot read is the defect this
+/// map exists to prevent. The test beside this file fails when a report grows a
+/// key with no heading, so the list stays empty.
+export function keysWithoutHeading(rows: Array<Record<string, unknown>>, lang: 'ar' | 'en' = 'ar'): string[] {
+  const map = lang === 'ar' ? REPORT_HEADINGS_AR : REPORT_HEADINGS_EN;
+  const keys: string[] = [];
+  for (const row of rows) for (const key of Object.keys(row)) if (!keys.includes(key)) keys.push(key);
+  return keys.filter((key) => !map[key]);
+}
 
 /// The columns of a report, in the order its rows carry them.
 ///
 /// A key any row carries is a column: a first row missing a key used to drop
 /// that column from the whole file, which is how a report loses its totals.
-export function inventoryReportColumns(rows: Array<Record<string, unknown>>): TableColumn[] {
+export function inventoryReportColumns(
+  rows: Array<Record<string, unknown>>,
+  lang: 'ar' | 'en' = 'ar',
+): TableColumn[] {
   const keys: string[] = [];
   for (const row of rows) {
     for (const key of Object.keys(row)) {
       if (!keys.includes(key)) keys.push(key);
     }
   }
-  return keys.map((key) => {
+  // A name the report sends in both languages becomes one column, in the
+  // reader's language: two columns called «الصنف» say the same thing twice,
+  // and the second one is in a language the shop does not read.
+  const hidden = new Set<string>();
+  for (const key of keys) {
+    if (!key.endsWith('En')) continue;
+    const arabic = `${key.slice(0, -2)}Ar`;
+    if (!keys.includes(arabic)) continue;
+    hidden.add(lang === 'ar' ? key : arabic);
+  }
+  return keys.filter((key) => !hidden.has(key)).map((key) => {
     const values = rows.map((row) => row[key]).filter((value) => value !== null && value !== undefined);
     const numeric =
       values.length > 0 &&
@@ -106,12 +219,13 @@ export function inventoryReportTable(
   titleEn: string,
   titleAr: string,
   report: Record<string, unknown>,
+  lang: 'ar' | 'en' = 'ar',
   labels: { labelEn: string; labelAr: string } = { labelEn: 'Total', labelAr: 'الإجمالي' },
 ): ReportTable {
   const rows = Array.isArray(report.rows)
     ? (report.rows as Array<Record<string, unknown>>)
     : [];
-  const columns = inventoryReportColumns(rows);
+  const columns = inventoryReportColumns(rows, lang);
   const totalsSource =
     report.totals && typeof report.totals === 'object'
       ? (report.totals as Record<string, unknown>)

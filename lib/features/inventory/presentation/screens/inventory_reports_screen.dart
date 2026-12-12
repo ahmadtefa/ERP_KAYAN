@@ -552,12 +552,17 @@ class _InventoryReportsScreenState
     // The balance is what a card is for, so it comes before the details of each
     // movement instead of off the far edge of the table.
     const balanceFirst = ['date', 'balanceQuantity', 'balanceValue'];
-    // The report sends the item's name in both languages; the table shows the
-    // reader's one, so an Arabic table carries no column of English names.
-    final hidden = _arabic ? 'itemNameEn' : 'itemNameAr';
+    // A name the report sends in both languages becomes one column, in the
+    // reader's language: an Arabic table carries no column of English names,
+    // and no second column repeating what the first one says.
+    final hidden = <String>{
+      for (final key in row.keys)
+        if (key.endsWith('En') && row.containsKey(_twin(key)))
+          _arabic ? key : _twin(key),
+    };
     final keys = [
       ...balanceFirst.where(row.containsKey),
-      ...row.keys.where((key) => !balanceFirst.contains(key) && key != hidden),
+      ...row.keys.where((key) => !balanceFirst.contains(key) && !hidden.contains(key)),
     ];
     return [
       for (final key in keys)
@@ -572,9 +577,47 @@ class _InventoryReportsScreenState
     ];
   }
 
+  /// The other language's copy of a name column: `itemNameEn` -> `itemNameAr`.
+  static String _twin(String key) => '${key.substring(0, key.length - 2)}Ar';
+
   static const _headings = <String, List<String>>{
     'warehouseCode': ['كود المخزن', 'Warehouse code'],
     'warehouseName': ['المخزن', 'Warehouse'],
+    'warehouseNameAr': ['المخزن', 'Warehouse'],
+    'warehouseNameEn': ['المخزن', 'Warehouse'],
+    'branchCode': ['كود الفرع', 'Branch code'],
+    'branchName': ['الفرع', 'Branch'],
+    'branchNameAr': ['الفرع', 'Branch'],
+    'branchNameEn': ['الفرع', 'Branch'],
+    'lastMovement': ['آخر حركة', 'Last movement'],
+    'productionDate': ['تاريخ الإنتاج', 'Production date'],
+    'remainingQuantity': ['الكمية المتبقية', 'Remaining quantity'],
+    'countedQuantity': ['الكمية المحسوبة', 'Counted quantity'],
+    'documentNumber': ['رقم المستند', 'Document number'],
+    'documentDate': ['تاريخ المستند', 'Document date'],
+    'reason': ['السبب', 'Reason'],
+    'fromWarehouse': ['من مخزن', 'From warehouse'],
+    'toWarehouse': ['إلى مخزن', 'To warehouse'],
+    'approvedBy': ['اعتمده', 'Approved by'],
+    'approvedAt': ['تاريخ الاعتماد', 'Approved at'],
+    'journalEntryId': ['القيد المحاسبي', 'Journal entry'],
+    'lines': ['السطور', 'Lines'],
+    'stockValue': ['قيمة المخزون', 'Stock value'],
+    'ledgerValue': ['قيمة الدفاتر', 'Ledger value'],
+    'difference': ['الفرق', 'Difference'],
+    'matched': ['مطابق', 'Matched'],
+    'at': ['التاريخ والوقت', 'When'],
+    'user': ['المستخدم', 'User'],
+    'action': ['الإجراء', 'Action'],
+    'entity': ['السجل', 'Record'],
+    'entityId': ['رقم السجل', 'Record id'],
+    'details': ['التفاصيل', 'Details'],
+    'onHand': ['الرصيد المتاح', 'On hand'],
+    'minimum': ['الحد الأدنى', 'Minimum'],
+    'maximum': ['الحد الأقصى', 'Maximum'],
+    'reorder': ['كمية إعادة الطلب', 'Reorder quantity'],
+    'shortage': ['النقص', 'Shortage'],
+    'itemCount': ['عدد الأصناف', 'Items'],
     'itemCode': ['كود الصنف', 'Item code'],
     'itemName': ['الصنف', 'Item'],
     'quantity': ['الكمية', 'Quantity'],
@@ -608,8 +651,10 @@ class _InventoryReportsScreenState
     'direction': ['الاتجاه', 'Direction'],
     'type': ['نوع المستند', 'Document type'],
     'reference': ['المرجع', 'Reference'],
-    'itemNameEn': ['اسم الصنف', 'Item name'],
-    'itemNameAr': ['اسم الصنف بالعربية', 'Item name (Arabic)'],
+    // One column, so both keys carry the plain name: the reader never sees the
+    // language suffix that only made sense when both columns were shown.
+    'itemNameEn': ['الصنف', 'Item'],
+    'itemNameAr': ['الصنف', 'Item'],
     'opening': ['الرصيد الافتتاحي', 'Opening'],
     'closing': ['الرصيد الختامي', 'Closing'],
     'rowCount': ['عدد السجلات', 'Rows'],
@@ -811,12 +856,22 @@ class _InventoryReportsScreenState
   /// The two produce the same file: the PDF route prints the same page. A
   /// button that quietly did nothing would be worse than the extra step.
   Future<void> _exportPdf(String slug) async {
-    if (_canBuildPdf) {
-      await _export(slug, 'export.pdf');
-      return;
-    }
     setState(() => _exporting = true);
     try {
+      // A machine that says it can make the file may still fail to: the PDF is
+      // drawn by a browser, and a locked-down or overloaded machine can refuse.
+      // The page prints itself to the same file, so that is what happens next
+      // rather than an error with nothing to show for it.
+      if (_canBuildPdf) {
+        final saved = await runDownload(
+          context,
+          Future.value(
+            DownloadRequest(url: _fileUrl(slug, 'export.pdf').toString()),
+          ),
+          reportErrors: false,
+        );
+        if (saved || !mounted) return;
+      }
       final opened = await runPrint(
         context,
         Future.value(

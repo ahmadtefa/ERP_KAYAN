@@ -31,7 +31,7 @@ export class InventoryReportExportService {
     lang: Lang,
   ): Promise<{ body: Buffer; contentType: string; extension: string }> {
     const header = await this.companyHeader(companyId, lang);
-    const table = inventoryReportTable(slug, titles.titleEn, titles.titleAr, report);
+    const table = inventoryReportTable(slug, titles.titleEn, titles.titleAr, report, lang);
     return {
       body: await toXlsx(table, lang, header.name, {
         logo: header.logo,
@@ -64,7 +64,7 @@ export class InventoryReportExportService {
     autoPrint = false,
   ): Promise<string> {
     const header = await this.companyHeader(companyId, lang);
-    const table = inventoryReportTable(slug, titles.titleEn, titles.titleAr, report);
+    const table = inventoryReportTable(slug, titles.titleEn, titles.titleAr, report, lang);
     return toPrintHtml(table, lang, header.name, {
       autoPrint,
       logo: header.logo,

@@ -532,8 +532,9 @@ export class InventoryAnalysisService {
     `);
     return {
       slug: 'valuation-by-warehouse',
+      // The id stays out of the row: a uuid is not a column a person reads,
+      // and it would be the one column with no name in the shop's language.
       rows: rows.map((row) => ({
-        warehouseId: row.warehouseId,
         warehouseCode: row.warehouseCode,
         warehouseNameEn: row.warehouseNameEn,
         warehouseNameAr: row.warehouseNameAr,
@@ -1028,7 +1029,7 @@ export class InventoryAnalysisService {
       const stock = new Prisma.Decimal(row.stock);
       const book = byBranch.get(row.branchId) ?? new Prisma.Decimal(0);
       return {
-        branchId: row.branchId,
+        // The id stays out of the row: a uuid is not a column a person reads.
         branchCode: row.code,
         branchNameEn: row.nameEn,
         branchNameAr: row.nameAr,
