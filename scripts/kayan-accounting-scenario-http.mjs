@@ -240,12 +240,33 @@ async function main() {
   check(Array.isArray(pair.customerDocuments) && pair.customerDocuments.length > 0, 'the preview did not list the open customer documents');
   check(Array.isArray(pair.supplierDocuments) && pair.supplierDocuments.length > 0, 'the preview did not list the open supplier documents');
 
+  const offsetReference = `REF-${stamp}`;
+  const offsetNotes = 'مقاصة اختبار الجولة';
   const offset = await call('POST', '/parties/offsets', {
     token,
-    body: { customerId: customer.id, supplierId: supplier.id, offsetDate: today, amount: '30000' },
+    body: {
+      customerId: customer.id,
+      supplierId: supplier.id,
+      offsetDate: today,
+      amount: '30000',
+      reference: offsetReference,
+      notes: offsetNotes,
+    },
   });
   await call('POST', `/parties/offsets/${offset.id}/post`, { token });
   record('settlement posted', `${offset.offsetNumber} 30,000`);
+  record('settlement reference / note', `${offsetReference} / ${offsetNotes}`);
+
+  // The list the screen reads after posting: the document has to be on it, with the
+  // reference the shop typed. An empty list here is what a person sees as "no
+  // settlements yet" right after the program said it posted one.
+  const offsetsList = await call('GET', '/parties/offsets', { token });
+  const listedOffset = (offsetsList.items ?? []).find((row) => row.id === offset.id);
+  record('settlement appears in the list after posting', listedOffset ? `${listedOffset.offsetNumber} ${listedOffset.status} ${listedOffset.reference ?? ''}` : 'missing');
+  check(listedOffset !== undefined, 'the posted settlement is missing from GET /parties/offsets');
+  check(listedOffset !== undefined && listedOffset.status === 'posted', `the listed settlement is ${listedOffset?.status}, not posted`);
+  check(listedOffset !== undefined && listedOffset.reference === offsetReference, 'the listed settlement lost the reference that was typed');
+  check(listedOffset !== undefined && listedOffset.offsetDate === today, `the listed settlement is dated ${listedOffset?.offsetDate}, not ${today}`);
 
   const statement = await call('GET', `/parties/customers/statement/${customer.id}?to=${today}`, { token });
   const offsetLine = (statement.rows ?? []).find((row) => row.type === 'PARTY_OFFSET');
@@ -263,6 +284,43 @@ async function main() {
   check(
     fixed(supplierStatement.closingBalance) === fixed(-(expectedSupplier - 30000)),
     `the supplier statement should close at ${fixed(-(expectedSupplier - 30000))}, it closes at ${supplierStatement.closingBalance}`,
+  );
+
+  // The statement carries the reference the shop wrote, not only the number the program
+  // made up: the page has to name the paper the settlement was typed from.
+  record('settlement reference on the customer statement', offsetLine?.description ?? 'missing');
+  check(
+    typeof offsetLine?.description === 'string' && offsetLine.description.includes(offsetReference),
+    `the statement line should carry the reference ${offsetReference}, it says ${offsetLine?.description}`,
+  );
+
+  // A cancelled settlement: the list has to show it cancelled and the statement has to
+  // carry the mirror, both read back from the server right after the call.
+  const second = await call('POST', '/parties/offsets', {
+    token,
+    body: {
+      customerId: customer.id,
+      supplierId: supplier.id,
+      offsetDate: today,
+      amount: '1000',
+      reference: `CANCEL-${stamp}`,
+      notes: 'مقاصة هتتلغي',
+    },
+  });
+  await call('POST', `/parties/offsets/${second.id}/post`, { token });
+  await call('POST', `/parties/offsets/${second.id}/reverse`, { token, body: { reason: 'اختبار الإلغاء' } });
+  const afterCancelList = await call('GET', '/parties/offsets', { token });
+  const cancelled = (afterCancelList.items ?? []).find((row) => row.id === second.id);
+  record('cancelled settlement in the list', cancelled ? `${cancelled.offsetNumber} ${cancelled.status}` : 'missing');
+  check(cancelled !== undefined && cancelled.status === 'reversed', `the cancelled settlement is ${cancelled?.status ?? 'missing'} in the list`);
+  const statementAfterCancel = await call('GET', `/parties/customers/statement/${customer.id}?to=${today}`, { token });
+  const mirrorLine = (statementAfterCancel.rows ?? []).find((row) => row.type === 'PARTY_OFFSET_REVERSAL');
+  record('cancellation line on the customer statement', mirrorLine ? `${mirrorLine.number} debit ${mirrorLine.debit}` : 'missing');
+  check(mirrorLine !== undefined, 'the cancelled settlement left no mirror line on the statement');
+  record('customer statement closing balance after the cancellation', statementAfterCancel.closingBalance);
+  check(
+    fixed(statementAfterCancel.closingBalance) === fixed(expectedCustomer - 30000),
+    `the cancellation should put the balance back to ${fixed(expectedCustomer - 30000)}, it is ${statementAfterCancel.closingBalance}`,
   );
 
   const afterTrial = await call('GET', `/reports/trial-balance?from=${yearStart}&to=${today}`, { token });

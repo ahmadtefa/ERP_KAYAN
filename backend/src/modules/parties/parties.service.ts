@@ -542,6 +542,7 @@ export class PartiesService {
           offsetNumber: true,
           offsetDate: true,
           amount: true,
+          reference: true,
           notes: true,
           status: true,
           journalEntryId: true,
@@ -651,7 +652,12 @@ export class PartiesService {
         type: 'PARTY_OFFSET',
         id: offset.id,
         number: offset.offsetNumber,
-        description: offset.notes ?? '',
+        // The reference the shop wrote on the voucher and the note beside it both
+        // travel to the statement, so the page names the paper the settlement was
+        // typed from instead of only a number the program made up.
+        description: [offset.reference?.trim(), offset.notes?.trim()]
+          .filter((part): part is string => !!part)
+          .join(' - '),
         debit,
         credit,
         status: offset.status,

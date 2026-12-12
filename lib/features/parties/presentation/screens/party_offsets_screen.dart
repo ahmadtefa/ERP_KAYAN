@@ -27,12 +27,42 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
   String? _customerId;
   String? _supplierId;
   final TextEditingController _amount = TextEditingController();
+  final TextEditingController _reference = TextEditingController();
+  final TextEditingController _notes = TextEditingController();
+  DateTime _offsetDate = DateTime.now();
+  late final TextEditingController _dateText = TextEditingController(text: _offsetDateText);
   bool _busy = false;
 
   @override
   void dispose() {
     _amount.dispose();
+    _reference.dispose();
+    _notes.dispose();
+    _dateText.dispose();
     super.dispose();
+  }
+
+  /// The date the settlement carries into the books. It is the day the paper is
+  /// dated, not the moment the button was pressed, so it is shown and can be
+  /// changed before posting.
+  String get _offsetDateText =>
+      '${_offsetDate.year.toString().padLeft(4, '0')}-'
+      '${_offsetDate.month.toString().padLeft(2, '0')}-'
+      '${_offsetDate.day.toString().padLeft(2, '0')}';
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _offsetDate,
+      firstDate: DateTime(_offsetDate.year - 5),
+      lastDate: DateTime(_offsetDate.year + 1),
+    );
+    if (picked != null) {
+      setState(() {
+        _offsetDate = picked;
+        _dateText.text = _offsetDateText;
+      });
+    }
   }
 
   bool get _arabic => Localizations.localeOf(context).languageCode == 'ar';
@@ -74,6 +104,20 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
       left = left - take;
     }
     return taken;
+  }
+
+  /// The state of the document in the words the shop uses, not the server's code.
+  String _statusLabel(String status) {
+    switch (status.toUpperCase()) {
+      case 'POSTED':
+        return _arabic ? 'مرحّلة' : 'Posted';
+      case 'REVERSED':
+        return _arabic ? 'ملغاة' : 'Cancelled';
+      case 'DRAFT':
+        return _arabic ? 'مسودة' : 'Draft';
+      default:
+        return status;
+    }
   }
 
   String _guidance(Failure error) {
@@ -158,6 +202,17 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                       : '${amount.toStringAsFixed(4)} will come off both balances and close these invoices:',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  _arabic
+                      ? 'التاريخ $_offsetDateText'
+                          '${_reference.text.trim().isEmpty ? '' : ' · المرجع ${_reference.text.trim()}'}'
+                          '${_notes.text.trim().isEmpty ? '' : ' · ${_notes.text.trim()}'}'
+                      : 'Date $_offsetDateText'
+                          '${_reference.text.trim().isEmpty ? '' : ' · Reference ${_reference.text.trim()}'}'
+                          '${_notes.text.trim().isEmpty ? '' : ' · ${_notes.text.trim()}'}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 _documentTable(
                   _arabic ? 'مستندات العميل' : 'Customer documents',
@@ -204,14 +259,22 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
         body: {
           'customerId': _customerId,
           'supplierId': _supplierId,
-          'offsetDate': DateTime.now().toIso8601String().substring(0, 10),
+          'offsetDate': _offsetDateText,
           'amount': amount.toStringAsFixed(4),
+          if (_reference.text.trim().isNotEmpty) 'reference': _reference.text.trim(),
+          if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
         },
       );
       final id = '${created['id'] ?? ''}';
       if (id.isEmpty) throw const ApiFailure('The settlement was not created.');
       await api.post('/parties/offsets/$id/post');
       _amount.clear();
+      _reference.clear();
+      _notes.clear();
+      setState(() {
+        _offsetDate = DateTime.now();
+        _dateText.text = _offsetDateText;
+      });
       await _refresh();
       if (mounted) {
         _say(_arabic ? 'اتعملت المقاصة واترحّلت.' : 'The settlement is posted.');
@@ -445,7 +508,7 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                         Row(
                           children: [
                             _balanceTile(
-                              _arabic ? 'رصيد العميل (ليه علينا؟ لا: علينا له؟)' : 'Customer balance',
+                              _arabic ? 'رصيد العميل' : 'Customer balance',
                               data,
                               'customerOpen',
                             ),
@@ -489,10 +552,54 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 170,
+                              child: TextField(
+                                key: const ValueKey('party-offset-date'),
+                                controller: _dateText,
+                                readOnly: true,
+                                onTap: _busy ? null : _pickDate,
+                                textDirection: TextDirection.ltr,
+                                decoration: InputDecoration(
+                                  labelText: _arabic ? 'تاريخ المقاصة' : 'Settlement date',
+                                  suffixIcon: const Icon(Icons.event),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: TextField(
+                                key: const ValueKey('party-offset-reference'),
+                                controller: _reference,
+                                decoration: InputDecoration(
+                                  labelText: _arabic ? 'المرجع' : 'Reference',
+                                  helperText: _arabic
+                                      ? 'رقم السند الورقي أو رقم الإشعار (اختياري)'
+                                      : 'The paper voucher or notice number (optional)',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        TextField(
+                          key: const ValueKey('party-offset-notes'),
+                          controller: _notes,
+                          maxLength: 1000,
+                          decoration: InputDecoration(
+                            labelText: _arabic ? 'البيان / ملاحظة' : 'Description / note',
+                            counterText: '',
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Row(
                           children: [
                             SizedBox(
                               width: 200,
                               child: TextField(
+                                key: const ValueKey('party-offset-amount'),
                                 controller: _amount,
                                 decoration: InputDecoration(
                                   labelText: _arabic ? 'المبلغ' : 'Amount',
@@ -539,9 +646,11 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                         '${row['offsetNumber'] ?? ''} · ${(asNum(row['amount']) ?? 0).toStringAsFixed(4)}',
                       ),
                       subtitle: Text(
-                        '${row['offsetDate'] ?? ''} · ${row['status'] ?? ''}'
+                        '${row['offsetDate'] ?? ''} · ${_statusLabel('${row['status'] ?? ''}')}'
                         '${row['customerName'] == null ? '' : ' · ${row['customerName']}'}'
-                        '${row['supplierName'] == null ? '' : ' ↔ ${row['supplierName']}'}',
+                        '${row['supplierName'] == null ? '' : ' ↔ ${row['supplierName']}'}'
+                        '${(row['reference'] ?? '').toString().trim().isEmpty ? '' : ' · ${row['reference']}'}'
+                        '${(row['notes'] ?? '').toString().trim().isEmpty ? '' : ' · ${row['notes']}'}',
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,

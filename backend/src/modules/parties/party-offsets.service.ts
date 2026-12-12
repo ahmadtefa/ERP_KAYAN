@@ -54,13 +54,42 @@ export class PartyOffsetsService {
       take: 500,
       include: { lines: true },
     });
+    // The names travel with the list: a row that only carries ids makes the screen
+    // show a settlement nobody can recognise. The settlement table holds no
+    // relation to the two parties, so the names are read in one pass beside it.
+    const customerIds = [...new Set(rows.map((row) => row.customerId))];
+    const supplierIds = [...new Set(rows.map((row) => row.supplierId))];
+    const [customers, suppliers] = await Promise.all([
+      customerIds.length
+        ? this.prisma.customer.findMany({
+            where: { companyId, id: { in: customerIds } },
+            select: { id: true, code: true, nameAr: true, nameEn: true },
+          })
+        : [],
+      supplierIds.length
+        ? this.prisma.supplier.findMany({
+            where: { companyId, id: { in: supplierIds } },
+            select: { id: true, code: true, nameAr: true, nameEn: true },
+          })
+        : [],
+    ]);
+    const customerOf = new Map(customers.map((row) => [row.id, row]));
+    const supplierOf = new Map(suppliers.map((row) => [row.id, row]));
+    // The list answers the shape every other collection answers ({items, total}):
+    // a client that reads {items} would otherwise show an empty list while the
+    // settlements sit there, which is exactly what a person sees as "no
+    // settlements yet" right after posting one.
     return {
-      rows: rows.map((row) => ({
+      items: rows.map((row) => ({
         id: row.id,
         offsetNumber: row.offsetNumber,
         offsetDate: row.offsetDate.toISOString().slice(0, 10),
         customerId: row.customerId,
         supplierId: row.supplierId,
+        customerCode: customerOf.get(row.customerId)?.code ?? null,
+        customerName: customerOf.get(row.customerId)?.nameAr || customerOf.get(row.customerId)?.nameEn || null,
+        supplierCode: supplierOf.get(row.supplierId)?.code ?? null,
+        supplierName: supplierOf.get(row.supplierId)?.nameAr || supplierOf.get(row.supplierId)?.nameEn || null,
         amount: new Prisma.Decimal(row.amount).toFixed(SCALE),
         currency: row.currency,
         reference: row.reference,
@@ -69,6 +98,7 @@ export class PartyOffsetsService {
         journalEntryId: row.journalEntryId,
         lines: row.lines.length,
       })),
+      total: rows.length,
     };
   }
 
