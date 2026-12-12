@@ -24,6 +24,10 @@ export interface InventoryReportQuery {
   /// report a closing figure that belongs to another page.
   page?: string;
   pageSize?: string;
+  /// Which language the file is written in, and whether the print page opens
+  /// the print dialog by itself.
+  lang?: string;
+  auto?: string;
 }
 
 export interface InventoryReportAccess {

@@ -15,6 +15,7 @@ import { StorageLocationsController } from './locations.controller';
 import { StorageLocationsService } from './storage-locations.service';
 import { InventoryPrintController } from './inventory-print.controller';
 import { InventoryAnalysisController } from './inventory-analysis.controller';
+import { InventoryReportExportService } from './inventory-report-export.service';
 import { InventoryAnalysisService } from './inventory-analysis.service';
 import { InventoryReportsController } from './inventory-reports.controller';
 import { InventoryReportsService } from './inventory-reports.service';
@@ -60,6 +61,7 @@ import { WarehousesController } from './warehouses.controller';
     CostAdjustmentsController,
   ],
   providers: [
+    InventoryReportExportService,
     ItemsService,
     StockService,
     StockDocumentsService,

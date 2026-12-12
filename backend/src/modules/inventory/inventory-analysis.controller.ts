@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   ForbiddenException,
   Get,
@@ -28,6 +29,9 @@ import {
   resolveInventoryReportAccess,
   type InventoryReportQuery,
 } from "./inventory-report-access";
+import { InventoryReportExportService } from "./inventory-report-export.service";
+import { REPORT_HEADINGS_AR } from "./inventory-report-table";
+import type { Lang } from "../export/writers";
 
 /** Cost-named columns that only some inventory reports produce. They are
  * added to the shared cost set, which already covers unitCost, averageCost,
@@ -49,42 +53,12 @@ const REPORT_COST_KEYS = [
  * cost entry. Kept explicit so a purchase-price denial cannot silently widen. */
 const REPORT_PURCHASE_PRICE_KEYS = ["purchasePrice", "estimatedOrderCost"] as const;
 
-/** The Arabic heading for each column the inventory reports send. A key with no
- * entry keeps its own name rather than inventing one. */
-const REPORT_HEADINGS_AR: Record<string, string> = {
-  date: "التاريخ",
-  reference: "المرجع",
-  type: "نوع المستند",
-  direction: "الاتجاه",
-  warehouse: "المخزن",
-  warehouseCode: "كود المخزن",
-  warehouseName: "المخزن",
-  warehouseNameAr: "المخزن",
-  warehouseNameEn: "المخزن",
-  batchNumber: "رقم الدفعة",
-  quantity: "الكمية",
-  quantityIn: "الكمية الداخلة",
-  quantityOut: "الكمية الخارجة",
-  balanceQuantity: "الرصيد الجاري",
-  balanceValue: "قيمة الرصيد",
-  unitCost: "تكلفة الوحدة",
-  avgCost: "متوسط التكلفة",
-  value: "القيمة",
-  totalValue: "إجمالي القيمة",
-  costEstimated: "تكلفة تقديرية",
-  itemCode: "كود الصنف",
-  itemName: "الصنف",
-  itemNameAr: "اسم الصنف",
-  itemNameEn: "اسم الصنف",
-  itemCount: "عدد الأصناف",
-  expiryDate: "تاريخ الانتهاء",
-  status: "الحالة",
-  kind: "المشكلة",
-};
-
 @Controller("inventory/reports")
 export class InventoryAnalysisController {
-  constructor(private readonly service: InventoryAnalysisService) {}
+  constructor(
+    private readonly service: InventoryAnalysisService,
+    private readonly files?: InventoryReportExportService,
+  ) {}
 
   @Get()
   catalogue(@CurrentUser() user: AuthUser) {
@@ -152,6 +126,63 @@ export class InventoryAnalysisController {
     );
     response.send(`\ufeff${csv}`);
     return undefined;
+  }
+
+  /// The same report as a workbook, a PDF, or a page to print.
+  ///
+  /// One report, one table, three files: the numbers in the file are the
+  /// numbers on the screen, totals included.
+  @Get(":slug/export.:format")
+  @AllowQueryToken()
+  async exportFile(
+    @CurrentUser() user: AuthUser,
+    @Param("slug") slug: string,
+    @Param("format") format: string,
+    @Query() query: InventoryReportQuery,
+    @Res() response: Response,
+  ) {
+    this.assertReportPermission(user, slug);
+    if (!user.isSuperAdmin && !user.permissions.includes("inventory.export")) {
+      throw new ForbiddenException({ code: "INVENTORY_EXPORT_PERMISSION", message: "Missing permission: inventory.export" });
+    }
+    const wanted = format.toLowerCase();
+    if (!["xlsx", "pdf", "html"].includes(wanted)) {
+      throw new BadRequestException({ code: "EXPORT_FORMAT_UNKNOWN", message: `Unknown format "${format}". Use xlsx, pdf or html.` });
+    }
+    if (!this.files) {
+      throw new BadRequestException({ code: "EXPORT_UNAVAILABLE", message: "This installation cannot build files for its reports." });
+    }
+    const report = (await this.runAll(user, slug, query)) as Record<string, unknown>;
+    const lang: Lang = query.lang === "en" ? "en" : "ar";
+    const titles = this.titlesOf(slug, lang);
+    const stamp = new Date().toISOString().slice(0, 10);
+
+    if (wanted === "html") {
+      const html = await this.files.html(user.companyId, slug, titles, report, lang, query.auto === "true");
+      response.setHeader("Content-Type", "text/html; charset=utf-8");
+      response.send(html);
+      return undefined;
+    }
+    const file =
+      wanted === "pdf"
+        ? await this.files.pdfFile(user.companyId, slug, titles, report, lang)
+        : await this.files.workbook(user.companyId, slug, titles, report, lang);
+    response.setHeader("Content-Type", file.contentType);
+    response.setHeader(
+      "Content-Disposition",
+      `attachment; filename="kayan-${slug}-${stamp}.${file.extension}"`,
+    );
+    response.send(file.body);
+    return undefined;
+  }
+
+  /// The report's own name, from the catalogue the screen reads.
+  private titlesOf(slug: string, lang: Lang): { titleEn: string; titleAr: string } {
+    const found = this.service.catalogue().reports.find((row) => row.slug === slug);
+    return {
+      titleEn: found?.titleEn ?? slug,
+      titleAr: found?.titleAr ?? slug,
+    };
   }
 
   @Get(":slug")
