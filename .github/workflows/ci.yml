@@ -1421,6 +1421,19 @@ jobs:
           scripts/verify-extracted-windows-installer.test.mjs
           scripts/remove-everything-safety.test.mjs
 
+      - name: Give the Flutter action an unzip it can find
+        # The Windows runner image no longer ships `unzip`, and the Flutter setup
+        # action unpacks the SDK with it from a shell. A branch whose cache is
+        # already warm never reaches that line; a branch with a cold cache does,
+        # and dies there before a line of this repository is built. Installing it
+        # first costs seconds and makes the Windows job independent of cache luck.
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
+          if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+            throw 'unzip is still not on PATH after installing it; the Windows runner cannot unpack the Flutter SDK.'
+          }
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
