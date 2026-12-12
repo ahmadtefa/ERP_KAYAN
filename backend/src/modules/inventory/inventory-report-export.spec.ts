@@ -146,6 +146,8 @@ describe('an inventory report as a workbook and a page', () => {
     expect(html).toContain('rtl');
   });
 
+  // Drawing a PDF with a real browser takes longer than the default five
+  // seconds on a CI runner; the assertion is about the file, not the speed.
   it('refuses a PDF on a machine with no browser, and says why', async () => {
     const pdf = new PdfService();
     if (pdf.available) {
@@ -157,7 +159,7 @@ describe('an inventory report as a workbook and a page', () => {
     await expect(capture('pdf')).rejects.toMatchObject({
       response: { code: 'PDF_RENDER_E114' },
     });
-  });
+  }, 60_000);
 
   it('refuses a format it does not write', async () => {
     await expect(capture('docx')).rejects.toMatchObject({

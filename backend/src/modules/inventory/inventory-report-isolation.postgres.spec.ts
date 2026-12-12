@@ -30,6 +30,13 @@ const vmReady =
     await prisma.$executeRawUnsafe(
       'TRUNCATE companies, branches, warehouses, items, warehouse_stock_balances, stock_movements CASCADE',
     );
+    // One company per installation is the rule unless the multi-company switch
+    // is on, and a second company is the whole point of this test. The switch
+    // is a row no API writes; a test may set it.
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO installation_flags(key, enabled) VALUES ('multi_company', true)
+       ON CONFLICT (key) DO UPDATE SET enabled = true`,
+    );
     for (const stmt of [
       `INSERT INTO companies(id,code,"nameEn","nameAr","updatedAt") VALUES
          ('${CO1}','P1','First','الأولى',now()), ('${CO2}','P2','Second','التانية',now())`,
