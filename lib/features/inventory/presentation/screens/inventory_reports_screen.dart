@@ -677,13 +677,23 @@ class _InventoryReportsScreenState
     final closingQty = asString(closing['quantity']);
     final closingValue = asString(closing['value']);
     if (openingQty == null && closingQty == null) return const SizedBox.shrink();
-    final line = _arabic
-        ? 'رصيد افتتاحي ${_shown('quantity', openingQty)} / '
-              'رصيد ختامي ${_shown('quantity', closingQty)}'
-              '${closingValue == null ? '' : ' بقيمة ${_shown('value', closingValue)}'}'
-        : 'Opening ${_shown('quantity', openingQty)} / '
-              'Closing ${_shown('quantity', closingQty)}'
-              '${closingValue == null ? '' : ' worth ${_shown('value', closingValue)}'}';
+    // Each figure is wrapped in an isolate so a number inside an Arabic
+    // sentence keeps its own direction: without it the opening figure jumped
+    // to the wrong side of its label and the line read backwards.
+    String ltr(String? value) => '\u2066${value ?? '0'}\u2069';
+    final parts = _arabic
+        ? [
+            'افتتاحي: ${ltr(_shown('quantity', openingQty))}',
+            'ختامي: ${ltr(_shown('quantity', closingQty))}',
+            if (closingValue != null)
+              'القيمة: ${ltr(_shown('value', closingValue))}',
+          ]
+        : [
+            'Opening: ${ltr(_shown('quantity', openingQty))}',
+            'Closing: ${ltr(_shown('quantity', closingQty))}',
+            if (closingValue != null) 'Value: ${ltr(_shown('value', closingValue))}',
+          ];
+    final line = parts.join('  |  ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
       child: Align(
