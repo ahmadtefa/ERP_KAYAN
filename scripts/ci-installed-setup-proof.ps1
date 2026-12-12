@@ -774,6 +774,62 @@ try {
     $proof['accountingScenario'] = $scenarioOutput
     Record 'the full accounting scenario passes on the installed program' ($scenarioExit -eq 0) $(if ($scenarioExit -eq 0) { $scenarioSummary } else { "the scenario failed: $scenarioSummary" })
 
+    # ── The maintenance add-on's own round, on the installed program ──────────
+    # The workshop's loop is proved here the way the accounting scenario is: over
+    # HTTP, against this installed program, with every figure read back from it.
+    # A part is bought, an order takes one out of the store at the program's own
+    # valuation, the customer is invoiced for the part and the visit, and the
+    # invoice, the shelf and the profit and loss account are all checked against
+    # numbers computed in the round itself.
+    #
+    # Activating an add-on needs a key the supplier signs. This machine has a
+    # throwaway key pair instead of the supplier's, so the key is minted here for
+    # this company and dies with the runner; without the pair the activation is
+    # recorded as blocked, never as passed.
+    try {
+      $maintenancePkg = New-AddonPackage (Join-Path $PWD 'addons/maintenance') 'maintenance' ''
+      $listedNow = @()
+      try { $listedNow = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
+      if ($listedNow -notcontains 'maintenance') {
+        $addonProof['maintenanceInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($maintenancePkg)) }
+      }
+      $pluginKey = ''
+      if ($LicenceKeysDir -and $companyId) {
+        $keyFile = Join-Path $LicenceKeysDir 'private-key.pem'
+        if (Test-Path -LiteralPath $keyFile) {
+          $pluginKey = (& node scripts/ci-plugin-key.mjs --home $LicenceKeysDir --plugin maintenance --company $companyId | Out-String).Trim()
+        }
+      }
+      if (-not $pluginKey) {
+        RecordAddon 'the maintenance add-on is activated for the company' $false 'no test key pair was handed to this job, so no activation key could be minted'
+      } else {
+        $maintenanceActivated = AddonCall 'Post' "$api/plugins/maintenance/activate" @{ companyId = $companyId; key = $pluginKey }
+        RecordAddon 'the maintenance add-on is activated for the company' ([bool]$maintenanceActivated.ok) "activate answered $($maintenanceActivated.ok)"
+        if ($maintenanceActivated.ok) {
+          $roundSaved = @{}
+          foreach ($name in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $roundSaved[$name] = [Environment]::GetEnvironmentVariable($name) }
+          $roundExit = 1
+          $roundOutput = ''
+          try {
+            $env:KAYAN_API_BASE = $api
+            $env:KAYAN_USERNAME = 'admin'
+            $env:KAYAN_PASSWORD = 'Shop@12345'
+            $roundOutput = (& node scripts/kayan-maintenance-round.mjs 2>&1 | Out-String)
+            $roundExit = $LASTEXITCODE
+          } finally {
+            foreach ($name in $roundSaved.Keys) { [Environment]::SetEnvironmentVariable($name, $roundSaved[$name]) }
+          }
+          Write-Host $roundOutput
+          $addonProof['maintenanceRound'] = $roundOutput
+          $roundSummary = (($roundOutput -split "`n") | Where-Object { $_ -match 'invoice |parts cost|revenue added|net profit added|stock on the shelf|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
+          if ($roundExit -eq 0) { RecordAddon 'the maintenance round passes on the installed program' $true $roundSummary }
+          else { RecordAddon 'the maintenance round passes on the installed program' $false "the round failed: $roundSummary" }
+        }
+      }
+    } catch {
+      RecordAddon 'the maintenance round passes on the installed program' $false $_.Exception.Message
+    }
+
     # (1) an add-on package installs on the installed program
     # The feed-mill pack declares the manufacturing pack as a requirement, so the
     # pack it needs goes on first when the add-on Setup did not already leave it.
