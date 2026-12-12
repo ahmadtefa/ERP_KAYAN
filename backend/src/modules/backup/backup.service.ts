@@ -317,6 +317,16 @@ export const TABLES: TableSpec[] = [
     selfReferencing: true,
     selfReferenceField: 'originalLineId',
   },
+  // A settlement between a customer and a supplier is a company document like
+  // an invoice: left out of the file, a restored company keeps the invoices
+  // but loses what closed them, and the balances come back open.
+  {
+    model: 'partyOffset',
+    scope: 'company',
+    selfReferencing: true,
+    selfReferenceField: 'reversalOfId',
+  },
+  { model: 'partyOffsetLine', scope: 'child', parent: 'partyOffset', foreignKey: 'offsetId' },
   { model: 'stockTransfer', scope: 'company' },
   { model: 'stockTransferLine', scope: 'child', parent: 'stockTransfer', foreignKey: 'transferId' },
   { model: 'stockTransferAction', scope: 'child', parent: 'stockTransfer', foreignKey: 'transferId' },
