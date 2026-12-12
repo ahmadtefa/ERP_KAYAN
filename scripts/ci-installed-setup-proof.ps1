@@ -546,6 +546,28 @@ try {
     $licence = $null
     try { $licence = Invoke-RestMethod "http://127.0.0.1:$($proof['port'])/api/v1/license/status" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 10; $proof['licence'] = $licence } catch { Write-Host "licence state unavailable: $($_.Exception.Message)" }
     if ($licence) { Record 'the licence state is reported' $true (($licence | ConvertTo-Json -Depth 4 -Compress).Substring(0, [Math]::Min(300, ($licence | ConvertTo-Json -Depth 4 -Compress).Length))) }
+
+  # The full accounting scenario, driven over HTTP against the installed program itself: buy
+  # goods, sell some, cancel that sale, sell again, then read the trial balance, the profit and
+  # loss, the balance sheet, the stock valuation and the reconciliation centre. It runs after
+  # the zero-figures check above because it is the first thing that puts money on these books.
+  # The script asserts the figures it prints, so a wrong number fails this proof.
+  $scenarioExit = 1
+  $scenarioOutput = ''
+  $saved = @{}
+  foreach ($key in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
+  try {
+    $env:KAYAN_API_BASE = "http://127.0.0.1:$port/api/v1"
+    $env:KAYAN_USERNAME = 'admin'
+    $env:KAYAN_PASSWORD = 'Shop@12345'
+    $scenarioOutput = (& node scripts/kayan-accounting-scenario-http.mjs 2>&1 | Out-String)
+    $scenarioExit = $LASTEXITCODE
+  } finally {
+    foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
+  }
+  Write-Host $scenarioOutput
+  $scenarioSummary = (($scenarioOutput -split "`n") | Where-Object { $_ -match 'trial balance difference|profit and loss: net|balance sheet: difference|stock on hand|reconciliation|every check|FAIL' } | ForEach-Object { $_.Trim() }) -join ' | '
+  Record 'the full accounting scenario passes on the installed program' ($scenarioExit -eq 0) $(if ($scenarioExit -eq 0) { $scenarioSummary } else { "the scenario failed: $scenarioSummary" })
   } else {
     Record 'the home screen figures can be read back' $false 'the program did not answer on its local port'
   }
