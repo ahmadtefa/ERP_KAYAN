@@ -657,6 +657,7 @@ export class ReportTablesService {
         { labelEn: 'Subledger', labelAr: 'الأستاذ المساعد', value: data.subledger.total },
         { labelEn: 'Control account', labelAr: 'حساب الرقابة', value: data.controlBalance },
         { labelEn: 'Advances held', labelAr: 'مقدّمات غير مطبّقة', value: data.advances },
+        { labelEn: 'Party settlements (applied)', labelAr: 'مقاصة أطراف (مطبّقة على الفواتير)', value: data.settlements ?? '0.0000' },
         {
           labelEn: 'Postings outside the subledger (listed)',
           labelAr: 'قيود خارج المساعد (معروضة أعلاه)',

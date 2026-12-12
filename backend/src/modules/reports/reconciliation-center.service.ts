@@ -118,6 +118,7 @@ export class ReconciliationCenterService {
           notes: rec.subledger.notes,
           paidApplied: rec.subledger.paidApplied,
           advances: rec.advances,
+          settlements: rec.settlements,
           otherPostings: rec.otherPostings.length,
           otherPostingsTotal: rec.otherPostingsTotal,
           unexplained,

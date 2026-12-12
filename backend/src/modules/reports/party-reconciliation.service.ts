@@ -26,6 +26,10 @@ const money = (value: Prisma.Decimal) => value.toFixed(MONEY_SCALE);
  *   unexplained — whatever is left. On consistent books it is zero;
  *     anything else is a defect to investigate, reported, not absorbed.
  *
+ * Settlements between a firm's customer and supplier accounts are reported on their own
+ * line: they move the control account and the paid amounts together, so they explain
+ * nothing and hide nothing.
+ *
  * difference = otherPostings − advances + unexplained, identically.
  *
  * One honest limitation, shared with the party-balance reports: an
@@ -149,6 +153,10 @@ export class PartyReconciliationService {
       ? ['SALES_INVOICE', 'SALES_RETURN']
       : ['PURCHASE_INVOICE', 'PURCHASE_RETURN'];
     let voucherNet = new Prisma.Decimal(0);
+    // What party settlements moved on the control account. A settlement closes an
+    // invoice against an invoice: it marks paid amounts like a receipt does, but it is
+    // not money anyone held, so it is its own line, never an advance.
+    let settlementNet = new Prisma.Decimal(0);
     const otherPostings: Array<{
       entryId: string;
       entryNumber: string;
@@ -162,6 +170,8 @@ export class PartyReconciliationService {
       const amount = signed(row.net);
       if (row.sourceType === 'CASH_VOUCHER') {
         voucherNet = voucherNet.plus(amount);
+      } else if (row.sourceType === 'PARTY_OFFSET') {
+        settlementNet = settlementNet.plus(amount);
       } else if (!documentSources.includes(row.sourceType ?? '')) {
         otherTotal = otherTotal.plus(amount);
         if (!amount.isZero()) {
@@ -181,7 +191,10 @@ export class PartyReconciliationService {
     // voucherNet −500 (it credited the control), paidApplied 300, and
     // the 200 still held against no invoice is the advance:
     // advances = −voucherNet − paidApplied.
-    const advancesHeld = voucherNet.negated().minus(paidApplied);
+    // A settlement's credit on the control account is also in paidApplied (it marked
+    // the invoices paid), so that part is taken out before what is left is called an advance.
+    const settlementApplied = settlementNet.negated();
+    const advancesHeld = voucherNet.negated().minus(paidApplied.minus(settlementApplied));
 
     const difference = controlBalance.minus(subledgerTotal);
     const unexplained = difference.minus(otherTotal).plus(advancesHeld);
@@ -203,6 +216,7 @@ export class PartyReconciliationService {
         total: money(subledgerTotal),
       },
       advances: money(advancesHeld),
+      settlements: money(settlementApplied),
       otherPostings,
       otherPostingsTotal: money(otherTotal),
       difference: money(difference),

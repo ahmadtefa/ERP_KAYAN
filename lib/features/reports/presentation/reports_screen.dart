@@ -1470,6 +1470,11 @@ class _ReconciliationTab extends ConsumerWidget {
                   _t(context, 'مقدّمات غير مطبّقة', 'Advances held'),
                   formatAmount(asString(data['advances'])),
                 ),
+                if (data['settlements'] != null && asString(data['settlements']) != '0.0000')
+                  MapEntry(
+                    _t(context, 'مقاصة أطراف', 'Party settlements'),
+                    formatAmount(asString(data['settlements'])),
+                  ),
                 MapEntry(
                   _t(context, 'الفرق', 'Difference'),
                   formatAmount(asString(data['difference'])),

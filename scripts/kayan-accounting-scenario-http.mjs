@@ -240,6 +240,7 @@ async function main() {
   check(Array.isArray(pair.customerDocuments) && pair.customerDocuments.length > 0, 'the preview did not list the open customer documents');
   check(Array.isArray(pair.supplierDocuments) && pair.supplierDocuments.length > 0, 'the preview did not list the open supplier documents');
 
+  const recBefore = await call('GET', `/reports/receivables-reconciliation?asOf=${today}`, { token });
   const offsetReference = `REF-${stamp}`;
   const offsetNotes = 'مقاصة اختبار الجولة';
   const offset = await call('POST', '/parties/offsets', {
@@ -329,6 +330,17 @@ async function main() {
     fixed(statementAfterCancel.closingBalance) === fixed(expectedCustomer - 30000),
     `the cancellation should put the balance back to ${fixed(expectedCustomer - 30000)}, it is ${statementAfterCancel.closingBalance}`,
   );
+
+  // A settlement is not an advance: the receivables reconciliation shows it as its own
+  // line and leaves «advances held» exactly where it was.
+  const recAfter = await call('GET', `/reports/receivables-reconciliation?asOf=${today}`, { token });
+  const payAfter = await call('GET', `/reports/payables-reconciliation?asOf=${today}`, { token });
+  record('receivables reconciliation: advances before / after / settlements', `${recBefore.advances} / ${recAfter.advances} / ${recAfter.settlements}`);
+  check(fixed(recAfter.advances) === fixed(recBefore.advances), `a settlement moved «advances held» from ${recBefore.advances} to ${recAfter.advances}`);
+  check(fixed(money(recAfter.settlements) - money(recBefore.settlements)) === '30000.0000', `the settlements line should grow by 30000, it went from ${recBefore.settlements} to ${recAfter.settlements}`);
+  check(fixed(recAfter.unexplained) === '0.0000', `receivables unexplained should stay zero, it is ${recAfter.unexplained}`);
+  record('payables reconciliation: advances / settlements', `${payAfter.advances} / ${payAfter.settlements}`);
+  check(fixed(payAfter.unexplained) === '0.0000', `payables unexplained should stay zero, it is ${payAfter.unexplained}`);
 
   const afterTrial = await call('GET', `/reports/trial-balance?from=${yearStart}&to=${today}`, { token });
   record('trial balance after the settlement: difference', afterTrial.totals.difference);
