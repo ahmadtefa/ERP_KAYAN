@@ -16,7 +16,15 @@ export type PluginScreenType = 'list' | 'form';
  * that carries them, so the frame's list of what is allowed is one list and not
  * two that can drift apart.
  */
-export const PLUGIN_CORE_CAPABILITIES = ['journal.post'] as const;
+export const PLUGIN_CORE_CAPABILITIES = [
+  'journal.post',
+  /** Read a customer or an item by id, so an add-on can name and price what it documents. */
+  'masterdata.read',
+  /** Move goods on or off a shelf at the program's own valuation, into or out of work in progress. */
+  'stock.adjust',
+  /** Raise a real customer invoice through the program's own sales invoice. */
+  'sales.invoice.create',
+] as const;
 export type PluginCoreCapability = (typeof PLUGIN_CORE_CAPABILITIES)[number];
 
 export interface PluginPermission {
