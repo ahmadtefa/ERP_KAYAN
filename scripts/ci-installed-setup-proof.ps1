@@ -824,6 +824,12 @@ try {
           $roundSummary = (($roundOutput -split "`n") | Where-Object { $_ -match 'invoice |parts cost|revenue added|net profit added|stock on the shelf|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
           if ($roundExit -eq 0) { RecordAddon 'the maintenance round passes on the installed program' $true $roundSummary }
           else { RecordAddon 'the maintenance round passes on the installed program' $false "the round failed: $roundSummary" }
+          # The round leaves the add-on enabled for the company. The checks that
+          # follow expect a company with no add-on enabled - that is how they tell
+          # an installed package from an activated one - so it is switched off
+          # again here. Switching off keeps every row the round wrote.
+          $maintenanceOff = AddonCall 'Post' "$api/plugins/maintenance/deactivate" @{ companyId = $companyId }
+          RecordAddon 'the maintenance add-on is switched off again after the round, keeping its data' ([bool]$maintenanceOff.ok) "deactivate answered $($maintenanceOff.ok)"
         }
       }
     } catch {

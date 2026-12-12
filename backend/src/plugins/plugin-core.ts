@@ -245,6 +245,31 @@ export class PluginCore {
     );
   }
 
+  /**
+   * A refusal the program made is the add-on's refusal too.
+   *
+   * The core services answer with Nest exceptions carrying the sentence a
+   * person should read ("the customer is over their credit limit", "the period
+   * is closed"). Left alone, the frame's dispatcher turns anything that is not
+   * a PluginFailure into a bare 500, and the workshop sees "something went
+   * wrong inside the add-on" for a rule the program stated clearly. This keeps
+   * the program's own sentence and status, and names the add-on operation it
+   * refused.
+   */
+  private refused(error: unknown, actionAr: string): never {
+    if (error instanceof PluginFailure) throw error;
+    const response = (error as { response?: { message?: unknown; code?: unknown }; status?: number; message?: string })?.response;
+    const raw = response?.message ?? (error as { message?: string })?.message ?? '';
+    const message = Array.isArray(raw) ? raw.join('، ') : String(raw ?? '').trim();
+    const status = Number((error as { status?: number })?.status ?? (error as { getStatus?: () => number })?.getStatus?.() ?? 400);
+    throw new PluginFailure(
+      Number.isFinite(status) && status >= 400 && status < 600 ? status : 400,
+      message
+        ? `${actionAr}: ${message}`
+        : `${actionAr}: البرنامج رفض العملية من غير ما يقول السبب. الإصلاح: راجع بيانات المستند ثم أعد المحاولة.`,
+    );
+  }
+
   private requireBranch(user: AuthUser): string {
     if (!user.branchId) {
       throw new PluginFailure(
@@ -387,21 +412,30 @@ export class PluginCore {
       );
     }
 
-    const created = await this.stockDocuments.create(
-      user.companyId,
-      branchId,
-      user.userId,
-      {
-        kind: 'ADJUSTMENT',
-        documentDate: request.documentDate,
-        reason: request.reason,
-        ...(request.warehouseId ? { branchId, toWarehouseId: request.warehouseId } : {}),
-        lines: lines.map((line) => ({ itemId: line.itemId, quantity: String(line.quantity) })),
-      },
-      true,
-    );
-    await this.stockDocuments.post(user.companyId, user.userId, created.id, true);
-    const document = await this.stockDocuments.findOne(user.companyId, created.id, true);
+    let created: { id: string; documentNumber: string };
+    try {
+      created = await this.stockDocuments.create(
+        user.companyId,
+        branchId,
+        user.userId,
+        {
+          kind: 'ADJUSTMENT',
+          documentDate: request.documentDate,
+          reason: request.reason,
+          ...(request.warehouseId ? { branchId, toWarehouseId: request.warehouseId } : {}),
+          lines: lines.map((line) => ({ itemId: line.itemId, quantity: String(line.quantity) })),
+        },
+        true,
+      );
+    } catch (error) {
+      this.refused(error, 'البرنامج رفض حركة المخزون');
+    }
+    try {
+      await this.stockDocuments.post(user.companyId, user.userId, created!.id, true);
+    } catch (error) {
+      this.refused(error, `البرنامج رفض ترحيل حركة المخزون ${created!.documentNumber}`);
+    }
+    const document = await this.stockDocuments.findOne(user.companyId, created!.id, true);
     const movedLines: PluginStockLineResult[] = (document.lines ?? []).map((line) => ({
       itemId: line.itemId,
       unitCost: line.unitCost ? line.unitCost.toString() : '0',
@@ -410,8 +444,8 @@ export class PluginCore {
     const value = movedLines.reduce((total, line) => total + Number(line.totalCost || '0'), 0);
     if (!(value > 0)) {
       return {
-        documentId: created.id,
-        documentNumber: created.documentNumber,
+        documentId: created!.id,
+        documentNumber: created!.documentNumber,
         value: fixed(0),
         lines: movedLines,
         reclassJournalId: null,
@@ -424,7 +458,7 @@ export class PluginCore {
       'workInProgress',
       'inventoryDifference',
     ]);
-    const description = `${request.reason} (${created.documentNumber})`;
+    const description = `${request.reason} (${created!.documentNumber})`;
     const dto = {
       entryDate: request.documentDate,
       description,
@@ -440,8 +474,8 @@ export class PluginCore {
     } as CreateJournalEntryDto;
     const reclass = await this.writeJournal(user, branchId, dto);
     return {
-      documentId: created.id,
-      documentNumber: created.documentNumber,
+      documentId: created!.id,
+      documentNumber: created!.documentNumber,
       value: fixed(value),
       lines: movedLines,
       reclassJournalId: reclass.id,
@@ -485,9 +519,21 @@ export class PluginCore {
       })),
     } as unknown as CreateSalesInvoiceDto;
 
-    const created = await this.invoices.create(user.companyId, branchId, user.userId, dto);
-    await this.invoices.post(user.companyId, user.userId, created.id);
-    const posted = await this.invoices.findOne(user.companyId, created.id);
+    let created: { id: string };
+    try {
+      created = await this.invoices.create(user.companyId, branchId, user.userId, dto);
+    } catch (error) {
+      this.refused(error, 'البرنامج رفض إنشاء فاتورة الصيانة');
+    }
+    try {
+      await this.invoices.post(user.companyId, user.userId, created!.id);
+    } catch (error) {
+      // The invoice exists as a draft, which is the truth of what happened; the
+      // sentence says so, so the workshop knows to look for it rather than to
+      // write the order off as uninvoiced.
+      this.refused(error, `البرنامج رفض ترحيل فاتورة الصيانة (اتسجلت كمسودة برقم ${created!.id.slice(0, 8)})`);
+    }
+    const posted = await this.invoices.findOne(user.companyId, created!.id);
 
     const partsCost = Number(String(request.partsCost ?? '0'));
     let costJournalStatus: 'posted' | 'draft' | 'none' = 'none';
