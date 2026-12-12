@@ -66,6 +66,9 @@ export class InventoryAnalysisController {
     const result = this.service.catalogue();
     return {
       ...result,
+      // Whether this installation can hand back a PDF of its own, so the screen
+      // offers the print page instead of a button that cannot work.
+      capabilities: { pdf: this.files?.pdfAvailable ?? false },
       reports: result.reports.filter((report) => {
         if (!this.hasReportPermission(user, report.slug)) return false;
         try {

@@ -4,6 +4,8 @@ import 'package:erp_kayan/features/auth/domain/entities/app_user.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:erp_kayan/features/inventory/presentation/screens/inventory_reports_screen.dart';
 import 'package:erp_kayan/l10n/generated/app_localizations.dart';
+import 'package:erp_kayan/core/platform/browser_actions.dart';
+import 'package:erp_kayan/shared/widgets/download_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +15,11 @@ import 'test_harness.dart';
 /// Serves the catalogue the backend keeps in `catalogue()`, and one report per
 /// slug in the `{slug, rows, totals?}` envelope every report returns.
 class _ReportsApi extends ApiClient {
-  _ReportsApi({this.failCatalogue = false, this.failReport = false})
+  _ReportsApi({
+    this.failCatalogue = false,
+    this.failReport = false,
+    this.pdfAvailable = true,
+  })
     : super(
         AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
         FakeTokenStore(),
@@ -21,6 +27,9 @@ class _ReportsApi extends ApiClient {
 
   bool failCatalogue;
   bool failReport;
+
+  /// Whether this installation can build a PDF itself, as the catalogue says.
+  bool pdfAvailable;
   final reportCalls = <String>[];
   final reportQueries = <Map<String, dynamic>?>[];
   @override
@@ -43,6 +52,7 @@ class _ReportsApi extends ApiClient {
     if (path == '/inventory/reports') {
       if (failCatalogue) throw StateError('CATALOGUE_FAILED');
       return {
+        'capabilities': {'pdf': pdfAvailable},
         'reports': [
           {
             'slug': 'balance-by-warehouse',
@@ -296,5 +306,86 @@ void main() {
     expect(find.text('Inventory reports'), findsOneWidget);
     expect(find.text('INVENTORY'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+  });
+
+  testWidgets('Excel and PDF sit beside the CSV export', (tester) async {
+    await pump(tester, _ReportsApi());
+    expect(find.text('Export CSV'), findsOneWidget);
+    expect(find.text('Excel'), findsOneWidget);
+    expect(find.text('PDF'), findsOneWidget);
+  });
+
+  testWidgets('Excel asks for the workbook with the filters on screen', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    downloadFileHandler = (request) async => asked.add(request.url);
+    addTearDown(() => downloadFileHandler = downloadFile);
+    await pump(tester, _ReportsApi());
+    await tester.tap(find.text('All assigned warehouses'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'BR2 · Second store'));
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excel'));
+    await tester.pumpAndSettle();
+    expect(asked, hasLength(1));
+    expect(
+      asked.single,
+      contains('/inventory/reports/balance-by-warehouse/export.xlsx'),
+    );
+    // The file is the report the person is looking at, filters included.
+    expect(asked.single, contains('warehouseIds=wh-1'));
+    expect(asked.single, isNot(contains('/expiring/')));
+  });
+
+  testWidgets('PDF asks for the PDF when the server can build one', (
+    tester,
+  ) async {
+    final files = <String>[];
+    final pages = <String>[];
+    downloadFileHandler = (request) async => files.add(request.url);
+    openInNewTabHandler = (url) async => pages.add(url);
+    addTearDown(() => downloadFileHandler = downloadFile);
+    addTearDown(() => openInNewTabHandler = openInNewTab);
+    await pump(tester, _ReportsApi());
+    await tester.tap(find.text('PDF'));
+    await tester.pumpAndSettle();
+    expect(files.single, contains('/export.pdf'));
+    expect(pages, isEmpty);
+  });
+
+  testWidgets('without a PDF builder the print page opens and says how to save', (
+    tester,
+  ) async {
+    final pages = <String>[];
+    openInNewTabHandler = (url) async => pages.add(url);
+    addTearDown(() => openInNewTabHandler = openInNewTab);
+    await pump(
+      tester,
+      _ReportsApi(pdfAvailable: false),
+      locale: const Locale('ar'),
+    );
+    await tester.tap(find.text('PDF'));
+    await tester.pumpAndSettle();
+    expect(pages.single, contains('/inventory/reports/balance-by-warehouse/export.html'));
+    // The page prints itself, so the person is one step from the file.
+    expect(pages.single, contains('auto=true'));
+    expect(find.textContaining('حفظ كـPDF'), findsOneWidget);
+  });
+
+  testWidgets('a refused print page is reported instead of a false success', (
+    tester,
+  ) async {
+    openInNewTabHandler = (url) async =>
+        throw const DownloadFailure('No web browser could be opened');
+    addTearDown(() => openInNewTabHandler = openInNewTab);
+    await pump(tester, _ReportsApi(pdfAvailable: false));
+    await tester.tap(find.text('PDF'));
+    await tester.pumpAndSettle();
+    // No false success: the person is told the page did not open, and is not
+    // told to print a page that never appeared.
+    expect(find.textContaining('حفظ كـPDF'), findsNothing);
+    expect(find.byType(AlertDialog), findsOneWidget);
   });
 }

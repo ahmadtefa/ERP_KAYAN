@@ -6,6 +6,19 @@ import '../../core/platform/browser_actions.dart';
 import '../extensions/l10n_extension.dart';
 import 'app_error_dialog.dart';
 
+/// How the program hands a file to the platform, and how it opens a page for
+/// printing.
+///
+/// These are the two places a test cannot reach on its own: one needs a server
+/// and a browser, the other needs a browser. A test replaces them so it can see
+/// the address a button asked for, and what the screen says afterwards, without
+/// pretending a file was saved.
+@visibleForTesting
+Future<void> Function(DownloadRequest request) downloadFileHandler = downloadFile;
+
+@visibleForTesting
+Future<void> Function(String url) openInNewTabHandler = openInNewTab;
+
 /// Fetches a file and says what happened.
 ///
 /// Every download in the program goes through here, so none of them can
@@ -24,7 +37,7 @@ Future<void> runDownload(
 }) async {
   onStart?.call();
   try {
-    await downloadFile(await request);
+    await downloadFileHandler(await request);
     if (!context.mounted) return;
     _say(context, context.l10n.downloadStarted, isError: false);
   } catch (error) {
@@ -50,7 +63,7 @@ Future<bool> runPrint(
   onStart?.call();
   try {
     final url = await link;
-    await openInNewTab(url);
+    await openInNewTabHandler(url);
     if (!context.mounted) return true;
     _say(context, context.l10n.printOpened, isError: false);
     return true;

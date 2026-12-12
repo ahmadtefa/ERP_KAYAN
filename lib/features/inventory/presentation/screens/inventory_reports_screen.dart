@@ -29,10 +29,14 @@ final _warehouseOptionsProvider = FutureProvider<List<Json>>((ref) async {
   }
 });
 
+/// The catalogue answer itself, so the report list and what this installation
+/// can export come from one request instead of two.
+final _catalogueResponseProvider = FutureProvider<Json>((ref) async {
+  return ref.read(apiClientProvider).get('/inventory/reports');
+});
+
 final _catalogueProvider = FutureProvider<List<Json>>((ref) async {
-  final response = await ref
-      .read(apiClientProvider)
-      .get('/inventory/reports');
+  final response = await ref.watch(_catalogueResponseProvider.future);
   final reports = response['reports'];
   if (reports is! List) return const [];
   return reports
@@ -65,6 +69,16 @@ final _reportProvider =
       'pageSize': _pageSize,
     }..removeWhere((_, value) => value == null),
   );
+});
+
+/// What this installation can hand back as a file, from the same catalogue
+/// request the screen already makes.
+final _capabilitiesProvider = FutureProvider<Json>((ref) async {
+  final response = await ref.watch(_catalogueResponseProvider.future);
+  final capabilities = response['capabilities'];
+  return capabilities is Map
+      ? Map<String, dynamic>.from(capabilities)
+      : <String, dynamic>{};
 });
 
 /// The filter the whole screen shares. Only the keys a report declares are
@@ -189,6 +203,12 @@ class _InventoryReportsScreenState
 
   bool get _arabic => Localizations.localeOf(context).languageCode == 'ar';
 
+  /// Whether this installation can build a PDF, read with the catalogue so the
+  /// PDF button knows the answer before it is pressed rather than asking and
+  /// guessing while the person waits.
+  bool get _canBuildPdf =>
+      ref.read(_capabilitiesProvider).asData?.value['pdf'] == true;
+
   String _title(Json report) => _arabic
       ? text(report, 'titleAr')
       : text(report, 'titleEn');
@@ -201,6 +221,9 @@ class _InventoryReportsScreenState
   @override
   Widget build(BuildContext context) {
     final catalogue = ref.watch(_catalogueProvider);
+    // Watched, not read: the same catalogue answer tells the screen whether
+    // this installation can hand back a PDF or only a page to print from.
+    ref.watch(_capabilitiesProvider);
 
     return ModuleScaffold(
       title: _arabic ? 'تقارير المخزون' : 'Inventory reports',
@@ -208,7 +231,7 @@ class _InventoryReportsScreenState
       trailing: IconButton(
         tooltip: _arabic ? 'تحديث' : 'Refresh',
         onPressed: () {
-          ref.invalidate(_catalogueProvider);
+          ref.invalidate(_catalogueResponseProvider);
           ref.invalidate(_reportProvider);
           ref.invalidate(_warehouseOptionsProvider);
         },
@@ -216,7 +239,7 @@ class _InventoryReportsScreenState
       ),
       body: AsyncStateView<List<Json>>(
         value: catalogue,
-        onRetry: () => ref.invalidate(_catalogueProvider),
+        onRetry: () => ref.invalidate(_catalogueResponseProvider),
         isEmpty: (reports) => reports.isEmpty,
         emptyMessage: _arabic
             ? 'لا توجد تقارير متاحة. اضغط تحديث؛ إن بقيت القائمة فارغة فالخادم لم يرسل قائمة التقارير.'
@@ -318,26 +341,52 @@ class _InventoryReportsScreenState
                         : '${rows.length} of $total rows',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  if ((report['requires'] as List? ?? const []).contains('itemId')) ...[
-                    const SizedBox(width: 8),
-                    _itemFilter(slug),
-                  ],
-                  if ((report['filters'] as List? ?? const []).contains('from')) ...[
-                    const SizedBox(width: 8),
-                    _periodFilter(),
-                  ],
-                  if ((report['filters'] as List? ?? const []).contains('warehouseId')) ...[
-                    const SizedBox(width: 8),
-                    _warehouseFilter(),
-                  ],
-                  if (mayExport) ...[
-                    const SizedBox(width: 12),
-                    FilledButton.tonalIcon(
-                      onPressed: _exporting ? null : () => _export(slug),
-                      icon: const Icon(Icons.download_outlined, size: 18),
-                      label: Text(_arabic ? 'تصدير CSV' : 'Export CSV'),
+                  // The filters and the three export buttons share the rest of
+                  // the line and wrap onto a second one when the window is
+                  // narrow: three buttons beside three filters do not fit a
+                  // laptop screen, and an overflowing row draws over the
+                  // report's own title.
+                  Flexible(
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if ((report['requires'] as List? ?? const [])
+                            .contains('itemId'))
+                          _itemFilter(slug),
+                        if ((report['filters'] as List? ?? const [])
+                            .contains('from'))
+                          _periodFilter(),
+                        if ((report['filters'] as List? ?? const [])
+                            .contains('warehouseId'))
+                          _warehouseFilter(),
+                        if (mayExport) ...[
+                          FilledButton.tonalIcon(
+                            onPressed: _exporting ? null : () => _export(slug),
+                            icon: const Icon(Icons.download_outlined, size: 18),
+                            label: Text(_arabic ? 'تصدير CSV' : 'Export CSV'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _exporting
+                                ? null
+                                : () => _export(slug, 'export.xlsx'),
+                            icon: const Icon(Icons.table_view_outlined, size: 18),
+                            label: const Text('Excel'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _exporting ? null : () => _exportPdf(slug),
+                            icon: const Icon(
+                              Icons.picture_as_pdf_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('PDF'),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -727,24 +776,62 @@ class _InventoryReportsScreenState
   /// inventory controller exports its own reports at
   /// `/inventory/reports/:slug/export`, behind `inventory.export`, and that is
   /// what this button asks for.
-  Future<void> _export(String slug) async {
+  /// The address of a report as a file, with the filters the screen is showing.
+  ///
+  /// The base the API client is already pointed at: the ticket and the request
+  /// must travel to the same origin or the server will not recognise them as
+  /// the same session.
+  Uri _fileUrl(String slug, String path, {Map<String, String> extra = const {}}) {
+    final base = ref.read(appConfigProvider).apiBaseUrl;
+    final filter = ref.read(_reportFilterProvider);
+    final query = <String, String>{
+      for (final entry in filter.entries)
+        if (entry.value != null) entry.key: '${entry.value}',
+      ...extra,
+    };
+    return Uri.parse('$base/inventory/reports/$slug/$path')
+        .replace(queryParameters: query.isEmpty ? null : query);
+  }
+
+  Future<void> _export(String slug, [String path = 'export']) async {
     setState(() => _exporting = true);
     try {
-      // The base the API client is already pointed at; the ticket and the
-      // request must travel to the same origin or the server will not
-      // recognise them as the same session.
-      final base = ref.read(appConfigProvider).apiBaseUrl;
-      final filter = ref.read(_reportFilterProvider);
-      final query = <String, String>{
-        for (final entry in filter.entries)
-          if (entry.value != null) entry.key: '${entry.value}',
-      };
-      final url = Uri.parse('$base/inventory/reports/$slug/export')
-          .replace(queryParameters: query.isEmpty ? null : query);
       await runDownload(
         context,
-        Future.value(DownloadRequest(url: url.toString())),
+        Future.value(DownloadRequest(url: _fileUrl(slug, path).toString())),
       );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  /// The PDF, or the page the browser prints when this installation has no
+  /// browser of its own to make one.
+  ///
+  /// The two produce the same file: the PDF route prints the same page. A
+  /// button that quietly did nothing would be worse than the extra step.
+  Future<void> _exportPdf(String slug) async {
+    if (_canBuildPdf) {
+      await _export(slug, 'export.pdf');
+      return;
+    }
+    setState(() => _exporting = true);
+    try {
+      final opened = await runPrint(
+        context,
+        Future.value(
+          _fileUrl(slug, 'export.html', extra: const {'auto': 'true'})
+              .toString(),
+        ),
+      );
+      if (opened && mounted) {
+        showMessage(
+          context,
+          _arabic
+              ? 'فتحنا صفحة التقرير للطباعة. اختر «طباعة» ثم «حفظ كـPDF» للحصول على نفس الملف.'
+              : 'The report opened as a page to print. Choose Print, then Save as PDF for the same file.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
