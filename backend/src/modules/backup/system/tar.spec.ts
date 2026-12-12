@@ -164,5 +164,10 @@ describe('TAR archive', () => {
       await extractTar(path, out, { only: (name) => name === 'database/database.dump' });
       expect(createHash('sha256').update(await readFile(join(out, 'database/database.dump'))).digest('hex')).toBe(wanted);
     }
-  });
+    // Forty rounds of writing and extracting a 332 KB entry is fast on Linux and
+    // slow on a Windows runner whose virus scanner opens every file the test
+    // creates: it crossed Jest's five-second default there and failed a build
+    // for being slow, not for being wrong. What this test proves is the bytes,
+    // so it gets the time to prove them.
+  }, 120_000);
 });

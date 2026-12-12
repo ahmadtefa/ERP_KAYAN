@@ -80,6 +80,7 @@ jobs:
       # SQL those suites exist to check. They run against the migrated scratch
       # database the batch step points DATABASE_URL at, and the silent-skip step
       # below fails the job if any of them still skips.
+      KAYAN_ACCOUNTING_SCENARIO_PG: '1'
       KAYAN_APPROVALS_PG: '1'
       KAYAN_AGING_PG: '1'
       KAYAN_AUTH_PASSWORD_PG: '1'
@@ -249,6 +250,16 @@ jobs:
         run: |
           grep -E '^PASS\s+\S*setup-backup-restore\.postgres\.spec\.ts' /tmp/kayan-jest.log \
             || { echo '::error title=Setup backup restore::the PostgreSQL setup, backup, restore spec did not pass or did not run'; exit 1; }
+      # One shop's year, start to finish, on real PostgreSQL: goods bought, sold, a sale cancelled,
+      # another sold, then the trial balance, the profit and loss, the balance sheet, the stock
+      # valuation and the reconciliation centre, each matched to figures worked out by hand. It is
+      # the whole-chain check the item-by-item suites cannot give: every document is posted by the
+      # production service, so the numbers come from the product and not from a fixture.
+      - name: Prove the full accounting scenario ran on PostgreSQL
+        if: always()
+        run: |
+          grep -E '^PASS\s+\S*full-accounting-scenario\.postgres\.spec\.ts' /tmp/kayan-jest.log \
+            || { echo '::error title=Accounting scenario::the end-to-end accounting scenario did not pass or did not run'; exit 1; }
       - name: Build API
         run: npm run build
       # `prisma migrate deploy` cannot run this project's migrations: Prisma
