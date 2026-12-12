@@ -111,7 +111,7 @@ export class ReconciliationCenterService {
         subledger: rec.subledger.total,
         control: rec.controlBalance,
         difference,
-        reason: null,
+        reason: this.partyReason(key, difference, unexplained, rec.otherPostings.length, rec.otherPostingsTotal, rec.advances),
         details: {
           controlCode: rec.controlAccount.code,
           invoiced: rec.subledger.invoiced,
@@ -149,7 +149,7 @@ export class ReconciliationCenterService {
         };
       }
       const asOfDate = new Date(`${asOf}T23:59:59.999Z`);
-      const [stock, ledgerRows] = await Promise.all([
+      const [stock, ledgerRows, movementRows] = await Promise.all([
         this.prisma.stockBalance.aggregate({
           where: { companyId, ...(branchId ? { branchId } : {}) },
           _sum: { value: true },
@@ -164,25 +164,180 @@ export class ReconciliationCenterService {
              AND l."accountId" = ${account.id}::uuid
              ${branchId ? Prisma.sql`AND e."branchId" = ${branchId}::uuid` : Prisma.sql``}
         `),
+        // What the movements themselves say the stock is worth. A balance that
+        // does not equal its own movements is a difference the ledger check
+        // cannot see, because both sides of that check can agree while the
+        // movement history says something else.
+        this.prisma.$queryRaw<Array<{ net: Prisma.Decimal }>>(Prisma.sql`
+          SELECT COALESCE(SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END), 0) AS net
+            FROM stock_movements m
+           WHERE m."companyId" = ${companyId}::uuid
+             AND m."movementDate" <= ${asOfDate}::date
+             ${branchId ? Prisma.sql`AND m."branchId" = ${branchId}::uuid` : Prisma.sql``}
+        `),
       ]);
       const stockValue = new Prisma.Decimal(stock._sum.value ?? 0);
       const ledgerValue = new Prisma.Decimal(ledgerRows[0]?.net ?? 0);
+      const movementValue = new Prisma.Decimal(movementRows[0]?.net ?? 0);
       const difference = stockValue.minus(ledgerValue);
+      // The balance against its own movements, which is the other half of the
+      // question: the books can agree with a balance the movements never built.
+      const movementGap = stockValue.minus(movementValue);
+      const matched = difference.isZero() && movementGap.isZero();
+      const cause = matched
+        ? { postings: [], movements: [] }
+        : await this.inventoryCause(companyId, account.id, asOf, branchId);
       return {
         key: 'inventory',
-        status: difference.isZero() ? 'matched' : 'difference',
+        status: matched ? 'matched' : 'difference',
         // Stock has no "advances" story: a difference here is never
         // explained away inside this report; it is a posting to find.
-        fullyExplained: difference.isZero(),
+        fullyExplained: matched,
         subledger: money(stockValue),
         control: money(ledgerValue),
         difference: money(difference),
-        reason: null,
-        details: { controlCode: account.code },
+        reason: matched
+          ? null
+          : this.inventoryReason(
+              money(difference),
+              money(movementGap),
+              cause.postings,
+              cause.movements,
+            ),
+        details: {
+          controlCode: account.code,
+          movementValue: money(movementValue),
+          movementGap: money(movementGap),
+          postingsWithoutStock: cause.postings,
+          movementsWithoutPosting: cause.movements,
+        },
       };
     } catch (error) {
       return incomplete('inventory', error);
     }
+  }
+
+  /// A party difference, said in words: the control account holds money no
+  /// invoice explains, or a party carries a balance the account does not.
+  private partyReason(
+    key: 'receivables' | 'payables',
+    difference: string,
+    unexplained: string,
+    otherPostings: number,
+    otherPostingsTotal: string,
+    advances: string,
+  ): string | null {
+    if (isZero(difference)) return null;
+    const side = key === 'receivables' ? 'العملاء' : 'الموردين';
+    const parts: string[] = [];
+    if (!isZero(unexplained)) {
+      parts.push(`فرق غير مفسّر ${unexplained}: قيود على حساب مراقبة ${side} لا يقابلها مستند`);
+    }
+    if (otherPostings > 0 && !isZero(otherPostingsTotal)) {
+      parts.push(`${otherPostings} قيد بمبلغ ${otherPostingsTotal} على حساب المراقبة بدون فاتورة`);
+    }
+    if (!isZero(advances)) {
+      parts.push(`دفعات مقدمة ${advances} محسوبة على الطرف لا على حساب المراقبة`);
+    }
+    return parts.length === 0 ? `فرق ${difference} بين دفتر ${side} وحساب المراقبة` : parts.join('؛ ');
+  }
+
+  /// The postings and the movements that do not face each other: the ledger
+  /// entry on the inventory account whose document wrote no movement, and the
+  /// movement whose document posted nothing.
+  private async inventoryCause(
+    companyId: string,
+    accountId: string,
+    asOf: string,
+    branchId?: string,
+  ): Promise<{
+    postings: Array<{ entryNumber: string; amount: string }>;
+    movements: Array<{ reference: string; amount: string }>;
+  }> {
+    const asOfDate = new Date(`${asOf}T23:59:59.999Z`);
+    const postings = await this.prisma.$queryRaw<
+      Array<{ entryNumber: string; amount: Prisma.Decimal }>
+    >(Prisma.sql`
+      SELECT e."entryNumber", SUM(l.debit - l.credit) AS amount
+        FROM journal_lines l
+        JOIN journal_entries e ON e.id = l."journalEntryId"
+       WHERE e."companyId" = ${companyId}::uuid
+         AND e.status IN ('POSTED', 'REVERSED')
+         AND e."entryDate" <= ${asOfDate}::timestamp
+         AND l."accountId" = ${accountId}::uuid
+         ${branchId ? Prisma.sql`AND e."branchId" = ${branchId}::uuid` : Prisma.sql``}
+         AND NOT EXISTS (
+           SELECT 1 FROM stock_movements m
+            WHERE m."companyId" = e."companyId"
+              AND m."referenceId" = e."sourceId")
+       GROUP BY e.id, e."entryNumber"
+      HAVING SUM(l.debit - l.credit) <> 0
+       ORDER BY ABS(SUM(l.debit - l.credit)) DESC
+       LIMIT 5`);
+    const movements = await this.prisma.$queryRaw<
+      Array<{ reference: string | null; amount: Prisma.Decimal }>
+    >(Prisma.sql`
+      SELECT COALESCE(m."referenceNumber", m."referenceType") AS reference,
+             SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END) AS amount
+        FROM stock_movements m
+       WHERE m."companyId" = ${companyId}::uuid
+         AND m."movementDate" <= ${asOfDate}::date
+         ${branchId ? Prisma.sql`AND m."branchId" = ${branchId}::uuid` : Prisma.sql``}
+         AND NOT EXISTS (
+           SELECT 1 FROM journal_entries e
+            WHERE e."companyId" = m."companyId"
+              AND e."sourceId" = m."referenceId"
+              AND e.status IN ('POSTED', 'REVERSED'))
+       GROUP BY COALESCE(m."referenceNumber", m."referenceType")
+      HAVING SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END) <> 0
+       ORDER BY ABS(SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END)) DESC
+       LIMIT 5`);
+    return {
+      postings: postings.map((row) => ({
+        entryNumber: row.entryNumber,
+        amount: money(new Prisma.Decimal(row.amount)),
+      })),
+      movements: movements.map((row) => ({
+        reference: row.reference ?? '—',
+        amount: money(new Prisma.Decimal(row.amount)),
+      })),
+    };
+  }
+
+  /// A stock difference, said in words: which postings have no movement behind
+  /// them and which movements posted nothing. A number alone sends a person
+  /// hunting through a year of entries.
+  private inventoryReason(
+    difference: string,
+    movementGap: string,
+    postings: Array<{ entryNumber: string; amount: string }>,
+    movements: Array<{ reference: string; amount: string }>,
+  ): string {
+    const parts: string[] = [];
+    if (!isZero(difference)) {
+      parts.push(`فرق ${difference} بين قيمة المخزون وحساب المخزون`);
+    }
+    if (!isZero(movementGap)) {
+      parts.push(
+        `فرق ${movementGap} بين رصيد المخزون ومجموع حركاته: الرصيد لا يساوي ما بنته الحركات`,
+      );
+    }
+    if (postings.length > 0) {
+      const named = postings
+        .map((row) => `قيد ${row.entryNumber} بمبلغ ${row.amount}`)
+        .join('، ');
+      parts.push(`قيود على حساب المخزون بدون حركة مخزون: ${named}`);
+    }
+    if (movements.length > 0) {
+      const named = movements
+        .map((row) => `حركة ${row.reference} بمبلغ ${row.amount}`)
+        .join('، ');
+      parts.push(`حركات مخزون بدون قيد: ${named}`);
+    }
+    if (postings.length === 0 && movements.length === 0) {
+      parts.push('كل قيد له حركة وكل حركة لها قيد، فالفرق في قيمة الحركة نفسها لا في وجودها');
+    }
+    return parts.join('؛ ');
   }
 
   private async fixedAssetsSection(companyId: string, branchId?: string): Promise<Section> {
