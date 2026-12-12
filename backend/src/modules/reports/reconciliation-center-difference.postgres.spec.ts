@@ -196,4 +196,23 @@ const vmReady =
     expect(receivables.difference).toBe('400.0000');
     expect(receivables.reason).toContain('400');
   });
+
+
+  // What the seven difference cases sent to us add up to, checked against this
+  // centre rather than assumed:
+  //
+  //  * a cost posting with no movement behind it (case 1), a movement whose
+  //    document posted nothing (case 2) and a return whose cost was never
+  //    reversed (case 3) are the three tests above, whatever the amounts;
+  //  * an opening balance entered as a period entry (case 5, first picture)
+  //    reaches the party section as a receivable posting no invoice explains,
+  //    so it is named there - measured, not guessed: the section answered a
+  //    difference of 500 when the entry was added to books that agreed;
+  //  * a transfer recorded on one side only (case 4) moves the branch balance
+  //    and the branch ledger by the same amount, so only a per-warehouse
+  //    comparison would see it, and this centre compares the branch balance the
+  //    shop's reports read;
+  //  * a receipt with no allocation (case 6) and a purchase return with no
+  //    invoice linked (case 7) change no balance at all - they change which
+  //    invoices are open, which the ageing report answers.
 });
