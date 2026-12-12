@@ -311,12 +311,12 @@ jobs:
           if ('${{ steps.licence.outputs.build }}' -eq 'product') {
             Write-Host 'Building a product installer from the approved operator public key.'
             & .\distribution\windows\build-installer.ps1 -DisposableSource
-            $base = 'Almarwa-ERP-Setup'
+            $base = 'Almarwa-Setup'
           } elseif ('${{ steps.licence.outputs.build }}' -eq 'test-signed') {
             $key = '${{ steps.licence.outputs.public_key }}'
             if (-not (Test-Path -LiteralPath $key)) { throw 'The test public key is missing.' }
             & .\distribution\windows\build-installer.ps1 -TestSignedBuild -LicencePublicKeyPath $key -DisposableSource
-            $base = 'Almarwa-ERP-TEST-ONLY-Setup'
+            $base = 'Almarwa-TEST-ONLY-Setup'
           } else { throw 'Unknown licence build mode; refusing to build.' }
           if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
           "base=$base" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -326,7 +326,7 @@ jobs:
         shell: powershell
         run: |
           $base = '${{ steps.installer.outputs.base }}'
-          if ($base -notin @('Almarwa-ERP-Setup', 'Almarwa-ERP-TEST-ONLY-Setup')) { throw 'Invalid installer basename.' }
+          if ($base -notin @('Almarwa-Setup', 'Almarwa-TEST-ONLY-Setup')) { throw 'Invalid installer basename.' }
           $setupCanonical = Join-Path '.\build\windows-installer' "$base.exe"
           if (-not (Test-Path $setupCanonical)) { throw "Expected installer EXE not found: $setupCanonical" }
           $files = @(Get-ChildItem ".\build\windows-installer\$base-*-x64.exe" -File)
@@ -408,7 +408,7 @@ jobs:
         with:
           tag: windows-v${{ steps.app-version.outputs.version }}
           name: KAYAN ERP Windows ${{ steps.app-version.outputs.version }}
-          artifacts: build/windows-installer/Almarwa-ERP-Setup.exe
+          artifacts: build/windows-installer/Almarwa-Setup.exe
           artifactContentType: application/vnd.microsoft.portable-executable
           allowUpdates: true
           replacesArtifacts: true
@@ -424,7 +424,7 @@ jobs:
           tag: windows-v${{ steps.app-version.outputs.version }}-pre-${{ github.run_id }}
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
           name: KAYAN ERP Windows ${{ steps.app-version.outputs.version }} (branch build ${{ github.run_id }})
-          artifacts: build/windows-installer/Almarwa-ERP-Setup.exe
+          artifacts: build/windows-installer/Almarwa-Setup.exe
           artifactContentType: application/vnd.microsoft.portable-executable
           prerelease: true
           makeLatest: false
@@ -443,7 +443,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KAYAN-ERP-Windows-x64-PRODUCT-CANDIDATE-NOT-FOR-RELEASE
-          path: build/windows-installer/Almarwa-ERP-Setup.exe
+          path: build/windows-installer/Almarwa-Setup.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -452,7 +452,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KAYAN-ERP-Windows-x64-TEST-ONLY-Installer
-          path: build/windows-installer/Almarwa-ERP-TEST-ONLY-Setup.exe
+          path: build/windows-installer/Almarwa-TEST-ONLY-Setup.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -507,7 +507,7 @@ jobs:
           MODE: ${{ needs.build.outputs.build_mode }}
         shell: bash
         run: |
-          node -e "const fs=require('fs'),c=require('crypto'),e=JSON.parse(fs.readFileSync('candidate/build-evidence.json','utf8').replace(/^\\uFEFF/,'')),n=process.env.BASE,mode=process.env.MODE; if(!['Almarwa-ERP-Setup','Almarwa-ERP-TEST-ONLY-Setup'].includes(n) || !['product','test-signed'].includes(mode) || e.mode!==mode) throw Error('Invalid build mode or basename'); const b=fs.readFileSync('candidate/'+n+'.exe'); if(e.sourceCommit!==process.env.GITHUB_SHA || e.sha256!==c.createHash('sha256').update(b).digest('hex') || e.size!==b.length) throw Error('Build evidence does not match EXE or source');"
+          node -e "const fs=require('fs'),c=require('crypto'),e=JSON.parse(fs.readFileSync('candidate/build-evidence.json','utf8').replace(/^\\uFEFF/,'')),n=process.env.BASE,mode=process.env.MODE; if(!['Almarwa-Setup','Almarwa-TEST-ONLY-Setup'].includes(n) || !['product','test-signed'].includes(mode) || e.mode!==mode) throw Error('Invalid build mode or basename'); const b=fs.readFileSync('candidate/'+n+'.exe'); if(e.sourceCommit!==process.env.GITHUB_SHA || e.sha256!==c.createHash('sha256').update(b).digest('hex') || e.size!==b.length) throw Error('Build evidence does not match EXE or source');"
       - name: Inspect the final Inno including temporary payload files
         shell: bash
         env:
@@ -548,7 +548,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $build = Get-Content -LiteralPath 'candidate/build-evidence.json' -Raw | ConvertFrom-Json
           $report = Get-Content -LiteralPath 'candidate/payload-verification.json' -Raw | ConvertFrom-Json
-          $actual = (Get-FileHash -LiteralPath 'candidate/Almarwa-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath 'candidate/Almarwa-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($build.sourceCommit -ne $env:GITHUB_SHA -or $report.sourceCommit -ne $env:GITHUB_SHA -or $build.sha256 -ne $actual -or $report.installer.sha256 -ne $actual) { throw 'Candidate SHA or source mismatch' }
           $tokens = $null; $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/smoke-test-installed-windows.ps1').Path, [ref]$tokens, [ref]$errors) | Out-Null
@@ -561,7 +561,7 @@ jobs:
         timeout-minutes: 30
         shell: pwsh
         run: |
-          & pwsh -NoLogo -NoProfile -File scripts/smoke-test-installed-windows.ps1 -SetupPath "$PWD\candidate\Almarwa-ERP-Setup.exe" -RuntimeOnly -ExpectedSourceCommit $env:GITHUB_SHA
+          & pwsh -NoLogo -NoProfile -File scripts/smoke-test-installed-windows.ps1 -SetupPath "$PWD\candidate\Almarwa-Setup.exe" -RuntimeOnly -ExpectedSourceCommit $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Installed runtime smoke failed' }
       # The ordinary uninstall is proved by the smoke above. Complete removal
       # was never executed on a real machine: remove-everything.ps1 was only
@@ -573,7 +573,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           & pwsh -NoLogo -NoProfile -File scripts/exercise-complete-uninstall.ps1 `
-            -SetupPath "$PWD\candidate\Almarwa-ERP-Setup.exe" `
+            -SetupPath "$PWD\candidate\Almarwa-Setup.exe" `
             -ReportPath "$PWD\candidate\complete-uninstall-evidence.json"
           if ($LASTEXITCODE -ne 0) { throw "Complete uninstall exercise failed with exit code $LASTEXITCODE" }
 
@@ -590,7 +590,7 @@ jobs:
         shell: pwsh
         run: |
           $build = Get-Content 'candidate/build-evidence.json' -Raw | ConvertFrom-Json
-          $hash = (Get-FileHash 'candidate/Almarwa-ERP-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hash = (Get-FileHash 'candidate/Almarwa-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne $build.sha256) { throw 'Setup changed during smoke' }
           Write-Output "::notice title=Install-tested candidate (not a release)::SHA256=$hash bytes=$($build.size) source=$env:GITHUB_SHA"
           [ordered]@{sourceCommit=$env:GITHUB_SHA; installerSha256=$hash; result='offline-runtime-smoke-passed-not-release'; notTested=@('Complete backup and restore with data, files and licence','Licensed business operation with production public key','Packaged Windows generator with synthetic signing key')} | ConvertTo-Json -Depth 4 | Set-Content 'candidate/installation-smoke.json' -Encoding utf8
@@ -634,11 +634,11 @@ jobs:
           name: KAYAN-ERP-Windows-x64-PRODUCT-CANDIDATE-NOT-FOR-RELEASE
           path: release-candidate
       - name: Reinspect the final installer payload
-        run: node scripts/inspect-final-inno.mjs --artifact release-candidate/Almarwa-ERP-Setup.exe
+        run: node scripts/inspect-final-inno.mjs --artifact release-candidate/Almarwa-Setup.exe
       - name: Verify independent signed evidence for the exact installer
         env:
           KAYAN_WINDOWS_RELEASE_EVIDENCE: ${{ vars.KAYAN_WINDOWS_RELEASE_EVIDENCE }}
-        run: node scripts/verify-release-evidence.mjs --artifact release-candidate/Almarwa-ERP-Setup.exe
+        run: node scripts/verify-release-evidence.mjs --artifact release-candidate/Almarwa-Setup.exe
       - name: Publish the verified installer without overwriting a release
         env:
           GH_TOKEN: ${{ github.token }}

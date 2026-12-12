@@ -100,7 +100,7 @@ test('all release paths fail closed; test artifacts have a distinct path and nam
   assert.equal(releases.length, 2);
   for (const step of releases) {
     assert.match(step, /if: \$\{\{ false \}\}/);
-    assert.match(step, /artifacts: build\/windows-installer\/Almarwa-ERP-Setup\.exe/);
+    assert.match(step, /artifacts: build\/windows-installer\/Almarwa-Setup\.exe/);
   }
   assert.match(workflow, /github\.event_name == 'pull_request' && 'product'/);
   assert.match(workflow, /if \(\$env:KAYAN_BUILD_MODE -eq 'product'\)/);
@@ -127,7 +127,7 @@ test('all release paths fail closed; test artifacts have a distinct path and nam
   const productArtifact = steps.find(step => step.startsWith('Upload product installer'));
   assert.match(productArtifact, /if: \$\{\{ false \}\}/);
   assert.match(testArtifact, /name: KAYAN-ERP-Windows-x64-TEST-ONLY-Installer/);
-  assert.match(testArtifact, /path: build\/windows-installer\/Almarwa-ERP-TEST-ONLY-Setup\.exe/);
+  assert.match(testArtifact, /path: build\/windows-installer\/Almarwa-TEST-ONLY-Setup\.exe/);
 });
 
 test('Windows production publication is gated by same-run evidence and environment checks', () => {
