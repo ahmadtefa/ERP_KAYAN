@@ -201,16 +201,19 @@ jobs:
       - name: Analyze Flutter
         run: python scripts/ci-diagnose.py flutter analyze
 
-      # Same screenshot generation as the ERP CI jobs: the design-screenshot
-      # goldens are not committed, so they must be rendered in this job's own
-      # workspace before the test run below compares against them. Without
-      # this step every Windows run failed at "Test Flutter" with missing
-      # golden files even when all real tests passed on Linux.
-      - name: Render design screenshots
-        run: flutter test test/screenshots/design_screenshots_test.dart --update-goldens
-
-      - name: Test Flutter
-        run: python scripts/ci-diagnose.py flutter test --reporter expanded
+      # The pixel goldens under test/screenshots are rendered on Linux by the ERP
+      # CI job, and a golden image is a picture of one machine's text rasterizer:
+      # on a Windows runner the same screen differs by about one percent of its
+      # pixels (DirectWrite against FreeType) and every comparison fails for a
+      # reason that says nothing about the product. So this job runs every other
+      # Flutter test and leaves the pixel comparisons to the Linux job, which
+      # owns them. What this job proves about the screens is the installed
+      # program itself, further down.
+      - name: Test Flutter (every test except the pixel goldens)
+        run: >-
+          python scripts/ci-diagnose.py flutter test --reporter expanded
+          test/accounting test/auth test/core test/features test/pos test/router
+          test/shared test/unit test/widget test/client_smoke_test.dart
 
       # PR builds are explicitly test-signed; pushes default to product, and a
       # manual run chooses its mode. A missing product key is never a reason to
