@@ -18,13 +18,11 @@ import '../widget/test_harness.dart';
 /// looked at instead of assumed: CSV, Excel and PDF beside each other on one
 /// line, in Arabic, with the report's own filters next to them.
 class _ExportApi extends ApiClient {
-  _ExportApi({this.pdf = false})
+  _ExportApi()
     : super(
         AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
         FakeTokenStore(),
       );
-
-  final bool pdf;
 
   @override
   Future<List<Map<String, dynamic>>> getList(
@@ -42,7 +40,7 @@ class _ExportApi extends ApiClient {
   }) async {
     if (path == '/inventory/reports') {
       return {
-        'capabilities': {'pdf': pdf},
+        'capabilities': {'pdf': false},
         'reports': [
           {
             'slug': 'balance-by-warehouse',
