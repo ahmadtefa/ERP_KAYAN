@@ -8,7 +8,6 @@ import 'package:erp_kayan/features/auth/domain/entities/app_user.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:erp_kayan/features/reports/presentation/reports_screen.dart';
 import 'package:erp_kayan/l10n/generated/app_localizations.dart';
-import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
