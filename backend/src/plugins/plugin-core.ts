@@ -5,6 +5,9 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { ACCOUNT_CODES, AccountKey, AccountMapService } from '../modules/accounting/account-map.service';
 import { CreateJournalEntryDto } from '../modules/accounting/dto/create-journal-entry.dto';
 import { JournalEntriesService } from '../modules/accounting/journal-entries.service';
+import { StockDocumentsService } from '../modules/inventory/stock-documents.service';
+import { SalesInvoicesService } from '../modules/sales/sales-invoices.service';
+import { CreateSalesInvoiceDto } from '../modules/sales/dto/sales-invoice.dto';
 import { PluginFailure } from './plugin-runtime';
 import { InstalledPlugin } from './plugin-store';
 
@@ -14,9 +17,11 @@ import { InstalledPlugin } from './plugin-store';
  * An add-on's own queries run inside its own schema, which is what keeps its
  * data apart from the books. The other half of that promise is here: when an
  * add-on genuinely needs something from the core - posting the journal entry a
- * completed production order produces - it asks the program to do it, and the
- * program applies every rule the ledger already has: balance, postable and
- * active accounts, control accounts, closed periods, approval policy.
+ * completed production order produces, moving spare parts out of a warehouse,
+ * raising the customer's invoice - it asks the program to do it, and the
+ * program applies every rule it already has: balance, postable and active
+ * accounts, control accounts, closed periods, approval policy, stock valuation,
+ * credit limit and tax.
  *
  * Two gates before anything runs. The add-on must have declared the capability
  * in its manifest, and the person signed in must hold the core permission the
@@ -48,8 +53,103 @@ export interface PluginJournalResult {
   totalCredit: string;
 }
 
+/** A customer as the add-on may see them: enough to name them on a document. */
+export interface PluginCustomerLookup {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+}
+
+/** An item as the add-on may see it: enough to price a spare part. */
+export interface PluginItemLookup {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  unit: string;
+  salePrice: string;
+}
+
+export interface PluginStockLine {
+  /** Positive quantity returns goods to the shelf; negative takes them out. */
+  itemId: string;
+  quantity: string;
+}
+
+export interface PluginStockRequest {
+  documentDate: string;
+  /** The warehouse the goods leave or arrive at. Omitted means the branch's default. */
+  warehouseId?: string;
+  reason: string;
+  lines: PluginStockLine[];
+}
+
+export interface PluginStockLineResult {
+  itemId: string;
+  unitCost: string;
+  totalCost: string;
+}
+
+export interface PluginStockResult {
+  documentId: string;
+  documentNumber: string;
+  /** The value the program's own valuation put on what moved. */
+  value: string;
+  lines: PluginStockLineResult[];
+  /**
+   * The entry that moves that value between the stock-difference account and
+   * work in progress. `draft` means the company's approval policy is holding
+   * it, which the add-on shows rather than hides.
+   */
+  reclassJournalId: string | null;
+  reclassJournalNumber: string | null;
+  reclassStatus: 'posted' | 'draft' | 'none';
+}
+
+export interface PluginInvoiceLine {
+  description: string;
+  /** The whole line's amount: add-on lines are one unit at this price. */
+  amount: string;
+  taxRate?: string;
+}
+
+export interface PluginInvoiceRequest {
+  invoiceDate: string;
+  customerId: string;
+  lines: PluginInvoiceLine[];
+  discountAmount?: string;
+  discountPercent?: string;
+  notes?: string;
+  /**
+   * What the work already cost, taken out of work in progress onto cost of
+   * goods sold when the invoice posts. Zero when the add-on has no cost to
+   * move.
+   */
+  partsCost?: string;
+}
+
+export interface PluginInvoiceResult {
+  id: string;
+  invoiceNumber: string;
+  subTotal: string;
+  taxAmount: string;
+  totalAmount: string;
+  costJournalStatus: 'posted' | 'draft' | 'none';
+}
+
 export interface PluginCoreApi {
   postJournal: (request: PluginJournalRequest) => Promise<PluginJournalResult>;
+  findCustomer: (customerId: string) => Promise<PluginCustomerLookup>;
+  findItem: (itemId: string) => Promise<PluginItemLookup>;
+  adjustStock: (request: PluginStockRequest) => Promise<PluginStockResult>;
+  createInvoice: (request: PluginInvoiceRequest) => Promise<PluginInvoiceResult>;
+}
+
+const MONEY_SCALE = 4;
+
+function fixed(value: number): string {
+  return value.toFixed(MONEY_SCALE);
 }
 
 @Injectable()
@@ -58,6 +158,8 @@ export class PluginCore {
     private readonly prisma: PrismaService,
     private readonly journals: JournalEntriesService,
     private readonly accounts: AccountMapService,
+    private readonly stockDocuments: StockDocumentsService,
+    private readonly invoices: SalesInvoicesService,
   ) {}
 
   /**
@@ -67,17 +169,90 @@ export class PluginCore {
    */
   apiFor(plugin: InstalledPlugin, user: AuthUser): PluginCoreApi {
     const declared = new Set(plugin.manifest.coreCapabilities ?? []);
+    const requireCapability = (capability: string): void => {
+      if (declared.has(capability)) return;
+      throw new PluginFailure(
+        403,
+        `الإضافة «${plugin.id}» بتحاول تستخدم عملية «${capability}» من غير ما تعلن إنها محتاجة الصلاحية دي في ملف تعريفها. ` +
+          'الإصلاح: اطلب من المورّد نسخة معدّلة، أو راجع ملف الإضافة.',
+      );
+    };
     return {
       postJournal: async (request) => {
-        if (!declared.has('journal.post')) {
-          throw new PluginFailure(
-            403,
-            `الإضافة «${plugin.id}» بتحاول تعمل قيد محاسبي من غير ما تعلن إنها محتاجة الصلاحية دي في ملف تعريفها. الإصلاح: اطلب من المورّد نسخة معدّلة، أو راجع ملف الإضافة.`,
-          );
-        }
+        requireCapability('journal.post');
         return this.postJournal(user, request);
       },
+      findCustomer: async (customerId) => {
+        requireCapability('masterdata.read');
+        this.requirePermission(user, 'parties.customers.read', 'عرض العملاء');
+        const customer = await this.prisma.customer.findFirst({
+          where: { id: String(customerId ?? ''), companyId: user.companyId, deletedAt: null },
+          select: { id: true, code: true, nameAr: true, nameEn: true },
+        });
+        if (!customer) {
+          throw new PluginFailure(
+            400,
+            'العميل المختار مش موجود في شركة الجلسة الحالية. الإصلاح: اختر عميلاً من شاشة العملاء ثم أعد المحاولة.',
+          );
+        }
+        return {
+          id: customer.id,
+          code: customer.code ?? '',
+          nameAr: customer.nameAr ?? '',
+          nameEn: customer.nameEn ?? '',
+        };
+      },
+      findItem: async (itemId) => {
+        requireCapability('masterdata.read');
+        this.requirePermission(user, 'inventory.items.read', 'عرض الأصناف');
+        const item = await this.prisma.item.findFirst({
+          where: { id: String(itemId ?? ''), companyId: user.companyId, deletedAt: null },
+          select: { id: true, code: true, nameAr: true, nameEn: true, unit: true, salePrice: true },
+        });
+        if (!item) {
+          throw new PluginFailure(
+            400,
+            'الصنف المختار مش موجود في شركة الجلسة الحالية. الإصلاح: اختر صنفاً من قائمة الأصناف ثم أعد المحاولة.',
+          );
+        }
+        return {
+          id: item.id,
+          code: item.code ?? '',
+          nameAr: item.nameAr ?? '',
+          nameEn: item.nameEn ?? '',
+          unit: item.unit ?? '',
+          salePrice: item.salePrice ? item.salePrice.toString() : '0',
+        };
+      },
+      adjustStock: async (request) => {
+        requireCapability('stock.adjust');
+        return this.adjustStock(user, request);
+      },
+      createInvoice: async (request) => {
+        requireCapability('sales.invoice.create');
+        return this.createInvoice(user, request);
+      },
     };
+  }
+
+  private requirePermission(user: AuthUser, permission: string, labelAr: string): void {
+    if (user.isSuperAdmin) return;
+    if ((user.permissions ?? []).includes(permission)) return;
+    throw new PluginFailure(
+      403,
+      `الإضافة بتحاول تعمل عملية محتاجة صلاحية «${labelAr}»، وحسابك مش معاه الصلاحية دي. ` +
+        'الإصلاح: اطلب من مدير النظام منحك الصلاحية من شاشة الأدوار والصلاحيات.',
+    );
+  }
+
+  private requireBranch(user: AuthUser): string {
+    if (!user.branchId) {
+      throw new PluginFailure(
+        400,
+        'حسابك مش مربوط بفرع، فمش ممكن يتسجل مستند مالي باسمك. الإصلاح: اربط حسابك بفرع من شاشة المستخدمين ثم أعد المحاولة.',
+      );
+    }
+    return user.branchId;
   }
 
   private async postJournal(user: AuthUser, request: PluginJournalRequest): Promise<PluginJournalResult> {
@@ -87,12 +262,7 @@ export class PluginCore {
         'الإضافة بتحاول تسجّل قيداً محاسبياً، وحسابك مش معاه صلاحية إنشاء القيود. الإصلاح: اطلب من مدير النظام منحك صلاحية إنشاء قيد محاسبي، أو راجع الإعدادات.',
       );
     }
-    if (!user.branchId) {
-      throw new PluginFailure(
-        400,
-        'حسابك مش مربوط بفرع، فمش ممكن يتسجل قيد محاسبي. الإصلاح: اربط حسابك بفرع من شاشة المستخدمين ثم أعد المحاولة.',
-      );
-    }
+    const branchId = this.requireBranch(user);
     const lines = Array.isArray(request?.lines) ? request.lines : [];
     if (lines.length < 2) {
       throw new PluginFailure(400, 'القيد المحاسبي لازم يكون فيه سطرين على الأقل.');
@@ -148,10 +318,20 @@ export class PluginCore {
       ),
     } as CreateJournalEntryDto;
 
-    const created = await this.journals.create(user.companyId, user.branchId, user.userId, dto);
-    // The entry exists as a draft the moment it is written, so a company that
-    // requires approval keeps its rule: the add-on is told the truth about
-    // what happened instead of the entry being forced through.
+    return this.writeJournal(user, branchId, dto);
+  }
+
+  /**
+   * Writes and posts one entry, and tells the truth about what happened: a
+   * company that requires approval keeps its rule, and the add-on is told the
+   * entry is waiting rather than the entry being forced through.
+   */
+  private async writeJournal(
+    user: AuthUser,
+    branchId: string,
+    dto: CreateJournalEntryDto,
+  ): Promise<PluginJournalResult> {
+    const created = await this.journals.create(user.companyId, branchId, user.userId, dto);
     try {
       const posted = await this.journals.post(user.companyId, user.userId, created.id);
       return {
@@ -176,5 +356,165 @@ export class PluginCore {
       }
       throw error;
     }
+  }
+
+  /**
+   * Moves goods on or off a shelf, at the value the program's own valuation
+   * puts on them, and takes that value to or from work in progress.
+   *
+   * Two documents, because the program has two: the stock movement is the
+   * program's own (it owns quantities, lots and valuation), and the entry that
+   * moves the value out of the stock-difference account into work in progress
+   * is written here. Neither is invented by the add-on, and the second one
+   * names the first in its description so the pair can always be traced.
+   */
+  private async adjustStock(user: AuthUser, request: PluginStockRequest): Promise<PluginStockResult> {
+    this.requirePermission(user, 'inventory.stock.adjust', 'تسوية المخزون');
+    const branchId = this.requireBranch(user);
+    const lines = Array.isArray(request?.lines) ? request.lines : [];
+    if (lines.length === 0) {
+      throw new PluginFailure(400, 'مفيش أصناف في حركة المخزون. الإصلاح: أضف صنفاً واحداً على الأقل.');
+    }
+    if (!request?.documentDate) {
+      throw new PluginFailure(400, 'تاريخ حركة المخزون مطلوب.');
+    }
+    const outgoing = lines.every((line) => Number(line.quantity) < 0);
+    const incoming = lines.every((line) => Number(line.quantity) > 0);
+    if (!outgoing && !incoming) {
+      throw new PluginFailure(
+        400,
+        'حركة المخزون لازم تكون كلها صرف (كميات سالبة) أو كلها رجوع (كميات موجبة). الإصلاح: افصل الصرف عن الرجوع في حركتين.',
+      );
+    }
+
+    const created = await this.stockDocuments.create(
+      user.companyId,
+      branchId,
+      user.userId,
+      {
+        kind: 'ADJUSTMENT',
+        documentDate: request.documentDate,
+        reason: request.reason,
+        ...(request.warehouseId ? { branchId, toWarehouseId: request.warehouseId } : {}),
+        lines: lines.map((line) => ({ itemId: line.itemId, quantity: String(line.quantity) })),
+      },
+      true,
+    );
+    await this.stockDocuments.post(user.companyId, user.userId, created.id, true);
+    const document = await this.stockDocuments.findOne(user.companyId, created.id, true);
+    const movedLines: PluginStockLineResult[] = (document.lines ?? []).map((line) => ({
+      itemId: line.itemId,
+      unitCost: line.unitCost ? line.unitCost.toString() : '0',
+      totalCost: line.totalCost ? line.totalCost.toString() : '0',
+    }));
+    const value = movedLines.reduce((total, line) => total + Number(line.totalCost || '0'), 0);
+    if (!(value > 0)) {
+      return {
+        documentId: created.id,
+        documentNumber: created.documentNumber,
+        value: fixed(0),
+        lines: movedLines,
+        reclassJournalId: null,
+        reclassJournalNumber: null,
+        reclassStatus: 'none',
+      };
+    }
+
+    const accounts = await this.accounts.resolve(this.prisma as never, user.companyId, [
+      'workInProgress',
+      'inventoryDifference',
+    ]);
+    const description = `${request.reason} (${created.documentNumber})`;
+    const dto = {
+      entryDate: request.documentDate,
+      description,
+      lines: outgoing
+        ? [
+            { accountId: accounts.workInProgress, debit: fixed(value), description },
+            { accountId: accounts.inventoryDifference, credit: fixed(value), description },
+          ]
+        : [
+            { accountId: accounts.inventoryDifference, debit: fixed(value), description },
+            { accountId: accounts.workInProgress, credit: fixed(value), description },
+          ],
+    } as CreateJournalEntryDto;
+    const reclass = await this.writeJournal(user, branchId, dto);
+    return {
+      documentId: created.id,
+      documentNumber: created.documentNumber,
+      value: fixed(value),
+      lines: movedLines,
+      reclassJournalId: reclass.id,
+      reclassJournalNumber: reclass.number,
+      reclassStatus: reclass.status,
+    };
+  }
+
+  /**
+   * Raises the customer's invoice through the program's own sales invoice, and
+   * takes the work in progress onto cost of goods sold in the same call.
+   *
+   * The invoice is a real sales invoice: the customer's balance moves, their
+   * statement shows it, the tax lands in the return, and the printed paper is
+   * the paper the program already prints. The add-on supplies the lines; the
+   * program decides everything else.
+   */
+  private async createInvoice(user: AuthUser, request: PluginInvoiceRequest): Promise<PluginInvoiceResult> {
+    this.requirePermission(user, 'sales.invoices.create', 'إنشاء فواتير البيع');
+    this.requirePermission(user, 'sales.invoices.post', 'ترحيل فواتير البيع');
+    const branchId = this.requireBranch(user);
+    const lines = Array.isArray(request?.lines) ? request.lines : [];
+    if (lines.length === 0) {
+      throw new PluginFailure(400, 'الفاتورة لازم يكون فيها بند واحد على الأقل.');
+    }
+    const dto = {
+      invoiceDate: request.invoiceDate,
+      customerId: request.customerId,
+      notes: request.notes,
+      ...(request.discountAmount
+        ? { discountType: 'AMOUNT', discountAmount: String(request.discountAmount) }
+        : request.discountPercent
+          ? { discountType: 'PERCENT', discountPercent: String(request.discountPercent) }
+          : {}),
+      lines: lines.map((line) => ({
+        isAdditionalCharge: true,
+        description: line.description,
+        quantity: '1',
+        unitPrice: String(line.amount),
+        ...(line.taxRate ? { taxRate: String(line.taxRate) } : {}),
+      })),
+    } as unknown as CreateSalesInvoiceDto;
+
+    const created = await this.invoices.create(user.companyId, branchId, user.userId, dto);
+    await this.invoices.post(user.companyId, user.userId, created.id);
+    const posted = await this.invoices.findOne(user.companyId, created.id);
+
+    const partsCost = Number(String(request.partsCost ?? '0'));
+    let costJournalStatus: 'posted' | 'draft' | 'none' = 'none';
+    if (Number.isFinite(partsCost) && partsCost > 0) {
+      const accounts = await this.accounts.resolve(this.prisma as never, user.companyId, [
+        'costOfGoodsSold',
+        'workInProgress',
+      ]);
+      const description = `تكلفة صيانة — فاتورة ${posted.invoiceNumber}`;
+      const cost = await this.writeJournal(user, branchId, {
+        entryDate: request.invoiceDate,
+        description,
+        lines: [
+          { accountId: accounts.costOfGoodsSold, debit: fixed(partsCost), description },
+          { accountId: accounts.workInProgress, credit: fixed(partsCost), description },
+        ],
+      } as CreateJournalEntryDto);
+      costJournalStatus = cost.status;
+    }
+
+    return {
+      id: posted.id,
+      invoiceNumber: posted.invoiceNumber,
+      subTotal: posted.subTotal.toString(),
+      taxAmount: posted.taxAmount.toString(),
+      totalAmount: posted.totalAmount.toString(),
+      costJournalStatus,
+    };
   }
 }
