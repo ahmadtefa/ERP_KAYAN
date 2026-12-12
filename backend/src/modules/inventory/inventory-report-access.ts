@@ -1,4 +1,4 @@
-import { ForbiddenException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException } from "@nestjs/common";
 
 import type { AuthUser } from "../../common/decorators/current-user.decorator";
 import {
@@ -53,10 +53,32 @@ function requestedWarehouseIds(query: InventoryReportQuery): string[] {
 }
 
 /** Resolve filters from the authenticated branch and warehouse grants, never from client input alone. */
+/** A period whose start is after its end.
+ *
+ * Read as a filter it answers "nothing", which is the same answer a real
+ * period with no movements gives: a person who swapped two dates would see an
+ * empty report and believe the shop had no movements, instead of seeing that
+ * the dates are the wrong way round. */
+export function assertPeriodIsForward(query: InventoryReportQuery): void {
+  const from = query.from?.trim();
+  const to = query.to?.trim();
+  if (!from || !to) return;
+  const start = new Date(from);
+  const end = new Date(to);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
+  if (start.getTime() > end.getTime()) {
+    throw new BadRequestException({
+      code: 'REPORT_PERIOD_REVERSED',
+      message: 'The period starts after it ends. Swap the two dates and run the report again.',
+    });
+  }
+}
+
 export function resolveInventoryReportAccess(
   user: AuthUser,
   query: InventoryReportQuery,
 ): InventoryReportAccess {
+  assertPeriodIsForward(query);
   const grants = grantsOf(user);
   const requested = requestedWarehouseIds(query);
   const branchScope = warehouseScopeOf(user);
