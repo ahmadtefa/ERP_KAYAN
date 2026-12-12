@@ -235,6 +235,9 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
                 ),
                 data: (data) {
                   final rows = listOf(data['rows']);
+                  final periodTotals = data['totals'] is Map
+                      ? Map<String, dynamic>.from(data['totals'] as Map)
+                      : <String, dynamic>{};
                   return Column(
                     children: [
                       summaryAsync.when(
@@ -278,6 +281,15 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
                                   arabic ? 'المسدَّد' : 'Paid',
                                   formatAmount(asString(totals['paid'])),
                                 ),
+                                // A settlement is not a payment: it closes invoices
+                                // against invoices, so it stands on its own line
+                                // instead of leaving «المسدَّد» at zero beside a
+                                // balance that came down.
+                                _chip(
+                                  context,
+                                  arabic ? 'المقاصة' : 'Settled',
+                                  formatAmount(asString(totals['settled'])),
+                                ),
                                 if (showsOnAccount)
                                   _chip(
                                     context,
@@ -286,7 +298,7 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
                                   ),
                                 _chip(
                                   context,
-                                  arabic ? 'الرصيد' : 'Balance',
+                                  arabic ? 'الرصيد الختامي' : 'Closing balance',
                                   formatAmount(
                                     showsOnAccount
                                         ? amount(totals, 'netBalance')
@@ -333,13 +345,30 @@ class _PartyStatementDialogState extends ConsumerState<_PartyStatementDialog> {
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Row(
+                        // The period's own totals: what was invoiced, what was
+                        // paid in cash, what was settled between invoices, and
+                        // where the balance opened and closed.
+                        child: Wrap(
+                          spacing: 18,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               '${arabic ? 'رصيد افتتاحي' : 'Opening'}: '
                               '${formatAmount(asString(data['openingBalance']))}',
                             ),
-                            const Spacer(),
+                            Text(
+                              '${arabic ? 'إجمالي الفواتير' : 'Invoiced'}: '
+                              '${formatAmount(asString(periodTotals['invoiced'] ?? data['totalDebit']))}',
+                            ),
+                            Text(
+                              '${arabic ? 'المسدَّد' : 'Paid'}: '
+                              '${formatAmount(asString(periodTotals['paid'] ?? '0.0000'))}',
+                            ),
+                            Text(
+                              '${arabic ? 'المقاصة' : 'Settled'}: '
+                              '${formatAmount(asString(periodTotals['settled'] ?? '0.0000'))}',
+                            ),
                             Text(
                               '${arabic ? 'رصيد ختامي' : 'Closing'}: '
                               '${formatAmount(asString(data['closingBalance']))}',

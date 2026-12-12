@@ -317,6 +317,13 @@ async function main() {
   const mirrorLine = (statementAfterCancel.rows ?? []).find((row) => row.type === 'PARTY_OFFSET_REVERSAL');
   record('cancellation line on the customer statement', mirrorLine ? `${mirrorLine.number} debit ${mirrorLine.debit}` : 'missing');
   check(mirrorLine !== undefined, 'the cancelled settlement left no mirror line on the statement');
+  const summaryNow = await call('GET', `/parties/customers/summary/${customer.id}`, { token });
+  record('customer card: settled / paid', `${summaryNow.totals.settled} / ${summaryNow.totals.paid}`);
+  check(fixed(summaryNow.totals.settled) === '30000.0000', `the customer card should show 30000 settled (the cancelled one nets out), it shows ${summaryNow.totals.settled}`);
+  const pt = statementAfterCancel.totals ?? {};
+  record('statement period totals: invoiced / paid / settled / closing', `${pt.invoiced} / ${pt.paid} / ${pt.settled} / ${pt.closingBalance}`);
+  check(fixed(pt.settled) === '30000.0000', `the statement should show 30000 settled, it shows ${pt.settled}`);
+  check(fixed(pt.closingBalance) === fixed(statementAfterCancel.closingBalance), 'the statement totals disagree with the closing balance');
   record('customer statement closing balance after the cancellation', statementAfterCancel.closingBalance);
   check(
     fixed(statementAfterCancel.closingBalance) === fixed(expectedCustomer - 30000),

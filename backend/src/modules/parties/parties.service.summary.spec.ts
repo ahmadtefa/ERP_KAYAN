@@ -57,6 +57,7 @@ function stub(options: {
     salesInvoice: { findMany: jest.fn(async () => (options.kind === 'customer' ? invoices : [])) },
     purchaseInvoice: { findMany: jest.fn(async () => (options.kind === 'supplier' ? invoices : [])) },
     cashVoucher: { findMany: jest.fn(async () => vouchers) },
+    partyOffset: { findMany: jest.fn(async () => []) },
     $transaction: jest.fn(async (work: unknown[]) => Promise.all(work)),
     $queryRaw: jest.fn(async () => []),
   };

@@ -388,13 +388,30 @@ export class PartiesService {
       if (!loose.isPositive()) return sum;
       return voucher.kind === creditKind ? sum.plus(loose) : sum.minus(loose);
     }, new Prisma.Decimal(0));
+    /// What the settlements have taken off this partner to date. It is not
+    /// money paid: a settlement closes an invoice against an invoice, so it is
+    /// counted on its own line instead of hiding inside what was paid in cash.
+    const settlements = await this.prisma.partyOffset.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: { in: ['POSTED', 'REVERSED'] },
+        ...(kind === 'customer' ? { customerId: id } : { supplierId: id }),
+      },
+      select: { amount: true, status: true },
+    });
+    const totalSettled = settlements.reduce(
+      // A cancelled settlement nets to nothing: only the ones still standing count.
+      (sum, offset) => (offset.status === 'POSTED' ? sum.plus(offset.amount) : sum),
+      new Prisma.Decimal(0),
+    );
     const openings = await this.openingEntries(companyId, kind, id, undefined, db);
     const openingBalance = openings.reduce(
       (sum, row) => sum.plus(kind === 'customer' ? row.debit.minus(row.credit) : row.credit.minus(row.debit)),
       new Prisma.Decimal(0),
     );
     const netBalance = outstanding.plus(openingBalance).minus(onAccount);
-    return { signed, attributed, invoices, vouchers, totalInvoiced, totalPaid, outstanding, overdue, onAccount, openingBalance, netBalance };
+    return { signed, attributed, invoices, vouchers, totalInvoiced, totalPaid, totalSettled, outstanding, overdue, onAccount, openingBalance, netBalance };
   }
 
   /**
@@ -406,7 +423,7 @@ export class PartiesService {
     const row = await model.findFirst({ where: { id, companyId, deletedAt: null } });
     if (!row) throw new NotFoundException({ code: kind === 'customer' ? 'CUSTOMER_NOT_FOUND' : 'SUPPLIER_NOT_FOUND', message: `${kind} not found` });
 
-    const { signed, attributed, invoices, vouchers, totalInvoiced, totalPaid, outstanding, overdue, onAccount, openingBalance, netBalance } =
+    const { signed, attributed, invoices, vouchers, totalInvoiced, totalPaid, totalSettled, outstanding, overdue, onAccount, openingBalance, netBalance } =
       await this.balanceFigures(companyId, kind, id);
 
     const recentDocuments = [
@@ -443,7 +460,10 @@ export class PartiesService {
       party: this.toResponse(row),
       totals: {
         invoiced: totalInvoiced.toFixed(MONEY_SCALE),
+        // Cash and credit notes only: a settlement is not a payment and the
+        // reader sees it on its own line.
         paid: totalPaid.toFixed(MONEY_SCALE),
+        settled: totalSettled.toFixed(MONEY_SCALE),
         outstanding: outstanding.plus(openingBalance).toFixed(MONEY_SCALE),
         openingBalance: openingBalance.toFixed(MONEY_SCALE),
         /// Positive when the partner has left money with us (a customer
@@ -745,6 +765,22 @@ export class PartiesService {
     const totalDebit = period.reduce((sum, entry) => sum.plus(entry.debit), new Prisma.Decimal(0));
     const totalCredit = period.reduce((sum, entry) => sum.plus(entry.credit), new Prisma.Decimal(0));
 
+    // What moved the balance, split by what moved it. A settlement is not a
+    // payment: it closes invoices against invoices, so it gets its own figure
+    // instead of leaving «المسدَّد» at zero beside a balance that fell.
+    const raises = (entry: { type: string; debit: Prisma.Decimal; credit: Prisma.Decimal }) =>
+      kind === 'customer' ? entry.debit.minus(entry.credit) : entry.credit.minus(entry.debit);
+    const sumOf = (types: string[], sign: 1 | -1) =>
+      period
+        .filter((entry) => types.includes(entry.type))
+        .reduce((sum, entry) => sum.plus(raises(entry).mul(sign)), new Prisma.Decimal(0));
+    const periodInvoiced = sumOf(
+      ['SALES_INVOICE', 'PURCHASE_INVOICE', 'CREDIT_NOTE', 'DEBIT_NOTE'],
+      1,
+    );
+    const periodPaid = sumOf(['CASH_RECEIPT', 'CASH_PAYMENT'], -1);
+    const periodSettled = sumOf(['PARTY_OFFSET', 'PARTY_OFFSET_REVERSAL'], -1);
+
     return {
       party: this.toResponse(row),
       from: from.toISOString().slice(0, 10),
@@ -752,6 +788,12 @@ export class PartiesService {
       openingBalance: openingBalance.toFixed(MONEY_SCALE),
       totalDebit: totalDebit.toFixed(MONEY_SCALE),
       totalCredit: totalCredit.toFixed(MONEY_SCALE),
+      totals: {
+        invoiced: periodInvoiced.toFixed(MONEY_SCALE),
+        paid: periodPaid.toFixed(MONEY_SCALE),
+        settled: periodSettled.toFixed(MONEY_SCALE),
+        closingBalance: running.toFixed(MONEY_SCALE),
+      },
       closingBalance: running.toFixed(MONEY_SCALE),
       rows,
     };
