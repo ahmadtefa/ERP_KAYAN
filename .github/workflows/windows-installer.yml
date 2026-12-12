@@ -136,26 +136,26 @@ jobs:
           Write-Output '::warning title=Generator tests not run::File-backed generator tests are excluded; packaged generator verification remains outstanding.'
           # The whole backend suite in one process runs out of heap on this
           # runner (6 GB, one worker): jest keeps every suite's module graph
-          # alive to the end. Two batches of about half the suites each stay
-          # inside it, and every suite still runs - the database suites are
-          # simply not sharing a process with the rest.
-          $batches = @(
-            @{ Name = 'unit'; Args = @('--testPathIgnorePatterns=license-generator','--testPathIgnorePatterns=postgres','--testPathIgnorePatterns=pglite','--testPathIgnorePatterns=integration') },
-            @{ Name = 'database'; Args = @('--testPathPattern=postgres|pglite|integration') }
-          )
+          # alive to the end. So it runs as two shards, each in its own process,
+          # and Jest splits the files itself - no path list to build, nothing
+          # filtered out. Jest is started directly rather than through npm: a
+          # pattern or a shard flag that reaches npm.cmd is re-parsed by cmd.exe,
+          # where a "|" in a pattern is a pipe. That is how an earlier version of
+          # this step ran nothing at all and failed with "'pglite' is not
+          # recognized".
           $failures = @()
-          foreach ($batch in $batches) {
-            $batchLog = Join-Path $env:RUNNER_TEMP ("backend-tests-" + $batch.Name + ".log")
-            $batchErr = Join-Path $env:RUNNER_TEMP ("backend-tests-" + $batch.Name + ".err.log")
-            $batchArgs = @('test','--','--runInBand') + $batch.Args
-            $proc = Start-Process -FilePath 'npm.cmd' -ArgumentList $batchArgs `
+          foreach ($shard in @('1/2', '2/2')) {
+            $batchLog = Join-Path $env:RUNNER_TEMP ("backend-tests-" + ($shard -replace '/', '-') + ".log")
+            $batchErr = Join-Path $env:RUNNER_TEMP ("backend-tests-" + ($shard -replace '/', '-') + ".err.log")
+            $proc = Start-Process -FilePath 'node.exe' `
+              -ArgumentList @('node_modules\jest\bin\jest.js', '--runInBand', "--shard=$shard", '--testPathIgnorePatterns=license-generator') `
               -NoNewWindow -Wait -PassThru -RedirectStandardOutput $batchLog -RedirectStandardError $batchErr
             Add-Content -LiteralPath $log -Value (Get-Content -LiteralPath $batchLog -ErrorAction SilentlyContinue)
             Add-Content -LiteralPath $err -Value (Get-Content -LiteralPath $batchErr -ErrorAction SilentlyContinue)
-            if ($proc.ExitCode -ne 0) { $failures += $batch.Name }
+            if ($proc.ExitCode -ne 0) { $failures += $shard }
           }
           $proc = [pscustomobject]@{ ExitCode = $(if ($failures.Count -gt 0) { 1 } else { 0 }) }
-          if ($failures.Count -gt 0) { Write-Output ("::warning title=Batches that failed::" + ($failures -join ', ')) }
+          if ($failures.Count -gt 0) { Write-Output ("::warning title=Shards that failed::" + ($failures -join ', ')) }
 
           $esc = [char]27
           function Clean([string]$text) {
