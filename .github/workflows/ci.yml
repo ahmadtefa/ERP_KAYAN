@@ -1421,6 +1421,19 @@ jobs:
           scripts/verify-extracted-windows-installer.test.mjs
           scripts/remove-everything-safety.test.mjs
 
+      # The hosted Windows image no longer ships `unzip`, and the Flutter action
+      # unpacks its archive with it: without this the job dies in setup, before
+      # anything is built, and the install proof never runs. Installed only when
+      # it is missing, so an image that has it pays nothing.
+      - name: Make unzip available for the Flutter action
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { throw 'unzip is still missing.' }
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
