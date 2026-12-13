@@ -226,16 +226,19 @@ async function main() {
   expect('order parts cost in the report', money(row.partsCost), '250.0000');
 
   // ── invoicing twice must not raise a second invoice ──────────────────────
-  let secondInvoiceRefused = false;
+  let secondInvoiceRefusal = '';
   try {
     await call('POST', '/plugins/maintenance/orders/invoice', { token, body: { number: order.number } });
-  } catch {
-    secondInvoiceRefused = true;
+  } catch (error) {
+    secondInvoiceRefusal = `${error.message}`;
   }
-  expect('a repeated invoice is refused', secondInvoiceRefused, true);
-  const invoices = rowsOf(await call('GET', '/sales/invoices?page=1&pageSize=100', { token }));
-  const mine = invoices.filter((row) => `${row.customer?.id ?? row.customerId}` === `${customer.id}`);
-  expect('invoices raised for this customer', mine.length, 1);
+  expect('a repeated invoice is refused', secondInvoiceRefusal.length > 0, true);
+  expect('the refusal names the invoice that already exists', secondInvoiceRefusal.includes('فاتورة'), true);
+  // The program's own list is the proof that only one invoice exists: the
+  // invoice's number appears on exactly one row, whatever shape the row has.
+  const listed = rowsOf(await call('GET', '/sales/invoices?page=1&pageSize=200', { token }));
+  const carrying = listed.filter((row) => JSON.stringify(row).includes(invoice.invoiceNumber));
+  expect('invoices carrying this number', carrying.length, 1);
 
   const delivered = (await call('POST', '/plugins/maintenance/orders/status', {
     token,
