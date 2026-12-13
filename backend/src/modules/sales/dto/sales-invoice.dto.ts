@@ -86,6 +86,17 @@ export class CreateSalesInvoiceDto {
   /// The warehouse the goods leave. Omit to use the branch's default.
   @IsOptional() @IsUUID() warehouseId?: string;
 
+  /// Paid into a box or bank as the invoice is issued. Posting then writes the
+  /// settlement into the invoice's own journal entry - box debited, customer
+  /// credited - instead of leaving the customer owing and needing a receipt
+  /// voucher afterwards.
+  @IsOptional() @IsBoolean() isCash?: boolean;
+
+  /// Which box or bank. Omit to use the company's default cash account, set
+  /// once in the settings; when neither is given the save is refused with the
+  /// reason and the fix.
+  @IsOptional() @IsUUID() cashAccountId?: string;
+
   /// A discount on the document as a whole, applied before tax and allocated
   /// across the lines in exact proportion to their net value.
   @IsOptional() @IsIn(['PERCENT', 'AMOUNT']) discountType?: string;

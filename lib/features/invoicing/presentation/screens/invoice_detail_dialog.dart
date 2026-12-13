@@ -201,6 +201,20 @@ class _InvoiceDetailDialogState extends ConsumerState<InvoiceDetailDialog> {
                                     '${localizedRecordName(party, arabic: Localizations.localeOf(context).languageCode == 'ar')}',
                           ),
                           field(l10n.status, statusLabel(context, invoice)),
+                          // A cash invoice settles in its own entry, so the
+                          // reader can see which box took or gave the money.
+                          if (invoice['isCash'] == true)
+                            field(
+                              Localizations.localeOf(context).languageCode == 'ar'
+                                  ? 'كاش من'
+                                  : 'Cash from',
+                              invoice['cashAccount'] is Map
+                                  ? '${text(Map<String, dynamic>.from(invoice['cashAccount'] as Map), 'code')} — '
+                                      '${localizedRecordName(Map<String, dynamic>.from(invoice['cashAccount'] as Map), arabic: Localizations.localeOf(context).languageCode == 'ar')}'
+                                  : (Localizations.localeOf(context).languageCode == 'ar'
+                                      ? 'الخزينة الافتراضية'
+                                      : 'The default cash box'),
+                            ),
                           if (hasDiscount)
                             field(
                               l10n.invoiceDiscount,

@@ -83,6 +83,9 @@ export interface CompanySettings {
   /// sends nothing, the cloud provider uses the shop's own business account.
   whatsappProvider: string;
   whatsappSenderId: string | null;
+  /// The box or bank a «كاش» invoice settles into when the invoice form did not
+  /// name one. Null means every cash invoice has to name its own.
+  defaultCashAccountId: string | null;
 }
 
 /// The company's own policies, in one place.
@@ -315,6 +318,38 @@ export class CompanySettingsService {
       if (dto.whatsappEmployeeAlertsEnabled !== undefined) {
         data.whatsappEmployeeAlertsEnabled = this.flag(dto.whatsappEmployeeAlertsEnabled, 'whatsappEmployeeAlertsEnabled');
       }
+      if (dto.defaultCashAccountId !== undefined) {
+        // A box that does not exist, belongs to another company or has been
+        // switched off would surface as a posting failure on an invoice nobody
+        // connects to this setting, so it is refused here with the fix named.
+        const raw = dto.defaultCashAccountId;
+        if (raw === null || (typeof raw === 'string' && raw.trim().length === 0)) {
+          data.defaultCashAccountId = null;
+        } else {
+          const id = String(raw).trim();
+          const box = await tx.cashAccount.findFirst({
+            where: { id, companyId, deletedAt: null },
+            select: { id: true, code: true, nameAr: true, isActive: true },
+          });
+          if (!box) {
+            throw new BadRequestException({
+              code: 'CASH_ACCOUNT_NOT_FOUND',
+              message:
+                'الخزينة أو البنك المختار مش موجود في حسابات الشركة. اختار خزينة من القائمة ثم احفظ. لم يُحفظ شيء. / ' +
+                'The chosen cash box or bank does not exist in this company. Pick one from the list, then save. Nothing was saved.',
+            });
+          }
+          if (!box.isActive) {
+            throw new BadRequestException({
+              code: 'CASH_ACCOUNT_INACTIVE',
+              message: `الخزينة «${box.nameAr}» (${box.code}) موقوفة. فعّلها أو اختار غيرها ثم احفظ. لم يُحفظ شيء. / ` +
+                `Cash account ${box.code} is inactive. Activate it or pick another, then save. Nothing was saved.`,
+              params: { code: box.code },
+            });
+          }
+          data.defaultCashAccountId = id;
+        }
+      }
       if (dto.partyOffsetEnabled !== undefined) {
         data.partyOffsetEnabled = this.flag(dto.partyOffsetEnabled, 'partyOffsetEnabled');
       }
@@ -446,6 +481,7 @@ export class CompanySettingsService {
     partyOffsetEnabled?: boolean;
     whatsappProvider?: string;
     whatsappSenderId?: string | null;
+    defaultCashAccountId?: string | null;
     salePriceSuggestionEnabled?: boolean;
     salePriceTargetMargin?: Prisma.Decimal | null;
     salePriceRounding?: Prisma.Decimal;
@@ -506,6 +542,7 @@ export class CompanySettingsService {
       partyOffsetEnabled: row.partyOffsetEnabled !== false,
       whatsappProvider: row.whatsappProvider === 'cloud' ? 'cloud' : 'local',
       whatsappSenderId: row.whatsappSenderId ?? null,
+      defaultCashAccountId: row.defaultCashAccountId ?? null,
     };
   }
 }

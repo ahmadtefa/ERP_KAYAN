@@ -52,6 +52,12 @@ import {
   SalesInvoiceLineDto,
 } from './dto/sales-invoice.dto';
 import { postedReturnTotals } from './returned-totals';
+import {
+  cashSettlementLines,
+  resolveInvoiceCashAccount,
+  settledInItsOwnEntry,
+  type CashSettlementAccount,
+} from '../cash/invoice-cash-settlement';
 
 const MONEY_SCALE = 4;
 const RATE_SCALE = 4;
@@ -219,6 +225,7 @@ export class SalesInvoicesService {
       include: {
         customer: { select: { id: true, code: true, nameEn: true, nameAr: true } },
         branch: { select: { code: true, nameEn: true, nameAr: true } },
+        cashAccount: { select: { id: true, code: true, nameEn: true, nameAr: true, kind: true } },
         lines: {
           orderBy: { lineNumber: 'asc' },
           include: { item: { select: { code: true, nameEn: true, nameAr: true, unit: true } } },
@@ -245,6 +252,8 @@ export class SalesInvoicesService {
           }
         : null,
       warehouseId: invoice.warehouseId ?? null,
+      cashAccountId: invoice.cashAccountId ?? null,
+      cashAccount: invoice.cashAccount ?? null,
       branch: invoice.branch,
       orderId: invoice.salesOrderId,
       updatedAt: invoice.updatedAt.toISOString(),
@@ -363,6 +372,10 @@ export class SalesInvoicesService {
     );
     const lines = prepared.lines;
     const totals = this.totalsOf(lines);
+    // A «كاش» invoice names the box it is paid into. Nothing is read from the
+    // settings unless the form actually asked to settle in cash, so an ordinary
+    // invoice is prepared exactly as it always was.
+    const cash = await this.resolveCash(tx, companyId, dto);
     // Every way of raising an invoice, including order and quotation conversion,
     // refuses stock that is not there; conversion callers that cannot tell the
     // person's stock permission default to showing no balance.
@@ -395,6 +408,7 @@ export class SalesInvoicesService {
           dueSchedule: terms.dueSchedule ?? Prisma.DbNull,
           deliveryDate: dto.deliveryDate ? new Date(dto.deliveryDate) : null,
           customerId: dto.customerId,
+          cashAccountId: cash?.id ?? null,
           status: InvoiceStatus.DRAFT,
           discountType: prepared.documentDiscount.type,
           discountPercent: prepared.documentDiscount.percent,
@@ -504,6 +518,9 @@ export class SalesInvoicesService {
       ? { dueDate: new Date(dto.dueDate), dueSchedule: null }
       : await this.dueFromTerms(companyId, dto.customerId, dto.invoiceDate, dto.deliveryDate ?? null);
     const dueDate = terms.dueDate;
+    // The draft is replaced whole, so an edit that clears the tick box puts the
+    // invoice back on credit.
+    const cash = await this.resolveCash(this.prisma, companyId, dto);
 
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ status: InvoiceStatus; salesOrderId: string | null; updatedAt: Date }>>(Prisma.sql`
@@ -533,6 +550,7 @@ export class SalesInvoicesService {
           dueSchedule: terms.dueSchedule ?? Prisma.DbNull,
           deliveryDate: dto.deliveryDate ? new Date(dto.deliveryDate) : null,
           warehouseId: dto.warehouseId ?? invoice.warehouseId,
+          cashAccountId: cash?.id ?? null,
           discountType: prepared.documentDiscount.type,
           discountPercent: prepared.documentDiscount.percent,
           discountAmount: prepared.documentDiscount.amount,
@@ -916,20 +934,27 @@ export class SalesInvoicesService {
 
     const invoice = await this.prisma.salesInvoice.findFirst({
       where: { id, companyId, deletedAt: null, ...branchWhere(branchScope) },
-      select: { status: true },
+      select: { status: true, cashAccountId: true, documentType: true },
     });
     if (!invoice) throw new NotFoundException({ code: 'SALES_INVOICE_NOT_FOUND', message: 'Sales invoice not found' });
     if (invoice.status !== InvoiceStatus.DRAFT) {
       throw new BadRequestException({ code: 'INVOICE_NOT_DRAFT_POST', message: `Only draft invoices can be posted (current status: ${invoice.status})` });
     }
+    // A cash sale is paid at the counter, so it leaves the customer owing
+    // nothing: neither the credit limit nor the payment period is touched by
+    // it. Holding a paid-at-the-counter invoice for credit approval would stop
+    // exactly the sales that never become a debt.
+    const paysInCash = Boolean(invoice.cashAccountId) && invoice.documentType === InvoiceDocumentType.INVOICE;
 
     await this.prisma.$transaction(async (tx) => {
-      // A customer over their credit limit cannot be invoiced without a signed
-      // approval for this very invoice. Checked before the claim so the
-      // invoice being posted is not already counted in the balance.
-      await this.credit.assertCanPost(tx, companyId, id, creditView.mayDiscloseBalance);
-      // A customer past the agreed payment period is held the same way.
-      await this.credit.assertPeriodCanPost(tx, companyId, id, creditView.mayDiscloseBalance);
+      if (!paysInCash) {
+        // A customer over their credit limit cannot be invoiced without a signed
+        // approval for this very invoice. Checked before the claim so the
+        // invoice being posted is not already counted in the balance.
+        await this.credit.assertCanPost(tx, companyId, id, creditView.mayDiscloseBalance);
+        // A customer past the agreed payment period is held the same way.
+        await this.credit.assertPeriodCanPost(tx, companyId, id, creditView.mayDiscloseBalance);
+      }
       // Claim the document before anything else happens. Two people pressing
       // Post at the same moment: the row lock lets exactly one of them win, and
       // the other is told the invoice has already been posted - instead of both
@@ -961,6 +986,18 @@ export class SalesInvoicesService {
         'inventory',
         'costOfGoodsSold',
       ]);
+
+      // The box the money went into, re-read under the transaction: an invoice
+      // whose box was switched off between saving and posting is refused here,
+      // not posted into an account nobody can see on the cash screen.
+      const cash = paysInCash
+        ? await resolveInvoiceCashAccount(
+            tx,
+            companyId,
+            { isCash: true, cashAccountId: invoice.cashAccountId },
+            null,
+          )
+        : null;
 
       // Which pile the goods left. A document that names none uses the
       // branch's default, which is what keeps the warehouse reports complete.
@@ -1281,6 +1318,20 @@ export class SalesInvoicesService {
               amount: costByLine.get(line.id)?.costTotal ?? new Prisma.Decimal(0),
             })),
           ),
+          // The settlement of a «كاش» invoice, in the same entry: the box is
+          // debited and the customer credited with the total, so the receivable
+          // this entry raised is closed by the entry that raised it. The tax
+          // line above is untouched - an invoice that carries VAT still credits
+          // the VAT account, and only the money side is added here.
+          ...(cash
+            ? cashSettlementLines({
+                direction: 'SALE',
+                cashAccountId: cash.accountId,
+                partnerAccountId: accounts.accountsReceivable,
+                amount: invoice.totalAmount,
+                boxName: cash.nameEn,
+              })
+            : []),
         ],
       });
 
@@ -1291,6 +1342,9 @@ export class SalesInvoicesService {
         data: {
           costOfGoods,
           journalEntryId: journal.id,
+          // Nothing is owed on a cash sale: the settlement above paid it in
+          // full, so the invoice reads paid and the ageing report leaves it out.
+          ...(cash ? { paidAmount: invoice.totalAmount } : {}),
         },
       });
 
@@ -1302,6 +1356,7 @@ export class SalesInvoicesService {
           journalEntryId: journal.id,
           journalNumber: journal.entryNumber,
           costOfGoods: costOfGoods.toFixed(MONEY_SCALE),
+          ...(cash ? { cashAccount: cash.code, cashSettled: invoice.totalAmount.toFixed(MONEY_SCALE) } : {}),
         },
       }, tx);
     }, { maxWait: 10000, timeout: 30000 });
@@ -1344,7 +1399,11 @@ export class SalesInvoicesService {
     }
 
     // A paid invoice cannot be reversed under its payment: the receipt/payment would be left pointing at a cancelled document.
-    if (new Prisma.Decimal((invoice as { paidAmount?: Prisma.Decimal.Value }).paidAmount ?? 0).gt(0)) {
+    // A «كاش» invoice is the exception: its settlement is inside its own entry,
+    // so reversing the entry takes the money back out with the goods and no
+    // voucher is left behind.
+    const paidInItsOwnEntry = settledInItsOwnEntry(invoice);
+    if (new Prisma.Decimal((invoice as { paidAmount?: Prisma.Decimal.Value }).paidAmount ?? 0).gt(0) && !paidInItsOwnEntry) {
       throw new BadRequestException({ code: 'INVOICE_HAS_PAYMENTS_REVERSE_FIRST', message: 'This invoice has payments recorded against it. Reverse its payments first, then reverse the invoice.', params: { paid: new Prisma.Decimal(invoice.paidAmount).toFixed(MONEY_SCALE) } });
     }
 
@@ -1354,7 +1413,12 @@ export class SalesInvoicesService {
       }
       const claimedInvoice = await tx.salesInvoice.updateMany({
         where: { id: invoice.id, companyId, status: InvoiceStatus.POSTED, deletedAt: null },
-        data: { status: InvoiceStatus.REVERSED },
+        data: {
+          status: InvoiceStatus.REVERSED,
+          // The mirror entry gives the money back, so the invoice no longer
+          // reads as paid - what it says and what the books say stay together.
+          ...(paidInItsOwnEntry ? { paidAmount: new Prisma.Decimal(0) } : {}),
+        },
       });
       if (claimedInvoice.count !== 1) {
         throw new BadRequestException({ code: 'ALREADY_REVERSED', message: 'This invoice has already been reversed' });
@@ -1584,6 +1648,23 @@ export class SalesInvoicesService {
    * the first due date (what ageing counts from) and, when the terms split the
    * invoice into several shares, every share. No terms at all gives no due date.
    */
+  /// Which box this invoice settles into, or null when it is on credit.
+  ///
+  /// The company's default box is read only when the form actually asked to
+  /// settle in cash, so an ordinary invoice is prepared without touching the
+  /// settings row at all.
+  private async resolveCash(
+    client: Pick<Prisma.TransactionClient, 'cashAccount'>,
+    companyId: string,
+    dto: { isCash?: boolean | null; cashAccountId?: string | null },
+  ): Promise<CashSettlementAccount | null> {
+    if (dto.isCash !== true && !dto.cashAccountId) return null;
+    const fallback = dto.cashAccountId
+      ? null
+      : (await this.settings.get(companyId, client as never)).defaultCashAccountId;
+    return resolveInvoiceCashAccount(client, companyId, dto, fallback);
+  }
+
   private async dueFromTerms(
     companyId: string,
     customerId: string,
@@ -1968,6 +2049,7 @@ export class SalesInvoicesService {
     discountPercent?: Prisma.Decimal;
     discountAmount?: Prisma.Decimal;
     lineDiscountTotal?: Prisma.Decimal;
+    cashAccountId?: string | null;
     customer?: { id?: string; code: string; nameEn: string; nameAr: string };
     },
     mayReadCost = true,
@@ -1991,6 +2073,9 @@ export class SalesInvoicesService {
       taxAmount: invoice.taxAmount.toFixed(MONEY_SCALE),
       totalAmount: invoice.totalAmount.toFixed(MONEY_SCALE),
       paidAmount: invoice.paidAmount.toFixed(MONEY_SCALE),
+      /// The invoice was paid into a box or bank as it was issued, so its own
+      /// entry carries the settlement and nothing is still owed on it.
+      isCash: Boolean(invoice.cashAccountId),
       returnedAmount: returned.toFixed(MONEY_SCALE),
       // What is still owed: the total less what was paid and less what posted returns took off.
       // A reversed or cancelled document owes nothing.
