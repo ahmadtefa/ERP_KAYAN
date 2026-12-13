@@ -366,7 +366,7 @@ module.exports = {
           method: 'POST',
           path: 'orders',
           permission: 'plugin.maintenance.orders.manage',
-          handler: async ({ db, body, core, fail }) => {
+          handler: async ({ db, body, core, fail, companyId }) => {
             const source = body || {};
             const customerId = text(source.customerId);
             if (!customerId) {
@@ -405,7 +405,18 @@ module.exports = {
               : number(source.taxRate, 'نسبة الضريبة', fail, { notNegative: true });
             const noParts = source.noParts === true || text(source.noParts) === 'true';
             const year = orderDate.slice(0, 4);
-            const sequence = await db.rows(`SELECT nextval('maintenance_order_seq')::text AS value`);
+            // One counter per company: an order number means the same thing in
+            // every company, and a company's series starts at one. The insert
+            // both reads and advances the counter in one statement, so two
+            // people saving at the same moment cannot draw the same number.
+            const sequence = await db.rows(
+              `INSERT INTO number_series (company_id, name, last_value)
+                    VALUES ($1::uuid, $2, 1)
+               ON CONFLICT (company_id, name)
+                    DO UPDATE SET last_value = number_series.last_value + 1
+                 RETURNING last_value::text AS value`,
+              [companyId, `order-${year}`],
+            );
             const orderNumber = `SP-${year}-${String(sequence[0].value).padStart(5, '0')}`;
 
             const created = await db.rows(

@@ -49,6 +49,8 @@ function route(path: string, method = 'POST'): Route {
   return found;
 }
 
+const COMPANY_A = '11111111-1111-4111-8111-111111111111';
+const COMPANY_B = '22222222-2222-4222-8222-222222222222';
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
 const ITEM_COMPRESSOR = '22222222-2222-4222-8222-222222222222';
 const ITEM_GAS = '33333333-3333-4333-8333-333333333333';
@@ -165,7 +167,11 @@ describe('the maintenance add-on on a real database', () => {
     path: string,
     body: Record<string, unknown> = {},
     method = 'POST',
+    companyId = COMPANY_A,
   ): Promise<Record<string, unknown>> => {
+    // The frame sets the company for each request from the signed-in session;
+    // the add-on's views answer for that company and nothing else.
+    await db.exec(`SET kayan.company_id = '${companyId}'`);
     const handler = route(path, method);
     const result = (await handler.handler({
       db: query,
@@ -173,6 +179,7 @@ describe('the maintenance add-on on a real database', () => {
       body,
       query: {},
       params: {},
+      companyId,
       user: { userId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' },
       fail,
       logger: { log: () => undefined },
@@ -183,7 +190,14 @@ describe('the maintenance add-on on a real database', () => {
   beforeAll(async () => {
     db = new PGlite();
     await db.exec('CREATE SCHEMA plugin_maintenance');
+    // The frame's own tables, only as far as this add-on's migrations read them:
+    // a document created before the company column existed is attributed by its
+    // creator, and a one-company installation owns what is left.
+    await db.exec('CREATE TABLE IF NOT EXISTS public.companies (id uuid PRIMARY KEY, code text)');
+    await db.exec('CREATE TABLE IF NOT EXISTS public.users (id uuid PRIMARY KEY, "companyId" uuid)');
+    await db.exec(`INSERT INTO public.companies (id, code) VALUES ('${COMPANY_A}', 'A')`);
     await db.exec('SET search_path TO plugin_maintenance, public');
+    await db.exec(`SET kayan.company_id = '${COMPANY_A}'`);
     // Every migration the package declares, in the order the frame applies them:
     // the spec runs the shipped files, not a hand-written schema.
     for (const migration of [...addon.manifest.migrations].sort()) {
@@ -472,5 +486,56 @@ describe('the maintenance add-on on a real database', () => {
     expect(stockCalls[0].idempotencyKey).toContain('maintenance-issue-');
     const partsCost = await query.rows('SELECT parts_cost FROM orders WHERE number = $1', [number]);
     expect(partsCost[0].parts_cost).toBe('250.0000');
+  });
+
+  it('keeps two companies on one installation apart: own orders, own numbers, no way across', async () => {
+    // A second company on the same installation, added after the upgrade.
+    await db.exec(`INSERT INTO public.companies (id, code) VALUES ('${COMPANY_B}', 'B')`);
+
+    const inA = (await call('orders', {
+      customerId: CUSTOMER,
+      deviceName: 'غسالة',
+      fault: 'مش بتعصر',
+      orderDate: '2026-12-13',
+    })) as { item: { number: string } };
+    const inB = (await call(
+      'orders',
+      { customerId: CUSTOMER, deviceName: 'تكييف', fault: 'مش بيبرد', orderDate: '2026-12-13' },
+      'POST',
+      COMPANY_B,
+    )) as { item: { number: string } };
+
+    // Each company's series starts at one: the number means the same thing in
+    // both, and neither company's counter is advanced by the other's work.
+    expect(inA.item.number).toMatch(/^SP-2026-\d{5}$/);
+    expect(inB.item.number).toBe('SP-2026-00001');
+
+    const listA = (await call('orders', {}, 'GET', COMPANY_A)) as { items: Record<string, unknown>[] };
+    const listB = (await call('orders', {}, 'GET', COMPANY_B)) as { items: Record<string, unknown>[] };
+    // Company A's list is everything this spec created before, and never the
+    // air-conditioner that company B wrote; company B's list is only its own.
+    expect(listA.items.map((row) => row.deviceName)).toContain('غسالة');
+    expect(listA.items.map((row) => row.deviceName)).not.toContain('تكييف');
+    expect(listB.items.map((row) => row.deviceName)).toEqual(['تكييف']);
+
+    // A second order in company A is invisible to company B, by its number too.
+    const secondInA = (await call('orders', {
+      customerId: CUSTOMER,
+      deviceName: 'بوتاجاز',
+      fault: 'الشعلة مش بتولع',
+      orderDate: '2026-12-13',
+    })) as { item: { number: string } };
+    const nextInA = `SP-2026-${String(Number(inA.item.number.split('-')[2]) + 1).padStart(5, '0')}`;
+    expect(secondInA.item.number).toBe(nextInA);
+    await expect(
+      call('orders/parts', { number: secondInA.item.number, itemId: ITEM_COMPRESSOR, quantity: '1', unitPrice: '300' }, 'POST', COMPANY_B),
+    ).rejects.toThrow(/مفيش أمر صيانة/);
+
+    // The reports are per company as well: company B's profit report lists its
+    // own order only.
+    const profitB = (await call('reports/order-profit', {}, 'GET', COMPANY_B)) as { items: Record<string, unknown>[] };
+    expect(profitB.items).toHaveLength(0);
+    const openB = (await call('reports/open-orders', {}, 'GET', COMPANY_B)) as { items: Record<string, unknown>[] };
+    expect(openB.items.map((row) => row.deviceName)).toEqual(['تكييف']);
   });
 });

@@ -2,7 +2,7 @@
   "id": "maintenance",
   "nameAr": "الصيانة",
   "nameEn": "Maintenance",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -51,7 +51,8 @@
   ],
   "migrations": [
     "0001_init.sql",
-    "0002_invoice_status.sql"
+    "0002_invoice_status.sql",
+    "0003_company_scope.sql"
   ],
   "screens": [
     {
