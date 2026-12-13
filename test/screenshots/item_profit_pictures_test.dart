@@ -62,6 +62,16 @@ Future<void> _loadFonts() async {
       .load();
 }
 
+/// The reporting period pinned to the day the picture was taken.
+///
+/// The golden carries the period's end date in the header. Left to
+/// `Period.thisYear()` the picture would change every day and the test would
+/// fail every morning for no reason but the calendar.
+class _FixedPeriod extends PeriodController {
+  @override
+  Period build() => const Period('2026-01-01', '2026-12-12');
+}
+
 void main() {
   setUpAll(_loadFonts);
 
@@ -73,6 +83,7 @@ void main() {
       ProviderScope(
         overrides: [
           apiClientProvider.overrideWithValue(_ProfitApi()),
+          periodProvider.overrideWith(_FixedPeriod.new),
           currentUserProvider.overrideWithValue(
             const AppUser(
               id: 'u',

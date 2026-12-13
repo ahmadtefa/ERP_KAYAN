@@ -37,15 +37,17 @@ class Period {
   }
 }
 
-class _PeriodController extends Notifier<Period> {
+/// The period every report tab shares. Public so a test can pin it: a picture
+/// of a report must not change because the calendar moved.
+class PeriodController extends Notifier<Period> {
   @override
   Period build() => Period.thisYear();
 
   void set(Period period) => state = period;
 }
 
-final periodProvider = NotifierProvider<_PeriodController, Period>(
-  _PeriodController.new,
+final periodProvider = NotifierProvider<PeriodController, Period>(
+  PeriodController.new,
 );
 
 /// The account the ledger tab is showing.
