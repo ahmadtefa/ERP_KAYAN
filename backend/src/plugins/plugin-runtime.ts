@@ -169,7 +169,7 @@ export class PluginRuntime implements OnModuleInit {
     if (!plugin) {
       throw new PluginFailure(404, `الإضافة «${pluginId}» مش مركبة على البرنامج.`);
     }
-    return this.database.withSchema(pluginId, async (db) =>
+    return this.database.withSchema(pluginId, context.companyId, async (db) =>
       route.handler({
         ...context,
         db,

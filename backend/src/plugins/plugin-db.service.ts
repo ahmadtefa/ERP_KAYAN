@@ -21,6 +21,25 @@ export interface PluginQuery {
 }
 
 const SCHEMA_PATTERN = /^plugin_[a-z][a-z0-9_]{1,40}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The company an add-on's queries are answered for.
+ *
+ * Every add-on table is exposed to the add-on through a view that filters on
+ * this value, so an add-on cannot read, change or delete another company's rows
+ * even if one of its statements forgets to ask - and an insert that names no
+ * company lands on the company making the request. The value comes from the
+ * signed-in session, never from the request, and it is validated here because
+ * it is interpolated into a `SET` statement.
+ */
+export function pluginCompanyId(companyId: string): string {
+  const id = String(companyId ?? '').trim();
+  if (!UUID_PATTERN.test(id)) {
+    throw new Error(`Refusing an add-on request without a company: ${JSON.stringify(companyId)}`);
+  }
+  return id;
+}
 
 export function pluginSchemaName(pluginId: string): string {
   const schema = `plugin_${pluginId.replace(/-/g, '_')}`;
@@ -56,13 +75,18 @@ export class PluginDatabase implements OnModuleDestroy {
   }
 
   /** Runs `fn` inside a transaction whose `search_path` starts at the add-on's schema. */
-  async withSchema<T>(pluginId: string, fn: (query: PluginQuery) => Promise<T>): Promise<T> {
+  async withSchema<T>(pluginId: string, companyId: string, fn: (query: PluginQuery) => Promise<T>): Promise<T> {
     const schema = pluginSchemaName(pluginId);
+    const company = pluginCompanyId(companyId);
     const client = await this.connection().connect();
     try {
       await client.query('BEGIN');
       // Identifiers cannot be parameters; the name is validated by pluginSchemaName above.
       await client.query(`SET LOCAL search_path TO "${schema}", public`);
+      // The company every filtered view in that schema answers for. Local to
+      // this transaction, so a pooled connection cannot carry it to the next
+      // company's request.
+      await client.query(`SET LOCAL kayan.company_id = '${company}'`);
       const result = await fn(wrap(client));
       await client.query('COMMIT');
       return result;
@@ -77,10 +101,11 @@ export class PluginDatabase implements OnModuleDestroy {
   /** One statement outside a transaction. Used for reads. */
   async read<T = Record<string, unknown>>(
     pluginId: string,
+    companyId: string,
     text: string,
     params: unknown[] = [],
   ): Promise<T[]> {
-    return this.withSchema(pluginId, (query) => query.rows<T>(text, params));
+    return this.withSchema(pluginId, companyId, (query) => query.rows<T>(text, params));
   }
 
   async createSchema(pluginId: string): Promise<void> {

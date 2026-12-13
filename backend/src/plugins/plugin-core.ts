@@ -61,7 +61,8 @@ export interface PluginCustomerLookup {
   nameEn: string;
 }
 
-/** An item as the add-on may see it: enough to price a spare part. */
+/** An item as the add-on may see it: enough to price a spare part, and to know
+ * before anything moves whether the program will accept the movement at all. */
 export interface PluginItemLookup {
   id: string;
   code: string;
@@ -69,12 +70,22 @@ export interface PluginItemLookup {
   nameEn: string;
   unit: string;
   salePrice: string;
+  /** Goods the program does not keep a shelf for cannot be produced into stock. */
+  isStockTracked: boolean;
+  /** A lot-controlled item comes into stock through a lot, never through an add-on's receipt. */
+  requiresBatch: boolean;
 }
 
 export interface PluginStockLine {
   /** Positive quantity returns goods to the shelf; negative takes them out. */
   itemId: string;
   quantity: string;
+  /**
+   * What the goods coming in are worth per unit. Omitted means the program's own
+   * valuation, which is right for a return to the shelf and for a correction.
+   * An add-on that makes the goods names the cost it made them at.
+   */
+  unitCost?: string;
 }
 
 export interface PluginStockRequest {
@@ -90,6 +101,17 @@ export interface PluginStockRequest {
   warehouseId?: string;
   reason: string;
   lines: PluginStockLine[];
+  /**
+   * Where the value of the movement is carried on the other side.
+   *
+   * `workInProgress` (the default) is for goods an add-on issues to work it is
+   * doing and receives back finished: the value sits in work in progress until
+   * the work is sold. `none` is for a movement that is not an add-on's cost at
+   * all - a harvest arriving in the store, where the program's own stock
+   * document is the whole entry - so nothing is reclassified and no account is
+   * credited that the add-on never debited.
+   */
+  reclass?: 'workInProgress' | 'none';
 }
 
 export interface PluginStockLineResult {
@@ -224,7 +246,16 @@ export class PluginCore {
         this.requirePermission(user, 'inventory.items.read', 'عرض الأصناف');
         const item = await this.prisma.item.findFirst({
           where: { id: String(itemId ?? ''), companyId: user.companyId, deletedAt: null },
-          select: { id: true, code: true, nameAr: true, nameEn: true, unit: true, salePrice: true },
+          select: {
+            id: true,
+            code: true,
+            nameAr: true,
+            nameEn: true,
+            unit: true,
+            salePrice: true,
+            isStockTracked: true,
+            requiresBatch: true,
+          },
         });
         if (!item) {
           throw new PluginFailure(
@@ -239,6 +270,8 @@ export class PluginCore {
           nameEn: item.nameEn ?? '',
           unit: item.unit ?? '',
           salePrice: item.salePrice ? item.salePrice.toString() : '0',
+          isStockTracked: item.isStockTracked !== false,
+          requiresBatch: item.requiresBatch === true,
         };
       },
       adjustStock: async (request) => {
@@ -444,7 +477,11 @@ export class PluginCore {
           documentDate: request.documentDate,
           reason: request.reason,
           ...(request.warehouseId ? { branchId, toWarehouseId: request.warehouseId } : {}),
-          lines: lines.map((line) => ({ itemId: line.itemId, quantity: String(line.quantity) })),
+          lines: lines.map((line) => ({
+            itemId: line.itemId,
+            quantity: String(line.quantity),
+            ...(line.unitCost === undefined ? {} : { unitCost: String(line.unitCost) }),
+          })),
         },
         request.idempotencyKey ? { idempotencyKey: request.idempotencyKey } : true,
       );
@@ -463,7 +500,7 @@ export class PluginCore {
       totalCost: line.totalCost ? line.totalCost.toString() : '0',
     }));
     const value = movedLines.reduce((total, line) => total + Number(line.totalCost || '0'), 0);
-    if (!(value > 0)) {
+    if (!(value > 0) || request.reclass === 'none') {
       return {
         documentId: created!.id,
         documentNumber: created!.documentNumber,
