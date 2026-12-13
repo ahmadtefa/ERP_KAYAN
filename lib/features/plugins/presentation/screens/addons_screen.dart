@@ -8,7 +8,6 @@ import '../../../../core/error/failure.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
-import '../../domain/plugin_screen.dart';
 import '../providers/plugins_providers.dart';
 
 /// The add-ons screen: the one place an add-on is turned on for a company.
@@ -158,7 +157,6 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
     final l10n = context.l10n;
     final cameBack = _routeNotice(context) == 'unavailable';
     final installedAsync = ref.watch(pluginAdminListProvider);
-    final screensAsync = ref.watch(pluginScreensProvider);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     return ModuleScaffold(
@@ -190,7 +188,6 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
             ],
             error: (error, _) => [_MessageCard(text: _messageOf(error), isError: true)],
             data: (installed) {
-              final screens = screensAsync.asData?.value ?? const <PluginScreen>[];
               return <Widget>[
                 _InstalledCard(
                   installed: installed,
@@ -218,8 +215,6 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
                 const SizedBox(height: AppSpacing.lg),
                 _MessageCard(text: l10n.addonsScreenUnavailable, isError: true),
               ],
-              const SizedBox(height: AppSpacing.lg),
-              _ScreensCard(screens: screens, isArabic: isArabic),
                 const SizedBox(height: AppSpacing.xxl),
               ];
             },
@@ -373,6 +368,19 @@ class _InstalledCard extends StatelessWidget {
                               ].join('  ·  '),
                               style: TextStyle(color: scheme.outline, fontSize: 12),
                             ),
+                            // Where the add-on's screens are, said once and in
+                            // place: this screen turns an add-on on, and the
+                            // work itself lives in the menu under its name.
+                            if (enabled)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  isArabic
+                                      ? 'شاشات الإضافة في القائمة الجانبية تحت «$name»'
+                                      : 'The add-on’s screens are in the sidebar under “$name”',
+                                  style: TextStyle(color: scheme.primary, fontSize: 12),
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -463,55 +471,6 @@ class _ActivateCard extends StatelessWidget {
                 label: Text(l10n.addonsActivateAction),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ScreensCard extends StatelessWidget {
-  const _ScreensCard({required this.screens, required this.isArabic});
-
-  final List<PluginScreen> screens;
-  final bool isArabic;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isArabic ? 'شاشات الإضافات المتاحة للشركة' : 'Add-on screens open to this company',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              l10n.addonsScreensCount(screens.length),
-              style: TextStyle(color: scheme.outline),
-            ),
-            if (screens.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  // Each screen opens the add-on's own page: this is how a shop
-                  // reaches what it just turned on.
-                  for (final screen in screens)
-                    ActionChip(
-                      avatar: const Icon(Icons.widgets_outlined, size: 16),
-                      label: Text(screen.titleAr),
-                      onPressed: () => context.go('/addons/${screen.pluginId}/${screen.id}'),
-                    ),
-                ],
-              ),
-            ],
           ],
         ),
       ),

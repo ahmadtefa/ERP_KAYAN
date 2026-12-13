@@ -25,6 +25,10 @@ const List<String> _warehouseOnlyPrefixes = [
   '/settings',
   '/notifications',
   '/accounting/currencies',
+  // An add-on's screens are the company's own choice, not a module of the
+  // edition: the owner installed it and turned it on, so a narrow edition
+  // must not hide it.
+  '/addons',
 ];
 
 bool isWarehouseOnlyPath(String path) => _warehouseOnlyPrefixes.any(
@@ -50,6 +54,7 @@ const List<String> _contractingOnlyPrefixes = [
   '/settings',
   '/notifications',
   '/accounting/currencies',
+  '/addons',
 ];
 
 bool isContractingOnlyPath(String path) => _contractingOnlyPrefixes.any(

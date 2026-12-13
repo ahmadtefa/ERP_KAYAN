@@ -8,6 +8,8 @@ import '../../features/auth/presentation/widgets/user_photo.dart';
 import '../../features/licensing/presentation/widgets/licence_gate.dart';
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
 import '../../features/search/presentation/search_dialog.dart';
+import '../../features/plugins/domain/plugin_screen.dart';
+import '../../features/plugins/presentation/providers/plugins_providers.dart';
 import '../../features/settings/presentation/providers/edition_provider.dart';
 import '../../features/settings/presentation/providers/locale_provider.dart';
 import '../../features/settings/presentation/providers/appearance_provider.dart';
@@ -43,6 +45,7 @@ class _NavItem {
     this.group = _NavGroup.administration,
     this.accentOverride,
     this.requireAll = false,
+    this.addon,
   });
 
   final String path;
@@ -59,7 +62,12 @@ class _NavItem {
   /// its own right (banks & cashboxes, inside the accounting group).
   final SectionAccent? accentOverride;
 
-  SectionAccent get accent => accentOverride ?? _accentForGroup(group);
+  /// Set on an entry an installed add-on brought with it. Such an entry sits
+  /// in a section of its own, named after the add-on, rather than inside a
+  /// section the build knows about - see [_AddonNavGroup].
+  final _AddonNavGroup? addon;
+
+  SectionAccent get accent => accentOverride ?? addon?.accent ?? _accentForGroup(group);
 
   bool allows(bool Function(String) can) {
     final required = permissions;
@@ -67,6 +75,51 @@ class _NavItem {
     return requireAll ? required.every(can) : required.any(can);
   }
 }
+
+/// A section of the menu that an installed add-on brings with it.
+///
+/// The rest of the menu is a fixed list the build knows. This part cannot be:
+/// whether an add-on is installed and enabled is the owner's decision at
+/// runtime, and the program learns it from the server. The section exists only
+/// while the add-on is enabled for this company, is named after the add-on,
+/// and disappears the moment it is switched off.
+class _AddonNavGroup {
+  const _AddonNavGroup({required this.pluginId, required this.label});
+
+  final String pluginId;
+
+  /// The add-on's own name from its manifest, e.g. «الصيانة».
+  final String label;
+
+  /// The collapse state is keyed by a string, so a section that only exists
+  /// at runtime has a stable key of its own.
+  String get key => 'addon:$pluginId';
+
+  IconData get icon => _addonIcons[pluginId] ?? Icons.extension_rounded;
+
+  /// Add-ons share the administration colour: they are not core modules, and
+  /// a colour of their own would claim a place in the palette the program
+  /// does not have. An add-on that becomes a daily destination can be given
+  /// one here.
+  SectionAccent get accent => SectionAccents.administration;
+
+  @override
+  bool operator ==(Object other) => other is _AddonNavGroup && other.pluginId == pluginId;
+
+  @override
+  int get hashCode => pluginId.hashCode;
+}
+
+/// The icon an add-on's section carries. A known add-on gets an icon that says
+/// what it does; anything else falls back to the plug, which is honest about
+/// being an add-on rather than pretending to be a module.
+const _addonIcons = <String, IconData>{
+  'maintenance': Icons.build_rounded,
+  'manufacturing': Icons.precision_manufacturing_rounded,
+  'agriculture': Icons.agriculture_rounded,
+  'brick': Icons.layers_rounded,
+  'feed-mill': Icons.grain_rounded,
+};
 
 /// The menu is grouped by the job it belongs to, not alphabetically. Groups
 /// with no visible item disappear entirely, so a cashier never sees an empty
@@ -103,6 +156,95 @@ int? _subIndexOf(String path) {
   if (path == AppRoutes.fixedAssets || path == AppRoutes.costCenters || path == AppRoutes.budgets) return 2;
   if (path == AppRoutes.chartOfAccounts || path == AppRoutes.withholding || path == AppRoutes.currencies) return 3;
   return null;
+}
+
+/// One section of the menu as it is drawn: a core module family, or a section
+/// an installed add-on brought with it.
+///
+/// The two are drawn the same way - a heading with its own icon and colour, and
+/// the entries under it - which is the whole point: an add-on's screens are
+/// part of the program's menu, not a card bolted onto a settings screen.
+class _NavSection {
+  const _NavSection({
+    required this.key,
+    required this.label,
+    required this.icon,
+    required this.accent,
+    required this.group,
+    required this.items,
+  });
+
+  /// The collapse state's key: the enum's name for a core section, `addon:<id>`
+  /// for an add-on's.
+  final String key;
+
+  /// The add-on's own name, or null for a core section whose label comes from
+  /// the enum in the person's language.
+  final String? label;
+  final IconData icon;
+  final SectionAccent accent;
+
+  /// The core group whose sub-headings apply. An add-on's section has none.
+  final _NavGroup group;
+  final List<_NavItem> items;
+
+  String labelIn(bool arabic) => label ?? _Sidebar._groupLabel(group, arabic);
+}
+
+/// The sections in drawing order: the core ones in their own order, with each
+/// enabled add-on's section just before administration, which stays last
+/// because it is the back office.
+List<_NavSection> _sectionsOf(List<_NavItem> items) {
+  final core = <_NavGroup, List<_NavItem>>{};
+  final addons = <_AddonNavGroup, List<_NavItem>>{};
+  for (final item in items) {
+    final addon = item.addon;
+    if (addon == null) {
+      core.putIfAbsent(item.group, () => []).add(item);
+    } else {
+      addons.putIfAbsent(addon, () => []).add(item);
+    }
+  }
+  final sections = <_NavSection>[];
+  for (final group in _NavGroup.values) {
+    if (group == _NavGroup.administration) {
+      for (final entry in addons.entries) {
+        sections.add(
+          _NavSection(
+            key: entry.key.key,
+            label: entry.key.label,
+            icon: entry.key.icon,
+            accent: entry.key.accent,
+            group: _NavGroup.addons,
+            items: entry.value,
+          ),
+        );
+      }
+    }
+    final list = core[group];
+    if (list == null || list.isEmpty) continue;
+    sections.add(
+      _NavSection(
+        key: group.name,
+        label: null,
+        icon: _iconForGroup(group),
+        accent: _accentForGroup(group),
+        group: group,
+        items: list,
+      ),
+    );
+  }
+  return sections;
+}
+
+/// Whether [current] is inside [item]'s section.
+///
+/// An add-on's form screen is not a menu entry, so the section it belongs to
+/// stays lit while the person is filling it in.
+bool _entrySelected(_NavItem item, String current) {
+  if (current == item.path || current.startsWith('${item.path}/')) return true;
+  final addon = item.addon;
+  return addon != null && current.startsWith('/addons/${addon.pluginId}/');
 }
 
 /// The items of [group] in sub-group order (stable inside each sub-group),
@@ -153,7 +295,7 @@ class _SubHeading extends StatelessWidget {
 @immutable
 class _NavOpenSection {
   const _NavOpenSection(this.open);
-  final _NavGroup? open;
+  final String? open;
 
   // Riverpod compares with ==, and a fresh instance holding the same section
   // must not rebuild the whole menu (or fail to rebuild when it changes).
@@ -167,17 +309,21 @@ class _NavOpenSection {
   /// Asked by the sidebar and the drawer, which receive this value rather than
   /// the notifier. It lived on the notifier first, where nothing could call it:
   /// the widgets hold the state, not the controller.
-  bool isOpen(_NavGroup group) => open == group;
+  ///
+  /// Keyed by a string rather than the enum, because an add-on's section is not
+  /// a value of it: core sections use the enum's name, add-ons use
+  /// `addon:<id>`.
+  bool isOpen(String key) => open == key;
 }
 
 class _CollapsedNav extends Notifier<_NavOpenSection> {
   @override
   _NavOpenSection build() => const _NavOpenSection(null);
 
-  void toggle(_NavGroup group) {
+  void toggle(String key) {
     // Tapping the open section closes it; tapping another moves the open
     // section rather than adding to it.
-    state = _NavOpenSection(state.open == group ? null : group);
+    state = _NavOpenSection(state.open == key ? null : key);
   }
 
   void close() => state = const _NavOpenSection(null);
@@ -356,13 +502,16 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     final isExtended = isExtendedByWidth && !isManuallyCollapsed;
     final items = _navigationItems(context);
     final collapsed = ref.watch(_collapsedNavProvider);
-    void toggleGroup(_NavGroup group) => ref.read(_collapsedNavProvider.notifier).toggle(group);
+    void toggleGroup(String key) => ref.read(_collapsedNavProvider.notifier).toggle(key);
     final selectedIndex = _selectedIndex(items);
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final isInputs = widget.currentPath == AppRoutes.operationsInputs;
     final isOutputs = widget.currentPath == AppRoutes.operationsOutputs;
     // The centres are not sidebar entries. Do not mislabel them as Dashboard
     // (the fallback when no sidebar item matches).
+    // An add-on's form screen is not a menu entry, so the menu cannot name it.
+    // Its own title and its add-on's section are what the top bar should say.
+    final addonHere = _addonItemForPath();
     final topItem = isInputs || isOutputs
         ? _NavItem(
             widget.currentPath,
@@ -370,7 +519,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
             isInputs ? (arabic ? 'المدخلات' : 'Inputs') : (arabic ? 'المخرجات' : 'Outputs'),
             group: _NavGroup.overview,
           )
-        : items[selectedIndex];
+        : (addonHere ?? items[selectedIndex]);
 
     // A draft screen that closes removes its guard, and the map keeps one
     // callback per key, so the floor does not come back on its own. Re-claim it
@@ -396,7 +545,9 @@ class _ErpShellState extends ConsumerState<ErpShell> {
             if (isWide && !topNavigation)
               _Sidebar(
                 items: items,
-                selectedPath: isInputs || isOutputs ? widget.currentPath : items[selectedIndex].path,
+                selectedPath: isInputs || isOutputs || addonHere != null
+                    ? widget.currentPath
+                    : items[selectedIndex].path,
                 extended: isExtended,
                 scrollController: _navScrollController,
                 collapsed: collapsed,
@@ -412,7 +563,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
                     item: topItem,
                     sectionLabel: isInputs || isOutputs
                         ? (arabic ? 'العمليات' : 'Operations')
-                        : _Sidebar._groupLabel(topItem.group, arabic),
+                        : _sectionLabel(topItem, arabic),
                     isWide: isWide,
                     isExtended: isExtended,
                     guardKey: widget.guardKey,
@@ -886,18 +1037,77 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     // never actually seen in this state; showing everything keeps the previous
     // behaviour instead of flashing an empty rail.
     if (user == null) return items;
-    // An add-on is installed and turned on from its own screen under Add-ons;
-    // the screens it declares then open on /addons/<id>/<screen>. The menu
-    // carries one door to that screen, not a door per add-on: an add-on that is
-    // installed but off would otherwise sit in the menu and refuse to open.
     // A company running one of the narrower editions sees only the screens the
     // server keeps open for it; the rest of the menu would be refused anyway.
     final edition = ref.watch(editionModeProvider).value;
-    return items
+    final visible = items
         .where((item) => item.allows(user.can))
         .where((item) => _editionAllows(edition, item.path))
         .toList(growable: false);
+    return [...visible, ..._addonItems(can: user.can, isOwner: user.isSuperAdmin)];
   }
+
+  /// The menu entries an enabled add-on brings with it: one section per add-on,
+  /// named after it, and inside it one entry per list screen it declares.
+  ///
+  /// The server answers `/plugins/screens` with the screens of the add-ons
+  /// **enabled for this company** and nothing else, so an add-on that is
+  /// installed but off, or removed, has no entry here and no section at all -
+  /// there is nothing to hide, because it was never offered.
+  ///
+  /// A form screen is an action, not a destination: it belongs on the screen
+  /// that starts it (a button there), so it is not a menu entry.
+  List<_NavItem> _addonItems({required bool Function(String) can, required bool isOwner}) {
+    final screens = ref.watch(pluginScreensProvider).asData?.value ?? const <PluginScreen>[];
+    if (screens.isEmpty) return const [];
+    final items = <_NavItem>[];
+    for (final screen in screens) {
+      if (screen.type != PluginScreenType.list) continue;
+      final permission = screen.permission;
+      final allowed = permission == null || isOwner || can(permission);
+      if (!allowed) continue;
+      items.add(
+        _NavItem(
+          screen.route,
+          _addonIcons[screen.pluginId] ?? Icons.extension_rounded,
+          screen.titleAr,
+          // The enum slot is only the bucket the entry is drawn from; the
+          // section it is shown in is the add-on's own, below.
+          group: _NavGroup.addons,
+          addon: _AddonNavGroup(pluginId: screen.pluginId, label: screen.pluginNameAr),
+        ),
+      );
+    }
+    return items;
+  }
+
+  /// The menu entry for an add-on screen the menu does not list: a form opened
+  /// from a row or from a button. Without it the top bar would fall back to the
+  /// first entry and call an order-status form "Dashboard".
+  _NavItem? _addonItemForPath() {
+    final path = widget.currentPath;
+    if (!path.startsWith('/addons/')) return null;
+    final parts = path.split('/');
+    if (parts.length < 4) return null;
+    final pluginId = parts[2];
+    final screenId = parts[3];
+    final screens = ref.watch(pluginScreensProvider).asData?.value ?? const <PluginScreen>[];
+    final screen = screens
+        .where((s) => s.pluginId == pluginId && s.id == screenId)
+        .firstOrNull;
+    if (screen == null) return null;
+    return _NavItem(
+      path,
+      _addonIcons[pluginId] ?? Icons.extension_rounded,
+      screen.titleAr,
+      group: _NavGroup.addons,
+      addon: _AddonNavGroup(pluginId: pluginId, label: screen.pluginNameAr),
+    );
+  }
+
+  /// The section an entry is shown under, in the person's language.
+  String _sectionLabel(_NavItem item, bool arabic) =>
+      item.addon?.label ?? _Sidebar._groupLabel(item.group, arabic);
 }
 
 /// Whether the menu offers a screen under the edition this company runs.
@@ -906,11 +1116,6 @@ bool _editionAllows(EditionMode? edition, String path) => switch (edition) {
       EditionMode.contractingOnly => isContractingOnlyPath(path),
       _ => true,
     };
-
-/// Editors live under their list route (`/sales/quotations/new`), so the
-/// parent entry stays highlighted while the form is open.
-bool _belongsTo(String path, String current) =>
-    current == path || current.startsWith('$path/');
 
 /// The permanent navigation column.
 class _Sidebar extends StatelessWidget {
@@ -925,7 +1130,7 @@ class _Sidebar extends StatelessWidget {
   });
 
   final _NavOpenSection collapsed;
-  final ValueChanged<_NavGroup> onToggle;
+  final ValueChanged<String> onToggle;
   final List<_NavItem> items;
   final String selectedPath;
   final bool extended;
@@ -935,10 +1140,7 @@ class _Sidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    final groups = <_NavGroup, List<_NavItem>>{};
-    for (final item in items) {
-      groups.putIfAbsent(item.group, () => []).add(item);
-    }
+    final sections = _sectionsOf(items);
 
     // The rail is a fixed icon column; the open sidebar gives a larger label
     // a wider column too, so "المحاسبة" is not squeezed into two narrow lines
@@ -979,20 +1181,20 @@ class _Sidebar extends StatelessWidget {
                   16,
                 ),
                 children: [
-                  for (final group in _NavGroup.values)
-                    if (groups[group]?.isNotEmpty ?? false) ...[
-                      _GroupLabel(
-                        key:ValueKey('nav-group-${group.name}'),
-                        extended: extended,
-                        first: group == _NavGroup.values.first,
-                        label: _groupLabel(group, arabic),
-                        icon: _iconForGroup(group),
-                        accent: _accentForGroup(group),
-                        active: groups[group]!.any((item) => item.path == selectedPath),
-                        expanded: collapsed.isOpen(group),
-                        onToggle: () => onToggle(group),
-                      ),
-                      if (collapsed.isOpen(group)) for (final e in _itemsWithHeadings(group, groups[group]!, arabic)) ...[
+                  for (final (index, section) in sections.indexed) ...[
+                    _GroupLabel(
+                      key: ValueKey('nav-group-${section.key}'),
+                      extended: extended,
+                      first: index == 0,
+                      label: section.labelIn(arabic),
+                      icon: section.icon,
+                      accent: section.accent,
+                      active: section.items.any((item) => _entrySelected(item, selectedPath)),
+                      expanded: collapsed.isOpen(section.key),
+                      onToggle: () => onToggle(section.key),
+                    ),
+                    if (collapsed.isOpen(section.key))
+                      for (final e in _itemsWithHeadings(section.group, section.items, arabic)) ...[
                         if (e.$2 != null && extended) _SubHeading(e.$2!),
                         _NavEntry(
                           item: e.$1,
@@ -1000,7 +1202,7 @@ class _Sidebar extends StatelessWidget {
                           extended: extended,
                         ),
                       ],
-                    ],
+                  ],
                 ],
               ),
             ),
@@ -1892,17 +2094,14 @@ class _ModuleDrawer extends StatelessWidget {
   const _ModuleDrawer({required this.items, required this.current, required this.collapsed, required this.onToggle});
 
   final _NavOpenSection collapsed;
-  final ValueChanged<_NavGroup> onToggle;
+  final ValueChanged<String> onToggle;
   final List<_NavItem> items;
   final String current;
 
   @override
   Widget build(BuildContext context) {
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    final groups = <_NavGroup, List<_NavItem>>{};
-    for (final item in items) {
-      groups.putIfAbsent(item.group, () => []).add(item);
-    }
+    final sections = _sectionsOf(items);
     return Drawer(
       child: SafeArea(
         child: Column(
@@ -1921,28 +2120,28 @@ class _ModuleDrawer extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: 10),
                     child: Align(alignment: AlignmentDirectional.centerStart, child: _SearchTrigger(expanded: true)),
                   ),
-                  for (final group in _NavGroup.values)
-                    if (groups[group]?.isNotEmpty ?? false) ...[
-                      _GroupLabel(
-                        key:ValueKey('nav-group-${group.name}'),
-                        extended: true,
-                        first: group == _NavGroup.values.first,
-                        label: _Sidebar._groupLabel(group, arabic),
-                        icon: _iconForGroup(group),
-                        accent: _accentForGroup(group),
-                        active: groups[group]!.any((item) => _belongsTo(item.path, current)),
-                        expanded: collapsed.isOpen(group),
-                        onToggle: () => onToggle(group),
-                      ),
-                      if (collapsed.isOpen(group)) for (final e in _itemsWithHeadings(group, groups[group]!, arabic)) ...[
+                  for (final (index, section) in sections.indexed) ...[
+                    _GroupLabel(
+                      key: ValueKey('nav-group-${section.key}'),
+                      extended: true,
+                      first: index == 0,
+                      label: section.labelIn(arabic),
+                      icon: section.icon,
+                      accent: section.accent,
+                      active: section.items.any((item) => _entrySelected(item, current)),
+                      expanded: collapsed.isOpen(section.key),
+                      onToggle: () => onToggle(section.key),
+                    ),
+                    if (collapsed.isOpen(section.key))
+                      for (final e in _itemsWithHeadings(section.group, section.items, arabic)) ...[
                         if (e.$2 != null) _SubHeading(e.$2!),
                         _NavEntry(
                           item: e.$1,
-                          selected: _belongsTo(e.$1.path, current),
+                          selected: _entrySelected(e.$1, current),
                           extended: true,
                         ),
                       ],
-                    ],
+                  ],
                 ],
               ),
             ),
@@ -1960,11 +2159,12 @@ class _TopDropdownNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ar=Localizations.localeOf(context).languageCode=='ar';
+    final sections = _sectionsOf(items);
     return Material(color:Theme.of(context).colorScheme.surface,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(key:const Key('top-dropdown-navigation'),children:[
-      for(final group in _NavGroup.values) if(items.any((item)=>item.group==group))
-        Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:6),child:PopupMenuButton<String>(key:ValueKey('top-nav-${group.name}'),tooltip:_Sidebar._groupLabel(group,ar),onSelected:(path)=>context.go(path),itemBuilder:(context)=>[
-          for(final item in items.where((item)=>item.group==group)) PopupMenuItem(value:item.path,child:Row(children:[Icon(item.icon,color:item.accent.of(Theme.of(context).brightness),size:20),const SizedBox(width:10),Flexible(child:Text(item.label))])),
-        ],child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[Icon(_iconForGroup(group),size:18,color:_accentForGroup(group).of(Theme.of(context).brightness)),const SizedBox(width:6),Text(_Sidebar._groupLabel(group,ar),style:TextStyle(fontWeight:items.any((item)=>item.group==group&&_belongsTo(item.path,current))?FontWeight.w700:FontWeight.w500)),const Icon(Icons.arrow_drop_down,size:18)])))),
+      for(final section in sections)
+        Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:6),child:PopupMenuButton<String>(key:ValueKey('top-nav-${section.key}'),tooltip:section.labelIn(ar),onSelected:(path)=>context.go(path),itemBuilder:(context)=>[
+          for(final item in section.items) PopupMenuItem(value:item.path,child:Row(children:[Icon(item.icon,color:item.accent.of(Theme.of(context).brightness),size:20),const SizedBox(width:10),Flexible(child:Text(item.label))])),
+        ],child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[Icon(section.icon,size:18,color:section.accent.of(Theme.of(context).brightness)),const SizedBox(width:6),Text(section.labelIn(ar),style:TextStyle(fontWeight:section.items.any((item)=>_entrySelected(item,current))?FontWeight.w700:FontWeight.w500)),const Icon(Icons.arrow_drop_down,size:18)])))),
     ])));
   }
 }
