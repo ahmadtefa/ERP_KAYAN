@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
+import '../../../cash/presentation/providers/cash_providers.dart';
 import '../../../../core/json/discount_math.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../l10n/generated/app_localizations.dart';
@@ -200,6 +201,13 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
   String? _supplierReference;
   String? _notes;
 
+  /// Paid into a box or bank as the invoice is issued. Posting then writes the
+  /// settlement into the invoice's own entry - the box debited and the customer
+  /// credited, or the supplier debited and the box credited - so nobody has to
+  /// write a receipt or payment voucher afterwards.
+  bool _isCash = false;
+  String? _cashAccountId;
+
   /// The `updatedAt` this draft had when it was opened. Sent back on save so a draft that someone
   /// else saved in the meantime is refused instead of overwritten.
   String? _loadedUpdatedAt;
@@ -239,6 +247,8 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         [cost.description.text, cost.amount.text, cost.taxRate.text],
     ],
     'warehouseId': _warehouseId,
+    'cash': _isCash,
+    'cashAccountId': _cashAccountId,
     'lines': [
       for (final line in _lines)
         [
@@ -397,6 +407,8 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       }
       _loadedUpdatedAt = asString(invoice['updatedAt']);
       _warehouseId = asString(invoice['warehouseId']);
+      _isCash = invoice['isCash'] == true;
+      _cashAccountId = asString(invoice['cashAccountId']);
       for (final line in _lines) {
         line.dispose();
       }
@@ -1097,6 +1109,10 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         if (!widget.kind.isSales && _supplierReference != null)
           'supplierReference': _supplierReference,
         if (_notes != null && _notes!.isNotEmpty) 'notes': _notes,
+        // Both kinds settle in the same way. When no box is named the server
+        // uses the company's default one, set once in the settings.
+        'isCash': _isCash,
+        if (_isCash && _cashAccountId != null) 'cashAccountId': _cashAccountId,
         if (widget.invoiceId != null && _loadedUpdatedAt != null)
           'expectedUpdatedAt': _loadedUpdatedAt,
         if (_documentDiscountKind != DiscountKind.none) ...{
@@ -1158,6 +1174,11 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     // names a centre still shows it. The server still refuses a new posting
     // to an inactive centre, and says so.
     final costCenters = ref.watch(costCentersProvider).value ?? const <Json>[];
+    // Boxes and banks that can take money today. An inactive one is left out:
+    // the server refuses to post into it, and offering it would be a trap.
+    final cashAccounts = (ref.watch(cashAccountsProvider).value ?? const <Json>[])
+        .where((box) => box['isActive'] != false)
+        .toList();
     final language = Localizations.localeOf(context).languageCode;
 
     return PopScope(
@@ -1239,6 +1260,15 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                               notes: _notes,
                               onNotesChanged: (value) =>
                                   setState(() => _notes = value),
+                              isCash: _isCash,
+                              cashAccountId: _cashAccountId,
+                              cashAccounts: cashAccounts,
+                              onIsCashChanged: (value) => setState(() {
+                                _isCash = value;
+                                if (!value) _cashAccountId = null;
+                              }),
+                              onCashAccountChanged: (value) =>
+                                  setState(() => _cashAccountId = value),
                               discountKind: _documentDiscountKind,
                               discountController: _documentDiscount,
                               onDiscountKindChanged: (value) =>
@@ -1471,6 +1501,11 @@ class _Header extends StatelessWidget {
     required this.onSupplierReferenceChanged,
     required this.notes,
     required this.onNotesChanged,
+    required this.isCash,
+    required this.cashAccountId,
+    required this.cashAccounts,
+    required this.onIsCashChanged,
+    required this.onCashAccountChanged,
     required this.discountKind,
     required this.discountController,
     required this.onDiscountKindChanged,
@@ -1492,6 +1527,13 @@ class _Header extends StatelessWidget {
   final ValueChanged<String?> onSupplierReferenceChanged;
   final String? notes;
   final ValueChanged<String?> onNotesChanged;
+  /// Paid at the counter as the invoice is issued.
+  final bool isCash;
+  final String? cashAccountId;
+  /// The boxes and banks the money can go into or come out of.
+  final List<Json> cashAccounts;
+  final ValueChanged<bool> onIsCashChanged;
+  final ValueChanged<String?> onCashAccountChanged;
   final DiscountKind discountKind;
   final TextEditingController discountController;
   final ValueChanged<DiscountKind> onDiscountKindChanged;
@@ -1666,6 +1708,65 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(height: 12),
+            // «كاش»: the invoice is paid as it is issued. Posting then settles
+            // it inside its own entry, so the customer (or the supplier) is
+            // closed in the same posting and no voucher has to be written.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 210,
+                  child: CheckboxListTile(
+                    key: const ValueKey('invoice-cash'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: isCash,
+                    onChanged: cashAccounts.isEmpty
+                        ? null
+                        : (value) => onIsCashChanged(value ?? false),
+                    title: Text(arabic ? 'كاش' : 'Cash'),
+                    subtitle: Text(
+                      cashAccounts.isEmpty
+                          ? (arabic
+                                ? 'محتاج صلاحية عرض الخزائن عشان تستخدم الخانة دي'
+                                : 'Reading the cash boxes needs a permission')
+                          : (arabic
+                                ? 'سداد فوري مع الفاتورة'
+                                : 'Paid as the invoice is issued'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    key: const ValueKey('invoice-cash-account'),
+                    initialValue: cashAccountId,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: arabic ? 'الخزينة أو البنك' : 'Cash box or bank',
+                      helperText: arabic
+                          ? 'سيبه فاضي والبرنامج هيستخدم الخزينة الافتراضية من الإعدادات'
+                          : 'Leave it empty to use the default cash account from the settings',
+                      helperMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final box in cashAccounts)
+                        DropdownMenuItem(
+                          value: text(box, 'id'),
+                          child: Text(
+                            '${text(box, 'code')} — ${localizedRecordName(box, arabic: arabic)}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: isCash ? onCashAccountChanged : null,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             TextFormField(
               initialValue: notes,
