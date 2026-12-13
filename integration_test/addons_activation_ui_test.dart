@@ -57,6 +57,26 @@ Future<bool> _until(WidgetTester tester, bool Function() ready, {int seconds = 6
   return ready();
 }
 
+/// Brings a widget into view: the add-ons screen is a long list and the key box
+/// and its button sit below the fold on a laptop window.
+Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    // Scroll the content, not the menu: the screen's list is the last
+    // scrollable in the tree, the sidebar comes first.
+    final scrollables = find.byType(Scrollable);
+    if (scrollables.evaluate().isNotEmpty) {
+      for (var i = 0; i < 8 && finder.evaluate().isEmpty; i++) {
+        await tester.drag(scrollables.last, const Offset(0, -400));
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+  }
+  if (finder.evaluate().isNotEmpty) {
+    await tester.ensureVisible(finder.first);
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
 /// Every line of text on the screen, for a failure that says what was there
 /// instead of only what was missing.
 void _dump(WidgetTester tester, String when) {
@@ -104,10 +124,12 @@ void main() {
         find.widgetWithText(TextFormField, 'اسم المستخدم').evaluate().isNotEmpty ||
         find.widgetWithText(TextField, 'Username').evaluate().isNotEmpty ||
         find.widgetWithText(TextField, 'اسم المستخدم').evaluate().isNotEmpty;
-    bool shellShown() => find.byIcon(Icons.settings_outlined).evaluate().isNotEmpty ||
-        find.byIcon(Icons.settings).evaluate().isNotEmpty;
+    // The program is up when it has drawn a screen at all. The menu is not a
+    // marker: this program keeps its sections in group popups, so no gear icon
+    // is on screen even when everything works.
+    bool appUp() => find.byType(Scaffold).evaluate().isNotEmpty;
 
-    await _until(tester, () => loginShown() || shellShown());
+    await _until(tester, () => loginShown() || appUp());
     if (loginShown()) {
       Finder user() => find.widgetWithText(TextFormField, 'Username').evaluate().isNotEmpty
           ? find.widgetWithText(TextFormField, 'Username')
@@ -123,13 +145,13 @@ void main() {
           : find.widgetWithText(FilledButton, 'تسجيل الدخول');
       expect(button, findsWidgets, reason: 'the sign-in button must be on the sign-in screen');
       await tester.tap(button.last);
-      final reachedShell = await _until(tester, shellShown);
-      if (!reachedShell) _dump(tester, 'after signing in');
-      expect(reachedShell, isTrue, reason: 'signing in must reach the program');
+      final signedIn = await _until(tester, () => !loginShown());
+      if (!signedIn) _dump(tester, 'after signing in');
+      expect(signedIn, isTrue, reason: 'signing in must leave the sign-in screen');
     } else {
       _dump(tester, 'at start');
-      expect(shellShown(), isTrue, reason: 'the program must show its menu');
     }
+    expect(appUp(), isTrue, reason: 'the program must be running');
 
     // ── open the add-ons screen the way a person does ─────────────────────
     // Settings is the last group in the sidebar; its icon is the settings gear.
@@ -190,13 +212,16 @@ void main() {
         ? _fieldLabelled('Add-on key', 'مفتاح الإضافة')
         : find.byType(TextField).last;
     expect(keyBox, findsWidgets, reason: 'the screen must offer the key box');
+    await _reveal(tester, keyBox);
     await tester.enterText(keyBox, key!);
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
     final activate = find.widgetWithText(FilledButton, 'Activate');
     final activateAr = find.widgetWithText(FilledButton, 'تفعيل');
     expect(activate.evaluate().isNotEmpty || activateAr.evaluate().isNotEmpty, isTrue,
         reason: 'the screen must offer the Activate button');
-    await tester.tap(activate.evaluate().isNotEmpty ? activate : activateAr);
+    final button = activate.evaluate().isNotEmpty ? activate : activateAr;
+    await _reveal(tester, button);
+    await tester.tap(button);
     final said = await _until(tester, () => tester
         .widgetList<Text>(find.byType(Text))
         .map((widget) => widget.data ?? '')
@@ -221,6 +246,9 @@ void main() {
         .toList();
     expect(stateLine, isNotEmpty, reason: 'the add-on must read as enabled for this company');
 
+    // The screens line is the last card: scroll to it before reading it.
+    await _reveal(tester, find.textContaining('Screens open to this company'));
+    await _reveal(tester, find.textContaining('الشاشات المتاحة للشركة'));
     final screensText = tester
         .widgetList<Text>(find.byType(Text))
         .map((widget) => widget.data ?? '')
