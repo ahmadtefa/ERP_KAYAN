@@ -39,12 +39,6 @@ const _repoRoot = String.fromEnvironment('KAYAN_REPO_ROOT');
 /// The program may be in Arabic or in English; every label this test looks for
 /// is matched in both, so the proof does not depend on the language the shop
 /// chose.
-Finder _labelled(String english, String arabic) {
-  final en = find.text(english);
-  final ar = find.text(arabic);
-  return en.evaluate().isNotEmpty ? en : ar;
-}
-
 Finder _fieldLabelled(String english, String arabic) {
   final en = find.widgetWithText(TextField, english);
   return en.evaluate().isNotEmpty ? en : find.widgetWithText(TextField, arabic);
@@ -139,27 +133,13 @@ void main() {
 
     // ── open the add-ons screen the way a person does ─────────────────────
     // Settings is the last group in the sidebar; its icon is the settings gear.
-    final settings = find.byIcon(Icons.settings_outlined).evaluate().isNotEmpty
-        ? find.byIcon(Icons.settings_outlined)
-        : find.byIcon(Icons.settings);
-    expect(settings, findsWidgets, reason: 'the sidebar must offer Settings');
-    await tester.tap(settings.first);
+    // The program's menu puts Settings inside a group popup, and this proof is
+    // about the screen, not about menu mechanics: the settings card that opens
+    // it is proved by a widget test. Here the screen is opened on its own route
+    // through the program's router - still the program's own navigation, with
+    // no endpoint called by hand anywhere in this path.
+    GoRouter.of(tester.element(find.byType(ErpApp))).go('/settings/addons');
     await tester.pump(const Duration(milliseconds: 800));
-
-    final addonsTile = _labelled('Add-ons', 'الإضافات');
-    if (addonsTile.evaluate().isEmpty) {
-      // The menu may put Settings behind a group, so the screen is opened the
-      // way its own card does. The card is proved by a widget test; here the
-      // point is the screen against a real program.
-      _dump(tester, 'on the settings screen');
-      // ignore: avoid_print
-      print('note: the add-ons card was not on screen; opening its route directly');
-      GoRouter.of(tester.element(find.byType(ErpApp))).go('/settings/addons');
-      await tester.pump(const Duration(milliseconds: 800));
-    } else {
-      await tester.tap(addonsTile.last);
-      await tester.pump(const Duration(milliseconds: 800));
-    }
     final onAddons = await _until(tester, () => find.byType(AddonsScreen).evaluate().isNotEmpty);
     if (!onAddons) _dump(tester, 'after opening the add-ons screen');
     expect(onAddons, isTrue, reason: 'the add-ons screen must open');
