@@ -47,11 +47,18 @@ final _uuid = RegExp(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{
 bool _contains(String text, List<String> needles) =>
     needles.any((needle) => text.contains(needle));
 
-List<String> _texts(WidgetTester tester) => tester
-    .widgetList<Text>(find.byType(Text))
-    .map((widget) => (widget.data ?? '').trim())
-    .where((text) => text.isNotEmpty)
-    .toList();
+/// Every line of text the program is showing.
+///
+/// The screen's own messages are drawn as SelectableText - a refusal, a success
+/// notice, the company id - so a reader that only looked at Text saw the screen
+/// as if those messages were not there, and a phase failed on a screen that had
+/// already done what it was asked.
+List<String> _texts(WidgetTester tester) => [
+      ...tester.widgetList<Text>(find.byType(Text)).map((widget) => widget.data ?? ''),
+      ...tester
+          .widgetList<SelectableText>(find.byType(SelectableText))
+          .map((widget) => widget.data ?? ''),
+    ].map((text) => text.trim()).where((text) => text.isNotEmpty).toList();
 
 /// Pumps until [ready] holds, so a slow first frame or a licence check does not
 /// read as a missing screen. Returns false when it never became true.
