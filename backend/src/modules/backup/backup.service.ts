@@ -1430,7 +1430,9 @@ export class BackupService {
         throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: 'The backup tables list is invalid; nothing was changed.' });
       }
       for (const [name, rows] of Object.entries(file.rawTables)) {
-        if (!/^[a-z_][a-z0-9_]*$/.test(name) || !Array.isArray(rows) || rows.some((row) => !isRow(row))) {
+        // The exporter uses schema.table for add-on rows. Only those qualified
+        // names are portable; restore still checks them against its database plan.
+        if (!/^(?:plugin_[a-z0-9_]+\.)?[a-z_][a-z0-9_]*$/.test(name) || !Array.isArray(rows) || rows.some((row) => !isRow(row))) {
           throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: `The backup table "${name}" must contain a list of rows; nothing was changed.` });
         }
       }
