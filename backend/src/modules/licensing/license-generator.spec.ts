@@ -416,9 +416,14 @@ describe('a request code from the customer', () => {
 });
 
 describe('what the operator may not do', () => {
-  it('refuses an operation that is not one of the four', () => {
+  it('refuses an operation that is not one of the listed ones', () => {
     const licence = newLicence();
-    expect(runFails('issue', 'upgrade', '--licence', licence)).toMatch(/activation, renewal, seats, transfer, or company/);
+    // The tool gained a fifth type for add-on keys, so the list it prints grew.
+    // What this test is for is unchanged: an operation outside the list is
+    // refused, and the refusal names the ones that exist.
+    expect(runFails('issue', 'upgrade', '--licence', licence)).toMatch(
+      /activation, renewal, seats, transfer, company, or plugin/,
+    );
   });
 
   it('refuses a seat limit of zero instead of silently meaning unlimited', () => {
