@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -40,11 +40,23 @@
       "code": "plugin.agriculture.reports.read",
       "nameAr": "عرض تقارير الزراعة",
       "nameEn": "View agriculture reports"
+    },
+    {
+      "code": "plugin.agriculture.settings.manage",
+      "nameAr": "إعدادات الزراعة",
+      "nameEn": "Agriculture settings"
     }
   ],
   "requires": [],
-  "coreCapabilities": ["masterdata.read", "stock.adjust"],
-  "migrations": ["0001_init.sql"],
+  "coreCapabilities": [
+    "masterdata.read",
+    "stock.adjust",
+    "journal.post"
+  ],
+  "migrations": [
+    "0001_init.sql",
+    "0002_harvest_cost.sql"
+  ],
   "screens": [
     {
       "id": "lands",
@@ -53,11 +65,28 @@
       "endpoint": "lands",
       "permission": "plugin.agriculture.lands.read",
       "columns": [
-        { "key": "nameAr", "labelAr": "الأرض" },
-        { "key": "area", "labelAr": "المساحة", "type": "number" },
-        { "key": "areaUnit", "labelAr": "الوحدة" },
-        { "key": "cyclesCount", "labelAr": "عدد الدورات", "type": "number" },
-        { "key": "notes", "labelAr": "ملاحظات" }
+        {
+          "key": "nameAr",
+          "labelAr": "الأرض"
+        },
+        {
+          "key": "area",
+          "labelAr": "المساحة",
+          "type": "number"
+        },
+        {
+          "key": "areaUnit",
+          "labelAr": "الوحدة"
+        },
+        {
+          "key": "cyclesCount",
+          "labelAr": "عدد الدورات",
+          "type": "number"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات"
+        }
       ]
     },
     {
@@ -67,21 +96,47 @@
       "endpoint": "lands",
       "permission": "plugin.agriculture.lands.manage",
       "fields": [
-        { "key": "nameAr", "labelAr": "اسم الأرض", "type": "text", "required": true },
-        { "key": "area", "labelAr": "المساحة", "type": "number", "required": true },
+        {
+          "key": "nameAr",
+          "labelAr": "اسم الأرض",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "area",
+          "labelAr": "المساحة",
+          "type": "number",
+          "required": true
+        },
         {
           "key": "areaUnit",
           "labelAr": "وحدة المساحة",
           "type": "select",
           "required": true,
           "options": [
-            { "value": "فدان", "labelAr": "فدان" },
-            { "value": "قيراط", "labelAr": "قيراط" },
-            { "value": "هكتار", "labelAr": "هكتار" },
-            { "value": "متر مربع", "labelAr": "متر مربع" }
+            {
+              "value": "فدان",
+              "labelAr": "فدان"
+            },
+            {
+              "value": "قيراط",
+              "labelAr": "قيراط"
+            },
+            {
+              "value": "هكتار",
+              "labelAr": "هكتار"
+            },
+            {
+              "value": "متر مربع",
+              "labelAr": "متر مربع"
+            }
           ]
         },
-        { "key": "notes", "labelAr": "ملاحظات", "type": "text" }
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
       ]
     },
     {
@@ -91,19 +146,48 @@
       "endpoint": "cycles",
       "permission": "plugin.agriculture.cycles.read",
       "columns": [
-        { "key": "number", "labelAr": "رقم الدورة" },
-        { "key": "landName", "labelAr": "الأرض" },
-        { "key": "cropName", "labelAr": "المحصول" },
-        { "key": "plantedOn", "labelAr": "الزراعة", "type": "date" },
+        {
+          "key": "number",
+          "labelAr": "رقم الدورة"
+        },
+        {
+          "key": "landName",
+          "labelAr": "الأرض"
+        },
+        {
+          "key": "cropName",
+          "labelAr": "المحصول"
+        },
+        {
+          "key": "plantedOn",
+          "labelAr": "الزراعة",
+          "type": "date"
+        },
         {
           "key": "status",
           "labelAr": "الحالة",
           "type": "status",
-          "labels": { "PLANTED": "قائمة", "HARVESTED": "محصودة", "CANCELLED": "ملغاة" }
+          "labels": {
+            "PLANTED": "قائمة",
+            "HARVESTED": "محصودة",
+            "CANCELLED": "ملغاة"
+          }
         },
-        { "key": "totalCost", "labelAr": "مصروفات الدورة", "type": "money" },
-        { "key": "harvestedQty", "labelAr": "الكمية المحصودة", "type": "number" },
-        { "key": "unitCost", "labelAr": "تكلفة الوحدة المحصودة", "type": "money" }
+        {
+          "key": "totalCost",
+          "labelAr": "مصروفات الدورة",
+          "type": "money"
+        },
+        {
+          "key": "harvestedQty",
+          "labelAr": "الكمية المحصودة",
+          "type": "number"
+        },
+        {
+          "key": "unitCost",
+          "labelAr": "تكلفة الوحدة المحصودة",
+          "type": "money"
+        }
       ]
     },
     {
@@ -113,11 +197,34 @@
       "endpoint": "cycles",
       "permission": "plugin.agriculture.cycles.manage",
       "fields": [
-        { "key": "landName", "labelAr": "اسم الأرض (زي ما هو مسجل)", "type": "text", "required": true },
-        { "key": "cropItemId", "labelAr": "المحصول (الصنف اللي هيستلم في المخزن)", "type": "item", "required": true },
-        { "key": "plantedOn", "labelAr": "تاريخ الزراعة (YYYY-MM-DD)", "type": "date", "required": true },
-        { "key": "expectedHarvestOn", "labelAr": "الحصاد المتوقع (YYYY-MM-DD)", "type": "date" },
-        { "key": "notes", "labelAr": "ملاحظات", "type": "text" }
+        {
+          "key": "landName",
+          "labelAr": "اسم الأرض (زي ما هو مسجل)",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "cropItemId",
+          "labelAr": "المحصول (الصنف اللي هيستلم في المخزن)",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "plantedOn",
+          "labelAr": "تاريخ الزراعة (YYYY-MM-DD)",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "expectedHarvestOn",
+          "labelAr": "الحصاد المتوقع (YYYY-MM-DD)",
+          "type": "date"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
       ]
     },
     {
@@ -127,24 +234,60 @@
       "endpoint": "cycles/expenses",
       "permission": "plugin.agriculture.expenses.manage",
       "fields": [
-        { "key": "cycleNumber", "labelAr": "رقم الدورة", "type": "text", "required": true },
+        {
+          "key": "cycleNumber",
+          "labelAr": "رقم الدورة",
+          "type": "text",
+          "required": true
+        },
         {
           "key": "kind",
           "labelAr": "نوع المصروف",
           "type": "select",
           "required": true,
           "options": [
-            { "value": "LABOR", "labelAr": "عمالة" },
-            { "value": "EQUIPMENT", "labelAr": "معدات" },
-            { "value": "WATER", "labelAr": "مياه" },
-            { "value": "SEEDS", "labelAr": "تقاوي" },
-            { "value": "FERTILIZER", "labelAr": "أسمدة ومبيدات" },
-            { "value": "OTHER", "labelAr": "أخرى" }
+            {
+              "value": "LABOR",
+              "labelAr": "عمالة"
+            },
+            {
+              "value": "EQUIPMENT",
+              "labelAr": "معدات"
+            },
+            {
+              "value": "WATER",
+              "labelAr": "مياه"
+            },
+            {
+              "value": "SEEDS",
+              "labelAr": "تقاوي"
+            },
+            {
+              "value": "FERTILIZER",
+              "labelAr": "أسمدة ومبيدات"
+            },
+            {
+              "value": "OTHER",
+              "labelAr": "أخرى"
+            }
           ]
         },
-        { "key": "description", "labelAr": "البيان", "type": "text" },
-        { "key": "amount", "labelAr": "المبلغ", "type": "money", "required": true },
-        { "key": "expenseDate", "labelAr": "التاريخ (YYYY-MM-DD)", "type": "date" }
+        {
+          "key": "description",
+          "labelAr": "البيان",
+          "type": "text"
+        },
+        {
+          "key": "amount",
+          "labelAr": "المبلغ",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "expenseDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "date"
+        }
       ]
     },
     {
@@ -154,11 +297,28 @@
       "endpoint": "cycles/expenses",
       "permission": "plugin.agriculture.cycles.read",
       "columns": [
-        { "key": "cycleNumber", "labelAr": "رقم الدورة" },
-        { "key": "expenseDate", "labelAr": "التاريخ", "type": "date" },
-        { "key": "kindLabel", "labelAr": "النوع" },
-        { "key": "description", "labelAr": "البيان" },
-        { "key": "amount", "labelAr": "المبلغ", "type": "money" }
+        {
+          "key": "cycleNumber",
+          "labelAr": "رقم الدورة"
+        },
+        {
+          "key": "expenseDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "kindLabel",
+          "labelAr": "النوع"
+        },
+        {
+          "key": "description",
+          "labelAr": "البيان"
+        },
+        {
+          "key": "amount",
+          "labelAr": "المبلغ",
+          "type": "money"
+        }
       ]
     },
     {
@@ -168,9 +328,23 @@
       "endpoint": "cycles/harvests",
       "permission": "plugin.agriculture.harvests.manage",
       "fields": [
-        { "key": "cycleNumber", "labelAr": "رقم الدورة", "type": "text", "required": true },
-        { "key": "quantity", "labelAr": "الكمية المحصودة", "type": "number", "required": true },
-        { "key": "harvestDate", "labelAr": "تاريخ الحصاد (YYYY-MM-DD)", "type": "date" }
+        {
+          "key": "cycleNumber",
+          "labelAr": "رقم الدورة",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية المحصودة",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "harvestDate",
+          "labelAr": "تاريخ الحصاد (YYYY-MM-DD)",
+          "type": "date"
+        }
       ]
     },
     {
@@ -180,11 +354,28 @@
       "endpoint": "cycles/harvests",
       "permission": "plugin.agriculture.cycles.read",
       "columns": [
-        { "key": "cycleNumber", "labelAr": "رقم الدورة" },
-        { "key": "harvestDate", "labelAr": "التاريخ", "type": "date" },
-        { "key": "cropName", "labelAr": "المحصول" },
-        { "key": "quantity", "labelAr": "الكمية", "type": "number" },
-        { "key": "stockDocument", "labelAr": "مستند المخزن" }
+        {
+          "key": "cycleNumber",
+          "labelAr": "رقم الدورة"
+        },
+        {
+          "key": "harvestDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "cropName",
+          "labelAr": "المحصول"
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية",
+          "type": "number"
+        },
+        {
+          "key": "stockDocument",
+          "labelAr": "مستند المخزن"
+        }
       ]
     },
     {
@@ -194,17 +385,130 @@
       "endpoint": "reports/cycles",
       "permission": "plugin.agriculture.reports.read",
       "columns": [
-        { "key": "number", "labelAr": "رقم الدورة" },
-        { "key": "landName", "labelAr": "الأرض" },
-        { "key": "cropName", "labelAr": "المحصول" },
-        { "key": "laborCost", "labelAr": "عمالة", "type": "money" },
-        { "key": "equipmentCost", "labelAr": "معدات", "type": "money" },
-        { "key": "waterCost", "labelAr": "مياه", "type": "money" },
-        { "key": "inputsCost", "labelAr": "تقاوي وأسمدة", "type": "money" },
-        { "key": "otherCost", "labelAr": "أخرى", "type": "money" },
-        { "key": "totalCost", "labelAr": "إجمالي المصروفات", "type": "money" },
-        { "key": "harvestedQty", "labelAr": "المحصول", "type": "number" },
-        { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money" }
+        {
+          "key": "number",
+          "labelAr": "رقم الدورة"
+        },
+        {
+          "key": "landName",
+          "labelAr": "الأرض"
+        },
+        {
+          "key": "cropName",
+          "labelAr": "المحصول"
+        },
+        {
+          "key": "laborCost",
+          "labelAr": "عمالة",
+          "type": "money"
+        },
+        {
+          "key": "equipmentCost",
+          "labelAr": "معدات",
+          "type": "money"
+        },
+        {
+          "key": "waterCost",
+          "labelAr": "مياه",
+          "type": "money"
+        },
+        {
+          "key": "inputsCost",
+          "labelAr": "تقاوي وأسمدة",
+          "type": "money"
+        },
+        {
+          "key": "otherCost",
+          "labelAr": "أخرى",
+          "type": "money"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "إجمالي المصروفات",
+          "type": "money"
+        },
+        {
+          "key": "harvestedQty",
+          "labelAr": "المحصول",
+          "type": "number"
+        },
+        {
+          "key": "unitCost",
+          "labelAr": "تكلفة الوحدة",
+          "type": "money"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "titleAr": "إعدادات الزراعة",
+      "type": "list",
+      "endpoint": "settings",
+      "permission": "plugin.agriculture.lands.read",
+      "columns": [
+        {
+          "key": "harvestAtCostLabel",
+          "labelAr": "تقييم الحصاد بتكلفة الدورة"
+        },
+        {
+          "key": "laborAccount",
+          "labelAr": "حساب العمالة"
+        },
+        {
+          "key": "waterAccount",
+          "labelAr": "حساب المياه"
+        },
+        {
+          "key": "equipmentAccount",
+          "labelAr": "حساب المعدات"
+        },
+        {
+          "key": "seedsAccount",
+          "labelAr": "حساب التقاوي"
+        },
+        {
+          "key": "otherAccount",
+          "labelAr": "حساب أخرى"
+        }
+      ]
+    },
+    {
+      "id": "settings-save",
+      "titleAr": "حفظ إعدادات الزراعة",
+      "type": "form",
+      "endpoint": "settings",
+      "permission": "plugin.agriculture.settings.manage",
+      "fields": [
+        {
+          "key": "harvestAtCost",
+          "labelAr": "تقييد تكلفة الدورة في قيمة المخزون عند الحصاد",
+          "type": "checkbox"
+        },
+        {
+          "key": "laborAccount",
+          "labelAr": "كود حساب العمالة",
+          "type": "text"
+        },
+        {
+          "key": "waterAccount",
+          "labelAr": "كود حساب المياه",
+          "type": "text"
+        },
+        {
+          "key": "equipmentAccount",
+          "labelAr": "كود حساب المعدات",
+          "type": "text"
+        },
+        {
+          "key": "seedsAccount",
+          "labelAr": "كود حساب التقاوي والأسمدة",
+          "type": "text"
+        },
+        {
+          "key": "otherAccount",
+          "labelAr": "كود حساب مصروفات أخرى",
+          "type": "text"
+        }
       ]
     }
   ]

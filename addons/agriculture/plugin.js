@@ -98,6 +98,29 @@ const CYCLE_REPORT_SQL = `
             c.total_cost, c.harvested_qty, c.unit_cost, c.planted_on
    ORDER BY c.planted_on DESC, c.number DESC`;
 
+const SETTINGS_SQL = `
+  SELECT harvest_at_cost AS "harvestAtCost",
+         CASE WHEN harvest_at_cost THEN 'مفعّل' ELSE 'مقفول' END AS "harvestAtCostLabel",
+         COALESCE(labor_account, '') AS "laborAccount",
+         COALESCE(water_account, '') AS "waterAccount",
+         COALESCE(equipment_account, '') AS "equipmentAccount",
+         COALESCE(seeds_account, '') AS "seedsAccount",
+         COALESCE(other_account, '') AS "otherAccount"
+    FROM settings
+   WHERE company_id = $1::uuid`;
+
+/** The accounts each kind of expense is carried to, and what to call them. */
+const KIND_ACCOUNT = {
+  LABOR: { key: 'laborAccount', labelAr: 'العمالة' },
+  WATER: { key: 'waterAccount', labelAr: 'المياه' },
+  EQUIPMENT: { key: 'equipmentAccount', labelAr: 'المعدات' },
+  SEEDS: { key: 'seedsAccount', labelAr: 'التقاوي والأسمدة' },
+  FERTILIZER: { key: 'seedsAccount', labelAr: 'التقاوي والأسمدة' },
+  OTHER: { key: 'otherAccount', labelAr: 'مصروفات أخرى' },
+};
+
+const ACCOUNT_CODE = /^\d{2,8}$/;
+
 const KINDS = new Set(['LABOR', 'EQUIPMENT', 'WATER', 'SEEDS', 'FERTILIZER', 'OTHER']);
 
 function text(value) {
@@ -380,6 +403,57 @@ module.exports = {
               fail(`الدورة «${cycleNumber}» ملغاة، فمش ممكن يتسجل عليها حصاد.`);
             }
 
+            // What this harvest is worth. Off by default: the program values the
+            // crop item itself and the add-on writes no entry at all. When the
+            // farm turned it on, the cost of the cycle that has not gone into
+            // stock yet is carried in - debited to the stock difference the
+            // program's own document credits, and credited to the expense
+            // accounts the farm said it pays from.
+            const settingsRows = await db.rows(SETTINGS_SQL, [company]);
+            const settings = settingsRows[0] ?? null;
+            let capitalized = 0;
+            let costJournal = null;
+            if (settings && settings.harvestAtCost === true) {
+              const pending = await db.rows(
+                `SELECT kind, SUM(amount)::numeric(19, 4)::text AS amount
+                   FROM cycle_expenses
+                  WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND capitalized = false
+                  GROUP BY kind
+                  ORDER BY kind`,
+                [company, cycle.id],
+              );
+              capitalized = pending.reduce((total, row) => total + Number(row.amount), 0);
+              if (capitalized > 0) {
+                const lines = [
+                  {
+                    accountRole: 'inventoryDifference',
+                    debit: fixed(capitalized, 4),
+                    description: `تكلفة الدورة ${cycleNumber} المحمّلة على المخزون`,
+                  },
+                ];
+                for (const row of pending) {
+                  const account = KIND_ACCOUNT[row.kind] ?? KIND_ACCOUNT.OTHER;
+                  const code = text(settings[account.key]);
+                  if (!code) {
+                    fail(
+                      `إعداد «تقييد تكلفة الدورة في قيمة المخزون» مفعّل، ومصروف ${account.labelAr} مسجل من غير حساب. ` +
+                        `الإصلاح: افتح «حفظ إعدادات الزراعة» واكتب كود حساب ${account.labelAr}، وبعدها أعد الحصاد.`,
+                    );
+                  }
+                  lines.push({
+                    accountCode: code,
+                    credit: fixed(Number(row.amount), 4),
+                    description: `${account.labelAr} - الدورة ${cycleNumber}`,
+                  });
+                }
+                costJournal = await core.postJournal({
+                  entryDate: harvestDate,
+                  description: `تقييد تكلفة الدورة ${cycleNumber} في المخزون`,
+                  lines,
+                });
+              }
+            }
+
             // The program's own stock document carries the crop into the store.
             // No reclassification: this is a harvest arriving, not an add-on
             // spending work in progress, and the add-on never debited one.
@@ -390,10 +464,36 @@ module.exports = {
                 reason: `حصاد ${cycle.crop_name} - الدورة ${cycleNumber}`,
                 reclass: 'none',
                 idempotencyKey: `agri:${company}:${cycle.id}:${harvestDate}:${fixed(quantity, 4)}`,
-                lines: [{ itemId: cycle.crop_item_id, quantity: fixed(quantity, 4) }],
+                lines: [
+                  {
+                    itemId: cycle.crop_item_id,
+                    quantity: fixed(quantity, 4),
+                    ...(capitalized > 0 ? { unitCost: fixed(capitalized / quantity, 4) } : {}),
+                  },
+                ],
               });
             } catch (error) {
-              fail(`البرنامج رفض تسجيل الحصاد في المخزن: ${error.message}`);
+              fail(
+                `البرنامج رفض تسجيل الحصاد في المخزن: ${error.message}` +
+                  (costJournal
+                    ? ` اتسجل قيد تكلفة الدورة «${costJournal.number}» قبل كده — راجعه وارجعه من شاشة القيود لو مش هتكمل.`
+                    : ''),
+              );
+            }
+
+            // The cost is in stock now, so those expenses are marked as carried
+            // and the next harvest takes only what came after them.
+            if (capitalized > 0) {
+              await db.run(
+                `UPDATE cycle_expenses SET capitalized = true
+                  WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND capitalized = false`,
+                [company, cycle.id],
+              );
+              await db.run(
+                `UPDATE cycles SET capitalized_cost = capitalized_cost + $3::numeric
+                  WHERE company_id = $1::uuid AND id = $2::uuid`,
+                [company, cycle.id, fixed(capitalized, 4)],
+              );
             }
 
             await db.run(
@@ -431,8 +531,88 @@ module.exports = {
                 harvestedQty: totals.harvestedQty,
                 totalCost: totals.totalCost,
                 unitCost: totals.unitCost,
+                capitalizedCost: fixed(capitalized, 4),
+                costJournal: costJournal ? costJournal.number : null,
+                costJournalStatus: costJournal ? costJournal.status : 'none',
               },
             };
+          },
+        },
+
+        // ------------------------------------------------------------------
+        // The farm's own choice: what a harvest is worth in the store
+        // ------------------------------------------------------------------
+        {
+          method: 'GET',
+          path: 'settings',
+          permission: 'plugin.agriculture.lands.read',
+          handler: async ({ db, companyId }) => {
+            const rows = await db.rows(SETTINGS_SQL, [companyOf(companyId)]);
+            const settings = rows[0] ?? {
+              harvestAtCost: false,
+              harvestAtCostLabel: 'مقفول',
+              laborAccount: '',
+              waterAccount: '',
+              equipmentAccount: '',
+              seedsAccount: '',
+              otherAccount: '',
+            };
+            return { items: [settings] };
+          },
+        },
+        {
+          method: 'POST',
+          path: 'settings',
+          permission: 'plugin.agriculture.settings.manage',
+          handler: async ({ db, body, fail, companyId }) => {
+            const company = companyOf(companyId);
+            const harvestAtCost = body && (body.harvestAtCost === true || text(body.harvestAtCost) === 'true');
+            const codes = {
+              laborAccount: text(body && body.laborAccount),
+              waterAccount: text(body && body.waterAccount),
+              equipmentAccount: text(body && body.equipmentAccount),
+              seedsAccount: text(body && body.seedsAccount),
+              otherAccount: text(body && body.otherAccount),
+            };
+            const labels = {
+              laborAccount: 'العمالة',
+              waterAccount: 'المياه',
+              equipmentAccount: 'المعدات',
+              seedsAccount: 'التقاوي والأسمدة',
+              otherAccount: 'مصروفات أخرى',
+            };
+            for (const [key, code] of Object.entries(codes)) {
+              if (code && !ACCOUNT_CODE.test(code)) {
+                fail(
+                  `كود حساب ${labels[key]} لازم يكون أرقام دليل الحسابات (من ٢ إلى ٨ أرقام). ` +
+                    'الإصلاح: افتح دليل الحسابات وانسخ كود الحساب كما هو، ثم أعد الحفظ.',
+                );
+              }
+            }
+            await db.run(
+              `INSERT INTO settings (company_id, harvest_at_cost, labor_account, water_account,
+                                     equipment_account, seeds_account, other_account, updated_at)
+                    VALUES ($1::uuid, $2::boolean, $3, $4, $5, $6, $7, now())
+               ON CONFLICT (company_id)
+                    DO UPDATE SET harvest_at_cost = EXCLUDED.harvest_at_cost,
+                                  labor_account = EXCLUDED.labor_account,
+                                  water_account = EXCLUDED.water_account,
+                                  equipment_account = EXCLUDED.equipment_account,
+                                  seeds_account = EXCLUDED.seeds_account,
+                                  other_account = EXCLUDED.other_account,
+                                  updated_at = now()`,
+              [
+                company,
+                harvestAtCost,
+                codes.laborAccount || null,
+                codes.waterAccount || null,
+                codes.equipmentAccount || null,
+                codes.seedsAccount || null,
+                codes.otherAccount || null,
+              ],
+            );
+            const rows = await db.rows(SETTINGS_SQL, [company]);
+            return { item: rows[0] };
           },
         },
 
