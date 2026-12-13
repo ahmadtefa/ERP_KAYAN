@@ -219,6 +219,16 @@ void main() {
 
     await phase('activate', () async {
       expect(key, isNotEmpty, reason: 'no key was issued');
+      // The add-on list and the key card load after the company card, so wait
+      // for the key box to be drawn before looking for it.
+      final boxReady = await _until(
+        tester,
+        () =>
+            find.widgetWithText(TextField, 'Add-on key').evaluate().isNotEmpty ||
+            find.widgetWithText(TextField, 'مفتاح الإضافة').evaluate().isNotEmpty,
+        seconds: 40,
+      );
+      if (!boxReady) _dump(tester, 'waiting for the key box');
       final keyBox = find.widgetWithText(TextField, 'Add-on key').evaluate().isNotEmpty
           ? find.widgetWithText(TextField, 'Add-on key')
           : find.widgetWithText(TextField, 'مفتاح الإضافة');
@@ -252,6 +262,8 @@ void main() {
 
     await phase('open-addon-screen', () async {
       // From the card: every screen the program offers is a button on it.
+      final chipsReady = await _until(tester, () => find.byType(ActionChip).evaluate().isNotEmpty, seconds: 40);
+      if (!chipsReady) _dump(tester, 'waiting for the screen buttons');
       final chip = find.byType(ActionChip);
       expect(chip, findsWidgets, reason: 'the add-ons screen must offer the add-on screens as buttons');
       await _reveal(tester, chip.first);
