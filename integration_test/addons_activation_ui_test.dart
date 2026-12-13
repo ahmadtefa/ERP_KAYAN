@@ -174,6 +174,10 @@ void main() {
     });
 
     await phase('read-company-id', () async {
+      // The card is drawn from the first frame, but the program still has to
+      // paint it: read it only once it is on screen.
+      final ready = await _until(tester, () => find.byType(SelectableText).evaluate().isNotEmpty, seconds: 30);
+      if (!ready) _dump(tester, 'waiting for the company card');
       final shown = tester
           .widgetList<SelectableText>(find.byType(SelectableText))
           .map((widget) => widget.data ?? '')

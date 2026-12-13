@@ -169,45 +169,48 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
         icon: const Icon(Icons.refresh),
         onPressed: _busy ? null : () => refreshPluginScreens(ref),
       ),
-      body: installedAsync.when(
-        loading: () => const Padding(
-          padding: EdgeInsets.all(AppSpacing.xxl),
-          child: LinearProgressIndicator(),
-        ),
-        error: (error, _) => ListView(
-          padding: AppSpacing.pagePadding,
-          children: [_MessageCard(text: _messageOf(error), isError: true)],
-        ),
-        data: (installed) {
-          final screens = screensAsync.asData?.value ?? const <PluginScreen>[];
-          return ListView(
-            padding: AppSpacing.pagePadding,
-            children: [
-              _CompanyCard(
-                companyId: _companyId,
-                isArabic: isArabic,
-                onCopy: _companyId.isEmpty ? null : _copyCompanyId,
+      // The company id is on the screen from the first frame: it does not depend
+      // on the add-on list loading, and it is the one thing a person may have
+      // opened this screen to copy.
+      body: ListView(
+        padding: AppSpacing.pagePadding,
+        children: [
+          _CompanyCard(
+            companyId: _companyId,
+            isArabic: isArabic,
+            onCopy: _companyId.isEmpty ? null : _copyCompanyId,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          ...installedAsync.when(
+            loading: () => const [
+              Padding(
+                padding: EdgeInsets.all(AppSpacing.xxl),
+                child: LinearProgressIndicator(),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              _InstalledCard(
-                installed: installed,
-                companyId: _companyId,
-                isArabic: isArabic,
-                busy: _busy,
-                isEnabled: _enabledFor,
-                expiryOf: _expiryFor,
-                onDeactivate: _deactivate,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              _ActivateCard(
-                installed: installed,
-                controller: _keyController,
-                selected: _selected,
-                busy: _busy,
-                isArabic: isArabic,
-                onSelect: (value) => setState(() => _selected = value),
-                onActivate: () => _activate(installed),
-              ),
+            ],
+            error: (error, _) => [_MessageCard(text: _messageOf(error), isError: true)],
+            data: (installed) {
+              final screens = screensAsync.asData?.value ?? const <PluginScreen>[];
+              return <Widget>[
+                _InstalledCard(
+                  installed: installed,
+                  companyId: _companyId,
+                  isArabic: isArabic,
+                  busy: _busy,
+                  isEnabled: _enabledFor,
+                  expiryOf: _expiryFor,
+                  onDeactivate: _deactivate,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                _ActivateCard(
+                  installed: installed,
+                  controller: _keyController,
+                  selected: _selected,
+                  busy: _busy,
+                  isArabic: isArabic,
+                  onSelect: (value) => setState(() => _selected = value),
+                  onActivate: () => _activate(installed),
+                ),
               if (_notice != null) ...[
                 const SizedBox(height: AppSpacing.lg),
                 _MessageCard(text: _notice!.text, isError: _notice!.isError),
@@ -217,10 +220,11 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
               ],
               const SizedBox(height: AppSpacing.lg),
               _ScreensCard(screens: screens, isArabic: isArabic),
-              const SizedBox(height: AppSpacing.xxl),
-            ],
-          );
-        },
+                const SizedBox(height: AppSpacing.xxl),
+              ];
+            },
+          ),
+        ],
       ),
     );
   }
