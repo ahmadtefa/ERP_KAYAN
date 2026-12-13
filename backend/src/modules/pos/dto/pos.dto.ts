@@ -39,6 +39,14 @@ export class RegisterPosDeviceDto {
   @IsOptional() @IsUUID() bankAccountId?: string;
 }
 
+/// Moving a registered till to another shelf. The documents it already sent
+/// stay where they were booked; only what it sells next lands on the new shelf.
+export class ChangePosDeviceWarehouseDto {
+  /// The shelf the till sells from now. Active, in the till's own branch, and
+  /// not the shelf another machine already sells from.
+  @IsUUID() warehouseId!: string;
+}
+
 export class PairPosDeviceDto {
   @IsString() @Length(2, 24) deviceCode!: string;
   /// The one-time code the administrator read off the KAYAN screen.

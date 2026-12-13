@@ -652,6 +652,170 @@ describe('revoking a till', () => {
 });
 
 
+/// A database for moving a till from one shelf to another: the till, the shelf
+/// it sells from now, and how many documents are still waiting to be booked.
+function movePrisma(options: {
+  device?: Record<string, unknown> | null;
+  target?: Record<string, unknown> | null;
+  taken?: string | null;
+  held?: number;
+  waiting?: number;
+} = {}) {
+  const prisma = {
+    posDevice: {
+      findFirst: jest.fn(async (args?: { where?: { id?: string; warehouseId?: string } }) => {
+        // Two questions: the device by its id, then whether another machine
+        // already sells from the shelf being asked for.
+        if (typeof args?.where?.id === 'string') {
+          return options.device === undefined
+            ? {
+                id: DEVICE,
+                code: 'POS-01',
+                nameAr: 'كاشير 1',
+                nameEn: 'Till 1',
+                branchId: BRANCH,
+                warehouseId: WAREHOUSE,
+                userId: USER,
+                revokedAt: null,
+              }
+            : options.device;
+        }
+        return options.taken ? { code: options.taken } : null;
+      }),
+      update: jest.fn(async () => ({})),
+    },
+    warehouse: {
+      findFirst: jest.fn(async (args?: { where?: { id?: string } }) =>
+        args?.where?.id === WAREHOUSE
+          ? { id: WAREHOUSE, code: 'POS-01', nameAr: 'مخزن المروه لايت — كاشير 1', nameEn: 'Lite', isActive: true, branchId: BRANCH, deletedAt: null }
+          : options.target === undefined
+            ? { id: 'wh-2', code: 'SHOP', nameAr: 'مخزن المحل', nameEn: 'Shop shelf', isActive: true, branchId: BRANCH, deletedAt: null }
+            : options.target,
+      ),
+    },
+    posSale: { count: jest.fn(async () => options.held ?? 0) },
+    posReturn: { count: jest.fn(async () => options.waiting ?? 0) },
+    userWarehouseAccess: {
+      deleteMany: jest.fn(async () => ({ count: 1 })),
+      create: jest.fn(async () => ({})),
+    },
+    permission: { findMany: jest.fn(async () => [{ id: 'perm-stock-read' }]) },
+    userPermission: {
+      deleteMany: jest.fn(async () => ({ count: 1 })),
+      create: jest.fn(async () => ({})),
+    },
+    $transaction: jest.fn(async (input: unknown): Promise<unknown> =>
+      typeof input === 'function' ? (input as (t: unknown) => unknown)(prisma) : Promise.all(input as Array<Promise<unknown>>),
+    ),
+  };
+  return prisma;
+}
+
+function moveService(prisma: Record<string, unknown>) {
+  const audit = { record: jest.fn(async () => undefined) };
+  const service = new PosService(prisma as never, {} as never, {} as never, {} as never, {} as never, audit as never, {} as never, {} as never, {} as never);
+  return { service, audit };
+}
+
+describe('moving a till to another shelf', () => {
+  it('moves the till and writes the old shelf and the new one on the trail', async () => {
+    const prisma = movePrisma();
+    const { service, audit } = moveService(prisma);
+
+    const answer = await service.changeWarehouse(COMPANY, 'admin-1', DEVICE, 'wh-2');
+
+    expect(prisma.posDevice.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: DEVICE }, data: { warehouseId: 'wh-2' } }),
+    );
+    expect(answer).toMatchObject({ id: DEVICE, warehouseId: 'wh-2', warehouseCode: 'SHOP' });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'UPDATE',
+        entity: 'pos_devices',
+        entityId: DEVICE,
+        before: { warehouseId: WAREHOUSE, warehouseCode: 'POS-01' },
+        after: { warehouseId: 'wh-2', warehouseCode: 'SHOP' },
+      }),
+    );
+  });
+
+  it('moves the receiving grants to the new shelf and takes the old ones away', async () => {
+    const prisma = movePrisma();
+    const { service } = moveService(prisma);
+
+    await service.changeWarehouse(COMPANY, 'admin-1', DEVICE, 'wh-2');
+
+    // The old shelf's access row is gone: a till that kept both would be
+    // restricted to neither.
+    expect(prisma.userWarehouseAccess.deleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { companyId: COMPANY, userId: USER } }),
+    );
+    expect(prisma.userWarehouseAccess.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ warehouseId: 'wh-2', canReceive: true, canIssue: true }) }),
+    );
+    // Written again for the new shelf, exactly as registration writes them,
+    // and the old row replaced rather than duplicated.
+    expect(prisma.userPermission.deleteMany).toHaveBeenCalled();
+    expect(prisma.userPermission.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ userId: USER, permissionId: 'perm-stock-read' }) }),
+    );
+  });
+
+  it('refuses while a held sale is still waiting, and says how many', async () => {
+    const prisma = movePrisma({ held: 2 });
+    const { service, audit } = moveService(prisma);
+
+    await expect(service.changeWarehouse(COMPANY, 'admin-1', DEVICE, 'wh-2')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_WAREHOUSE_DOCUMENTS_WAITING' }),
+    });
+    expect(prisma.posDevice.update).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('names the held sales and the waiting returns in the refusal', async () => {
+    const prisma = movePrisma({ held: 2, waiting: 1 });
+    const { service } = moveService(prisma);
+
+    await expect(service.changeWarehouse(COMPANY, 'admin-1', DEVICE, 'wh-2')).rejects.toMatchObject({
+      response: expect.objectContaining({
+        message: expect.stringContaining('2 فواتير غير مرحلة و1 مرتجع معلّق'),
+      }),
+    });
+  });
+
+  it('refuses while a return is still waiting', async () => {
+    const prisma = movePrisma({ waiting: 1 });
+    const { service } = moveService(prisma);
+
+    await expect(service.changeWarehouse(COMPANY, 'admin-1', DEVICE, 'wh-2')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_WAREHOUSE_DOCUMENTS_WAITING' }),
+    });
+    expect(prisma.posDevice.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a shelf another till already sells from', async () => {
+    const prisma = movePrisma({ taken: 'POS-02' });
+    const { service } = moveService(prisma);
+
+    await expect(service.changeWarehouse(COMPANY, 'admin-1', DEVICE, 'wh-2')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_WAREHOUSE_TAKEN' }),
+    });
+    expect(prisma.posDevice.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a shelf that is stopped, or in another branch', async () => {
+    const stopped = movePrisma({ target: { id: 'wh-2', code: 'SHOP', nameAr: 'مخزن', nameEn: 'Shop', isActive: false, branchId: BRANCH, deletedAt: null } });
+    await expect(moveService(stopped).service.changeWarehouse(COMPANY, 'admin-1', DEVICE, 'wh-2')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_WAREHOUSE_INACTIVE' }),
+    });
+
+    const otherBranch = movePrisma({ target: { id: 'wh-2', code: 'SHOP', nameAr: 'مخزن', nameEn: 'Shop', isActive: true, branchId: 'branch-2', deletedAt: null } });
+    await expect(moveService(otherBranch).service.changeWarehouse(COMPANY, 'admin-1', DEVICE, 'wh-2')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'POS_WAREHOUSE_OTHER_BRANCH' }),
+    });
+  });
+});
+
 describe('a sale whose invoice never appears', () => {
   // The stock adjustment exists so the shelf can cover the sale. Stock added
   // for an invoice that does not exist is a phantom the next stocktake chases.
