@@ -97,6 +97,17 @@ const TYPES = ['ACTIVATION', 'RENEWAL', 'SEATS', 'TRANSFER', 'COMPANY'];
 const MACHINE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/;
 const ID = /^[0-9a-zA-Z][0-9a-zA-Z._:-]{7,63}$/;
 
+// Add-on (plugin) keys are a separate format with their own prefix: the program
+// reads them with a different verifier that checks the add-on id and the company
+// id instead of the machine. Same signing key pair, so the tool that issues
+// licence keys also issues add-on keys.
+const PLUGIN_KEY_PREFIX = 'KYNP1';
+const PLUGIN_ID = /^[a-z][a-z0-9-]{2,31}$/;
+const COMPANY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Add-ons this tool knows by name. An unknown id is still accepted (a new add-on
+// must not need a new tool), but the operator is warned about a possible typo.
+const KNOWN_PLUGINS = ['maintenance', 'manufacturing'];
+
 // ─────────────────────────────────────────────────────────────────── helpers
 
 class Refusal extends Error {}
@@ -429,6 +440,127 @@ function readPayload(key, publicKey) {
     unb64url(parts[2]),
   );
   return { payload, valid };
+}
+
+/** Exactly the text the program verifies for an add-on: `KYNP1.<payload>`. */
+function signPluginPayload(payload, privateKey) {
+  const signedText = `${PLUGIN_KEY_PREFIX}.${b64url(JSON.stringify(payload))}`;
+  const signature = sign(null, Buffer.from(signedText, 'utf8'), privateKey);
+  return `${signedText}.${signature.toString('base64url')}`;
+}
+
+/** Reads an add-on key back through the public key, the way the program does. */
+function readPluginPayload(key, publicKey) {
+  const text = String(key ?? '')
+    .replace(/\s+/g, '')
+    .trim();
+  const parts = text.split('.');
+  if (parts.length !== 3 || parts[0] !== PLUGIN_KEY_PREFIX) {
+    refuse('That is not a KAYAN add-on key (it should start with KYNP1.).');
+  }
+  const payload = JSON.parse(unb64url(parts[1]).toString('utf8'));
+  const valid = verify(
+    null,
+    Buffer.from(`${parts[0]}.${parts[1]}`, 'utf8'),
+    publicKey,
+    unb64url(parts[2]),
+  );
+  return { payload, valid };
+}
+
+/**
+ * Mints the key that turns one add-on on for one company.
+ *
+ * The payload is exactly what the program checks - version, kind, add-on id,
+ * company id and an optional last valid day - and nothing else: the key is bound
+ * to that add-on and that company, not to a machine, so it keeps working when the
+ * shop moves the program to another computer and stops working in another company.
+ */
+function issuePluginKey(input) {
+  const { privateKey, publicKey } = requireKeys();
+  const register = loadRegister(privateKey);
+
+  const plugin = String(input.plugin ?? 'maintenance').trim().toLowerCase();
+  if (!PLUGIN_ID.test(plugin)) {
+    refuse(`"${input.plugin}" is not an add-on id. It looks like maintenance.`);
+  }
+  const company = String(input.company ?? '').trim().toLowerCase();
+  if (!COMPANY_ID.test(company)) {
+    refuse(
+      '--company needs the company id from the program, 36 characters like ' +
+        '3f1c2a9e-8b4d-4c1a-9e77-2d5b6a0c1f34 (the id shown beside the company name).',
+    );
+  }
+  let exp = null;
+  if (input.exp !== undefined && input.exp !== null && String(input.exp).trim() !== '') {
+    const text = String(input.exp).trim();
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null;
+    if (!parsed || Number.isNaN(parsed.getTime())) {
+      refuse('--exp must be a date like 2027-03-31, or left out for a key that never expires.');
+    }
+    exp = text;
+  }
+  // The licence is bookkeeping here: the program checks the add-on and the company,
+  // never the licence. It is recorded when this register holds it.
+  let licence = null;
+  if (input.licenceId !== undefined && input.licenceId !== null && input.licenceId !== true) {
+    licence = register.licences[String(input.licenceId)] ?? null;
+    if (!licence) {
+      refuse(
+        `There is no licence ${input.licenceId} in this register. Leave --licence out ` +
+          'when the licence was issued from another key folder: an add-on key does not need it.',
+      );
+    }
+  }
+
+  const payload = { v: 1, kind: 'PLUGIN', plugin, company, ...(exp ? { exp } : {}) };
+  const keyId = newKeyId();
+  const issuedAt = new Date().toISOString();
+
+  if (input.dryRun) {
+    return { key: null, payload, keyId, issuedAt, licence, preview: pluginPreviewOf(payload, keyId) };
+  }
+
+  const key = signPluginPayload(payload, privateKey);
+  // Never trust what we wrote: read it back through the public key.
+  const check = readPluginPayload(key, publicKey);
+  if (!check.valid) refuse('The add-on key did not verify after signing; refusing to issue it.');
+
+  register.keys.push({
+    keyId,
+    licenseId: licence ? licence.licenseId : null,
+    type: 'PLUGIN',
+    plugin,
+    company,
+    exp,
+    issuedAt,
+    status: 'issued',
+    // Never store the key text itself: the register travels in backups.
+    fingerprint: createHash('sha256').update(key).digest('hex').slice(0, 16),
+  });
+  saveRegister(privateKey, register);
+  audit({
+    action: 'issue',
+    type: 'PLUGIN',
+    keyId,
+    licenseId: licence ? licence.licenseId : null,
+    plugin,
+    company,
+    exp,
+    result: 'issued',
+  });
+  return { key, payload, keyId, issuedAt, licence, preview: pluginPreviewOf(payload, keyId) };
+}
+
+/** What the operator sees before signing an add-on key. */
+function pluginPreviewOf(payload, keyId) {
+  return {
+    type: 'PLUGIN',
+    keyId,
+    plugin: payload.plugin,
+    company: payload.company,
+    expires: payload.exp ?? 'never',
+  };
 }
 
 /** Reads the code a customer sends over WhatsApp. */
@@ -947,8 +1079,37 @@ function previewOf(payload) {
 
 function commandIssue(args) {
   const type = String(args._[1] ?? '').toUpperCase();
+  if (type === 'PLUGIN') {
+    const result = issuePluginKey({
+      licenceId: args.licence,
+      company: args.company,
+      plugin: args.plugin,
+      exp: args.exp,
+      dryRun: Boolean(args['dry-run']),
+    });
+    if (args['dry-run']) {
+      console.log(
+        `معاينة فقط، لم يُوقّع شيء. / Preview only, nothing was signed.\n` +
+          `${JSON.stringify(result.preview, null, 2)}`,
+      );
+      return;
+    }
+    const known = KNOWN_PLUGINS.includes(result.payload.plugin) ? '' : '  (add-on id not in the known list: check the spelling)\n';
+    console.log(`تم إصدار مفتاح الإضافة. / Add-on key issued.
+  add-on    : ${result.payload.plugin}
+  company   : ${result.payload.company}
+  expires   : ${result.payload.exp ?? 'never / دائم'}
+  key id    : ${result.keyId}
+  licence   : ${result.licence ? result.licence.licenseId : '-'}
+${known}
+Send this whole line to the customer (it is one key, do not split it):
+
+${result.key}
+`);
+    return;
+  }
   if (!TYPES.includes(type)) {
-    refuse('issue needs a type: activation, renewal, seats, transfer, or company.');
+    refuse('issue needs a type: activation, renewal, seats, transfer, company, or plugin.');
   }
   const { key, payload, licence } = issueKey({
     type,
@@ -1178,6 +1339,18 @@ function commandSetLicence(args) {
 function verifyKeyText(key) {
   const { publicKey } = requireKeys();
   if (!key || typeof key !== 'string') refuse('verify needs a key.');
+  // Add-on keys are a different format and a different verifier in the program.
+  if (String(key).replace(/\s+/g, '').startsWith(`${PLUGIN_KEY_PREFIX}.`)) {
+    const { payload, valid } = readPluginPayload(key, publicKey);
+    audit({
+      action: 'verify',
+      type: 'PLUGIN',
+      plugin: payload.plugin ?? null,
+      company: payload.company ?? null,
+      result: valid ? 'valid' : 'INVALID',
+    });
+    return { payload, valid };
+  }
   const { payload, valid } = readPayload(key, publicKey);
   audit({
     action: 'verify',
@@ -1193,6 +1366,14 @@ function commandVerify(args) {
   const key = args._[1] ?? args.key;
   if (!key) refuse('verify needs a key.');
   const { payload, valid } = verifyKeyText(key);
+  if (payload.kind === 'PLUGIN') {
+    console.log(`signature : ${valid ? 'valid' : 'INVALID'}
+type      : PLUGIN (add-on key)
+add-on    : ${payload.plugin}
+company   : ${payload.company}
+expires   : ${payload.exp ?? 'never'}`);
+    return;
+  }
   console.log(`signature : ${valid ? 'valid' : 'INVALID'}
 type      : ${payload.type}
 licence   : ${payload.licenseId}
@@ -1266,12 +1447,16 @@ function commandHelp() {
   issue company    --licence L (--machine KM-... | --request KYNREQ1...) [--note "اسم الشركة"] [--adopt]
                    --adopt: use a lic_... id copied from the customer screen that is not in this register
                    one key = one more company on that installation
+  issue plugin     --company <company id> [--plugin maintenance] [--exp 2027-03-31] [--licence L]
+                   the key that turns one add-on on for one company; no machine, no seats
+                   --licence only records which licence it belongs to (optional)
   issue ... --dry-run                 show the payload without signing it
   show-request KYNREQ1...             read the code the customer sent
   list [--licence L]                  the register of issued keys
   mark-used --key ID [--at ISO]       record that a customer applied a key
   revoke --key ID --reason TEXT
   verify KYN1...                      check a key against the public key
+  verify KYNP1...                     check an add-on key against the public key
   backup --out FOLDER                 copy key + register with checksums
 
 Options: --home FOLDER (default %USERPROFILE%\.kayan-license-generator), --note TEXT.
@@ -1311,6 +1496,10 @@ function folderSnapshot() {
       status: key.status,
       issuedAt: key.issuedAt,
       machineId: key.machineId ?? null,
+      // Add-on keys carry no machine; what identifies them is the add-on and the company.
+      ...(key.type === 'PLUGIN'
+        ? { plugin: key.plugin ?? null, company: key.company ?? null, exp: key.exp ?? null }
+        : {}),
     }));
   }
   return {
@@ -1409,6 +1598,17 @@ function guiApi() {
         preview: result.preview,
         summary: summaryOf(result.payload),
       };
+    },
+    pluginKey: (body) => {
+      const result = issuePluginKey({
+        licenceId: body?.licenceId,
+        company: body?.company,
+        plugin: body?.plugin,
+        exp: body?.exp,
+        dryRun: Boolean(body?.dryRun),
+      });
+      if (body?.dryRun) return { preview: result.preview };
+      return { key: result.key, preview: result.preview };
     },
     verifyKey: (key) => verifyKeyText(key),
     inspectRequest: (code) => {
@@ -1560,6 +1760,9 @@ export {
   createLicence,
   updateLicence,
   issueKey,
+  issuePluginKey,
+  signPluginPayload,
+  readPluginPayload,
   verifyKeyText,
   markUsed,
   revokeKey,

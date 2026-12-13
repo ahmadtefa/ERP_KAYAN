@@ -797,7 +797,17 @@ try {
       if ($LicenceKeysDir -and $companyId) {
         $keyFile = Join-Path $LicenceKeysDir 'private-key.pem'
         if (Test-Path -LiteralPath $keyFile) {
-          $pluginKey = (& node scripts/ci-plugin-key.mjs --home $LicenceKeysDir --plugin maintenance --company $companyId | Out-String).Trim()
+          # The key the operator's own tool issues: the same command the supplier runs,
+          # on the same source the packaged executable is built from. Nothing here
+          # mints a key by hand, so a tool that cannot issue an add-on key fails this run.
+          $keyOutput = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin maintenance --company $companyId 2>&1 | Out-String)
+          $pluginKey = ([regex]::Match($keyOutput, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+          $addonProof['pluginKeyOutput'] = $keyOutput.Trim()
+          if ($pluginKey) {
+            $checkedKey = (& node tools/license-generator/kayan-license.mjs verify $pluginKey --home $LicenceKeysDir 2>&1 | Out-String)
+            $addonProof['pluginKeyVerify'] = $checkedKey.Trim()
+            RecordAddon 'the key tool issues an add-on key that verifies against the public half' ($checkedKey -match 'signature : valid') (($checkedKey -split "`n" | Where-Object { $_.Trim() }) -join ' | ')
+          }
         }
       }
       if (-not $pluginKey) {
@@ -806,6 +816,13 @@ try {
         $maintenanceActivated = AddonCall 'Post' "$api/plugins/maintenance/activate" @{ companyId = $companyId; key = $pluginKey }
         RecordAddon 'the maintenance add-on is activated for the company' ([bool]$maintenanceActivated.ok) "activate answered $($maintenanceActivated.ok)"
         if ($maintenanceActivated.ok) {
+          # The point of the key: the add-on's own screens are now offered by the
+          # installed program to this company, read back from its screens route.
+          $afterActivation = $null
+          try { $afterActivation = Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30 } catch { }
+          $offered = @($afterActivation.items | ForEach-Object { "$($_.pluginId)/$($_.id)" })
+          $addonProof['screensAfterActivation'] = $offered
+          RecordAddon 'the maintenance screens appear in the program after activation' ($offered.Count -gt 0 -and @($offered | Where-Object { $_ -like 'maintenance/*' }).Count -gt 0) "screens offered: $($offered.Count) ($($offered -join ', '))"
           $roundSaved = @{}
           foreach ($name in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $roundSaved[$name] = [Environment]::GetEnvironmentVariable($name) }
           $roundExit = 1

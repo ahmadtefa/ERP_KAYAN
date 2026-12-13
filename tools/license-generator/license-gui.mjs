@@ -227,10 +227,50 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
       </div>
       <div class="msg info" id="summary"></div>
     </div>
+
+    <div class="card" id="plugin-card" style="background:#f2f8ff">
+      <h2>مفتاح إضافة — add-on key</h2>
+      <div class="note">هذا المفتاح يفتح إضافة واحدة (الصيانة مثلًا) لشركة واحدة داخل البرنامج. يُربط بمعرّف الإضافة ومعرّف الشركة فقط، وليس بالجهاز: يبقى شغّالًا لو نقل العميل البرنامج إلى كمبيوتر آخر، ولا يفتح الإضافة لشركة أخرى. — Binds one add-on to one company, not to a machine.</div>
+      <div class="row">
+        <div>
+          <label>الإضافة — add-on</label>
+          <select id="plugin">
+            <option value="maintenance">maintenance — الصيانة</option>
+            <option value="manufacturing">manufacturing — التصنيع</option>
+          </select>
+        </div>
+        <div>
+          <label>معرّف الشركة من البرنامج — company id</label>
+          <input id="plugin-company" dir="ltr" placeholder="3f1c2a9e-8b4d-4c1a-9e77-2d5b6a0c1f34">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>آخر يوم صلاحية (اختياري) — valid until</label>
+          <input id="plugin-exp" dir="ltr" placeholder="2027-03-31">
+        </div>
+        <div>
+          <label>الترخيص (اختياري، للسجل) — licence (optional, for the register)</label>
+          <input id="plugin-licence" dir="ltr" placeholder="lic_…">
+        </div>
+      </div>
+      <div class="actions">
+        <button class="secondary" id="plugin-preview">معاينة — preview</button>
+        <button id="plugin-issue">إصدار مفتاح الإضافة — issue add-on key</button>
+      </div>
+      <div class="msg" id="plugin-msg" style="display:none"></div>
+      <div id="plugin-result" class="hidden">
+        <label>المفتاح الموقّع — signed key</label>
+        <textarea id="plugin-keytext" class="keybox" readonly></textarea>
+        <div class="actions">
+          <button id="plugin-copy">نسخ — copy</button>
+          <button class="secondary" id="plugin-save">حفظ في ملف — save file</button>
+        </div>
+      </div>
+    </div>
   </section>
 
-  <section class="card hidden" id="tab-register">
-    <h2>السجل / Register</h2>
+  <section class="card hidden" id="tab-register">    <h2>السجل / Register</h2>
     <div class="actions" style="margin-top:0">
       <button class="secondary" id="refresh">تحديث — refresh</button>
     </div>
@@ -593,8 +633,62 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
     setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
   });
 
-  $('readreq').addEventListener('click', function () {
-    var code = $('request').value.trim();
+  function pluginBody(dryRun) {
+    return {
+      plugin: $('plugin').value,
+      company: $('plugin-company').value.trim(),
+      exp: $('plugin-exp').value.trim(),
+      licenceId: $('plugin-licence').value.trim(),
+      dryRun: dryRun,
+    };
+  }
+
+  $('plugin-preview').addEventListener('click', function () {
+    hide($('plugin-result'));
+    api('/api/plugin-key', pluginBody(true)).then(function (payload) {
+      show($('plugin-msg'), 'معاينة فقط، لم يُوقّع شيء — preview only, nothing signed.\\n\\n' +
+        JSON.stringify(payload.preview, null, 2), 'info');
+    }).catch(function (error) { show($('plugin-msg'), error.message, 'bad'); });
+  });
+
+  $('plugin-issue').addEventListener('click', function () {
+    api('/api/plugin-key', pluginBody(false)).then(function (payload) {
+      $('plugin-keytext').value = payload.key;
+      $('plugin-result').classList.remove('hidden');
+      $('plugin-result').style.display = 'block';
+      show($('plugin-msg'),
+        'تم إصدار مفتاح الإضافة: ' + payload.preview.plugin + ' للشركة ' + payload.preview.company +
+        ' — انسخه كاملًا وأرسله للعميل. — Add-on key issued; send it whole.\\n\\n' + payload.key, 'ok');
+      $('plugin-result').scrollIntoView({ block: 'center' });
+      refresh();
+    }).catch(function (error) {
+      hide($('plugin-result'));
+      show($('plugin-msg'), error.message, 'bad');
+    });
+  });
+
+  $('plugin-copy').addEventListener('click', function () {
+    var text = $('plugin-keytext').value;
+    var done = function () { show($('plugin-msg'), 'تم النسخ — copied.', 'ok'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { $('plugin-keytext').select(); });
+    } else {
+      $('plugin-keytext').select();
+      document.execCommand('copy');
+      done();
+    }
+  });
+
+  $('plugin-save').addEventListener('click', function () {
+    var blob = new Blob([$('plugin-keytext').value + '\\n'], { type: 'text/plain' });
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'kayan-addon-key.txt';
+    link.click();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+  });
+
+  $('readreq').addEventListener('click', function () {    var code = $('request').value.trim();
     if (!code) { show($('issuemsg'), 'الصق كود الطلب أولًا — paste the request code first.', 'bad'); return; }
     api('/api/request', { code: code }).then(function (payload) {
       $('machine').value = payload.machineId;
@@ -721,6 +815,7 @@ export async function startGui({
     'POST /api/licence-create': (body) => api.createLicence(body),
     'POST /api/licence-update': (body) => api.updateLicence(body),
     'POST /api/issue': (body) => api.issueKey(body),
+    'POST /api/plugin-key': (body) => api.pluginKey(body),
     'POST /api/verify': (body) => api.verifyKey(body.key),
     'POST /api/request': (body) => api.inspectRequest(body.code),
     'POST /api/mark-used': (body) => api.markUsed(body.keyId),
