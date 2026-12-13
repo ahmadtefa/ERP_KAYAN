@@ -2779,4 +2779,81 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get changeBadge => 'Change badge';
+
+  @override
+  String get addons => 'Add-ons';
+
+  @override
+  String get addonsSubtitle =>
+      'Installed add-ons, their state for this company, and the key that turns one on';
+
+  @override
+  String get addonsSettingsSubtitle =>
+      'Turn an add-on on for this company with the key the supplier sent';
+
+  @override
+  String get addonsCopyCompanyId => 'Copy company id';
+
+  @override
+  String get addonsCopied => 'Company id copied';
+
+  @override
+  String get addonsInstalled => 'Installed add-ons';
+
+  @override
+  String get addonsNothingInstalled =>
+      'No add-on is installed on this program yet. Install its Setup first, then come back to this screen.';
+
+  @override
+  String get addonsVersion => 'Version';
+
+  @override
+  String get addonsEnabled => 'Enabled for this company';
+
+  @override
+  String get addonsDisabled => 'Not enabled for this company';
+
+  @override
+  String get addonsExpires => 'Valid until';
+
+  @override
+  String get addonsDeactivate => 'Turn off';
+
+  @override
+  String get addonsActivate => 'Activate an add-on';
+
+  @override
+  String get addonsAddon => 'Add-on';
+
+  @override
+  String get addonsKey => 'Add-on key';
+
+  @override
+  String get addonsKeyHint =>
+      'Paste the whole key the supplier sent, starting with KYNP1.';
+
+  @override
+  String get addonsKeyRequired => 'Paste the add-on key first.';
+
+  @override
+  String get addonsCompanyMissing =>
+      'This account is not attached to a company, so no key can be issued for it.';
+
+  @override
+  String get addonsActivateAction => 'Activate';
+
+  @override
+  String addonsScreensCount(int count) {
+    return 'Screens open to this company: $count';
+  }
+
+  @override
+  String addonsActivated(String plugin) {
+    return 'The add-on $plugin is now enabled for this company.';
+  }
+
+  @override
+  String addonsDeactivated(String plugin) {
+    return 'The add-on $plugin is now off for this company. Its data stays where it is.';
+  }
 }

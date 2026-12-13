@@ -877,5 +877,48 @@
   "badgeHelper": "The badge code the cashier scans at the till: 4 to 64 characters, Latin letters, digits or . _ - only. Leave the field empty to remove the badge.",
   "badgeSet": "The badge was saved.",
   "badgeCleared": "The badge was removed.",
-  "changeBadge": "Change badge"
+  "changeBadge": "Change badge",
+  "addons": "Add-ons",
+  "addonsSubtitle": "Installed add-ons, their state for this company, and the key that turns one on",
+  "addonsSettingsSubtitle": "Turn an add-on on for this company with the key the supplier sent",
+  "addonsCopyCompanyId": "Copy company id",
+  "addonsCopied": "Company id copied",
+  "addonsInstalled": "Installed add-ons",
+  "addonsNothingInstalled": "No add-on is installed on this program yet. Install its Setup first, then come back to this screen.",
+  "addonsVersion": "Version",
+  "addonsEnabled": "Enabled for this company",
+  "addonsDisabled": "Not enabled for this company",
+  "addonsExpires": "Valid until",
+  "addonsDeactivate": "Turn off",
+  "addonsActivate": "Activate an add-on",
+  "addonsAddon": "Add-on",
+  "addonsKey": "Add-on key",
+  "addonsKeyHint": "Paste the whole key the supplier sent, starting with KYNP1.",
+  "addonsKeyRequired": "Paste the add-on key first.",
+  "addonsCompanyMissing": "This account is not attached to a company, so no key can be issued for it.",
+  "addonsActivateAction": "Activate",
+  "addonsScreensCount": "Screens open to this company: {count}",
+  "@addonsScreensCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addonsActivated": "The add-on {plugin} is now enabled for this company.",
+  "@addonsActivated": {
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      }
+    }
+  },
+  "addonsDeactivated": "The add-on {plugin} is now off for this company. Its data stays where it is.",
+  "@addonsDeactivated": {
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      }
+    }
+  }
 }

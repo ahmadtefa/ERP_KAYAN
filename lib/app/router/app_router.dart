@@ -57,6 +57,7 @@ import '../../features/pos/presentation/screens/pos_devices_screen.dart';
 import '../../features/settings/presentation/screens/company_settings_screen.dart';
 import '../../features/settings/presentation/screens/approval_policies_screen.dart';
 import '../../features/settings/presentation/providers/edition_provider.dart';
+import '../../features/plugins/presentation/screens/addons_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../shell/erp_shell.dart';
 
@@ -118,6 +119,7 @@ class AppRoutes {
   static const companySettings = '/settings/company';
   static const settings = '/settings';
   static const licence = '/settings/licence';
+  static const addons = '/settings/addons';
   static const approvalPolicies = '/settings/approvals';
 
   /// The tills that sell into the company: registered, paired and stopped here.
@@ -462,4 +464,5 @@ const _shellRoutes = <({String path, Widget child})>[
   (path: AppRoutes.settings, child: SettingsScreen()),
   (path: AppRoutes.approvalPolicies, child: ApprovalPoliciesScreen()),
   (path: AppRoutes.licence, child: LicenceScreen()),
+  (path: AppRoutes.addons, child: AddonsScreen()),
 ];

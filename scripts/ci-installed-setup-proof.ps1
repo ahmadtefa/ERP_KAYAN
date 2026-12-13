@@ -853,6 +853,37 @@ try {
       RecordAddon 'the maintenance round passes on the installed program' $false $_.Exception.Message
     }
 
+    # ── The same activation, done from the screen ────────────────────────────
+    # Everything above reaches the add-on over HTTP. A shop does not: it opens
+    # the add-ons screen, reads the company id there, gets a key for that id and
+    # pastes it into the box. This runs that exact path against this installed
+    # program - sign in, open the screen, read the id, mint the key with the
+    # supplier's tool, paste, activate - and fails if any step of it does not
+    # work. The add-on is switched off again afterwards so the checks below
+    # still start from a company with nothing enabled.
+    $uiOutput = ''
+    $uiExit = 1
+    try {
+      $uiOutput = (& flutter test integration_test/addons_activation_ui_test.dart -d windows `
+        --dart-define=KAYAN_LIVE_API=$api `
+        --dart-define=KAYAN_KEY_HOME=$LicenceKeysDir `
+        --dart-define=KAYAN_LOGIN_USER=admin `
+        --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+      $uiExit = $LASTEXITCODE
+    } catch {
+      $uiOutput = $_.Exception.Message
+    }
+    Write-Host $uiOutput
+    $addonProof['addonsScreen'] = $uiOutput
+    if ($LicenceKeysDir -and $companyId) {
+      $uiSummary = (($uiOutput -split "`n") | Where-Object { $_ -match 'company id read from the screen|screens line after activation|screens offered|All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+      RecordAddon 'the add-on is activated from its own screen on the installed program' ($uiExit -eq 0) $uiSummary
+      $afterUi = AddonCall 'Post' "$api/plugins/maintenance/deactivate" @{ companyId = $companyId }
+      RecordAddon 'the add-on is switched off again after the screen test' ([bool]$afterUi.ok) "deactivate answered $($afterUi.ok)"
+    } else {
+      RecordBlocked 'the add-on is activated from its own screen on the installed program' 'no throwaway key pair or company id, so the screen path cannot be reached here'
+    }
+
     # (1) an add-on package installs on the installed program
     # The feed-mill pack declares the manufacturing pack as a requirement, so the
     # pack it needs goes on first when the add-on Setup did not already leave it.

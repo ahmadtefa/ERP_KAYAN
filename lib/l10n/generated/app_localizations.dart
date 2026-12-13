@@ -5347,6 +5347,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Change badge'**
   String get changeBadge;
+
+  /// No description provided for @addons.
+  ///
+  /// In en, this message translates to:
+  /// **'Add-ons'**
+  String get addons;
+
+  /// No description provided for @addonsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed add-ons, their state for this company, and the key that turns one on'**
+  String get addonsSubtitle;
+
+  /// No description provided for @addonsSettingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn an add-on on for this company with the key the supplier sent'**
+  String get addonsSettingsSubtitle;
+
+  /// No description provided for @addonsCopyCompanyId.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy company id'**
+  String get addonsCopyCompanyId;
+
+  /// No description provided for @addonsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Company id copied'**
+  String get addonsCopied;
+
+  /// No description provided for @addonsInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed add-ons'**
+  String get addonsInstalled;
+
+  /// No description provided for @addonsNothingInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'No add-on is installed on this program yet. Install its Setup first, then come back to this screen.'**
+  String get addonsNothingInstalled;
+
+  /// No description provided for @addonsVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get addonsVersion;
+
+  /// No description provided for @addonsEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled for this company'**
+  String get addonsEnabled;
+
+  /// No description provided for @addonsDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enabled for this company'**
+  String get addonsDisabled;
+
+  /// No description provided for @addonsExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid until'**
+  String get addonsExpires;
+
+  /// No description provided for @addonsDeactivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get addonsDeactivate;
+
+  /// No description provided for @addonsActivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate an add-on'**
+  String get addonsActivate;
+
+  /// No description provided for @addonsAddon.
+  ///
+  /// In en, this message translates to:
+  /// **'Add-on'**
+  String get addonsAddon;
+
+  /// No description provided for @addonsKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Add-on key'**
+  String get addonsKey;
+
+  /// No description provided for @addonsKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the whole key the supplier sent, starting with KYNP1.'**
+  String get addonsKeyHint;
+
+  /// No description provided for @addonsKeyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the add-on key first.'**
+  String get addonsKeyRequired;
+
+  /// No description provided for @addonsCompanyMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is not attached to a company, so no key can be issued for it.'**
+  String get addonsCompanyMissing;
+
+  /// No description provided for @addonsActivateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate'**
+  String get addonsActivateAction;
+
+  /// No description provided for @addonsScreensCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Screens open to this company: {count}'**
+  String addonsScreensCount(int count);
+
+  /// No description provided for @addonsActivated.
+  ///
+  /// In en, this message translates to:
+  /// **'The add-on {plugin} is now enabled for this company.'**
+  String addonsActivated(String plugin);
+
+  /// No description provided for @addonsDeactivated.
+  ///
+  /// In en, this message translates to:
+  /// **'The add-on {plugin} is now off for this company. Its data stays where it is.'**
+  String addonsDeactivated(String plugin);
 }
 
 class _AppLocalizationsDelegate

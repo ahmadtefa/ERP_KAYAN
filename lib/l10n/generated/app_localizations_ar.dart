@@ -2760,4 +2760,80 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get changeBadge => 'تغيير الشارة';
+
+  @override
+  String get addons => 'الإضافات';
+
+  @override
+  String get addonsSubtitle =>
+      'الإضافات المثبتة على البرنامج، وحالتها لكل شركة، والمفتاح اللي بيفعّلها';
+
+  @override
+  String get addonsSettingsSubtitle => 'تفعيل إضافة للشركة بمفتاح المورّد';
+
+  @override
+  String get addonsCopyCompanyId => 'نسخ رقم الشركة';
+
+  @override
+  String get addonsCopied => 'اتنسخ رقم الشركة';
+
+  @override
+  String get addonsInstalled => 'الإضافات المثبتة';
+
+  @override
+  String get addonsNothingInstalled =>
+      'مفيش إضافات متثبتة على البرنامج لحد الآن. ثبّت حزمة الإضافة الأول، وبعدها ارجع للشاشة دي.';
+
+  @override
+  String get addonsVersion => 'الإصدار';
+
+  @override
+  String get addonsEnabled => 'مفعّلة للشركة دي';
+
+  @override
+  String get addonsDisabled => 'غير مفعّلة للشركة دي';
+
+  @override
+  String get addonsExpires => 'صالحة لحد';
+
+  @override
+  String get addonsDeactivate => 'إيقاف التفعيل';
+
+  @override
+  String get addonsActivate => 'تفعيل إضافة';
+
+  @override
+  String get addonsAddon => 'الإضافة';
+
+  @override
+  String get addonsKey => 'مفتاح الإضافة';
+
+  @override
+  String get addonsKeyHint =>
+      'الصق المفتاح كامل زي ما وصلك من المورّد، بيبدأ بـKYNP1.';
+
+  @override
+  String get addonsKeyRequired => 'الصق مفتاح الإضافة الأول.';
+
+  @override
+  String get addonsCompanyMissing =>
+      'الحساب ده مش تابع لشركة، فمفيش مفتاح يتعمل له.';
+
+  @override
+  String get addonsActivateAction => 'تفعيل';
+
+  @override
+  String addonsScreensCount(int count) {
+    return 'الشاشات المتاحة للشركة: $count';
+  }
+
+  @override
+  String addonsActivated(String plugin) {
+    return 'الإضافة $plugin اتفعّلت للشركة دي.';
+  }
+
+  @override
+  String addonsDeactivated(String plugin) {
+    return 'الإضافة $plugin اتقفلت للشركة دي. بياناتها باقية زي ما هي.';
+  }
 }

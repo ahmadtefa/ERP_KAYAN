@@ -200,6 +200,22 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => context.go(AppRoutes.licence),
           ),
         ),
+        // Add-ons: the screen that shows the company id and takes the add-on key.
+        // Installing and enabling an add-on is the owner's decision, and the
+        // server refuses it to anyone else, so the card is offered only to the
+        // owner; the screen itself is refused the same way if reached directly.
+        if (user?.isSuperAdmin ?? false) ...[
+          const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.extension_outlined),
+              title: Text(l10n.addons),
+              subtitle: Text(l10n.addonsSettingsSubtitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go(AppRoutes.addons),
+            ),
+          ),
+        ],
         // Configuring an approval chain is a different power from deciding one.
         // The card appears only for people who may read the policies, and the
         // screen itself respects the same permission, so a link that would be

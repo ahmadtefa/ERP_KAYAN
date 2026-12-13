@@ -874,5 +874,48 @@
   "badgeHelper": "كود الشارة اللي الكاشير بيمسحه على جهاز الكاشير: من ٤ إلى ٦٤ حرف إنجليزي أو رقم أو العلامات . _ - فقط. سيب الخانة فاضية عشان تشيل الشارة.",
   "badgeSet": "الشارة اتسجلت.",
   "badgeCleared": "الشارة اتشالت.",
-  "changeBadge": "تغيير الشارة"
+  "changeBadge": "تغيير الشارة",
+  "addons": "الإضافات",
+  "addonsSubtitle": "الإضافات المثبتة على البرنامج، وحالتها لكل شركة، والمفتاح اللي بيفعّلها",
+  "addonsSettingsSubtitle": "تفعيل إضافة للشركة بمفتاح المورّد",
+  "addonsCopyCompanyId": "نسخ رقم الشركة",
+  "addonsCopied": "اتنسخ رقم الشركة",
+  "addonsInstalled": "الإضافات المثبتة",
+  "addonsNothingInstalled": "مفيش إضافات متثبتة على البرنامج لحد الآن. ثبّت حزمة الإضافة الأول، وبعدها ارجع للشاشة دي.",
+  "addonsVersion": "الإصدار",
+  "addonsEnabled": "مفعّلة للشركة دي",
+  "addonsDisabled": "غير مفعّلة للشركة دي",
+  "addonsExpires": "صالحة لحد",
+  "addonsDeactivate": "إيقاف التفعيل",
+  "addonsActivate": "تفعيل إضافة",
+  "addonsAddon": "الإضافة",
+  "addonsKey": "مفتاح الإضافة",
+  "addonsKeyHint": "الصق المفتاح كامل زي ما وصلك من المورّد، بيبدأ بـKYNP1.",
+  "addonsKeyRequired": "الصق مفتاح الإضافة الأول.",
+  "addonsCompanyMissing": "الحساب ده مش تابع لشركة، فمفيش مفتاح يتعمل له.",
+  "addonsActivateAction": "تفعيل",
+  "addonsScreensCount": "الشاشات المتاحة للشركة: {count}",
+  "@addonsScreensCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addonsActivated": "الإضافة {plugin} اتفعّلت للشركة دي.",
+  "@addonsActivated": {
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      }
+    }
+  },
+  "addonsDeactivated": "الإضافة {plugin} اتقفلت للشركة دي. بياناتها باقية زي ما هي.",
+  "@addonsDeactivated": {
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      }
+    }
+  }
 }
