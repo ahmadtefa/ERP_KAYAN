@@ -32,6 +32,7 @@ const _keyHome = String.fromEnvironment('KAYAN_KEY_HOME');
 const _username = String.fromEnvironment('KAYAN_LOGIN_USER', defaultValue: 'admin');
 const _password = String.fromEnvironment('KAYAN_LOGIN_PASSWORD', defaultValue: 'Shop@12345');
 const _plugin = String.fromEnvironment('KAYAN_PLUGIN', defaultValue: 'maintenance');
+const _repoRoot = String.fromEnvironment('KAYAN_REPO_ROOT');
 
 
 /// The program may be in Arabic or in English; every label this test looks for
@@ -95,7 +96,9 @@ void main() {
 
     // ── open the add-ons screen the way a person does ─────────────────────
     // Settings is the last group in the sidebar; its icon is the settings gear.
-    final settings = find.byIcon(Icons.settings_outlined);
+    final settings = find.byIcon(Icons.settings_outlined).evaluate().isNotEmpty
+        ? find.byIcon(Icons.settings_outlined)
+        : find.byIcon(Icons.settings);
     expect(settings, findsWidgets, reason: 'the sidebar must offer Settings');
     await tester.tap(settings.first);
     await tester.pumpAndSettle(const Duration(seconds: 1));
@@ -121,7 +124,8 @@ void main() {
     print('company id read from the screen: $companyId');
 
     // ── the supplier's tool issues the key for that id ────────────────────
-    final repo = Directory.current.path;
+    // The app runs from the build output, so the repository is named to it.
+    final repo = _repoRoot.isNotEmpty ? _repoRoot : Directory.current.path;
     final generator = File('$repo/tools/license-generator/kayan-license.mjs');
     expect(generator.existsSync(), isTrue, reason: 'the key tool must be in the repository');
     final issued = await Process.run('node', <String>[

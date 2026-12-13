@@ -863,25 +863,29 @@ try {
     # still start from a company with nothing enabled.
     $uiOutput = ''
     $uiExit = 1
-    try {
-      $uiOutput = (& flutter test integration_test/addons_activation_ui_test.dart -d windows `
-        --dart-define=KAYAN_LIVE_API=$api `
-        --dart-define=KAYAN_KEY_HOME=$LicenceKeysDir `
-        --dart-define=KAYAN_LOGIN_USER=admin `
-        --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
-      $uiExit = $LASTEXITCODE
-    } catch {
-      $uiOutput = $_.Exception.Message
-    }
-    Write-Host $uiOutput
-    $addonProof['addonsScreen'] = $uiOutput
-    if ($LicenceKeysDir -and $companyId) {
+    $flutter = Get-Command flutter -ErrorAction SilentlyContinue
+    if (-not $flutter) {
+      RecordBlocked 'the add-on is activated from its own screen on the installed program' 'the Flutter SDK is not on this runner, so the app cannot be built and driven here'
+    } elseif (-not ($LicenceKeysDir -and $companyId)) {
+      RecordBlocked 'the add-on is activated from its own screen on the installed program' 'no throwaway key pair or company id, so the screen path cannot be reached here'
+    } else {
+      try {
+        $uiOutput = (& flutter test integration_test/addons_activation_ui_test.dart -d windows `
+          --dart-define=KAYAN_LIVE_API=$api `
+          --dart-define=KAYAN_KEY_HOME=$LicenceKeysDir `
+          --dart-define=KAYAN_LOGIN_USER=admin `
+          --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 `
+          --dart-define=KAYAN_REPO_ROOT=$PWD 2>&1 | Out-String)
+        $uiExit = $LASTEXITCODE
+      } catch {
+        $uiOutput = $_.Exception.Message
+      }
+      Write-Host $uiOutput
+      $addonProof['addonsScreen'] = $uiOutput
       $uiSummary = (($uiOutput -split "`n") | Where-Object { $_ -match 'company id read from the screen|screens line after activation|screens offered|All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
       RecordAddon 'the add-on is activated from its own screen on the installed program' ($uiExit -eq 0) $uiSummary
       $afterUi = AddonCall 'Post' "$api/plugins/maintenance/deactivate" @{ companyId = $companyId }
       RecordAddon 'the add-on is switched off again after the screen test' ([bool]$afterUi.ok) "deactivate answered $($afterUi.ok)"
-    } else {
-      RecordBlocked 'the add-on is activated from its own screen on the installed program' 'no throwaway key pair or company id, so the screen path cannot be reached here'
     }
 
     # (1) an add-on package installs on the installed program

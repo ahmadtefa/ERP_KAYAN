@@ -1945,11 +1945,24 @@ jobs:
           github-token: ${{ github.token }}
           path: licence-keys
 
+      # The add-ons screen is proved by using it, and that needs the Flutter SDK
+      # on this runner: the test builds the app and drives its window.
+      - name: Set up Flutter for the add-ons screen proof
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Fetch the app's packages for the screen proof
+        run: flutter pub get
+
       - name: Prove the installed program
         shell: pwsh
         # A stuck window call must end the step, not the whole run's hour: the
-        # install, the first run and the uninstall together take about 25 minutes.
-        timeout-minutes: 35
+        # install, the first run and the uninstall together take about 25 minutes,
+        # and the screen proof builds the app for Windows and drives its window.
+        timeout-minutes: 50
         run: |
           $parameters = @{ CandidateDir = 'candidate'; ExpectedSourceCommit = '${{ inputs.proof_sha || github.sha }}' }
           if (Test-Path -LiteralPath 'licence-keys/public-key.pem') { $parameters['LicenceKeysDir'] = 'licence-keys' }
