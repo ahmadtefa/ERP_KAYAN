@@ -160,7 +160,11 @@ void main() {
     // it is proved by a widget test. Here the screen is opened on its own route
     // through the program's router - still the program's own navigation, with
     // no endpoint called by hand anywhere in this path.
-    GoRouter.of(tester.element(find.byType(ErpApp))).go('/settings/addons');
+    // A context below the router: ErpApp sits above MaterialApp.router.
+    final routerContext = tester.element(
+      find.byType(Scaffold).evaluate().isNotEmpty ? find.byType(Scaffold).first : find.byType(ErpApp),
+    );
+    GoRouter.of(routerContext).go('/settings/addons');
     await tester.pump(const Duration(milliseconds: 800));
     final onAddons = await _until(tester, () => find.byType(AddonsScreen).evaluate().isNotEmpty);
     if (!onAddons) _dump(tester, 'after opening the add-ons screen');
