@@ -63,6 +63,31 @@ export interface PluginScreen {
   permission?: string;
   columns?: PluginColumn[];
   fields?: PluginField[];
+  /**
+   * The form screens this list screen opens as buttons above its table, by id.
+   * A form is an action, not a destination: it belongs to the screen that
+   * starts it, and the shell draws it as a button there instead of a menu
+   * entry. An add-on that declares none keeps its forms in one "commands"
+   * menu on each of its list screens, so an older package still works.
+   */
+  actions?: string[];
+  /**
+   * The form screens this list screen opens from a single row, carrying the
+   * row's own value into the form - the order a part is issued against, the
+   * cycle an expense belongs to. The row is where that value already exists,
+   * so the person never retypes a number they can see.
+   */
+  rowActions?: PluginRowAction[];
+}
+
+/** One row action: the form to open, and how to fill it from the row. */
+export interface PluginRowAction {
+  /** The form screen's id, declared in the same manifest. */
+  screen: string;
+  /** The field of that form to fill. */
+  field: string;
+  /** The column of this list screen the value is read from. */
+  from: string;
 }
 
 export interface PluginManifest {
@@ -310,8 +335,11 @@ export function parseManifest(raw: unknown): PluginManifest {
       permission: screenPermission,
       columns: Array.isArray(row.columns) ? (row.columns as PluginColumn[]) : undefined,
       fields: Array.isArray(row.fields) ? (row.fields as PluginField[]) : undefined,
+      actions: readActions(row.actions, `screens[${index}].actions`),
+      rowActions: readRowActions(row.rowActions, `screens[${index}].rowActions`),
     };
   });
+  assertActionsResolve(screens);
 
   const capabilitiesRaw = source.coreCapabilities ?? [];
   if (!Array.isArray(capabilitiesRaw)) {
@@ -332,4 +360,120 @@ export function parseManifest(raw: unknown): PluginManifest {
   });
 
   return { id, nameAr, nameEn, version, pluginApi, coreMin, permissions, requires, coreCapabilities, migrations, screens };
+}
+
+/**
+ * A list of form-screen ids a list screen opens as buttons.
+ *
+ * Optional, and an empty list is the same as leaving it out: an add-on that
+ * declares nothing keeps the fallback menu rather than losing its actions.
+ */
+function readActions(raw: unknown, field: string): string[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new PluginManifestError(
+      'PLUGIN_MANIFEST_BAD_SCREEN',
+      `قائمة إجراءات الشاشة (${field}) لازم تكون قائمة من معرّفات شاشات. صحّح الملف وأعد التركيب.`,
+    );
+  }
+  const ids = raw.map((entry, index) => {
+    const id = text(entry, `${field}[${index}]`, 'معرّف شاشة الإجراء');
+    if (!SCREEN_ID_PATTERN.test(id)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_SCREEN',
+        `معرّف شاشة الإجراء «${id}» غير صالح: حروف إنجليزي صغيرة وأرقام وشرطات فقط. صحّحه وأعد التركيب.`,
+      );
+    }
+    return id;
+  });
+  if (new Set(ids).size !== ids.length) {
+    throw new PluginManifestError(
+      'PLUGIN_MANIFEST_BAD_SCREEN',
+      `فيه إجراء مكرر في ${field}. صحّحه وأعد التركيب.`,
+    );
+  }
+  return ids.length === 0 ? undefined : ids;
+}
+
+/** The row actions a list screen declares, each naming its form, field and source column. */
+function readRowActions(raw: unknown, field: string): PluginRowAction[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new PluginManifestError(
+      'PLUGIN_MANIFEST_BAD_SCREEN',
+      `إجراءات الصفوف في الشاشة (${field}) لازم تكون قائمة. صحّح الملف وأعد التركيب.`,
+    );
+  }
+  const actions = raw.map((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_SCREEN',
+        `إجراء الصف رقم ${index + 1} في ${field} غير صالح. صحّحه وأعد التركيب.`,
+      );
+    }
+    const row = entry as Record<string, unknown>;
+    const screen = text(row.screen, `${field}[${index}].screen`, 'شاشة إجراء الصف');
+    const target = text(row.field, `${field}[${index}].field`, 'حقل إجراء الصف');
+    const from = text(row.from, `${field}[${index}].from`, 'عمود إجراء الصف');
+    return { screen, field: target, from };
+  });
+  return actions.length === 0 ? undefined : actions;
+}
+
+/**
+ * Every action points at a form screen that exists in this manifest, fills a
+ * field that screen declares, and reads a column this screen shows.
+ *
+ * Refused at install time with the field named, because a button that opens
+ * nothing - or fills a field the form does not have - is a broken add-on that
+ * would otherwise only fail in front of the customer.
+ */
+function assertActionsResolve(screens: PluginScreen[]): void {
+  const byId = new Map(screens.map((screen) => [screen.id, screen]));
+  for (const screen of screens) {
+    for (const actionId of screen.actions ?? []) {
+      const target = byId.get(actionId);
+      if (!target) {
+        throw new PluginManifestError(
+          'PLUGIN_MANIFEST_BAD_SCREEN',
+          `الشاشة «${screen.id}» تفتح إجراءً «${actionId}» غير موجود في ملف تعريف الإضافة. صحّحه وأعد التركيب.`,
+        );
+      }
+      if (target.type !== 'form') {
+        throw new PluginManifestError(
+          'PLUGIN_MANIFEST_BAD_SCREEN',
+          `الشاشة «${screen.id}» تعتبر «${actionId}» إجراءً، وهي شاشة ${target.type} مش نموذج إدخال. صحّحه وأعد التركيب.`,
+        );
+      }
+    }
+    for (const action of screen.rowActions ?? []) {
+      const target = byId.get(action.screen);
+      if (!target) {
+        throw new PluginManifestError(
+          'PLUGIN_MANIFEST_BAD_SCREEN',
+          `الشاشة «${screen.id}» تفتح إجراء صف «${action.screen}» غير موجود في ملف تعريف الإضافة. صحّحه وأعد التركيب.`,
+        );
+      }
+      if (target.type !== 'form') {
+        throw new PluginManifestError(
+          'PLUGIN_MANIFEST_BAD_SCREEN',
+          `إجراء الصف «${action.screen}» في الشاشة «${screen.id}» لازم يكون نموذج إدخال. صحّحه وأعد التركيب.`,
+        );
+      }
+      const fields = target.fields ?? [];
+      if (fields.length > 0 && !fields.some((field) => field.key === action.field)) {
+        throw new PluginManifestError(
+          'PLUGIN_MANIFEST_BAD_SCREEN',
+          `إجراء الصف «${action.screen}» بيملأ حقلاً «${action.field}» مش موجود في الشاشة. صحّحه وأعد التركيب.`,
+        );
+      }
+      const columns = screen.columns ?? [];
+      if (columns.length > 0 && !columns.some((column) => column.key === action.from)) {
+        throw new PluginManifestError(
+          'PLUGIN_MANIFEST_BAD_SCREEN',
+          `إجراء الصف «${action.screen}» بيقرا عمود «${action.from}» مش موجود في الشاشة «${screen.id}». صحّحه وأعد التركيب.`,
+        );
+      }
+    }
+  }
 }

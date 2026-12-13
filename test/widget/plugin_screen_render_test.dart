@@ -8,6 +8,7 @@ import 'package:erp_kayan/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 /// The shell drawing a screen it did not write.
 ///
@@ -95,19 +96,25 @@ Future<void> _pump(
   WidgetTester tester, {
   required PluginScreen screen,
   required _FakePlugins plugins,
+  List<PluginScreen>? screens,
+  Map<String, String> initial = const {},
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         pluginsDataSourceProvider.overrideWithValue(plugins),
-        pluginScreensProvider.overrideWith((ref) async => [screen]),
+        pluginScreensProvider.overrideWith((ref) async => screens ?? [screen]),
       ],
       child: MaterialApp(
         locale: const Locale('ar'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: PluginScreenPage(pluginId: screen.pluginId, screenId: screen.id),
+          body: PluginScreenPage(
+            pluginId: screen.pluginId,
+            screenId: screen.id,
+            initial: initial,
+          ),
         ),
       ),
     ),
@@ -210,5 +217,146 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('هذه الشاشة غير متاحة'), findsOneWidget);
+  });
+
+  testWidgets('a list screen draws the actions it declares as buttons, not as menu entries', (tester) async {
+    const orders = PluginScreen(
+      pluginId: 'maintenance',
+      pluginNameAr: 'الصيانة',
+      id: 'orders',
+      titleAr: 'أوامر الصيانة',
+      type: PluginScreenType.list,
+      endpoint: 'orders',
+      columns: [PluginColumn(key: 'number', labelAr: 'رقم الأمر')],
+      actions: ['new-order'],
+    );
+    const form = PluginScreen(
+      pluginId: 'maintenance',
+      pluginNameAr: 'الصيانة',
+      id: 'new-order',
+      titleAr: 'أمر صيانة جديد',
+      type: PluginScreenType.form,
+      endpoint: 'new-order',
+      fields: [PluginField(key: 'fault', labelAr: 'العطل')],
+    );
+
+    await _pump(
+      tester,
+      screen: orders,
+      screens: const [orders, form],
+      plugins: _FakePlugins(rows: [
+        {'id': '1', 'number': 'SP-1'},
+      ]),
+    );
+
+    // The declared action is a button on the screen that starts it.
+    expect(find.byKey(const ValueKey('plugin-action-new-order')), findsOneWidget);
+    expect(find.text('أمر صيانة جديد'), findsOneWidget);
+    // And nothing offers the whole catalogue as a wall of buttons.
+    expect(find.byType(ActionChip), findsNothing);
+  });
+
+  testWidgets('an add-on that declares no actions keeps one commands menu', (tester) async {
+    const orders = PluginScreen(
+      pluginId: 'maintenance',
+      pluginNameAr: 'الصيانة',
+      id: 'orders',
+      titleAr: 'أوامر الصيانة',
+      type: PluginScreenType.list,
+      endpoint: 'orders',
+      columns: [PluginColumn(key: 'number', labelAr: 'رقم الأمر')],
+    );
+    const form = PluginScreen(
+      pluginId: 'maintenance',
+      pluginNameAr: 'الصيانة',
+      id: 'new-order',
+      titleAr: 'أمر صيانة جديد',
+      type: PluginScreenType.form,
+      endpoint: 'new-order',
+      fields: [PluginField(key: 'fault', labelAr: 'العطل')],
+    );
+
+    await _pump(
+      tester,
+      screen: orders,
+      screens: const [orders, form],
+      plugins: _FakePlugins(),
+    );
+
+    expect(find.byKey(const ValueKey('plugin-commands')), findsOneWidget);
+    expect(find.byKey(const ValueKey('plugin-action-new-order')), findsNothing);
+  });
+
+  testWidgets('a form opened from a row starts with the row value already filled', (tester) async {
+    const orders = PluginScreen(
+      pluginId: 'maintenance',
+      pluginNameAr: 'الصيانة',
+      id: 'orders',
+      titleAr: 'أوامر الصيانة',
+      type: PluginScreenType.list,
+      endpoint: 'orders',
+      columns: [PluginColumn(key: 'number', labelAr: 'رقم الأمر')],
+      rowActions: [
+        PluginRowAction(screenId: 'order-status', field: 'number', from: 'number'),
+      ],
+    );
+    const form = PluginScreen(
+      pluginId: 'maintenance',
+      pluginNameAr: 'الصيانة',
+      id: 'order-status',
+      titleAr: 'تغيير حالة الأمر',
+      type: PluginScreenType.form,
+      endpoint: 'order-status',
+      fields: [
+        PluginField(key: 'number', labelAr: 'رقم الأمر', required: true),
+        PluginField(key: 'status', labelAr: 'الحالة'),
+      ],
+    );
+    final plugins = _FakePlugins(rows: [
+      {'id': '1', 'number': 'SP-2026-00007'},
+    ]);
+
+    // The row carries its own number into the form's address.
+    final router = GoRouter(
+      initialLocation: '/addons/maintenance/orders',
+      routes: [
+        GoRoute(
+          path: '/addons/:plugin/:screen',
+          builder: (context, state) => Scaffold(
+            body: PluginScreenPage(
+              pluginId: state.pathParameters['plugin']!,
+              screenId: state.pathParameters['screen']!,
+              initial: state.uri.queryParameters,
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pluginsDataSourceProvider.overrideWithValue(plugins),
+          pluginScreensProvider.overrideWith((ref) async => const [orders, form]),
+        ],
+        child: MaterialApp.router(
+          locale: const Locale('ar'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.more_horiz).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تغيير حالة الأمر').last);
+    await tester.pumpAndSettle();
+
+    expect(router.routeInformationProvider.value.uri.path, '/addons/maintenance/order-status');
+    expect(router.routeInformationProvider.value.uri.queryParameters['number'], 'SP-2026-00007');
+    final field = tester.widget<TextFormField>(find.byKey(const ValueKey('plugin-field-number')));
+    expect(field.controller!.text, 'SP-2026-00007');
   });
 }

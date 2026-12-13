@@ -255,28 +255,37 @@ void main() {
             ['is now enabled', 'اتفعّلت للشركة'],
           )));
       expect(said, isTrue, reason: 'the screen must report the activation it performed');
-      final screensLine = _texts(tester).where((text) => _contains(
-            text,
-            ['Screens open to this company', 'الشاشات المتاحة للشركة'],
-          ));
-      // ignore: avoid_print
-      print('screens line after activation: ${screensLine.join(' / ')}');
-      final count = screensLine.isEmpty
-          ? 0
-          : int.tryParse(RegExp(r'(\d+)\s*$').firstMatch(screensLine.first.trim())?.group(1) ?? '') ?? 0;
-      expect(count, greaterThan(0), reason: "the add-on's screens must be offered after activation");
+      // The add-on's screens are the menu's job: its own section appears in the
+      // sidebar, named after the add-on, as soon as it is enabled.
+      final sectionReady = await _until(
+        tester,
+        () => find.byKey(const ValueKey('nav-group-addon-$_plugin')).evaluate().isNotEmpty,
+        seconds: 40,
+      );
+      if (!sectionReady) _dump(tester, 'waiting for the add-on section');
+      expect(
+        find.byKey(const ValueKey('nav-group-addon-$_plugin')),
+        findsOneWidget,
+        reason: "the add-on's own section must appear in the menu after activation",
+      );
     });
 
     await phase('open-addon-screen', () async {
-      // From the card: every screen the program offers is a button on it.
-      final chipsReady = await _until(tester, () => find.byType(ActionChip).evaluate().isNotEmpty, seconds: 40);
-      if (!chipsReady) _dump(tester, 'waiting for the screen buttons');
-      final chip = find.byType(ActionChip);
-      expect(chip, findsWidgets, reason: 'the add-ons screen must offer the add-on screens as buttons');
-      await _reveal(tester, chip.first);
-      await tester.tap(chip.first);
+      // From the menu: the add-on has a section of its own in the sidebar, and
+      // its screens are entries in it - not buttons on a settings screen.
+      final section = find.byKey(const ValueKey('nav-group-addon-$_plugin'));
+      expect(section, findsOneWidget, reason: 'the add-on section must be in the menu');
+      await _reveal(tester, section);
+      await tester.tap(section);
+      await tester.pump(const Duration(milliseconds: 600));
+
+      // The orders screen is the first entry of the maintenance add-on.
+      final entry = find.text('أوامر الصيانة');
+      expect(entry, findsWidgets, reason: "the add-on's list screens must be menu entries");
+      await _reveal(tester, entry.first);
+      await tester.tap(entry.first);
       final opened = await _until(tester, () => find.byType(PluginScreenPage).evaluate().isNotEmpty);
-      expect(opened, isTrue, reason: "the add-on's own screen must open from the card");
+      expect(opened, isTrue, reason: "the add-on's own screen must open from the menu");
       // Reading: the list draws rows the program returned.
       await tester.pump(const Duration(seconds: 2));
       // ignore: avoid_print
@@ -285,9 +294,17 @@ void main() {
     });
 
     await phase('create-order-from-screen', () async {
-      // Writing: the add-on's own form, filled and saved from the screen.
-      final context = tester.element(find.byType(Scaffold).first);
-      GoRouter.of(context).go('/addons/$_plugin/new-order');
+      // Writing: the action the orders screen declares is a button on it, and
+      // the form it opens is the add-on's own.
+      final action = find.byKey(const ValueKey('plugin-action-new-order'));
+      if (action.evaluate().isNotEmpty) {
+        await _reveal(tester, action);
+        await tester.tap(action.first);
+        await tester.pump(const Duration(milliseconds: 600));
+      } else {
+        final context = tester.element(find.byType(Scaffold).first);
+        GoRouter.of(context).go('/addons/$_plugin/new-order');
+      }
       final opened = await _until(tester, () => find.byType(PluginScreenPage).evaluate().isNotEmpty);
       expect(opened, isTrue, reason: 'the new-order form must open');
       await tester.pump(const Duration(seconds: 1));

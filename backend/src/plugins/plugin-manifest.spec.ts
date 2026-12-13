@@ -53,6 +53,116 @@ describe('plugin manifest', () => {
     expect(error.message).toContain('1.2.3');
   });
 
+  it('keeps the actions a list screen declares, in the order the add-on wrote them', () => {
+    const manifest = parseManifest({
+      ...base,
+      screens: [
+        {
+          id: 'orders',
+          titleAr: 'أوامر الصيانة',
+          type: 'list',
+          endpoint: 'orders',
+          columns: [{ key: 'number', labelAr: 'رقم الأمر' }],
+          actions: ['new-order'],
+          rowActions: [{ screen: 'change-status', field: 'number', from: 'number' }],
+        },
+        {
+          id: 'new-order',
+          titleAr: 'أمر جديد',
+          type: 'form',
+          endpoint: 'orders',
+          fields: [{ key: 'fault', labelAr: 'العطل' }],
+        },
+        {
+          id: 'change-status',
+          titleAr: 'تغيير الحالة',
+          type: 'form',
+          endpoint: 'orders',
+          fields: [{ key: 'number', labelAr: 'رقم الأمر' }],
+        },
+      ],
+    });
+    expect(manifest.screens[0].actions).toEqual(['new-order']);
+    expect(manifest.screens[0].rowActions).toEqual([
+      { screen: 'change-status', field: 'number', from: 'number' },
+    ]);
+  });
+
+  it('refuses an action that names a screen the manifest does not have', () => {
+    const error = refuse({
+      screens: [
+        {
+          id: 'orders',
+          titleAr: 'أوامر',
+          type: 'list',
+          endpoint: 'orders',
+          actions: ['missing-screen'],
+        },
+      ],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
+    expect(error.message).toContain('missing-screen');
+  });
+
+  it('refuses an action that points at another list instead of a form', () => {
+    const error = refuse({
+      screens: [
+        { id: 'orders', titleAr: 'أوامر', type: 'list', endpoint: 'orders', actions: ['devices'] },
+        { id: 'devices', titleAr: 'أجهزة', type: 'list', endpoint: 'devices' },
+      ],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
+    expect(error.message).toContain('نموذج إدخال');
+  });
+
+  it('refuses a row action whose field the form does not declare', () => {
+    const error = refuse({
+      screens: [
+        {
+          id: 'orders',
+          titleAr: 'أوامر',
+          type: 'list',
+          endpoint: 'orders',
+          columns: [{ key: 'number', labelAr: 'رقم الأمر' }],
+          rowActions: [{ screen: 'change-status', field: 'orderId', from: 'number' }],
+        },
+        {
+          id: 'change-status',
+          titleAr: 'تغيير الحالة',
+          type: 'form',
+          endpoint: 'orders',
+          fields: [{ key: 'number', labelAr: 'رقم الأمر' }],
+        },
+      ],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
+    expect(error.message).toContain('orderId');
+  });
+
+  it('refuses a row action that reads a column the list does not show', () => {
+    const error = refuse({
+      screens: [
+        {
+          id: 'orders',
+          titleAr: 'أوامر',
+          type: 'list',
+          endpoint: 'orders',
+          columns: [{ key: 'number', labelAr: 'رقم الأمر' }],
+          rowActions: [{ screen: 'change-status', field: 'number', from: 'id' }],
+        },
+        {
+          id: 'change-status',
+          titleAr: 'تغيير الحالة',
+          type: 'form',
+          endpoint: 'orders',
+          fields: [{ key: 'number', labelAr: 'رقم الأمر' }],
+        },
+      ],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
+    expect(error.message).toContain('id');
+  });
+
   it('refuses a permission that could be mistaken for a core one', () => {
     const error = refuse({
       permissions: [{ code: 'inventory.view', nameAr: 'عرض', nameEn: 'View' }],

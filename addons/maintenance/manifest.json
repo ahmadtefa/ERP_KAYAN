@@ -2,7 +2,7 @@
   "id": "maintenance",
   "nameAr": "الصيانة",
   "nameEn": "Maintenance",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -105,6 +105,17 @@
           "labelAr": "الربح",
           "type": "money"
         }
+      ],
+      "actions": ["new-order"],
+      "rowActions": [
+        { "screen": "order-status", "field": "number", "from": "number" },
+        { "screen": "add-part", "field": "number", "from": "number" },
+        { "screen": "add-service", "field": "number", "from": "number" },
+        { "screen": "issue-parts", "field": "number", "from": "number" },
+        { "screen": "return-parts", "field": "number", "from": "number" },
+        { "screen": "issue-invoice", "field": "number", "from": "number" },
+        { "screen": "post-invoice", "field": "number", "from": "number" },
+        { "screen": "cancel-order", "field": "number", "from": "number" }
       ]
     },
     {
@@ -415,7 +426,8 @@
           "labelAr": "آخر صيانة",
           "type": "date"
         }
-      ]
+      ],
+      "actions": ["new-device"]
     },
     {
       "id": "new-device",

@@ -888,7 +888,7 @@ try {
       }
       Write-Host $uiOutput
       $addonProof['addonsScreen'] = $uiOutput
-      $uiSummary = (($uiOutput -split "`n") | Where-Object { $_ -match 'PHASE |SCREEN PROOF|company id read from the screen|screens line after activation|order saved from the screen|add-on screen rows|All tests passed|Some tests failed|Exception|Expected:|on screen' } | ForEach-Object { $_.Trim() }) -join ' | '
+      $uiSummary = (($uiOutput -split "`n") | Where-Object { $_ -match 'PHASE |SCREEN PROOF|company id read from the screen|waiting for the add-on section|order saved from the screen|add-on screen rows|All tests passed|Some tests failed|Exception|Expected:|on screen' } | ForEach-Object { $_.Trim() }) -join ' | '
       # Recorded, not gating: this step drives the app's own window, and a test
       # that cannot find its way around the window is not a product failure. It
       # is written into the proof report with its full log either way, so nobody

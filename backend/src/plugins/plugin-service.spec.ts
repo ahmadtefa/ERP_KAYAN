@@ -298,6 +298,50 @@ describe('the add-on frame', () => {
     ]);
   });
 
+  it('sends the actions each list screen declares, so the shell can draw them as buttons', async () => {
+    const { service } = build();
+    await service.install(
+      packageFor(
+        manifestFor('manufacturing', {
+          screens: [
+            {
+              id: 'orders',
+              titleAr: 'أوامر التصنيع',
+              type: 'list',
+              endpoint: 'orders',
+              columns: [{ key: 'number', labelAr: 'الرقم' }],
+              actions: ['new-order'],
+              rowActions: [{ screen: 'change-status', field: 'number', from: 'number' }],
+            },
+            { id: 'new-order', titleAr: 'أمر جديد', type: 'form', endpoint: 'orders', fields: [{ key: 'qty', labelAr: 'الكمية', type: 'number' }] },
+            {
+              id: 'change-status',
+              titleAr: 'تغيير الحالة',
+              type: 'form',
+              endpoint: 'orders',
+              fields: [{ key: 'number', labelAr: 'الرقم', type: 'text' }],
+            },
+          ],
+        }),
+      ),
+      'owner',
+    );
+    await service.activate(
+      'manufacturing',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+
+    const screens = await service.screensForCompany('company-a');
+    expect(screens[0].actions).toEqual(['new-order']);
+    expect(screens[0].rowActions).toEqual([
+      { screen: 'change-status', field: 'number', from: 'number' },
+    ]);
+    // A form declares no actions of its own: it is one.
+    expect(screens[1].actions).toBeUndefined();
+  });
+
   it('refuses to activate a pack whose requirement is not enabled for the same company', async () => {
     const { service } = build();
     await service.install(packageFor(manifestFor('manufacturing')), 'owner');

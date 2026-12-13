@@ -2,7 +2,7 @@
   "id": "manufacturing",
   "nameAr": "التصنيع",
   "nameEn": "Manufacturing",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -42,7 +42,8 @@
         { "key": "itemName", "labelAr": "الصنف النهائي" },
         { "key": "components", "labelAr": "عدد المكونات", "type": "number" },
         { "key": "notes", "labelAr": "ملاحظات" }
-      ]
+      ],
+      "actions": ["recipe-set", "recipe-line"]
     },
     {
       "id": "recipe-set",
@@ -109,7 +110,8 @@
         { "key": "issueDocument", "labelAr": "صرف المواد" },
         { "key": "receiptDocument", "labelAr": "إضافة الإنتاج" },
         { "key": "wasteDocument", "labelAr": "حركة الهالك" }
-      ]
+      ],
+      "actions": ["produce"]
     }
   ]
 }

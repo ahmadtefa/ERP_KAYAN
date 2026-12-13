@@ -53,6 +53,10 @@ export interface PluginScreenForShell {
   permission: string | null;
   columns?: unknown;
   fields?: unknown;
+  /** Form screens this list screen opens as buttons, by id. */
+  actions?: string[];
+  /** Form screens this list screen opens from a row, carrying the row's value. */
+  rowActions?: { screen: string; field: string; from: string }[];
 }
 
 /**
@@ -385,6 +389,8 @@ export class PluginService implements OnModuleInit {
           permission: screen.permission ?? null,
           columns: screen.columns,
           fields: screen.fields,
+          actions: screen.actions,
+          rowActions: screen.rowActions,
         });
       }
     }
