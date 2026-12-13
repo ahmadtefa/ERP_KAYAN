@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -87,7 +87,8 @@
           "key": "notes",
           "labelAr": "ملاحظات"
         }
-      ]
+      ],
+      "actions": ["new-land"]
     },
     {
       "id": "new-land",
@@ -188,6 +189,11 @@
           "labelAr": "تكلفة الوحدة المحصودة",
           "type": "money"
         }
+      ],
+      "actions": ["new-cycle"],
+      "rowActions": [
+        { "screen": "add-expense", "field": "cycleNumber", "from": "number" },
+        { "screen": "harvest", "field": "cycleNumber", "from": "number" }
       ]
     },
     {
@@ -319,7 +325,8 @@
           "labelAr": "المبلغ",
           "type": "money"
         }
-      ]
+      ],
+      "actions": ["add-expense"]
     },
     {
       "id": "harvest",
@@ -376,7 +383,8 @@
           "key": "stockDocument",
           "labelAr": "مستند المخزن"
         }
-      ]
+      ],
+      "actions": ["harvest"]
     },
     {
       "id": "report-cycles",
@@ -470,7 +478,8 @@
           "key": "otherAccount",
           "labelAr": "حساب أخرى"
         }
-      ]
+      ],
+      "actions": ["settings-save"]
     },
     {
       "id": "settings-save",

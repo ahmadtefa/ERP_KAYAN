@@ -149,7 +149,9 @@ void main() {
     expect(find.textContaining('Maintenance (maintenance)'), findsWidgets);
     expect(find.textContaining('Version: 1.0.0'), findsOneWidget);
     expect(find.textContaining('Not enabled for this company'), findsOneWidget);
-    expect(find.textContaining('Screens open to this company: 0'), findsOneWidget);
+    // The screens themselves are the menu's job now: this screen turns the
+    // add-on on and does not draw a button per screen.
+    expect(find.byType(ActionChip), findsNothing);
     // (4) the key box and the button exist before anything is pressed
     expect(find.widgetWithText(TextField, 'Add-on key'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Activate'), findsOneWidget);
@@ -175,7 +177,11 @@ void main() {
     // offered by the program for this company.
     expect(find.textContaining('The add-on maintenance is now enabled'), findsOneWidget);
     expect(find.textContaining('Enabled for this company'), findsOneWidget);
-    expect(find.textContaining('Screens open to this company: 17'), findsOneWidget);
+    // And it says where the work now lives, in the add-on's own name.
+    expect(
+      find.textContaining('The add-on’s screens are in the sidebar under “Maintenance”'),
+      findsOneWidget,
+    );
     // The key box is emptied so the key does not sit on screen.
     expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Add-on key')).controller!.text, '');
     // Turning it off is offered once it is on.
@@ -196,7 +202,6 @@ void main() {
     // (4) the refusal, in the server's own words, including how to fix it.
     expect(find.text(_AddonsApi.refusal), findsOneWidget);
     expect(find.textContaining('Not enabled for this company'), findsOneWidget);
-    expect(find.textContaining('Screens open to this company: 0'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Turn off'), findsNothing);
     // The key stays in the box so it can be corrected rather than retyped.
     expect(
@@ -246,7 +251,7 @@ void main() {
     expect(find.widgetWithText(SelectableText, _AddonsApi.company), findsOneWidget);
   });
 
-  testWidgets('a screen on the card opens the add-on screen itself', (tester) async {
+  testWidgets('the add-ons screen draws no screen buttons, and a screen opens on its own address', (tester) async {
     final api = _AddonsApi();
     api.enabled = true;
     tester.view.physicalSize = const Size(1500, 2000);
@@ -282,15 +287,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final chip = find.byType(ActionChip).first;
-    expect(chip, findsOneWidget, reason: 'every screen the program offers is a button');
-    await tester.ensureVisible(chip);
-    await tester.tap(chip);
+    // An enabled add-on offers seventeen screens, and none of them is a button
+    // on this screen: the menu carries them under the add-on's name.
+    expect(find.byType(ActionChip), findsNothing);
+
+    router.go('/addons/maintenance/screen-0');
     await tester.pumpAndSettle();
 
     expect(find.byType(PluginScreenPage), findsOneWidget);
     expect(find.byType(AddonsScreen), findsNothing);
-    expect(router.state.uri.path, startsWith('/addons/maintenance/'));
+    expect(router.state.uri.path, '/addons/maintenance/screen-0');
   });
 
   testWidgets('an address for a screen the company does not have goes back with the reason', (tester) async {

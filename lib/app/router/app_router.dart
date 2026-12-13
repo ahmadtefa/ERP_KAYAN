@@ -261,6 +261,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               pluginId: plugin,
               screenId: screen,
               navigationKey: state.pageKey,
+              // A form opened from a row carries that row's value in the
+              // address, so the number is filled rather than retyped.
+              initial: state.uri.queryParameters,
             ),
           );
         },

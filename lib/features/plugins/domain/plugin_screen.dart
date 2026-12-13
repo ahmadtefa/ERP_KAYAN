@@ -102,6 +102,31 @@ class PluginField {
   }
 }
 
+/// One row action a list screen declares: the form to open, and which of the
+/// row's own columns fills which of that form's fields.
+class PluginRowAction {
+  const PluginRowAction({
+    required this.screenId,
+    required this.field,
+    required this.from,
+  });
+
+  /// The form screen's id, inside the same add-on.
+  final String screenId;
+
+  /// The field of that form to fill.
+  final String field;
+
+  /// The column of the list screen the value is read from.
+  final String from;
+
+  factory PluginRowAction.fromJson(Map<String, dynamic> json) => PluginRowAction(
+    screenId: '${json['screen'] ?? ''}',
+    field: '${json['field'] ?? ''}',
+    from: '${json['from'] ?? ''}',
+  );
+}
+
 class PluginScreen {
   const PluginScreen({
     required this.pluginId,
@@ -113,6 +138,8 @@ class PluginScreen {
     this.permission,
     this.columns = const [],
     this.fields = const [],
+    this.actions = const [],
+    this.rowActions = const [],
   });
 
   final String pluginId;
@@ -130,6 +157,16 @@ class PluginScreen {
   final List<PluginColumn> columns;
   final List<PluginField> fields;
 
+  /// The form screens this list screen opens as buttons above its table.
+  ///
+  /// A form is an action, not a destination: it belongs to the screen that
+  /// starts it. An add-on that declares none keeps its forms in one commands
+  /// menu, so a package written before this existed still works.
+  final List<String> actions;
+
+  /// The form screens this list screen opens from a single row.
+  final List<PluginRowAction> rowActions;
+
   /// Where the shell opens this screen. Both parts are manifest identifiers,
   /// validated by the server as `[a-z0-9_-]` only, so the route is safe to
   /// build as a path.
@@ -138,6 +175,8 @@ class PluginScreen {
   factory PluginScreen.fromJson(Map<String, dynamic> json) {
     final rawColumns = json['columns'];
     final rawFields = json['fields'];
+    final rawActions = json['actions'];
+    final rawRowActions = json['rowActions'];
     return PluginScreen(
       pluginId: '${json['pluginId'] ?? ''}',
       pluginNameAr: '${json['pluginNameAr'] ?? json['pluginId'] ?? ''}',
@@ -158,6 +197,18 @@ class PluginScreen {
           ? [
               for (final field in rawFields)
                 if (field is Map) PluginField.fromJson(Map<String, dynamic>.from(field)),
+            ]
+          : const [],
+      actions: rawActions is List
+          ? [
+              for (final action in rawActions)
+                if (action is String && action.isNotEmpty) action,
+            ]
+          : const [],
+      rowActions: rawRowActions is List
+          ? [
+              for (final action in rawRowActions)
+                if (action is Map) PluginRowAction.fromJson(Map<String, dynamic>.from(action)),
             ]
           : const [],
     );

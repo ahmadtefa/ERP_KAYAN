@@ -34,11 +34,17 @@ class AddonScreenGate extends ConsumerWidget {
     required this.pluginId,
     required this.screenId,
     this.navigationKey,
+    this.initial = const {},
   });
 
   final String pluginId;
   final String screenId;
   final Key? navigationKey;
+
+  /// Values carried by the address, used by a form opened from a row: the
+  /// order a part is issued against is already on the row, so the person does
+  /// not retype it.
+  final Map<String, String> initial;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,6 +65,7 @@ class AddonScreenGate extends ConsumerWidget {
       pluginId: pluginId,
       screenId: screenId,
       navigationKey: navigationKey,
+      initial: initial,
     );
   }
 }
@@ -69,11 +76,13 @@ class PluginScreenPage extends ConsumerWidget {
     required this.pluginId,
     required this.screenId,
     this.navigationKey,
+    this.initial = const {},
   });
 
   final String pluginId;
   final String screenId;
   final Key? navigationKey;
+  final Map<String, String> initial;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -94,13 +103,17 @@ class PluginScreenPage extends ConsumerWidget {
         ),
       ),
       data: (all) {
-        final screen = all
-            .where((s) => s.pluginId == pluginId && s.id == screenId)
-            .firstOrNull;
+        // The add-on's own screens travel together: a list screen draws the
+        // actions it declared, and those actions are screens of the same
+        // add-on with their own titles and permissions.
+        final siblings = all
+            .where((s) => s.pluginId == pluginId)
+            .toList(growable: false);
+        final screen = siblings.where((s) => s.id == screenId).firstOrNull;
         if (screen == null) return _MissingScreen(pluginId: pluginId, navigationKey: navigationKey);
         return screen.type == PluginScreenType.form
-            ? _PluginFormScreen(screen: screen, navigationKey: navigationKey)
-            : _PluginListScreen(screen: screen, navigationKey: navigationKey);
+            ? _PluginFormScreen(screen: screen, navigationKey: navigationKey, initial: initial)
+            : _PluginListScreen(screen: screen, siblings: siblings, navigationKey: navigationKey);
       },
     );
   }
@@ -138,19 +151,29 @@ class _MissingScreen extends ConsumerWidget {
 
 /// A list screen: the columns the add-on declared, drawn with the core table.
 class _PluginListScreen extends ConsumerWidget {
-  const _PluginListScreen({required this.screen, this.navigationKey});
+  const _PluginListScreen({required this.screen, required this.siblings, this.navigationKey});
 
   final PluginScreen screen;
+
+  /// Every screen of the same add-on, so an action can be named and gated.
+  final List<PluginScreen> siblings;
   final Key? navigationKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = ref.watch(pluginRowsProvider(screen));
+    final user = ref.watch(currentUserProvider);
+    // A declared permission that the person does not hold hides the action
+    // rather than offering a form the server will refuse. The owner keeps
+    // every action: the server lets the owner through the same way.
+    bool can(String? permission) =>
+        permission == null || (user?.isSuperAdmin ?? false) || (user?.can(permission) ?? false);
     return ModuleScaffold(
       key: navigationKey,
       title: screen.titleAr,
       eyebrow: screen.pluginNameAr,
       actions: [
+        ..._actionButtons(context, can),
         IconButton(
           tooltip: context.l10n.refresh,
           onPressed: () => ref.invalidate(pluginRowsProvider(screen)),
@@ -164,10 +187,98 @@ class _PluginListScreen extends ConsumerWidget {
         data: (data) => RecordsTable(
           columns: _columnsFor(screen, data),
           rows: data,
+          actions: screen.rowActions.isEmpty ? null : (row) => _rowActions(context, row, can),
         ),
       ),
     );
   }
+
+  /// The buttons this screen declared, in the order the add-on listed them.
+  ///
+  /// A form is an action, not a destination: "أمر صيانة جديد" is a button on
+  /// the orders screen, not a menu entry of its own. An add-on that declares
+  /// no actions keeps one commands menu instead, so a package written before
+  /// this existed still reaches its forms.
+  List<Widget> _actionButtons(BuildContext context, bool Function(String?) can) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final byId = {for (final sibling in siblings) sibling.id: sibling};
+    final buttons = <Widget>[];
+    for (final id in screen.actions) {
+      final action = byId[id];
+      if (action == null || !can(action.permission)) continue;
+      buttons.add(
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
+          child: FilledButton.tonalIcon(
+            key: ValueKey('plugin-action-${action.id}'),
+            onPressed: () => context.go(action.route),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: Text(action.titleAr),
+          ),
+        ),
+      );
+    }
+    if (screen.actions.isEmpty && screen.rowActions.isEmpty) {
+      final forms = [
+        for (final sibling in siblings)
+          if (sibling.type == PluginScreenType.form && can(sibling.permission)) sibling,
+      ];
+      if (forms.isNotEmpty) {
+        buttons.add(
+          PopupMenuButton<String>(
+            key: const ValueKey('plugin-commands'),
+            tooltip: arabic ? 'أوامر الإضافة' : 'Add-on commands',
+            onSelected: (route) => context.go(route),
+            itemBuilder: (context) => [
+              for (final form in forms)
+                PopupMenuItem(value: form.route, child: Text(form.titleAr)),
+            ],
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
+              child: Chip(
+                avatar: const Icon(Icons.bolt_outlined, size: 16),
+                label: Text(arabic ? 'أوامر الإضافة' : 'Add-on commands'),
+              ),
+            ),
+          ),
+        );
+      }
+    }
+    return buttons;
+  }
+
+  /// One menu per row: the actions that belong to that record, with its own
+  /// value carried into the form.
+  List<Widget> _rowActions(BuildContext context, Json row, bool Function(String?) can) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final byId = {for (final sibling in siblings) sibling.id: sibling};
+    final entries = <PopupMenuEntry<String>>[];
+    for (final action in screen.rowActions) {
+      final target = byId[action.screenId];
+      if (target == null || !can(target.permission)) continue;
+      final raw = row[action.from];
+      final value = raw == null ? '' : '$raw';
+      final route = value.isEmpty
+          ? target.route
+          : '${target.route}?${Uri(queryParameters: {action.field: value}).query}';
+      entries.add(PopupMenuItem(value: route, child: Text(target.titleAr)));
+    }
+    if (entries.isEmpty) return const [];
+    return [
+      PopupMenuButton<String>(
+        key: ValueKey('plugin-row-actions-${row[actionKeyOf(screen)] ?? entries.length}'),
+        tooltip: arabic ? 'إجراءات' : 'Actions',
+        icon: const Icon(Icons.more_horiz, size: 18),
+        onSelected: (route) => context.go(route),
+        itemBuilder: (context) => entries,
+      ),
+    ];
+  }
+
+  /// The column a row is identified by on screen, for a stable key. The first
+  /// declared column is the record's own name - the number, the code.
+  String actionKeyOf(PluginScreen screen) =>
+      screen.columns.isEmpty ? 'id' : screen.columns.first.key;
 
   /// The declared columns, or — for an add-on that returned rows without
   /// declaring them — the keys of the first row, so the screen still shows the
@@ -193,10 +304,13 @@ class _PluginListScreen extends ConsumerWidget {
 
 /// A form screen: the fields the add-on declared, sent to its endpoint.
 class _PluginFormScreen extends ConsumerStatefulWidget {
-  const _PluginFormScreen({required this.screen, this.navigationKey});
+  const _PluginFormScreen({required this.screen, this.navigationKey, this.initial = const {}});
 
   final PluginScreen screen;
   final Key? navigationKey;
+
+  /// Values carried by the address when the form was opened from a row.
+  final Map<String, String> initial;
 
   @override
   ConsumerState<_PluginFormScreen> createState() => _PluginFormScreenState();
@@ -220,6 +334,25 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         _values[field.key] = field.type == 'checkbox' ? false : null;
       } else {
         _controllers[field.key] = TextEditingController();
+      }
+    }
+    // A form opened from a row arrives with the row's own value, so the order
+    // number the person is looking at is already in the form.
+    for (final field in widget.screen.fields) {
+      final seed = widget.initial[field.key];
+      if (seed == null || seed.isEmpty) continue;
+      switch (field.type) {
+        case 'checkbox':
+          _values[field.key] = seed == 'true' || seed == '1';
+        case 'select':
+          // Only a value the add-on declared may seed a dropdown: anything
+          // else would be a choice the form cannot draw.
+          if (field.options.any((option) => option.value == seed)) _values[field.key] = seed;
+        case 'item':
+        case 'customer':
+          _values[field.key] = seed;
+        default:
+          _controllers[field.key]?.text = seed;
       }
     }
   }
