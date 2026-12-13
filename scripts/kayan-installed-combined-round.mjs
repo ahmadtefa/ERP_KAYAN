@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+// Destructive, synthetic proof for the disposable installed-Setup runner only.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
+
+const api = new URL(process.env.KAYAN_API_BASE ?? 'about:blank');
+assert(process.env.KAYAN_DISPOSABLE_INSTALLED_PROOF === '1' && api.protocol === 'http:' && api.hostname === '127.0.0.1', 'Use only the disposable installed proof server');
+const username = process.env.KAYAN_USERNAME;
+const password = process.env.KAYAN_PASSWORD;
+const keyHome = process.env.KAYAN_PROOF_KEY_HOME;
+const licenceId = process.env.KAYAN_PROOF_LICENCE;
+assert(username && password && keyHome && licenceId, 'Missing disposable proof credentials');
+const today = new Date().toISOString().slice(0, 10);
+const from = `${today.slice(0, 4)}-01-01`;
+const stamp = randomUUID().slice(0, 8).toUpperCase();
+const rows = (r) => Array.isArray(r) ? r : (r?.items ?? r?.rows ?? []);
+const fixed = (v) => Number(v).toFixed(4);
+const sameMoney = (actual, expected, label) => assert.equal(fixed(actual), fixed(expected), label);
+const log = (label, data) => console.log(`INSTALLED_PROOF_PASS ${label} ${JSON.stringify(data)}`);
+
+async function call(method, path, token, body, statuses = [200, 201], returnRaw = false) {
+  const multipart = body instanceof FormData;
+  const res = await fetch(`${api.href.replace(/\/$/, '')}${path}`, {
+    method, redirect: 'error', signal: AbortSignal.timeout(160_000),
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? (multipart ? body : JSON.stringify(body)) : undefined,
+  });
+  const raw = await res.text();
+  let data;
+  try { data = JSON.parse(raw); } catch { data = null; }
+  if (!statuses.includes(res.status)) throw new Error(`${method} ${path} HTTP ${res.status}: ${data?.code ?? ''} ${String(data?.detail ?? data?.message ?? '').slice(0, 450)}`);
+  return returnRaw ? raw : data;
+}
+function key(prefix, ...args) {
+  const output = execFileSync(process.execPath, [resolve('tools/license-generator/kayan-license.mjs'), 'issue', ...args, '--home', keyHome], { encoding: 'utf8' });
+  const line = output.split(/\r?\n/).find((s) => prefix.test(s));
+  assert(line, `Test key generator returned no ${args[0]} key`);
+  return line.trim();
+}
+
+let stage = 'sign-in';
+try {
+  const login = await call('POST', '/auth/login', undefined, { username, password });
+  const a = login.accessToken;
+  const get = (path) => call('GET', path, a);
+  const post = (path, body) => call('POST', path, a, body);
+  const company = await get('/company/profile');
+  const companyId = company.id;
+  assert(companyId, 'Company profile did not identify the installed company');
+  const wh = rows(await get('/inventory/warehouses')).find((w) => w.isDefault);
+  assert(wh?.id, 'No default warehouse on the disposable company');
+  const newItem = (suffix) => post('/inventory/items', {
+    code: `${suffix}-${stamp}`, nameEn: `${suffix} ${stamp}`, nameAr: `اختبار ${suffix} ${stamp}`,
+    unit: 'قطعة', isStockTracked: true, salePrice: '10', purchasePrice: '5',
+  });
+  const party = (kind, suffix) => post(`/parties/${kind}`, { code: `${suffix}-${stamp}`, nameEn: `${suffix} ${stamp}`, nameAr: `اختبار ${suffix} ${stamp}` });
+  const invoice = async (kind, body) => {
+    const draft = await post(`/${kind}/invoices`, { invoiceDate: today, warehouseId: wh.id, ...body });
+    await post(`/${kind}/invoices/${draft.id}/post`);
+    return get(`/${kind}/invoices/${draft.id}`);
+  };
+  const trial = () => get(`/reports/trial-balance?from=${from}&to=${today}`);
+  const accountTotals = (lines, code) => lines.filter((l) => (l.accountCode ?? l.code) === lookup(code)?.code).reduce((sum, l) => [sum[0] + Number(l.debit), sum[1] + Number(l.credit)], [0, 0]);
+  const valuation = async (item) => {
+    const found = rows(await get('/inventory/reports/valuation')).filter((r) => r.itemId === item.id || r.itemCode === item.code);
+    return found.reduce((v, r) => [v[0] + Number(r.quantity), v[1] + Number(r.value ?? r.totalValue ?? r.stockValue)], [0, 0]);
+  };
+
+  stage = 'cash fixture';
+  const accounts = rows(await get('/accounting/chart-of-accounts'));
+  const modern = { '1101': '01010101', '1103': '01010201', '1104': '01010301', '1105': '01010401', '2101': '02010101', '2103': '02010301', '3101': '03010101', '4101': '04010101' };
+  const lookup = (code) => accounts.find((r) => (r.code === code || r.code === modern[code]) && r.isPostable);
+  const account = (code) => {
+    const found = lookup(code);
+    assert(found?.id, `Missing starter ledger account ${code}`);
+    return found.id;
+  };
+  const cash = rows(await get('/cash/accounts')).find((r) => r.accountId === account('1101')) ?? await post('/cash/accounts', {
+    code: `BOX-${stamp}`, nameEn: 'Installed proof cash box', nameAr: 'خزنة الاختبار', kind: 'CASH', accountId: account('1101'),
+  });
+  const opening = await post('/accounting/journal-entries', {
+    entryDate: today, description: 'Installed cash proof opening',
+    lines: [{ accountId: account('1101'), debit: '1000' }, { accountId: account('3101'), credit: '1000' }],
+  });
+  await post(`/accounting/journal-entries/${opening.id}/post`);
+  const customer = await party('customers', 'BUYER');
+  const supplier = await party('suppliers', 'SUP');
+  const raw = await newItem('RAW');
+  const proveCash = async (kind, counterparty, body, total, otherSides, partyCode, cashDebit, cashCredit) => {
+    const before = await trial();
+    const doc = await invoice(kind, { ...body, isCash: true, cashAccountId: cash.id });
+    assert.equal(doc.status, 'posted');
+    sameMoney(doc.paidAmount, total, 'invoice paid in full');
+    assert.equal(doc.cashAccountId, cash.id);
+    const entry = await get(`/accounting/journal-entries/${doc.journalEntryId}`);
+    const expectSides = (code, debit, credit) => {
+      const [d, c] = accountTotals(entry.lines, code);
+      sameMoney(d, debit, `${code} debit`); sameMoney(c, credit, `${code} credit`);
+    };
+    expectSides(partyCode, total, total);
+    expectSides('1101', cashDebit, cashCredit);
+    for (const side of otherSides) expectSides(...side);
+    const dr = entry.lines.reduce((n, l) => n + Number(l.debit), 0);
+    const cr = entry.lines.reduce((n, l) => n + Number(l.credit), 0);
+    sameMoney(dr, cr, 'invoice journal must balance');
+    const after = await trial();
+    sameMoney(after.totals.difference, 0, 'trial balance after posting');
+    for (const [code, debit, credit] of [[partyCode, total, total], ['1101', cashDebit, cashCredit]]) {
+      const [bd, bc] = accountTotals(before.rows, code);
+      const [ad, ac] = accountTotals(after.rows, code);
+      sameMoney(ad - bd, debit, `${code} trial debit delta`);
+      sameMoney(ac - bc, credit, `${code} trial credit delta`);
+    }
+    const statement = await get(`/parties/${counterparty}/statement/${body.customerId ?? body.supplierId}?to=${today}`);
+    assert(rows(statement).length > 0, 'Statement must contain posted activity');
+    sameMoney(statement.closingBalance, 0, 'party statement closes at zero');
+    log(kind === 'sales' ? 'cash_sale' : 'cash_purchase', { invoice: doc.invoiceNumber, journal: entry.entryNumber, paid: fixed(total), debit: fixed(dr), credit: fixed(cr), difference: after.totals.difference, statementClosing: statement.closingBalance });
+  };
+  stage = 'cash purchase';
+  await proveCash('purchases', 'suppliers', { supplierId: supplier.id, lines: [{ itemId: raw.id, quantity: '40', unitPrice: '5', taxRate: '14' }] }, 228, [['1104', 200, 0], ['1105', 28, 0]], '2101', 0, 228);
+  stage = 'cash sale';
+  await proveCash('sales', 'customers', { customerId: customer.id, lines: [{ itemId: raw.id, quantity: '4', unitPrice: '10', taxRate: '14' }] }, 45.6, [['4101', 0, 40], ['2103', 0, 5.6]], '1103', 45.6, 0);
+
+  stage = 'activate manufacturing and agriculture';
+  for (const plugin of ['manufacturing', 'agriculture']) {
+    await post(`/plugins/${plugin}/activate`, { companyId, key: key(/^KYNP1\./, 'plugin', '--plugin', plugin, '--company', companyId) });
+  }
+  const plugin = (name, method, path, body) => call(method, `/plugins/${name}/${path}`, a, body);
+  const mfg = (path, body) => plugin('manufacturing', 'POST', path, body);
+  const agri = (path, body) => plugin('agriculture', 'POST', path, body);
+  stage = 'manufacturing: recipe, raw issue, receipt, scrap and cost';
+  const finished = await newItem('FIN');
+  await mfg('recipes', { itemId: finished.id, notes: 'Installed proof recipe' });
+  await mfg('recipes/lines', { itemId: finished.id, componentItemId: raw.id, qtyPerUnit: '2' });
+  const [rawBefore, rawValueBefore] = await valuation(raw);
+  const production = (await mfg('productions', { itemId: finished.id, goodQty: '8', wasteQty: '2', productionDate: today })).item;
+  assert(production.issueDocument && production.receiptDocument && production.wasteDocument, 'Three posted stock document numbers required');
+  const [rawAfter, rawValueAfter] = await valuation(raw);
+  const [finishedQty, finishedValue] = await valuation(finished);
+  sameMoney(rawBefore - rawAfter, 20, 'raw stock issued');
+  sameMoney(rawValueBefore - rawValueAfter, 100, 'raw stock value issued');
+  sameMoney(finishedQty, 8, 'finished stock after two scrap');
+  sameMoney(finishedValue, 100, 'finished inventory value');
+  sameMoney(production.materialCost, 100, 'material cost');
+  sameMoney(production.unitCost, 12.5, 'unit cost');
+  log('production', { number: production.number, rawOut: 20, good: finishedQty, scrap: 2, value: finishedValue, unitCost: production.unitCost, issue: production.issueDocument, receipt: production.receiptDocument, waste: production.wasteDocument });
+
+  stage = 'agriculture: land, cycle, expense and harvest';
+  const crop = await newItem('CROP');
+  const landName = `أرض الإثبات ${stamp}`;
+  await agri('lands', { nameAr: landName, area: '12.5', areaUnit: 'فدان' });
+  const cycle = (await agri('cycles', { landName, cropItemId: crop.id, plantedOn: today })).item;
+  await agri('cycles/expenses', { cycleNumber: cycle.number, kind: 'LABOR', description: 'عمالة', amount: '120', expenseDate: today });
+  const harvest = (await agri('cycles/harvests', { cycleNumber: cycle.number, quantity: '30', harvestDate: today })).item;
+  assert(harvest.stockDocument, 'Harvest did not leave a stock document');
+  sameMoney(harvest.unitCost, 4, 'farm expense per harvested unit');
+  const [cropQty] = await valuation(crop);
+  sameMoney(cropQty, 30, 'crop stock quantity');
+  const cycleReport = rows(await plugin('agriculture', 'GET', 'reports/cycles')).find((r) => r.number === cycle.number);
+  sameMoney(cycleReport?.totalCost, 120, 'cycle expense total');
+  log('agriculture', { cycle: cycle.number, stockDocument: harvest.stockDocument, cropQty, expense: cycleReport.totalCost, unitCost: harvest.unitCost });
+
+  stage = 'company isolation: licensed second company without add-ons';
+  const request = await get('/license/request-code');
+  await post('/license/company', { key: key(/^KYN[0-9]\./, 'company', '--licence', licenceId, '--request', request.code) });
+  const companyBCode = `PROOF-${stamp}`;
+  const createdB = await post('/companies', { companyCode: companyBCode, companyNameEn: 'Disposable proof company B', companyNameAr: 'شركة الاختبار الثانية', adminUsername: username, adminPassword: password, seedChartOfAccounts: true });
+  assert(createdB.companyId && createdB.companyId !== companyId);
+  const b = (await call('POST', '/auth/login', undefined, { username, password, companyCode: companyBCode })).accessToken;
+  const screensA = rows(await get('/plugins/screens'));
+  const screensB = rows(await call('GET', '/plugins/screens', b));
+  for (const id of ['manufacturing', 'agriculture']) {
+    assert(screensA.some((r) => r.pluginId === id), `Company A is missing ${id} screens`);
+    assert(!screensB.some((r) => r.pluginId === id), `Company B leaked ${id} screens`);
+    const denied = await call('GET', `/plugins/${id}/${id === 'manufacturing' ? 'recipes' : 'lands'}`, b, undefined, [403]);
+    assert.equal(denied.code, 'PLUGIN_NOT_ENABLED');
+  }
+  log('company_isolation', { a: companyId, b: createdB.companyId, visibleA: screensA.length, visibleB: screensB.length, blockedRoutes: 2 });
+
+  stage = 'backup and restore company A with add-on data without touching B';
+  const marker = await call('POST', '/inventory/items', b, { code: `B-${stamp}`, nameAr: 'صنف الشركة الثانية', nameEn: 'Company B sentinel', unit: 'قطعة', isStockTracked: true });
+  await post('/plugins/agriculture/activate', { companyId: createdB.companyId, key: key(/^KYNP1\./, 'plugin', '--plugin', 'agriculture', '--company', createdB.companyId) });
+  const bLandName = `أرض الشركة الثانية ${stamp}`;
+  await call('POST', '/plugins/agriculture/lands', b, { nameAr: bLandName, area: '2', areaUnit: 'فدان' });
+  const landForB = (token) => call('GET', '/plugins/agriculture/lands', token).then((res) => rows(res).find((r) => r.nameAr === bLandName));
+  const bLand = await landForB(b);
+  assert(bLand, 'Company B needs a real add-on row to guard against cross-company restore');
+  const backupRaw = await call('GET', '/backup/download', a, undefined, [200], true);
+  const backup = JSON.parse(backupRaw);
+  assert.equal(backup.companyId, companyId);
+  assert(!backup.rawTables?.['plugin_agriculture.lands_all']?.some((r) => r.name_ar === bLandName), 'Company backup leaked B land');
+  const savedLand = backup.rawTables?.['plugin_agriculture.lands_all']?.find((r) => r.name_ar === landName);
+  assert(savedLand?.id, 'Company archive omitted its agriculture data');
+  assert(backup.rawTables?.['plugin_manufacturing.productions_all']?.length > 0, 'Company archive omitted its production data');
+  const extraLand = `بعد النسخة ${stamp}`;
+  await agri('lands', { nameAr: extraLand, area: '1', areaUnit: 'فدان' });
+  assert(rows(await plugin('agriculture', 'GET', 'lands')).some((r) => r.nameAr === extraLand), 'Post-backup change did not land');
+  const upload = (file) => {
+    const form = new FormData();
+    form.append('file', new Blob([file], { type: 'application/json' }), 'company-proof.json');
+    return form;
+  };
+  // A dotted name does not grant access to an arbitrary schema. Reject both
+  // names before replacing any data, even if the row manifest is consistent.
+  for (const badName of ['public.lands_all', 'plugin_agriculture.extra.lands_all']) {
+    const badFile = { ...backup, rawTables: { ...backup.rawTables, [badName]: [savedLand] } };
+    const refusal = await call('POST', '/backup/restore?replace=true', a, upload(JSON.stringify(badFile)), [400]);
+    assert.equal(refusal.code, 'BACKUP_FILE_INVALID', `Unexpected handling of ${badName}`);
+    assert(rows(await plugin('agriculture', 'GET', 'lands')).some((r) => r.nameAr === extraLand), 'Invalid restore changed company A');
+  }
+  await call('POST', '/backup/restore?replace=true', a, upload(backupRaw));
+  const companyACode = backup.companyCode;
+  const aAfter = (await call('POST', '/auth/login', undefined, { username, password, companyCode: companyACode })).accessToken;
+  const bAfter = (await call('POST', '/auth/login', undefined, { username, password, companyCode: companyBCode })).accessToken;
+  const landAfter = rows(await call('GET', '/plugins/agriculture/lands', aAfter));
+  assert(landAfter.some((r) => r.nameAr === landName), 'Saved land not restored');
+  const restoredBackup = await call('GET', '/backup/download', aAfter);
+  // The table-level values, not only the visible labels, must round-trip.
+  // Number series may intentionally be advanced by the restore to avoid reuse.
+  for (const table of ['plugin_agriculture.lands_all', 'plugin_agriculture.cycles_all', 'plugin_agriculture.cycle_expenses_all', 'plugin_agriculture.cycle_harvests_all', 'plugin_manufacturing.productions_all']) {
+    const order = (data) => [...data].sort((x, y) => String(x.id).localeCompare(String(y.id)));
+    assert.deepEqual(order(restoredBackup.rawTables[table]), order(backup.rawTables[table]), `Restore changed ${table}`);
+  }
+  assert(!landAfter.some((r) => r.nameAr === extraLand), 'Restore did not remove the post-backup change');
+  const restoredProduction = rows(await call('GET', '/plugins/manufacturing/productions', aAfter));
+  assert(restoredProduction.some((r) => r.number === production.number && fixed(r.unitCost) === '12.5000'), 'Production not restored');
+  const unchanged = await call('GET', `/inventory/items/${marker.id}`, bAfter);
+  assert.equal(unchanged.id, marker.id); assert.equal(unchanged.code, marker.code); assert.equal(unchanged.nameEn, marker.nameEn);
+  assert.deepEqual(await landForB(bAfter), bLand, 'Restoring A changed B add-on data');
+  log('backup_restore_isolation', { restoredLand: savedLand.id, restoredProduction: production.number, removedLaterLand: true, unchangedCompanyBItem: marker.id, unchangedCompanyBLand: true, invalidTableNamesRejected: 2 });
+} catch (error) {
+  console.error(`INSTALLED_PROOF_FAIL ${stage}: ${error.message}`);
+  process.exitCode = 1;
+}

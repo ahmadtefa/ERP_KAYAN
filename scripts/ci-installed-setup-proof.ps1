@@ -16,7 +16,8 @@ param(
   # The add-on's own Setup, when one was built beside the program's Setup. It is
   # installed after the program and before the program is ever opened, which is
   # the order a shop does it in.
-  [string]$AddonSetup = '',
+  [string[]]$AddonSetup = @(),
+  [switch]$RequireCombinedProof,
   # The private half of the throwaway key pair the build job minted for this run,
   # so this machine can be activated and the add-on routes can be reached. Empty
   # means no test key was handed over and the add-on steps cannot run.
@@ -230,20 +231,23 @@ try {
   # installed and before the program has been opened. It has to find the
   # installation on its own, leave its package where the program looks, and let
   # the program do the installing - an add-on is not a second installation.
-  if ($AddonSetup) {
-    $addonPath = (Resolve-Path -LiteralPath $AddonSetup).Path
+  $addonPackages = @()
+  foreach ($installer in $AddonSetup) {
+    $addonPath = (Resolve-Path -LiteralPath $installer).Path
     # Almarwa-Addon-manufacturing-1.0.0.exe carries manufacturing-1.0.0.kplugin
     $packageName = ([IO.Path]::GetFileNameWithoutExtension($addonPath) -replace '^Almarwa-Addon-', '') + '.kplugin'
     $inbox = Join-Path $env:APPDATA 'KAYAN-ERP\addons-inbox'
-    $addonLog = Join-Path $env:RUNNER_TEMP 'kayan-addon-setup.log'
+    $addonLog = Join-Path $env:RUNNER_TEMP ($packageName + '.setup.log')
+    $addonSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $addonPath).Hash.ToLowerInvariant()
+    $addonPackages += [ordered]@{ installer = [IO.Path]::GetFileName($addonPath); package = $packageName; sha256 = $addonSha; bytes = (Get-Item -LiteralPath $addonPath).Length }
     $a = Start-Process -FilePath $addonPath -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=$addonLog" -Wait -PassThru
-    Record 'the add-on Setup installs on a machine that already has the program' ($a.ExitCode -eq 0) "exit code $($a.ExitCode)"
+    Record 'the add-on Setup installs on a machine that already has the program' ($a.ExitCode -eq 0) "$packageName SHA256 $addonSha exit code $($a.ExitCode)"
     if ($a.ExitCode -ne 0) { throw "The add-on Setup exited with $($a.ExitCode)." }
     $packagePath = Join-Path $inbox $packageName
     Record 'the add-on Setup puts its package where the program looks for one' (Test-Path -LiteralPath $packagePath) "looked for $packagePath"
     if (-not (Test-Path -LiteralPath $packagePath)) { throw 'The add-on package did not reach the program inbox.' }
-    $proof['addonPackage'] = $packageName
   }
+  $proof['addonPackages'] = $addonPackages
 
   $started = Get-Date
   # The licence stop is put in the mode the program keeps for development before
@@ -465,8 +469,10 @@ try {
     # The program installs the package itself on its own start. The proof is the
     # program's own doing: the package has left the inbox, and the program's log
     # says which add-on it installed and how many migrations it applied.
-    $installedCopy = Join-Path $inbox 'installed' $packageName
-    Record 'the program installs the add-on package it was handed' (Test-Path -LiteralPath $installedCopy) "looked for $installedCopy"
+    foreach ($pack in $addonPackages) {
+      $installedCopy = Join-Path $inbox 'installed' $pack.package
+      Record 'the program installs the add-on package it was handed' (Test-Path -LiteralPath $installedCopy) "looked for $installedCopy"
+    }
     $programLog = Join-Path $env:APPDATA 'KAYAN-ERP\logs\backend.log'
     $programLogText = if (Test-Path -LiteralPath $programLog) { Get-Content -LiteralPath $programLog -Raw } else { '' }
     $saysIt = $programLogText -match 'installed from the add-on Setup package'
@@ -972,6 +978,38 @@ try {
     } catch { Write-Host "the plugin schemas could not be read after removal: $($_.Exception.Message)" }
     RecordAddon 'removing the add-on takes it out of the program and drops what it created' ($removed.ok -and ($after -notcontains 'feed-mill') -and "$schemaLeft" -eq '0') "removal answered $($removed.ok); still listed: $($after -join ', '); plugin schemas left: $schemaLeft"
     $addonProof['removal'] = @{ result = $removed; stillListed = $after; pluginSchemasLeft = $schemaLeft }
+
+    if ($RequireCombinedProof) {
+      if (-not $licence.activated) { throw 'The combined proof needs an activated disposable installation.' }
+      $proofEnv = @{
+        KAYAN_API_BASE = $api
+        KAYAN_USERNAME = 'admin'
+        KAYAN_PASSWORD = 'Shop@12345'
+        KAYAN_DISPOSABLE_INSTALLED_PROOF = '1'
+        KAYAN_PROOF_KEY_HOME = (Resolve-Path -LiteralPath $LicenceKeysDir).Path
+        KAYAN_PROOF_LICENCE = $licence.licenceId
+      }
+      $previous = @{}
+      try {
+        foreach ($name in $proofEnv.Keys) {
+          $previous[$name] = [Environment]::GetEnvironmentVariable($name)
+          [Environment]::SetEnvironmentVariable($name, $proofEnv[$name])
+        }
+        $combined = (& node scripts/kayan-installed-combined-round.mjs 2>&1 | Out-String)
+        $combinedExit = $LASTEXITCODE
+      } finally {
+        foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
+      }
+      Write-Host $combined
+      $proof['combinedScenario'] = $combined
+      foreach ($stage in @('cash_purchase', 'cash_sale', 'production', 'agriculture', 'company_isolation', 'backup_restore_isolation')) {
+        $evidence = @($combined -split "`n" | Where-Object { $_ -match "^INSTALLED_PROOF_PASS $stage " })
+        $note = if ($evidence.Count -eq 1) { $evidence[0].Trim() } else { "Missing evidence for $stage. $combined" }
+        Record "combined installed proof: $stage" ($evidence.Count -eq 1) $note
+      }
+      if ($combinedExit -ne 0) { Record 'the expanded installed proof exits successfully' $false "exit code $combinedExit" }
+    }
+
   } catch {
     RecordAddon 'the four add-on behaviours ran on the installed program' $false $_.Exception.Message
   }

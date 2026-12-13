@@ -17,6 +17,10 @@ on:
         description: 'Also build the Setup on a Windows runner, install it silently and check the database is UTF-8 and stores Arabic (CI only, no release)'
         type: boolean
         default: false
+      expanded_installed_proof:
+        description: 'Require the six combined business scenarios on the freshly built Windows Setup'
+        type: boolean
+        default: false
       proof_setup_run_id:
         description: 'Optional: prove a Setup built by an earlier run instead of building a new one (the run id that holds kayan-setup-<proof_sha>)'
         type: string
@@ -1967,9 +1971,17 @@ jobs:
           $parameters = @{ CandidateDir = 'candidate'; ExpectedSourceCommit = '${{ inputs.proof_sha || github.sha }}' }
           if (Test-Path -LiteralPath 'licence-keys/public-key.pem') { $parameters['LicenceKeysDir'] = 'licence-keys' }
           else { Write-Host 'no throwaway licence key beside this Setup: the add-on steps will be recorded as not proven' }
-          $addon = Get-ChildItem -LiteralPath 'candidate' -Filter 'Almarwa-Addon-*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($addon) { $parameters['AddonSetup'] = $addon.FullName }
-          else { Write-Host 'no add-on Setup beside this one: the add-on steps will be recorded as not proven' }
+          $addons = @(Get-ChildItem -LiteralPath 'candidate' -Filter 'Almarwa-Addon-*.exe' -File -ErrorAction SilentlyContinue)
+          if ('${{ inputs.expanded_installed_proof }}' -eq 'true') {
+            if ('${{ inputs.proof_setup_run_id }}') { throw 'Expanded proof requires a Setup built by this run.' }
+            if ($addons.Count -ne 3) { throw "Expected three add-on Setups, found $($addons.Count)." }
+            foreach ($id in @('maintenance', 'manufacturing', 'agriculture')) {
+              if (@($addons | Where-Object Name -Like "Almarwa-Addon-$id-*.exe").Count -ne 1) { throw "Expected one Setup for $id." }
+            }
+            if (-not $parameters['LicenceKeysDir']) { throw 'The combined proof needs the disposable signing keys.' }
+            $parameters['RequireCombinedProof'] = $true
+          }
+          if ($addons.Count -gt 0) { $parameters['AddonSetup'] = @($addons | ForEach-Object FullName) }
           ./scripts/ci-installed-setup-proof.ps1 @parameters
 
       - name: Upload the proof and the actual screens
