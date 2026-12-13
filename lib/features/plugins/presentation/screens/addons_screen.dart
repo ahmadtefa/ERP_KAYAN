@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/design_tokens.dart';
@@ -142,9 +143,20 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.addonsCopied)));
   }
 
+  /// A reason carried by the address, from a screen that could not open.
+  String? _routeNotice(BuildContext context) {
+    try {
+      return GoRouterState.of(context).uri.queryParameters['notice'];
+    } catch (_) {
+      // No router above this widget (a screen shown on its own): no notice.
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final cameBack = _routeNotice(context) == 'unavailable';
     final installedAsync = ref.watch(pluginAdminListProvider);
     final screensAsync = ref.watch(pluginScreensProvider);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
@@ -199,6 +211,9 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
               if (_notice != null) ...[
                 const SizedBox(height: AppSpacing.lg),
                 _MessageCard(text: _notice!.text, isError: _notice!.isError),
+              ] else if (cameBack) ...[
+                const SizedBox(height: AppSpacing.lg),
+                _MessageCard(text: l10n.addonsScreenUnavailable, isError: true),
               ],
               const SizedBox(height: AppSpacing.lg),
               _ScreensCard(screens: screens, isArabic: isArabic),
@@ -482,10 +497,13 @@ class _ScreensCard extends StatelessWidget {
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
                 children: [
+                  // Each screen opens the add-on's own page: this is how a shop
+                  // reaches what it just turned on.
                   for (final screen in screens)
-                    Chip(
+                    ActionChip(
                       avatar: const Icon(Icons.widgets_outlined, size: 16),
-                      label: Text(isArabic ? screen.titleAr : screen.titleAr),
+                      label: Text(screen.titleAr),
+                      onPressed: () => context.go('/addons/${screen.pluginId}/${screen.id}'),
                     ),
                 ],
               ),

@@ -71,7 +71,7 @@ class _NavItem {
 /// The menu is grouped by the job it belongs to, not alphabetically. Groups
 /// with no visible item disappear entirely, so a cashier never sees an empty
 /// "Accounting" heading.
-enum _NavGroup { overview, accounting, parties, inventory, sales, purchases, insights, administration }
+enum _NavGroup { overview, accounting, parties, inventory, sales, purchases, insights, addons, administration }
 
 
 /// Sub-headings inside an open section. Inventory has fourteen entries and
@@ -205,6 +205,7 @@ IconData _iconForGroup(_NavGroup group) => switch (group) {
   _NavGroup.sales => Icons.point_of_sale_rounded,
   _NavGroup.purchases => Icons.shopping_cart_rounded,
   _NavGroup.insights => Icons.insights_rounded,
+  _NavGroup.addons => Icons.extension_rounded,
   _NavGroup.administration => Icons.settings_rounded,
 };
 
@@ -216,6 +217,7 @@ SectionAccent _accentForGroup(_NavGroup group) => switch (group) {
   _NavGroup.sales => SectionAccents.sales,
   _NavGroup.purchases => SectionAccents.purchases,
   _NavGroup.insights => SectionAccents.insights,
+  _NavGroup.addons => SectionAccents.administration,
   _NavGroup.administration => SectionAccents.administration,
 };
 
@@ -868,16 +870,26 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         l10n.settings,
         group: _NavGroup.administration,
       ),
+      // Add-ons get a door of their own. Installing and turning one on is the
+      // owner's decision, so the entry is offered only to the owner and the
+      // server refuses everyone else the same way.
+      if (user?.isSuperAdmin ?? false)
+        _NavItem(
+          AppRoutes.addons,
+          Icons.extension_outlined,
+          l10n.addons,
+          group: _NavGroup.addons,
+        ),
     ];
     // While the session is still being restored there is no user yet. The
     // router sends a signed-out visitor to the login screen, so the menu is
     // never actually seen in this state; showing everything keeps the previous
     // behaviour instead of flashing an empty rail.
     if (user == null) return items;
-    // No add-ons anywhere in the program. The owner decided there is no
-    // add-ons screen and no add-ons menu: an addition is built into the
-    // program with its code in its own folder, so the menu carries no door to
-    // a screen that may be empty and no route opens one.
+    // An add-on is installed and turned on from its own screen under Add-ons;
+    // the screens it declares then open on /addons/<id>/<screen>. The menu
+    // carries one door to that screen, not a door per add-on: an add-on that is
+    // installed but off would otherwise sit in the menu and refuse to open.
     // A company running one of the narrower editions sees only the screens the
     // server keeps open for it; the rest of the menu would be refused anyway.
     final edition = ref.watch(editionModeProvider).value;
@@ -1008,6 +1020,7 @@ class _Sidebar extends StatelessWidget {
       _NavGroup.sales => arabic ? 'المبيعات' : 'Sales',
       _NavGroup.purchases => arabic ? 'المشتريات' : 'Purchasing',
       _NavGroup.insights => arabic ? 'التحليل' : 'Insights',
+      _NavGroup.addons => arabic ? 'الإضافات' : 'Add-ons',
       _NavGroup.administration => arabic ? 'الإدارة والبيانات' : 'Administration',
     };
   }

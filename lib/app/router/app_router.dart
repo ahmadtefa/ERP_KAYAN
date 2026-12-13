@@ -58,6 +58,7 @@ import '../../features/settings/presentation/screens/company_settings_screen.dar
 import '../../features/settings/presentation/screens/approval_policies_screen.dart';
 import '../../features/settings/presentation/providers/edition_provider.dart';
 import '../../features/plugins/presentation/screens/addons_screen.dart';
+import '../../features/plugins/presentation/screens/plugin_screen_page.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../shell/erp_shell.dart';
 
@@ -244,6 +245,25 @@ final routerProvider = Provider<GoRouter>((ref) {
             navigationKey: state.pageKey,
           ),
         ),
+      ),
+      // An add-on's own screen. The frame draws it; the add-on supplies no UI
+      // code, only the screen's name and the columns or fields it wants. The
+      // route carries both ids, so two add-ons can be open without colliding.
+      GoRoute(
+        path: '/addons/:plugin/:screen',
+        builder: (context, state) {
+          final plugin = state.pathParameters['plugin'] ?? '';
+          final screen = state.pathParameters['screen'] ?? '';
+          return ErpShell(
+            currentPath: '/addons/$plugin/$screen',
+            guardKey: state.pageKey,
+            child: AddonScreenGate(
+              pluginId: plugin,
+              screenId: screen,
+              navigationKey: state.pageKey,
+            ),
+          );
+        },
       ),
       for (final route in _shellRoutes)
         GoRoute(

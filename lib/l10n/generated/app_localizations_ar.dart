@@ -2836,4 +2836,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String addonsDeactivated(String plugin) {
     return 'الإضافة $plugin اتقفلت للشركة دي. بياناتها باقية زي ما هي.';
   }
+
+  @override
+  String get addonsScreenUnavailable =>
+      'الشاشة دي مش متاحة للشركة: الإضافة مش مفعّلة. الإصلاح: فعّل الإضافة من شاشة الإضافات.';
 }

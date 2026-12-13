@@ -5479,6 +5479,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The add-on {plugin} is now off for this company. Its data stays where it is.'**
   String addonsDeactivated(String plugin);
+
+  /// No description provided for @addonsScreenUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen.'**
+  String get addonsScreenUnavailable;
 }
 
 class _AppLocalizationsDelegate

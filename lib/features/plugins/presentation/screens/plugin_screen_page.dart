@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
+import '../../../../app/router/app_router.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/customer_picker_dialog.dart';
@@ -22,6 +24,45 @@ import '../providers/plugins_providers.dart';
 /// every core screen. Two add-ons can be open at once without colliding,
 /// because the route carries both the add-on and the screen (`/addons/<id>/<screen>`),
 /// and the data call goes to that add-on's own endpoint.
+/// The route's gate: an add-on's screen opens only when the program offers it
+/// to this company. A screen that is not on offer - the add-on is off, or the
+/// address names a screen that does not exist - sends the person back to the
+/// add-ons screen with the reason, instead of drawing an empty frame.
+class AddonScreenGate extends ConsumerWidget {
+  const AddonScreenGate({
+    super.key,
+    required this.pluginId,
+    required this.screenId,
+    this.navigationKey,
+  });
+
+  final String pluginId;
+  final String screenId;
+  final Key? navigationKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final screens = ref.watch(pluginScreensProvider);
+    final offered = screens.asData?.value;
+    if (offered != null &&
+        !offered.any((s) => s.pluginId == pluginId && s.id == screenId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        // The reason travels with the address, so the add-ons screen says it
+        // where the person lands rather than in a bar that may have nowhere to
+        // appear (this frame has no scaffold of its own).
+        context.go('${AppRoutes.addons}?notice=unavailable');
+      });
+      return const SizedBox.shrink();
+    }
+    return PluginScreenPage(
+      pluginId: pluginId,
+      screenId: screenId,
+      navigationKey: navigationKey,
+    );
+  }
+}
+
 class PluginScreenPage extends ConsumerWidget {
   const PluginScreenPage({
     super.key,

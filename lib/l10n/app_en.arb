@@ -920,5 +920,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "addonsScreenUnavailable": "This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen."
 }

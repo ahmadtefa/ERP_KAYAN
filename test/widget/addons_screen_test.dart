@@ -4,6 +4,7 @@ import 'package:erp_kayan/core/network/api_client.dart';
 import 'package:erp_kayan/features/auth/domain/entities/app_user.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:erp_kayan/features/plugins/presentation/screens/addons_screen.dart';
+import 'package:erp_kayan/features/plugins/presentation/screens/plugin_screen_page.dart';
 import 'package:erp_kayan/features/settings/presentation/screens/settings_screen.dart';
 import 'package:erp_kayan/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +53,11 @@ class _AddonsApi extends ApiClient {
             },
           ],
         },
+      ];
+    }
+    if (path.startsWith('/plugins/maintenance/')) {
+      return [
+        {'id': 'row-1', 'number': 'SP-2026-00001', 'status': 'OPEN'},
       ];
     }
     if (path == '/plugins/screens') {
@@ -238,6 +244,101 @@ void main() {
 
     expect(find.byType(AddonsScreen), findsOneWidget);
     expect(find.widgetWithText(SelectableText, _AddonsApi.company), findsOneWidget);
+  });
+
+  testWidgets('a screen on the card opens the add-on screen itself', (tester) async {
+    final api = _AddonsApi();
+    api.enabled = true;
+    tester.view.physicalSize = const Size(1500, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      initialLocation: '/settings/addons',
+      routes: [
+        GoRoute(path: '/settings/addons', builder: (_, _) => const AddonsScreen()),
+        GoRoute(
+          path: '/addons/:plugin/:screen',
+          builder: (_, state) => AddonScreenGate(
+            pluginId: state.pathParameters['plugin']!,
+            screenId: state.pathParameters['screen']!,
+          ),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          currentUserProvider.overrideWithValue(_user),
+        ],
+        child: MaterialApp.router(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final chip = find.byType(ActionChip).first;
+    expect(chip, findsOneWidget, reason: 'every screen the program offers is a button');
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PluginScreenPage), findsOneWidget);
+    expect(find.byType(AddonsScreen), findsNothing);
+    expect(router.state.uri.path, startsWith('/addons/maintenance/'));
+  });
+
+  testWidgets('an address for a screen the company does not have goes back with the reason', (tester) async {
+    final api = _AddonsApi();
+    tester.view.physicalSize = const Size(1500, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      initialLocation: '/settings/addons',
+      routes: [
+        GoRoute(path: '/settings/addons', builder: (_, _) => const AddonsScreen()),
+        GoRoute(
+          path: '/addons/:plugin/:screen',
+          builder: (_, state) => AddonScreenGate(
+            pluginId: state.pathParameters['plugin']!,
+            screenId: state.pathParameters['screen']!,
+          ),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          currentUserProvider.overrideWithValue(_user),
+        ],
+        child: MaterialApp.router(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    router.go('/addons/maintenance/no-such-screen');
+    await tester.pumpAndSettle();
+
+    // Back on the add-ons screen, with the reason on screen.
+    expect(find.byType(AddonsScreen), findsOneWidget);
+    expect(find.byType(PluginScreenPage), findsNothing);
+    expect(
+      find.textContaining('not available for this company'),
+      findsOneWidget,
+      reason: 'the person must be told why the screen did not open',
+    );
   });
 
   testWidgets('an empty key is refused on the screen without calling the server', (tester) async {

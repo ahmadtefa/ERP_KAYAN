@@ -2856,4 +2856,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String addonsDeactivated(String plugin) {
     return 'The add-on $plugin is now off for this company. Its data stays where it is.';
   }
+
+  @override
+  String get addonsScreenUnavailable =>
+      'This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen.';
 }
