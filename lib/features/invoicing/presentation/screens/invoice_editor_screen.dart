@@ -1596,6 +1596,7 @@ class _Header extends StatelessWidget {
                 const SizedBox(width: 16),
                 Expanded(
                   child: DropdownButtonFormField<String>(
+                    key: const ValueKey('invoice-party'),
                     initialValue: partyId,
                     decoration: InputDecoration(
                       errorText: errors['party'],
@@ -2063,6 +2064,7 @@ class _LinesTable extends StatelessWidget {
                           Expanded(
                             flex: 3,
                             child: DropdownButtonFormField<String>(
+                              key: ValueKey('line-cost-center-$index'),
                               initialValue: _costCenterChoice(
                                 costCenters,
                                 lines[index].costCenterId,

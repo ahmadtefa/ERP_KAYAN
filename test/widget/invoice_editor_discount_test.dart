@@ -119,8 +119,7 @@ void main() {
     await tester.tap(find.text('Open editor'));
     await tester.pumpAndSettle();
 
-    final dropdowns = find.byType(DropdownButtonFormField<String>);
-    await tester.tap(dropdowns.at(0));
+    await tester.tap(find.byKey(const ValueKey('invoice-party')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CUS-1 — Test customer').last);
     await tester.pumpAndSettle();
@@ -165,7 +164,11 @@ void main() {
     await tester.pump();
 
     // Line discount: 10 %.
-    await tester.tap(find.byKey(const ValueKey('line-discount-0')));
+    final lineDiscount = find.byKey(const ValueKey('line-discount-0'));
+    await tester.ensureVisible(lineDiscount);
+    await tester.pumpAndSettle();
+    expect(lineDiscount.hitTestable(), findsOneWidget);
+    await tester.tap(lineDiscount);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Percentage').last);
     await tester.pumpAndSettle();
@@ -268,8 +271,7 @@ void main() {
 
     await tester.tap(find.text('Open editor'));
     await tester.pumpAndSettle();
-    final dropdowns = find.byType(DropdownButtonFormField<String>);
-    await tester.tap(dropdowns.at(0));
+    await tester.tap(find.byKey(const ValueKey('invoice-party')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CUS-1 — Test customer').last);
     await tester.pumpAndSettle();

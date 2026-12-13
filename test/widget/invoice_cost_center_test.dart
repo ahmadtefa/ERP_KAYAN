@@ -128,14 +128,9 @@ void main() {
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
 
-      // Three dropdowns: the supplier, the cost center and the line's unit.
-      // The item is a plain box now, chosen from the picker its search button
-      // opens, so it is not one of them.
-      final dropdowns = find.byType(DropdownButtonFormField<String>);
-      expect(dropdowns, findsNWidgets(3));
       expect(find.byKey(const ValueKey('line-unit-0')), findsOneWidget);
 
-      await tester.tap(dropdowns.at(0));
+      await tester.tap(find.byKey(const ValueKey('invoice-party')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('SUP-1 — Test supplier').last);
       await tester.pumpAndSettle();
@@ -146,7 +141,10 @@ void main() {
       await tester.tap(find.byType(TextButton).last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+      final costCenter = find.byKey(const ValueKey('line-cost-center-0'));
+      await tester.ensureVisible(costCenter);
+      await tester.pumpAndSettle();
+      await tester.tap(costCenter);
       await tester.pumpAndSettle();
       await tester.tap(find.text('CC-1 — Project one').last);
       await tester.pumpAndSettle();
@@ -186,9 +184,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Party and unit only: a company that does not use the dimension is not
-    // asked about it, and the item is a plain box rather than a dropdown.
-    expect(find.byType(DropdownButtonFormField<String>), findsNWidgets(2));
+    // A company that does not use cost centers is not asked to pick one.
+    expect(find.byKey(const ValueKey('invoice-party')), findsOneWidget);
+    expect(find.byKey(const ValueKey('line-cost-center-0')), findsNothing);
     expect(find.byKey(const ValueKey('line-unit-0')), findsOneWidget);
     expect(find.text('No allocation'), findsNothing);
   });

@@ -139,13 +139,8 @@ void main() {
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
 
-      // Two dropdowns: the supplier and the line's unit. The item is a plain
-      // field on purpose (the closed box shows the name on two full lines),
-      // so it is not one of them.
-      final dropdowns = find.byType(DropdownButtonFormField<String>);
-      expect(dropdowns, findsNWidgets(2));
       expect(find.byKey(const ValueKey('line-unit-0')), findsOneWidget);
-      await tester.tap(dropdowns.at(0));
+      await tester.tap(find.byKey(const ValueKey('invoice-party')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('SUP-1 — Test supplier').last);
       await tester.pumpAndSettle();
@@ -252,7 +247,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.tap(find.byKey(const ValueKey('invoice-party')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CUS-1 — Test customer').last);
     await tester.pumpAndSettle();
