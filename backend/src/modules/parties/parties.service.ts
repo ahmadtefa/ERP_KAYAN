@@ -526,6 +526,8 @@ export class PartiesService {
               invoiceNumber: true,
               invoiceDate: true,
               totalAmount: true,
+              paidAmount: true,
+              cashAccountId: true,
               documentType: true,
               status: true,
               notes: true,
@@ -539,6 +541,8 @@ export class PartiesService {
               invoiceNumber: true,
               invoiceDate: true,
               totalAmount: true,
+              paidAmount: true,
+              cashAccountId: true,
               documentType: true,
               status: true,
               notes: true,
@@ -647,6 +651,31 @@ export class PartiesService {
         credit,
         status: invoice.status,
       });
+
+      // A «كاش» invoice settles in the entry that posts it: the box is debited
+      // and this partner credited in the same posting. The statement prints
+      // that movement beside the document, so a page that shows the invoice
+      // also shows it was paid - and the closing balance is zero instead of a
+      // debt nobody ever owed.
+      const paidWithTheInvoice =
+        invoice.cashAccountId && invoice.documentType === 'INVOICE'
+          ? invoice.paidAmount
+          : new Prisma.Decimal(0);
+      if (paidWithTheInvoice.greaterThan(0)) {
+        const isReceipt = kind === 'customer';
+        all.push({
+          date: invoice.invoiceDate,
+          // The same type a receipt or payment voucher writes: the summary
+          // line «المسدَّد» counts it without a second kind of money.
+          type: isReceipt ? 'CASH_RECEIPT' : 'CASH_PAYMENT',
+          id: `${invoice.id}-cash`,
+          number: invoice.invoiceNumber,
+          description: 'سداد فوري مع الفاتورة / Paid with the invoice',
+          debit: isReceipt ? new Prisma.Decimal(0) : paidWithTheInvoice,
+          credit: isReceipt ? paidWithTheInvoice : new Prisma.Decimal(0),
+          status: invoice.status,
+        });
+      }
     }
     // A cancelled settlement is mirrored by a journal entry, and that entry carries the
     // date the cancellation happened. The statement reads it so the offset and its

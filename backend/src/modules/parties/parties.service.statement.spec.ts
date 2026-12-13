@@ -395,4 +395,77 @@ describe('PartiesService statement', () => {
       4,
     );
   });
+
+  it('prints a cash invoice together with the money that settled it', async () => {
+    // A «كاش» invoice settles inside its own journal entry, so the statement
+    // has to show the document and the settlement side by side - and close at
+    // zero, because nothing was ever owed.
+    const prisma = stub({
+      party: baseParty,
+      invoices: [
+        {
+          id: 'inv-cash',
+          invoiceNumber: 'S-7',
+          invoiceDate: new Date('2026-02-10'),
+          totalAmount: money(114),
+          paidAmount: money(114),
+          cashAccountId: 'box-1',
+          documentType: 'INVOICE',
+          status: 'POSTED',
+          notes: null,
+        },
+      ],
+    });
+    const service = new PartiesService(prisma as never, { record: jest.fn() } as never);
+
+    const statement = await service.statement('company-1', 'customer', 'c-1', {
+      from: '2026-02-01',
+      to: '2026-02-28',
+    });
+
+    expect(statement.rows.map((row: { type: string }) => row.type)).toEqual([
+      'SALES_INVOICE',
+      'CASH_RECEIPT',
+    ]);
+    expect(statement.rows[0].debit).toBe('114.0000');
+    expect(statement.rows[1].credit).toBe('114.0000');
+    expect(statement.rows[1].balance).toBe('0.0000');
+    expect(statement.closingBalance).toBe('0.0000');
+    // What was paid is counted as paid, not left beside a balance that fell.
+    expect(statement.totals.paid).toBe('114.0000');
+  });
+
+  it('prints a cash purchase as the supplier being paid', async () => {
+    const prisma = stub({
+      party: { ...baseParty, id: 's-1' },
+      invoices: [
+        {
+          id: 'bill-cash',
+          invoiceNumber: 'P-3',
+          invoiceDate: new Date('2026-02-11'),
+          totalAmount: money(57),
+          paidAmount: money(57),
+          cashAccountId: 'box-1',
+          documentType: 'INVOICE',
+          status: 'POSTED',
+          notes: null,
+        },
+      ],
+    });
+    const service = new PartiesService(prisma as never, { record: jest.fn() } as never);
+
+    const statement = await service.statement('company-1', 'supplier', 's-1', {
+      from: '2026-02-01',
+      to: '2026-02-28',
+    });
+
+    expect(statement.rows.map((row: { type: string }) => row.type)).toEqual([
+      'PURCHASE_INVOICE',
+      'CASH_PAYMENT',
+    ]);
+    // A bill credits the supplier; the payment beside it debits them.
+    expect(statement.rows[0].credit).toBe('57.0000');
+    expect(statement.rows[1].debit).toBe('57.0000');
+    expect(statement.closingBalance).toBe('0.0000');
+  });
 });

@@ -893,6 +893,11 @@ model CompanySetting {
   whatsappProvider              String  @default("local") @db.VarChar(32)
   whatsappSenderId              String? @db.VarChar(64)
 
+  /// The box or bank a cash invoice settles into when whoever ticked «كاش» did
+  /// not pick one. Set once here so the invoice form does not ask every time.
+  /// Null means the invoice has to name its own.
+  defaultCashAccountId String? @db.Uuid
+
   @@map("company_settings")
 }
 
@@ -1078,6 +1083,9 @@ model CashAccount {
   transfersOut    CashTransfer[]       @relation("TransferFrom")
   transfersIn     CashTransfer[]       @relation("TransferTo")
   reconciliations BankReconciliation[]
+  /// Invoices settled into this box or bank as they were issued.
+  cashSalesInvoices     SalesInvoice[]    @relation("SalesInvoiceCash")
+  cashPurchaseInvoices  PurchaseInvoice[] @relation("PurchaseInvoiceCash")
 
   @@unique([companyId, code])
   @@index([companyId, kind])
@@ -2151,6 +2159,16 @@ model SalesInvoice {
   orderConversionKey  String? @db.VarChar(128)
   orderConversionHash String? @db.VarChar(64)
 
+  /// The box or bank the invoice is paid from as it is issued. Null keeps the
+  /// invoice on credit, exactly as before.
+  ///
+  /// A cash invoice settles inside its own journal entry - cash/bank debited
+  /// and the customer credited for the same amount - so the customer's account
+  /// closes in the same posting and no separate receipt voucher is needed. The
+  /// entry has four sides instead of two, and the customer's statement prints
+  /// the invoice and its settlement.
+  cashAccountId String? @db.Uuid
+
   notes          String?
   journalEntryId String?   @db.Uuid
   postedAt       DateTime?
@@ -2164,6 +2182,7 @@ model SalesInvoice {
   company         Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
   branch          Branch                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
   customer        Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  cashAccount     CashAccount?            @relation("SalesInvoiceCash", fields: [cashAccountId], references: [id], onDelete: Restrict)
   warehouse       Warehouse?              @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   salesOrder      SalesOrder?             @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
   lines           SalesInvoiceLine[]
@@ -2338,6 +2357,12 @@ model PurchaseInvoice {
   orderConversionKey  String? @db.VarChar(128)
   orderConversionHash String? @db.VarChar(64)
 
+  /// The box or bank the bill is paid from as it is entered. Null keeps it on
+  /// credit. A cash purchase settles inside its own journal entry - the
+  /// supplier debited and the box credited for the same amount - so no payment
+  /// voucher has to be written afterwards.
+  cashAccountId String? @db.Uuid
+
   notes          String?
   journalEntryId String?   @db.Uuid
   postedAt       DateTime?
@@ -2351,6 +2376,7 @@ model PurchaseInvoice {
   company         Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
   branch          Branch                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
   supplier        Supplier                @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  cashAccount     CashAccount?            @relation("PurchaseInvoiceCash", fields: [cashAccountId], references: [id], onDelete: Restrict)
   warehouse       Warehouse?              @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   purchaseOrder   PurchaseOrder?          @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
   lines           PurchaseInvoiceLine[]

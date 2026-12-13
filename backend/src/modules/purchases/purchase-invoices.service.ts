@@ -37,6 +37,12 @@ import { BatchesService } from '../inventory/batches.service';
 import { boundCoverageMissing, legacyIdentityAmbiguous, legacyIdentityError, receiptFor, receiptLotMovements, refreshLotPrimaryLocation, removeFromLotCost } from '../inventory/lot-primary-location';
 import { batchPolicyOf, receiptProblems } from '../../common/warehouse/batch-policy';
 import { AccountMapService } from '../accounting/account-map.service';
+import {
+  cashSettlementLines,
+  resolveInvoiceCashAccount,
+  settledInItsOwnEntry,
+  type CashSettlementAccount,
+} from '../cash/invoice-cash-settlement';
 import { splitInputVat } from './input-vat-split';
 import { lineTaxAndCost } from './line-tax-cost';
 import { DocumentNumberService } from '../accounting/document-number.service';
@@ -168,6 +174,7 @@ export class PurchaseInvoicesService {
       include: {
         supplier: { select: { id: true, code: true, nameEn: true, nameAr: true } },
         branch: { select: { code: true, nameEn: true, nameAr: true } },
+        cashAccount: { select: { id: true, code: true, nameEn: true, nameAr: true, kind: true } },
         lines: {
           orderBy: { lineNumber: 'asc' },
           include: { item: { select: { code: true, nameEn: true, nameAr: true, unit: true } } },
@@ -197,6 +204,8 @@ export class PurchaseInvoicesService {
           }
         : null,
       warehouseId: invoice.warehouseId ?? null,
+      cashAccountId: invoice.cashAccountId ?? null,
+      cashAccount: invoice.cashAccount ?? null,
       orderId: invoice.purchaseOrderId,
       updatedAt: invoice.updatedAt.toISOString(),
       notes: invoice.notes,
@@ -329,12 +338,16 @@ export class PurchaseInvoicesService {
         'PI',
       );
 
+      // A «كاش» bill names the box it was paid out of; nothing is read from the
+      // settings unless the form asked to settle in cash.
+      const cash = await this.resolveCash(tx, companyId, dto);
       const createdInvoice = await tx.purchaseInvoice.create({
         data: {
           warehouseId: dto.warehouseId ?? null,
           companyId,
           branchId,
           invoiceNumber,
+          cashAccountId: cash?.id ?? null,
           supplierReference: dto.supplierReference ?? null,
           invoiceDate: new Date(dto.invoiceDate),
           dueDate: dto.dueDate
@@ -505,10 +518,14 @@ export class PurchaseInvoicesService {
       if (locked[0].purchaseOrderId) throw new BadRequestException({ code: 'ORDER_REVIEW_REQUIRED', message: 'Order-linked draft editing requires allocation reconciliation; manual review required' });
 
       await saveInvoiceFx(tx, companyId, id, fx, foreignPrepared, 'PURCHASE');
+      // The draft is replaced whole, so clearing the tick box puts it back on
+      // credit.
+      const cash = await this.resolveCash(tx, companyId, dto);
       await tx.purchaseInvoice.update({
         where: { id },
         data: {
           supplierId: dto.supplierId,
+          cashAccountId: cash?.id ?? null,
           supplierReference: dto.supplierReference ?? null,
           invoiceDate,
           dueDate,
@@ -783,6 +800,19 @@ export class PurchaseInvoicesService {
         'vatReceivable',
       ]);
 
+      // The box the money came out of, re-read under the transaction: a box
+      // switched off between saving and posting is refused here rather than
+      // credited on the cash screen with no way to see it.
+      const cash =
+        invoice.cashAccountId && invoice.documentType === InvoiceDocumentType.INVOICE
+          ? await resolveInvoiceCashAccount(
+              tx,
+              companyId,
+              { isCash: true, cashAccountId: invoice.cashAccountId },
+              null,
+            )
+          : null;
+
       // Which pile the goods arrived in; the branch's default when the
       // document names none.
       const warehouseId = await this.warehouses.resolve(
@@ -963,6 +993,19 @@ export class PurchaseInvoicesService {
           ),
           ...inputVat,
           { accountId: accounts.accountsPayable, credit: invoice.totalAmount, description: 'Supplier balance' },
+          // The settlement of a «كاش» bill, in the same entry: the supplier is
+          // debited and the box credited with the total, so the payable this
+          // entry raised is closed by the entry that raised it. Input VAT keeps
+          // its own line.
+          ...(cash
+            ? cashSettlementLines({
+                direction: 'PURCHASE',
+                cashAccountId: cash.accountId,
+                partnerAccountId: accounts.accountsPayable,
+                amount: invoice.totalAmount,
+                boxName: cash.nameEn,
+              })
+            : []),
         ],
       });
 
@@ -971,7 +1014,12 @@ export class PurchaseInvoicesService {
       // intentionally permits only DRAFT -> POSTED for purchase invoices.
       await tx.purchaseInvoice.update({
         where: { id: invoice.id },
-        data: { journalEntryId: journal.id },
+        data: {
+          journalEntryId: journal.id,
+          // Nothing is owed on a cash bill: the settlement above paid it in
+          // full, so the ageing report leaves it out.
+          ...(cash ? { paidAmount: invoice.totalAmount } : {}),
+        },
       });
 
       if (invoice.purchaseOrderId) {
@@ -987,6 +1035,7 @@ export class PurchaseInvoicesService {
           status: InvoiceStatus.POSTED,
           journalEntryId: journal.id,
           journalNumber: journal.entryNumber,
+          ...(cash ? { cashAccount: cash.code, cashSettled: invoice.totalAmount.toFixed(MONEY_SCALE) } : {}),
         },
       }, tx);
     }, { maxWait: 10000, timeout: 30000 });
@@ -1078,7 +1127,10 @@ export class PurchaseInvoicesService {
     }
 
     // A paid invoice cannot be reversed under its payment: the receipt/payment would be left pointing at a cancelled document.
-    if (new Prisma.Decimal((invoice as { paidAmount?: Prisma.Decimal.Value }).paidAmount ?? 0).gt(0)) {
+    // A «كاش» bill is the exception: its settlement is inside its own entry, so
+    // reversing that entry puts the money back in the box with the goods.
+    const paidInItsOwnEntry = settledInItsOwnEntry(invoice);
+    if (new Prisma.Decimal((invoice as { paidAmount?: Prisma.Decimal.Value }).paidAmount ?? 0).gt(0) && !paidInItsOwnEntry) {
       throw new BadRequestException({ code: 'INVOICE_HAS_PAYMENTS_REVERSE_FIRST', message: 'This invoice has payments recorded against it. Reverse its payments first, then reverse the invoice.', params: { paid: new Prisma.Decimal(invoice.paidAmount).toFixed(MONEY_SCALE) } });
     }
 
@@ -1088,7 +1140,12 @@ export class PurchaseInvoicesService {
       }
       const claimedInvoice = await tx.purchaseInvoice.updateMany({
         where: { id: invoice.id, companyId, status: InvoiceStatus.POSTED, deletedAt: null },
-        data: { status: InvoiceStatus.REVERSED },
+        data: {
+          status: InvoiceStatus.REVERSED,
+          // The mirror entry gives the money back, so the bill no longer reads
+          // as paid.
+          ...(paidInItsOwnEntry ? { paidAmount: new Prisma.Decimal(0) } : {}),
+        },
       });
       if (claimedInvoice.count !== 1) {
         throw new BadRequestException({ code: 'ALREADY_REVERSED', message: 'This invoice has already been reversed' });
@@ -1889,6 +1946,22 @@ export class PurchaseInvoicesService {
     return items.map((i) => this.toSummary(i as never, mayReadCost, returned.get(i.id)));
   }
 
+  /// Which box this bill settles out of, or null when it is on credit.
+  ///
+  /// The company's default box is read only when the form asked to settle in
+  /// cash, so an ordinary bill never touches the settings row.
+  private async resolveCash(
+    client: Pick<Prisma.TransactionClient, 'cashAccount'>,
+    companyId: string,
+    dto: { isCash?: boolean | null; cashAccountId?: string | null },
+  ): Promise<CashSettlementAccount | null> {
+    if (dto.isCash !== true && !dto.cashAccountId) return null;
+    const fallback = dto.cashAccountId
+      ? null
+      : (await this.settings.get(companyId, client as never)).defaultCashAccountId;
+    return resolveInvoiceCashAccount(client, companyId, dto, fallback);
+  }
+
   private toSummary(invoice: {
     id: string;
     branchId: string;
@@ -1908,6 +1981,7 @@ export class PurchaseInvoicesService {
     landedCostAmount: Prisma.Decimal;
     landedCostCharges: Prisma.JsonValue;
     paidAmount: Prisma.Decimal;
+    cashAccountId?: string | null;
     createdAt: Date;
     supplier?: { id?: string; code: string; nameEn: string; nameAr: string };
   }, mayReadCost = true, returned: Prisma.Decimal = new Prisma.Decimal(0)) {
@@ -1931,6 +2005,9 @@ export class PurchaseInvoicesService {
       landedCostAmount: mayReadCost ? invoice.landedCostAmount.toFixed(MONEY_SCALE) : null,
       landedCostCharges: mayReadCost ? this.toLandedCostCharges(invoice.landedCostCharges) : null,
       paidAmount: invoice.paidAmount.toFixed(MONEY_SCALE),
+      /// The bill was paid out of a box or bank as it was entered, so its own
+      /// entry carries the settlement and nothing is still owed on it.
+      isCash: Boolean(invoice.cashAccountId),
       returnedAmount: returned.toFixed(MONEY_SCALE),
       // What is still owed: the total less what was paid and less what posted returns took off.
       // A reversed or cancelled document owes nothing.

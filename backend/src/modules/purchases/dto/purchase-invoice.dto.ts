@@ -88,6 +88,17 @@ export class CreatePurchaseInvoiceDto {
   /// The warehouse the goods arrive in. Omit to use the branch's default.
   @IsOptional() @IsUUID() warehouseId?: string;
 
+  /// Paid out of a box or bank as the bill is entered. Posting then writes the
+  /// settlement into the invoice's own journal entry - supplier debited, box
+  /// credited - instead of leaving the supplier owed and needing a payment
+  /// voucher afterwards.
+  @IsOptional() @IsBoolean() isCash?: boolean;
+
+  /// Which box or bank. Omit to use the company's default cash account, set
+  /// once in the settings; when neither is given the save is refused with the
+  /// reason and the fix.
+  @IsOptional() @IsUUID() cashAccountId?: string;
+
   /// A discount on the document as a whole, applied before tax and allocated
   /// across the lines in exact proportion to their net value.
   @IsOptional() @IsIn(['PERCENT', 'AMOUNT']) discountType?: string;
