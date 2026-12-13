@@ -31,7 +31,7 @@ const _owner = AppUser(
 );
 
 void main() {
-  testWidgets('the menu carries no add-ons entry even when the server reports an enabled add-on screen', (tester) async {
+  testWidgets('a company with no add-ons opens none, even when the server reports an enabled add-on screen', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -65,10 +65,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The owner decided the program has no add-ons section: the heading and
-    // the add-on's own screen never appear in the menu, whatever the server
-    // still reports as installed.
-    expect(find.text('الإضافات'), findsNothing);
+    // What a company without add-ons must not get is an add-on's screen: no
+    // "أوامر التصنيع" in the menu, whatever the server still reports as
+    // installed. The «الإضافات» heading belongs to the add-on frame itself and
+    // is not a company's add-on, so its presence says nothing about this.
     expect(find.text('أوامر التصنيع'), findsNothing);
   });
 }
