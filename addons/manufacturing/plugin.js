@@ -1,66 +1,85 @@
 'use strict';
 
 /**
- * The manufacturing add-on.
+ * The manufacturing add-on — the simple shape the owner asked for.
  *
- * Its data - bills of material, production orders, what each order consumed -
- * lives in its own schema. The only thing it asks the program for is the
- * journal entry a completed order produces, through the frame's `core`
- * door, which applies every rule the ledger already has.
+ * A recipe lives on the finished item (what one unit is made of), and one
+ * screen produces: choose the item, say how much came out good and how much was
+ * scrapped, and the add-on does three things through the program's own stock
+ * door:
  *
- * Costing rule (decided by the owner, not invented here): the material of the
- * whole planned quantity is consumed, and the cost is spread over the good
- * units only. Waste therefore raises the unit cost of what was actually
- * produced instead of being hidden in a separate expense account.
+ *   1. issues the materials the whole batch needs,
+ *   2. receives the finished item at the cost those materials actually cost,
+ *   3. moves the scrap out as a movement of its own.
+ *
+ * The program values the materials, applies its own stock rules, and posts its
+ * own documents; the add-on never writes a number into the books itself. The
+ * owner's costing rule is applied where it belongs - the material cost of the
+ * whole batch is divided over the good units only, so scrap raises the unit cost
+ * of what was actually produced instead of hiding in an expense account.
+ *
+ * Every table this file touches carries the company it belongs to, and every
+ * statement filters on it: two companies on one installation share the add-on's
+ * schema, and must never see each other's recipes, runs or numbers.
  */
 
-const BOM_LIST_SQL = `
-  SELECT b.id,
-         b.code,
-         b.name_ar AS "nameAr",
-         b.output_qty::text AS "outputQty",
-         COUNT(c.id)::int AS "components",
-         COALESCE(SUM(c.qty * c.unit_cost), 0)::text AS "materialCost",
-         (COALESCE(SUM(c.qty * c.unit_cost), 0) / NULLIF(b.output_qty, 0))::text AS "unitCost"
-    FROM boms b
-    LEFT JOIN bom_components c ON c.bom_id = b.id
-   GROUP BY b.id
-   ORDER BY b.code`;
+const { randomUUID } = require('node:crypto');
 
-const ORDER_LIST_SQL = `
-  SELECT o.id,
-         o.number,
-         b.code AS "bomCode",
-         o.planned_qty::text AS "plannedQty",
-         o.produced_qty::text AS "producedQty",
-         o.waste_qty::text AS "wasteQty",
-         o.waste_percent::text AS "wastePercent",
-         o.unit_cost::text AS "unitCost",
-         o.material_cost::text AS "materialCost",
-         o.status,
-         o.journal_number AS "journalNumber",
-         o.journal_status AS "journalStatus"
-    FROM production_orders o
-    JOIN boms b ON b.id = o.bom_id
-   ORDER BY o.created_at DESC`;
+const RECIPE_LIST_SQL = `
+  SELECT r.item_id AS "itemId",
+         COALESCE(r.item_code, '') AS "itemCode",
+         r.item_name AS "itemName",
+         COUNT(l.id)::int AS "components",
+         COALESCE(r.notes, '') AS notes
+    FROM recipes r
+    LEFT JOIN recipe_lines l
+           ON l.recipe_id = r.id AND l.company_id = r.company_id
+   WHERE r.company_id = $1::uuid
+   -- Every selected column is grouped: the add-on reads a view, and PostgreSQL
+   -- only infers "the other columns follow the primary key" for a real table.
+   GROUP BY r.id, r.item_id, r.item_code, r.item_name, r.notes
+   ORDER BY r.item_code, r.item_name`;
+
+const RECIPE_LINE_LIST_SQL = `
+  SELECT r.item_name AS "itemName",
+         l.component_name AS "componentName",
+         l.qty_per_unit::text AS "qtyPerUnit"
+    FROM recipe_lines l
+    JOIN recipes r ON r.id = l.recipe_id AND r.company_id = l.company_id
+   WHERE l.company_id = $1::uuid
+   ORDER BY r.item_code, r.item_name, l.component_name`;
+
+const PRODUCTION_LIST_SQL = `
+  SELECT p.number,
+         p.production_date::text AS "productionDate",
+         p.item_name AS "itemName",
+         p.good_qty::text AS "goodQty",
+         p.waste_qty::text AS "wasteQty",
+         p.material_cost::text AS "materialCost",
+         p.unit_cost::text AS "unitCost",
+         COALESCE(p.issue_document, '') AS "issueDocument",
+         COALESCE(p.receipt_document, '') AS "receiptDocument",
+         COALESCE(p.waste_document, '') AS "wasteDocument"
+    FROM productions p
+   WHERE p.company_id = $1::uuid
+   ORDER BY p.created_at DESC`;
 
 function text(value) {
   return value === null || value === undefined ? '' : String(value).trim();
 }
 
-function positive(value, labelAr) {
+function positive(value) {
   const raw = text(value);
   const parsed = Number(raw);
-  if (!raw || !Number.isFinite(parsed) || parsed <= 0) {
-    return null;
-  }
+  if (!raw || !Number.isFinite(parsed) || parsed <= 0) return null;
   return parsed;
 }
 
-function money(value, labelAr) {
+function nonNegative(value) {
   const raw = text(value);
+  if (!raw) return 0;
   const parsed = Number(raw);
-  if (!raw || !Number.isFinite(parsed) || parsed < 0) return null;
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
   return parsed;
 }
 
@@ -68,250 +87,360 @@ function fixed(value, decimals) {
   return Number(value).toFixed(decimals);
 }
 
+function dateOrToday(value) {
+  const raw = text(value);
+  if (!raw) return new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  return raw;
+}
+
 module.exports = {
   activate(context) {
     const logger = context.logger;
 
-    async function bomByCode(db, code, fail) {
-      const rows = await db.rows('SELECT * FROM boms WHERE code = $1', [code]);
-      if (rows.length === 0) {
-        fail(`مفيش قائمة مواد بالكود «${code}». الإصلاح: راجع كود قائمة المواد أو اعملها الأول.`);
+    /**
+     * The company every row of this request belongs to. The frame takes it from
+     * the signed-in session, so it can never be chosen by the request body.
+     */
+    function companyOf(companyId) {
+      const id = text(companyId);
+      if (!id) {
+        throw new Error('الإضافة استُدعيت من غير شركة في الجلسة، فمش ممكن تحدد بيانات مين تقرا أو تكتب.');
       }
-      return rows[0];
+      return id;
+    }
+
+    /** One counter per company, so a company's runs are numbered from one. */
+    async function nextNumber(db, companyId, series) {
+      const rows = await db.rows(
+        `INSERT INTO number_series (company_id, name, last_value)
+              VALUES ($1::uuid, $2, 1)
+         ON CONFLICT (company_id, name)
+              DO UPDATE SET last_value = number_series.last_value + 1
+          RETURNING last_value::int AS value`,
+        [companyId, series],
+      );
+      return Number(rows[0].value);
+    }
+
+    async function recipeOf(db, companyId, itemId) {
+      const rows = await db.rows(
+        'SELECT * FROM recipes WHERE company_id = $1::uuid AND item_id = $2::uuid',
+        [companyId, itemId],
+      );
+      return rows[0] ?? null;
     }
 
     return {
       routes: [
         // ------------------------------------------------------------------
-        // Bills of material
+        // Recipes: one per finished item, lines per component
         // ------------------------------------------------------------------
         {
           method: 'GET',
-          path: 'boms',
-          permission: 'plugin.manufacturing.boms.read',
-          handler: async ({ db }) => ({ items: await db.rows(BOM_LIST_SQL) }),
+          path: 'recipes',
+          permission: 'plugin.manufacturing.recipes.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(RECIPE_LIST_SQL, [companyOf(companyId)]),
+          }),
         },
         {
           method: 'POST',
-          path: 'boms',
-          permission: 'plugin.manufacturing.boms.manage',
-          handler: async ({ db, body, fail }) => {
-            const code = text(body && body.code);
-            const nameAr = text(body && body.nameAr);
+          path: 'recipes',
+          permission: 'plugin.manufacturing.recipes.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const company = companyOf(companyId);
             const itemId = text(body && body.itemId);
-            const outputQty = positive(body && body.outputQty, 'الكمية الناتجة');
-            if (!code) fail('كود قائمة المواد مطلوب.');
-            if (!nameAr) fail('اسم قائمة المواد مطلوب.');
-            if (!itemId) fail('اختر الصنف الناتج من قائمة الأصناف.');
-            if (outputQty === null) fail('الكمية الناتجة لازم تكون رقم أكبر من صفر.');
+            const notes = text(body && body.notes);
+            if (!itemId) fail('اختر الصنف النهائي اللي هتتسجل وصفته.');
 
-            const existing = await db.rows('SELECT id FROM boms WHERE code = $1', [code]);
-            if (existing.length > 0) {
-              fail(`فيه قائمة مواد بالكود «${code}» بالفعل. الإصلاح: استخدم كوداً آخر أو أضف المكونات للقائمة الموجودة.`);
+            // The program is the authority on what an item is: it answers only
+            // for the company in this session, so a foreign id is refused here.
+            const item = await core.findItem(itemId);
+
+            const existing = await recipeOf(db, company, itemId);
+            if (existing) {
+              fail(
+                `الصنف «${item.nameAr}» له وصفة مسجلة بالفعل (${existing.item_code || item.code}). ` +
+                  'الإصلاح: ضيف المكونات على الوصفة الموجودة من شاشة «مكوّن في الوصفة» بدل عمل وصفة تانية.',
+              );
             }
+
             const rows = await db.rows(
-              `INSERT INTO boms (code, name_ar, item_id, output_qty)
-               VALUES ($1, $2, $3, $4)
-               RETURNING id, code, name_ar AS "nameAr", output_qty::text AS "outputQty"`,
-              [code, nameAr, itemId, fixed(outputQty, 4)],
+              `INSERT INTO recipes (company_id, item_id, item_code, item_name, notes, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid)
+                 RETURNING item_id AS "itemId", item_name AS "itemName"`,
+              [company, itemId, item.code ?? '', item.nameAr || item.nameEn, notes || null, user?.userId ?? null],
             );
-            logger.log(`BOM ${code} created`);
+            logger.log(`recipe created for item ${item.code} in company ${company}`);
             return { item: rows[0] };
           },
         },
         {
           method: 'POST',
-          path: 'components',
-          permission: 'plugin.manufacturing.boms.manage',
-          handler: async ({ db, body, fail }) => {
-            const bomCode = text(body && body.bomCode);
+          path: 'recipes/lines',
+          permission: 'plugin.manufacturing.recipes.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const itemId = text(body && body.itemId);
             const componentItemId = text(body && body.componentItemId);
-            const qty = positive(body && body.qty, 'الكمية');
-            const unitCost = money(body && body.unitCost, 'تكلفة الوحدة');
-            if (!bomCode) fail('كود قائمة المواد مطلوب.');
-            if (!componentItemId) fail('اختر الصنف المكوّن من قائمة الأصناف.');
-            if (qty === null) fail('كمية المكوّن لازم تكون رقم أكبر من صفر.');
-            if (unitCost === null) fail('تكلفة وحدة المكوّن مطلوبة ولو صفر.');
+            const qtyPerUnit = positive(body && body.qtyPerUnit);
+            if (!itemId) fail('اختر الصنف النهائي اللي بتضيف لمكونات وصفته.');
+            if (!componentItemId) fail('اختر المكوّن من قائمة الأصناف.');
+            if (qtyPerUnit === null) fail('الكمية لكل وحدة لازم تكون رقم أكبر من صفر.');
 
-            const bom = await bomByCode(db, bomCode, fail);
+            const recipe = await recipeOf(db, company, itemId);
+            if (!recipe) {
+              const finished = await core.findItem(itemId).catch(() => null);
+              fail(
+                `الصنف «${finished ? finished.nameAr : itemId}» لسه من غير وصفة. ` +
+                  'الإصلاح: اعمل الوصفة الأول من شاشة «وصفة صنف»، وبعدها ضيف المكونات.',
+              );
+            }
+            if (componentItemId === itemId) {
+              fail('الصنف ما ينفعش يكون مكوّن من نفسه. الإصلاح: اختر مكوّناً مختلفاً عن الصنف النهائي.');
+            }
+
+            const component = await core.findItem(componentItemId);
             const rows = await db.rows(
-              `INSERT INTO bom_components (bom_id, component_item_id, qty, unit_cost)
-               VALUES ($1, $2, $3, $4)
-               RETURNING id`,
-              [bom.id, componentItemId, fixed(qty, 4), fixed(unitCost, 4)],
+              `INSERT INTO recipe_lines (company_id, recipe_id, component_item_id, component_code, component_name, qty_per_unit, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::numeric, $7::uuid)
+               ON CONFLICT (recipe_id, component_item_id)
+                    DO UPDATE SET qty_per_unit = EXCLUDED.qty_per_unit
+                 RETURNING id, qty_per_unit::text AS "qtyPerUnit"`,
+              [
+                company,
+                recipe.id,
+                componentItemId,
+                component.code ?? '',
+                component.nameAr || component.nameEn,
+                fixed(qtyPerUnit, 6),
+                user?.userId ?? null,
+              ],
             );
-            return { item: { id: rows[0].id, bomCode } };
+            return {
+              item: {
+                itemId,
+                itemName: recipe.item_name,
+                componentName: component.nameAr || component.nameEn,
+                qtyPerUnit: rows[0].qtyPerUnit,
+              },
+            };
           },
+        },
+        {
+          method: 'GET',
+          path: 'recipes/lines',
+          permission: 'plugin.manufacturing.recipes.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(RECIPE_LINE_LIST_SQL, [companyOf(companyId)]),
+          }),
         },
 
         // ------------------------------------------------------------------
-        // Production orders
+        // Production: materials out, finished goods in, scrap out
         // ------------------------------------------------------------------
         {
           method: 'GET',
-          path: 'orders',
-          permission: 'plugin.manufacturing.orders.read',
-          handler: async ({ db }) => ({ items: await db.rows(ORDER_LIST_SQL) }),
+          path: 'productions',
+          permission: 'plugin.manufacturing.productions.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(PRODUCTION_LIST_SQL, [companyOf(companyId)]),
+          }),
         },
         {
           method: 'POST',
-          path: 'orders',
-          permission: 'plugin.manufacturing.orders.manage',
-          handler: async ({ db, body, fail }) => {
-            const bomCode = text(body && body.bomCode);
-            const qty = positive(body && body.qty, 'الكمية المطلوبة');
-            if (!bomCode) fail('كود قائمة المواد مطلوب.');
-            if (qty === null) fail('الكمية المطلوبة لازم تكون رقم أكبر من صفر.');
+          path: 'productions',
+          permission: 'plugin.manufacturing.productions.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const itemId = text(body && body.itemId);
+            const goodQty = positive(body && body.goodQty);
+            const wasteQty = nonNegative(body && body.wasteQty);
+            const productionDate = dateOrToday(body && body.productionDate);
+            if (!itemId) fail('اختر الصنف المطلوب إنتاجه.');
+            if (goodQty === null) fail('الكمية السليمة لازم تكون رقم أكبر من صفر.');
+            if (wasteQty === null) fail('الكمية الهالكة لازم تكون صفر أو رقم أكبر.');
+            if (productionDate === null) fail('التاريخ لازم يكون بالشكل سنة-شهر-يوم، مثال 2026-12-13.');
 
-            const bom = await bomByCode(db, bomCode, fail);
-            const components = await db.rows('SELECT id FROM bom_components WHERE bom_id = $1', [bom.id]);
-            if (components.length === 0) {
-              fail(`قائمة المواد «${bomCode}» لسه من غير مكونات، فمش ممكن يطلع منها أمر إنتاج. الإصلاح: أضف مكوناتها الأول.`);
+            // Everything that can refuse this run is checked before a single
+            // gram moves: a run that fails halfway leaves materials issued and
+            // nothing produced.
+            const finished = await core.findItem(itemId);
+            if (!finished.isStockTracked) {
+              fail(
+                `الصنف «${finished.nameAr}» مش صنف مخزون، فمش ممكن الإنتاج يضيفه للمخزن. ` +
+                  'الإصلاح: علّم الصنف كصنف مخزون من شاشة الأصناف، أو اختر صنفاً تانياً.',
+              );
             }
-            const seq = await db.rows("SELECT nextval('production_order_number_seq') AS n");
-            const number = `PO-${String(seq[0].n).padStart(6, '0')}`;
-            const rows = await db.rows(
-              `INSERT INTO production_orders (number, bom_id, planned_qty)
-               VALUES ($1, $2, $3)
-               RETURNING id, number, planned_qty::text AS "plannedQty", status`,
-              [number, bom.id, fixed(qty, 4)],
-            );
-            return { item: rows[0] };
-          },
-        },
-        {
-          method: 'POST',
-          path: 'orders/complete',
-          permission: 'plugin.manufacturing.orders.manage',
-          handler: async ({ db, body, core, fail }) => {
-            const number = text(body && body.number);
-            const producedQty = positive(body && body.producedQty, 'الكمية المنتجة');
-            const wasteRaw = text(body && body.wasteQty);
-            const wasteQty = wasteRaw === '' ? 0 : Number(wasteRaw);
-            if (!number) fail('رقم أمر الإنتاج مطلوب.');
-            if (producedQty === null) fail('الكمية السليمة المنتجة لازم تكون رقم أكبر من صفر.');
-            if (!Number.isFinite(wasteQty) || wasteQty < 0) fail('الكمية الهالكة لازم تكون صفر أو رقم أكبر.');
-
-            const orders = await db.rows(
-              `SELECT o.*, b.code AS bom_code, b.output_qty::text AS bom_output_qty
-                 FROM production_orders o
-                 JOIN boms b ON b.id = o.bom_id
-                WHERE o.number = $1`,
-              [number],
-            );
-            if (orders.length === 0) {
-              fail(`مفيش أمر إنتاج بالرقم «${number}». الإصلاح: راجع الرقم من شاشة أوامر الإنتاج.`);
-            }
-            const order = orders[0];
-            if (order.status === 'COMPLETED') {
-              fail(`أمر الإنتاج «${number}» متقفل بالفعل، ومش ممكن يتقفل مرتين عشان القيد ما يتكررش.`);
+            if (finished.requiresBatch) {
+              fail(
+                `الصنف «${finished.nameAr}» متابَع بتشغيلة، والإنتاج بيضيفه بدون تشغيلة. ` +
+                  'الإصلاح: شيل متابعة التشغيلة من كارت الصنف، أو سجّل الكمية من شاشة المخزون بتشغيلتها.',
+              );
             }
 
+            const recipe = await recipeOf(db, company, itemId);
+            if (!recipe) {
+              fail(
+                `الصنف «${finished.nameAr}» لسه من غير وصفة. ` +
+                  'الإصلاح: اعمل وصفته من شاشة «وصفة صنف» وضيف مكوناته، وبعدها نفّذ الإنتاج.',
+              );
+            }
             const components = await db.rows(
-              'SELECT component_item_id, qty::text AS qty, unit_cost::text AS unit_cost FROM bom_components WHERE bom_id = $1',
-              [order.bom_id],
+              `SELECT component_item_id AS "componentItemId",
+                      COALESCE(component_code, '') AS "componentCode",
+                      component_name AS "componentName",
+                      qty_per_unit::text AS "qtyPerUnit"
+                 FROM recipe_lines
+                WHERE company_id = $1::uuid AND recipe_id = $2::uuid
+                ORDER BY component_name`,
+              [company, recipe.id],
             );
-            const bomOutput = Number(order.bom_output_qty);
-            const planned = Number(order.planned_qty);
-            const perUnitMaterial = components.reduce(
-              (sum, row) => sum + (Number(row.qty) * Number(row.unit_cost)) / bomOutput,
-              0,
-            );
-            const materialCost = perUnitMaterial * planned;
-            const goodUnits = producedQty;
-            const unitCost = materialCost / goodUnits;
-            const wastePercent = (wasteQty / (producedQty + wasteQty)) * 100;
-            const today = new Date().toISOString().slice(0, 10);
+            if (components.length === 0) {
+              fail(
+                `وصفة الصنف «${finished.nameAr}» لسه من غير مكونات، فمفيش حاجة تتصرف للمخزن. ` +
+                  'الإصلاح: ضيف مكونات الوصفة الأول من شاشة «مكوّن في الوصفة».',
+              );
+            }
 
-            // Two balanced entries, the way a factory actually moves cost:
-            // material leaves inventory into work in progress, then the
-            // completed order leaves work in progress as finished goods. Waste
-            // is absorbed here, in the unit cost of the good units.
-            const consumption = await core.postJournal({
-              entryDate: today,
-              description: `صرف مواد لأمر الإنتاج ${number}`,
-              lines: [
-                {
-                  accountRole: 'workInProgress',
-                  debit: fixed(materialCost, 2),
-                  description: `مواد أمر الإنتاج ${number}`,
-                },
-                {
-                  accountRole: 'inventory',
-                  credit: fixed(materialCost, 2),
-                  description: `صرف مواد لأمر الإنتاج ${number}`,
-                },
-              ],
-            });
-            const receipt = await core.postJournal({
-              entryDate: today,
-              description: `إنتاج تام لأمر الإنتاج ${number}`,
-              lines: [
-                {
-                  accountRole: 'finishedGoods',
-                  debit: fixed(materialCost, 2),
-                  description: `إنتاج تام ${number}`,
-                },
-                {
-                  accountRole: 'workInProgress',
-                  credit: fixed(materialCost, 2),
-                  description: `إقفال مواد تحت التشغيل ${number}`,
-                },
-              ],
-            });
+            const started = goodQty + wasteQty;
+            const runId = randomUUID();
+            const seq = await nextNumber(db, company, 'production');
+            const number = `IN-${String(seq).padStart(6, '0')}`;
 
-            const journalStatus =
-              consumption.status === 'posted' && receipt.status === 'posted' ? 'POSTED' : 'DRAFT';
+            // 1. The materials the whole batch needs leave the store, at the
+            // program's own valuation.
+            let issue;
+            try {
+              issue = await core.adjustStock({
+                documentDate: productionDate,
+                reason: `صرف مواد لإنتاج ${finished.nameAr} - ${number}`,
+                idempotencyKey: `mfg:${company}:${runId}:issue`,
+                lines: components.map((component) => ({
+                  itemId: component.componentItemId,
+                  quantity: fixed(-(Number(component.qtyPerUnit) * started), 4),
+                })),
+              });
+            } catch (error) {
+              // Nothing has moved yet, so the program's own sentence is the
+              // whole story.
+              fail(`البرنامج رفض صرف مواد الإنتاج: ${error.message}`);
+            }
 
+            const materialCost = Number(issue.value);
+            const unitCost = materialCost / goodQty;
+
+            // 2. What came out, good and scrap together, enters at the cost the
+            // materials actually cost. The unit cost is per good unit, which is
+            // the owner's rule: scrap is carried by what was produced well.
+            let receipt;
+            try {
+              receipt = await core.adjustStock({
+                documentDate: productionDate,
+                reason: `إنتاج ${finished.nameAr} - ${number}`,
+                idempotencyKey: `mfg:${company}:${runId}:receipt`,
+                lines: [
+                  {
+                    itemId,
+                    quantity: fixed(started, 4),
+                    unitCost: fixed(unitCost, 4),
+                  },
+                ],
+              });
+            } catch (error) {
+              fail(
+                `اتصرف المخزون في مستند «${issue.documentNumber}» بقيمة ${issue.value}، وبعدها البرنامج رفض إضافة الإنتاج: ${error.message}. ` +
+                  `الإصلاح: ارجع مستند الصرف «${issue.documentNumber}» من شاشة المخزون، وبعدها أعد تنفيذ الإنتاج.`,
+              );
+            }
+
+            // 3. The scrap leaves as a movement of its own, so the shelf holds
+            // the good units and the loss is a document somebody can point at.
+            let waste = null;
+            if (wasteQty > 0) {
+              try {
+                waste = await core.adjustStock({
+                  documentDate: productionDate,
+                  reason: `هالك إنتاج ${finished.nameAr} - ${number}`,
+                  idempotencyKey: `mfg:${company}:${runId}:waste`,
+                  lines: [{ itemId, quantity: fixed(-wasteQty, 4) }],
+                });
+              } catch (error) {
+                fail(
+                  `تم صرف المواد في «${issue.documentNumber}» وإضافة الإنتاج في «${receipt.documentNumber}»، وبعدها البرنامج رفض تسجيل الهالك: ${error.message}. ` +
+                    'الإصلاح: سجّل الهالك من شاشة المخزون على نفس الصنف بنفس الكمية، وبعدها راجع العملية.',
+                );
+              }
+            }
+
+            const costsByItem = new Map(issue.lines.map((line) => [line.itemId, line]));
             await db.run(
-              `UPDATE production_orders
-                  SET produced_qty = $2,
-                      waste_qty = $3,
-                      status = 'COMPLETED',
-                      material_cost = $4,
-                      unit_cost = $5,
-                      waste_percent = $6,
-                      journal_entry_id = $7,
-                      journal_number = $8,
-                      journal_status = $9,
-                      completed_at = now()
-                WHERE id = $1`,
+              `INSERT INTO productions (company_id, number, production_date, item_id, item_code, item_name,
+                                        good_qty, waste_qty, material_cost, unit_cost,
+                                        issue_document_id, issue_document,
+                                        receipt_document_id, receipt_document,
+                                        waste_document_id, waste_document, reclass_status, created_by)
+                    VALUES ($1::uuid, $2, $3::date, $4::uuid, $5, $6,
+                            $7::numeric, $8::numeric, $9::numeric, $10::numeric,
+                            $11::uuid, $12, $13::uuid, $14, $15::uuid, $16, $17, $18::uuid)`,
               [
-                order.id,
-                fixed(producedQty, 4),
+                company,
+                number,
+                productionDate,
+                itemId,
+                finished.code ?? '',
+                finished.nameAr || finished.nameEn,
+                fixed(goodQty, 4),
                 fixed(wasteQty, 4),
                 fixed(materialCost, 4),
                 fixed(unitCost, 4),
-                fixed(wastePercent, 4),
-                receipt.id,
-                `${consumption.number} / ${receipt.number}`,
-                journalStatus,
+                issue.documentId,
+                issue.documentNumber,
+                receipt.documentId,
+                receipt.documentNumber,
+                waste ? waste.documentId : null,
+                waste ? waste.documentNumber : null,
+                receipt.reclassStatus,
+                user?.userId ?? null,
               ],
             );
+
             for (const component of components) {
+              const moved = costsByItem.get(component.componentItemId);
+              const qty = Number(component.qtyPerUnit) * started;
               await db.run(
-                `INSERT INTO order_consumptions (order_id, component_item_id, qty, unit_cost)
-                 VALUES ($1, $2, $3, $4)`,
+                `INSERT INTO production_lines (company_id, production_id, component_item_id, component_code,
+                                               component_name, qty, unit_cost, total_cost)
+                      SELECT $1::uuid, p.id, $3::uuid, $4, $5, $6::numeric, $7::numeric, $8::numeric
+                        FROM productions p
+                       WHERE p.company_id = $1::uuid AND p.number = $2`,
                 [
-                  order.id,
-                  component.component_item_id,
-                  fixed((Number(component.qty) / bomOutput) * planned, 4),
-                  component.unit_cost,
+                  company,
+                  number,
+                  component.componentItemId,
+                  component.componentCode,
+                  component.componentName,
+                  fixed(qty, 4),
+                  fixed(Number(moved ? moved.unitCost : 0), 4),
+                  fixed(Number(moved ? moved.totalCost : 0), 4),
                 ],
               );
             }
 
+            logger.log(`production ${number} posted for company ${company}: ${goodQty} good, ${wasteQty} scrap`);
             return {
               item: {
                 number,
-                producedQty: fixed(producedQty, 4),
+                itemName: finished.nameAr || finished.nameEn,
+                goodQty: fixed(goodQty, 4),
                 wasteQty: fixed(wasteQty, 4),
-                wastePercent: fixed(wastePercent, 4),
                 materialCost: fixed(materialCost, 4),
                 unitCost: fixed(unitCost, 4),
-                journalStatus,
-                journals: [consumption.number, receipt.number],
-                needsApproval: consumption.needsApproval || receipt.needsApproval,
+                issueDocument: issue.documentNumber,
+                receiptDocument: receipt.documentNumber,
+                wasteDocument: waste ? waste.documentNumber : null,
+                needsApproval: receipt.reclassStatus === 'draft',
               },
             };
           },

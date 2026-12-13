@@ -2,114 +2,113 @@
   "id": "manufacturing",
   "nameAr": "التصنيع",
   "nameEn": "Manufacturing",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
     {
-      "code": "plugin.manufacturing.boms.read",
-      "nameAr": "عرض قوائم المواد",
-      "nameEn": "View bills of material"
+      "code": "plugin.manufacturing.recipes.read",
+      "nameAr": "عرض وصفات التصنيع",
+      "nameEn": "View manufacturing recipes"
     },
     {
-      "code": "plugin.manufacturing.boms.manage",
-      "nameAr": "إدارة قوائم المواد",
-      "nameEn": "Manage bills of material"
+      "code": "plugin.manufacturing.recipes.manage",
+      "nameAr": "إدارة وصفات التصنيع",
+      "nameEn": "Manage manufacturing recipes"
     },
     {
-      "code": "plugin.manufacturing.orders.read",
-      "nameAr": "عرض أوامر الإنتاج",
-      "nameEn": "View production orders"
+      "code": "plugin.manufacturing.productions.read",
+      "nameAr": "عرض عمليات الإنتاج",
+      "nameEn": "View production runs"
     },
     {
-      "code": "plugin.manufacturing.orders.manage",
-      "nameAr": "إدارة أوامر الإنتاج",
-      "nameEn": "Manage production orders"
+      "code": "plugin.manufacturing.productions.manage",
+      "nameAr": "تنفيذ عمليات الإنتاج",
+      "nameEn": "Run production"
     }
   ],
   "requires": [],
-  "coreCapabilities": ["journal.post"],
-  "migrations": ["0001_init.sql"],
+  "coreCapabilities": ["masterdata.read", "stock.adjust"],
+  "migrations": ["0001_init.sql", "0002_simple_recipe.sql"],
   "screens": [
     {
-      "id": "boms",
-      "titleAr": "قوائم المواد",
+      "id": "recipes",
+      "titleAr": "وصفات التصنيع",
       "type": "list",
-      "endpoint": "boms",
-      "permission": "plugin.manufacturing.boms.read",
+      "endpoint": "recipes",
+      "permission": "plugin.manufacturing.recipes.read",
       "columns": [
-        { "key": "code", "labelAr": "الكود" },
-        { "key": "nameAr", "labelAr": "الاسم" },
+        { "key": "itemCode", "labelAr": "كود الصنف" },
+        { "key": "itemName", "labelAr": "الصنف النهائي" },
         { "key": "components", "labelAr": "عدد المكونات", "type": "number" },
-        { "key": "outputQty", "labelAr": "الكمية الناتجة", "type": "number" },
-        { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money" }
+        { "key": "notes", "labelAr": "ملاحظات" }
       ]
     },
     {
-      "id": "new-bom",
-      "titleAr": "قائمة مواد جديدة",
+      "id": "recipe-set",
+      "titleAr": "وصفة صنف",
       "type": "form",
-      "endpoint": "boms",
-      "permission": "plugin.manufacturing.boms.manage",
+      "endpoint": "recipes",
+      "permission": "plugin.manufacturing.recipes.manage",
       "fields": [
-        { "key": "code", "labelAr": "الكود", "type": "text", "required": true },
-        { "key": "nameAr", "labelAr": "الاسم", "type": "text", "required": true },
-        { "key": "itemId", "labelAr": "الصنف الناتج", "type": "item", "required": true },
-        { "key": "outputQty", "labelAr": "الكمية الناتجة", "type": "number", "required": true }
+        { "key": "itemId", "labelAr": "الصنف النهائي", "type": "item", "required": true },
+        { "key": "notes", "labelAr": "ملاحظات", "type": "text" }
       ]
     },
     {
-      "id": "new-component",
-      "titleAr": "مكوّن في قائمة مواد",
+      "id": "recipe-line",
+      "titleAr": "مكوّن في الوصفة",
       "type": "form",
-      "endpoint": "components",
-      "permission": "plugin.manufacturing.boms.manage",
+      "endpoint": "recipes/lines",
+      "permission": "plugin.manufacturing.recipes.manage",
       "fields": [
-        { "key": "bomCode", "labelAr": "كود قائمة المواد", "type": "text", "required": true },
-        { "key": "componentItemId", "labelAr": "الصنف المكوّن", "type": "item", "required": true },
-        { "key": "qty", "labelAr": "الكمية", "type": "number", "required": true },
-        { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money", "required": true }
+        { "key": "itemId", "labelAr": "الصنف النهائي", "type": "item", "required": true },
+        { "key": "componentItemId", "labelAr": "المكوّن من المخزن", "type": "item", "required": true },
+        { "key": "qtyPerUnit", "labelAr": "الكمية لكل وحدة من الصنف النهائي", "type": "number", "required": true }
       ]
     },
     {
-      "id": "orders",
-      "titleAr": "أوامر الإنتاج",
+      "id": "recipe-lines",
+      "titleAr": "مكونات الوصفات",
       "type": "list",
-      "endpoint": "orders",
-      "permission": "plugin.manufacturing.orders.read",
+      "endpoint": "recipes/lines",
+      "permission": "plugin.manufacturing.recipes.read",
       "columns": [
-        { "key": "number", "labelAr": "رقم الأمر" },
-        { "key": "bomCode", "labelAr": "قائمة المواد" },
-        { "key": "plannedQty", "labelAr": "الكمية المخططة", "type": "number" },
-        { "key": "producedQty", "labelAr": "الكمية المنتجة", "type": "number" },
+        { "key": "itemName", "labelAr": "الصنف النهائي" },
+        { "key": "componentName", "labelAr": "المكوّن" },
+        { "key": "qtyPerUnit", "labelAr": "الكمية لكل وحدة", "type": "number" }
+      ]
+    },
+    {
+      "id": "produce",
+      "titleAr": "إنتاج",
+      "type": "form",
+      "endpoint": "productions",
+      "permission": "plugin.manufacturing.productions.manage",
+      "fields": [
+        { "key": "itemId", "labelAr": "الصنف المطلوب إنتاجه", "type": "item", "required": true },
+        { "key": "goodQty", "labelAr": "الكمية السليمة", "type": "number", "required": true },
         { "key": "wasteQty", "labelAr": "الكمية الهالكة", "type": "number" },
-        { "key": "wastePercent", "labelAr": "نسبة الهالك %", "type": "number" },
+        { "key": "productionDate", "labelAr": "التاريخ (YYYY-MM-DD)", "type": "date" }
+      ]
+    },
+    {
+      "id": "productions",
+      "titleAr": "عمليات الإنتاج",
+      "type": "list",
+      "endpoint": "productions",
+      "permission": "plugin.manufacturing.productions.read",
+      "columns": [
+        { "key": "number", "labelAr": "رقم العملية" },
+        { "key": "productionDate", "labelAr": "التاريخ", "type": "date" },
+        { "key": "itemName", "labelAr": "الصنف" },
+        { "key": "goodQty", "labelAr": "الكمية السليمة", "type": "number" },
+        { "key": "wasteQty", "labelAr": "الهالك", "type": "number" },
+        { "key": "materialCost", "labelAr": "تكلفة المواد", "type": "money" },
         { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money" },
-        { "key": "status", "labelAr": "الحالة", "type": "status", "labels": { "OPEN": "مفتوح", "COMPLETED": "مكتمل" } },
-        { "key": "journalNumber", "labelAr": "القيد" }
-      ]
-    },
-    {
-      "id": "new-order",
-      "titleAr": "أمر إنتاج جديد",
-      "type": "form",
-      "endpoint": "orders",
-      "permission": "plugin.manufacturing.orders.manage",
-      "fields": [
-        { "key": "bomCode", "labelAr": "كود قائمة المواد", "type": "text", "required": true },
-        { "key": "qty", "labelAr": "الكمية المطلوبة", "type": "number", "required": true }
-      ]
-    },
-    {
-      "id": "complete-order",
-      "titleAr": "إتمام أمر إنتاج",
-      "type": "form",
-      "endpoint": "orders/complete",
-      "permission": "plugin.manufacturing.orders.manage",
-      "fields": [
-        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
-        { "key": "producedQty", "labelAr": "الكمية السليمة المنتجة", "type": "number", "required": true },
-        { "key": "wasteQty", "labelAr": "الكمية الهالكة", "type": "number" }
+        { "key": "issueDocument", "labelAr": "صرف المواد" },
+        { "key": "receiptDocument", "labelAr": "إضافة الإنتاج" },
+        { "key": "wasteDocument", "labelAr": "حركة الهالك" }
       ]
     }
   ]
