@@ -1209,8 +1209,33 @@ export class BackupService {
         for (const entry of rawPlan?.plan ?? []) {
           const sourceRows = file.rawTables?.[entry.table] ?? [];
           if (sourceRows.length === 0) continue;
-          // A file matched by company code can carry another company id; its rows belong to this company now.
-          const rows = sourceRows.map((row) => ('companyId' in row ? { ...row, companyId: requesterCompanyId } : row));
+          // An add-on's table exists only where that add-on is installed. A file
+          // that carries its rows is refused by name rather than failing on a
+          // missing table halfway through the restore.
+          if (entry.table.includes('.')) {
+            const present = await tx.$queryRawUnsafe<Array<{ name: string | null }>>(
+              'SELECT to_regclass($1)::text AS name',
+              entry.table,
+            );
+            if (!present?.[0]?.name) {
+              throw new BadRequestException({
+                code: 'RESTORE_ADDON_MISSING',
+                message:
+                  `النسخة دي فيها بيانات إضافة «${entry.table.split('.')[0]}»، والإضافة مش مركبة على البرنامج. ` +
+                  'الإصلاح: ركّب الإضافة الأول من ملف السيتاب بتاعها، وبعدها أعد الاستعادة.',
+              });
+            }
+          }
+          // A file matched by company code can carry another company id; its
+          // rows belong to this company now. The column that carries it is the
+          // one the table itself uses: the program's tables say "companyId", an
+          // add-on's tables say "company_id".
+          const rows = sourceRows.map((row) => {
+            const column = entry.companyColumn;
+            if (column && column in row) return { ...row, [column]: requesterCompanyId };
+            if ('companyId' in row) return { ...row, companyId: requesterCompanyId };
+            return row;
+          });
           written[entry.table] = await insertRawRows(tx as never, entry.table, rows);
         }
 
