@@ -629,6 +629,112 @@ export class PosService {
     return { id: device.id, revoked: true };
   }
 
+  /// Moves a registered till to another shelf.
+  ///
+  /// The documents the till already sent stay on the shelf they were rung on:
+  /// a booked invoice is never rewritten by moving the machine. The move is
+  /// refused while the till still has a document the office has not booked - a
+  /// held sale or a waiting return - because it would otherwise be posted
+  /// against a shelf the till never sold from. One till per shelf still holds:
+  /// a shelf another machine sells from is refused, not shared.
+  async changeWarehouse(companyId: string, actorId: string, deviceId: string, warehouseId: string) {
+    const device = await this.prisma.posDevice.findFirst({
+      where: { id: deviceId, companyId },
+      select: { id: true, code: true, nameAr: true, nameEn: true, branchId: true, warehouseId: true, userId: true, revokedAt: true },
+    });
+    if (!device) {
+      throw new NotFoundException({ code: 'POS_DEVICE_NOT_FOUND', message: 'الجهاز غير موجود. / The device does not exist.' });
+    }
+    if (device.revokedAt) {
+      throw new BadRequestException({ code: 'POS_DEVICE_REVOKED', message: 'هذا الجهاز ملغى. / This device has been revoked.' });
+    }
+
+    const [target, current] = await Promise.all([
+      this.prisma.warehouse.findFirst({
+        where: { id: warehouseId, companyId },
+        select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true, branchId: true, deletedAt: true },
+      }),
+      this.prisma.warehouse.findFirst({ where: { id: device.warehouseId, companyId }, select: { code: true } }),
+    ]);
+    if (!target || target.deletedAt) {
+      throw new BadRequestException({ code: 'POS_WAREHOUSE_MISSING', message: 'المخزن غير موجود. / That warehouse does not exist.' });
+    }
+    if (!target.isActive) {
+      throw new BadRequestException({ code: 'POS_WAREHOUSE_INACTIVE', message: 'المخزن موقوف. / That warehouse is inactive.' });
+    }
+    if (target.branchId !== device.branchId) {
+      throw new BadRequestException({ code: 'POS_WAREHOUSE_OTHER_BRANCH', message: 'المخزن تابع لفرع آخر. / That warehouse belongs to another branch.' });
+    }
+    const taken = await this.prisma.posDevice.findFirst({
+      where: { companyId, warehouseId, id: { not: device.id } },
+      select: { code: true },
+    });
+    if (taken) {
+      throw new ConflictException({
+        code: 'POS_WAREHOUSE_TAKEN',
+        message: `المخزن مربوط بالفعل بالجهاز ${taken.code}. لكل جهاز مخزنه الخاص. / That warehouse already belongs to device ${taken.code}: every till keeps its own shelf.`,
+      });
+    }
+
+    // What the till has not had booked yet. A held sale waits for a person, and
+    // a return waits for the sale it belongs to; either one still names the
+    // shelf it was rung on, so the shelf must not move under it.
+    const [held, waiting] = await Promise.all([
+      this.prisma.posSale.count({ where: { companyId, deviceId: device.id, status: 'HELD' } }),
+      this.prisma.posReturn.count({ where: { companyId, deviceId: device.id, status: 'PENDING' } }),
+    ]);
+    if (held > 0 || waiting > 0) {
+      const counted = [
+        held > 0 ? `${held} ${held === 1 ? 'فاتورة' : 'فواتير'} غير مرحلة` : '',
+        waiting > 0 ? `${waiting} ${waiting === 1 ? 'مرتجع معلّق' : 'مرتجعات معلّقة'}` : '',
+      ]
+        .filter(Boolean)
+        .join(' و');
+      throw new ConflictException({
+        code: 'POS_WAREHOUSE_DOCUMENTS_WAITING',
+        message:
+          `على الجهاز ${counted}، وتغيير المخزن بيتعمل بعد ما تتحل. ` +
+          `رحّلهم من شاشة نقاط البيع وبعدها غيّر المخزن. / The till still has ${held} held sale(s) and ${waiting} waiting return(s); settle them before moving it to another shelf.`,
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      // The till's own shelf access moves with it, and its receiving grants are
+      // written again for the new shelf exactly as registration writes them.
+      await tx.userWarehouseAccess.deleteMany({ where: { companyId, userId: device.userId } });
+      const permissions = await tx.permission.findMany({
+        where: { code: { in: [...POS_RECEIVING_PERMISSIONS] } },
+        select: { id: true },
+      });
+      if (permissions.length > 0) {
+        await tx.userPermission.deleteMany({
+          where: { userId: device.userId, permissionId: { in: permissions.map((row) => row.id) } },
+        });
+      }
+      await tx.posDevice.update({ where: { id: device.id }, data: { warehouseId } });
+      await this.grantOwnWarehouse(tx, companyId, device.userId, warehouseId);
+    });
+
+    await this.audit.record({
+      companyId,
+      userId: actorId,
+      action: 'UPDATE',
+      entity: 'pos_devices',
+      entityId: device.id,
+      before: { warehouseId: device.warehouseId, warehouseCode: current?.code ?? null },
+      after: { warehouseId: target.id, warehouseCode: target.code },
+    });
+
+    return {
+      id: device.id,
+      code: device.code,
+      warehouseId: target.id,
+      warehouseCode: target.code,
+      warehouseNameAr: target.nameAr,
+      warehouseNameEn: target.nameEn,
+    };
+  }
+
   async list(companyId: string, branchId: string | null) {
     const rows = await this.prisma.posDevice.findMany({
       where: { companyId, ...(branchId ? { branchId } : {}) },

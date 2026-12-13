@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
-import { PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, RegisterPosDeviceDto, SyncPosReturnsDto, SyncPosSalesDto } from './dto/pos.dto';
+import { ChangePosDeviceWarehouseDto, PairPosDeviceDto, PosCashierBadgeDto, PosCashierSignInDto, RegisterPosDeviceDto, SyncPosReturnsDto, SyncPosSalesDto } from './dto/pos.dto';
 import { PosService, type PosCountInput, type PosTransferInput } from './pos.service';
 
 /// Point of sale.
@@ -36,6 +36,15 @@ export class PosController {
   @RequirePermissions('pos.devices.manage')
   reissue(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.reissuePairingCode(user.companyId, user.userId, user.isSuperAdmin ? null : user.branchId, id);
+  }
+
+  /// Moving a till to another shelf. Refused while the till still has a sale
+  /// or a return the office has not booked, and never onto a shelf another
+  /// machine sells from.
+  @Patch('devices/:id/warehouse')
+  @RequirePermissions('pos.devices.manage')
+  changeWarehouse(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: ChangePosDeviceWarehouseDto) {
+    return this.service.changeWarehouse(user.companyId, user.userId, id, dto.warehouseId);
   }
 
   @Post('devices/:id/revoke')

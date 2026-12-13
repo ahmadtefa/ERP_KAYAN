@@ -26,6 +26,7 @@ class _PosApi extends ApiClient {
 
   final posts = <String>[];
   final postBodies = <(String, Object?)>[];
+  final patches = <(String, Object?)>[];
 
   @override
   Future<List<Map<String, dynamic>>> getList(
@@ -76,6 +77,13 @@ class _PosApi extends ApiClient {
             'nameAr': 'المخزن الرئيسي',
             'isActive': true,
           },
+          {
+            'id': 'wh-9',
+            'code': 'SHOP',
+            'nameEn': 'Shop shelf',
+            'nameAr': 'مخزن المحل',
+            'isActive': true,
+          },
         ];
       case '/cash/accounts':
         return [
@@ -101,6 +109,12 @@ class _PosApi extends ApiClient {
         ];
     }
     throw StateError('UNEXPECTED_GET $path');
+  }
+
+  @override
+  Future<Map<String, dynamic>> patch(String path, {Object? body}) async {
+    patches.add((path, body));
+    return const {};
   }
 
   @override
@@ -288,6 +302,29 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Stop it'));
     await tester.pumpAndSettle();
     expect(api.posts.single, '/pos/devices/dev-1/revoke');
+  });
+
+  testWidgets('a till can be moved to another shelf from its row', (tester) async {
+    final api = _PosApi();
+    await pump(tester, api);
+    await tester.tap(find.byTooltip('Change the shelf').first);
+    await tester.pumpAndSettle();
+
+    // The shelf the till is on now is not offered again: a move, not a no-op.
+    await tester.tap(find.byType(SearchableSelectField));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SHOP — Shop shelf'), findsWidgets);
+    expect(find.textContaining('MAIN — Main store'), findsNothing);
+    await tester.tap(find.text('SHOP — Shop shelf').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Change the shelf'));
+    await tester.pumpAndSettle();
+
+    expect(api.patches, hasLength(1));
+    expect(api.patches.single.$1, '/pos/devices/dev-1/warehouse');
+    expect((api.patches.single.$2 as Map<String, dynamic>)['warehouseId'], 'wh-9');
+    expect(tester.takeException(), isNull);
   });
 
   test('the state of a till follows its revoke, its code and its last contact', () {

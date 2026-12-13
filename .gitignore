@@ -96,3 +96,6 @@ tools/license-generator/android-app/*.apk
 
 # Local-only protection artifacts (bundles/tars); never committed.
 /local-protection/
+
+# Generated Flutter golden failure images
+/test/screenshots/failures/

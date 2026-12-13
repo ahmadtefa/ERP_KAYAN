@@ -174,6 +174,11 @@ class _PosDevicesScreenState extends ConsumerState<PosDevicesScreen> {
                 onPressed: _busy ? null : () => _issueCode(row),
               ),
               IconButton(
+                tooltip: _arabic ? 'تغيير المخزن' : 'Change the shelf',
+                icon: const Icon(Icons.warehouse_outlined, size: 20),
+                onPressed: _busy ? null : () => _changeWarehouse(row),
+              ),
+              IconButton(
                 tooltip: _arabic ? 'إيقاف الجهاز' : 'Stop this till',
                 icon: const Icon(Icons.block_outlined, size: 20),
                 onPressed: _busy ? null : () => _revoke(row),
@@ -322,6 +327,83 @@ class _PosDevicesScreenState extends ConsumerState<PosDevicesScreen> {
     );
     if (entered != null && mounted) {
       await ref.read(posDevicesListProvider.notifier).reload();
+    }
+  }
+
+  /// Moves a till to another shelf.
+  ///
+  /// The documents it already sent stay on the shelf they were booked on, so
+  /// the server refuses the move while the till still has a sale or a return
+  /// the office has not booked, and says how many. A shelf another machine
+  /// sells from is refused too: one till, one shelf.
+  Future<void> _changeWarehouse(Json row) async {
+    final client = ref.read(apiClientProvider);
+    final arabic = _arabic;
+    final deviceId = text(row, 'id');
+    final current = text(row, 'warehouseId');
+    final branchId = text(row, 'branchId');
+    List<Json> warehouses;
+    try {
+      warehouses = await client.getList(
+        '/inventory/warehouses',
+        query: branchId.isEmpty ? null : {'branchId': branchId},
+      );
+    } catch (error) {
+      if (mounted) await showAppError(context, error);
+      return;
+    }
+    if (!mounted) return;
+    final choices = warehouses
+        .where(
+          (w) =>
+              flag(w, 'isActive', fallback: true) && text(w, 'id') != current,
+        )
+        .toList(growable: false);
+    if (choices.isEmpty) {
+      showMessage(
+        context,
+        arabic
+            ? 'مفيش مخزن تاني نشط في فرع الجهاز. اعمل مخزن من شاشة المخازن الأول، وبعدها غيّر مخزن الجهاز.'
+            : 'No other active warehouse in this till\'s branch. Create one on the warehouses screen first.',
+      );
+      return;
+    }
+    FieldOption optionOf(Json w) => FieldOption(
+      text(w, 'id'),
+      '${text(w, 'code')} — '
+      '${arabic ? text(w, 'nameAr', fallback: text(w, 'nameEn')) : text(w, 'nameEn', fallback: text(w, 'nameAr'))}',
+    );
+    final currentName = arabic
+        ? text(row, 'warehouseNameAr', fallback: text(row, 'warehouseCode'))
+        : text(row, 'warehouseNameEn', fallback: text(row, 'warehouseCode'));
+    final entered = await showFormSheet(
+      context,
+      title:
+          '${arabic ? 'تغيير المخزن' : 'Change the shelf'} — ${_name(row)}',
+      submitLabel: arabic ? 'غيّر المخزن' : 'Change the shelf',
+      fields: [
+        FieldSpec(
+          'warehouseId',
+          arabic ? 'المخزن الجديد' : 'New shelf',
+          kind: FieldKind.select,
+          required: true,
+          searchable: true,
+          helper: arabic
+              ? 'المخزن الحالي: $currentName. الفواتير اللي اترحلت بتفضل على مخزنها القديم، والجهاز بيبيع من الجديد من بعد التغيير.'
+              : 'Now on: $currentName. Booked invoices stay on their own shelf; the till sells from the new one after the change.',
+          options: [for (final w in choices) optionOf(w)],
+        ),
+      ],
+      onSubmit: (values) async {
+        await client.patch(
+          '/pos/devices/$deviceId/warehouse',
+          body: {'warehouseId': text(values, 'warehouseId')},
+        );
+        if (mounted) await ref.read(posDevicesListProvider.notifier).reload();
+      },
+    );
+    if (entered != null && mounted) {
+      showMessage(context, arabic ? 'اتغيّر مخزن الجهاز.' : 'The till moved to its new shelf.');
     }
   }
 
