@@ -163,6 +163,61 @@ describe('plugin manifest', () => {
     expect(error.message).toContain('id');
   });
 
+  it('keeps the roles an add-on brings, with the core permissions its capabilities need', () => {
+    const manifest = parseManifest({
+      ...base,
+      coreCapabilities: ['masterdata.read', 'stock.adjust'],
+      roles: [
+        {
+          code: 'MANUFACTURING_TECHNICIAN',
+          nameAr: 'فني تصنيع',
+          nameEn: 'Manufacturing technician',
+          descriptionAr: 'يسجل الإنتاج.',
+          permissions: ['plugin.manufacturing.view', 'inventory.items.read', 'inventory.stock.adjust'],
+        },
+      ],
+    });
+    expect(manifest.roles).toHaveLength(1);
+    expect(manifest.roles![0].code).toBe('MANUFACTURING_TECHNICIAN');
+    expect(manifest.roles![0].permissions).toEqual([
+      'plugin.manufacturing.view',
+      'inventory.items.read',
+      'inventory.stock.adjust',
+    ]);
+  });
+
+  it('refuses a role code that does not carry the add-on\'s own name', () => {
+    const error = refuse({
+      roles: [{ code: 'TECHNICIAN', nameAr: 'فني', nameEn: 'Technician', permissions: ['plugin.manufacturing.view'] }],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_ROLE');
+    expect(error.message).toContain('MANUFACTURING_');
+  });
+
+  it('refuses a role that would hand out a core permission the add-on never asked to use', () => {
+    const error = refuse({
+      roles: [
+        {
+          code: 'MANUFACTURING_MANAGER',
+          nameAr: 'مدير تصنيع',
+          nameEn: 'Manufacturing manager',
+          // No capability declares invoices, so an invoice permission is out of reach.
+          permissions: ['plugin.manufacturing.view', 'sales.invoices.post'],
+        },
+      ],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_ROLE');
+    expect(error.message).toContain('sales.invoices.post');
+  });
+
+  it('refuses a role with no permissions at all', () => {
+    const error = refuse({
+      roles: [{ code: 'MANUFACTURING_EMPTY', nameAr: 'فاضي', nameEn: 'Empty', permissions: [] }],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_ROLE');
+    expect(error.message).toContain('صلاحية واحدة على الأقل');
+  });
+
   it('refuses a permission that could be mistaken for a core one', () => {
     const error = refuse({
       permissions: [{ code: 'inventory.view', nameAr: 'عرض', nameEn: 'View' }],
