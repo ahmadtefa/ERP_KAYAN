@@ -35,32 +35,32 @@ const _artifacts = <({
   String route,
 })>[
   (
-    fixture: 'tpl-customers.xlsx',
+    fixture: 'test/fixtures/download_proof/tpl-customers.xlsx',
     fileName: 'kayan-customers-template.xlsx',
     route: '/import/templates/customers',
   ),
   (
-    fixture: 'tpl-suppliers.xlsx',
+    fixture: 'test/fixtures/download_proof/tpl-suppliers.xlsx',
     fileName: 'kayan-suppliers-template.xlsx',
     route: '/import/templates/suppliers',
   ),
   (
-    fixture: 'tpl-items.xlsx',
+    fixture: 'test/fixtures/download_proof/tpl-items.xlsx',
     fileName: 'kayan-items-template.xlsx',
     route: '/import/templates/items',
   ),
   (
-    fixture: 'm-customers.bin',
+    fixture: 'test/fixtures/download_proof/m-customers.bin',
     fileName: 'kayan-customers.json',
     route: '/master-data-backups/customers/download',
   ),
   (
-    fixture: 'm-suppliers.bin',
+    fixture: 'test/fixtures/download_proof/m-suppliers.bin',
     fileName: 'kayan-suppliers.json',
     route: '/master-data-backups/suppliers/download',
   ),
   (
-    fixture: 'm-items.bin',
+    fixture: 'test/fixtures/download_proof/m-items.bin',
     fileName: 'kayan-items.json',
     route: '/master-data-backups/items/download',
   ),
@@ -68,7 +68,7 @@ const _artifacts = <({
   // server streams from its own folder, byte for byte; the company's own
   // backup takes the same JSON path through the same save step.
   (
-    fixture: '../../demo-data/kayan-company-backup-demo.json',
+    fixture: 'demo-data/kayan-company-backup-demo.json',
     fileName: 'kayan-backup-DEMO-20261214.json',
     route: '/backup/demo/download',
   ),
@@ -89,9 +89,8 @@ void main() {
 
   setUpAll(() async {
     for (final artifact in _artifacts) {
-      served[artifact.route] = await File(
-        'test/fixtures/download_proof/${artifact.fixture}',
-      ).readAsBytes();
+      // Paths are from the repository root, which is where flutter test runs.
+      served[artifact.route] = await File(artifact.fixture).readAsBytes();
     }
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     base = 'http://127.0.0.1:${server.port}';
