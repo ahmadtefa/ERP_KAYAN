@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2153,18 +2154,88 @@ class _ModuleDrawer extends StatelessWidget {
 }
 
 /// Same permission-filtered routes as the sidebar, no second menu inventory.
-class _TopDropdownNavigation extends StatelessWidget {
+///
+/// Every section stays reachable however many of them there are. With all
+/// domains on, the sections are wider than the window: in Arabic the last one
+/// (administration) fell off the left edge, and a plain mouse wheel does not
+/// move a horizontal strip - the framework only follows `scrollDelta.dx` for a
+/// horizontal axis, and a wheel sends `dy` - so the back office simply could
+/// not be opened. Three things keep it reachable: the wheel is mapped to the
+/// strip, a scrollbar is always visible, and once the sections do not fit a
+/// pinned "more" button lists every one of them.
+class _TopDropdownNavigation extends StatefulWidget {
   const _TopDropdownNavigation({required this.items,required this.current});
   final List<_NavItem> items; final String current;
   @override
+  State<_TopDropdownNavigation> createState()=>_TopDropdownNavigationState();
+}
+
+class _TopDropdownNavigationState extends State<_TopDropdownNavigation> {
+  static const double _moreWidth = 96;
+  final ScrollController _controller = ScrollController();
+  final GlobalKey _rowKey = GlobalKey();
+  bool _overflowing = false;
+
+  @override
+  void dispose(){_controller.dispose();super.dispose();}
+
+  /// Measures the strip against the space it was given, after it is laid out.
+  void _measureOverflow(double viewport){
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(!mounted)return;
+      final box=_rowKey.currentContext?.findRenderObject() as RenderBox?;
+      if(box==null||!box.hasSize)return;
+      final overflowing=box.size.width>viewport+0.5;
+      if(overflowing!=_overflowing)setState(()=>_overflowing=overflowing);
+    });
+  }
+
+  /// A wheel over the strip moves it sideways, so a person with a mouse can
+  /// reach the sections that start off-screen without knowing a shortcut.
+  void _onPointerSignal(PointerSignalEvent event){
+    if(event is! PointerScrollEvent||!_controller.hasClients)return;
+    final delta=event.scrollDelta.dy!=0?event.scrollDelta.dy:event.scrollDelta.dx;
+    if(delta==0)return;
+    final position=_controller.position;
+    final target=(position.pixels+delta).clamp(position.minScrollExtent,position.maxScrollExtent);
+    if(target!=position.pixels)_controller.jumpTo(target);
+  }
+
+  Widget _sectionButton(_NavSection section,bool ar){
+    return Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:6),child:PopupMenuButton<String>(key:ValueKey('top-nav-${section.key}'),tooltip:section.labelIn(ar),onSelected:(path)=>context.go(path),itemBuilder:(context)=>[
+      for(final item in section.items) PopupMenuItem(value:item.path,child:Row(children:[Icon(item.icon,color:item.accent.of(Theme.of(context).brightness),size:20),const SizedBox(width:10),Flexible(child:Text(item.label))])),
+    ],child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[Icon(section.icon,size:18,color:section.accent.of(Theme.of(context).brightness)),const SizedBox(width:6),Text(section.labelIn(ar),style:TextStyle(fontWeight:section.items.any((item)=>_entrySelected(item,widget.current))?FontWeight.w700:FontWeight.w500)),const Icon(Icons.arrow_drop_down,size:18)]))));
+  }
+
+  /// The back office and anything else past the edge, in one menu.
+  Widget _moreButton(List<_NavSection> sections,bool ar){
+    return PopupMenuButton<String>(
+      key:const ValueKey('top-nav-more'),
+      tooltip:ar?'كل الأقسام':'All sections',
+      onSelected:(path)=>context.go(path),
+      itemBuilder:(context)=>[
+        for(final section in sections)...[
+          PopupMenuItem<String>(enabled:false,height:32,child:Text(section.labelIn(ar),style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:Theme.of(context).colorScheme.onSurfaceVariant))),
+          for(final item in section.items) PopupMenuItem(value:item.path,child:Row(children:[Icon(item.icon,color:item.accent.of(Theme.of(context).brightness),size:20),const SizedBox(width:10),Flexible(child:Text(item.label))])),
+        ],
+      ],
+      child:Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.more_horiz,size:18),const SizedBox(width:6),Text(ar?'المزيد':'More',style:const TextStyle(fontWeight:FontWeight.w500)),const Icon(Icons.arrow_drop_down,size:18)])),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ar=Localizations.localeOf(context).languageCode=='ar';
-    final sections = _sectionsOf(items);
-    return Material(color:Theme.of(context).colorScheme.surface,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(key:const Key('top-dropdown-navigation'),children:[
-      for(final section in sections)
-        Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:6),child:PopupMenuButton<String>(key:ValueKey('top-nav-${section.key}'),tooltip:section.labelIn(ar),onSelected:(path)=>context.go(path),itemBuilder:(context)=>[
-          for(final item in section.items) PopupMenuItem(value:item.path,child:Row(children:[Icon(item.icon,color:item.accent.of(Theme.of(context).brightness),size:20),const SizedBox(width:10),Flexible(child:Text(item.label))])),
-        ],child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[Icon(section.icon,size:18,color:section.accent.of(Theme.of(context).brightness)),const SizedBox(width:6),Text(section.labelIn(ar),style:TextStyle(fontWeight:section.items.any((item)=>_entrySelected(item,current))?FontWeight.w700:FontWeight.w500)),const Icon(Icons.arrow_drop_down,size:18)])))),
-    ])));
+    final sections = _sectionsOf(widget.items);
+    return Material(color:Theme.of(context).colorScheme.surface,child:LayoutBuilder(builder:(context,constraints){
+      final viewport=constraints.maxWidth-(_overflowing?_moreWidth:0);
+      _measureOverflow(viewport);
+      return Row(children:[
+        Expanded(child:Listener(onPointerSignal:_onPointerSignal,child:Scrollbar(controller:_controller,thumbVisibility:true,thickness:4,child:SingleChildScrollView(controller:_controller,scrollDirection:Axis.horizontal,child:Container(key:_rowKey,alignment:AlignmentDirectional.centerStart,child:Row(key:const Key('top-dropdown-navigation'),children:[
+          for(final section in sections) _sectionButton(section,ar),
+        ])))))),
+        if(_overflowing) _moreButton(sections,ar),
+      ]);
+    }));
   }
 }
