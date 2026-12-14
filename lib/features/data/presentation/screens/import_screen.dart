@@ -447,23 +447,35 @@ class _ResultCard extends ConsumerWidget {
             ],
             if (report.hasErrors) ...[
               const SizedBox(height: 12),
-              Text(l10n.rowsWithProblems, style: theme.textTheme.titleSmall),
+              // Every row with a problem, not the first twenty: the file was
+              // refused whole, so the list is the work the person has to do
+              // before it can go in at all. Hiding half of it means they fix
+              // twenty, upload again, and meet the next twenty.
+              Text(
+                '${l10n.rowsWithProblems} (${report.errors.length})',
+                style: theme.textTheme.titleSmall,
+              ),
               const SizedBox(height: 4),
-              for (final error in report.errors.take(20))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(
-                    '• ${l10n.row} ${error['row']} — ${error['column']}: ${error['message']}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.error,
-                    ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 260),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final error in report.errors)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Text(
+                            '• ${l10n.row} ${error['row']} — ${error['column']}: ${error['message']}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.error,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              if (report.errors.length > 20)
-                Text(
-                  '… ${report.errors.length - 20} ${l10n.moreRows}',
-                  style: theme.textTheme.bodySmall,
-                ),
+              ),
               const SizedBox(height: 8),
               Text(l10n.fixErrorsThenRetry, style: theme.textTheme.bodySmall),
             ],
