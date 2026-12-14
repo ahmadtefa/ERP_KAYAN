@@ -362,6 +362,7 @@
   "clearBlankImportTaxHint": "Only when the tax column exists: every blank cell on an existing item will clear its tax. Remove the column to leave tax unchanged; enter 0 to clear an individual item. Review the count before importing.",
   "clearedBlankImportTaxCount": "Existing items with blank tax set to zero",
   "readResult": "What the file contains",
+  "importCancelled": "The operation was cancelled. Nothing was written.",
   "importResult": "What was imported",
   "rowsInFile": "Rows in the file",
   "willBeAdded": "Will be added",

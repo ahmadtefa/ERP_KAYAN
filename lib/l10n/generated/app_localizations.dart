@@ -2270,6 +2270,12 @@ abstract class AppLocalizations {
   /// **'What the file contains'**
   String get readResult;
 
+  /// No description provided for @importCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'The operation was cancelled. Nothing was written.'**
+  String get importCancelled;
+
   /// No description provided for @importResult.
   ///
   /// In en, this message translates to:

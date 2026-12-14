@@ -1125,6 +1125,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get readResult => 'المقروء من الملف';
 
   @override
+  String get importCancelled => 'تم إلغاء العملية. لم يُكتب شيء.';
+
+  @override
   String get importResult => 'ما تم استيراده';
 
   @override

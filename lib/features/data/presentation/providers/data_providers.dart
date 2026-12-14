@@ -555,6 +555,25 @@ class ImportController extends Notifier<ImportState> {
   void failed(String message) =>
       state = state.copyWith(busy: false, failure: message);
 
+  /// Stops the request in flight. The file is not written: the server answers
+  /// a cancelled upload by dropping it, and the transaction has not started.
+  CancelToken? _inFlight;
+
+  CancelToken startOperation() {
+    _inFlight?.cancel('replaced by a newer operation');
+    _inFlight = CancelToken();
+    return _inFlight!;
+  }
+
+  void cancelOperation() {
+    _inFlight?.cancel('cancelled by the person');
+    _inFlight = null;
+    state = state.copyWith(busy: false, clearReport: true);
+  }
+
+  void cancelled(String message) =>
+      state = state.copyWith(busy: false, failure: message, clearReport: true);
+
   void reset() => state = const ImportState();
 }
 
@@ -631,6 +650,7 @@ class DataService {
     required ImportMode mode,
     required bool dryRun,
     bool clearBlankTaxRates = false,
+    CancelToken? cancelToken,
   }) async {
     final form = FormData.fromMap({
       'file': MultipartFile.fromBytes(file.bytes, filename: file.name),
@@ -639,6 +659,7 @@ class DataService {
       '/import/${kind.slug}',
       data: form,
       queryParameters: {'dryRun': dryRun, 'mode': mode.slug, 'clearBlankTaxRates': clearBlankTaxRates},
+      cancelToken: cancelToken,
       // A thousand rows take as long as they take. The client's 30-second
       // receive timeout turned a long import into "the network did not
       // answer", which reads as a failure after the server had already

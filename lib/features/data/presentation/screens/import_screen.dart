@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -203,7 +204,8 @@ class _FileCard extends ConsumerWidget {
         return;
       }
       controller.chooseFile(picked);
-      if (picked != null) await _read(ref, dryRun: true);
+      if (!context.mounted) return;
+      if (picked != null) await _read(context, ref, dryRun: true);
     }
 
     return Card(
@@ -253,7 +255,7 @@ class _FileCard extends ConsumerWidget {
                   OutlinedButton.icon(
                     onPressed: state.busy
                         ? null
-                        : () => _read(ref, dryRun: true),
+                        : () => _read(context, ref, dryRun: true),
                     icon: const Icon(Icons.fact_check_outlined),
                     label: Text(l10n.readWithoutSaving),
                   ),
@@ -262,6 +264,18 @@ class _FileCard extends ConsumerWidget {
             if (state.busy) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+              // Reading a large file has no deadline, so waiting has to be
+              // visible and stoppable: the person can see it is working and
+              // can stop it without closing the program.
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: controller.cancelOperation,
+                  icon: const Icon(Icons.close, size: 18),
+                  label: Text(l10n.cancel),
+                ),
+              ),
             ],
           ],
         ),
@@ -271,13 +285,15 @@ class _FileCard extends ConsumerWidget {
 
   /// Reads the file. Called with `dryRun: true` from the screen, and only the
   /// second, deliberate press writes anything.
-  Future<void> _read(WidgetRef ref, {required bool dryRun}) async {
+  Future<void> _read(BuildContext context, WidgetRef ref, {required bool dryRun}) async {
     final controller = ref.read(importControllerProvider.notifier);
     final state = ref.read(importControllerProvider);
     final file = state.file;
     if (file == null) return;
 
     controller.beginning();
+    final cancelToken = controller.startOperation();
+    final l10n = context.l10n;
     try {
       final report = await ref
           .read(dataServiceProvider)
@@ -287,9 +303,14 @@ class _FileCard extends ConsumerWidget {
             mode: state.mode,
             dryRun: dryRun,
             clearBlankTaxRates: state.clearBlankTaxRates,
+            cancelToken: cancelToken,
           );
       controller.succeeded(report);
     } catch (error) {
+      if (error is DioException && error.type == DioExceptionType.cancel) {
+        controller.cancelled(l10n.importCancelled);
+        return;
+      }
       controller.failed(describeApiError(error));
     }
   }
@@ -530,6 +551,8 @@ class _ResultCard extends ConsumerWidget {
     if (file == null) return;
 
     controller.beginning();
+    final cancelToken = controller.startOperation();
+    final l10n = context.l10n;
     try {
       final report = await ref
           .read(dataServiceProvider)
@@ -539,6 +562,7 @@ class _ResultCard extends ConsumerWidget {
             mode: current.mode,
             dryRun: false,
             clearBlankTaxRates: current.clearBlankTaxRates,
+            cancelToken: cancelToken,
           );
       // An import writes records other screens have already cached. Refresh
       // them now, so a customer, item or opening stock imported here appears
@@ -553,6 +577,10 @@ class _ResultCard extends ConsumerWidget {
       ref.invalidate(stockListProvider);
       controller.succeeded(report);
     } catch (error) {
+      if (error is DioException && error.type == DioExceptionType.cancel) {
+        controller.cancelled(l10n.importCancelled);
+        return;
+      }
       controller.failed(describeApiError(error));
     }
   }

@@ -1130,6 +1130,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readResult => 'What the file contains';
 
   @override
+  String get importCancelled =>
+      'The operation was cancelled. Nothing was written.';
+
+  @override
   String get importResult => 'What was imported';
 
   @override
