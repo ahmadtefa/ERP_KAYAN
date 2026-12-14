@@ -242,6 +242,7 @@ try {
   // Company B's administrator is deliberately not a program administrator: the
   // company was created after the first one. This is the person Ahmed is, in
   // his second company, and the screen has to open for them.
+  const ownerBefore = rows(await call('GET', '/plugins', aAfter));
   const bPlugins = rows(await call('GET', '/plugins', bAfter));
   assert(bPlugins.length > 0, 'The company administrator sees no installed add-ons');
   for (const plugin of bPlugins) {
@@ -259,17 +260,22 @@ try {
   const otherKey = key(/^KYNP1\./, 'plugin', '--plugin', 'manufacturing', '--company', companyId);
   const otherRefusal = await call('POST', '/plugins/manufacturing/activate', bAfter, { companyId: companyId, key: otherKey }, [403]);
   assert.equal(otherRefusal.code, 'PLUGIN_OTHER_COMPANY', 'A company administrator was allowed to act on another company');
-  const ownerView = rows(await call('GET', '/plugins', aAfter));
-  const aMaintenance = ownerView.find((plugin) => plugin.id === 'maintenance')?.companies?.find((row) => row.companyId === companyId);
-  const aAgriculture = ownerView.find((plugin) => plugin.id === 'agriculture')?.companies?.find((row) => row.companyId === companyId);
-  assert.equal(aMaintenance?.enabled, true, 'The first company’s add-ons did not survive');
-  assert.equal(aAgriculture?.enabled, true, 'The first company’s add-ons did not survive');
+  // What the first company had before, compared with what it has now: acting on
+  // another company must not disturb it, whatever it happens to have switched
+  // on at this point in the run.
+  const ownerAfter = rows(await call('GET', '/plugins', aAfter));
+  const stateFor = (items, company) => items
+    .map((plugin) => `${plugin.id}:${plugin.companies?.find((row) => row.companyId === company)?.enabled ?? 'none'}`)
+    .sort()
+    .join(',');
+  assert.equal(stateFor(ownerAfter, companyId), stateFor(ownerBefore, companyId),
+    'Acting on the second company changed the first company’s add-ons');
   log('company_admin_addons', {
     companyAdminSaw: bPlugins.length,
     installedForOwnCompany: 'manufacturing',
     installRefused: installRefusal.code,
     otherCompanyRefused: otherRefusal.code,
-    firstCompanyStillEnabled: ['maintenance', 'agriculture'],
+    firstCompanyUnchanged: stateFor(ownerAfter, companyId),
   });
 
   stage = 'downloads and a 256-row catalogue inside the installed build';
