@@ -140,8 +140,22 @@ class FakeDatabase {
   }
 }
 
+interface FakeRole {
+  id: string;
+  companyId: string | null;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  isActive: boolean;
+  isSystem: boolean;
+  deletedAt: Date | null;
+  permissions: string[];
+}
+
 class FakePrisma {
   permissions = new Set<string>();
+  roles: FakeRole[] = [];
+  private nextRole = 1;
   permission = {
     upsert: async ({ where }: { where: { code: string } }) => {
       this.permissions.add(where.code);
@@ -153,7 +167,82 @@ class FakePrisma {
       }
       return { count: 1 };
     },
+    // The catalogue is what a role is built from; the id is the code here so a
+    // test can read a role's permissions as the codes it holds.
+    findMany: async ({ where }: { where: { code: { in: string[] } } }) =>
+      where.code.in.map((code) => ({ id: code, code })),
   };
+  role = {
+    findFirst: async ({ where }: { where: { companyId: string; code: string } }) =>
+      this.roles.find((role) => role.companyId === where.companyId && role.code === where.code) ?? null,
+    create: async ({ data }: { data: Record<string, unknown> }) => {
+      const create = (data.rolePermissions as { create?: { permissionId: string }[] })?.create ?? [];
+      const role: FakeRole = {
+        id: `role-${this.nextRole++}`,
+        companyId: (data.companyId as string) ?? null,
+        code: String(data.code),
+        nameAr: String(data.nameAr),
+        nameEn: String(data.nameEn),
+        isActive: data.isActive !== false,
+        isSystem: data.isSystem === true,
+        deletedAt: null,
+        permissions: create.map((grant) => grant.permissionId),
+      };
+      this.roles.push(role);
+      return role;
+    },
+    updateMany: async ({
+      where,
+      data,
+    }: {
+      where: { companyId?: string; code?: { in: string[] }; isSystem?: boolean; isActive?: boolean; deletedAt?: null };
+      data: { isActive: boolean };
+    }) => {
+      let count = 0;
+      for (const role of this.roles) {
+        if (where.companyId !== undefined && role.companyId !== where.companyId) continue;
+        if (where.code?.in && !where.code.in.includes(role.code)) continue;
+        if (where.isSystem === false && role.isSystem) continue;
+        if (where.isActive === true && !role.isActive) continue;
+        if (where.deletedAt === null && role.deletedAt !== null) continue;
+        role.isActive = data.isActive;
+        count += 1;
+      }
+      return { count };
+    },
+  };
+}
+
+
+/**
+ * A maintenance package carrying its roles.
+ *
+ * The capabilities are declared because a role may only hand out the core
+ * permissions those capabilities need: reading an item and raising an invoice.
+ */
+function maintenanceManifest(): PluginManifest {
+  return manifestFor('maintenance', {
+    coreCapabilities: ['masterdata.read', 'sales.invoice.create'],
+    roles: maintenanceRoles(),
+  });
+}
+
+/** The roles a maintenance package declares, as the manifest parser would hand them over. */
+function maintenanceRoles(): PluginManifest['roles'] {
+  return [
+    {
+      code: 'MAINTENANCE_TECHNICIAN',
+      nameAr: 'فني صيانة',
+      nameEn: 'Maintenance technician',
+      permissions: ['plugin.maintenance.view', 'inventory.items.read'],
+    },
+    {
+      code: 'MAINTENANCE_MANAGER',
+      nameAr: 'مدير صيانة',
+      nameEn: 'Maintenance manager',
+      permissions: ['plugin.maintenance.view', 'sales.invoices.post'],
+    },
+  ];
 }
 
 function build() {
@@ -340,6 +429,132 @@ describe('the add-on frame', () => {
     ]);
     // A form declares no actions of its own: it is one.
     expect(screens[1].actions).toBeUndefined();
+  });
+
+  it('creates the roles the add-on brings when it is activated, with exactly the permissions it declared', async () => {
+    const { service, prisma } = build();
+    await service.install(packageFor(maintenanceManifest()), 'owner');
+    const activated = await service.activate(
+      'maintenance',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'maintenance', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+
+    expect(activated.roles).toEqual(['MAINTENANCE_TECHNICIAN', 'MAINTENANCE_MANAGER']);
+    expect(prisma.roles.map((role) => [role.companyId, role.code, role.nameAr, role.isActive])).toEqual([
+      ['company-a', 'MAINTENANCE_TECHNICIAN', 'فني صيانة', true],
+      ['company-a', 'MAINTENANCE_MANAGER', 'مدير صيانة', true],
+    ]);
+    expect(prisma.roles[0].permissions).toEqual(['plugin.maintenance.view', 'inventory.items.read']);
+    // The company's own role, not a system one: it may be renamed or tuned.
+    expect(prisma.roles.every((role) => role.isSystem === false)).toBe(true);
+  });
+
+  it('creates nothing the second time: activation is idempotent', async () => {
+    const { service, prisma } = build();
+    await service.install(packageFor(maintenanceManifest()), 'owner');
+    const key = mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'maintenance', company: 'company-a' }, PRIVATE_PEM);
+    await service.activate('maintenance', 'company-a', key, 'owner');
+    const second = await service.activate('maintenance', 'company-a', key, 'owner');
+
+    expect(second.roles).toEqual([]);
+    expect(prisma.roles).toHaveLength(2);
+  });
+
+  it('switches the roles off when the add-on is switched off, without deleting them', async () => {
+    const { service, prisma } = build();
+    await service.install(packageFor(maintenanceManifest()), 'owner');
+    const key = mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'maintenance', company: 'company-a' }, PRIVATE_PEM);
+    await service.activate('maintenance', 'company-a', key, 'owner');
+
+    const off = await service.deactivate('maintenance', 'company-a', 'owner');
+
+    expect(off.rolesStopped).toBe(2);
+    expect(prisma.roles.map((role) => role.isActive)).toEqual([false, false]);
+    // Off, not deleted: the people who held them keep their assignment.
+    expect(prisma.roles).toHaveLength(2);
+  });
+
+  it('gives an upgrade\'s new roles to a company that already has the add-on on', async () => {
+    const { service, prisma } = build();
+    // The version the company installed first declared no roles.
+    await service.install(packageFor(manifestFor('maintenance', { version: '1.0.0' })), 'owner');
+    await service.activate(
+      'maintenance',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'maintenance', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+    expect(prisma.roles).toHaveLength(0);
+
+    // The upgrade arrives with the roles, and nobody has to switch the add-on
+    // off and on again to be offered them.
+    const upgraded = await service.install(
+      packageFor(
+        manifestFor('maintenance', {
+          version: '1.1.0',
+          coreCapabilities: ['masterdata.read', 'sales.invoice.create'],
+          roles: maintenanceRoles(),
+        }),
+      ),
+      'owner',
+    );
+
+    expect(upgraded.rolesCreated).toBe(2);
+    expect(prisma.roles.map((role) => role.code)).toEqual(['MAINTENANCE_TECHNICIAN', 'MAINTENANCE_MANAGER']);
+  });
+
+  it('leaves a role the company already has exactly as it was', async () => {
+    const { service, prisma } = build();
+    await service.install(packageFor(maintenanceManifest()), 'owner');
+    prisma.roles.push({
+      id: 'theirs',
+      companyId: 'company-a',
+      code: 'MAINTENANCE_TECHNICIAN',
+      nameAr: 'فني الصيانة بتاعنا',
+      nameEn: 'Our technician',
+      isActive: true,
+      isSystem: false,
+      deletedAt: null,
+      permissions: ['plugin.maintenance.view'],
+    });
+
+    const activated = await service.activate(
+      'maintenance',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'maintenance', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+
+    expect(activated.roles).toEqual(['MAINTENANCE_MANAGER']);
+    const theirs = prisma.roles.find((role) => role.id === 'theirs')!;
+    expect(theirs.nameAr).toBe('فني الصيانة بتاعنا');
+    expect(theirs.permissions).toEqual(['plugin.maintenance.view']);
+    expect(prisma.roles).toHaveLength(2);
+  });
+
+  it('never touches another company\'s roles', async () => {
+    const { service, prisma } = build();
+    await service.install(packageFor(maintenanceManifest()), 'owner');
+    prisma.roles.push({
+      id: 'other-company',
+      companyId: 'company-b',
+      code: 'MAINTENANCE_TECHNICIAN',
+      nameAr: 'فني صيانة',
+      nameEn: 'Maintenance technician',
+      isActive: true,
+      isSystem: false,
+      deletedAt: null,
+      permissions: ['plugin.maintenance.view'],
+    });
+    const key = mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'maintenance', company: 'company-a' }, PRIVATE_PEM);
+    await service.activate('maintenance', 'company-a', key, 'owner');
+    await service.deactivate('maintenance', 'company-a', 'owner');
+
+    const other = prisma.roles.find((role) => role.id === 'other-company')!;
+    expect(other.isActive).toBe(true);
+    expect(prisma.roles.filter((role) => role.companyId === 'company-a')).toHaveLength(2);
   });
 
   it('refuses to activate a pack whose requirement is not enabled for the same company', async () => {

@@ -2,7 +2,7 @@
   "id": "maintenance",
   "nameAr": "الصيانة",
   "nameEn": "Maintenance",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -37,9 +37,14 @@
       "nameEn": "Issue the maintenance invoice"
     },
     {
-      "code": "plugin.maintenance.reports.read",
-      "nameAr": "عرض تقارير الصيانة",
-      "nameEn": "View maintenance reports"
+      "code": "plugin.maintenance.reports.operations",
+      "nameAr": "عرض تقارير التشغيل (أداء الفنيين والأعطال والأوامر المفتوحة)",
+      "nameEn": "View operations reports (technicians, faults, open orders)"
+    },
+    {
+      "code": "plugin.maintenance.reports.profit",
+      "nameAr": "عرض تقارير الربحية",
+      "nameEn": "View profitability reports"
     }
   ],
   "requires": [],
@@ -53,6 +58,63 @@
     "0001_init.sql",
     "0002_invoice_status.sql",
     "0003_company_scope.sql"
+  ],
+  "roles": [
+    {
+      "code": "MAINTENANCE_TECHNICIAN",
+      "nameAr": "فني صيانة",
+      "nameEn": "Maintenance technician",
+      "descriptionAr": "يسجل أوامر الصيانة ويضيف القطع والخدمات. لا يصرف من المخزن ولا يصدر فواتير ولا يرى الربحية.",
+      "descriptionEn": "Records maintenance orders and adds parts and services. Cannot issue stock, raise invoices or see profitability.",
+      "permissions": [
+        "plugin.maintenance.orders.read",
+        "plugin.maintenance.orders.manage",
+        "plugin.maintenance.devices.read",
+        "plugin.maintenance.devices.manage",
+        "parties.customers.read",
+        "inventory.items.read"
+      ]
+    },
+    {
+      "code": "MAINTENANCE_ENGINEER",
+      "nameAr": "مهندس صيانة",
+      "nameEn": "Maintenance engineer",
+      "descriptionAr": "يشرف على الفنيين ويصرف القطع ويردها، ويرى تقارير التشغيل. لا يرى الربحية ولا يصدر فواتير.",
+      "descriptionEn": "Supervises technicians, issues and returns parts, and sees operations reports. No profitability, no invoices.",
+      "permissions": [
+        "plugin.maintenance.orders.read",
+        "plugin.maintenance.orders.manage",
+        "plugin.maintenance.devices.read",
+        "plugin.maintenance.devices.manage",
+        "plugin.maintenance.stock.move",
+        "plugin.maintenance.reports.operations",
+        "parties.customers.read",
+        "inventory.items.read",
+        "inventory.stock.adjust"
+      ]
+    },
+    {
+      "code": "MAINTENANCE_MANAGER",
+      "nameAr": "مدير صيانة",
+      "nameEn": "Maintenance manager",
+      "descriptionAr": "كل صلاحيات الصيانة: الأوامر والأجهزة والصرف والفواتير وترحيلها، وتقارير التشغيل والربحية.",
+      "descriptionEn": "Every maintenance permission: orders, devices, stock, invoices and posting them, operations and profitability reports.",
+      "permissions": [
+        "plugin.maintenance.orders.read",
+        "plugin.maintenance.orders.manage",
+        "plugin.maintenance.devices.read",
+        "plugin.maintenance.devices.manage",
+        "plugin.maintenance.stock.move",
+        "plugin.maintenance.invoices.issue",
+        "plugin.maintenance.reports.operations",
+        "plugin.maintenance.reports.profit",
+        "parties.customers.read",
+        "inventory.items.read",
+        "inventory.stock.adjust",
+        "sales.invoices.create",
+        "sales.invoices.post"
+      ]
+    }
   ],
   "screens": [
     {
@@ -531,7 +593,7 @@
       "titleAr": "ربحية أوامر الصيانة",
       "type": "list",
       "endpoint": "reports/order-profit",
-      "permission": "plugin.maintenance.reports.read",
+      "permission": "plugin.maintenance.reports.profit",
       "columns": [
         {
           "key": "number",
@@ -588,7 +650,7 @@
       "titleAr": "ربحية الصيانة للفترة",
       "type": "list",
       "endpoint": "reports/period-profit",
-      "permission": "plugin.maintenance.reports.read",
+      "permission": "plugin.maintenance.reports.profit",
       "columns": [
         {
           "key": "period",
@@ -641,7 +703,7 @@
       "titleAr": "أداء الفنيين",
       "type": "list",
       "endpoint": "reports/technicians",
-      "permission": "plugin.maintenance.reports.read",
+      "permission": "plugin.maintenance.reports.operations",
       "columns": [
         {
           "key": "technicianName",
@@ -684,7 +746,7 @@
       "titleAr": "الأعطال المتكررة والأجهزة",
       "type": "list",
       "endpoint": "reports/faults",
-      "permission": "plugin.maintenance.reports.read",
+      "permission": "plugin.maintenance.reports.operations",
       "columns": [
         {
           "key": "deviceName",
@@ -719,7 +781,7 @@
       "titleAr": "الأوامر المفتوحة والمتأخرة",
       "type": "list",
       "endpoint": "reports/open-orders",
-      "permission": "plugin.maintenance.reports.read",
+      "permission": "plugin.maintenance.reports.operations",
       "columns": [
         {
           "key": "number",

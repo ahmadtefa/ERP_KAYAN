@@ -90,6 +90,45 @@ export interface PluginRowAction {
   from: string;
 }
 
+/**
+ * A job role an add-on brings with it.
+ *
+ * An add-on's permissions are written into the catalogue at install, but the
+ * role that gathers them is the company's work: without one, an administrator
+ * has to build «فني صيانة» by hand, permission by permission, in every
+ * company. A declared role is created for the company when the add-on is
+ * switched on, and switched off with it.
+ *
+ * A role may grant the add-on's own permissions, and only those core
+ * permissions the add-on's declared capabilities already require - an add-on
+ * cannot use a role to hand out a power it never asked to use.
+ */
+export interface PluginRole {
+  /** `<PLUGIN_ID_UPPER>_<JOB>`, so a role an add-on brought is recognisable by its code. */
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  /** Permission codes: the add-on's own, plus the core ones its capabilities need. */
+  permissions: string[];
+}
+
+/**
+ * The core permissions a declared capability is allowed to hand out.
+ *
+ * Reading master data means reading a customer and an item; moving stock means
+ * the stock-adjustment permission; raising an invoice means creating and
+ * posting it. Nothing else is reachable through a role, so a package cannot
+ * quietly widen what its roles grant.
+ */
+const CAPABILITY_PERMISSIONS: Record<string, string[]> = {
+  'masterdata.read': ['parties.customers.read', 'inventory.items.read'],
+  'stock.adjust': ['inventory.stock.adjust'],
+  'sales.invoice.create': ['sales.invoices.create', 'sales.invoices.post'],
+  'journal.post': ['accounting.journal.create', 'accounting.journal.post'],
+};
+
 export interface PluginManifest {
   id: string;
   nameAr: string;
@@ -108,6 +147,8 @@ export interface PluginManifest {
   coreCapabilities?: string[];
   migrations: string[];
   screens: PluginScreen[];
+  /** The job roles the add-on brings, created for a company when it is switched on. */
+  roles?: PluginRole[];
 }
 
 export class PluginManifestError extends Error {
@@ -359,7 +400,9 @@ export function parseManifest(raw: unknown): PluginManifest {
     return capability;
   });
 
-  return { id, nameAr, nameEn, version, pluginApi, coreMin, permissions, requires, coreCapabilities, migrations, screens };
+  const roles = readRoles(source.roles, id, permissions, coreCapabilities);
+
+  return { id, nameAr, nameEn, version, pluginApi, coreMin, permissions, requires, coreCapabilities, migrations, screens, roles };
 }
 
 /**
@@ -476,4 +519,88 @@ function assertActionsResolve(screens: PluginScreen[]): void {
       }
     }
   }
+}
+
+/**
+ * The roles an add-on declares, checked against what it is allowed to grant.
+ *
+ * A role code carries the add-on's own name as its prefix, so an add-on can
+ * never take a core role's code and a company's own roles can never collide
+ * with one an add-on brought.
+ */
+function readRoles(
+  raw: unknown,
+  pluginId: string,
+  permissions: PluginPermission[],
+  coreCapabilities: string[],
+): PluginRole[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new PluginManifestError(
+      'PLUGIN_MANIFEST_INCOMPLETE',
+      'قائمة أدوار الإضافة لازم تكون قائمة. صحّح الملف وأعد التركيب.',
+    );
+  }
+  const prefix = `${pluginId.toUpperCase()}_`;
+  const declared = new Set(permissions.map((permission) => permission.code));
+  const allowedCore = new Set(coreCapabilities.flatMap((capability) => CAPABILITY_PERMISSIONS[capability] ?? []));
+  const seen = new Set<string>();
+  const roles = raw.map((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_ROLE',
+        `الدور رقم ${index + 1} في ملف تعريف الإضافة غير صالح. صحّحه وأعد التركيب.`,
+      );
+    }
+    const row = entry as Record<string, unknown>;
+    const code = text(row.code, `roles[${index}].code`, 'كود الدور');
+    if (!/^[A-Z][A-Z0-9_]{2,47}$/.test(code)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_ROLE',
+        `كود الدور «${code}» غير صالح: حروف إنجليزي كبيرة وأرقام وشرطة سفلية فقط. صحّحه وأعد التركيب.`,
+      );
+    }
+    if (!code.startsWith(prefix)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_ROLE',
+        `كود الدور «${code}» لازم يبدأ بـ«${prefix}» عشان يبان إنه دور جاي مع الإضافة. صحّحه وأعد التركيب.`,
+      );
+    }
+    if (seen.has(code)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_ROLE',
+        `كود الدور «${code}» مكرر في ملف تعريف الإضافة. صحّحه وأعد التركيب.`,
+      );
+    }
+    seen.add(code);
+
+    const permissionsRaw = row.permissions;
+    if (!Array.isArray(permissionsRaw) || permissionsRaw.length === 0) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_ROLE',
+        `الدور «${code}» من غير صلاحيات. الإصلاح: اكتب صلاحية واحدة على الأقل، أو اشطب الدور من الملف.`,
+      );
+    }
+    const rolePermissions = permissionsRaw.map((value, position) => {
+      const permission = text(value, `roles[${index}].permissions[${position}]`, 'صلاحية الدور');
+      if (!declared.has(permission) && !allowedCore.has(permission)) {
+        throw new PluginManifestError(
+          'PLUGIN_MANIFEST_BAD_ROLE',
+          `الدور «${code}» بيطلب صلاحية «${permission}» مش من صلاحيات الإضافة ولا من صلاحيات البرنامج اللي الإضافة معلنة إنها محتاجاها. ` +
+            'الإصلاح: احذف الصلاحية دي من الدور، أو أعلن العملية اللي محتاجاها في coreCapabilities.',
+        );
+      }
+      return permission;
+    });
+
+    return {
+      code,
+      nameAr: text(row.nameAr, `roles[${index}].nameAr`, 'اسم الدور بالعربي'),
+      nameEn: text(row.nameEn, `roles[${index}].nameEn`, 'اسم الدور بالإنجليزي'),
+      descriptionAr: typeof row.descriptionAr === 'string' && row.descriptionAr.trim() ? row.descriptionAr.trim() : undefined,
+      descriptionEn: typeof row.descriptionEn === 'string' && row.descriptionEn.trim() ? row.descriptionEn.trim() : undefined,
+      permissions: [...new Set(rolePermissions)],
+    };
+  });
+  return roles.length === 0 ? undefined : roles;
 }

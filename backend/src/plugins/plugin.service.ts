@@ -187,7 +187,10 @@ export class PluginService implements OnModuleInit {
   }
 
   /** Installs a `.kplugin` package, or upgrades the copy already installed. */
-  async install(packageBytes: Buffer, actor: string): Promise<{ id: string; version: string; applied: string[]; skipped: string[] }> {
+  async install(
+    packageBytes: Buffer,
+    actor: string,
+  ): Promise<{ id: string; version: string; applied: string[]; skipped: string[]; rolesCreated: number }> {
     let parsed;
     try {
       parsed = readPluginPackage(packageBytes);
@@ -258,10 +261,38 @@ export class PluginService implements OnModuleInit {
       }
     }
 
+    // An upgrade is how an already-enabled company gets a role the add-on
+    // brought with a newer version: activation happened before that role
+    // existed, and nobody should have to switch the add-on off and on to be
+    // offered a job role. Only companies that already have it enabled are
+    // touched, and only roles that are missing are created.
+    let rolesCreated = 0;
+    try {
+      const recorded = await this.store.get(manifest.id);
+      for (const company of recorded?.companies ?? []) {
+        if (!company.enabled) continue;
+        rolesCreated += (await this.seedRoles(manifest, company.companyId)).length;
+      }
+    } catch (error) {
+      // A role that could not be created is not a broken install: the package
+      // is in, and the next activation or upgrade tries again.
+      this.logger.warn(
+        `Add-on ${manifest.id} installed, but its roles could not be created: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+
     this.logger.log(
-      `Add-on ${manifest.id} ${manifest.version} installed by ${actor}; migrations applied: ${migrations.applied.length}, already present: ${migrations.skipped.length}`,
+      `Add-on ${manifest.id} ${manifest.version} installed by ${actor}; migrations applied: ${migrations.applied.length}, already present: ${migrations.skipped.length}; roles created: ${rolesCreated}`,
     );
-    return { id: manifest.id, version: manifest.version, applied: migrations.applied, skipped: migrations.skipped };
+    return {
+      id: manifest.id,
+      version: manifest.version,
+      applied: migrations.applied,
+      skipped: migrations.skipped,
+      rolesCreated,
+    };
   }
 
   /**
@@ -308,7 +339,7 @@ export class PluginService implements OnModuleInit {
    * rather than at the first request: an add-on that loads but cannot work is
    * a support call, not a feature.
    */
-  async activate(id: string, companyId: string, key: string, actor: string): Promise<{ id: string; companyId: string }> {
+  async activate(id: string, companyId: string, key: string, actor: string): Promise<{ id: string; companyId: string; roles: string[] }> {
     const plugin = await this.store.get(id);
     if (!plugin) {
       throw new NotFoundException({
@@ -349,11 +380,79 @@ export class PluginService implements OnModuleInit {
       if (recorded) this.runtime.load(recorded);
     }
 
-    this.logger.log(`Add-on ${id} activated for company ${companyId} by ${actor}`);
-    return { id, companyId };
+    // The roles the add-on brings are created for this company now, while the
+    // person who just turned it on is looking at the screen. A role that is
+    // already there - theirs, or one an earlier activation made - is left
+    // exactly as it is: the company's tuning is not the add-on's to overwrite.
+    const roles = await this.seedRoles(plugin.manifest, companyId);
+
+    this.logger.log(
+      `Add-on ${id} activated for company ${companyId} by ${actor}; roles created: ${roles.length === 0 ? 'none' : roles.join(', ')}`,
+    );
+    return { id, companyId, roles };
   }
 
-  async deactivate(id: string, companyId: string, actor: string): Promise<{ id: string; companyId: string }> {
+  /**
+   * Creates the roles an add-on declares, for one company.
+   *
+   * Idempotent by code: a second activation finds them and creates nothing. The
+   * role is a company role (`isSystem` false), so the company may rename it,
+   * change its permissions, or switch it off without the add-on putting it
+   * back on the next activation.
+   */
+  private async seedRoles(manifest: PluginManifest, companyId: string): Promise<string[]> {
+    const declared = manifest.roles ?? [];
+    if (declared.length === 0) return [];
+    const created: string[] = [];
+    for (const role of declared) {
+      const existing = await this.prisma.role.findFirst({
+        where: { companyId, code: role.code },
+        select: { id: true },
+      });
+      if (existing) continue;
+      const permissions = await this.prisma.permission.findMany({
+        where: { code: { in: role.permissions } },
+        select: { id: true },
+      });
+      await this.prisma.role.create({
+        data: {
+          companyId,
+          code: role.code,
+          nameAr: role.nameAr,
+          nameEn: role.nameEn,
+          descriptionAr: role.descriptionAr ?? null,
+          descriptionEn: role.descriptionEn ?? null,
+          category: 'CUSTOM',
+          isSystem: false,
+          isActive: true,
+          rolePermissions: { create: permissions.map((permission) => ({ permissionId: permission.id })) },
+        },
+      });
+      created.push(role.code);
+    }
+    return created;
+  }
+
+  /**
+   * Switches off the roles an add-on brought when the add-on is switched off.
+   *
+   * Off, not deleted: the people who held the role keep their assignment and
+   * the audit trail keeps its history, and the role grants nothing while it is
+   * off (`resolveEffectivePermissions` skips an inactive role on the very next
+   * request). Only the exact codes this add-on declares are touched, so a
+   * company's own roles - and another company's - are never affected.
+   */
+  private async stopRoles(manifest: PluginManifest, companyId: string): Promise<number> {
+    const codes = (manifest.roles ?? []).map((role) => role.code);
+    if (codes.length === 0) return 0;
+    const stopped = await this.prisma.role.updateMany({
+      where: { companyId, code: { in: codes }, isSystem: false, deletedAt: null, isActive: true },
+      data: { isActive: false },
+    });
+    return stopped.count;
+  }
+
+  async deactivate(id: string, companyId: string, actor: string): Promise<{ id: string; companyId: string; rolesStopped: number }> {
     const plugin = await this.store.get(id);
     if (!plugin) {
       throw new NotFoundException({ code: 'PLUGIN_NOT_INSTALLED', message: `مفيش إضافة بالمعرّف «${id}» مركبة على البرنامج.` });
@@ -369,8 +468,11 @@ export class PluginService implements OnModuleInit {
       });
     }
     await this.store.disableForCompany(id, companyId);
-    this.logger.log(`Add-on ${id} deactivated for company ${companyId} by ${actor}`);
-    return { id, companyId };
+    const stopped = await this.stopRoles(plugin.manifest, companyId);
+    this.logger.log(
+      `Add-on ${id} deactivated for company ${companyId} by ${actor}; roles switched off: ${stopped}`,
+    );
+    return { id, companyId, rolesStopped: stopped };
   }
 
   /** The screens the shell may draw for this company, in a stable order. */
