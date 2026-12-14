@@ -33,6 +33,14 @@ async function call(method, path, token, body, statuses = [200, 201], returnRaw 
   if (!statuses.includes(res.status)) throw new Error(`${method} ${path} HTTP ${res.status}: ${data?.code ?? ''} ${String(data?.detail ?? data?.message ?? '').slice(0, 450)}`);
   return returnRaw ? raw : data;
 }
+async function fetchBytes(path, token) {
+  const res = await fetch(`${api.href.replace(/\/$/, '')}${path}`, {
+    redirect: 'error', signal: AbortSignal.timeout(160_000),
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error(`GET ${path} HTTP ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
 function key(prefix, ...args) {
   const output = execFileSync(process.execPath, [resolve('tools/license-generator/kayan-license.mjs'), 'issue', ...args, '--home', keyHome], { encoding: 'utf8' });
   const line = output.split(/\r?\n/).find((s) => prefix.test(s));
@@ -230,6 +238,41 @@ try {
   assert.equal(unchanged.id, marker.id); assert.equal(unchanged.code, marker.code); assert.equal(unchanged.nameEn, marker.nameEn);
   assert.deepEqual(await landForB(bAfter), bLand, 'Restoring A changed B add-on data');
   log('backup_restore_isolation', { restoredLand: savedLand.id, restoredProduction: production.number, removedLaterLand: true, unchangedCompanyBItem: marker.id, unchangedCompanyBLand: true, invalidTableNamesRejected: 2 });
+  stage = 'downloads and a 256-row catalogue inside the installed build';
+  // The files a person actually presses a button for, fetched from the
+  // installed program's own API, plus a catalogue the size of a real one
+  // imported in a single request. This runs against the installed build, not
+  // against a test double.
+  const downloaded = {};
+  for (const kind of ['customers', 'suppliers', 'items']) {
+    const file = await fetchBytes(`/import/templates/${kind}`, aAfter);
+    assert.equal(file.subarray(0, 2).toString('latin1'), 'PK', `${kind} template is not a spreadsheet`);
+    assert(file.length > 4000, `${kind} template is too small: ${file.length} bytes`);
+    downloaded[`template_${kind}`] = file.length;
+  }
+  for (const kind of ['customers', 'suppliers', 'items']) {
+    const file = await fetchBytes(`/master-data-backups/${kind}/download`, aAfter);
+    assert(file.length > 0 && typeof JSON.parse(file.toString('utf8')) === 'object', `${kind} backup is not JSON`);
+    downloaded[`backup_${kind}`] = file.length;
+  }
+  const companyFile = await fetchBytes('/backup/download', aAfter);
+  const companyArchive = JSON.parse(companyFile.toString('utf8'));
+  assert.equal(companyArchive.companyId, companyId, 'The company backup belongs to another company');
+  downloaded.company_backup = companyFile.length;
+
+  const catalogue = ['Code,Name (English),Name (Arabic),Unit,Sale price,Purchase price,Category code,Barcode,Reorder level'];
+  for (let index = 1; index <= 256; index += 1) {
+    const n = String(index).padStart(4, '0');
+    catalogue.push(`IMP-${stamp}-${n},Imported ${n},مستورد ${n},قطعة,10,7,,,5`);
+  }
+  const catalogueForm = new FormData();
+  catalogueForm.append('file', new Blob([`${catalogue.join('\n')}\n`], { type: 'text/csv' }), 'kayan-items-256.csv');
+  const imported = await call('POST', '/import/items?dryRun=false&mode=insert', aAfter, catalogueForm);
+  assert.equal(imported.errors?.length ?? 0, 0, `import refused ${imported.errors?.length} row(s): ${JSON.stringify(imported.errors?.slice(0, 3))}`);
+  assert.equal(imported.created, 256, `expected 256 imported items, the installed build created ${imported.created}`);
+  const importedList = rows(await call('GET', `/inventory/items?q=IMP-${stamp}&pageSize=300`, aAfter));
+  assert(importedList.length >= 256, `the installed build lists ${importedList.length} imported items, not 256`);
+  log('downloads_and_import', { ...downloaded, importedItems: imported.created, importErrors: 0, totalRows: imported.totalRows, listed: importedList.length });
 } catch (error) {
   console.error(`INSTALLED_PROOF_FAIL ${stage}: ${error.message}`);
   process.exitCode = 1;
