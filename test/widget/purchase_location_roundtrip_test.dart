@@ -118,7 +118,7 @@ void main() {
         '2',
       );
       await tester.enterText(find.byKey(const ValueKey('purchase-expiry-0-i')), '2026-99-01');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
       await tester.pumpAndSettle();
       expect(api.saved, isNull);
       expect(find.textContaining('Check the line batch dates.'), findsOneWidget);
@@ -126,7 +126,7 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('purchase-expiry-0-i')), '2027-04-01');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
       await tester.pumpAndSettle();
       expect(api.saved!['warehouseId'], 'w');
       final line = listOf(api.saved!['lines']).single;

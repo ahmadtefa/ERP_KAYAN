@@ -30,6 +30,13 @@ class _FakeApiClient extends ApiClient {
   }) async => [];
 }
 
+/// The fields an ordinary invoice does not need are folded under «خيارات
+/// متقدمة» now, so a test that touches them opens the section first.
+Future<void> _openAdvanced(WidgetTester tester) async {
+  await tester.tap(find.text('خيارات متقدمة'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _open(
   WidgetTester tester, {
   required InvoiceKind kind,
@@ -66,9 +73,14 @@ void main() {
     await _open(tester, kind: InvoiceKind.sales, locale: const Locale('ar'));
 
     expect(find.text('بيانات الفاتورة'), findsOneWidget);
-    expect(find.text('الخصم على الفاتورة كلها'), findsOneWidget);
     expect(find.text('تاريخ إصدار الفاتورة'), findsOneWidget);
     expect(find.text('العميل الذي تُسجَّل عليه الفاتورة'), findsOneWidget);
+    // The warehouse is filled in once, from the branch default.
+    expect(find.text('المخزن الافتراضي للفرع — تقدر تغيّره'), findsOneWidget);
+    // The rare fields are folded away until asked for.
+    expect(find.text('خيارات متقدمة'), findsOneWidget);
+    expect(find.text('الخصم على الفاتورة كلها'), findsNothing);
+    await _openAdvanced(tester);
     // The discount helper that already existed is still there.
     expect(find.text('يُطبق قبل الضريبة ويُوزع على البنود'), findsOneWidget);
   });
@@ -78,8 +90,11 @@ void main() {
     await _open(tester, kind: InvoiceKind.purchase, locale: const Locale('ar'));
 
     expect(find.text('المورد الذي تُسجَّل عليه الفاتورة'), findsOneWidget);
+    await _openAdvanced(tester);
     expect(find.text('رقم فاتورة المورد إن وُجد'), findsOneWidget);
+    // Saving and posting are two separate buttons, side by side.
     expect(find.text('حفظ'), findsOneWidget);
+    expect(find.text('حفظ وترحيل'), findsOneWidget);
   });
 
   testWidgets('English editor keeps its labels and adds the same helpers',
@@ -89,5 +104,6 @@ void main() {
     expect(find.text('Invoice details'), findsOneWidget);
     expect(find.text('The day the invoice is issued'), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
+    expect(find.text('Save and post'), findsOneWidget);
   });
 }

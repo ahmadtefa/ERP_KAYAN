@@ -168,6 +168,30 @@ final activeItemsProvider = FutureProvider<List<Json>>((ref) async {
       .toList(growable: false);
 });
 
+/// The warehouses a document can move goods in or out of: the ones of the
+/// signed-in person's branch that are switched on. The document screens use it
+/// to fill the warehouse in once instead of making every line ask.
+final warehousesProvider = FutureProvider<List<Json>>((ref) async {
+  final user = ref.watch(currentUserProvider);
+  final rows = await ref.watch(apiClientProvider).getList(
+    '/inventory/warehouses',
+    query: {if (user?.branchId != null) 'branchId': user!.branchId},
+  );
+  return rows
+      .where((row) => flag(row, 'isActive', fallback: true))
+      .toList(growable: false);
+});
+
+/// The warehouse a new document uses when the person has not chosen one: the
+/// branch's default, or the first one when no default is marked.
+Json? defaultWarehouseOf(List<Json> warehouses) {
+  if (warehouses.isEmpty) return null;
+  for (final row in warehouses) {
+    if (flag(row, 'isDefault', fallback: false)) return row;
+  }
+  return warehouses.first;
+}
+
 final activeCustomersProvider = FutureProvider<List<Json>>((ref) async {
   final rows = await ref.watch(customersProvider.future);
   return rows

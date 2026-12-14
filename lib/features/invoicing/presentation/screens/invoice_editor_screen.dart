@@ -34,11 +34,7 @@ import '../providers/invoice_providers.dart';
 
 /// An automatic price may follow a changed unit; a price typed by the user
 /// (including an explicit zero) must not be silently replaced.
-bool maySuggestUnitPrice(
-  String current, {
-  required bool automatic,
-  required bool edited,
-}) =>
+bool maySuggestUnitPrice(String current, {required bool automatic, required bool edited}) =>
     automatic || (!edited && (current.trim().isEmpty || current.trim() == '0'));
 
 Json? itemForInvoiceLine(List<Json> items, String? itemId) {
@@ -49,9 +45,7 @@ Json? itemForInvoiceLine(List<Json> items, String? itemId) {
 }
 
 final _salesTaxPricingProvider = FutureProvider.autoDispose<bool>((ref) async {
-  final pricing = await ref
-      .read(apiClientProvider)
-      .getObject('/sales/invoices/tax-pricing');
+  final pricing = await ref.read(apiClientProvider).getObject('/sales/invoices/tax-pricing');
   return pricing['pricesIncludeTax'] == true;
 });
 
@@ -96,11 +90,8 @@ class _LineDraft {
   final TextEditingController discountValue;
 
   /// The line's own arithmetic, for the summary under the inputs.
-  ({Decimal gross, ResolvedDiscount discount}) pricing({
-    bool pricesIncludeTax = false,
-  }) {
-    final quantityValue =
-        Decimal.tryParse(quantity.text.trim()) ?? Decimal.zero;
+  ({Decimal gross, ResolvedDiscount discount}) pricing({bool pricesIncludeTax = false}) {
+    final quantityValue = Decimal.tryParse(quantity.text.trim()) ?? Decimal.zero;
     final price = Decimal.tryParse(unitPrice.text.trim()) ?? Decimal.zero;
     final typedTotal = (quantityValue * price).round(scale: moneyScale);
     final rate = Decimal.tryParse(taxRate.text.trim()) ?? Decimal.zero;
@@ -111,11 +102,7 @@ class _LineDraft {
         : typedTotal;
     return (
       gross: gross,
-      discount: resolveDiscount(
-        gross,
-        discountKind,
-        Decimal.tryParse(discountValue.text.trim()),
-      ),
+      discount: resolveDiscount(gross, discountKind, Decimal.tryParse(discountValue.text.trim())),
     );
   }
 
@@ -128,13 +115,10 @@ class _LineDraft {
 }
 
 class _LandedCostDraft {
-  _LandedCostDraft({
-    String description = '',
-    String amount = '0',
-    String taxRate = '',
-  }) : description = TextEditingController(text: description),
-       amount = TextEditingController(text: amount),
-       taxRate = TextEditingController(text: taxRate);
+  _LandedCostDraft({String description = '', String amount = '0', String taxRate = ''})
+    : description = TextEditingController(text: description),
+      amount = TextEditingController(text: amount),
+      taxRate = TextEditingController(text: taxRate);
 
   final TextEditingController description;
   final TextEditingController amount;
@@ -168,20 +152,14 @@ class InvoiceDraftExitRelay {
 /// The screen only ever creates a draft. Posting is a separate, deliberate
 /// step from the list, because posting moves stock and writes to the ledger.
 class InvoiceEditorScreen extends ConsumerStatefulWidget {
-  const InvoiceEditorScreen({
-    super.key,
-    required this.kind,
-    this.invoiceId,
-    this.exitRelay,
-  });
+  const InvoiceEditorScreen({super.key, required this.kind, this.invoiceId, this.exitRelay});
 
   final InvoiceKind kind;
   final String? invoiceId;
   final InvoiceDraftExitRelay? exitRelay;
 
   @override
-  ConsumerState<InvoiceEditorScreen> createState() =>
-      _InvoiceEditorScreenState();
+  ConsumerState<InvoiceEditorScreen> createState() => _InvoiceEditorScreenState();
 }
 
 class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
@@ -197,6 +175,20 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
   String _itemPicturesKey = '';
 
   String? _warehouseId;
+
+  /// Set once the document has been saved in this screen. Without it, a
+  /// "save and post" whose posting was refused would leave a draft behind and
+  /// a second press would create a second one instead of retrying that draft.
+  String? _createdInvoiceId;
+
+  /// The document being edited: the one that was opened, or the one this
+  /// screen has just saved.
+  String? get _invoiceId => _createdInvoiceId ?? widget.invoiceId;
+
+  /// The branch's default warehouse, read from the warehouse list. It is what
+  /// the document uses when nobody has picked one, so the person never has to
+  /// choose a warehouse to issue an ordinary invoice.
+  String? _defaultWarehouseId;
   String? _partyId;
   String? _supplierReference;
   String? _notes;
@@ -243,8 +235,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     'discountKind': _documentDiscountKind.name,
     'discount': _documentDiscount.text,
     'costs': [
-      for (final cost in _landedCosts)
-        [cost.description.text, cost.amount.text, cost.taxRate.text],
+      for (final cost in _landedCosts) [cost.description.text, cost.amount.text, cost.taxRate.text],
     ],
     'warehouseId': _warehouseId,
     'cash': _isCash,
@@ -284,10 +275,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         final warehouse = asString(result['warehouseId']);
         if (_warehouseId != null &&
             warehouse != _warehouseId &&
-            _lines.any(
-              (other) =>
-                  !identical(other, line) && other.storageLocationId != null,
-            )) {
+            _lines.any((other) => !identical(other, line) && other.storageLocationId != null)) {
           showMessage(
             context,
             Localizations.localeOf(context).languageCode == 'ar'
@@ -315,13 +303,8 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         unitName: line.unitName,
         unitFactor: asString(
           lineUnitsOf(
-                itemForInvoiceLine(
-                  ref.read(activeItemsProvider).value ?? const [],
-                  line.itemId,
-                ),
-              )
-              .where((u) => text(u, 'unit') == line.unitName)
-              .firstOrNull?['factor'],
+            itemForInvoiceLine(ref.read(activeItemsProvider).value ?? const [], line.itemId),
+          ).where((u) => text(u, 'unit') == line.unitName).firstOrNull?['factor'],
         ),
         warehouseId: _warehouseId,
         initial: line.locationAllocations,
@@ -330,10 +313,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       final warehouse = asString(result['warehouseId']);
       if (_warehouseId != null &&
           warehouse != _warehouseId &&
-          _lines.any(
-            (other) =>
-                !identical(other, line) && other.locationAllocations.isNotEmpty,
-          )) {
+          _lines.any((other) => !identical(other, line) && other.locationAllocations.isNotEmpty)) {
         showMessage(
           context,
           Localizations.localeOf(context).languageCode == 'ar'
@@ -361,9 +341,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       final leave = await confirmAction(
         context,
         title: ar ? 'تغييرات غير محفوظة' : 'Unsaved changes',
-        message: ar
-            ? 'الخروج دون حفظ الفاتورة؟'
-            : 'Leave without saving the invoice?',
+        message: ar ? 'الخروج دون حفظ الفاتورة؟' : 'Leave without saving the invoice?',
         confirmLabel: ar ? 'خروج' : 'Discard',
         destructive: true,
       );
@@ -426,8 +404,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
           ),
         );
       }
-      final legacyLandedCost =
-          Decimal.tryParse(text(invoice, 'landedCostAmount')) ?? Decimal.zero;
+      final legacyLandedCost = Decimal.tryParse(text(invoice, 'landedCostAmount')) ?? Decimal.zero;
       if (_landedCosts.isEmpty && legacyLandedCost > Decimal.zero) {
         _landedCosts.add(
           _LandedCostDraft(
@@ -452,20 +429,12 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         // it falls back to the stored base quantity with no unit selected.
         final line =
             _LineDraft(
-                quantity: text(
-                  row,
-                  'unitQuantity',
-                  fallback: text(row, 'quantity', fallback: '1'),
-                ),
+                quantity: text(row, 'unitQuantity', fallback: text(row, 'quantity', fallback: '1')),
                 unitPrice: text(row, 'unitPrice', fallback: '0'),
                 taxRate: text(row, 'taxRate', fallback: ''),
               )
-              ..itemId = text(row, 'itemId').isEmpty
-                  ? null
-                  : text(row, 'itemId')
-              ..unitName = text(row, 'unitName').isEmpty
-                  ? null
-                  : text(row, 'unitName')
+              ..itemId = text(row, 'itemId').isEmpty ? null : text(row, 'itemId')
+              ..unitName = text(row, 'unitName').isEmpty ? null : text(row, 'unitName')
               ..locationAllocations = listOf(row['locationAllocations'])
               ..storageLocationId = asString(row['storageLocationId'])
               ..batchNumber = text(row, 'batchNumber')
@@ -473,9 +442,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
               ..batchExpiryDate = text(row, 'batchExpiryDate')
               ..description = text(row, 'description')
               ..unitPriceEdited = true
-              ..costCenterId = text(row, 'costCenterId').isEmpty
-                  ? null
-                  : text(row, 'costCenterId');
+              ..costCenterId = text(row, 'costCenterId').isEmpty ? null : text(row, 'costCenterId');
         final discountKind = discountKindOf(text(row, 'discountType'));
         if (discountKind == DiscountKind.percent) {
           line.discountValue.text = text(row, 'discountPercent', fallback: '');
@@ -496,10 +463,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       if (_documentDiscountKind == DiscountKind.none) _documentDiscount.clear();
       setState(() {
         _partyId = text(invoice, widget.kind.partyKey).isNotEmpty
-            ? text(
-                Map<String, dynamic>.from(invoice[widget.kind.partyKey] as Map),
-                'id',
-              )
+            ? text(Map<String, dynamic>.from(invoice[widget.kind.partyKey] as Map), 'id')
             : null;
         _supplierReference = text(invoice, 'supplierReference').isEmpty
             ? null
@@ -557,8 +521,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     var lineDiscount = Decimal.zero;
     for (final line in _lines) {
       final pricing = line.pricing(pricesIncludeTax: pricesIncludeTax);
-      if (line.quantity.text.trim().isEmpty ||
-          line.unitPrice.text.trim().isEmpty) {
+      if (line.quantity.text.trim().isEmpty || line.unitPrice.text.trim().isEmpty) {
         continue;
       }
       gross += pricing.gross;
@@ -566,10 +529,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       nets.add(pricing.discount.net);
       rates.add(Decimal.tryParse(line.taxRate.text.trim()) ?? Decimal.zero);
     }
-    final netBeforeDocument = nets.fold(
-      Decimal.zero,
-      (sum, value) => sum + value,
-    );
+    final netBeforeDocument = nets.fold(Decimal.zero, (sum, value) => sum + value);
     final document = resolveDiscount(
       netBeforeDocument,
       _documentDiscountKind,
@@ -587,14 +547,12 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     }
     var landedCost = Decimal.zero;
     for (final charge in _landedCosts) {
-      final amount =
-          (Decimal.tryParse(charge.amount.text.trim()) ?? Decimal.zero).round(
-            scale: moneyScale,
-          );
-      final rate =
-          (Decimal.tryParse(charge.taxRate.text.trim()) ?? Decimal.zero).round(
-            scale: moneyScale,
-          );
+      final amount = (Decimal.tryParse(charge.amount.text.trim()) ?? Decimal.zero).round(
+        scale: moneyScale,
+      );
+      final rate = (Decimal.tryParse(charge.taxRate.text.trim()) ?? Decimal.zero).round(
+        scale: moneyScale,
+      );
       landedCost += amount;
       tax += (amount * rate / Decimal.fromInt(100))
           .toDecimal(scaleOnInfinitePrecision: 12)
@@ -676,9 +634,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       final scanner = BarcodeScanner(
         lookup: (value) => ref
             .read(apiClientProvider)
-            .getObject(
-              '/inventory/items/by-barcode/${Uri.encodeComponent(value)}',
-            ),
+            .getObject('/inventory/items/by-barcode/${Uri.encodeComponent(value)}'),
       );
       final match = await scanner.scan(
         code,
@@ -722,9 +678,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     // A line the operator has not touched is reused rather than left behind as
     // an empty first row: the invoice would otherwise start with a gap every
     // time the first thing that happens is a scan.
-    var index = _lines.indexWhere(
-      (line) => line.itemId == match.itemId && line.unitName == unit,
-    );
+    var index = _lines.indexWhere((line) => line.itemId == match.itemId && line.unitName == unit);
     // A line that already names this item in another unit is a scan of a
     // different thing (six pieces on one line, two cartons on the next), so it
     // is left alone. Only a line carrying nothing at all is reused.
@@ -739,9 +693,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     }
     final line = _lines[index];
     final sameSelection = line.itemId == match.itemId && line.unitName == unit;
-    final current = sameSelection
-        ? Decimal.tryParse(line.quantity.text.trim())
-        : null;
+    final current = sameSelection ? Decimal.tryParse(line.quantity.text.trim()) : null;
     // The item and unit are assigned before the quantity, so the price helper
     // below prices the chosen unit rather than whatever the line held a moment
     // ago. The box itself holds the CHOSEN unit: `quantityAfterScan` adds one
@@ -785,8 +737,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     }
     final quantity = line.quantity.text.trim();
     final price = line.unitPrice.text.trim();
-    return (quantity.isEmpty || quantity == '1') &&
-        (price.isEmpty || price == '0');
+    return (quantity.isEmpty || quantity == '1') && (price.isEmpty || price == '0');
   }
 
   void _applyItemDefaults(_LineDraft line, Json item) {
@@ -794,11 +745,9 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     // Never replace the entered or blank rate when selecting an item.
     final units = lineUnitsOf(item);
     final scannedUnit = text(item, '_scannedUnitName');
-    if (scannedUnit.isNotEmpty &&
-        units.any((unit) => text(unit, 'unit') == scannedUnit)) {
+    if (scannedUnit.isNotEmpty && units.any((unit) => text(unit, 'unit') == scannedUnit)) {
       line.unitName = scannedUnit;
-    } else if ((line.unitName == null || line.unitName!.isEmpty) &&
-        units.isNotEmpty) {
+    } else if ((line.unitName == null || line.unitName!.isEmpty) && units.isNotEmpty) {
       line.unitName = defaultLineUnit(item, isSales: widget.kind.isSales);
     }
     if (maySuggestUnitPrice(
@@ -851,9 +800,8 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       charge.errors.clear();
     }
     for (final entry in failure.fieldErrors.entries) {
-      final chargeMatch = RegExp(
-        r'^landedCostCharges\.(\d+)\.(description|amount|taxRate)$',
-      ).firstMatch(entry.key);
+      final chargeMatch = RegExp(r'^landedCostCharges\.(\d+)\.(description|amount|taxRate)$')
+          .firstMatch(entry.key);
       if (chargeMatch != null) {
         final index = int.parse(chargeMatch.group(1)!);
         if (index < _sentCharges.length) {
@@ -869,17 +817,12 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         header['date'] = entry.value;
         continue;
       }
-      final salesCharge = RegExp(
-        r'^lines\.(\d+)\.(description|unitPrice|taxRate)$',
-      ).firstMatch(entry.key);
-      if (widget.kind.isSales &&
-          _salesChargeStart != null &&
-          salesCharge != null) {
+      final salesCharge = RegExp(r'^lines\.(\d+)\.(description|unitPrice|taxRate)$')
+          .firstMatch(entry.key);
+      if (widget.kind.isSales && _salesChargeStart != null && salesCharge != null) {
         final index = int.parse(salesCharge.group(1)!) - _salesChargeStart!;
         if (index >= 0 && index < _sentCharges.length) {
-          final field = salesCharge.group(2) == 'unitPrice'
-              ? 'amount'
-              : salesCharge.group(2)!;
+          final field = salesCharge.group(2) == 'unitPrice' ? 'amount' : salesCharge.group(2)!;
           _sentCharges[index].errors[field] = entry.value;
           continue;
         }
@@ -887,9 +830,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       final match = _lineFieldPattern.firstMatch(entry.key);
       final index = match == null ? -1 : int.parse(match.group(1)!);
       if (match != null && index < lineCount) {
-        final field = match.group(2)!.startsWith('discount')
-            ? 'discount'
-            : match.group(2)!;
+        final field = match.group(2)!.startsWith('discount') ? 'discount' : match.group(2)!;
         marked['$index.$field'] = entry.value;
       } else {
         others = true;
@@ -911,9 +852,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     } else if (marked.isNotEmpty) {
       final first =
           (marked.keys.toList()..sort(
-                (a, b) =>
-                    int.parse(a.split('.').first)
-                        .compareTo(int.parse(b.split('.').first)),
+                (a, b) => int.parse(a.split('.').first).compareTo(int.parse(b.split('.').first)),
               ))
               .first;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -924,13 +863,35 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     return others;
   }
 
-  Future<void> _save() async {
+  /// Saves, then posts, in one press.
+  ///
+  /// The save is not undone when the posting is refused: the document stays a
+  /// saved draft, the screen stays open on it, and the refusal is shown with
+  /// its own reason - the same sentence the list shows when posting from there.
+  Future<void> _postAfterSave() async {
+    final id = _invoiceId;
+    if (id == null) return;
+    try {
+      await ref.read(apiClientProvider).post('${widget.kind.basePath}/$id/post');
+      await ref.read(invoiceListProvider(widget.kind).notifier).reload();
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+      showMessage(context, context.l10n.invoicePosted);
+    } catch (error) {
+      if (!mounted) return;
+      // The draft is saved and the screen stays on it, so the person can fix
+      // the reason and press the same button again.
+      _savedSnapshot = _snapshot();
+      setState(() {});
+      await showAppError(context, error);
+    }
+  }
+
+  Future<void> _save({bool andPost = false}) async {
     final l10n = context.l10n;
     if (_partyId == null) {
       setState(() {
-        _headerErrors['party'] = widget.kind.isSales
-            ? l10n.partyRequired
-            : l10n.supplierRequired;
+        _headerErrors['party'] = widget.kind.isSales ? l10n.partyRequired : l10n.supplierRequired;
       });
       showMessage(
         context,
@@ -965,8 +926,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       final rateText = charge.taxRate.text.trim();
       final rate = rateText.isEmpty ? Decimal.zero : Decimal.tryParse(rateText);
       if (rate == null || rate < Decimal.zero || rate > Decimal.fromInt(100)) {
-        charge.errors['taxRate'] =
-            Localizations.localeOf(context).languageCode == 'ar'
+        charge.errors['taxRate'] = Localizations.localeOf(context).languageCode == 'ar'
             ? 'نسبة ضريبة المصروف يجب أن تكون بين ٠ و١٠٠'
             : 'Charge tax rate must be between 0 and 100';
       }
@@ -1023,8 +983,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
       if (widget.kind.isSales && line.locationAllocations.isNotEmpty) {
         final sum = line.locationAllocations.fold(
           Decimal.zero,
-          (total, row) =>
-              total + (Decimal.tryParse(text(row, 'quantity')) ?? Decimal.zero),
+          (total, row) => total + (Decimal.tryParse(text(row, 'quantity')) ?? Decimal.zero),
         );
         if (sum != parsed) {
           showMessage(
@@ -1049,9 +1008,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         if (!widget.kind.isSales && line.storageLocationId != null)
           'storageLocationId': line.storageLocationId,
         if (!widget.kind.isSales) ...{
-          'batchNumber': line.batchNumber.trim().isEmpty
-              ? null
-              : line.batchNumber.trim(),
+          'batchNumber': line.batchNumber.trim().isEmpty ? null : line.batchNumber.trim(),
           'batchProductionDate': line.batchProductionDate.trim().isEmpty
               ? null
               : line.batchProductionDate.trim(),
@@ -1063,14 +1020,11 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         'unitPrice': price,
         // The form always shows a tax field: blank or whitespace is an
         // explicit zero, whereas omitting the API field has distinct meaning.
-        'taxRate': line.taxRate.text.trim().isEmpty
-            ? '0'
-            : line.taxRate.text.trim(),
+        'taxRate': line.taxRate.text.trim().isEmpty ? '0' : line.taxRate.text.trim(),
         if (line.costCenterId != null) 'costCenterId': line.costCenterId,
         if (line.discountKind != DiscountKind.none)
           'discountType': discountTypeOf(line.discountKind),
-        if (line.discountKind == DiscountKind.percent &&
-            discountText.isNotEmpty)
+        if (line.discountKind == DiscountKind.percent && discountText.isNotEmpty)
           'discountPercent': discountText,
         if (line.discountKind == DiscountKind.amount && discountText.isNotEmpty)
           'discountAmount': discountText,
@@ -1098,10 +1052,10 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     setState(() => _saving = true);
     try {
       final body = <String, dynamic>{
-        if (_warehouseId != null) 'warehouseId': _warehouseId,
+        if ((_warehouseId ?? _defaultWarehouseId)?.isNotEmpty ?? false)
+          'warehouseId': _warehouseId ?? _defaultWarehouseId,
         'invoiceDate': _invoiceDate,
-        if (widget.kind.isSales && _deliveryDate != null)
-          'deliveryDate': _deliveryDate,
+        if (widget.kind.isSales && _deliveryDate != null) 'deliveryDate': _deliveryDate,
         if (widget.kind.isSales) 'customerId': _partyId,
         if (!widget.kind.isSales) 'supplierId': _partyId,
         if (!widget.kind.isSales) 'landedCostAmount': landedCost.toString(),
@@ -1113,8 +1067,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         // uses the company's default one, set once in the settings.
         'isCash': _isCash,
         if (_isCash && _cashAccountId != null) 'cashAccountId': _cashAccountId,
-        if (widget.invoiceId != null && _loadedUpdatedAt != null)
-          'expectedUpdatedAt': _loadedUpdatedAt,
+        if (_invoiceId != null && _loadedUpdatedAt != null) 'expectedUpdatedAt': _loadedUpdatedAt,
         if (_documentDiscountKind != DiscountKind.none) ...{
           'discountType': discountTypeOf(_documentDiscountKind),
           if (_documentDiscountKind == DiscountKind.percent &&
@@ -1126,16 +1079,20 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         },
         'lines': lines,
       };
-      if (widget.invoiceId != null) {
-        await ref
+      final Json saved;
+      if (_invoiceId != null) {
+        saved = await ref
             .read(apiClientProvider)
-            .put('${widget.kind.basePath}/${widget.invoiceId}', body: body);
+            .put('${widget.kind.basePath}/$_invoiceId', body: body);
       } else {
-        await ref
-            .read(apiClientProvider)
-            .post(widget.kind.basePath, body: body);
+        saved = await ref.read(apiClientProvider).post(widget.kind.basePath, body: body);
       }
+      _createdInvoiceId = asString(saved['id']) ?? _invoiceId;
       await ref.read(invoiceListProvider(widget.kind).notifier).reload();
+      if (andPost) {
+        await _postAfterSave();
+        return;
+      }
       if (mounted) {
         Navigator.of(context).pop(true);
         showMessage(context, l10n.invoiceSaved);
@@ -1179,6 +1136,13 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     final cashAccounts = (ref.watch(cashAccountsProvider).value ?? const <Json>[])
         .where((box) => box['isActive'] != false)
         .toList();
+    // The warehouse is filled in once, from the branch default, instead of
+    // being asked for on every line. It stays changeable.
+    final warehouses = ref.watch(warehousesProvider).value ?? const <Json>[];
+    final fallbackWarehouse = defaultWarehouseOf(warehouses);
+    _defaultWarehouseId = fallbackWarehouse == null
+        ? null
+        : asString(fallbackWarehouse['id']);
     final language = Localizations.localeOf(context).languageCode;
 
     return PopScope(
@@ -1198,12 +1162,26 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
           actions: [
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 16),
-              child: FilledButton.icon(
-                onPressed: _saving || _loadingExisting || _loadFailed
-                    ? null
-                    : _save,
-                icon: const Icon(Icons.save_outlined),
-                label: Text(l10n.save),
+              child: Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _saving || _loadingExisting || _loadFailed ? null : _save,
+                    icon: const Icon(Icons.save_outlined),
+                    label: Text(l10n.save),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: _saving || _loadingExisting || _loadFailed
+                        ? null
+                        : () => _save(andPost: true),
+                    icon: const Icon(Icons.play_arrow_outlined),
+                    label: Text(
+                      Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'حفظ وترحيل'
+                          : 'Save and post',
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1236,9 +1214,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                           KeyedSubtree(
                             key: _headerKey,
                             child: _Header(
-                              key: ValueKey(
-                                '${widget.invoiceId ?? 'new'}-$_loadingExisting',
-                              ),
+                              key: ValueKey('${widget.invoiceId ?? 'new'}-$_loadingExisting'),
                               kind: widget.kind,
                               errors: _headerErrors,
                               invoiceDate: _invoiceDate,
@@ -1258,8 +1234,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                               onSupplierReferenceChanged: (value) =>
                                   setState(() => _supplierReference = value),
                               notes: _notes,
-                              onNotesChanged: (value) =>
-                                  setState(() => _notes = value),
+                              onNotesChanged: (value) => setState(() => _notes = value),
                               isCash: _isCash,
                               cashAccountId: _cashAccountId,
                               cashAccounts: cashAccounts,
@@ -1275,6 +1250,9 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                                   setState(() => _documentDiscountKind = value),
                               onDiscountChanged: () => setState(() {}),
                               parties: partiesAsync.value ?? const [],
+                              warehouses: warehouses,
+                              warehouseId: _warehouseId ?? _defaultWarehouseId,
+                              onWarehouseChanged: (value) => setState(() => _warehouseId = value),
                             ),
                           ),
                           ...[
@@ -1288,21 +1266,16 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                                               ? 'المصاريف الإضافية'
                                               : 'Additional charges')
                                         : l10n.landedCosts,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
+                                    style: Theme.of(context).textTheme.titleMedium,
                                   ),
                                 ),
                                 TextButton.icon(
-                                  onPressed: () => setState(
-                                    () => _landedCosts.add(_LandedCostDraft()),
-                                  ),
+                                  onPressed: () =>
+                                      setState(() => _landedCosts.add(_LandedCostDraft())),
                                   icon: const Icon(Icons.add),
                                   label: Text(
                                     widget.kind.isSales
-                                        ? (language == 'ar'
-                                              ? 'إضافة مصروف'
-                                              : 'Add charge')
+                                        ? (language == 'ar' ? 'إضافة مصروف' : 'Add charge')
                                         : l10n.addLandedCost,
                                   ),
                                 ),
@@ -1316,11 +1289,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                                   : l10n.landedCostAllocationHint,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
-                            for (
-                              var index = 0;
-                              index < _landedCosts.length;
-                              index++
-                            ) ...[
+                            for (var index = 0; index < _landedCosts.length; index++) ...[
                               const SizedBox(height: 8),
                               Row(
                                 children: [
@@ -1328,23 +1297,17 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                                     flex: 3,
                                     child: TextField(
                                       textInputAction: TextInputAction.next,
-                                      key: ValueKey(
-                                        'landed-cost-description-$index',
-                                      ),
-                                      controller:
-                                          _landedCosts[index].description,
+                                      key: ValueKey('landed-cost-description-$index'),
+                                      controller: _landedCosts[index].description,
                                       decoration: InputDecoration(
-                                        errorText: _landedCosts[index]
-                                            .errors['description'],
+                                        errorText: _landedCosts[index].errors['description'],
                                         errorMaxLines: 3,
                                         labelText: l10n.description,
                                         border: const OutlineInputBorder(),
                                         isDense: true,
                                       ),
                                       onChanged: (_) => setState(() {
-                                        _landedCosts[index].errors.remove(
-                                          'description',
-                                        );
+                                        _landedCosts[index].errors.remove('description');
                                       }),
                                     ),
                                   ),
@@ -1353,26 +1316,20 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                                     flex: 2,
                                     child: TextField(
                                       textInputAction: TextInputAction.next,
-                                      key: ValueKey(
-                                        'landed-cost-amount-$index',
-                                      ),
+                                      key: ValueKey('landed-cost-amount-$index'),
                                       controller: _landedCosts[index].amount,
-                                      keyboardType:
-                                          const TextInputType.numberWithOptions(
-                                            decimal: true,
-                                          ),
+                                      keyboardType: const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
                                       decoration: InputDecoration(
-                                        errorText: _landedCosts[index]
-                                            .errors['amount'],
+                                        errorText: _landedCosts[index].errors['amount'],
                                         errorMaxLines: 3,
                                         labelText: l10n.amount,
                                         border: const OutlineInputBorder(),
                                         isDense: true,
                                       ),
                                       onChanged: (_) => setState(() {
-                                        _landedCosts[index].errors.remove(
-                                          'amount',
-                                        );
+                                        _landedCosts[index].errors.remove('amount');
                                       }),
                                     ),
                                   ),
@@ -1382,37 +1339,28 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                                       textInputAction: TextInputAction.next,
                                       key: ValueKey('landed-cost-tax-$index'),
                                       controller: _landedCosts[index].taxRate,
-                                      keyboardType:
-                                          const TextInputType.numberWithOptions(
-                                            decimal: true,
-                                          ),
+                                      keyboardType: const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
                                       decoration: InputDecoration(
-                                        errorText: _landedCosts[index]
-                                            .errors['taxRate'],
+                                        errorText: _landedCosts[index].errors['taxRate'],
                                         errorMaxLines: 3,
                                         labelText:
-                                            Localizations.localeOf(context)
-                                                    .languageCode ==
-                                                'ar'
+                                            Localizations.localeOf(context).languageCode == 'ar'
                                             ? 'الضريبة %'
                                             : 'Tax %',
                                         border: const OutlineInputBorder(),
                                         isDense: true,
                                       ),
                                       onChanged: (_) => setState(() {
-                                        _landedCosts[index].errors.remove(
-                                          'taxRate',
-                                        );
+                                        _landedCosts[index].errors.remove('taxRate');
                                       }),
                                     ),
                                   ),
                                   IconButton(
                                     tooltip: l10n.removeLandedCost,
-                                    onPressed: () => setState(
-                                      () => _landedCosts
-                                          .removeAt(index)
-                                          .dispose(),
-                                    ),
+                                    onPressed: () =>
+                                        setState(() => _landedCosts.removeAt(index).dispose()),
                                     icon: const Icon(Icons.delete_outline),
                                   ),
                                 ],
@@ -1441,8 +1389,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                             costCenters: costCenters,
                             language: language,
                             onChanged: () => setState(() {}),
-                            onAdd: () =>
-                                setState(() => _lines.add(_LineDraft())),
+                            onAdd: () => setState(() => _lines.add(_LineDraft())),
                             onRemove: (index) => setState(() {
                               _lineErrors.clear();
                               _lines.removeAt(index).dispose();
@@ -1456,9 +1403,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                           const SizedBox(height: 16),
                           if (salesTaxPricing.hasValue)
                             _Totals(
-                              totals: _totals(
-                                pricesIncludeTax: salesTaxPricing.requireValue,
-                              ),
+                              totals: _totals(pricesIncludeTax: salesTaxPricing.requireValue),
                               isSales: widget.kind.isSales,
                             ),
                         ],
@@ -1473,8 +1418,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                     controller: _barcode,
                     focusNode: _barcodeFocus,
                     enabled: !_saving && !_loadingExisting,
-                    arabic:
-                        Localizations.localeOf(context).languageCode == 'ar',
+                    arabic: Localizations.localeOf(context).languageCode == 'ar',
                     addLabel: l10n.addLine,
                     onAdd: () => setState(() => _lines.add(_LineDraft())),
                     onSubmitted: _scanInvoiceBarcode,
@@ -1511,6 +1455,9 @@ class _Header extends StatelessWidget {
     required this.onDiscountKindChanged,
     required this.onDiscountChanged,
     required this.parties,
+    required this.warehouses,
+    required this.warehouseId,
+    required this.onWarehouseChanged,
   });
 
   final InvoiceKind kind;
@@ -1527,9 +1474,11 @@ class _Header extends StatelessWidget {
   final ValueChanged<String?> onSupplierReferenceChanged;
   final String? notes;
   final ValueChanged<String?> onNotesChanged;
+
   /// Paid at the counter as the invoice is issued.
   final bool isCash;
   final String? cashAccountId;
+
   /// The boxes and banks the money can go into or come out of.
   final List<Json> cashAccounts;
   final ValueChanged<bool> onIsCashChanged;
@@ -1539,6 +1488,12 @@ class _Header extends StatelessWidget {
   final ValueChanged<DiscountKind> onDiscountKindChanged;
   final VoidCallback onDiscountChanged;
   final List<Json> parties;
+
+  /// The warehouses this document may use. The first choice is the branch
+  /// default, so an ordinary invoice needs no warehouse decision at all.
+  final List<Json> warehouses;
+  final String? warehouseId;
+  final ValueChanged<String?> onWarehouseChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1600,9 +1555,7 @@ class _Header extends StatelessWidget {
                     initialValue: partyId,
                     decoration: InputDecoration(
                       errorText: errors['party'],
-                      labelText: kind.isSales
-                          ? l10n.selectCustomer
-                          : l10n.selectSupplier,
+                      labelText: kind.isSales ? l10n.selectCustomer : l10n.selectSupplier,
                       helperText: kind.isSales
                           ? (arabic
                                 ? 'العميل الذي تُسجَّل عليه الفاتورة'
@@ -1617,8 +1570,7 @@ class _Header extends StatelessWidget {
                       // Preserve an existing draft selection if a source refresh
                       // deactivates/removes it. It remains visible but cannot be
                       // newly selected; the server still validates on save/post.
-                      if (partyId != null &&
-                          !parties.any((party) => text(party, 'id') == partyId))
+                      if (partyId != null && !parties.any((party) => text(party, 'id') == partyId))
                         DropdownMenuItem(
                           value: partyId,
                           enabled: false,
@@ -1640,212 +1592,285 @@ class _Header extends StatelessWidget {
                     onChanged: onPartyChanged,
                   ),
                 ),
-                if (!kind.isSales) ...[
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: TextFormField(
-                      textInputAction: TextInputAction.next,
-                      initialValue: supplierReference,
-                      decoration: InputDecoration(
-                        labelText: l10n.supplierReference,
-                        helperText: arabic
-                            ? 'رقم فاتورة المورد إن وُجد'
-                            : "The supplier's own invoice number, if any",
-                        helperMaxLines: 1,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: onSupplierReferenceChanged,
-                    ),
-                  ),
-                ],
               ],
-            ),
-            if (kind.isSales) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SizedBox(
-                  width: 320,
-                  child: InkWell(
-                    key: const ValueKey('delivery-date'),
-                    onTap: () async {
-                      final now = DateTime.now();
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate:
-                            DateTime.tryParse(deliveryDate ?? '') ??
-                            DateTime.tryParse(invoiceDate) ??
-                            now,
-                        firstDate: DateTime(now.year - 5),
-                        lastDate: DateTime(now.year + 5),
-                      );
-                      if (picked == null) return;
-                      onDeliveryDateChanged(
-                        '${picked.year.toString().padLeft(4, '0')}-'
-                        '${picked.month.toString().padLeft(2, '0')}-'
-                        '${picked.day.toString().padLeft(2, '0')}',
-                      );
-                    },
-                    child: InputDecorator(
-                      decoration: InputDecoration(
-                        labelText: arabic
-                            ? 'تاريخ التسليم أو الاستلام (اختياري)'
-                            : 'Delivery or receipt date (optional)',
-                        helperText: arabic
-                            ? 'يُستخدم إن كانت مدة سداد العميل تُحسب من التسليم'
-                            : "Used when the customer's payment term counts from delivery",
-                        border: const OutlineInputBorder(),
-                        suffixIcon: deliveryDate == null
-                            ? const Icon(Icons.calendar_today_outlined)
-                            : IconButton(
-                                tooltip: arabic ? 'مسح' : 'Clear',
-                                icon: const Icon(Icons.clear),
-                                onPressed: () => onDeliveryDateChanged(null),
-                              ),
-                      ),
-                      child: Text(deliveryDate ?? ''),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            // «كاش»: the invoice is paid as it is issued. Posting then settles
-            // it inside its own entry, so the customer (or the supplier) is
-            // closed in the same posting and no voucher has to be written.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 210,
-                  child: CheckboxListTile(
-                    key: const ValueKey('invoice-cash'),
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    value: isCash,
-                    onChanged: cashAccounts.isEmpty
-                        ? null
-                        : (value) => onIsCashChanged(value ?? false),
-                    title: Text(arabic ? 'كاش' : 'Cash'),
-                    subtitle: Text(
-                      cashAccounts.isEmpty
-                          ? (arabic
-                                ? 'محتاج صلاحية عرض الخزائن عشان تستخدم الخانة دي'
-                                : 'Reading the cash boxes needs a permission')
-                          : (arabic
-                                ? 'سداد فوري مع الفاتورة'
-                                : 'Paid as the invoice is issued'),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    key: const ValueKey('invoice-cash-account'),
-                    initialValue: cashAccountId,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: arabic ? 'الخزينة أو البنك' : 'Cash box or bank',
-                      helperText: arabic
-                          ? 'سيبه فاضي والبرنامج هيستخدم الخزينة الافتراضية من الإعدادات'
-                          : 'Leave it empty to use the default cash account from the settings',
-                      helperMaxLines: 2,
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final box in cashAccounts)
-                        DropdownMenuItem(
-                          value: text(box, 'id'),
-                          child: Text(
-                            '${text(box, 'code')} — ${localizedRecordName(box, arabic: arabic)}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: isCash ? onCashAccountChanged : null,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              initialValue: notes,
-              maxLines: 2,
-              decoration: InputDecoration(
-                labelText: l10n.description,
-                border: const OutlineInputBorder(),
-              ),
-              onChanged: onNotesChanged,
             ),
             const SizedBox(height: 12),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  arabic
-                      ? 'الخصم على الفاتورة كلها'
-                      : 'Discount on the whole invoice',
-                  style: Theme.of(context).textTheme.titleSmall,
+              child: SizedBox(
+                width: 380,
+                child: DropdownButtonFormField<String>(
+                  key: const ValueKey('invoice-warehouse'),
+                  initialValue: warehouseId,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: arabic ? 'المخزن' : 'Warehouse',
+                    helperText: arabic
+                        ? 'المخزن الافتراضي للفرع — تقدر تغيّره'
+                        : 'The branch default - you can change it',
+                    helperMaxLines: 1,
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: [
+                    if (warehouseId != null &&
+                        !warehouses.any((row) => text(row, 'id') == warehouseId))
+                      DropdownMenuItem(
+                        value: warehouseId,
+                        enabled: false,
+                        child: Text(
+                          arabic ? 'المخزن المحدد غير متاح' : 'Selected warehouse unavailable',
+                        ),
+                      ),
+                    for (final row in warehouses)
+                      DropdownMenuItem(
+                        value: text(row, 'id'),
+                        child: Text(
+                          '${text(row, 'code')} — ${localizedRecordName(row, arabic: arabic)}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: warehouses.isEmpty ? null : onWarehouseChanged,
                 ),
               ),
             ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            _AdvancedOptions(
               children: [
-                SizedBox(
-                  width: 220,
-                  child: DropdownButtonFormField<DiscountKind>(
-                    key: const ValueKey('document-discount'),
-                    initialValue: discountKind,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: l10n.invoiceDiscount,
-                      helperText: l10n.discountBeforeTaxHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final kind in DiscountKind.values)
-                        DropdownMenuItem(
-                          value: kind,
-                          child: Text(discountKindLabel(context, kind)),
+                if (!kind.isSales)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          textInputAction: TextInputAction.next,
+                          initialValue: supplierReference,
+                          decoration: InputDecoration(
+                            labelText: l10n.supplierReference,
+                            helperText: arabic
+                                ? 'رقم فاتورة المورد إن وُجد'
+                                : "The supplier's own invoice number, if any",
+                            helperMaxLines: 1,
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: onSupplierReferenceChanged,
                         ),
+                      ),
                     ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      onDiscountKindChanged(value);
-                      if (value == DiscountKind.none) {
-                        discountController.clear();
-                      }
-                    },
+                  ),
+                if (kind.isSales) ...[
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SizedBox(
+                      width: 320,
+                      child: InkWell(
+                        key: const ValueKey('delivery-date'),
+                        onTap: () async {
+                          final now = DateTime.now();
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate:
+                                DateTime.tryParse(deliveryDate ?? '') ??
+                                DateTime.tryParse(invoiceDate) ??
+                                now,
+                            firstDate: DateTime(now.year - 5),
+                            lastDate: DateTime(now.year + 5),
+                          );
+                          if (picked == null) return;
+                          onDeliveryDateChanged(
+                            '${picked.year.toString().padLeft(4, '0')}-'
+                            '${picked.month.toString().padLeft(2, '0')}-'
+                            '${picked.day.toString().padLeft(2, '0')}',
+                          );
+                        },
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: arabic
+                                ? 'تاريخ التسليم أو الاستلام (اختياري)'
+                                : 'Delivery or receipt date (optional)',
+                            helperText: arabic
+                                ? 'يُستخدم إن كانت مدة سداد العميل تُحسب من التسليم'
+                                : "Used when the customer's payment term counts from delivery",
+                            border: const OutlineInputBorder(),
+                            suffixIcon: deliveryDate == null
+                                ? const Icon(Icons.calendar_today_outlined)
+                                : IconButton(
+                                    tooltip: arabic ? 'مسح' : 'Clear',
+                                    icon: const Icon(Icons.clear),
+                                    onPressed: () => onDeliveryDateChanged(null),
+                                  ),
+                          ),
+                          child: Text(deliveryDate ?? ''),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                // «كاش»: the invoice is paid as it is issued. Posting then settles
+                // it inside its own entry, so the customer (or the supplier) is
+                // closed in the same posting and no voucher has to be written.
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 210,
+                      child: CheckboxListTile(
+                        key: const ValueKey('invoice-cash'),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: isCash,
+                        onChanged: cashAccounts.isEmpty
+                            ? null
+                            : (value) => onIsCashChanged(value ?? false),
+                        title: Text(arabic ? 'كاش' : 'Cash'),
+                        subtitle: Text(
+                          cashAccounts.isEmpty
+                              ? (arabic
+                                    ? 'محتاج صلاحية عرض الخزائن عشان تستخدم الخانة دي'
+                                    : 'Reading the cash boxes needs a permission')
+                              : (arabic
+                                    ? 'سداد فوري مع الفاتورة'
+                                    : 'Paid as the invoice is issued'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        key: const ValueKey('invoice-cash-account'),
+                        initialValue: cashAccountId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: arabic ? 'الخزينة أو البنك' : 'Cash box or bank',
+                          helperText: arabic
+                              ? 'سيبه فاضي والبرنامج هيستخدم الخزينة الافتراضية من الإعدادات'
+                              : 'Leave it empty to use the default cash account from the settings',
+                          helperMaxLines: 2,
+                          border: const OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (final box in cashAccounts)
+                            DropdownMenuItem(
+                              value: text(box, 'id'),
+                              child: Text(
+                                '${text(box, 'code')} — ${localizedRecordName(box, arabic: arabic)}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: isCash ? onCashAccountChanged : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: notes,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: l10n.description,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: onNotesChanged,
+                ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      arabic ? 'الخصم على الفاتورة كلها' : 'Discount on the whole invoice',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 200,
-                  child: TextField(
-                    textInputAction: TextInputAction.next,
-                    key: const ValueKey('document-discount-value'),
-                    controller: discountController,
-                    enabled: discountKind != DiscountKind.none,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 220,
+                      child: DropdownButtonFormField<DiscountKind>(
+                        key: const ValueKey('document-discount'),
+                        initialValue: discountKind,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: l10n.invoiceDiscount,
+                          helperText: l10n.discountBeforeTaxHint,
+                          border: const OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (final kind in DiscountKind.values)
+                            DropdownMenuItem(
+                              value: kind,
+                              child: Text(discountKindLabel(context, kind)),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          onDiscountKindChanged(value);
+                          if (value == DiscountKind.none) {
+                            discountController.clear();
+                          }
+                        },
+                      ),
                     ),
-                    decoration: InputDecoration(
-                      labelText: discountKind == DiscountKind.percent
-                          ? l10n.discountPercentValue
-                          : l10n.discountAmountValue,
-                      border: const OutlineInputBorder(),
-                      isDense: true,
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 200,
+                      child: TextField(
+                        textInputAction: TextInputAction.next,
+                        key: const ValueKey('document-discount-value'),
+                        controller: discountController,
+                        enabled: discountKind != DiscountKind.none,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
+                          labelText: discountKind == DiscountKind.percent
+                              ? l10n.discountPercentValue
+                              : l10n.discountAmountValue,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (_) => onDiscountChanged(),
+                      ),
                     ),
-                    onChanged: (_) => onDiscountChanged(),
-                  ),
+                  ],
                 ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The fields an ordinary invoice never needs: delivery date, the cash box,
+/// the invoice-wide discount and the description. They stay one tap away
+/// instead of filling the screen the shopkeeper issues invoices from.
+class _AdvancedOptions extends StatelessWidget {
+  const _AdvancedOptions({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        key: const ValueKey('invoice-advanced'),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+        childrenPadding: const EdgeInsets.only(bottom: 4),
+        leading: const Icon(Icons.tune, size: 20),
+        title: Text(arabic ? 'خيارات متقدمة' : 'Advanced options'),
+        subtitle: Text(
+          arabic
+              ? 'تاريخ التسليم · الخزينة · خصم الفاتورة · ملاحظات'
+              : 'Delivery date · cash box · invoice discount · notes',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        children: children,
       ),
     );
   }
@@ -1929,14 +1954,10 @@ class _LinesTable extends StatelessWidget {
   /// the same two-line labels the closed field draws.
   Future<void> _openItemMenu(BuildContext fieldContext, int index) async {
     final box = fieldContext.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(fieldContext).context.findRenderObject() as RenderBox?;
+    final overlay = Overlay.of(fieldContext).context.findRenderObject() as RenderBox?;
     if (box == null || overlay == null) return;
     final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final bottomRight = box.localToGlobal(
-      box.size.bottomRight(Offset.zero),
-      ancestor: overlay,
-    );
+    final bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay);
     final picked = await showMenu<Json>(
       context: fieldContext,
       position: RelativeRect.fromRect(
@@ -2013,22 +2034,14 @@ class _LinesTable extends StatelessWidget {
                                 // one line. Tapping it opens the same list.
                                 child: Builder(
                                   builder: (fieldContext) => InkWell(
-                                    key: ValueKey(
-                                      'item-choice-${lines[index].itemId}',
-                                    ),
-                                    onTap: () =>
-                                        _openItemMenu(fieldContext, index),
+                                    key: ValueKey('item-choice-${lines[index].itemId}'),
+                                    onTap: () => _openItemMenu(fieldContext, index),
                                     child: InputDecorator(
                                       decoration: InputDecoration(
                                         labelText: l10n.item,
                                         border: const OutlineInputBorder(),
                                       ),
-                                      child: _itemFieldContent(
-                                        context,
-                                        index,
-                                        l10n,
-                                        language,
-                                      ),
+                                      child: _itemFieldContent(context, index, l10n, language),
                                     ),
                                   ),
                                 ),
@@ -2078,10 +2091,7 @@ class _LinesTable extends StatelessWidget {
                               items: [
                                 DropdownMenuItem(
                                   value: '',
-                                  child: Text(
-                                    l10n.noAllocation,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  child: Text(l10n.noAllocation, overflow: TextOverflow.ellipsis),
                                 ),
                                 for (final center in costCenters)
                                   DropdownMenuItem(
@@ -2096,8 +2106,7 @@ class _LinesTable extends StatelessWidget {
                                   ),
                               ],
                               onChanged: (value) {
-                                lines[index].costCenterId =
-                                    value == null || value.isEmpty
+                                lines[index].costCenterId = value == null || value.isEmpty
                                     ? null
                                     : value;
                                 onChanged();
@@ -2112,24 +2121,17 @@ class _LinesTable extends StatelessWidget {
                             builder: (context) {
                               Json? selected;
                               for (final candidate in items) {
-                                if (text(candidate, 'id') ==
-                                    lines[index].itemId) {
+                                if (text(candidate, 'id') == lines[index].itemId) {
                                   selected = candidate;
                                   break;
                                 }
                               }
                               final units = lineUnitsOf(selected);
-                              final names = units
-                                  .map((unit) => text(unit, 'unit'))
-                                  .toList();
-                              final chosen =
-                                  names.contains(lines[index].unitName)
+                              final names = units.map((unit) => text(unit, 'unit')).toList();
+                              final chosen = names.contains(lines[index].unitName)
                                   ? lines[index].unitName
                                   : (names.isNotEmpty
-                                        ? defaultLineUnit(
-                                            selected!,
-                                            isSales: kind.isSales,
-                                          )
+                                        ? defaultLineUnit(selected!, isSales: kind.isSales)
                                         : null);
                               return DropdownButtonFormField<String>(
                                 key: ValueKey('line-unit-$index'),
@@ -2175,10 +2177,7 @@ class _LinesTable extends StatelessWidget {
                                                   value,
                                                   isSales: kind.isSales,
                                                 );
-                                          line.unitPrice.text = formatQuantity(
-                                            price,
-                                            decimals: 4,
-                                          );
+                                          line.unitPrice.text = formatQuantity(price, decimals: 4);
                                           line.unitPriceAutomatic = true;
                                         }
                                         onChanged();
@@ -2196,10 +2195,7 @@ class _LinesTable extends StatelessWidget {
                               textInputAction: TextInputAction.next,
                               key: ValueKey('line-quantity-$index'),
                               controller: lines[index].quantity,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               decoration: InputDecoration(
                                 errorText: lineErrors['$index.quantity'],
                                 labelText: l10n.quantity,
@@ -2223,10 +2219,7 @@ class _LinesTable extends StatelessWidget {
                           width: 150,
                           child: _LineBaseEquivalent(
                             key: ValueKey('line-base-equivalent-$index'),
-                            item: itemForInvoiceLine(
-                              items,
-                              lines[index].itemId,
-                            ),
+                            item: itemForInvoiceLine(items, lines[index].itemId),
                             unitName: lines[index].unitName,
                             quantity: lines[index].quantity,
                           ),
@@ -2240,10 +2233,7 @@ class _LinesTable extends StatelessWidget {
                               textInputAction: TextInputAction.next,
                               key: ValueKey('line-price-$index'),
                               controller: lines[index].unitPrice,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               decoration: InputDecoration(
                                 errorText: lineErrors['$index.unitPrice'],
                                 labelText: l10n.unitPrice,
@@ -2268,10 +2258,7 @@ class _LinesTable extends StatelessWidget {
                               textInputAction: TextInputAction.next,
                               key: ValueKey('line-tax-rate-$index'),
                               controller: lines[index].taxRate,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               decoration: InputDecoration(
                                 errorText: lineErrors['$index.taxRate'],
                                 labelText: l10n.taxRate,
@@ -2289,17 +2276,12 @@ class _LinesTable extends StatelessWidget {
                         const SizedBox(width: 8),
                         SizedBox(
                           width: 120,
-                          child: _LineTotal(
-                            line: lines[index],
-                            pricesIncludeTax: pricesIncludeTax,
-                          ),
+                          child: _LineTotal(line: lines[index], pricesIncludeTax: pricesIncludeTax),
                         ),
                         IconButton(
                           tooltip: l10n.removeLine,
                           icon: const Icon(Icons.delete_outline),
-                          onPressed: lines.length == 1
-                              ? null
-                              : () => onRemove(index),
+                          onPressed: lines.length == 1 ? null : () => onRemove(index),
                         ),
                       ],
                     ),
@@ -2330,30 +2312,21 @@ class _LinesTable extends StatelessWidget {
                         child: Text(
                           [
                             if (items
-                                    .where(
-                                      (i) =>
-                                          text(i, 'id') == lines[index].itemId,
-                                    )
+                                    .where((i) => text(i, 'id') == lines[index].itemId)
                                     .firstOrNull?['requiresBatch'] ==
                                 true)
                               language == 'ar'
                                   ? 'رقم الدفعة مطلوب للترحيل'
                                   : 'Batch number required for posting',
                             if (items
-                                    .where(
-                                      (i) =>
-                                          text(i, 'id') == lines[index].itemId,
-                                    )
+                                    .where((i) => text(i, 'id') == lines[index].itemId)
                                     .firstOrNull?['requiresProductionDate'] ==
                                 true)
                               language == 'ar'
                                   ? 'تاريخ الإنتاج مطلوب للترحيل'
                                   : 'Production date required for posting',
                             if (items
-                                    .where(
-                                      (i) =>
-                                          text(i, 'id') == lines[index].itemId,
-                                    )
+                                    .where((i) => text(i, 'id') == lines[index].itemId)
                                     .firstOrNull?['requiresExpiryDate'] ==
                                 true)
                               language == 'ar'
@@ -2373,14 +2346,10 @@ class _LinesTable extends StatelessWidget {
                               width: 220,
                               child: TextFormField(
                                 textInputAction: TextInputAction.next,
-                                key: ValueKey(
-                                  'purchase-batch-$index-${lines[index].itemId}',
-                                ),
+                                key: ValueKey('purchase-batch-$index-${lines[index].itemId}'),
                                 initialValue: lines[index].batchNumber,
                                 decoration: InputDecoration(
-                                  labelText: language == 'ar'
-                                      ? 'رقم الدفعة'
-                                      : 'Batch number',
+                                  labelText: language == 'ar' ? 'رقم الدفعة' : 'Batch number',
                                 ),
                                 onChanged: (v) {
                                   lines[index].batchNumber = v;
@@ -2392,14 +2361,10 @@ class _LinesTable extends StatelessWidget {
                               width: 220,
                               child: TextFormField(
                                 textInputAction: TextInputAction.next,
-                                key: ValueKey(
-                                  'purchase-production-$index-${lines[index].itemId}',
-                                ),
+                                key: ValueKey('purchase-production-$index-${lines[index].itemId}'),
                                 initialValue: lines[index].batchProductionDate,
                                 decoration: InputDecoration(
-                                  labelText: language == 'ar'
-                                      ? 'تاريخ الإنتاج'
-                                      : 'Production date',
+                                  labelText: language == 'ar' ? 'تاريخ الإنتاج' : 'Production date',
                                   hintText: 'YYYY-MM-DD',
                                 ),
                                 onChanged: (v) {
@@ -2412,14 +2377,10 @@ class _LinesTable extends StatelessWidget {
                               width: 220,
                               child: TextFormField(
                                 textInputAction: TextInputAction.next,
-                                key: ValueKey(
-                                  'purchase-expiry-$index-${lines[index].itemId}',
-                                ),
+                                key: ValueKey('purchase-expiry-$index-${lines[index].itemId}'),
                                 initialValue: lines[index].batchExpiryDate,
                                 decoration: InputDecoration(
-                                  labelText: language == 'ar'
-                                      ? 'تاريخ الانتهاء'
-                                      : 'Expiry date',
+                                  labelText: language == 'ar' ? 'تاريخ الانتهاء' : 'Expiry date',
                                   hintText: 'YYYY-MM-DD',
                                 ),
                                 onChanged: (v) {
@@ -2436,19 +2397,13 @@ class _LinesTable extends StatelessWidget {
                     // fields at once, and this is the line that says which
                     // three, in the reader's own language.
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        start: 12,
-                        top: 6,
-                      ),
+                      padding: const EdgeInsetsDirectional.only(start: 12, top: 6),
                       child: Row(
                         children: [
                           Expanded(
                             child: _LineScanSummary(
                               key: ValueKey('line-scan-summary-$index'),
-                              item: itemForInvoiceLine(
-                                items,
-                                lines[index].itemId,
-                              ),
+                              item: itemForInvoiceLine(items, lines[index].itemId),
                               unitName: lines[index].unitName,
                               quantity: lines[index].quantity,
                               language: language,
@@ -2458,10 +2413,7 @@ class _LinesTable extends StatelessWidget {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        start: 12,
-                        top: 4,
-                      ),
+                      padding: const EdgeInsetsDirectional.only(start: 12, top: 4),
                       child: Row(
                         children: [
                           SizedBox(
@@ -2479,9 +2431,7 @@ class _LinesTable extends StatelessWidget {
                                 for (final kind in DiscountKind.values)
                                   DropdownMenuItem(
                                     value: kind,
-                                    child: Text(
-                                      discountKindLabel(context, kind),
-                                    ),
+                                    child: Text(discountKindLabel(context, kind)),
                                   ),
                               ],
                               onChanged: (value) {
@@ -2503,18 +2453,11 @@ class _LinesTable extends StatelessWidget {
                                 textInputAction: TextInputAction.next,
                                 key: ValueKey('line-discount-value-$index'),
                                 controller: lines[index].discountValue,
-                                enabled:
-                                    lines[index].discountKind !=
-                                    DiscountKind.none,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
+                                enabled: lines[index].discountKind != DiscountKind.none,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 decoration: InputDecoration(
                                   errorText: lineErrors['$index.discount'],
-                                  labelText:
-                                      lines[index].discountKind ==
-                                          DiscountKind.percent
+                                  labelText: lines[index].discountKind == DiscountKind.percent
                                       ? l10n.discountPercentValue
                                       : l10n.discountAmountValue,
                                   isDense: true,
@@ -2566,10 +2509,7 @@ class _ResponsiveLineRow extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       if (constraints.maxWidth >= 1100) {
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: children,
-        );
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: children);
       }
       final width = constraints.maxWidth;
       return Wrap(
@@ -2617,9 +2557,7 @@ class _LineScanSummary extends StatelessWidget {
         final name = arabic
             ? text(current, 'nameAr', fallback: text(current, 'nameEn'))
             : text(current, 'nameEn', fallback: text(current, 'nameAr'));
-        final unit = (unitName == null || unitName!.isEmpty)
-            ? text(current, 'unit')
-            : unitName!;
+        final unit = (unitName == null || unitName!.isEmpty) ? text(current, 'unit') : unitName!;
         return Align(
           alignment: AlignmentDirectional.centerStart,
           // A single sentence, so an Arabic reader and an English one both read
@@ -2694,22 +2632,14 @@ class _LineTotal extends StatelessWidget {
     final price = Decimal.tryParse(line.unitPrice.text.trim());
     if (quantity == null || price == null) {
       return const InputDecorator(
-        decoration: InputDecoration(
-          labelText: '',
-          isDense: true,
-          border: OutlineInputBorder(),
-        ),
+        decoration: InputDecoration(labelText: '', isDense: true, border: OutlineInputBorder()),
         child: Text('—', textAlign: TextAlign.end),
       );
     }
     final pricing = line.pricing(pricesIncludeTax: pricesIncludeTax);
     final hasDiscount = pricing.discount.amount > Decimal.zero;
     return InputDecorator(
-      decoration: const InputDecoration(
-        labelText: '',
-        isDense: true,
-        border: OutlineInputBorder(),
-      ),
+      decoration: const InputDecoration(labelText: '', isDense: true, border: OutlineInputBorder()),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
@@ -2771,9 +2701,7 @@ class _Totals extends StatelessWidget {
             child: Text(
               formatAmount(value.toString()),
               textAlign: TextAlign.end,
-              style: strong
-                  ? theme.textTheme.titleMedium
-                  : theme.textTheme.bodyMedium,
+              style: strong ? theme.textTheme.titleMedium : theme.textTheme.bodyMedium,
             ),
           ),
         ],
@@ -2786,8 +2714,7 @@ class _Totals extends StatelessWidget {
         child: Column(
           children: [
             row(l10n.beforeDiscount, totals.gross),
-            if (totals.lineDiscount != Decimal.zero)
-              row(l10n.lineDiscounts, totals.lineDiscount),
+            if (totals.lineDiscount != Decimal.zero) row(l10n.lineDiscounts, totals.lineDiscount),
             if (totals.invoiceDiscount != Decimal.zero)
               row(l10n.invoiceDiscount, totals.invoiceDiscount),
             row(l10n.subTotal, totals.subTotal),
@@ -2842,14 +2769,9 @@ class _AddLineBar extends StatelessWidget {
       color: theme.colorScheme.surface,
       child: Container(
         decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: theme.colorScheme.outlineVariant),
-          ),
+          border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
         ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
         child: Row(
           children: [
             Expanded(
