@@ -153,6 +153,17 @@ interface FakeRole {
 }
 
 class FakePrisma {
+  /// The core codes this build ships. The real catalogue always holds them, so
+  /// a role may name them without an add-on writing them first.
+  static readonly core = new Set<string>([
+    'inventory.items.read',
+    'inventory.stock.adjust',
+    'parties.customers.read',
+    'sales.invoices.create',
+    'sales.invoices.post',
+  ]);
+
+  /// What the add-ons wrote into the catalogue.
   permissions = new Set<string>();
   roles: FakeRole[] = [];
   private nextRole = 1;
@@ -169,8 +180,12 @@ class FakePrisma {
     },
     // The catalogue is what a role is built from; the id is the code here so a
     // test can read a role's permissions as the codes it holds.
+    // A code the catalogue does not know is not returned, exactly as in the
+    // real table: a role built from it would silently hold less than declared.
     findMany: async ({ where }: { where: { code: { in: string[] } } }) =>
-      where.code.in.map((code) => ({ id: code, code })),
+      where.code.in
+        .filter((code) => FakePrisma.core.has(code) || this.permissions.has(code))
+        .map((code) => ({ id: code, code })),
   };
   role = {
     findFirst: async ({ where }: { where: { companyId: string; code: string } }) =>
@@ -503,6 +518,59 @@ describe('the add-on frame', () => {
 
     expect(upgraded.rolesCreated).toBe(2);
     expect(prisma.roles.map((role) => role.code)).toEqual(['MAINTENANCE_TECHNICIAN', 'MAINTENANCE_MANAGER']);
+  });
+
+  it('an upgrade writes the permissions the new roles need before it builds them', async () => {
+    const { service, prisma } = build();
+    // The version the company runs knows nothing about the two report rights.
+    await service.install(packageFor(manifestFor('maintenance', { version: '1.0.0' })), 'owner');
+    await service.activate(
+      'maintenance',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'maintenance', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+    expect(prisma.permissions.has('plugin.maintenance.reports.profit')).toBe(false);
+
+    const upgraded = await service.install(
+      packageFor(
+        manifestFor('maintenance', {
+          version: '1.3.0',
+          coreCapabilities: ['masterdata.read'],
+          permissions: [
+            { code: 'plugin.maintenance.view', nameAr: 'عرض', nameEn: 'View' },
+            { code: 'plugin.maintenance.reports.operations', nameAr: 'تقارير التشغيل', nameEn: 'Operations reports' },
+            { code: 'plugin.maintenance.reports.profit', nameAr: 'تقارير الربحية', nameEn: 'Profitability reports' },
+          ],
+          roles: [
+            {
+              code: 'MAINTENANCE_MANAGER',
+              nameAr: 'مدير صيانة',
+              nameEn: 'Maintenance manager',
+              permissions: [
+                'plugin.maintenance.reports.operations',
+                'plugin.maintenance.reports.profit',
+                'inventory.items.read',
+              ],
+            },
+          ],
+        }),
+      ),
+      'owner',
+    );
+
+    // The rights land in the catalogue, so an administrator can grant them like
+    // any other, and the role that names them actually holds them.
+    expect(upgraded.rolesCreated).toBe(1);
+    expect([...prisma.permissions]).toEqual(
+      expect.arrayContaining(['plugin.maintenance.reports.operations', 'plugin.maintenance.reports.profit']),
+    );
+    const manager = prisma.roles.find((role) => role.code === 'MAINTENANCE_MANAGER')!;
+    expect(manager.permissions).toEqual([
+      'plugin.maintenance.reports.operations',
+      'plugin.maintenance.reports.profit',
+      'inventory.items.read',
+    ]);
   });
 
   it('leaves a role the company already has exactly as it was', async () => {
