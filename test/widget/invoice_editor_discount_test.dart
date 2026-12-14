@@ -178,9 +178,7 @@ void main() {
     );
     await tester.pump();
 
-    // Document discount: a fixed 20.00. It sits under «Advanced options» now.
-    await tester.tap(find.text('Advanced options'));
-    await tester.pumpAndSettle();
+    // Document discount: a fixed 20.00.
     await tester.tap(find.byKey(const ValueKey('document-discount')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fixed amount').last);

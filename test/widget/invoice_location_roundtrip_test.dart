@@ -117,7 +117,7 @@ void main() {
             .text,
         '2',
       );
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
       expect(api.saved!['warehouseId'], 'w');
       final line = listOf(api.saved!['lines']).single;

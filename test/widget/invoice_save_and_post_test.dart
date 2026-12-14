@@ -72,26 +72,7 @@ class _Api extends ApiClient {
   }
 }
 
-const _warehouses = [
-  {
-    'id': 'wh-1',
-    'code': 'KDM-MAIN',
-    'nameAr': 'المخزن الرئيسي',
-    'nameEn': 'Main store',
-    'isDefault': true,
-    'isActive': true,
-  },
-  {
-    'id': 'wh-2',
-    'code': 'KDM-2',
-    'nameAr': 'مخزن الفرع الثاني',
-    'nameEn': 'Second store',
-    'isDefault': false,
-    'isActive': true,
-  },
-];
-
-Future<_Api> _open(WidgetTester tester, {bool withWarehouses = true}) async {
+Future<_Api> _open(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1600, 1100);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -108,9 +89,6 @@ Future<_Api> _open(WidgetTester tester, {bool withWarehouses = true}) async {
           ],
         ),
         activeSuppliersProvider.overrideWith((ref) async => const []),
-        warehousesProvider.overrideWith(
-          (ref) async => withWarehouses ? _warehouses : const [],
-        ),
       ],
       child: MaterialApp(
         locale: const Locale('ar'),
@@ -174,44 +152,5 @@ void main() {
       'PUT /sales/invoices/inv-1',
       'POST /sales/invoices/inv-1/post',
     ]);
-  });
-
-  testWidgets('the branch default warehouse is filled in and sent', (tester) async {
-    final api = await _open(tester);
-
-    expect(find.text('KDM-MAIN — المخزن الرئيسي'), findsOneWidget);
-    await tester.tap(find.text('حفظ'));
-    await tester.pumpAndSettle();
-    expect(api.bodies.single['warehouseId'], 'wh-1');
-  });
-
-  testWidgets('the warehouse can be changed before saving', (tester) async {
-    final api = await _open(tester);
-
-    await tester.tap(find.byKey(const ValueKey('invoice-warehouse')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('KDM-2 — مخزن الفرع الثاني').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('حفظ'));
-    await tester.pumpAndSettle();
-    expect(api.bodies.single['warehouseId'], 'wh-2');
-  });
-
-  testWidgets('without a warehouse list the invoice still saves and names none', (tester) async {
-    final api = await _open(tester, withWarehouses: false);
-
-    await tester.tap(find.text('حفظ'));
-    await tester.pumpAndSettle();
-    expect(api.bodies.single, isNot(contains('warehouseId')));
-  });
-
-  testWidgets('the rare fields are folded away until asked for', (tester) async {
-    await _open(tester);
-
-    expect(find.text('خيارات متقدمة'), findsOneWidget);
-    expect(find.text('كاش'), findsNothing);
-    await tester.tap(find.text('خيارات متقدمة'));
-    await tester.pumpAndSettle();
-    expect(find.text('كاش'), findsOneWidget);
   });
 }

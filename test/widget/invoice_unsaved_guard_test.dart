@@ -91,7 +91,7 @@ void main() {
       await tester.tap(find.text('P-1 — Synthetic party').last); await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('line-quantity-0')),'2');
       await tester.enterText(find.byKey(const ValueKey('line-price-0')),'5');
-      await tester.tap(find.widgetWithText(OutlinedButton,'Save')); await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton,'Save')); await tester.pumpAndSettle();
       expect(find.text('OK'),findsOneWidget);
       expect(find.textContaining('INTERNAL_INVOICE_DIAGNOSTIC'),findsNothing);
       await tester.tap(find.text('OK')); await tester.pumpAndSettle();
@@ -183,11 +183,11 @@ void main() {
         supportedLocales:AppLocalizations.supportedLocales,home:const InvoiceEditorScreen(kind:InvoiceKind.sales,invoiceId:'invoice-1'))));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK')); await tester.pumpAndSettle();
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton,'Save')).onPressed,isNull);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Save')).onPressed,isNull);
     expect(find.byKey(const ValueKey('line-quantity-0')),findsNothing);
     api.failLoad = false;
     await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('line-quantity-0')),findsOneWidget);
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton,'Save')).onPressed,isNotNull);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Save')).onPressed,isNotNull);
   });
 }

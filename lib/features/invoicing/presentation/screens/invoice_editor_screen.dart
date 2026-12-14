@@ -176,19 +176,14 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
 
   String? _warehouseId;
 
-  /// Set once the document has been saved in this screen. Without it, a
-  /// "save and post" whose posting was refused would leave a draft behind and
-  /// a second press would create a second one instead of retrying that draft.
+  /// Set once this screen has saved the document. Without it, a "save and
+  /// post" whose posting was refused would leave a draft behind and the next
+  /// press would create a second one instead of retrying that draft.
   String? _createdInvoiceId;
 
   /// The document being edited: the one that was opened, or the one this
   /// screen has just saved.
   String? get _invoiceId => _createdInvoiceId ?? widget.invoiceId;
-
-  /// The branch's default warehouse, read from the warehouse list. It is what
-  /// the document uses when nobody has picked one, so the person never has to
-  /// choose a warehouse to issue an ordinary invoice.
-  String? _defaultWarehouseId;
   String? _partyId;
   String? _supplierReference;
   String? _notes;
@@ -1052,8 +1047,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     setState(() => _saving = true);
     try {
       final body = <String, dynamic>{
-        if ((_warehouseId ?? _defaultWarehouseId)?.isNotEmpty ?? false)
-          'warehouseId': _warehouseId ?? _defaultWarehouseId,
+        if (_warehouseId != null) 'warehouseId': _warehouseId,
         'invoiceDate': _invoiceDate,
         if (widget.kind.isSales && _deliveryDate != null) 'deliveryDate': _deliveryDate,
         if (widget.kind.isSales) 'customerId': _partyId,
@@ -1136,13 +1130,6 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     final cashAccounts = (ref.watch(cashAccountsProvider).value ?? const <Json>[])
         .where((box) => box['isActive'] != false)
         .toList();
-    // The warehouse is filled in once, from the branch default, instead of
-    // being asked for on every line. It stays changeable.
-    final warehouses = ref.watch(warehousesProvider).value ?? const <Json>[];
-    final fallbackWarehouse = defaultWarehouseOf(warehouses);
-    _defaultWarehouseId = fallbackWarehouse == null
-        ? null
-        : asString(fallbackWarehouse['id']);
     final language = Localizations.localeOf(context).languageCode;
 
     return PopScope(
@@ -1164,13 +1151,13 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
               padding: const EdgeInsetsDirectional.only(end: 16),
               child: Row(
                 children: [
-                  OutlinedButton.icon(
+                  FilledButton.icon(
                     onPressed: _saving || _loadingExisting || _loadFailed ? null : _save,
                     icon: const Icon(Icons.save_outlined),
                     label: Text(l10n.save),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton.icon(
+                  FilledButton.tonalIcon(
                     onPressed: _saving || _loadingExisting || _loadFailed
                         ? null
                         : () => _save(andPost: true),
@@ -1250,9 +1237,6 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                                   setState(() => _documentDiscountKind = value),
                               onDiscountChanged: () => setState(() {}),
                               parties: partiesAsync.value ?? const [],
-                              warehouses: warehouses,
-                              warehouseId: _warehouseId ?? _defaultWarehouseId,
-                              onWarehouseChanged: (value) => setState(() => _warehouseId = value),
                             ),
                           ),
                           ...[
@@ -1455,9 +1439,6 @@ class _Header extends StatelessWidget {
     required this.onDiscountKindChanged,
     required this.onDiscountChanged,
     required this.parties,
-    required this.warehouses,
-    required this.warehouseId,
-    required this.onWarehouseChanged,
   });
 
   final InvoiceKind kind;
@@ -1488,12 +1469,6 @@ class _Header extends StatelessWidget {
   final ValueChanged<DiscountKind> onDiscountKindChanged;
   final VoidCallback onDiscountChanged;
   final List<Json> parties;
-
-  /// The warehouses this document may use. The first choice is the branch
-  /// default, so an ordinary invoice needs no warehouse decision at all.
-  final List<Json> warehouses;
-  final String? warehouseId;
-  final ValueChanged<String?> onWarehouseChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1592,285 +1567,206 @@ class _Header extends StatelessWidget {
                     onChanged: onPartyChanged,
                   ),
                 ),
+                if (!kind.isSales) ...[
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: TextFormField(
+                      textInputAction: TextInputAction.next,
+                      initialValue: supplierReference,
+                      decoration: InputDecoration(
+                        labelText: l10n.supplierReference,
+                        helperText: arabic
+                            ? 'رقم فاتورة المورد إن وُجد'
+                            : "The supplier's own invoice number, if any",
+                        helperMaxLines: 1,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: onSupplierReferenceChanged,
+                    ),
+                  ),
+                ],
               ],
+            ),
+            if (kind.isSales) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(
+                  width: 320,
+                  child: InkWell(
+                    key: const ValueKey('delivery-date'),
+                    onTap: () async {
+                      final now = DateTime.now();
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate:
+                            DateTime.tryParse(deliveryDate ?? '') ??
+                            DateTime.tryParse(invoiceDate) ??
+                            now,
+                        firstDate: DateTime(now.year - 5),
+                        lastDate: DateTime(now.year + 5),
+                      );
+                      if (picked == null) return;
+                      onDeliveryDateChanged(
+                        '${picked.year.toString().padLeft(4, '0')}-'
+                        '${picked.month.toString().padLeft(2, '0')}-'
+                        '${picked.day.toString().padLeft(2, '0')}',
+                      );
+                    },
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: arabic
+                            ? 'تاريخ التسليم أو الاستلام (اختياري)'
+                            : 'Delivery or receipt date (optional)',
+                        helperText: arabic
+                            ? 'يُستخدم إن كانت مدة سداد العميل تُحسب من التسليم'
+                            : "Used when the customer's payment term counts from delivery",
+                        border: const OutlineInputBorder(),
+                        suffixIcon: deliveryDate == null
+                            ? const Icon(Icons.calendar_today_outlined)
+                            : IconButton(
+                                tooltip: arabic ? 'مسح' : 'Clear',
+                                icon: const Icon(Icons.clear),
+                                onPressed: () => onDeliveryDateChanged(null),
+                              ),
+                      ),
+                      child: Text(deliveryDate ?? ''),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            // «كاش»: the invoice is paid as it is issued. Posting then settles
+            // it inside its own entry, so the customer (or the supplier) is
+            // closed in the same posting and no voucher has to be written.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 210,
+                  child: CheckboxListTile(
+                    key: const ValueKey('invoice-cash'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: isCash,
+                    onChanged: cashAccounts.isEmpty
+                        ? null
+                        : (value) => onIsCashChanged(value ?? false),
+                    title: Text(arabic ? 'كاش' : 'Cash'),
+                    subtitle: Text(
+                      cashAccounts.isEmpty
+                          ? (arabic
+                                ? 'محتاج صلاحية عرض الخزائن عشان تستخدم الخانة دي'
+                                : 'Reading the cash boxes needs a permission')
+                          : (arabic ? 'سداد فوري مع الفاتورة' : 'Paid as the invoice is issued'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    key: const ValueKey('invoice-cash-account'),
+                    initialValue: cashAccountId,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: arabic ? 'الخزينة أو البنك' : 'Cash box or bank',
+                      helperText: arabic
+                          ? 'سيبه فاضي والبرنامج هيستخدم الخزينة الافتراضية من الإعدادات'
+                          : 'Leave it empty to use the default cash account from the settings',
+                      helperMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final box in cashAccounts)
+                        DropdownMenuItem(
+                          value: text(box, 'id'),
+                          child: Text(
+                            '${text(box, 'code')} — ${localizedRecordName(box, arabic: arabic)}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: isCash ? onCashAccountChanged : null,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: notes,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: l10n.description,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: onNotesChanged,
             ),
             const SizedBox(height: 12),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: SizedBox(
-                width: 380,
-                child: DropdownButtonFormField<String>(
-                  key: const ValueKey('invoice-warehouse'),
-                  initialValue: warehouseId,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: arabic ? 'المخزن' : 'Warehouse',
-                    helperText: arabic
-                        ? 'المخزن الافتراضي للفرع — تقدر تغيّره'
-                        : 'The branch default - you can change it',
-                    helperMaxLines: 1,
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: [
-                    if (warehouseId != null &&
-                        !warehouses.any((row) => text(row, 'id') == warehouseId))
-                      DropdownMenuItem(
-                        value: warehouseId,
-                        enabled: false,
-                        child: Text(
-                          arabic ? 'المخزن المحدد غير متاح' : 'Selected warehouse unavailable',
-                        ),
-                      ),
-                    for (final row in warehouses)
-                      DropdownMenuItem(
-                        value: text(row, 'id'),
-                        child: Text(
-                          '${text(row, 'code')} — ${localizedRecordName(row, arabic: arabic)}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: warehouses.isEmpty ? null : onWarehouseChanged,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  arabic ? 'الخصم على الفاتورة كلها' : 'Discount on the whole invoice',
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
             ),
-            _AdvancedOptions(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!kind.isSales)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          textInputAction: TextInputAction.next,
-                          initialValue: supplierReference,
-                          decoration: InputDecoration(
-                            labelText: l10n.supplierReference,
-                            helperText: arabic
-                                ? 'رقم فاتورة المورد إن وُجد'
-                                : "The supplier's own invoice number, if any",
-                            helperMaxLines: 1,
-                            border: const OutlineInputBorder(),
-                          ),
-                          onChanged: onSupplierReferenceChanged,
+                SizedBox(
+                  width: 220,
+                  child: DropdownButtonFormField<DiscountKind>(
+                    key: const ValueKey('document-discount'),
+                    initialValue: discountKind,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: l10n.invoiceDiscount,
+                      helperText: l10n.discountBeforeTaxHint,
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final kind in DiscountKind.values)
+                        DropdownMenuItem(
+                          value: kind,
+                          child: Text(discountKindLabel(context, kind)),
                         ),
-                      ),
                     ],
-                  ),
-                if (kind.isSales) ...[
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: SizedBox(
-                      width: 320,
-                      child: InkWell(
-                        key: const ValueKey('delivery-date'),
-                        onTap: () async {
-                          final now = DateTime.now();
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate:
-                                DateTime.tryParse(deliveryDate ?? '') ??
-                                DateTime.tryParse(invoiceDate) ??
-                                now,
-                            firstDate: DateTime(now.year - 5),
-                            lastDate: DateTime(now.year + 5),
-                          );
-                          if (picked == null) return;
-                          onDeliveryDateChanged(
-                            '${picked.year.toString().padLeft(4, '0')}-'
-                            '${picked.month.toString().padLeft(2, '0')}-'
-                            '${picked.day.toString().padLeft(2, '0')}',
-                          );
-                        },
-                        child: InputDecorator(
-                          decoration: InputDecoration(
-                            labelText: arabic
-                                ? 'تاريخ التسليم أو الاستلام (اختياري)'
-                                : 'Delivery or receipt date (optional)',
-                            helperText: arabic
-                                ? 'يُستخدم إن كانت مدة سداد العميل تُحسب من التسليم'
-                                : "Used when the customer's payment term counts from delivery",
-                            border: const OutlineInputBorder(),
-                            suffixIcon: deliveryDate == null
-                                ? const Icon(Icons.calendar_today_outlined)
-                                : IconButton(
-                                    tooltip: arabic ? 'مسح' : 'Clear',
-                                    icon: const Icon(Icons.clear),
-                                    onPressed: () => onDeliveryDateChanged(null),
-                                  ),
-                          ),
-                          child: Text(deliveryDate ?? ''),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                // «كاش»: the invoice is paid as it is issued. Posting then settles
-                // it inside its own entry, so the customer (or the supplier) is
-                // closed in the same posting and no voucher has to be written.
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 210,
-                      child: CheckboxListTile(
-                        key: const ValueKey('invoice-cash'),
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        value: isCash,
-                        onChanged: cashAccounts.isEmpty
-                            ? null
-                            : (value) => onIsCashChanged(value ?? false),
-                        title: Text(arabic ? 'كاش' : 'Cash'),
-                        subtitle: Text(
-                          cashAccounts.isEmpty
-                              ? (arabic
-                                    ? 'محتاج صلاحية عرض الخزائن عشان تستخدم الخانة دي'
-                                    : 'Reading the cash boxes needs a permission')
-                              : (arabic
-                                    ? 'سداد فوري مع الفاتورة'
-                                    : 'Paid as the invoice is issued'),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        key: const ValueKey('invoice-cash-account'),
-                        initialValue: cashAccountId,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: arabic ? 'الخزينة أو البنك' : 'Cash box or bank',
-                          helperText: arabic
-                              ? 'سيبه فاضي والبرنامج هيستخدم الخزينة الافتراضية من الإعدادات'
-                              : 'Leave it empty to use the default cash account from the settings',
-                          helperMaxLines: 2,
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: [
-                          for (final box in cashAccounts)
-                            DropdownMenuItem(
-                              value: text(box, 'id'),
-                              child: Text(
-                                '${text(box, 'code')} — ${localizedRecordName(box, arabic: arabic)}',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: isCash ? onCashAccountChanged : null,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  initialValue: notes,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    labelText: l10n.description,
-                    border: const OutlineInputBorder(),
-                  ),
-                  onChanged: onNotesChanged,
-                ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      arabic ? 'الخصم على الفاتورة كلها' : 'Discount on the whole invoice',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
+                    onChanged: (value) {
+                      if (value == null) return;
+                      onDiscountKindChanged(value);
+                      if (value == DiscountKind.none) {
+                        discountController.clear();
+                      }
+                    },
                   ),
                 ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 220,
-                      child: DropdownButtonFormField<DiscountKind>(
-                        key: const ValueKey('document-discount'),
-                        initialValue: discountKind,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: l10n.invoiceDiscount,
-                          helperText: l10n.discountBeforeTaxHint,
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: [
-                          for (final kind in DiscountKind.values)
-                            DropdownMenuItem(
-                              value: kind,
-                              child: Text(discountKindLabel(context, kind)),
-                            ),
-                        ],
-                        onChanged: (value) {
-                          if (value == null) return;
-                          onDiscountKindChanged(value);
-                          if (value == DiscountKind.none) {
-                            discountController.clear();
-                          }
-                        },
-                      ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 200,
+                  child: TextField(
+                    textInputAction: TextInputAction.next,
+                    key: const ValueKey('document-discount-value'),
+                    controller: discountController,
+                    enabled: discountKind != DiscountKind.none,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: discountKind == DiscountKind.percent
+                          ? l10n.discountPercentValue
+                          : l10n.discountAmountValue,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
                     ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 200,
-                      child: TextField(
-                        textInputAction: TextInputAction.next,
-                        key: const ValueKey('document-discount-value'),
-                        controller: discountController,
-                        enabled: discountKind != DiscountKind.none,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(
-                          labelText: discountKind == DiscountKind.percent
-                              ? l10n.discountPercentValue
-                              : l10n.discountAmountValue,
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        onChanged: (_) => onDiscountChanged(),
-                      ),
-                    ),
-                  ],
+                    onChanged: (_) => onDiscountChanged(),
+                  ),
                 ),
               ],
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// The fields an ordinary invoice never needs: delivery date, the cash box,
-/// the invoice-wide discount and the description. They stay one tap away
-/// instead of filling the screen the shopkeeper issues invoices from.
-class _AdvancedOptions extends StatelessWidget {
-  const _AdvancedOptions({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    return Theme(
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        key: const ValueKey('invoice-advanced'),
-        tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-        childrenPadding: const EdgeInsets.only(bottom: 4),
-        leading: const Icon(Icons.tune, size: 20),
-        title: Text(arabic ? 'خيارات متقدمة' : 'Advanced options'),
-        subtitle: Text(
-          arabic
-              ? 'تاريخ التسليم · الخزينة · خصم الفاتورة · ملاحظات'
-              : 'Delivery date · cash box · invoice discount · notes',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        children: children,
       ),
     );
   }

@@ -165,10 +165,15 @@ class _DocumentsApi extends ApiClient {
     });
     final failure = refusePost;
     if (failure != null) throw failure;
+    final posting = refusePosting;
+    if (path.endsWith('/post') && posting != null) throw posting;
     return {'id': 'new-document'};
   }
 
   Object? refusePost;
+
+  /// The refusal the posting answers with, when a test wants one.
+  Object? refusePosting;
 
   /// Extra rows a test wants listed after the standard four.
   final extraRows = <Map<String, dynamic>>[];
@@ -761,4 +766,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('create and post saves the document and posts it in one press', (tester) async {
+    final api = _DocumentsApi();
+    await pump(tester, api, user: const AppUser(id: 'u2', username: 'u2', fullName: 'Manager', companyId: 'c1', permissions: ['inventory.stock.adjust']));
+    await tester.tap(find.text('New document'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')), 'CARTON');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Create and post'));
+    await tester.pumpAndSettle();
+
+    expect(api.posts.map((row) => row['path']).toList(), [
+      '/inventory/stock-documents',
+      '/inventory/stock-documents/new-document/post',
+    ]);
+    expect(find.text('New stock document'), findsNothing, reason: 'the dialog closes once the document is created');
+  });
+
+  testWidgets('a refused posting keeps the created draft and says why', (tester) async {
+    final api = _DocumentsApi()
+      ..refusePosting = const ApiFailure(
+        'synthetic server body that must not be shown',
+        statusCode: 400,
+        code: 'STOCK_DOC_UNIT_COST_REQUIRED',
+        fieldErrors: {'lineNumber': '1'},
+      );
+    await pump(tester, api, user: const AppUser(id: 'u2', username: 'u2', fullName: 'Manager', companyId: 'c1', permissions: ['inventory.stock.adjust']));
+    await tester.tap(find.text('New document'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')), 'CARTON');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Create and post'));
+    await tester.pumpAndSettle();
+
+    // The document was created (the draft is kept) and the refusal names its reason.
+    expect(api.posts.map((row) => row['path']).toList(), [
+      '/inventory/stock-documents',
+      '/inventory/stock-documents/new-document/post',
+    ]);
+    expect(find.textContaining('no cost history and no catalogue price'), findsOneWidget);
+    expect(find.textContaining('synthetic server body'), findsNothing);
+  });
+
 }

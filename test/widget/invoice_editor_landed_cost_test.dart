@@ -156,9 +156,6 @@ void main() {
 
       // A fixed invoice-wide discount travels independently of landed costs:
       // the discount reduces the goods value, the charges are added after it.
-      // It sits under «Advanced options» now.
-      await tester.tap(find.text('Advanced options'));
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('document-discount')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Fixed amount').last);
@@ -168,10 +165,6 @@ void main() {
         '5',
       );
       await tester.pump();
-      // Fold the section back, as a person would, so the charge rows below
-      // stay in view.
-      await tester.tap(find.text('Advanced options'));
-      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Add charge'));
       await tester.pumpAndSettle();
