@@ -682,6 +682,8 @@ jobs:
           ADMIN_USERNAME: ci-admin
           ADMIN_PASSWORD: CI-only-Admin-Password-12345
           ROWS: "256"
+        # This job's steps run from `backend/`; the script lives at the root.
+        working-directory: ${{ github.workspace }}
         run: node scripts/import-catalogue-e2e.mjs
 
       - name: Load script (20 sessions, small)
