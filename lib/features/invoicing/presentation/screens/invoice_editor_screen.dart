@@ -1131,6 +1131,18 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
         .where((box) => box['isActive'] != false)
         .toList();
     final language = Localizations.localeOf(context).languageCode;
+    // Posting is its own permission. A person who may save but not post does
+    // not get a button that only ends in a refusal; the server still refuses
+    // the posting if it is called another way.
+    final canPost =
+        ref
+            .watch(currentUserProvider)
+            ?.can(
+              widget.kind.isSales
+                  ? 'sales.invoices.post'
+                  : 'purchases.invoices.post',
+            ) ==
+        true;
 
     return PopScope(
       canPop: false,
@@ -1156,18 +1168,20 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
                     icon: const Icon(Icons.save_outlined),
                     label: Text(l10n.save),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: _saving || _loadingExisting || _loadFailed
-                        ? null
-                        : () => _save(andPost: true),
-                    icon: const Icon(Icons.play_arrow_outlined),
-                    label: Text(
-                      Localizations.localeOf(context).languageCode == 'ar'
-                          ? 'حفظ وترحيل'
-                          : 'Save and post',
+                  if (canPost) ...[
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: _saving || _loadingExisting || _loadFailed
+                          ? null
+                          : () => _save(andPost: true),
+                      icon: const Icon(Icons.play_arrow_outlined),
+                      label: Text(
+                        Localizations.localeOf(context).languageCode == 'ar'
+                            ? 'حفظ وترحيل'
+                            : 'Save and post',
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

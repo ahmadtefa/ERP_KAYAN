@@ -1,6 +1,7 @@
 import 'package:erp_kayan/core/config/app_config.dart';
 import 'package:erp_kayan/core/error/failure.dart';
 import 'package:erp_kayan/core/network/api_client.dart';
+import 'package:erp_kayan/features/auth/domain/entities/app_user.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:erp_kayan/features/common/presentation/providers/resource_providers.dart';
 import 'package:erp_kayan/features/invoicing/presentation/providers/invoice_providers.dart';
@@ -72,7 +73,7 @@ class _Api extends ApiClient {
   }
 }
 
-Future<_Api> _open(WidgetTester tester) async {
+Future<_Api> _open(WidgetTester tester, {AppUser? user}) async {
   tester.view.physicalSize = const Size(1600, 1100);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -82,6 +83,16 @@ Future<_Api> _open(WidgetTester tester) async {
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        currentUserProvider.overrideWithValue(
+          user ??
+              const AppUser(
+                id: 'u1',
+                username: 'admin',
+                fullName: 'Administrator',
+                companyId: 'c',
+                isSuperAdmin: true,
+              ),
+        ),
         activeItemsProvider.overrideWith((ref) async => const []),
         activeCustomersProvider.overrideWith(
           (ref) async => const [
@@ -153,4 +164,20 @@ void main() {
       'POST /sales/invoices/inv-1/post',
     ]);
   });
+  testWidgets('a person who may save but not post does not get the button', (tester) async {
+    await _open(
+      tester,
+      user: const AppUser(
+        id: 'u3',
+        username: 'clerk',
+        fullName: 'Clerk',
+        companyId: 'c',
+        permissions: ['sales.invoices.create'],
+      ),
+    );
+
+    expect(find.text('حفظ'), findsOneWidget);
+    expect(find.text('حفظ وترحيل'), findsNothing);
+  });
+
 }
