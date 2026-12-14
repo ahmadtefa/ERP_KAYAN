@@ -673,6 +673,17 @@ jobs:
         run: |
           node gen-data.mjs
           test ! -s data/seed-failures.json || { echo "::error::The synthetic data was refused by the real API"; cat data/seed-failures.json; exit 1; }
+      - name: Import a full 256-item catalogue in one request
+        # The catalogue a real company has, uploaded once, over HTTP, against
+        # this job's API and its real PostgreSQL. Nothing about the size of the
+        # file or the number of rows may stop it, and no row may be refused.
+        env:
+          BASE_URL: http://127.0.0.1:3000/api/v1
+          ADMIN_USERNAME: ci-admin
+          ADMIN_PASSWORD: CI-only-Admin-Password-12345
+          ROWS: "256"
+        run: node scripts/import-catalogue-e2e.mjs
+
       - name: Load script (20 sessions, small)
         working-directory: tools/k6
         run: |
