@@ -673,19 +673,6 @@ jobs:
         run: |
           node gen-data.mjs
           test ! -s data/seed-failures.json || { echo "::error::The synthetic data was refused by the real API"; cat data/seed-failures.json; exit 1; }
-      - name: Import a full 256-item catalogue in one request
-        # The catalogue a real company has, uploaded once, over HTTP, against
-        # this job's API and its real PostgreSQL. Nothing about the size of the
-        # file or the number of rows may stop it, and no row may be refused.
-        env:
-          BASE_URL: http://127.0.0.1:3000/api/v1
-          ADMIN_USERNAME: ci-admin
-          ADMIN_PASSWORD: CI-only-Admin-Password-12345
-          ROWS: "256"
-        # This job's steps run from `backend/`; the script lives at the root.
-        working-directory: ${{ github.workspace }}
-        run: node scripts/import-catalogue-e2e.mjs
-
       - name: Load script (20 sessions, small)
         working-directory: tools/k6
         run: |
@@ -702,6 +689,23 @@ jobs:
         working-directory: tools/k6
         run: |
           k6 run -e BASE_URL=http://127.0.0.1:3000/api/v1 -e ADMIN_USERNAME=ci-admin -e ADMIN_PASSWORD=CI-only-Admin-Password-12345 -e VUS=20 -e DURATION=30s --summary-export=/tmp/k6-post.json post.js
+      # Last, after the load scripts: these 256 items are real records with no
+      # opening stock, and the posting script bills whatever items it finds.
+      # Importing before the load runs would make every posted invoice fail on
+      # stock and report a load failure that is really this test's leftovers.
+      - name: Import a full 256-item catalogue in one request
+        # The catalogue a real company has, uploaded once, over HTTP, against
+        # this job's API and its real PostgreSQL. Nothing about the size of the
+        # file or the number of rows may stop it, and no row may be refused.
+        env:
+          BASE_URL: http://127.0.0.1:3000/api/v1
+          ADMIN_USERNAME: ci-admin
+          ADMIN_PASSWORD: CI-only-Admin-Password-12345
+          ROWS: "256"
+        # This job's steps run from `backend/`; the script lives at the root.
+        working-directory: ${{ github.workspace }}
+        run: node scripts/import-catalogue-e2e.mjs
+
       - name: API log when a step failed
         if: failure()
         run: tail -n 200 /tmp/kayan-k6-api.log
