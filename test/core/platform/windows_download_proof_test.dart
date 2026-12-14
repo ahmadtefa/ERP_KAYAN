@@ -24,6 +24,7 @@ import 'dart:typed_data';
 
 import 'package:erp_kayan/core/platform/browser_actions_stub.dart';
 import 'package:erp_kayan/core/platform/download_request.dart';
+import 'package:file_selector/file_selector.dart' show XTypeGroup;
 import 'package:flutter_test/flutter_test.dart';
 
 /// name served -> file in test/fixtures/download_proof, with the name the
@@ -183,9 +184,14 @@ void main() {
   });
 
   test('a save window that cannot open is a sentence, not a crash', () async {
-    final previous = saveLocationChooser;
-    addTearDown(() => saveLocationChooser = previous);
-    saveLocationChooser = (suggested) async =>
+    // The real chooser stays in place; only the operating system's window is
+    // made to fail, which is what a locked-down machine does.
+    final previous = saveLocationDialog;
+    addTearDown(() => saveLocationDialog = previous);
+    saveLocationDialog = ({
+      required String suggestedName,
+      required List<XTypeGroup> acceptedTypeGroups,
+    }) async =>
         throw UnsupportedError('no window here');
 
     await expectLater(

@@ -128,12 +128,32 @@ Future<void> downloadFile(DownloadRequest request) async {
 @visibleForTesting
 Future<String?> Function(String suggestedName) saveLocationChooser = _askWhereToSave;
 
+/// The platform's own Save As window. Kept behind its own seam so a test can
+/// make it fail the way a locked-down machine does, and still see the sentence
+/// written for that failure instead of the raw exception.
+@visibleForTesting
+Future<String?> Function({
+  required String suggestedName,
+  required List<XTypeGroup> acceptedTypeGroups,
+}) saveLocationDialog = _showSaveLocationDialog;
+
+Future<String?> _showSaveLocationDialog({
+  required String suggestedName,
+  required List<XTypeGroup> acceptedTypeGroups,
+}) async {
+  final location = await getSaveLocation(
+    suggestedName: suggestedName,
+    acceptedTypeGroups: acceptedTypeGroups,
+  );
+  return location?.path;
+}
+
 Future<String?> _askWhereToSave(String suggestedName) async {
   final extension = suggestedName.contains('.')
       ? suggestedName.split('.').last.toLowerCase()
       : '';
   try {
-    final location = await getSaveLocation(
+    return await saveLocationDialog(
       suggestedName: suggestedName,
       acceptedTypeGroups: extension.isEmpty
           ? const <XTypeGroup>[]
@@ -144,7 +164,6 @@ Future<String?> _askWhereToSave(String suggestedName) async {
               ),
             ],
     );
-    return location?.path;
   } on Object catch (error) {
     throw DownloadFailure(
       'The Save As window could not be opened on this computer, so the file '

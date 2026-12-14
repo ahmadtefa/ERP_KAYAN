@@ -7,3 +7,8 @@
 /windows/flutter/generated_plugin_registrant.cc text eol=lf
 /windows/flutter/generated_plugin_registrant.h text eol=lf
 /windows/flutter/generated_plugins.cmake text eol=lf
+
+# The download proof fixtures are the exact bytes a real KAYAN server sent.
+# Git must not rewrite their line endings on a Windows checkout: a backup that
+# arrives 23 bytes longer than the server sent it is a different file.
+test/fixtures/download_proof/** -text
