@@ -65,6 +65,47 @@ void main() {
       expect(api.status, 'draft');
     });
   }
+  testWidgets('a refusal the app has no sentence for still names its support code (ar)', (tester) async {
+    tester.view.physicalSize=const Size(1700,1000); tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize); addTearDown(tester.view.resetDevicePixelRatio);
+    final api=_CommittedThenFailedApi('draft')..postingCode='UNWRITTEN_REFUSAL_XYZ';
+    await tester.pumpWidget(ProviderScope(overrides:[currentUserProvider.overrideWithValue(const AppUser(id:'operator',username:'operator',fullName:'Operator',companyId:'c',isSuperAdmin:true)),apiClientProvider.overrideWithValue(api),
+      exportCapabilitiesProvider.overrideWith((ref) async => ExportCapabilities.unknown)],
+      child:MaterialApp(locale:const Locale('ar'),localizationsDelegates:AppLocalizations.localizationsDelegates,
+        supportedLocales:AppLocalizations.supportedLocales,home:const Scaffold(body:InvoiceListScreen(kind:InvoiceKind.sales)))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('ترحيل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton,'ترحيل'));
+    await tester.pumpAndSettle();
+    // The sentence is still the catch-all one, but the person can now report it.
+    expect(find.textContaining('البيانات المرسلة غير صالحة'), findsOneWidget);
+    expect(find.textContaining('UNWRITTEN_REFUSAL_XYZ'), findsOneWidget);
+    expect(find.textContaining('synthetic-private-do-not-display'), findsNothing);
+    expect(api.status, 'draft');
+  });
+
+  testWidgets('zero-cost refusal names the item, the line and the way to fix it (ar)', (tester) async {
+    tester.view.physicalSize=const Size(1700,1000); tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize); addTearDown(tester.view.resetDevicePixelRatio);
+    final api=_CommittedThenFailedApi('draft')..postingCode='SALES_ZERO_COST_ITEM';
+    await tester.pumpWidget(ProviderScope(overrides:[currentUserProvider.overrideWithValue(const AppUser(id:'operator',username:'operator',fullName:'Operator',companyId:'c',isSuperAdmin:true)),apiClientProvider.overrideWithValue(api),
+      exportCapabilitiesProvider.overrideWith((ref) async => ExportCapabilities.unknown)],
+      child:MaterialApp(locale:const Locale('ar'),localizationsDelegates:AppLocalizations.localizationsDelegates,
+        supportedLocales:AppLocalizations.supportedLocales,home:const Scaffold(body:InvoiceListScreen(kind:InvoiceKind.sales)))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('ترحيل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton,'ترحيل'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('تكلفة الصنف'), findsOneWidget);
+    expect(find.textContaining('تسوية تكلفة'), findsOneWidget);
+    expect(find.textContaining('SYN-ITEM'), findsOneWidget);
+    expect(find.textContaining('SALES_ZERO_COST_ITEM'), findsOneWidget);
+    expect(find.textContaining('البيانات المرسلة غير صالحة'), findsNothing);
+    expect(api.status, 'draft');
+  });
+
   testWidgets('structured sales refusal is actionable Arabic with support code and keeps draft', (tester) async {
     tester.view.physicalSize=const Size(1700,1000); tester.view.devicePixelRatio=1;
     addTearDown(tester.view.resetPhysicalSize); addTearDown(tester.view.resetDevicePixelRatio);

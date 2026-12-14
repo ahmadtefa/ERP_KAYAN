@@ -157,7 +157,7 @@ void main() {
     'SALES_POST_BRANCH_STOCK', 'SALES_POST_LOT_STOCK', 'SALES_POST_WAREHOUSE_STOCK',
     'SALES_POST_ACCOUNT_MISSING', 'SALES_POST_ACCOUNT_UNAVAILABLE', 'SALES_POST_PERIOD_CLOSED',
     'SALES_POST_WAREHOUSE_REQUIRED', 'SALES_POST_ITEM_UNAVAILABLE', 'SALES_POST_UNBALANCED',
-    'SALES_POST_STATE_CHANGED', 'SALES_POST_RULE_REJECTED',
+    'SALES_POST_STATE_CHANGED', 'SALES_POST_RULE_REJECTED', 'SALES_ZERO_COST_ITEM',
   ]) {
     test('bounded actionable sales posting reason $code in both languages', () {
       for (final isArabic in [true, false]) {
@@ -170,6 +170,35 @@ void main() {
       expect(server.businessMessage ?? '', isNot(contains(code)));
     });
   }
+  test('a zero-cost refusal names the item and the line from the server params', () {
+    const failure = ApiFailure(
+      'synthetic private body that must never be shown',
+      statusCode: 400,
+      code: 'SALES_ZERO_COST_ITEM',
+      params: {'line': '1', 'code': 'ACC-003'},
+    );
+    for (final isArabic in [true, false]) {
+      final out = AppErrorMessageResolver(isArabic: isArabic).resolve(failure).businessMessage!;
+      expect(out, contains('ACC-003'));
+      expect(out, contains('1'));
+      expect(out, contains('SALES_ZERO_COST_ITEM'));
+      expect(out, isNot(contains('synthetic private')));
+      expect(out, isNot(contains('البيانات المرسلة غير صالحة')));
+      expect(out, isNot(contains('The submitted data is not valid')));
+    }
+    final arabic = AppErrorMessageResolver(isArabic: true).resolve(failure).businessMessage!;
+    expect(arabic, contains('تسوية تكلفة'));
+  });
+
+  test('an unwritten refusal code keeps the catch-all sentence but carries the support code', () {
+    // The resolver alone has no sentence; the dialog adds the code so a refusal
+    // nobody wrote words for is still reportable instead of a dead end.
+    final out = const AppErrorMessageResolver(isArabic: true)
+        .resolve(const ApiFailure('server text', statusCode: 400, code: 'UNWRITTEN_REFUSAL_XYZ'));
+    expect(out.businessMessage, isNull);
+    expect(out.reason, AppErrorReason.invalidInput);
+  });
+
   group('stock document refusals use reviewed templates keyed by code, never the server body', () {
     const codes = <String>[
       'WRITE_OFF_SELF_APPROVAL', 'WRITE_OFF_SELF_POST', 'WRITE_OFF_NOT_APPROVED',

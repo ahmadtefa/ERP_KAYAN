@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/design_tokens.dart';
 import '../../core/error/app_error_text.dart';
+import '../../core/error/failure.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../extensions/l10n_extension.dart';
 
@@ -165,7 +166,36 @@ String presentErrorText(
       .resolve(error, statusCode: statusCode);
   final business = text.businessMessage;
   if (business != null && business.trim().isNotEmpty) return business;
-  return defaultErrorMessage(context.l10n, text.reason);
+  return _fallbackText(context.l10n, text.reason, error, isArabic);
+}
+
+/// The server's support code when it sent one, so a refusal the app has no
+/// sentence for can still be reported instead of vanishing into the catch-all
+/// line. Only the code travels - never the server's own sentence, and only a
+/// plain identifier, so nothing a person typed can reach the screen.
+String? supportCodeOf(Object? error) {
+  final String? code = switch (error) {
+    ApiFailure(:final code) => code,
+    AuthFailure(:final code) => code,
+    PermissionFailure(:final code) => code,
+    _ => null,
+  };
+  if (code == null) return null;
+  return RegExp(r'^[A-Z0-9_]{3,64}$').hasMatch(code) ? code : null;
+}
+
+/// The catch-all sentence plus the support code, when the app has no reviewed
+/// words for what the server refused.
+String _fallbackText(
+  AppLocalizations l10n,
+  AppErrorReason reason,
+  Object? error,
+  bool isArabic,
+) {
+  final sentence = defaultErrorMessage(l10n, reason);
+  final code = supportCodeOf(error);
+  if (code == null) return sentence;
+  return '$sentence\n${isArabic ? 'رمز المساعدة' : 'Support code'}: $code';
 }
 
 /// Serialize dialogs per navigator. An Expando does not keep a disposed
@@ -193,7 +223,7 @@ Future<void> showAppError(
   final business = resolved.businessMessage;
   final message = business != null && business.trim().isNotEmpty
       ? business
-      : defaultErrorMessage(context.l10n, resolved.reason);
+      : _fallbackText(context.l10n, resolved.reason, error, isArabic);
 
   final previous = _errorDialogTails[navigator];
   final ready = previous == null

@@ -19,6 +19,8 @@ const Map<String, List<String>> notFoundEntities = {
   'COMPANY_NOT_FOUND': ['الشركة', 'company'],
   'CUSTOMER_NOT_FOUND': ['العميل', 'customer'],
   'COST_CENTER_NOT_FOUND': ['مركز التكلفة', 'cost center'],
+  // The cost-adjustment screen names the record this way instead of _NOT_FOUND.
+  'COST_ADJUST_ITEM_MISSING': ['الصنف', 'item'],
   'DRAFT_SALES_INVOICE_NOT_FOUND': ['مسودة فاتورة البيع', 'draft sales invoice'],
   'FISCAL_PERIOD_NOT_FOUND': ['الفترة المالية', 'fiscal period'],
   'FIXED_ASSET_NOT_FOUND': ['الأصل الثابت', 'fixed asset'],

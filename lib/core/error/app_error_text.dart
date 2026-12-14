@@ -421,6 +421,10 @@ class AppErrorMessageResolver {
     'SALES_POST_UNBALANCED': ['لم تُرحّل الفاتورة: القيد غير متوازن. اطلب من مسؤول الحسابات مراجعة الإجماليات وإعداد الحسابات.', 'Invoice not posted: the journal does not balance. Ask accounting to review totals and account setup.'],
     'SALES_POST_STATE_CHANGED': ['تغيرت حالة الفاتورة. حدّث القائمة وتحقق من حالتها قبل أي محاولة أخرى.', 'Invoice status changed. Refresh the list and check its status before trying again.'],
     'SALES_POST_RULE_REJECTED': ['لم تُرحّل الفاتورة بسبب قاعدة عمل. احتفظ بالمسودة وأرسل رمز المساعدة للدعم؛ لا تكرر موافقة الائتمان دون معرفة السبب.', 'Invoice not posted because of a business rule. Keep the draft and report the support code; do not repeat credit approval without knowing the reason.'],
+    'SALES_ZERO_COST_ITEM': [
+      'لم تُرحّل الفاتورة: تكلفة الصنف اللي في السطر ده صفر في المخزن، فترحيلها كان هيسجّل سعر البيع كله ربح وهو مش ربح. حدّد تكلفة المخزون من شاشة «تسوية تكلفة» أو بفاتورة شراء، وبعدها رحّل من جديد. الفاتورة لسه مسودة ولم يتغير أي رصيد.',
+      'Invoice not posted: this line\'s item carries no cost in stock, so posting would book the whole selling price as profit. Set the stock cost from Cost adjustment or with a purchase invoice, then post again. The invoice is still a draft and no balance changed.',
+    ],
   };
 
   /// Refusals whose server sentence is bounded, written per language and joined
@@ -438,21 +442,55 @@ class AppErrorMessageResolver {
     'SALES_RETURN_SHELF_UNTRACKED',
     'PURCHASE_RETURN_LOT_UNTRACKED',
     'PURCHASE_RETURN_SHELF_UNTRACKED',
+    // Cost adjustment: the screen that fixes a zero or wrong stock cost. Its
+    // refusals are one short reviewed sentence per language, and the person
+    // needs the reason (no stock, no change, the current cost) to finish.
+    'COST_ADJUST_REASON_REQUIRED',
+    'COST_ADJUST_INVALID_COST',
+    'COST_ADJUST_INVALID_DATE',
+    'COST_ADJUST_INVALID_ID',
+    'COST_ADJUST_WAREHOUSE_MISSING',
+    'COST_ADJUST_NO_STOCK',
+    'COST_ADJUST_NO_CHANGE',
   };
 
-  String _postingContext(Map<String, String> fields) {
+  /// Whether this app can say something specific about [code]: a reviewed
+  /// sentence exists for it, so the person is not handed the catch-all line.
+  /// Used by the coverage test that keeps every new refusal code worded.
+  /// Codes whose sentence is written in [resolve] itself rather than in one of
+  /// the maps above, so the coverage check can still see them.
+  static const _speciallyWordedCodes = <String>{'STOCK_DOC_TRANSFER_LOT_REQUIRED'};
+
+  static bool hasSentenceFor(String code) =>
+      moduleRefusals.containsKey(code) ||
+      _stockDocReasons.containsKey(code) ||
+      _locationRefusalReasons.containsKey(code) ||
+      _salesPostingReasons.containsKey(code) ||
+      _bilingualRefusalCodes.contains(code) ||
+      _speciallyWordedCodes.contains(code) ||
+      fieldRefusal(code) != null ||
+      notFoundSentence(code, isArabic: true) != null;
+
+  String _postingContext(Map<String, String> fields, [Map<String, String> params = const {}]) {
+    // The server sends some refusals as `errors` (fieldErrors) and others as
+    // plain `params`; a sentence needs both to name the line and the item.
+    final merged = <String, String>{
+      if (params['line'] != null) 'lineNumber': params['line']!,
+      if (params['code'] != null) 'itemCode': params['code']!,
+      ...fields,
+    };
     final parts = <String>[];
     void numeric(String key, String ar, String en) {
-      final value=fields[key];
+      final value=merged[key];
       if(value!=null && RegExp(r'^-?[0-9]{1,16}(?:\.[0-9]{1,4})?$').hasMatch(value)) { parts.add('${isArabic ? ar : en}: $value'); }
     }
     numeric('lineNumber','سطر الفاتورة','Invoice line');
-    final item=fields['itemCode'];
+    final item=merged['itemCode'];
     if(item!=null && RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(item)) { parts.add('${isArabic ? 'كود الصنف' : 'Item code'}: $item'); }
     numeric('available','المتاح بالفرع','Available in branch');numeric('requested','المطلوب','Requested');
     numeric('accountCode','رقم الحساب','Account code');
     const accountNames=<String,List<String>>{'accountsReceivable':['العملاء','Accounts receivable'],'salesRevenue':['إيراد المبيعات','Sales revenue'],'vatPayable':['ضريبة القيمة المضافة المستحقة','VAT payable'],'inventory':['المخزون','Inventory'],'costOfGoodsSold':['تكلفة المبيعات','Cost of goods sold']};
-    final account=accountNames[fields['accountKey']];if(account!=null) { parts.add(account[isArabic ? 0 : 1]); }
+    final account=accountNames[merged['accountKey']];if(account!=null) { parts.add(account[isArabic ? 0 : 1]); }
     return parts.isEmpty ? '' : '\n${parts.join('\n')}';
   }
 
@@ -607,7 +645,7 @@ class AppErrorMessageResolver {
           return AppErrorText(
             reason: AppErrorReason.invalidInput,
             severity: AppErrorSeverity.warning,
-            businessMessage: '${postingReason[isArabic ? 0 : 1]}${_postingContext(error.fieldErrors)}\n${isArabic ? 'رمز المساعدة' : 'Support code'}: ${error.code}',
+            businessMessage: '${postingReason[isArabic ? 0 : 1]}${_postingContext(error.fieldErrors, error.params)}\n${isArabic ? 'رمز المساعدة' : 'Support code'}: ${error.code}',
           );
         }
       }
@@ -2014,6 +2052,12 @@ String describeFieldErrors(
 /// Fills the `{name}` places of a reviewed sentence with the plain values the
 /// server sent next to the code. A value that did not arrive becomes a dash,
 /// so a sentence never shows a raw `{name}`.
+/// Whether a reviewed sentence exists for a refusal code. A code with no
+/// sentence is what sends a person to the catch-all dialog, so the coverage
+/// test asserts every code the server can refuse with has one.
+bool hasRefusalSentence(String code) =>
+    AppErrorMessageResolver.hasSentenceFor(code);
+
 String fillRefusalParams(String template, Map<String, String> params) {
   if (!template.contains('{')) return template;
   return template.replaceAllMapped(
