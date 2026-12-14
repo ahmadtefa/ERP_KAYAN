@@ -9,6 +9,18 @@ name: Windows download proof
 # green tick on Linux says nothing about that step, so this job runs the real
 # Windows branch of the download code and reads the file back from disk.
 on:
+  # A dispatch entry point only exists for workflows on the default branch, and
+  # this one lives on a working branch. The push filter below is what starts
+  # it: it runs when the download code or its proof changes.
+  push:
+    branches: [instinct/combined]
+    paths:
+      - 'lib/core/platform/**'
+      - 'lib/shared/widgets/download_feedback.dart'
+      - 'lib/core/error/app_error_text.dart'
+      - 'test/core/platform/**'
+      - 'test/fixtures/download_proof/**'
+      - '.github/workflows/windows-download-proof.yml'
   workflow_dispatch:
     inputs:
       note:
