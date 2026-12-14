@@ -45,16 +45,63 @@ export class PluginController {
       throw new ForbiddenException({
         code: 'PLUGIN_OWNER_ONLY',
         message:
-          'تركيب الإضافات أو إزالتها أو تفعيلها من صلاحيات صاحب البرنامج فقط. ' +
+          'تركيب الإضافات أو إزالتها من صلاحيات صاحب البرنامج فقط. ' +
           'الإصلاح: اطلب من مدير النظام الأعلى تنفيذ الإجراء.',
+      });
+    }
+  }
+
+  /// Turning an add-on on is the decision of the administrator of the company
+  /// it is turned on for, not only of the program's owner.
+  ///
+  /// A company created after the first one has its own administrator, and that
+  /// person is deliberately not a program administrator: they administer their
+  /// company and nothing else. Requiring the owner's flag here meant the
+  /// add-ons screen - and the only place a key can be entered - was closed to
+  /// every company but the first. Adding code to the installation stays the
+  /// owner's decision ([requireOwner]); switching on what is already installed
+  /// belongs to the company it runs in.
+  private requireCompanyAdmin(user: AuthUser): void {
+    const allowed =
+      user?.isSuperAdmin === true || (user?.permissions ?? []).includes('admin.company.manage');
+    if (!allowed) {
+      throw new ForbiddenException({
+        code: 'PLUGIN_COMPANY_ADMIN_ONLY',
+        message:
+          'تفعيل الإضافة للشركة من صلاحيات مدير الشركة. ' +
+          'الإصلاح: اطلب من مدير الشركة تفعيلها، أو من صاحب البرنامج إن لم يكن لها مدير.',
+      });
+    }
+  }
+
+  /// A company administrator acts on their own company only; the program owner
+  /// may act on any of them.
+  private assertOwnCompany(user: AuthUser, companyId: string): void {
+    if (user?.isSuperAdmin) return;
+    if (user?.companyId !== companyId) {
+      throw new ForbiddenException({
+        code: 'PLUGIN_OTHER_COMPANY',
+        message:
+          'مينفعش تفعّل إضافة لشركة غير شركتك. ' +
+          'الإصلاح: سجّل الدخول على الشركة المطلوبة وفعّلها من حساب مديرها.',
       });
     }
   }
 
   @Get()
   async list(@CurrentUser() user: AuthUser) {
-    this.requireOwner(user);
-    return { items: await this.service.list() };
+    this.requireCompanyAdmin(user);
+    const items = await this.service.list();
+    if (user?.isSuperAdmin) return { items };
+    // A company administrator sees the add-ons installed on the machine and
+    // the state of their own company only: the other companies' states are
+    // not theirs to read.
+    return {
+      items: items.map((item) => ({
+        ...item,
+        companies: item.companies.filter((company) => company.companyId === user?.companyId),
+      })),
+    };
   }
 
   /** What the shell may draw for this company. */
@@ -94,7 +141,7 @@ export class PluginController {
     @Param('id') id: string,
     @Body() body: { companyId?: string; key?: string },
   ) {
-    this.requireOwner(user);
+    this.requireCompanyAdmin(user);
     const companyId = String(body?.companyId ?? '').trim();
     const key = String(body?.key ?? '').trim();
     if (!companyId) {
@@ -109,16 +156,18 @@ export class PluginController {
         message: 'مفتاح التفعيل مطلوب. الإصلاح: الصق مفتاح الإضافة اللي وصلك من المورّد.',
       });
     }
+    this.assertOwnCompany(user, companyId);
     return this.service.activate(id, companyId, key, user.username ?? user.userId);
   }
 
   @Post(':id/deactivate')
   async deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { companyId?: string }) {
-    this.requireOwner(user);
+    this.requireCompanyAdmin(user);
     const companyId = String(body?.companyId ?? '').trim();
     if (!companyId) {
       throw new BadRequestException({ code: 'PLUGIN_COMPANY_REQUIRED', message: 'اختر الشركة المطلوب إيقاف الإضافة عليها.' });
     }
+    this.assertOwnCompany(user, companyId);
     return this.service.deactivate(id, companyId, user.username ?? user.userId);
   }
 

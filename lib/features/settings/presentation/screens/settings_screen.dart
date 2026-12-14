@@ -203,10 +203,13 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ),
         // Add-ons: the screen that shows the company id and takes the add-on key.
-        // Installing and enabling an add-on is the owner's decision, and the
-        // server refuses it to anyone else, so the card is offered only to the
-        // owner; the screen itself is refused the same way if reached directly.
-        if (user?.isSuperAdmin ?? false) ...[
+        // Installing an add-on is the owner's decision, but turning one on is
+        // the decision of the administrator of the company it runs in - and a
+        // company created after the first has its own administrator, who is not
+        // the program's owner. Offering the card to the owner alone left those
+        // companies with no way to enter a key.
+        if ((user?.isSuperAdmin ?? false) ||
+            (user?.can('admin.company.manage') ?? false)) ...[
           const SizedBox(height: 16),
           Card(
             child: ListTile(

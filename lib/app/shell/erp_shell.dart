@@ -1022,10 +1022,14 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         l10n.settings,
         group: _NavGroup.administration,
       ),
-      // Add-ons get a door of their own. Installing and turning one on is the
-      // owner's decision, so the entry is offered only to the owner and the
-      // server refuses everyone else the same way.
-      if (user?.isSuperAdmin ?? false)
+      // Add-ons get a door of their own. Installing one is the owner's
+      // decision, but turning one on is the decision of the administrator of
+      // the company it runs in - and a company created after the first one has
+      // its own administrator, who is deliberately not the program's owner.
+      // Offering the entry to the owner alone hid the only place a key can be
+      // entered in every company but the first.
+      if ((user?.isSuperAdmin ?? false) ||
+          (user?.can('admin.company.manage') ?? false))
         _NavItem(
           AppRoutes.addons,
           Icons.extension_outlined,
