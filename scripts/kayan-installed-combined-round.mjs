@@ -238,6 +238,40 @@ try {
   assert.equal(unchanged.id, marker.id); assert.equal(unchanged.code, marker.code); assert.equal(unchanged.nameEn, marker.nameEn);
   assert.deepEqual(await landForB(bAfter), bLand, 'Restoring A changed B add-on data');
   log('backup_restore_isolation', { restoredLand: savedLand.id, restoredProduction: production.number, removedLaterLand: true, unchangedCompanyBItem: marker.id, unchangedCompanyBLand: true, invalidTableNamesRejected: 2 });
+  stage = 'a company administrator turns an add-on on for their own company';
+  // Company B's administrator is deliberately not a program administrator: the
+  // company was created after the first one. This is the person Ahmed is, in
+  // his second company, and the screen has to open for them.
+  const bPlugins = rows(await call('GET', '/plugins', bAfter));
+  assert(bPlugins.length > 0, 'The company administrator sees no installed add-ons');
+  for (const plugin of bPlugins) {
+    for (const row of plugin.companies ?? []) {
+      assert.equal(row.companyId, createdB.companyId, 'The company administrator saw another company’s add-on state');
+    }
+  }
+  const installRefusal = await call('POST', '/plugins/install', bAfter, { packageBase64: 'AAAA' }, [403]);
+  assert.equal(installRefusal.code, 'PLUGIN_OWNER_ONLY', 'Installing an add-on was not refused to a company administrator');
+  const ownKey = key(/^KYNP1\./, 'plugin', '--plugin', 'manufacturing', '--company', createdB.companyId);
+  await call('POST', '/plugins/manufacturing/activate', bAfter, { companyId: createdB.companyId, key: ownKey });
+  const afterOwn = rows(await call('GET', '/plugins', bAfter)).find((plugin) => plugin.id === 'manufacturing');
+  assert.equal(afterOwn?.companies?.find((row) => row.companyId === createdB.companyId)?.enabled, true,
+    'The add-on the company administrator turned on is not enabled for their company');
+  const otherKey = key(/^KYNP1\./, 'plugin', '--plugin', 'manufacturing', '--company', companyId);
+  const otherRefusal = await call('POST', '/plugins/manufacturing/activate', bAfter, { companyId: companyId, key: otherKey }, [403]);
+  assert.equal(otherRefusal.code, 'PLUGIN_OTHER_COMPANY', 'A company administrator was allowed to act on another company');
+  const ownerView = rows(await call('GET', '/plugins', aAfter));
+  const aMaintenance = ownerView.find((plugin) => plugin.id === 'maintenance')?.companies?.find((row) => row.companyId === companyId);
+  const aAgriculture = ownerView.find((plugin) => plugin.id === 'agriculture')?.companies?.find((row) => row.companyId === companyId);
+  assert.equal(aMaintenance?.enabled, true, 'The first company’s add-ons did not survive');
+  assert.equal(aAgriculture?.enabled, true, 'The first company’s add-ons did not survive');
+  log('company_admin_addons', {
+    companyAdminSaw: bPlugins.length,
+    installedForOwnCompany: 'manufacturing',
+    installRefused: installRefusal.code,
+    otherCompanyRefused: otherRefusal.code,
+    firstCompanyStillEnabled: ['maintenance', 'agriculture'],
+  });
+
   stage = 'downloads and a 256-row catalogue inside the installed build';
   // The files a person actually presses a button for, fetched from the
   // installed program's own API, plus a catalogue the size of a real one
