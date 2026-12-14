@@ -1,0 +1,75 @@
+name: Windows download proof
+
+# Proves, on a real Windows machine, that a file the server sends is saved to
+# disk with the bytes the server sent and that no error is shown for it.
+#
+# It exists because the defect was Windows-only: the program asked PowerShell
+# to open the Save As window, PowerShell failed, and the screen said "an
+# unexpected error occurred" after a download that had already succeeded. A
+# green tick on Linux says nothing about that step, so this job runs the real
+# Windows branch of the download code and reads the file back from disk.
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: 'Why this proof is being run'
+        required: false
+        default: 'download and save on Windows'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-download-proof:
+    name: Windows download and save (templates and backups)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Give the Flutter action an unzip it can find
+        # The Windows runner image no longer ships `unzip`, and the Flutter
+        # setup action unpacks the SDK with it. Installing it first keeps this
+        # job independent of cache luck.
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
+          if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+            throw 'unzip is still not on PATH after installing it.'
+          }
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Run the download proof
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = 'build\windows-download-proof.log'
+          New-Item -ItemType Directory -Force -Path 'build' | Out-Null
+          flutter test --no-pub --reporter expanded test/core/platform/windows_download_proof_test.dart *> $log
+          $code = $LASTEXITCODE
+          Get-Content -LiteralPath $log | Write-Output
+          if ($code -ne 0) { throw "The Windows download proof failed (exit $code)." }
+          $proofs = @(Select-String -LiteralPath $log -Pattern '^PROOF ')
+          if ($proofs.Count -lt 6) {
+            throw "Expected six PROOF lines (three templates and three backups), found $($proofs.Count)."
+          }
+          foreach ($proof in $proofs) { Write-Output $proof.Line }
+
+      - name: Keep the proof log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-download-proof-log
+          path: build/windows-download-proof.log
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,22 @@
+{
+  "format": "kayan-master-data-backup",
+  "version": 1,
+  "kind": "suppliers",
+  "companyId": "11111111-1111-4111-8111-111111111111",
+  "createdAt": "2026-12-14T08:47:11.482Z",
+  "recordCount": 1,
+  "records": [
+    {
+      "code": "S-100",
+      "nameEn": "Beta Supplies",
+      "nameAr": "مؤسسة بيتا",
+      "phone": "01000000000",
+      "email": "name@example.com",
+      "taxNumber": "123456789",
+      "address": "Cairo",
+      "isActive": true,
+      "notes": null,
+      "paymentTermDays": 0
+    }
+  ]
+}

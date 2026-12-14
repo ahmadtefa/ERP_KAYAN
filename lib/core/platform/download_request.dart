@@ -78,12 +78,17 @@ void validateDownloadedFile(Uint8List bytes, String fileName) {
 /// file: a refusal, a missing report, or a broken machine. The message is
 /// the server's own, so it can be shown as it is.
 class DownloadFailure implements Exception {
-  const DownloadFailure(this.message, {this.statusCode});
+  const DownloadFailure(this.message, {this.statusCode, this.code});
 
   /// A sentence a person can act on, already localised by the server.
   final String message;
 
   final int? statusCode;
+
+  /// Set only when this program itself refused the file, not the server. The
+  /// screen uses it to say what happened in the person's own language, since
+  /// a sentence written here is not the server's to explain.
+  final String? code;
 
   @override
   String toString() => statusCode == null ? message : '$statusCode: $message';

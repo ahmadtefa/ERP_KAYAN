@@ -1,0 +1,23 @@
+{
+  "format": "kayan-master-data-backup",
+  "version": 1,
+  "kind": "customers",
+  "companyId": "11111111-1111-4111-8111-111111111111",
+  "createdAt": "2026-12-14T08:47:11.429Z",
+  "recordCount": 1,
+  "records": [
+    {
+      "code": "C-100",
+      "nameEn": "Alfa Trading",
+      "nameAr": "شركة ألفا",
+      "phone": "01000000000",
+      "email": "name@example.com",
+      "taxNumber": "123456789",
+      "address": "Cairo",
+      "isActive": true,
+      "notes": null,
+      "creditLimit": "50000",
+      "paymentTermDays": 0
+    }
+  ]
+}

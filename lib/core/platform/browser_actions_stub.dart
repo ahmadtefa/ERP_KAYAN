@@ -1,22 +1,25 @@
 /// Used when the program is built for something that is not a browser.
 ///
-/// The desktop copy does not need to give up here. A print page opens in the
-/// machine's own browser - the address already carries everything the
-/// server needs - and choosing a file uses the system's own dialogue.
+/// A print page opens in the machine's own browser - the address already
+/// carries everything the server needs - and choosing or saving a file uses
+/// the operating system's own dialogs, through the same `file_selector`
+/// plugin the rest of the program already depends on.
 ///
-/// A download is handed to that browser too, but only after the program has
-/// asked the server whether the file is really there: a button that opens
-/// the browser and comes back with nothing is exactly the silence this is
-/// here to prevent.
+/// A download is fetched by the program itself, so a refusal from the server
+/// is reported on the screen that asked for the file instead of turning into
+/// an error page nobody asked for.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'download_request.dart';
-import 'picked_file.dart';
 import 'file_type_filter.dart';
+import 'picked_file.dart';
 
 /// Opens [url] in the machine's default browser.
 ///
@@ -28,14 +31,17 @@ import 'file_type_filter.dart';
 /// opened" before that is how a print button comes to look broken.
 Future<void> openInNewTab(String url) => _openInBrowser(url);
 
-/// Checks the server really has the file, then lets the machine's browser
-/// fetch it.
+/// Checks the server really has the file, saves it where the person says, and
+/// only then reports success.
 ///
-/// The address is opened in the browser because only it knows where this
-/// person's downloads go. Before that the program asks for the answer itself
-/// and reads only the status - not the file, which would double the
-/// transfer - so that a refusal is reported on this screen instead of
-/// turning into an error page nobody asked for.
+/// The save location comes from the operating system's own dialog, which is
+/// the only place a person can choose a folder, a name, and whether to replace
+/// what is there. It used to be opened by starting PowerShell and reading the
+/// path it printed; a machine where that program is missing, blocked by
+/// policy, or simply slow enough to be killed produced an "unexpected error"
+/// after a download that had already succeeded - with nothing saved and
+/// nothing to read. The dialog is now the platform's own, so there is no
+/// second program between the person and their file.
 Future<void> downloadFile(DownloadRequest request) async {
   final uri = Uri.tryParse(request.url);
   if (uri == null) {
@@ -75,17 +81,14 @@ Future<void> downloadFile(DownloadRequest request) async {
       // is answered with the web app's page, and that page must never be
       // saved under a .pdf or .xlsx name.
       validateDownloadedFile(payload, suggested);
-      final path = await _chooseSavePath(suggested);
+      final path = await saveLocationChooser(suggested);
       if (path == null) {
-        throw const DownloadFailure('Saving the file was cancelled.');
-      }
-      final file = File(path);
-      await file.writeAsBytes(payload, flush: true);
-      if (!await file.exists() || await file.length() != payload.length) {
         throw const DownloadFailure(
-          'The file could not be verified after saving. Choose another location and try again.',
+          'Saving the file was cancelled.',
+          code: 'DOWNLOAD_SAVE_CANCELLED',
         );
       }
+      await writeDownloadedFile(bytes: payload, path: path);
       return;
     }
     if (response.statusCode >= 400) {
@@ -115,55 +118,86 @@ Future<void> downloadFile(DownloadRequest request) async {
   await _openInBrowser(request.url);
 }
 
+/// Asks the operating system where the file should go.
+///
+/// Returns null when the person closed the dialogue without choosing, which is
+/// how one changes their mind. A dialogue that could not be opened at all is
+/// reported in words the person can act on, never as an unexpected error: the
+/// download itself has already succeeded at this point, and the only thing
+/// missing is somewhere to put it.
+@visibleForTesting
+Future<String?> Function(String suggestedName) saveLocationChooser = _askWhereToSave;
 
-/// Opens the native Windows Save As dialogue and returns the chosen path.
-/// An empty result means the user cancelled; no file is reported as saved.
-Future<String?> _chooseSavePath(String suggestedName) async {
-  final safe = suggestedName.replaceAll("'", "''");
+Future<String?> _askWhereToSave(String suggestedName) async {
   final extension = suggestedName.contains('.')
       ? suggestedName.split('.').last.toLowerCase()
       : '';
-  final filter = switch (extension) {
-    'pdf' => 'PDF document (*.pdf)|*.pdf|All files (*.*)|*.*',
-    'xlsx' => 'Excel workbook (*.xlsx)|*.xlsx|All files (*.*)|*.*',
-    'csv' => 'CSV file (*.csv)|*.csv|All files (*.*)|*.*',
-    'json' => 'JSON file (*.json)|*.json|All files (*.*)|*.*',
-    'zip' => 'ZIP archive (*.zip)|*.zip|All files (*.*)|*.*',
-    _ => 'All files (*.*)|*.*',
-  };
-  final script = 'Add-Type -AssemblyName System.Windows.Forms\n'
-      r'$dialog = New-Object System.Windows.Forms.SaveFileDialog' '\n'
-      r'$dialog.OverwritePrompt = $true' '\n'
-      r'$dialog.FileName = ' "'$safe'" '\n'
-      "\$dialog.Filter = '${filter.replaceAll("'", "''")}'\n"
-      r'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) '
-      r'{ [Console]::Out.Write($dialog.FileName) }';
-  // -STA: the Windows file dialogues are COM objects that require a
-  // single-threaded apartment; a PowerShell started without it can refuse
-  // to show the dialogue at all, which reads as a dead button.
-  final result = await Process.run('powershell', [
-    '-STA',
-    '-NoProfile',
-    '-NonInteractive',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-Command',
-    script,
-  ]);
-  if (result.exitCode != 0) {
-    throw StateError(
-      'The Save As dialogue could not be opened: ${result.stderr}'.trim(),
+  try {
+    final location = await getSaveLocation(
+      suggestedName: suggestedName,
+      acceptedTypeGroups: extension.isEmpty
+          ? const <XTypeGroup>[]
+          : <XTypeGroup>[
+              XTypeGroup(
+                label: 'KAYAN file',
+                extensions: normalizeFileExtensions([extension]),
+              ),
+            ],
+    );
+    return location?.path;
+  } on Object catch (error) {
+    throw DownloadFailure(
+      'The Save As window could not be opened on this computer, so the file '
+      'was not saved. ${error is Error ? '' : '$error '}'
+      'Try again, and if it repeats, save it from another computer.',
+      code: 'DOWNLOAD_SAVE_UNAVAILABLE',
     );
   }
-  final path = '${result.stdout}'.trim();
-  return path.isEmpty ? null : path;
+}
+
+/// Writes what the server sent, then confirms the file is really there.
+///
+/// The write returning means the operating system accepted the whole buffer,
+/// so a file that exists is a saved file. Reading its size back is a second
+/// question that can fail for reasons that have nothing to do with the
+/// download - a virus scanner holding a file it has just seen, a folder on a
+/// network share - and turning that into an error after the person already has
+/// their file is worse than saying nothing. A size that is readable and wrong
+/// is still reported: that is a corrupt file, and it has to be said.
+@visibleForTesting
+Future<void> writeDownloadedFile({
+  required List<int> bytes,
+  required String path,
+}) async {
+  final file = File(path);
+  await file.writeAsBytes(bytes, flush: true);
+  await verifySavedFile(path, bytes.length);
+}
+
+/// Null when the file on disk holds exactly what was written, a sentence when
+/// it does not, and nothing at all when the size cannot be read.
+@visibleForTesting
+Future<void> verifySavedFile(String path, int expectedBytes) async {
+  final int onDisk;
+  try {
+    onDisk = await File(path).length();
+  } on FileSystemException {
+    // The bytes are written; only the size query failed.
+    return;
+  }
+  if (onDisk == expectedBytes) return;
+  throw const DownloadFailure(
+    'The file was saved, but its size does not match what the server sent. '
+    'Open it to check, or download it again to another folder.',
+    code: 'DOWNLOAD_SAVE_SIZE_MISMATCH',
+  );
 }
 
 String _safeFileName(String name) {
   final cleaned = name
       .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_')
       .trim();
-  return cleaned.isEmpty ? 'quotation.pdf' : cleaned;
+  return cleaned.isEmpty ? 'download.pdf' : cleaned;
 }
 
 /// The server's own explanation, when it sent one (RFC 9457 `detail`).
@@ -210,57 +244,44 @@ Future<void> _openInBrowser(String url) async {
   }
 }
 
-/// Asks the user for a spreadsheet or a backup file.
+/// Asks the person for a spreadsheet or a backup file.
 ///
-/// On Windows this is the system's own file dialogue. Cancellation returns
-/// null - the normal way to change one's mind - and only a real failure to
-/// read the chosen file throws.
+/// The system's own dialogue, the same plugin the rest of the program uses to
+/// choose a picture or a company logo. Cancellation returns null - the normal
+/// way to change one's mind - and only a real failure to read the chosen file
+/// throws.
 Future<PickedFile?> pickFile({List<String> extensions = const []}) async {
-  if (!Platform.isWindows) {
-    throw UnsupportedError(
-      'Choosing a file needs the web build on this platform. On Windows the '
-      'desktop program opens the system file dialogue.',
+  final accepted = normalizeFileExtensions(extensions);
+  final XFile? file;
+  try {
+    file = await openFile(
+      acceptedTypeGroups: accepted.isEmpty
+          ? const <XTypeGroup>[]
+          : <XTypeGroup>[
+              XTypeGroup(label: 'Supported files', extensions: accepted),
+            ],
     );
-  }
-
-  // One PowerShell command for the system file dialogue: the desktop program
-  // ships no extra package for it, and a real dialogue is what people expect.
-  final filter = windowsFileFilter(extensions);
-  final script = 'Add-Type -AssemblyName System.Windows.Forms\n'
-      r'$dialog = New-Object System.Windows.Forms.OpenFileDialog' '\n'
-      r'$dialog.Multiselect = $false' '\n'
-      r'$dialog.FilterIndex = 1' '\n'
-      r'$dialog.CheckFileExists = $true' '\n'
-      "\$dialog.Filter = '${filter.replaceAll("'", "''")}'\n"
-      r'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) '
-      r'{ [Console]::Out.Write($dialog.FileName) }';
-
-  final result = await Process.run('powershell', [
-    '-STA',
-    '-NoProfile',
-    '-NonInteractive',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-Command',
-    script,
-  ]);
-  if (result.exitCode != 0) {
+  } on Object catch (error) {
     throw StateError(
-      'The file dialogue could not be opened: ${result.stderr}'.trim(),
+      'The file window could not be opened on this computer: $error',
     );
   }
-  final path = ('${result.stdout}').trim();
-  if (path.isEmpty) return null; // the dialogue was closed without a choice
-
-  final file = File(path);
-  if (!await file.exists()) {
-    throw StateError('The chosen file is gone: $path');
-  }
-  final bytes = await file.readAsBytes();
-  final name = path.split(Platform.pathSeparator).last;
+  if (file == null) return null;
+  final name = file.name;
+  final extension = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+  final mime = switch (extension) {
+    'png' => 'image/png',
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'webp' => 'image/webp',
+    'xlsx' =>
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'csv' => 'text/csv',
+    'json' => 'application/json',
+    _ => 'application/octet-stream',
+  };
   return PickedFile(
     name: name,
-    bytes: Uint8List.fromList(bytes),
-    mimeType: 'application/octet-stream',
+    bytes: await file.readAsBytes(),
+    mimeType: mime,
   );
 }

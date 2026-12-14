@@ -86,7 +86,11 @@ Future<bool> runPrint(
 
 Object _classify(Object error) {
   if (error is DownloadFailure) {
-    return ApiFailure(error.message, statusCode: error.statusCode);
+    return ApiFailure(
+      error.message,
+      statusCode: error.statusCode,
+      code: error.code,
+    );
   }
   if (error is DioException) {
     return ApiFailure(_message(error), statusCode: error.response?.statusCode);
