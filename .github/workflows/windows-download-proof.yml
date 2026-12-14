@@ -72,8 +72,8 @@ jobs:
           Get-Content -LiteralPath $log | Write-Output
           if ($code -ne 0) { throw "The Windows download proof failed (exit $code)." }
           $proofs = @(Select-String -LiteralPath $log -Pattern '^PROOF ')
-          if ($proofs.Count -lt 6) {
-            throw "Expected six PROOF lines (three templates and three backups), found $($proofs.Count)."
+          if ($proofs.Count -lt 7) {
+            throw "Expected seven PROOF lines (three templates, three master-data backups and the company backup), found $($proofs.Count)."
           }
           foreach ($proof in $proofs) { Write-Output $proof.Line }
 

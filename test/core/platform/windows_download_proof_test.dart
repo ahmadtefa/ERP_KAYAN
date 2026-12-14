@@ -27,8 +27,8 @@ import 'package:erp_kayan/core/platform/download_request.dart';
 import 'package:file_selector/file_selector.dart' show XTypeGroup;
 import 'package:flutter_test/flutter_test.dart';
 
-/// name served -> file in test/fixtures/download_proof, with the name the
-/// server gave it and the size it really had.
+/// route served -> the file whose bytes the real server sends, with the name
+/// it gives the file.
 const _artifacts = <({
   String fixture,
   String fileName,
@@ -63,6 +63,14 @@ const _artifacts = <({
     fixture: 'm-items.bin',
     fileName: 'kayan-items.json',
     route: '/master-data-backups/items/download',
+  ),
+  // The whole company as one file. This is the demo company backup that the
+  // server streams from its own folder, byte for byte; the company's own
+  // backup takes the same JSON path through the same save step.
+  (
+    fixture: '../../demo-data/kayan-company-backup-demo.json',
+    fileName: 'kayan-backup-DEMO-20261214.json',
+    route: '/backup/demo/download',
   ),
 ];
 
