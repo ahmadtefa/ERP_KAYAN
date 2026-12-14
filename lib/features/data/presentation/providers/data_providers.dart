@@ -639,7 +639,16 @@ class DataService {
       '/import/${kind.slug}',
       data: form,
       queryParameters: {'dryRun': dryRun, 'mode': mode.slug, 'clearBlankTaxRates': clearBlankTaxRates},
-      options: Options(contentType: 'multipart/form-data'),
+      // A thousand rows take as long as they take. The client's 30-second
+      // receive timeout turned a long import into "the network did not
+      // answer", which reads as a failure after the server had already
+      // written every row. Reading a file has no deadline; the screen shows
+      // progress and offers a cancel instead.
+      options: Options(
+        contentType: 'multipart/form-data',
+        sendTimeout: Duration.zero,
+        receiveTimeout: Duration.zero,
+      ),
     );
     return ImportReport(Map<String, dynamic>.from(response.data ?? const {}));
   }
@@ -656,11 +665,13 @@ class DataService {
       data: FormData.fromMap({
         'file': MultipartFile.fromBytes(file.bytes, filename: file.name),
       }),
-      // A 40 MB file on a slow PC: reading and checking it is not a 30 second job.
+      // A 40 MB file on a slow PC: reading and checking it is not a 30 second
+      // job, and there is no honest upper bound to put on it. Waiting has no
+      // deadline; the screen shows progress and offers a cancel.
       options: Options(
         contentType: 'multipart/form-data',
-        sendTimeout: const Duration(minutes: 30),
-        receiveTimeout: const Duration(minutes: 30),
+        sendTimeout: Duration.zero,
+        receiveTimeout: Duration.zero,
       ),
     );
     return Map<String, dynamic>.from(response.data ?? const {});
@@ -678,11 +689,12 @@ class DataService {
       }),
       queryParameters: {'replace': replace},
       // The restore runs as one database transaction on the PC itself; a large
-      // file takes minutes, and the screen must wait for the real answer.
+      // file takes as long as it takes, and a deadline only guarantees the
+      // person is told the restore failed while it is still running.
       options: Options(
         contentType: 'multipart/form-data',
-        sendTimeout: const Duration(minutes: 30),
-        receiveTimeout: const Duration(minutes: 60),
+        sendTimeout: Duration.zero,
+        receiveTimeout: Duration.zero,
       ),
     );
     return Map<String, dynamic>.from(response.data ?? const {});

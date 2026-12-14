@@ -11,6 +11,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, PayloadTooLargeException, UseFilters } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 
@@ -57,6 +58,33 @@ const TEMPLATE_PERMISSION: Record<ImportKind, string> = {
 export const IMPORT_PERMISSIONS = PERMISSION;
 export const IMPORT_TEMPLATE_PERMISSIONS = TEMPLATE_PERMISSION;
 
+/// The largest spreadsheet the import will read. A catalogue of a thousand
+/// items is a few hundred kilobytes, so this is not a working limit; it is
+/// there to refuse a file that is not the file the person meant to send
+/// without making them wonder why their real catalogue was rejected.
+export const IMPORT_MAX_FILE_BYTES = 100 * 1024 * 1024;
+
+/// The size a person is told about, in the same units the refusal uses.
+export const IMPORT_MAX_FILE_MEGABYTES = IMPORT_MAX_FILE_BYTES / (1024 * 1024);
+
+/// Multer refuses an oversized upload before the handler runs, with a bare
+/// English "File too large". This turns that into the same kind of answer the
+/// rest of the import gives: what the limit is, and what to do about it.
+@Catch(PayloadTooLargeException)
+export class ImportFileTooLargeFilter implements ExceptionFilter {
+  catch(_exception: PayloadTooLargeException, host: ArgumentsHost) {
+    const response = host.switchToHttp().getResponse<{ status: (code: number) => { json: (body: unknown) => void } }>();
+    response.status(413).json({
+      code: 'IMPORT_FILE_TOO_LARGE',
+      message:
+        `حجم الملف أكبر من المسموح (${IMPORT_MAX_FILE_MEGABYTES} ميجابايت). ` +
+        'اقسم الملف إلى أجزاء أصغر أو احذف الأعمدة غير المستخدمة ثم أعد المحاولة. ' +
+        `/ The file is larger than the ${IMPORT_MAX_FILE_MEGABYTES} MB limit.`,
+      params: { maxMegabytes: String(IMPORT_MAX_FILE_MEGABYTES) },
+    });
+  }
+}
+
 @Controller('import')
 export class ImportController {
   constructor(private readonly service: ImportService) {}
@@ -94,8 +122,9 @@ export class ImportController {
   /// the screen shows first. `mode=insert` leaves records that already exist
   /// alone and counts them as skipped; `mode=upsert` updates them instead.
   @Post(':kind')
+  @UseFilters(ImportFileTooLargeFilter)
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+    FileInterceptor('file', { limits: { fileSize: IMPORT_MAX_FILE_BYTES } }),
   )
   async upload(
     @CurrentUser() user: AuthUser,
