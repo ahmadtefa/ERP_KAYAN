@@ -270,9 +270,16 @@ try {
   const imported = await call('POST', '/import/items?dryRun=false&mode=insert', aAfter, catalogueForm);
   assert.equal(imported.errors?.length ?? 0, 0, `import refused ${imported.errors?.length} row(s): ${JSON.stringify(imported.errors?.slice(0, 3))}`);
   assert.equal(imported.created, 256, `expected 256 imported items, the installed build created ${imported.created}`);
-  const importedList = rows(await call('GET', `/inventory/items?q=IMP-${stamp}&pageSize=300`, aAfter));
-  assert(importedList.length >= 256, `the installed build lists ${importedList.length} imported items, not 256`);
-  log('downloads_and_import', { ...downloaded, importedItems: imported.created, importErrors: 0, totalRows: imported.totalRows, listed: importedList.length });
+  // The list endpoint pages at 200, so the whole catalogue is counted across
+  // its pages rather than trusted from one screenful.
+  let listed = 0;
+  for (let page = 1; page <= 3; page += 1) {
+    const batch = rows(await call('GET', `/inventory/items?q=IMP-${stamp}&pageSize=200&page=${page}`, aAfter));
+    listed += batch.length;
+    if (batch.length < 200) break;
+  }
+  assert(listed >= 256, `the installed build lists ${listed} imported items, not 256`);
+  log('downloads_and_import', { ...downloaded, importedItems: imported.created, importErrors: 0, totalRows: imported.totalRows, listed });
 } catch (error) {
   console.error(`INSTALLED_PROOF_FAIL ${stage}: ${error.message}`);
   process.exitCode = 1;
