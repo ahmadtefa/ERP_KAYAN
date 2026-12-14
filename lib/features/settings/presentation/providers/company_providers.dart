@@ -24,6 +24,16 @@ class CompanyProfileController extends AsyncNotifier<Map<String, dynamic>> {
     );
   }
 
+  /// The side bar, the sign-in header and every other place that draws who
+  /// this program belongs to read the branding snapshot, not this profile.
+  /// That snapshot is fetched once and kept, so a saved name or logo stays
+  /// invisible everywhere else until the program is restarted - which is
+  /// exactly what a person reads as "the logo I chose never appears". Every
+  /// write that changes the identity refreshes it here, once, for all callers.
+  void _refreshBranding() {
+    ref.invalidate(companyBrandingProvider);
+  }
+
   /// Returns the original failure, or null on success.
   Future<Object?> updateProfile(Map<String, dynamic> patch) async {
     try {
@@ -31,6 +41,7 @@ class CompanyProfileController extends AsyncNotifier<Map<String, dynamic>> {
           .read(companyDataSourceProvider)
           .updateProfile(patch);
       state = AsyncValue.data(updated);
+      _refreshBranding();
       return null;
     } catch (error) {
       return error;
@@ -41,6 +52,7 @@ class CompanyProfileController extends AsyncNotifier<Map<String, dynamic>> {
     try {
       await ref.read(companyDataSourceProvider).uploadLogo(file);
       await refresh();
+      _refreshBranding();
       return null;
     } catch (error) {
       return error;
@@ -51,6 +63,7 @@ class CompanyProfileController extends AsyncNotifier<Map<String, dynamic>> {
     try {
       await ref.read(companyDataSourceProvider).removeLogo();
       await refresh();
+      _refreshBranding();
       return null;
     } catch (error) {
       return error;
