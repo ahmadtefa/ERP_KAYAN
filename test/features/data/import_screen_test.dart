@@ -29,6 +29,7 @@ class _RecordingImportService extends DataService {
     required ImportMode mode,
     required bool dryRun,
     bool clearBlankTaxRates = false,
+    CancelToken? cancelToken,
   }) async {
     calls.add((
       kind: kind,
