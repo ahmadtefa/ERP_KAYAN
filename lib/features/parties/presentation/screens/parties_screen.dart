@@ -181,7 +181,11 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
           // the limit, the rep who earns on the invoices, and the terms that
           // decide when the money is due. They had no heading of their own and
           // fell under «tax and address».
-          section: isArabic ? 'الائتمان والتحصيل' : 'Credit and collection',
+          // A supplier owes nothing to be collected: the same field is a
+          // credit line we hold with them, so the heading drops "collection".
+          section: _isCustomer
+              ? (isArabic ? 'الائتمان والتحصيل' : 'Credit and collection')
+              : (isArabic ? 'الائتمان' : 'Credit'),
         ),
       if (_isCustomer && repOptions.isNotEmpty)
         FieldSpec(
