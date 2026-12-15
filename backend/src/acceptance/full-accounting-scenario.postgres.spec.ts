@@ -18,6 +18,7 @@ import { SalesInvoicesService } from '../modules/sales/sales-invoices.service';
 import { FinancialStatementsService } from '../modules/reports/financial-statements.service';
 import { PartyReconciliationService } from '../modules/reports/party-reconciliation.service';
 import { ReconciliationCenterService } from '../modules/reports/reconciliation-center.service';
+import { CostAdjustmentsService } from '../modules/inventory/cost-adjustments.service';
 import { ReportsService } from '../modules/reports/reports.service';
 
 /// One shop's year, start to finish, on a real PostgreSQL: goods bought, sold, a sale cancelled,
@@ -361,5 +362,68 @@ const enabled = process.env.KAYAN_ACCOUNTING_SCENARIO_PG === '1' && Boolean(proc
       expect(section.status).toBe('matched');
       expect(section.difference === null || new Prisma.Decimal(section.difference).isZero()).toBe(true);
     }
+  });
+
+  // A cost adjustment revalues a shelf without moving a single unit. It used to
+  // write the value straight to the balance and the ledger and leave no stock
+  // movement behind, so the shelf no longer equalled the movements that built
+  // it and the reconciliation centre reported "inventory: difference 0.0000"
+  // with an unexplained gap — the exact figure the installed proof failed on.
+  it('step 9: a cost adjustment moves value and leaves a movement behind it', async () => {
+    const audit = new AuditService(prisma as never);
+    const adjustments = new CostAdjustmentsService(
+      prisma as never,
+      new StockLedgerService(),
+      new PostingService(
+        new DocumentNumberService(),
+        new FiscalPeriodsService(prisma as never, audit as never),
+        new CostCentersService(prisma as never, audit as never),
+      ),
+      new AccountMapService(),
+      new DocumentNumberService(),
+      audit as never,
+    );
+    await run(`INSERT INTO accounts (id,"companyId",code,"nameEn","nameAr",type,"isPostable","createdAt","updatedAt")
+      VALUES ('${accountId('5107')}','${COMPANY}','5107','Inventory difference','فرق الجرد','EXPENSE',true,now(),now())
+      ON CONFLICT DO NOTHING`);
+    const adjustment = await adjustments.post(COMPANY, USER, {
+      warehouseId: WAREHOUSE, itemId: ITEM, newUnitCost: 60, reason: 'إعادة تقييم', date: '2026-11-12',
+    });
+    show('cost adjustment difference', adjustment.difference);
+    expect(adjustment.difference).toBe('700.0000');
+
+    const shelf = await stock();
+    show('stock after the adjustment (value)', shelf.value.toFixed(4));
+    expect(shelf.quantity.toFixed(4)).toBe('70.0000');
+    expect(shelf.value.toFixed(4)).toBe('4200.0000');
+    expect((await balanceOf('1104')).toFixed(4)).toBe('4200.0000');
+
+    const movements = await one<{ net: string }>(`SELECT coalesce(sum(CASE WHEN direction='IN' THEN "totalCost" ELSE -"totalCost" END),0)::text AS net
+        FROM stock_movements WHERE "companyId"='${COMPANY}' AND "itemId"='${ITEM}'`);
+    show('movements after the adjustment', movements.net);
+    expect(new Prisma.Decimal(movements.net).toFixed(4)).toBe('4200.0000');
+
+    const centre = new ReconciliationCenterService(
+      prisma as never,
+      new PartyReconciliationService(prisma as never),
+      new FixedAssetsService(
+        prisma as never,
+        new DocumentNumberService(),
+        new PostingService(
+          new DocumentNumberService(),
+          new FiscalPeriodsService(prisma as never, audit as never),
+          new CostCentersService(prisma as never, audit as never),
+        ),
+        new AccountMapService(),
+        audit as never,
+        new WarehouseService(prisma as never, audit as never),
+      ),
+    );
+    const answer = await centre.center(COMPANY, { asOf: '2026-12-31' });
+    const inventory = answer.sections.find((section) => section.key === 'inventory');
+    show('reconciliation inventory after the adjustment', `${inventory?.status} ${inventory?.difference ?? ''} ${(inventory?.details as { movementGap?: string } | undefined)?.movementGap ?? ''}`.trim());
+    expect(inventory?.status).toBe('matched');
+    expect(inventory?.difference).toBe('0.0000');
+    expect((inventory?.details as { movementGap?: string } | undefined)?.movementGap).toBe('0.0000');
   });
 });

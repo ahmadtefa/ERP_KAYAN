@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, StockDirection } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -153,6 +153,29 @@ export class CostAdjustmentsService {
       // Quantity zero, value moved: the shelf keeps its units and changes what
       // they are worth, and the branch roll-up follows in the same statement.
       await this.ledger.post(tx, { ...target, quantity: 0, value: difference });
+
+      // The value change gets a movement of its own, carrying no quantity. The
+      // shelf balance must equal the movements that built it: a balance that
+      // moved with nothing behind it is exactly what the reconciliation centre
+      // reports as an inventory difference it cannot explain, and the centre
+      // was right to — until this row existed, the revaluation had no history.
+      await tx.stockMovement.create({
+        data: {
+          companyId,
+          branchId: warehouse.branchId,
+          warehouseId: warehouse.id,
+          itemId: item.id,
+          movementDate: date,
+          direction: difference.greaterThan(0) ? StockDirection.IN : StockDirection.OUT,
+          quantity: new Prisma.Decimal(0),
+          unitCost: new Prisma.Decimal(0),
+          totalCost: difference.abs().toDecimalPlaces(MONEY_SCALE),
+          referenceType: SOURCE,
+          referenceId: item.id,
+          referenceNumber: documentNumber,
+          createdBy: userId,
+        },
+      });
 
       const accounts = await this.accounts.resolve(tx, companyId, ['inventory', 'inventoryDifference']);
       const up = difference.greaterThan(0);
