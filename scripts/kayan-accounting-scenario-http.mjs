@@ -348,8 +348,16 @@ async function main() {
 
   const center = await call('GET', `/reports/reconciliation-center?asOf=${today}`, { token });
   for (const section of center.sections ?? []) {
-    record(`reconciliation ${section.key}`, `${section.status} ${section.difference ?? ''}`.trim());
-    check(section.status === 'matched', `reconciliation ${section.key} reports ${section.status} (difference ${section.difference})`);
+    // A section can be unmatched while its difference reads 0.0000: the stock
+    // section also compares the balance with the movements that built it. Print
+    // that second figure and the reason, so a failure names what moved apart.
+    const gap = section.details?.movementGap ?? '';
+    record(`reconciliation ${section.key}`, `${section.status} difference ${section.difference ?? ''} movementGap ${gap}`.trim());
+    check(
+      section.status === 'matched',
+      `reconciliation ${section.key} reports ${section.status} (difference ${section.difference}, movementGap ${gap})` +
+        (section.reason ? ` — ${section.reason}` : ''),
+    );
   }
 
   console.log('\n  figures:');
