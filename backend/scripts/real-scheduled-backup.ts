@@ -113,7 +113,7 @@ async function main(): Promise<void> {
   if (existsSync(archive)) {
     const unpacked = mkdtempSync(join(tmpdir(), 'kayan-real-schedule-unpack-'));
     await extractTar(archive, unpacked);
-    const dump = join(unpacked, 'database.dump');
+    const dump = join(unpacked, 'database', 'database.dump');
     report.dumpExists = existsSync(dump);
     const restoredDb = 'kayan_sched_restored';
     const admin = client(url);
