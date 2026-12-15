@@ -668,9 +668,14 @@ function isProtectedSchema(name: string): boolean {
 
 /// The schemas to remove before restoring `schemas`, de-duplicated and without
 /// the protected ones. Empty names are refused rather than quoted.
+///
+/// `public` is always among them: a dump of a database whose public schema is
+/// the default one does not carry it, so an archive alone cannot say that the
+/// schema the restored tables land in has to be emptied first.
 export function schemasToDropBeforeRestore(schemas: string[]): string[] {
   const seen = new Set<string>();
-  const drop: string[] = [];
+  const drop: string[] = ['public'];
+  seen.add('public');
   for (const name of schemas) {
     if (!name || isProtectedSchema(name) || seen.has(name)) continue;
     seen.add(name);

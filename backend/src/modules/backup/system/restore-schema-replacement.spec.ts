@@ -76,6 +76,13 @@ describe('the schemas a restore drops first', () => {
     expect(drop).toEqual(['public']);
   });
 
+  it('drops the public schema even when the archive does not name it', () => {
+    // A dump of a database whose public schema is the default one carries no
+    // schema entry, and the tables still have to land in an empty schema.
+    expect(schemasToDropBeforeRestore([])).toEqual(['public']);
+    expect(schemasToDropBeforeRestore(['plugin_agriculture'])).toEqual(['public', 'plugin_agriculture']);
+  });
+
   it('drops each schema once and refuses an empty name', () => {
     expect(schemasToDropBeforeRestore(['public', '', 'public', 'plugin_cash'])).toEqual([
       'public',
