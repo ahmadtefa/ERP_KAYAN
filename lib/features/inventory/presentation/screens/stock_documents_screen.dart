@@ -1586,6 +1586,17 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                 }),
                               ),
                             ),
+                          // Notes belong with the document, not below the items:
+                          // everything that describes the paper is in one block.
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: notes,
+                            decoration: InputDecoration(
+                              labelText: _arabic ? 'ملاحظات' : 'Notes',
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -1853,20 +1864,11 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                               ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        _arabic
-                            ? '«إنشاء» يحفظ المستند كمسودة. «إنشاء وترحيل» يحفظه ويرحّله في خطوة واحدة، والأرصدة تتغير بالترحيل.'
-                            : 'Create saves the document as a draft. Create and post saves it and posts it in one step; balances change on posting.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: notes,
-                        decoration: InputDecoration(
-                          labelText: _arabic ? 'ملاحظات' : 'Notes',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                        ),
+                      _EffectSummary(
+                        arabic: _arabic,
+                        kind: kind,
+                        lineCount: lines.length,
+                        totalQuantity: _totalQuantity(lines),
                       ),
                     ],
                   ),
@@ -1908,6 +1910,18 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
     }
   }
 
+  /// What the lines add up to, for the summary that says what posting will do.
+  /// A line whose quantity is blank or unreadable is left out rather than
+  /// counted as zero: the summary describes the document as typed so far.
+  static Decimal _totalQuantity(List<_DraftLine> lines) {
+    var total = Decimal.zero;
+    for (final line in lines) {
+      final parsed = Decimal.tryParse(line.quantity.text.trim());
+      if (parsed != null) total += parsed;
+    }
+    return total;
+  }
+
   List<Json> _visible(List<Json> rows) {
     var filtered = rows;
     if (_kind != null) {
@@ -1925,5 +1939,69 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
               (_movement(row) ?? '').containsSearch(needle),
         )
         .toList(growable: false);
+  }
+}
+
+/// What the two buttons do, in the document's own terms.
+///
+/// The screen already says «إنشاء» and «إنشاء وترحيل»; what a person standing at
+/// the counter cannot see is the difference between them, and what the kind of
+/// document actually changes. This strip answers both with the figures that are
+/// typed right now, so the choice is made on the document in front of them and
+/// not on a general sentence that reads the same for a count and a transfer.
+class _EffectSummary extends StatelessWidget {
+  const _EffectSummary({
+    required this.arabic,
+    required this.kind,
+    required this.lineCount,
+    required this.totalQuantity,
+  });
+
+  final bool arabic;
+  final String kind;
+  final int lineCount;
+  final Decimal totalQuantity;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final counts = arabic
+        ? '$lineCount سطر، إجمالي الكمية ${totalQuantity.toString()}'
+        : '$lineCount line(s), total quantity ${totalQuantity.toString()}';
+    final effect = switch (kind) {
+      'COUNT' => arabic
+          ? 'الجرد بيضبط رصيد المخزن على الكمية المعدودة، والفرق هو اللي بيتسجل.'
+          : 'A count sets the balance to the quantity counted, and the difference is what gets recorded.',
+      'TRANSFER' => arabic
+          ? 'التحويل بينقل الكمية من المخزن المحوِّل للمستلم؛ إجمالي الرصيد ما بيتغيرش.'
+          : 'A transfer moves the quantity from the source store to the destination; the total balance does not change.',
+      _ => arabic
+          ? 'التسوية بتغيّر رصيد المخزن وقيمته. تكلفة فاضية بتتحسب بسعر الكتالوج وبتتسجل كتكلفة تقديرية.'
+          : 'An adjustment changes the balance and its value. An empty cost is taken from the catalogue price and recorded as an estimate.',
+    };
+    return Container(
+      key: const ValueKey('stock-document-effect'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            arabic
+                ? '«إنشاء» بيحفظ المستند كمسودة: مفيش حركة مخزون ولا قيد. «إنشاء وترحيل» بيحفظه ويرحّله مرة واحدة.'
+                : 'Create keeps the document as a draft: no stock movement and no entry. Create and post saves it and posts it in one step.',
+            style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '$effect $counts.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
   }
 }

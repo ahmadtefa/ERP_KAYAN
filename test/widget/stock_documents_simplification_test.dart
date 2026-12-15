@@ -47,6 +47,29 @@ const _user = AppUser(
   isSuperAdmin: true,
 );
 
+/// Answers the reads the create dialog makes: the branch's stores, and nothing
+/// else. The dialog is the part under test here, not the list behind it.
+class _StoresApi extends _EmptyApi {
+  @override
+  Future<List<Map<String, dynamic>>> getList(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    if (path.contains('warehouses')) {
+      return [
+        {
+          'id': 'wh-1',
+          'code': 'MAIN',
+          'nameEn': 'Main store',
+          'nameAr': 'المخزن الرئيسي',
+          'isDefault': true,
+        },
+      ];
+    }
+    return const [];
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -74,6 +97,69 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('No stock documents'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the dialog says what each press does, in the document\'s own terms', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 950);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(_StoresApi()),
+          currentUserProvider.overrideWithValue(_user),
+        ],
+        child: const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: StockDocumentsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New document').first);
+    await tester.pumpAndSettle();
+
+    // The two presses are told apart on the screen, not only by their labels.
+    final effect = find.byKey(const ValueKey('stock-document-effect'));
+    expect(effect, findsOneWidget);
+    expect(
+      find.descendant(
+        of: effect,
+        matching: find.textContaining('keeps the document as a draft'),
+      ),
+      findsOneWidget,
+    );
+    // A count is described as what a count does, with the figures typed so far.
+    expect(
+      find.descendant(of: effect, matching: find.textContaining('sets the balance')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: effect, matching: find.textContaining('0 line(s)')),
+      findsOneWidget,
+    );
+
+    // Changing the kind changes what the document will do, in the same place.
+    await tester.tap(find.text('Count').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transfer').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: effect, matching: find.textContaining('moves the quantity')),
+      findsOneWidget,
+    );
+    // Nothing that was there before is gone: the transfer still names both
+    // stores, and the items section still takes lines and scans.
+    expect(find.text('To store'), findsOneWidget);
+    expect(find.text('Items and quantities'), findsOneWidget);
+    expect(find.byKey(const ValueKey('stock-document-barcode')), findsOneWidget);
+
     expect(tester.takeException(), isNull);
   });
 }
