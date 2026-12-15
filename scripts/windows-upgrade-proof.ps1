@@ -44,6 +44,73 @@ function Stop-Program {
   Get-Process -Name 'erp_kayan' -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; if (-not $_.WaitForExit(15000)) { Stop-Process -Id $_.Id -Force } }
   Start-Sleep -Seconds 3
 }
+function Save-Diagnostics([string]$label) {
+  # The program's own logs and the machine's state, so a start that never
+  # answers says where it stopped instead of only that it stopped.
+  $lines = New-Object System.Collections.ArrayList
+  [void]$lines.Add("== diagnostics: $label at $((Get-Date).ToUniversalTime().ToString('o'))")
+  $envFile = Join-Path $data 'kayan.env'
+  [void]$lines.Add("settings file present: $(Test-Path -LiteralPath $envFile) at $envFile")
+  foreach ($name in @('kayan.env')) {
+    $path = Join-Path $data $name
+    if (Test-Path -LiteralPath $path) {
+      $keys = Get-Content -LiteralPath $path | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { ($_ -split '=')[0] }
+      [void]$lines.Add("settings keys: $($keys -join ', ')")
+    }
+  }
+  $resultFile = Join-Path $data 'installer-result.txt'
+  if (Test-Path -LiteralPath $resultFile) {
+    [void]$lines.Add('installer-result.txt: ' + (Get-Content -LiteralPath $resultFile -Raw).Trim())
+  }
+  try {
+    $services = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Kayan|postgres' -or $_.DisplayName -match 'Kayan|PostgreSQL' }
+    foreach ($service in $services) { [void]$lines.Add("service $($service.Name): $($service.Status)") }
+    if (-not $services) { [void]$lines.Add('services matching Kayan/PostgreSQL: none') }
+  } catch { [void]$lines.Add("services could not be read: $($_.Exception.Message)") }
+  try {
+    $processes = Get-Process -Name 'erp_kayan' -ErrorAction SilentlyContinue
+    if ($processes) { foreach ($p in $processes) { [void]$lines.Add("process erp_kayan: id $($p.Id), started $($p.StartTime.ToUniversalTime().ToString('o'))") } }
+    else { [void]$lines.Add('process erp_kayan: not running') }
+  } catch { [void]$lines.Add("processes could not be read: $($_.Exception.Message)") }
+  try {
+    $listening = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -ge 3000 -and $_.LocalPort -le 3020 }
+    if ($listening) { foreach ($entry in $listening) { [void]$lines.Add("listening on $($entry.LocalAddress):$($entry.LocalPort) pid $($entry.OwningProcess)") } }
+    else { [void]$lines.Add('nothing listening on 3000-3020') }
+  } catch { [void]$lines.Add("ports could not be read: $($_.Exception.Message)") }
+  try {
+    $logs = Join-Path $data 'logs'
+    if (Test-Path -LiteralPath $logs) {
+      foreach ($file in (Get-ChildItem -LiteralPath $logs -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 6)) {
+        [void]$lines.Add("-- $($file.Name) (last written $($file.LastWriteTime.ToUniversalTime().ToString('o')))")
+        foreach ($line in (Get-Content -LiteralPath $file.FullName -Tail 60 -ErrorAction SilentlyContinue)) { [void]$lines.Add("   $line") }
+      }
+    } else { [void]$lines.Add("no logs folder at $logs") }
+  } catch { [void]$lines.Add("logs could not be read: $($_.Exception.Message)") }
+  try {
+    $pgLogs = Join-Path $data 'pg'
+    if (Test-Path -LiteralPath $pgLogs) {
+      foreach ($file in (Get-ChildItem -LiteralPath $pgLogs -File -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 2)) {
+        [void]$lines.Add("-- $($file.Name)")
+        foreach ($line in (Get-Content -LiteralPath $file.FullName -Tail 40 -ErrorAction SilentlyContinue)) { [void]$lines.Add("   $line") }
+      }
+    }
+  } catch { }
+  Set-Content -LiteralPath (Join-Path $OutDir ("diagnostics-" + ($label -replace '[^A-Za-z0-9-]', '-') + '.txt")) -Value $lines -Encoding utf8
+  Write-Host ("diagnostics written for: " + $label)
+}
+
+function Start-DatabaseService {
+  # The program's shell only starts its server once PostgreSQL answers, so the
+  # proof starts the service the installation registered instead of waiting on
+  # a program that is still on its first screen.
+  try {
+    $service = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Kayan' -and $_.Name -match 'Postgre' } | Select-Object -First 1
+    if (-not $service) { return 'no Kayan PostgreSQL service was registered' }
+    if ($service.Status -ne 'Running') { Start-Service -Name $service.Name; Start-Sleep -Seconds 3 }
+    return "service $($service.Name) is $((Get-Service -Name $service.Name).Status)"
+  } catch { return "the database service could not be started: $($_.Exception.Message)" }
+}
+
 function Find-Api {
   # A first start on a fresh machine initialises the database and the shell
   # before the API answers, so this waits minutes rather than seconds and looks
@@ -79,8 +146,14 @@ try {
   Stage 'installing the older delivered Setup'
   Install-Setup $OldSetup 'install-old.log'
   Record 'the older Setup installs' $true "installed at $root"
+  Record 'the older installation registered its database service' $true (Start-DatabaseService)
   Start-Program
-  $port = Find-Api
+  try {
+    $port = Find-Api
+  } catch {
+    Save-Diagnostics 'old-program-never-answered'
+    throw
+  }
   $base = "http://127.0.0.1:$port"
 
   Stage 'creating a company on the older build'
@@ -112,8 +185,14 @@ try {
   Stage 'installing the current Setup over the existing installation'
   Install-Setup $NewSetup 'install-new.log'
   Record 'the current Setup installs over the older installation' $true 'same installation folder'
+  Record 'the upgraded installation registered its database service' $true (Start-DatabaseService)
   Start-Program
-  $port = Find-Api
+  try {
+    $port = Find-Api
+  } catch {
+    Save-Diagnostics 'upgraded-program-never-answered'
+    throw
+  }
   $base = "http://127.0.0.1:$port"
   $token = Login $base $companyCode
   Record 'the upgraded build accepts a sign-in to the same company' ($null -ne $token) "company $companyCode"
@@ -152,6 +231,7 @@ try {
   }
 } catch {
   Record 'the upgrade proof ran to the end' $false $_.Exception.Message
+  try { Save-Diagnostics 'failed' } catch { }
 } finally {
   try { Stop-Program } catch { }
   $failed = @($results | Where-Object { -not $_.ok })
