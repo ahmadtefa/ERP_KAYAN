@@ -224,6 +224,22 @@ void main() {
       expect(key, isNotEmpty, reason: 'the tool must print the key');
     });
 
+    await phase('choose-addon', () async {
+      // The form starts on the first add-on in the list, and the key above was
+      // minted for _plugin. Pasting a key for one add-on into a form naming
+      // another is refused by design, so the selector has to name the same
+      // add-on the key was issued for - which is what a shop does too.
+      final selector = find.byType(DropdownButtonFormField<String>);
+      expect(selector, findsOneWidget, reason: 'the screen must offer the add-on selector');
+      await _reveal(tester, selector);
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      final option = find.textContaining('($_plugin)');
+      expect(option, findsWidgets, reason: 'the selector must list the add-on the key was made for');
+      await tester.tap(option.last);
+      await tester.pumpAndSettle();
+    });
+
     await phase('activate', () async {
       expect(key, isNotEmpty, reason: 'no key was issued');
       // The add-on list and the key card load after the company card, so wait
