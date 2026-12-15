@@ -895,16 +895,13 @@ try {
       Write-Host $uiOutput
       $addonProof['addonsScreen'] = $uiOutput
       $uiSummary = (($uiOutput -split "`n") | Where-Object { $_ -match 'PHASE |SCREEN PROOF|company id read from the screen|waiting for the add-on section|order saved from the screen|add-on screen rows|All tests passed|Some tests failed|Exception|Expected:|on screen' } | ForEach-Object { $_.Trim() }) -join ' | '
-      # Recorded, not gating: this step drives the app's own window, and a test
-      # that cannot find its way around the window is not a product failure. It
-      # is written into the proof report with its full log either way, so nobody
-      # can read this run as proving something it did not reach.
+      # A delivery gate: the screen path is the one a shop walks, so a run that
+      # cannot sign in, activate the add-on from the screen, open its section or
+      # write a test order from it does not get to call itself green. The test
+      # itself fails when any of its phases fails, so its exit code is the
+      # answer; the log is written into the report either way.
       $addonProof['addonsScreenPassed'] = ($uiExit -eq 0)
-      if ($uiExit -eq 0) {
-        RecordAddon 'the add-on is activated from its own screen on the installed program' $true $uiSummary
-      } else {
-        RecordNote 'the add-on is activated from its own screen on the installed program' "recorded, not gating: the screen test did not complete in this run - $uiSummary"
-      }
+      RecordAddon 'the add-on is activated from its own screen on the installed program' ($uiExit -eq 0) $uiSummary
       $afterUi = AddonCall 'Post' "$api/plugins/maintenance/deactivate" @{ companyId = $companyId }
       RecordAddon 'the add-on is switched off again after the screen test' ([bool]$afterUi.ok) "deactivate answered $($afterUi.ok)"
     }

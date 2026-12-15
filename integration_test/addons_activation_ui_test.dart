@@ -363,5 +363,15 @@ void main() {
 
     // ignore: avoid_print
     print('SCREEN PROOF ${results.entries.map((e) => '${e.key}=${e.value}').join(' | ')}');
+
+    // A phase records its failure instead of throwing, so that one broken step
+    // still prints what the next steps saw. That must not let the test end
+    // green: every phase has to be ok for this run to count as proof, or a
+    // report can show success while the add-on never activated.
+    final failedPhases = results.entries
+        .where((entry) => entry.value != 'ok')
+        .map((entry) => '${entry.key}: ${entry.value}')
+        .toList(growable: false);
+    expect(failedPhases, isEmpty, reason: 'the screen path did not complete: ${failedPhases.join(' | ')}');
   });
 }

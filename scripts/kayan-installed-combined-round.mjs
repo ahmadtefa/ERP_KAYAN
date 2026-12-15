@@ -350,7 +350,8 @@ try {
   stage = 'the scheduled archive restored through the installed program';
   // The restore stages above replace the session table, so this stage signs in
   // again rather than trusting a token minted before them.
-  const scheduleLogin = await call('POST', '/auth/login', undefined, { username, password });
+  // Two companies exist by now, so a sign-in has to name the company.
+  const scheduleLogin = await call('POST', '/auth/login', undefined, { username, password, companyCode: companyACode });
   const scheduleToken = scheduleLogin.accessToken;
   const scheduledRuns = await call('POST', '/backup/schedule/run', scheduleToken, {});
   assert(Array.isArray(scheduledRuns) && scheduledRuns.length > 0, 'the schedule run answered with nothing');
@@ -363,7 +364,7 @@ try {
   // A row the archive cannot hold, so the restore has to take it away again.
   const afterArchive = await party('customers', 'AFTERBK');
   await call('POST', '/full-backup/restore', scheduleToken, { fileName: archiveName, confirm: true });
-  const relogin = await call('POST', '/auth/login', undefined, { username, password });
+  const relogin = await call('POST', '/auth/login', undefined, { username, password, companyCode: companyACode });
   const restored = relogin.accessToken;
   const restoredCustomers = rows(await call('GET', '/parties/customers?pageSize=200', restored));
   assert(!restoredCustomers.some((row) => row.code === afterArchive.code), 'the restore kept a row the archive never had');
