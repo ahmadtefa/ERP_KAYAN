@@ -262,6 +262,16 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
       }
     }
     if (!mounted) return;
+    // What an empty price means depends on the screen. A new item has no price
+    // yet, so empty is saved as "no price", not as zero. On an existing item the
+    // field is left out of the request entirely, so the price already on the
+    // item stays untouched - the helper has to say which of the two happens,
+    // because "empty = no price" would be a false promise there.
+    final emptyPrice = isEdit
+        ? (openingArabic
+              ? 'فارغة = السعر الحالي بيفضل زي ما هو'
+              : 'Empty = the current price stays as it is')
+        : (openingArabic ? 'فارغة = بدون سعر (مش صفر)' : 'Empty = no price (not zero)');
     final values = await showFormSheet(
       context,
       exitRelay: _exitRelay,
@@ -290,11 +300,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             l10n.salePrice,
             kind: FieldKind.decimal,
             helper: [
-              // An empty price is saved as "no price at all", not as a zero
-              // price. Saying so on the field is the difference between a
-              // shop leaving it blank on purpose and one leaving it blank by
-              // accident.
-              openingArabic ? 'فارغة = بدون سعر (مش صفر)' : 'Empty = no price (not zero)',
+              emptyPrice,
               if (suggested != null)
                 '${openingArabic ? 'السعر المقترح' : 'Suggested'}: '
                     '${formatAmount(asString(suggested['suggestedPrice']))}'
@@ -310,7 +316,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             'purchasePrice',
             l10n.unitsBarcodesFieldPurchasePrice,
             kind: FieldKind.decimal,
-            helper: openingArabic ? 'فارغة = بدون سعر (مش صفر)' : 'Empty = no price (not zero)',
+            helper: emptyPrice,
             section: canManageSalePrice ? null : (openingArabic ? 'الأسعار والضريبة' : 'Prices and tax'),
           ),
         FieldSpec(
