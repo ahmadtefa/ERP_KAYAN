@@ -133,10 +133,22 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
       if (!mounted) return;
     }
     final fields = <FieldSpec>[
+      // The code opens the record, so it belongs under the same heading as the
+      // names rather than standing above every heading on its own.
       if (!isEdit)
-        FieldSpec('code', l10n.accountCode, maxLength: 30, required: true),
-      FieldSpec('nameEn', isArabic ? 'الاسم (إنجليزي)' : 'Name (English)', maxLength: 200, section: isArabic ? 'البيانات الأساسية' : 'Basic details'),
+        FieldSpec('code', l10n.accountCode, maxLength: 30, required: true, section: isArabic ? 'البيانات الأساسية' : 'Basic details'),
+      FieldSpec('nameEn', isArabic ? 'الاسم (إنجليزي)' : 'Name (English)', maxLength: 200, section: isEdit ? isArabic ? 'البيانات الأساسية' : 'Basic details' : null),
       FieldSpec('nameAr', 'الاسم (عربي)', maxLength: 200),
+      // The description describes the party itself, so it sits with the names
+      // instead of below the credit terms, where it read as a term of trade.
+      FieldSpec(
+        'notes',
+        l10n.description,
+        nullWhenEmpty: isEdit,
+        maxLength: 1000,
+        kind: FieldKind.multiline,
+        maxLines: 2,
+      ),
       FieldSpec('phone', l10n.phone, nullWhenEmpty: isEdit, maxLength: 40, section: isArabic ? 'بيانات الاتصال' : 'Contact'),
       FieldSpec(
         'email',
@@ -165,6 +177,11 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
           l10n.creditLimit,
           kind: FieldKind.decimal,
           helper: l10n.creditLimitNote,
+          // Everything from here down is how this customer is allowed to owe:
+          // the limit, the rep who earns on the invoices, and the terms that
+          // decide when the money is due. They had no heading of their own and
+          // fell under «tax and address».
+          section: isArabic ? 'الائتمان والتحصيل' : 'Credit and collection',
         ),
       if (_isCustomer && repOptions.isNotEmpty)
         FieldSpec(
@@ -180,14 +197,6 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               : "This customer's invoices earn the rep's commission automatically.",
         ),
       if (_isCustomer) ...customerTermFields(isArabic: isArabic),
-      FieldSpec(
-        'notes',
-        l10n.description,
-        nullWhenEmpty: isEdit,
-        maxLength: 1000,
-        kind: FieldKind.multiline,
-        maxLines: 2,
-      ),
     ];
 
     final values = await showFormSheet(
