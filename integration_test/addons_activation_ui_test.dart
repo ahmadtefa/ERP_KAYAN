@@ -229,6 +229,14 @@ void main() {
       // minted for _plugin. Pasting a key for one add-on into a form naming
       // another is refused by design, so the selector has to name the same
       // add-on the key was issued for - which is what a shop does too.
+      // The form is drawn after the installed list arrives, so the selector is
+      // waited for rather than assumed present.
+      final ready = await _until(
+        tester,
+        () => find.byType(DropdownButtonFormField<String>).evaluate().isNotEmpty,
+        seconds: 40,
+      );
+      if (!ready) _dump(tester, 'waiting for the add-on selector');
       final selector = find.byType(DropdownButtonFormField<String>);
       expect(selector, findsOneWidget, reason: 'the screen must offer the add-on selector');
       await _reveal(tester, selector);
