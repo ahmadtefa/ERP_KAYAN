@@ -291,12 +291,12 @@ void main() {
       // sidebar, named after the add-on, as soon as it is enabled.
       final sectionReady = await _until(
         tester,
-        () => find.byKey(const ValueKey('nav-group-addon-$_plugin')).evaluate().isNotEmpty,
+        () => find.byKey(const ValueKey('nav-group-addon:$_plugin')).evaluate().isNotEmpty,
         seconds: 40,
       );
       if (!sectionReady) _dump(tester, 'waiting for the add-on section');
       expect(
-        find.byKey(const ValueKey('nav-group-addon-$_plugin')),
+        find.byKey(const ValueKey('nav-group-addon:$_plugin')),
         findsOneWidget,
         reason: "the add-on's own section must appear in the menu after activation",
       );
@@ -305,7 +305,7 @@ void main() {
     await phase('open-addon-screen', () async {
       // From the menu: the add-on has a section of its own in the sidebar, and
       // its screens are entries in it - not buttons on a settings screen.
-      final section = find.byKey(const ValueKey('nav-group-addon-$_plugin'));
+      final section = find.byKey(const ValueKey('nav-group-addon:$_plugin'));
       expect(section, findsOneWidget, reason: 'the add-on section must be in the menu');
       await _reveal(tester, section);
       await tester.tap(section);
