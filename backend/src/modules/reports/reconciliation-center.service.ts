@@ -188,6 +188,9 @@ export class ReconciliationCenterService {
       const cause = matched
         ? { postings: [], movements: [] }
         : await this.inventoryCause(companyId, account.id, asOf, branchId);
+      // Which item carries the gap. A figure alone sends a person hunting
+      // through a year of movements; the item and its two figures do not.
+      const itemGaps = matched ? [] : await this.inventoryItemGaps(companyId, asOf, branchId);
       return {
         key: 'inventory',
         status: matched ? 'matched' : 'difference',
@@ -204,6 +207,7 @@ export class ReconciliationCenterService {
               money(movementGap),
               cause.postings,
               cause.movements,
+              itemGaps,
             ),
         details: {
           controlCode: account.code,
@@ -305,6 +309,55 @@ export class ReconciliationCenterService {
     };
   }
 
+  /// The items whose balance does not equal the movements that built it, with
+  /// both figures, so the report names the shelf instead of only the total.
+  private async inventoryItemGaps(
+    companyId: string,
+    asOf: string,
+    branchId?: string,
+  ): Promise<Array<{ code: string; balance: string; movements: string }>> {
+    const asOfDate = new Date(`${asOf}T23:59:59.999Z`);
+    const rows = await this.prisma.$queryRaw<Array<{ code: string; balance: Prisma.Decimal; movements: Prisma.Decimal }>>(Prisma.sql`
+      SELECT i.code AS code,
+             SUM(b.value) AS balance,
+             COALESCE((
+               SELECT SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END)
+                 FROM stock_movements m
+                WHERE m."companyId" = ${companyId}::uuid
+                  AND m."itemId" = b."itemId"
+                  AND m."movementDate" <= ${asOfDate}::date
+                  ${branchId ? Prisma.sql`AND m."branchId" = ${branchId}::uuid` : Prisma.sql``}
+             ), 0) AS movements
+        FROM stock_balances b
+        JOIN items i ON i.id = b."itemId"
+       WHERE b."companyId" = ${companyId}::uuid
+         ${branchId ? Prisma.sql`AND b."branchId" = ${branchId}::uuid` : Prisma.sql``}
+       GROUP BY b."itemId", i.code
+      HAVING SUM(b.value) <> COALESCE((
+               SELECT SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END)
+                 FROM stock_movements m
+                WHERE m."companyId" = ${companyId}::uuid
+                  AND m."itemId" = b."itemId"
+                  AND m."movementDate" <= ${asOfDate}::date
+                  ${branchId ? Prisma.sql`AND m."branchId" = ${branchId}::uuid` : Prisma.sql``}
+             ), 0)
+       ORDER BY ABS(SUM(b.value) - COALESCE((
+               SELECT SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END)
+                 FROM stock_movements m
+                WHERE m."companyId" = ${companyId}::uuid
+                  AND m."itemId" = b."itemId"
+                  AND m."movementDate" <= ${asOfDate}::date
+                  ${branchId ? Prisma.sql`AND m."branchId" = ${branchId}::uuid` : Prisma.sql``}
+             ), 0)) DESC
+       LIMIT 5
+    `);
+    return rows.map((row) => ({
+      code: row.code,
+      balance: money(new Prisma.Decimal(row.balance)),
+      movements: money(new Prisma.Decimal(row.movements)),
+    }));
+  }
+
   /// A stock difference, said in words: which postings have no movement behind
   /// them and which movements posted nothing. A number alone sends a person
   /// hunting through a year of entries.
@@ -313,6 +366,7 @@ export class ReconciliationCenterService {
     movementGap: string,
     postings: Array<{ entryNumber: string; amount: string }>,
     movements: Array<{ reference: string; amount: string }>,
+    itemGaps: Array<{ code: string; balance: string; movements: string }> = [],
   ): string {
     const parts: string[] = [];
     if (!isZero(difference)) {
@@ -337,6 +391,12 @@ export class ReconciliationCenterService {
     }
     if (postings.length === 0 && movements.length === 0) {
       parts.push('كل قيد له حركة وكل حركة لها قيد، فالفرق في قيمة الحركة نفسها لا في وجودها');
+    }
+    if (itemGaps.length > 0) {
+      const named = itemGaps
+        .map((row) => `${row.code} (رصيد ${row.balance}، حركات ${row.movements})`)
+        .join('، ');
+      parts.push(`الأصناف اللي عليها فرق: ${named}`);
     }
     return parts.join('؛ ');
   }

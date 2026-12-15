@@ -38,6 +38,7 @@ function makeService(options: { quantity?: string; value?: string } = {}) {
   const ledger = shelfLedger(options.quantity ?? '10', options.value ?? '500');
   const tx: Record<string, any> = {
     itemCostHistory: { create: jest.fn(async () => ({})) },
+    stockMovement: { create: jest.fn(async () => ({})) },
   };
   const prisma = {
     warehouse: {
@@ -121,6 +122,16 @@ describe('cost adjustment on a shelf', () => {
     expect(String(entry.lines[1].credit)).toBe('100');
 
     expect(tx.itemCostHistory.create).toHaveBeenCalledTimes(1);
+    // The revaluation leaves a movement behind it, with no quantity: without
+    // one the shelf stops equalling the movements that built it.
+    expect(tx.stockMovement.create).toHaveBeenCalledTimes(1);
+    expect(tx.stockMovement.create.mock.calls[0][0].data).toMatchObject({
+      direction: 'IN',
+      referenceType: 'INVENTORY_COST_ADJUSTMENT',
+      referenceNumber: 'CA-2026-0001',
+    });
+    expect(String(tx.stockMovement.create.mock.calls[0][0].data.quantity)).toBe('0');
+    expect(String(tx.stockMovement.create.mock.calls[0][0].data.totalCost)).toBe('100');
     expect(audit.recordRequired).toHaveBeenCalledTimes(1);
     expect((audit.recordRequired.mock.calls as unknown as Array<[any]>)[0][0]).toMatchObject({
       action: 'ADJUST_ITEM_COST',
