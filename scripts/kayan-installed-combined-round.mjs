@@ -348,17 +348,21 @@ try {
   log('draft_retry_no_duplicate', { invoiceId: firstDraft.id, number: firstDraft.invoiceNumber ?? firstDraft.number, draftsWithThatId });
 
   stage = 'the scheduled archive restored through the installed program';
-  const scheduledRuns = await post('/backup/schedule/run', {});
+  // The restore stages above replace the session table, so this stage signs in
+  // again rather than trusting a token minted before them.
+  const scheduleLogin = await call('POST', '/auth/login', undefined, { username, password });
+  const scheduleToken = scheduleLogin.accessToken;
+  const scheduledRuns = await call('POST', '/backup/schedule/run', scheduleToken, {});
   assert(Array.isArray(scheduledRuns) && scheduledRuns.length > 0, 'the schedule run answered with nothing');
   const scheduledRun = scheduledRuns[0];
   assert.equal(scheduledRun.status, 'SUCCESS', `the scheduled run ended ${scheduledRun.status}: ${scheduledRun.message ?? ''}`);
   const archiveName = scheduledRun.fileName;
   assert(archiveName && archiveName !== '-', 'the scheduled run recorded no file name');
-  const archiveCheck = await post(`/full-backup/${encodeURIComponent(archiveName)}/verify`, {});
+  const archiveCheck = await call('POST', `/full-backup/${encodeURIComponent(archiveName)}/verify`, scheduleToken, {});
   assert(archiveCheck?.ok === true, 'the archive the schedule wrote did not pass verification');
   // A row the archive cannot hold, so the restore has to take it away again.
   const afterArchive = await party('customers', 'AFTERBK');
-  await call('POST', '/full-backup/restore', aAfter, { fileName: archiveName, confirm: true });
+  await call('POST', '/full-backup/restore', scheduleToken, { fileName: archiveName, confirm: true });
   const relogin = await call('POST', '/auth/login', undefined, { username, password });
   const restored = relogin.accessToken;
   const restoredCustomers = rows(await call('GET', '/parties/customers?pageSize=200', restored));
