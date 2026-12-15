@@ -273,19 +273,36 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         FieldSpec('nameAr', 'الاسم (عربي)', maxLength: 200),
         FieldSpec('unit', l10n.unit, maxLength: 20),
         FieldSpec('barcode', openingArabic ? 'الباركود' : 'Barcode', maxLength: 60, nullWhenEmpty: isEdit),
+        // The description describes the item, so it sits with the item's own
+        // details instead of below the stock block, where it read as a note
+        // about the balance.
+        FieldSpec(
+          'notes',
+          l10n.description,
+          nullWhenEmpty: isEdit,
+          maxLength: 1000,
+          kind: FieldKind.multiline,
+          maxLines: 2,
+        ),
         if (canManageSalePrice)
           FieldSpec(
             'salePrice',
             l10n.salePrice,
             kind: FieldKind.decimal,
-            helper: suggested == null
-                ? null
-                : '${openingArabic ? 'السعر المقترح' : 'Suggested'}: '
+            helper: [
+              // An empty price is saved as "no price at all", not as a zero
+              // price. Saying so on the field is the difference between a
+              // shop leaving it blank on purpose and one leaving it blank by
+              // accident.
+              openingArabic ? 'فارغة = بدون سعر (مش صفر)' : 'Empty = no price (not zero)',
+              if (suggested != null)
+                '${openingArabic ? 'السعر المقترح' : 'Suggested'}: '
                     '${formatAmount(asString(suggested['suggestedPrice']))}'
                     ' · ${openingArabic ? 'الفرق' : 'Difference'}: '
                     '${formatAmount(asString(suggested['difference']))}'
                     ' · ${openingArabic ? 'الهامش الفعلي' : 'Actual margin'}: '
                     '${asString(suggested['actualMarginPercent']) ?? '—'}%',
+            ].join(' · '),
             section: openingArabic ? 'الأسعار والضريبة' : 'Prices and tax',
           ),
         if (canManagePurchasePrice)
@@ -293,6 +310,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             'purchasePrice',
             l10n.unitsBarcodesFieldPurchasePrice,
             kind: FieldKind.decimal,
+            helper: openingArabic ? 'فارغة = بدون سعر (مش صفر)' : 'Empty = no price (not zero)',
             section: canManageSalePrice ? null : (openingArabic ? 'الأسعار والضريبة' : 'Prices and tax'),
           ),
         FieldSpec(
@@ -351,6 +369,9 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               kind: FieldKind.decimal,
             ),
         ],
+        // How long the supplier takes is a stock question - it feeds the
+        // reorder suggestion - so it sits inside the stock block instead of
+        // hanging below it with no heading of its own.
         FieldSpec(
           'leadTimeDays',
           openingArabic ? 'مدة التوريد (أيام)' : 'Lead time (days)',
@@ -359,14 +380,6 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
           helper: openingArabic
               ? 'كام يوم بياخد المورد لحد ما الصنف يوصل، من 1 لـ 180. سيبها فاضية لو مش عارف: اقتراح إعادة الطلب هيستخدم مدة المورد، وبعدها الافتراضي من الإعدادات.'
               : 'How many days the supplier takes to deliver, 1 to 180. Leave it empty if you do not know: the reorder suggestion uses the supplier lead time, then the company default.',
-        ),
-        FieldSpec(
-          'notes',
-          l10n.description,
-          nullWhenEmpty: isEdit,
-          maxLength: 1000,
-          kind: FieldKind.multiline,
-          maxLines: 2,
         ),
       ],
       initial:
