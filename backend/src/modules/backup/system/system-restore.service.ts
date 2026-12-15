@@ -39,6 +39,8 @@ import {
   createScratchDatabase,
   databaseNameFrom,
   dropDatabaseIfExists,
+  dropSchemasBeforeRestore,
+  dumpSchemas,
   ensureDirectory,
   executeSql,
   findLicenceSnapshot,
@@ -411,9 +413,10 @@ export class SystemRestoreService implements OnModuleInit {
       journal = await this.journals.advance(journal, 'db-replacing');
 
       try {
-        await executeSql('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
+        const dropped = await dropSchemasBeforeRestore(await dumpSchemas(dumpPath));
+        this.logger.log(`Removed ${dropped.length} schema(s) the archive will recreate: ${dropped.join(', ') || 'none'}`);
       } catch (error) {
-        this.logger.warn(`Could not drop the public schema: ${(error as Error).message}`);
+        this.logger.warn(`Could not clear the schemas the archive recreates: ${(error as Error).message}`);
       }
       this.injectFailure('after-schema');
       await pgRestoreInto(databaseName, dumpPath);
@@ -704,7 +707,7 @@ export class SystemRestoreService implements OnModuleInit {
       const dumpPath = join(workDir, ARCHIVE_PATHS.databaseDump);
 
       // The database first: without it nothing else matters.
-      await executeSql('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
+      await dropSchemasBeforeRestore(await dumpSchemas(dumpPath));
       await pgRestoreInto(databaseNameFrom(), dumpPath);
       await this.reconnectPrisma();
 

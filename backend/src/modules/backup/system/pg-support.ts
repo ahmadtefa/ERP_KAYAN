@@ -623,6 +623,89 @@ export async function dumpEntries(dumpPath: string): Promise<number> {
     .filter((line) => line.length > 0 && !line.startsWith(';')).length;
 }
 
+/// The schemas an archive says it will create, in the order the archive names
+/// them. `pg_restore --list` prints one line per object and a schema line
+/// carries the type word SCHEMA, followed by the owner.
+export function parseDumpSchemas(listing: string): string[] {
+  const names: string[] = [];
+  for (const line of listing.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith(';')) continue;
+    const match = /^\d+;\s+\d+\s+\d+\s+SCHEMA\s+-\s+(.*)$/.exec(trimmed);
+    if (!match) continue;
+    const name = schemaNameFromEntry(match[1].trim());
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+/// A schema name from one `pg_restore --list` schema entry: the quoted name
+/// when PostgreSQL quoted it, else everything before the trailing owner.
+function schemaNameFromEntry(rest: string): string {
+  if (rest.startsWith('"')) {
+    let name = '';
+    for (let index = 1; index < rest.length; index += 1) {
+      const character = rest[index];
+      if (character === '"') {
+        if (rest[index + 1] === '"') { name += '"'; index += 1; continue; }
+        return name;
+      }
+      name += character;
+    }
+    return name;
+  }
+  const ownerAt = rest.lastIndexOf(' ');
+  return ownerAt === -1 ? rest : rest.slice(0, ownerAt).trim();
+}
+
+/// Schemas a restore must never drop: PostgreSQL's own, and the restore
+/// control schema, which the archive does not carry and the guard reads.
+const PROTECTED_SCHEMAS = new Set(['pg_catalog', 'information_schema', 'pg_toast', 'kayan_restore_control']);
+
+function isProtectedSchema(name: string): boolean {
+  return PROTECTED_SCHEMAS.has(name) || name.startsWith('pg_temp_') || name.startsWith('pg_toast_temp_');
+}
+
+/// The schemas to remove before restoring `schemas`, de-duplicated and without
+/// the protected ones. Empty names are refused rather than quoted.
+export function schemasToDropBeforeRestore(schemas: string[]): string[] {
+  const seen = new Set<string>();
+  const drop: string[] = [];
+  for (const name of schemas) {
+    if (!name || isProtectedSchema(name) || seen.has(name)) continue;
+    seen.add(name);
+    drop.push(name);
+  }
+  return drop;
+}
+
+function quoteIdentifier(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+/// Drops the schemas the archive is about to create, so the archive recreates
+/// them. A restore replaces the whole database: anything left behind makes the
+/// archive's own `CREATE SCHEMA` collide, and `--exit-on-error` stops there.
+/// The public schema is always recreated, because a dump of a database whose
+/// public schema is the default one does not carry it.
+export async function dropSchemasBeforeRestore(schemas: string[]): Promise<string[]> {
+  const drop = schemasToDropBeforeRestore(schemas);
+  const statements = drop.map((name) => `DROP SCHEMA IF EXISTS ${quoteIdentifier(name)} CASCADE;`);
+  statements.push('CREATE SCHEMA IF NOT EXISTS public;');
+  await executeSql(statements.join(' '));
+  return drop;
+}
+
+/// The schemas the archive at `dumpPath` will create.
+export async function dumpSchemas(dumpPath: string): Promise<string[]> {
+  const tools = await findPgTools();
+  if (!tools.pgRestore) {
+    throw new Error('pg_restore was not found on this machine, so an archive cannot be read here.');
+  }
+  const listing = await runCapture(tools.pgRestore, ['--list', dumpPath], 5 * 60_000);
+  return parseDumpSchemas(listing);
+}
+
 /// Confirms a file starts with the custom-format magic bytes.
 export async function hasCustomMagic(path: string): Promise<boolean> {
   const handle = await open(path, 'r').catch(() => null);
