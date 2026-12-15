@@ -66,6 +66,17 @@ function Save-Diagnostics([string]$label) {
   if ($procs) { foreach ($p in $procs) { [void]$out.Add('process erp_kayan id ' + $p.Id) } } else { [void]$out.Add('process erp_kayan: not running') }
   $listening = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -ge 3000 -and $_.LocalPort -le 3020 }
   if ($listening) { foreach ($entry in $listening) { [void]$out.Add('listening on ' + $entry.LocalPort + ' pid ' + $entry.OwningProcess) } } else { [void]$out.Add('nothing listening on 3000-3020') }
+  # The program keeps its own logs in the profile, not in ProgramData: the
+  # backend's own output is what says why a start did not finish.
+  foreach ($profileRoot in @($env:APPDATA, $env:LOCALAPPDATA)) {
+    if (-not $profileRoot) { continue }
+    $profileLogs = Join-Path (Join-Path $profileRoot 'KAYAN-ERP') 'logs'
+    if (-not (Test-Path -LiteralPath $profileLogs)) { [void]$out.Add('no logs folder at ' + $profileLogs); continue }
+    foreach ($file in (Get-ChildItem -LiteralPath $profileLogs -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 6)) {
+      [void]$out.Add('-- ' + $file.FullName)
+      foreach ($line in (Get-Content -LiteralPath $file.FullName -Tail 80 -ErrorAction SilentlyContinue)) { [void]$out.Add('   ' + $line) }
+    }
+  }
   $logs = Join-Path $data 'logs'
   if (Test-Path -LiteralPath $logs) {
     foreach ($file in (Get-ChildItem -LiteralPath $logs -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 4)) {
