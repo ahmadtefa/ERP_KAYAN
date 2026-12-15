@@ -246,6 +246,14 @@ void main() {
       expect(option, findsWidgets, reason: 'the selector must list the add-on the key was made for');
       await tester.tap(option.last);
       await tester.pumpAndSettle();
+      // The selection has to be the one the key belongs to, not merely a tap
+      // that landed somewhere: the field shows what is selected, so it is read
+      // back instead of assumed.
+      final shown = find.descendant(
+        of: find.byType(DropdownButtonFormField<String>),
+        matching: find.textContaining('($_plugin)'),
+      );
+      expect(shown, findsWidgets, reason: 'the selector must now name the add-on the key was made for');
     });
 
     await phase('activate', () async {

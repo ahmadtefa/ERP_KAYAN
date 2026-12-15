@@ -359,11 +359,15 @@ try {
   assert.equal(scheduledRun.status, 'SUCCESS', `the scheduled run ended ${scheduledRun.status}: ${scheduledRun.message ?? ''}`);
   const archiveName = scheduledRun.fileName;
   assert(archiveName && archiveName !== '-', 'the scheduled run recorded no file name');
-  const archiveCheck = await call('POST', `/backup/full/${encodeURIComponent(archiveName)}/verify`, scheduleToken, {});
+  // The schedule writes a complete machine backup, and its routes are the
+  // complete-backup controller's (backup/complete), not the legacy pg_dump one.
+  const archiveCheck = await call('POST', `/backup/complete/${encodeURIComponent(archiveName)}/verify`, scheduleToken, {});
   assert(archiveCheck?.ok === true, 'the archive the schedule wrote did not pass verification');
   // A row the archive cannot hold, so the restore has to take it away again.
   const afterArchive = await party('customers', 'AFTERBK');
-  await call('POST', '/backup/full/restore', scheduleToken, { fileName: archiveName, confirm: true });
+  await call('POST', '/backup/complete/restore', scheduleToken, {
+    fileName: archiveName, confirm: true, confirmPhrase: 'RESTORE',
+  });
   const relogin = await call('POST', '/auth/login', undefined, { username, password, companyCode: companyACode });
   const restored = relogin.accessToken;
   const restoredCustomers = rows(await call('GET', '/parties/customers?pageSize=200', restored));
