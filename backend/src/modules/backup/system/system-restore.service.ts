@@ -46,6 +46,7 @@ import {
   listUserFiles,
   pgRestoreInto,
   removeIfExists,
+  scratchConnectionStringFor,
   uploadsDirectory,
   withPgClient,
 } from './pg-support';
@@ -991,7 +992,11 @@ export class SystemRestoreService implements OnModuleInit {
   }
 
   private async scratchTables(database: string): Promise<number> {
-    return withPgClient({ database }, async (client) => {
+    // The rehearsal database belongs to the restore-rehearsal account, so it is
+    // read back through that same account: the runtime login owns nothing there
+    // and would count zero tables in a database it cannot see.
+    const connectionString = await scratchConnectionStringFor(database);
+    return withPgClient({ connectionString }, async (client) => {
       const result = await client.query<{ count: string }>(
         `SELECT count(*)::text AS count FROM information_schema.tables WHERE table_schema = 'public'`,
       );

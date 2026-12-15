@@ -525,7 +525,7 @@ export async function verifyRestoredShape(
   });
 }
 
-async function scratchConnectionStringFor(database: string): Promise<string> {
+export async function scratchConnectionStringFor(database: string): Promise<string> {
   if (!selfCreatedScratchName(database)) {
     throw new Error('refusing to name a scratch database that');
   }
@@ -563,6 +563,21 @@ export async function pgDumpToFile(target: string, snapshot?: string): Promise<v
   );
 }
 
+/**
+ * The connection a restore into `database` has to use.
+ *
+ * A rehearsal database was created by the isolated restore-rehearsal account,
+ * so the archive is put back by that same account: the application login owns
+ * nothing there and PostgreSQL answers "permission denied for database". Any
+ * other database - the live one above all - keeps the runtime connection, so
+ * the rehearsal credential never reaches it.
+ */
+export async function restoreTargetConnection(database: string): Promise<string> {
+  return selfCreatedScratchName(database)
+    ? databaseUrlFor(database, await scratchAdminConnectionString())
+    : databaseUrlFor(database);
+}
+
 export async function pgRestoreInto(database: string, dumpPath: string): Promise<void> {
   const tools = await findPgTools();
   if (!tools.pgRestore) {
@@ -578,6 +593,7 @@ export async function pgRestoreInto(database: string, dumpPath: string): Promise
     ], timeout: 30 * 60_000, env: { ...process.env, ...connectionEnv() } });
     return;
   }
+  const target = await restoreTargetConnection(database);
   await runCapture(
     tools.pgRestore,
     [
@@ -585,7 +601,7 @@ export async function pgRestoreInto(database: string, dumpPath: string): Promise
       '--no-owner',
       '--no-privileges',
       '--no-password',
-      `--dbname=${cleanDatabaseUrl(databaseUrlFor(database))}`,
+      `--dbname=${cleanDatabaseUrl(target)}`,
       dumpPath,
     ],
     30 * 60_000,
