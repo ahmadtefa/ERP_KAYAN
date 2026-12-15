@@ -45,14 +45,18 @@ function Stop-Program {
   Start-Sleep -Seconds 3
 }
 function Find-Api {
-  for ($i = 0; $i -lt 60; $i++) {
-    foreach ($candidate in 3000..3010) {
+  # A first start on a fresh machine initialises the database and the shell
+  # before the API answers, so this waits minutes rather than seconds and looks
+  # at the whole range the program is known to use.
+  for ($i = 0; $i -lt 150; $i++) {
+    foreach ($candidate in 3000..3020) {
       try {
-        $status = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 2
+        $status = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 3
         if ($null -ne $status) { return $candidate }
       } catch { }
     }
-    Start-Sleep -Seconds 2
+    if ($i -eq 20) { Write-Host 'still waiting for the program to answer' }
+    Start-Sleep -Seconds 3
   }
   throw 'the installed program never answered on its local port'
 }
