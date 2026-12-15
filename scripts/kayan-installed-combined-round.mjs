@@ -364,7 +364,11 @@ try {
   const archiveCheck = await call('POST', `/backup/complete/${encodeURIComponent(archiveName)}/verify`, scheduleToken, {});
   assert(archiveCheck?.ok === true, 'the archive the schedule wrote did not pass verification');
   // A row the archive cannot hold, so the restore has to take it away again.
-  const afterArchive = await party('customers', 'AFTERBK');
+  // Written with the same fresh session: the earlier token died with the
+  // session table the restore replaced.
+  const afterArchive = await call('POST', '/parties/customers', scheduleToken, {
+    code: `AFTERBK-${stamp}`, nameEn: `After backup ${stamp}`, nameAr: `بعد النسخة ${stamp}`,
+  });
   await call('POST', '/backup/complete/restore', scheduleToken, {
     fileName: archiveName, confirm: true, confirmPhrase: 'RESTORE',
   });
