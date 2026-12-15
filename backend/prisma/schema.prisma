@@ -2104,6 +2104,11 @@ model SalesInvoice {
   companyId     String        @db.Uuid
   branchId      String        @db.Uuid
   invoiceNumber String
+
+  /// The key the creating request carried. A retry after a dropped connection
+  /// carries the same key and gets this invoice back instead of creating a
+  /// second one; a fresh invoice carries a fresh key.
+  idempotencyKey String? @db.VarChar(120)
   invoiceDate   DateTime      @db.Date
   dueDate       DateTime?     @db.Date
   /// The date goods were delivered or received; only the delivery-date payment
@@ -2215,6 +2220,7 @@ model SalesInvoice {
 
   @@unique([companyId, salesOrderId, orderConversionKey], map: "sales_invoice_order_conversion_key")
   @@unique([companyId, invoiceNumber])
+  @@unique([companyId, idempotencyKey], map: "sales_invoice_idempotency_key")
   @@unique([companyId, posDeviceId, clientKey], map: "sales_invoice_pos_client_key")
   @@index([companyId, invoiceDate])
   @@index([companyId, status])

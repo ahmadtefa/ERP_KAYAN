@@ -311,9 +311,37 @@ export class SalesInvoicesService {
     mayReadCost = true,
     stockView: { mayReadStock: boolean } = { mayReadStock: false },
   ) {
-    const created = await this.prisma.$transaction((tx) =>
-      this.createInTransaction(companyId, branchId, userId, dto, tx, orderUnits, { stockCheck: stockView }),
-    { maxWait: 10000, timeout: 30000 });
+    // A retry after a dropped connection carries the same key. Return the
+    // invoice that key already created instead of a second one: two drafts for
+    // one act of selling are worse than an error message.
+    const key = (dto.idempotencyKey ?? '').trim();
+    if (key) {
+      const already = await this.prisma.salesInvoice.findFirst({
+        where: { companyId, idempotencyKey: key, deletedAt: null },
+        select: { id: true },
+      });
+      if (already) return this.findOne(companyId, already.id, mayReadCost);
+    }
+
+    let created;
+    try {
+      created = await this.prisma.$transaction((tx) =>
+        this.createInTransaction(companyId, branchId, userId, dto, tx, orderUnits, { stockCheck: stockView }),
+      { maxWait: 10000, timeout: 30000 });
+    } catch (error) {
+      // Two retries at the same moment: the unique index lets exactly one of
+      // them create the invoice, and the other one answers with that invoice.
+      const isDuplicateKey =
+        error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+      if (key && isDuplicateKey) {
+        const winner = await this.prisma.salesInvoice.findFirst({
+          where: { companyId, idempotencyKey: key, deletedAt: null },
+          select: { id: true },
+        });
+        if (winner) return this.findOne(companyId, winner.id, mayReadCost);
+      }
+      throw error;
+    }
 
     await this.audit.record({
       companyId,
@@ -399,6 +427,7 @@ export class SalesInvoicesService {
           warehouseId: dto.warehouseId ?? null,
           companyId,
           branchId,
+          idempotencyKey: (dto.idempotencyKey ?? '').trim() || null,
           invoiceNumber,
           invoiceDate: new Date(dto.invoiceDate),
           // The due date is what the ageing report counts from. If the person

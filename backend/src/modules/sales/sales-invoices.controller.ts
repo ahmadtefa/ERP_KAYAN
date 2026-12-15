@@ -1,6 +1,6 @@
 import { WarehouseService } from '../../common/warehouse/warehouse.service';
 import { branchReadScope } from '../../common/auth/branch-read-scope';
-import { Body, Controller, Delete, Get, NotFoundException, Optional, Param, Post, Put, Query, ForbiddenException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, NotFoundException, Optional, Param, Post, Put, Query, ForbiddenException } from '@nestjs/common';
 import {
   AuthUser,
   CurrentUser,
@@ -50,7 +50,16 @@ export class SalesInvoicesController {
 
   @Post()
   @RequirePermissions('sales.invoices.create')
-  async create(@CurrentUser() user: AuthUser, @Body() dto: CreateSalesInvoiceDto) {
+  async create(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CreateSalesInvoiceDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    // The header key is folded into the body so the service sees one request
+    // object; a retry after a dropped connection returns the same invoice.
+    if (idempotencyKey?.trim() && dto.idempotencyKey === undefined) {
+      dto.idempotencyKey = idempotencyKey.trim();
+    }
     await this.warehouses?.assertAccessForNewDocument(user, user.companyId, user.branchId, dto.warehouseId, 'issue', Boolean(dto.lines?.some((l: { itemId?: string }) => l.itemId)));
     return this.service.create(user.companyId, user.branchId, user.userId, dto, undefined, canReadCost(user), { mayReadStock: user.isSuperAdmin || (user.permissions ?? []).includes('inventory.stock.read') }).then((result) => this.redact(user, result));
   }

@@ -83,6 +83,11 @@ export class CreateSalesInvoiceDto {
   /// in between and the edit is refused instead of silently overwriting their work.
   @IsOptional() @IsString() @MaxLength(40) expectedUpdatedAt?: string;
 
+  /// The key this creation carries. A retry after a dropped connection sends
+  /// the same key and gets the invoice it already created, instead of a second
+  /// one. A new invoice always carries a new key.
+  @IsOptional() @IsString() @MaxLength(120) idempotencyKey?: string;
+
   /// The warehouse the goods leave. Omit to use the branch's default.
   @IsOptional() @IsUUID() warehouseId?: string;
 
