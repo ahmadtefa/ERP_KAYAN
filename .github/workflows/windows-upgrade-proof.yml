@@ -1,0 +1,61 @@
+name: Windows upgrade proof (older delivered Setup to the current one)
+
+# Installs a delivered Setup, writes test data through its own API, installs the
+# current Setup over the same installation, and requires the data, the licence
+# and a real restore to survive. Nothing is published.
+on:
+  workflow_dispatch:
+    inputs:
+      old_run_id:
+        description: 'Run that holds the older kayan-setup artifact'
+        required: true
+        type: string
+      old_sha:
+        description: 'Full sha of the older build'
+        required: true
+        type: string
+      new_run_id:
+        description: 'Run that holds the current kayan-setup artifact'
+        required: true
+        type: string
+      new_sha:
+        description: 'Full sha of the current build'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the older Setup
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-setup-${{ inputs.old_sha }}
+          run-id: ${{ inputs.old_run_id }}
+          github-token: ${{ github.token }}
+          path: old
+      - name: Download the current Setup
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-setup-${{ inputs.new_sha }}
+          run-id: ${{ inputs.new_run_id }}
+          github-token: ${{ github.token }}
+          path: new
+      - name: Prove the upgrade keeps the data, the licence and a working restore
+        shell: pwsh
+        run: |
+          $old = @(Get-ChildItem -LiteralPath 'old' -Filter '*.exe' -File)[0].FullName
+          $new = @(Get-ChildItem -LiteralPath 'new' -Filter '*.exe' -File)[0].FullName
+          Write-Host "old: $old"
+          Write-Host "new: $new"
+          ./scripts/windows-upgrade-proof.ps1 -OldSetup $old -NewSetup $new -OutDir 'build/upgrade-proof'
+      - name: Upload the upgrade proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-upgrade-proof-${{ inputs.new_sha }}
+          path: build/upgrade-proof/
