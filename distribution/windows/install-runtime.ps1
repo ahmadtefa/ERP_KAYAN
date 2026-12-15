@@ -1302,6 +1302,18 @@ if (-not $clusterExists) {
   }
 }
 
+# A brand-new installation takes the branch above and never reaches the
+# provisioning inside it, so the isolated restore-rehearsal account would be
+# missing on exactly the machine a shop gets. It is provisioned here for that
+# path: the runtime account keeps its least-privilege login, and this separate
+# account is the only one that may create a scratch database for a rehearsal.
+if (-not $clusterExists) {
+  Set-Stage 'configuring the isolated restore-rehearsal account'
+  Set-RestoreAdministrator -Values $settings -PostgresPassword $dbPassword
+  Save-UserSettings $settings
+  Write-RuntimeMarker 'KAYAN-RESTORE-REHEARSAL-READY'
+}
+
 # A computer that already has its database takes the upgrade path above and
 # never rewrites the settings, so the worker count is written here as well.
 # Only when the file does not already name one: a value the operator set by

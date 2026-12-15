@@ -530,6 +530,26 @@ try {
     Record 'the program reports its licence state' $false $_.Exception.Message
   }
 
+  # The customer's own restore path needs the isolated rehearsal account: without
+  # it the program refuses a complete restore with FULL_RESTORE_UNAVAILABLE. A
+  # fresh installation used to skip that provisioning, so this is checked on the
+  # installed machine rather than assumed from the script's text.
+  $restoreAdminFile = ''
+  $runtimeUrl = ''
+  try {
+    foreach ($line in Get-Content (Join-Path $data 'kayan.env')) {
+      if ($line -match '^KAYAN_RESTORE_ADMIN_FILE=(.+)$') { $restoreAdminFile = $Matches[1].Trim().Trim('"') }
+      if ($line -match '^DATABASE_URL=(.+)$') { $runtimeUrl = $Matches[1].Trim().Trim('"') }
+    }
+  } catch { Write-Host "the runtime settings could not be read: $($_.Exception.Message)" }
+  $restoreAdminUrl = ''
+  if ($restoreAdminFile -and (Test-Path -LiteralPath $restoreAdminFile)) {
+    try { $restoreAdminUrl = (Get-Content -LiteralPath $restoreAdminFile -Raw).Trim() } catch { Write-Host "the rehearsal credential could not be read: $($_.Exception.Message)" }
+  }
+  $rehearsalRolePresent = [bool]($restoreAdminUrl -match '^postgresql://kayan_restore_admin:')
+  $runtimeIsApplicationRole = [bool]($runtimeUrl -and ($runtimeUrl -notmatch 'kayan_restore_admin'))
+  Record 'a fresh installation provisions the isolated restore-rehearsal account' ($rehearsalRolePresent -and $runtimeIsApplicationRole) ("settings name the credential file: $([bool]$restoreAdminFile); rehearsal role present: $rehearsalRolePresent; the runtime login stays the application role: $runtimeIsApplicationRole")
+
   if ($licenceStopped) {
     RecordBlocked 'the home screen figures can be read back' 'the program stops business work until a licence is applied, and this machine has none'
     RecordBlocked 'the add-on is installed from the program screen' 'the add-on install call is refused while the licence stops work'
