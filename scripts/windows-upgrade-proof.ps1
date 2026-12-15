@@ -114,18 +114,21 @@ function Start-DatabaseService {
 function Find-Api {
   # A first start on a fresh machine initialises the database and the shell
   # before the API answers, so this waits minutes rather than seconds and looks
-  # at the whole range the program is known to use.
-  for ($i = 0; $i -lt 150; $i++) {
+  # at the whole range the program is known to use. The deadline is wall clock,
+  # so a machine where every port refuses cannot stretch the wait.
+  $deadline = (Get-Date).AddMinutes(12)
+  $last = ''
+  while ((Get-Date) -lt $deadline) {
     foreach ($candidate in 3000..3020) {
       try {
-        $status = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 3
+        $status = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 2
         if ($null -ne $status) { return $candidate }
-      } catch { }
+      } catch { $last = $_.Exception.Message }
     }
-    if ($i -eq 20) { Write-Host 'still waiting for the program to answer' }
+    if (-not $script:announcedWait) { Write-Host 'still waiting for the program to answer'; $script:announcedWait = $true }
     Start-Sleep -Seconds 3
   }
-  throw 'the installed program never answered on its local port'
+  throw "the installed program never answered on its local port within 12 minutes (last error: $last)"
 }
 function Login([string]$base, [string]$companyCode = '') {
   $body = @{ username = 'admin'; password = 'Shop@12345' }
