@@ -186,7 +186,7 @@ export class ReconciliationCenterService {
       const movementGap = stockValue.minus(movementValue);
       const matched = difference.isZero() && movementGap.isZero();
       const cause = matched
-        ? { postings: [], movements: [] }
+        ? { postings: [], movements: [], mismatches: [] }
         : await this.inventoryCause(companyId, account.id, asOf, branchId);
       // Which item carries the gap. A figure alone sends a person hunting
       // through a year of movements; the item and its two figures do not.
@@ -208,6 +208,7 @@ export class ReconciliationCenterService {
               cause.postings,
               cause.movements,
               itemGaps,
+              cause.mismatches,
             ),
         details: {
           controlCode: account.code,
@@ -258,6 +259,7 @@ export class ReconciliationCenterService {
   ): Promise<{
     postings: Array<{ entryNumber: string; amount: string }>;
     movements: Array<{ reference: string; amount: string }>;
+    mismatches: Array<{ reference: string; moved: string; posted: string }>;
   }> {
     const asOfDate = new Date(`${asOf}T23:59:59.999Z`);
     const postings = await this.prisma.$queryRaw<
@@ -297,6 +299,33 @@ export class ReconciliationCenterService {
       HAVING SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END) <> 0
        ORDER BY ABS(SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END)) DESC
        LIMIT 5`);
+    // A document can be present on both sides and still disagree: the entry
+    // moved one figure and the movements moved another. Pairing by source is
+    // what catches that, and the pair is what a person has to look at.
+    const mismatches = await this.prisma.$queryRaw<
+      Array<{ reference: string | null; moved: Prisma.Decimal; posted: Prisma.Decimal }>
+    >(Prisma.sql`
+      SELECT COALESCE(m."referenceNumber", m."referenceType") AS reference,
+             SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END) AS moved,
+             COALESCE(p.amount, 0) AS posted
+        FROM stock_movements m
+        LEFT JOIN (
+          SELECT e."sourceId" AS source_id, SUM(l.debit - l.credit) AS amount
+            FROM journal_lines l
+            JOIN journal_entries e ON e.id = l."journalEntryId"
+           WHERE e."companyId" = ${companyId}::uuid
+             AND e.status IN ('POSTED', 'REVERSED')
+             AND e."entryDate" <= ${asOfDate}::timestamp
+             AND l."accountId" = ${accountId}::uuid
+           GROUP BY e."sourceId"
+        ) p ON p.source_id = m."referenceId"
+       WHERE m."companyId" = ${companyId}::uuid
+         AND m."movementDate" <= ${asOfDate}::date
+         ${branchId ? Prisma.sql`AND m."branchId" = ${branchId}::uuid` : Prisma.sql``}
+       GROUP BY m."referenceId", COALESCE(m."referenceNumber", m."referenceType"), p.amount
+      HAVING SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END) <> COALESCE(p.amount, 0)
+       ORDER BY ABS(SUM(CASE WHEN m.direction = 'IN' THEN m."totalCost" ELSE -m."totalCost" END) - COALESCE(p.amount, 0)) DESC
+       LIMIT 5`);
     return {
       postings: postings.map((row) => ({
         entryNumber: row.entryNumber,
@@ -305,6 +334,11 @@ export class ReconciliationCenterService {
       movements: movements.map((row) => ({
         reference: row.reference ?? '—',
         amount: money(new Prisma.Decimal(row.amount)),
+      })),
+      mismatches: mismatches.map((row) => ({
+        reference: row.reference ?? '—',
+        moved: money(new Prisma.Decimal(row.moved)),
+        posted: money(new Prisma.Decimal(row.posted)),
       })),
     };
   }
@@ -367,6 +401,7 @@ export class ReconciliationCenterService {
     postings: Array<{ entryNumber: string; amount: string }>,
     movements: Array<{ reference: string; amount: string }>,
     itemGaps: Array<{ code: string; balance: string; movements: string }> = [],
+    mismatches: Array<{ reference: string; moved: string; posted: string }> = [],
   ): string {
     const parts: string[] = [];
     if (!isZero(difference)) {
@@ -391,6 +426,12 @@ export class ReconciliationCenterService {
     }
     if (postings.length === 0 && movements.length === 0) {
       parts.push('كل قيد له حركة وكل حركة لها قيد، فالفرق في قيمة الحركة نفسها لا في وجودها');
+    }
+    if (mismatches.length > 0) {
+      const named = mismatches
+        .map((row) => `${row.reference} (الحركة ${row.moved}، القيد ${row.posted})`)
+        .join('، ');
+      parts.push(`مستندات حركتها وقيدها مختلفين: ${named}`);
     }
     if (itemGaps.length > 0) {
       const named = itemGaps
