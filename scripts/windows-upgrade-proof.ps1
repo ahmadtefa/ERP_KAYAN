@@ -45,77 +45,51 @@ function Stop-Program {
   Start-Sleep -Seconds 3
 }
 function Save-Diagnostics([string]$label) {
-  # The program's own logs and the machine's state, so a start that never
-  # answers says where it stopped instead of only that it stopped.
-  $lines = New-Object System.Collections.ArrayList
-  [void]$lines.Add("== diagnostics: $label at $((Get-Date).ToUniversalTime().ToString('o'))")
+  # What the machine looked like when the program did not answer, so the next
+  # run says where it stopped instead of only that it stopped.
+  $out = New-Object System.Collections.ArrayList
+  $stamp = (Get-Date).ToUniversalTime().ToString('o')
+  [void]$out.Add('== diagnostics ' + $label + ' at ' + $stamp)
   $envFile = Join-Path $data 'kayan.env'
-  [void]$lines.Add("settings file present: $(Test-Path -LiteralPath $envFile) at $envFile")
-  foreach ($name in @('kayan.env')) {
-    $path = Join-Path $data $name
-    if (Test-Path -LiteralPath $path) {
-      $keys = Get-Content -LiteralPath $path | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { ($_ -split '=')[0] }
-      [void]$lines.Add("settings keys: $($keys -join ', ')")
-    }
+  [void]$out.Add('settings file present: ' + (Test-Path -LiteralPath $envFile))
+  if (Test-Path -LiteralPath $envFile) {
+    $keys = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { ($_ -split '=')[0] }
+    [void]$out.Add('settings keys: ' + ($keys -join ', '))
   }
   $resultFile = Join-Path $data 'installer-result.txt'
   if (Test-Path -LiteralPath $resultFile) {
-    [void]$lines.Add('installer-result.txt: ' + (Get-Content -LiteralPath $resultFile -Raw).Trim())
+    [void]$out.Add('installer-result: ' + ((Get-Content -LiteralPath $resultFile -Raw) -replace '\s+', ' '))
   }
-  try {
-    $services = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Kayan|postgres' -or $_.DisplayName -match 'Kayan|PostgreSQL' }
-    foreach ($service in $services) { [void]$lines.Add("service $($service.Name): $($service.Status)") }
-    if (-not $services) { [void]$lines.Add('services matching Kayan/PostgreSQL: none') }
-  } catch { [void]$lines.Add("services could not be read: $($_.Exception.Message)") }
-  try {
-    $processes = Get-Process -Name 'erp_kayan' -ErrorAction SilentlyContinue
-    if ($processes) { foreach ($p in $processes) { [void]$lines.Add("process erp_kayan: id $($p.Id), started $($p.StartTime.ToUniversalTime().ToString('o'))") } }
-    else { [void]$lines.Add('process erp_kayan: not running') }
-  } catch { [void]$lines.Add("processes could not be read: $($_.Exception.Message)") }
-  try {
-    $listening = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -ge 3000 -and $_.LocalPort -le 3020 }
-    if ($listening) { foreach ($entry in $listening) { [void]$lines.Add("listening on $($entry.LocalAddress):$($entry.LocalPort) pid $($entry.OwningProcess)") } }
-    else { [void]$lines.Add('nothing listening on 3000-3020') }
-  } catch { [void]$lines.Add("ports could not be read: $($_.Exception.Message)") }
-  try {
-    $logs = Join-Path $data 'logs'
-    if (Test-Path -LiteralPath $logs) {
-      foreach ($file in (Get-ChildItem -LiteralPath $logs -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 6)) {
-        [void]$lines.Add("-- $($file.Name) (last written $($file.LastWriteTime.ToUniversalTime().ToString('o')))")
-        foreach ($line in (Get-Content -LiteralPath $file.FullName -Tail 60 -ErrorAction SilentlyContinue)) { [void]$lines.Add("   $line") }
-      }
-    } else { [void]$lines.Add("no logs folder at $logs") }
-  } catch { [void]$lines.Add("logs could not be read: $($_.Exception.Message)") }
-  try {
-    $pgLogs = Join-Path $data 'pg'
-    if (Test-Path -LiteralPath $pgLogs) {
-      foreach ($file in (Get-ChildItem -LiteralPath $pgLogs -File -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 2)) {
-        [void]$lines.Add("-- $($file.Name)")
-        foreach ($line in (Get-Content -LiteralPath $file.FullName -Tail 40 -ErrorAction SilentlyContinue)) { [void]$lines.Add("   $line") }
-      }
+  $services = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Kayan|postgres' }
+  if ($services) { foreach ($s in $services) { [void]$out.Add('service ' + $s.Name + ': ' + $s.Status) } } else { [void]$out.Add('services matching Kayan/PostgreSQL: none') }
+  $procs = Get-Process -Name 'erp_kayan' -ErrorAction SilentlyContinue
+  if ($procs) { foreach ($p in $procs) { [void]$out.Add('process erp_kayan id ' + $p.Id) } } else { [void]$out.Add('process erp_kayan: not running') }
+  $listening = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -ge 3000 -and $_.LocalPort -le 3020 }
+  if ($listening) { foreach ($entry in $listening) { [void]$out.Add('listening on ' + $entry.LocalPort + ' pid ' + $entry.OwningProcess) } } else { [void]$out.Add('nothing listening on 3000-3020') }
+  $logs = Join-Path $data 'logs'
+  if (Test-Path -LiteralPath $logs) {
+    foreach ($file in (Get-ChildItem -LiteralPath $logs -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 4)) {
+      [void]$out.Add('-- ' + $file.Name)
+      foreach ($line in (Get-Content -LiteralPath $file.FullName -Tail 50 -ErrorAction SilentlyContinue)) { [void]$out.Add('   ' + $line) }
     }
-  } catch { }
-  Set-Content -LiteralPath (Join-Path $OutDir ("diagnostics-" + ($label -replace '[^A-Za-z0-9-]', '-') + '.txt")) -Value $lines -Encoding utf8
-  Write-Host ("diagnostics written for: " + $label)
+  } else { [void]$out.Add('no logs folder at ' + $logs) }
+  $target = Join-Path $OutDir ('diagnostics-' + $label + '.txt')
+  Set-Content -LiteralPath $target -Value $out -Encoding utf8
+  Write-Host ('diagnostics written to ' + $target)
 }
 
 function Start-DatabaseService {
-  # The program's shell only starts its server once PostgreSQL answers, so the
-  # proof starts the service the installation registered instead of waiting on
-  # a program that is still on its first screen.
-  try {
-    $service = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Kayan' -and $_.Name -match 'Postgre' } | Select-Object -First 1
-    if (-not $service) { return 'no Kayan PostgreSQL service was registered' }
-    if ($service.Status -ne 'Running') { Start-Service -Name $service.Name; Start-Sleep -Seconds 3 }
-    return "service $($service.Name) is $((Get-Service -Name $service.Name).Status)"
-  } catch { return "the database service could not be started: $($_.Exception.Message)" }
+  # The shell only starts its server once PostgreSQL answers.
+  $service = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Kayan' -and $_.Name -match 'Postgre' } | Select-Object -First 1
+  if (-not $service) { return 'no Kayan PostgreSQL service was registered' }
+  if ($service.Status -ne 'Running') { Start-Service -Name $service.Name; Start-Sleep -Seconds 3 }
+  return 'service ' + $service.Name + ' is ' + (Get-Service -Name $service.Name).Status
 }
 
 function Find-Api {
   # A first start on a fresh machine initialises the database and the shell
   # before the API answers, so this waits minutes rather than seconds and looks
-  # at the whole range the program is known to use. The deadline is wall clock,
-  # so a machine where every port refuses cannot stretch the wait.
+  # at the whole range the program is known to use.
   $deadline = (Get-Date).AddMinutes(12)
   $last = ''
   while ((Get-Date) -lt $deadline) {
@@ -128,7 +102,7 @@ function Find-Api {
     if (-not $script:announcedWait) { Write-Host 'still waiting for the program to answer'; $script:announcedWait = $true }
     Start-Sleep -Seconds 3
   }
-  throw "the installed program never answered on its local port within 12 minutes (last error: $last)"
+  throw ('the installed program never answered on its local port within 12 minutes (last error: ' + $last + ')')
 }
 function Login([string]$base, [string]$companyCode = '') {
   $body = @{ username = 'admin'; password = 'Shop@12345' }
@@ -151,12 +125,7 @@ try {
   Record 'the older Setup installs' $true "installed at $root"
   Record 'the older installation registered its database service' $true (Start-DatabaseService)
   Start-Program
-  try {
-    $port = Find-Api
-  } catch {
-    Save-Diagnostics 'old-program-never-answered'
-    throw
-  }
+  try { $port = Find-Api } catch { Save-Diagnostics 'old-program-never-answered'; throw }
   $base = "http://127.0.0.1:$port"
 
   Stage 'creating a company on the older build'
@@ -190,12 +159,7 @@ try {
   Record 'the current Setup installs over the older installation' $true 'same installation folder'
   Record 'the upgraded installation registered its database service' $true (Start-DatabaseService)
   Start-Program
-  try {
-    $port = Find-Api
-  } catch {
-    Save-Diagnostics 'upgraded-program-never-answered'
-    throw
-  }
+  try { $port = Find-Api } catch { Save-Diagnostics 'upgraded-program-never-answered'; throw }
   $base = "http://127.0.0.1:$port"
   $token = Login $base $companyCode
   Record 'the upgraded build accepts a sign-in to the same company' ($null -ne $token) "company $companyCode"
