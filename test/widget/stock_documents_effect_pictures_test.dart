@@ -160,19 +160,33 @@ Future<void> _scan(WidgetTester tester, String code) async {
   await tester.pumpAndSettle();
 }
 
+/// Picks the second store in the open dialog's last store dropdown, so a
+/// transfer picture shows two different stores - which is what a transfer is.
+Future<void> _chooseSecondStore(WidgetTester tester, bool ar) async {
+  await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(ar ? 'المخزن الثاني' : 'Second store').last);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   for (final ar in [false, true]) {
     final tag = ar ? 'ar' : 'en';
 
     testWidgets('new stock document dialog, count, $tag', (tester) async {
       await _open(tester, ar: ar);
+      // Two different items: one line of milk and one of sugar. There is no
+      // total to print here, and the picture shows the summary not inventing
+      // one.
       await _scan(tester, '1111');
       await _scan(tester, '2222');
       await _shot(tester, 'stock-documents-create-$tag');
     });
   }
 
-  testWidgets('new stock document dialog, transfer, ar', (tester) async {
+  testWidgets('new stock document dialog, transfer between two stores, ar', (
+    tester,
+  ) async {
     await _open(tester, ar: true);
     await _scan(tester, '1111');
     // The kind changes what the document does; the strip has to follow it.
@@ -180,6 +194,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('تحويل').last);
     await tester.pumpAndSettle();
+    await _chooseSecondStore(tester, true);
     await _shot(tester, 'stock-documents-transfer-ar');
   });
 }

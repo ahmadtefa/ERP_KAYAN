@@ -68,6 +68,31 @@ class _StoresApi extends _EmptyApi {
     }
     return const [];
   }
+
+  @override
+  Future<Map<String, dynamic>> getObject(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    if (path.contains('by-barcode')) {
+      final code = Uri.decodeComponent(path.split('/').last);
+      final milk = code.startsWith('1');
+      return {
+        'item': {
+          'id': milk ? 'it-1' : 'it-2',
+          'code': milk ? 'MILK-1L' : 'SUGAR-1K',
+          'nameEn': milk ? 'Milk 1L' : 'Sugar 1kg',
+          'nameAr': milk ? 'حليب ١ لتر' : 'سكر ١ كجم',
+          'unit': 'piece',
+          'isStockTracked': true,
+        },
+        'unit': 'piece',
+        'matched': 'item',
+        'factor': '1',
+      };
+    }
+    return const {'items': <Object>[], 'total': 0};
+  }
 }
 
 void main() {
@@ -144,6 +169,10 @@ void main() {
       find.descendant(of: effect, matching: find.textContaining('0 line(s)')),
       findsOneWidget,
     );
+    expect(
+      find.descendant(of: effect, matching: find.textContaining('total')),
+      findsNothing,
+    );
 
     // Changing the kind changes what the document will do, in the same place.
     await tester.tap(find.text('Count').last);
@@ -161,5 +190,44 @@ void main() {
     expect(find.byKey(const ValueKey('stock-document-barcode')), findsOneWidget);
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a total appears only when the lines count the same thing', (tester) async {
+    tester.view.physicalSize = const Size(1400, 950);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(_StoresApi()),
+          currentUserProvider.overrideWithValue(_user),
+        ],
+        child: const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: StockDocumentsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New document').first);
+    await tester.pumpAndSettle();
+
+    final effect = find.byKey(const ValueKey('stock-document-effect'));
+    // One line, then a second line of a different item: no total is printed,
+    // because the two figures count different things.
+    await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')), '1111');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')), '2222');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: effect, matching: find.textContaining('2 line(s)')), findsOneWidget);
+    expect(find.descendant(of: effect, matching: find.textContaining('total')), findsNothing);
   });
 }

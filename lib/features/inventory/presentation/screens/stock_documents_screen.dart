@@ -1799,9 +1799,13 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                               child: TextField(
                                                 controller: line.quantity,
                                                 onChanged: (_) {
-                                                  if (errors.remove('line.$index') != null) {
-                                                    setDialogState(() {});
-                                                  }
+                                                  // The reason under the field goes
+                                                  // as soon as the quantity is edited,
+                                                  // and the summary below follows the
+                                                  // figure: a total that lags behind
+                                                  // the typing is worse than none.
+                                                  errors.remove('line.$index');
+                                                  setDialogState(() {});
                                                 },
                                                 inputFormatters: const [WesternDigitsFormatter()],
                                                 keyboardType: const TextInputType.numberWithOptions(
@@ -1838,8 +1842,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                     // movement says the figure is
                                                     // an estimate.
                                                     helperText: _arabic
-                                                        ? 'فارغة = سعر الكتالوج (تكلفة تقديرية)'
-                                                        : 'Empty = catalogue price (estimated)',
+                                                        ? 'فارغة = التكلفة المعروفة للصنف، وسعر الكتالوج لو مفيش (تقديرية)'
+                                                        : "Empty = the item's known cost, or the catalogue price when none is known (estimated)",
                                                     helperMaxLines: 2,
                                                     isDense: true,
                                                     border: const OutlineInputBorder(),
@@ -1867,8 +1871,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                       _EffectSummary(
                         arabic: _arabic,
                         kind: kind,
-                        lineCount: lines.length,
-                        totalQuantity: _totalQuantity(lines),
+                        totals: _totalsOf(lines),
                       ),
                     ],
                   ),
@@ -1910,16 +1913,29 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
     }
   }
 
-  /// What the lines add up to, for the summary that says what posting will do.
-  /// A line whose quantity is blank or unreadable is left out rather than
-  /// counted as zero: the summary describes the document as typed so far.
-  static Decimal _totalQuantity(List<_DraftLine> lines) {
+  /// What the lines add up to - but only when adding them up means something.
+  ///
+  /// Two kilos of sugar and one litre of milk have no total: the figures count
+  /// different things, and a sum of them would be a number nobody can use. So a
+  /// total is offered only when every line is the same item in the same unit,
+  /// which is the case a count or a shelf adjustment actually has. Otherwise
+  /// the summary names the number of lines and says nothing it cannot support.
+  static _LineTotals _totalsOf(List<_DraftLine> lines) {
+    if (lines.length < 2) return _LineTotals(lines.length, null, null);
+    final first = lines.first;
+    final unit = first.unitName ?? first.baseUnit;
+    final alike = lines.every(
+      (line) => line.itemId == first.itemId && (line.unitName ?? line.baseUnit) == unit,
+    );
+    if (!alike) return _LineTotals(lines.length, null, null);
     var total = Decimal.zero;
     for (final line in lines) {
       final parsed = Decimal.tryParse(line.quantity.text.trim());
-      if (parsed != null) total += parsed;
+      // An unreadable quantity is not zero: the total waits until it is typed.
+      if (parsed == null) return _LineTotals(lines.length, null, null);
+      total += parsed;
     }
-    return total;
+    return _LineTotals(lines.length, total, unit);
   }
 
   List<Json> _visible(List<Json> rows) {
@@ -1949,25 +1965,38 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
 /// document actually changes. This strip answers both with the figures that are
 /// typed right now, so the choice is made on the document in front of them and
 /// not on a general sentence that reads the same for a count and a transfer.
+/// How many lines there are, and their total only when the lines are alike.
+class _LineTotals {
+  const _LineTotals(this.count, this.total, this.unit);
+
+  final int count;
+
+  /// Null when the lines count different things, so no honest total exists.
+  final Decimal? total;
+  final String? unit;
+}
+
 class _EffectSummary extends StatelessWidget {
   const _EffectSummary({
     required this.arabic,
     required this.kind,
-    required this.lineCount,
-    required this.totalQuantity,
+    required this.totals,
   });
 
   final bool arabic;
   final String kind;
-  final int lineCount;
-  final Decimal totalQuantity;
+  final _LineTotals totals;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final counts = arabic
-        ? '$lineCount سطر، إجمالي الكمية ${totalQuantity.toString()}'
-        : '$lineCount line(s), total quantity ${totalQuantity.toString()}';
+    final count = totals.count;
+    final total = totals.total;
+    final counts = total == null
+        ? (arabic ? '$count سطر' : '$count line(s)')
+        : (arabic
+              ? '$count سطر، إجمالي الكمية ${total.toString()} ${totals.unit ?? ''}'.trim()
+              : '$count line(s), total ${total.toString()} ${totals.unit ?? ''}'.trim());
     final effect = switch (kind) {
       'COUNT' => arabic
           ? 'الجرد بيضبط رصيد المخزن على الكمية المعدودة، والفرق هو اللي بيتسجل.'
@@ -1976,8 +2005,8 @@ class _EffectSummary extends StatelessWidget {
           ? 'التحويل بينقل الكمية من المخزن المحوِّل للمستلم؛ إجمالي الرصيد ما بيتغيرش.'
           : 'A transfer moves the quantity from the source store to the destination; the total balance does not change.',
       _ => arabic
-          ? 'التسوية بتغيّر رصيد المخزن وقيمته. تكلفة فاضية بتتحسب بسعر الكتالوج وبتتسجل كتكلفة تقديرية.'
-          : 'An adjustment changes the balance and its value. An empty cost is taken from the catalogue price and recorded as an estimate.',
+          ? 'التسوية بتغيّر رصيد المخزن وقيمته. لو سيبت التكلفة فاضية بتتقيّم بتكلفة الصنف المعروفة عند البرنامج، ولو مفيش أي تكلفة معروفة بيستخدم سعر الكتالوج ويسجلها تقديرية.'
+          : "An adjustment changes the balance and its value. With the cost left empty the movement is valued at the item's known cost; only when the books know none does the catalogue price stand in, and then it is recorded as an estimate.",
     };
     return Container(
       key: const ValueKey('stock-document-effect'),
