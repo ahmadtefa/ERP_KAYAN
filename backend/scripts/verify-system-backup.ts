@@ -26,8 +26,10 @@ import { join } from 'node:path';
 
 import { Client } from 'pg';
 
+import { BackupScheduleService } from '../src/modules/backup/backup-schedule.service';
 import { CompleteBackupService } from '../src/modules/backup/system/complete-backup.service';
 import { MaintenanceService } from '../src/common/maintenance/maintenance';
+import { PrismaService } from '../src/common/prisma/prisma.service';
 import { RestoreGateService } from '../src/modules/backup/system/restore-gate.service';
 import { RestoreJournalStore } from '../src/modules/backup/system/restore-journal';
 import { SystemRestoreService } from '../src/modules/backup/system/system-restore.service';
@@ -638,6 +640,95 @@ async function main(): Promise<void> {
         ),
       /not a complete KAYAN backup|not a KAYAN system backup|archive/i,
     );
+
+    // ────────────────────────────────── 9. the scheduled run (the real timer)
+    // The scheduled path is the one an installation actually relies on, so it is
+    // proved here with the real timer the service registers: the delay is read
+    // off the timer, its own callback is fired (no button is pressed), and the
+    // archive it leaves behind has to be a complete backup pg_restore can read.
+    // The timer is captured instead of waited on, so this proves the wiring and
+    // the work, not fifteen minutes of wall clock.
+    const schedulePrisma = new PrismaService();
+    try {
+      await schedulePrisma.backupRun.deleteMany({ where: { kind: 'SCHEDULED' } });
+      const settingsStub = {
+        get: async () => ({ backupIntervalHours: 1, backupRetentionCount: 2 }),
+      };
+      const destinationsStub = { get: async () => ({ path: null, startHour: 2 }) };
+      const restoreGuard = { assertNoRestoreRunning: async () => {} };
+      const schedule = new BackupScheduleService(
+        schedulePrisma as never,
+        restoreGuard as never,
+        settingsStub as never,
+        new MaintenanceService(),
+        backups,
+        destinationsStub as never,
+      );
+      const realSetInterval = global.setInterval;
+      let timerDelayMs = -1;
+      let timerCallback: (() => void) | null = null;
+      (global as unknown as { setInterval: unknown }).setInterval = ((
+        callback: () => void,
+        ms: number,
+      ) => {
+        timerDelayMs = ms;
+        timerCallback = callback;
+        return { unref: () => undefined };
+      }) as unknown;
+      try {
+        schedule.onModuleInit();
+      } finally {
+        (global as unknown as { setInterval: unknown }).setInterval = realSetInterval;
+      }
+      check(
+        'the schedule registers a timer that wakes every 15 minutes',
+        timerDelayMs === 15 * 60 * 1000 && timerCallback !== null,
+        `${timerDelayMs} ms`,
+      );
+      const fire = timerCallback as (() => void) | null;
+      fire?.();
+      const waitForRun = async (): Promise<number> => {
+        for (let attempt = 0; attempt < 150; attempt += 1) {
+          const count = await schedulePrisma.backupRun.count({ where: { kind: 'SCHEDULED' } });
+          if (count > 0) return count;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        return 0;
+      };
+      const firstCount = await waitForRun();
+      const scheduledRun = await schedulePrisma.backupRun.findFirst({
+        where: { kind: 'SCHEDULED' },
+        orderBy: { createdAt: 'desc' },
+        select: { status: true, fileName: true, sizeBytes: true },
+      });
+      check(
+        'the timer itself takes a backup: no button was pressed',
+        firstCount >= 1 && scheduledRun?.status === 'SUCCESS',
+        scheduledRun ? `${firstCount} run(s), ${scheduledRun.status} ${scheduledRun.fileName}` : 'no run was recorded',
+      );
+      const scheduledFile =
+        scheduledRun && scheduledRun.fileName !== '-' ? join(backupDir, scheduledRun.fileName) : '';
+      const scheduledVerify =
+        scheduledRun && scheduledRun.fileName !== '-'
+          ? await backups.verify(scheduledRun.fileName)
+          : null;
+      check(
+        'the scheduled archive is a complete backup pg_restore can read',
+        scheduledFile !== '' && existsSync(scheduledFile) && scheduledVerify?.ok === true,
+        scheduledRun ? `${scheduledRun.sizeBytes} bytes` : '',
+      );
+      fire?.();
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      const secondCount = await schedulePrisma.backupRun.count({ where: { kind: 'SCHEDULED' } });
+      check(
+        'a second tick straight after does not take another backup',
+        secondCount === firstCount,
+        `${firstCount} then ${secondCount} scheduled runs on record`,
+      );
+      schedule.onModuleDestroy();
+    } finally {
+      await schedulePrisma.$disconnect();
+    }
 
     // ───────────────────────────────────────────────────── 8. file integrity
     const digest = createHash('sha256').update(readFileSync(archivePath)).digest('hex');
