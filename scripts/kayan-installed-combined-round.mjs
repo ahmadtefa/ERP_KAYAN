@@ -319,6 +319,56 @@ try {
     if (batch.length < 200) break;
   }
   assert(listed >= 256, `the installed build lists ${listed} imported items, not 256`);
+  // Two things the customer does that the rest of this round did not cover:
+  // retrying a draft save must not leave two drafts, and the complete archive
+  // the schedule writes has to come back through the program's own restore
+  // endpoint - not a company JSON file, and not pg_restore by hand.
+  stage = 'a retried draft is not duplicated';
+  const idemKey = `installed-proof-${stamp}-draft`;
+  const draftBody = {
+    invoiceDate: today, warehouseId: wh.id, customerId: customer.id,
+    lines: [{ itemId: raw.id, quantity: '1', unitPrice: '10', taxRate: '0' }],
+  };
+  const sendDraft = async () => {
+    const res = await fetch(`${api.href.replace(/\/$/, '')}/sales/invoices`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(160_000),
+      headers: { Authorization: `Bearer ${aAfter}`, 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+      body: JSON.stringify(draftBody),
+    });
+    const data = await res.json().catch(() => null);
+    if (![200, 201].includes(res.status)) throw new Error(`draft save HTTP ${res.status}: ${data?.code ?? ''} ${String(data?.message ?? '').slice(0, 200)}`);
+    return data;
+  };
+  const firstDraft = await sendDraft();
+  const retriedDraft = await sendDraft();
+  assert.equal(retriedDraft.id, firstDraft.id, 'the retry answered with a different invoice');
+  const allSales = rows(await call('GET', '/sales/invoices?pageSize=200', aAfter));
+  const draftsWithThatId = allSales.filter((invoice) => invoice.id === firstDraft.id).length;
+  assert.equal(draftsWithThatId, 1, `the retry left ${draftsWithThatId} drafts with the same id`);
+  log('draft_retry_no_duplicate', { invoiceId: firstDraft.id, number: firstDraft.invoiceNumber ?? firstDraft.number, draftsWithThatId });
+
+  stage = 'the scheduled archive restored through the installed program';
+  const scheduledRuns = await post('/backup/schedule/run', {});
+  assert(Array.isArray(scheduledRuns) && scheduledRuns.length > 0, 'the schedule run answered with nothing');
+  const scheduledRun = scheduledRuns[0];
+  assert.equal(scheduledRun.status, 'SUCCESS', `the scheduled run ended ${scheduledRun.status}: ${scheduledRun.message ?? ''}`);
+  const archiveName = scheduledRun.fileName;
+  assert(archiveName && archiveName !== '-', 'the scheduled run recorded no file name');
+  const archiveCheck = await post(`/full-backup/${encodeURIComponent(archiveName)}/verify`, {});
+  assert(archiveCheck?.ok === true, 'the archive the schedule wrote did not pass verification');
+  // A row the archive cannot hold, so the restore has to take it away again.
+  const afterArchive = await party('customers', 'AFTERBK');
+  await call('POST', '/full-backup/restore', aAfter, { fileName: archiveName, confirm: true });
+  const relogin = await call('POST', '/auth/login', undefined, { username, password });
+  const restored = relogin.accessToken;
+  const restoredCustomers = rows(await call('GET', '/parties/customers?pageSize=200', restored));
+  assert(!restoredCustomers.some((row) => row.code === afterArchive.code), 'the restore kept a row the archive never had');
+  assert(restoredCustomers.some((row) => row.code === customer.code), 'the restore lost the customer the archive held');
+  log('scheduled_archive_restore', {
+    archive: archiveName, sizeBytes: scheduledRun.sizeBytes ?? null,
+    customersAfterRestore: restoredCustomers.length, removedAfterArchiveRow: afterArchive.code,
+    keptCustomer: customer.code,
+  });
   log('downloads_and_import', { ...downloaded, importedItems: imported.created, importErrors: 0, totalRows: imported.totalRows, listed });
 } catch (error) {
   console.error(`INSTALLED_PROOF_FAIL ${stage}: ${error.message}`);
