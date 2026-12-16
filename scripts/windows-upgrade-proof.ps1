@@ -186,8 +186,12 @@ try {
   $setupState = Invoke-RestMethod "$base/api/v1/setup/status" -TimeoutSec 20
   $companyCode = 'UPG'
   if (-not $setupState.completed) {
+    # The first administrator is part of the same request: the setup refuses
+    # without one, and the proof signs in with these credentials afterwards.
     $created = Invoke-RestMethod "$base/api/v1/setup/initial" -Method Post -ContentType 'application/json' -Body (@{
         companyCode = $companyCode; companyNameAr = 'شركة الترقية'; companyNameEn = 'Upgrade proof company'
+        adminUsername = 'admin'; adminPassword = 'Shop@12345'
+        adminFullNameAr = 'مدير الترقية'; adminFullNameEn = 'Upgrade administrator'
       } | ConvertTo-Json -Compress) -TimeoutSec 120
     Record 'a company is created on the older build' $true "company $companyCode"
   } else {
