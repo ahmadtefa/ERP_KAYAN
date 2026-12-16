@@ -259,7 +259,11 @@ try {
     Record 'the restore of the upgraded build keeps the data' (@($afterRestore | Where-Object { $_.code -eq 'UP-CUST' }).Count -eq 1) ("customers " + $afterRestore.Count)
   }
 } catch {
-  Record 'the upgrade proof ran to the end' $false $_.Exception.Message
+  # Invoke-RestMethod keeps the server's own words in ErrorDetails; without it a
+  # 400 says only "Bad Request" and the reason is lost.
+  $detail = $_.Exception.Message
+  if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $detail = $detail + ' — ' + $_.ErrorDetails.Message }
+  Record 'the upgrade proof ran to the end' $false $detail
   try { Save-Diagnostics 'failed' } catch { }
 } finally {
   try { Stop-Program } catch { }
