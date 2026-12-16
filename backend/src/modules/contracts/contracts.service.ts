@@ -107,15 +107,36 @@ export class ContractsService {
       const retention = percent(input.retentionPercent, 'retentionPercent');
       const tax = input.taxRatePercent == null || String(input.taxRatePercent).trim() === '' ? null : percent(input.taxRatePercent, 'taxRatePercent');
       const start = input.startDate ? isoDate(input.startDate, 'startDate') : null;
-      const customerId = String(input.customerId ?? '');
-      const itemId = String(input.serviceItemId ?? '');
+      // An id that is empty is not "no row found" - it is not a uuid at all, and
+      // PostgreSQL says so in a way nobody at a desk can act on: the request
+      // came back as a 500 "invalid input syntax for type uuid: \"\"". The two
+      // ids a contract cannot exist without are checked here, before any query,
+      // and refused with the reason and the fix.
+      const customerId = String(input.customerId ?? '').trim();
+      const itemId = String(input.serviceItemId ?? '').trim();
+      if (!isUuid(customerId)) {
+        throw new ContractError(
+          'CONTRACT_CUSTOMER_REQUIRED',
+          'العقد لازم يكون لعميل: مفيش عميل متسجل على العقد. الإصلاح: اختر العميل من شاشة العقد ثم احفظ. / ' +
+            'A contract needs a customer. Pick the customer on the contract screen and save again.',
+        );
+      }
+      if (!isUuid(itemId)) {
+        throw new ContractError(
+          'CONTRACT_SERVICE_ITEM_REQUIRED',
+          'العقد لازم يكون له بند خدمة: البند هو اللي بيتحاسب عليه العقد، ومفيش عقد من غير بند. ' +
+            'الإصلاح: اختر بند خدمة (صنف غير مخزّن) في خانة البند ثم احفظ. / ' +
+            'A contract needs the service item it bills. Pick a service item (an item that is not stock-tracked) and save again.',
+        );
+      }
       const cust = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
         SELECT id FROM customers WHERE id = ${customerId}::uuid AND "companyId" = ${companyId}::uuid`);
       if (!cust[0]) throw new ContractError('CONTRACT_CUSTOMER_BAD', 'The customer was not found');
       const item = await this.prisma.$queryRaw<{ isStockTracked: boolean }[]>(Prisma.sql`
         SELECT "isStockTracked" FROM items WHERE id = ${itemId}::uuid AND "companyId" = ${companyId}::uuid`);
       if (!item[0] || item[0].isStockTracked) throw new ContractError('CONTRACT_ITEM_NOT_SERVICE', 'The billing item must be a service item');
-      const cc = input.costCenterId ? String(input.costCenterId) : null;
+      const cc = input.costCenterId ? String(input.costCenterId).trim() : null;
+      if (cc && !isUuid(cc)) throw new ContractError('CONTRACT_COSTCENTER_BAD', 'The cost centre was not found');
       if (cc) {
         const f = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
           SELECT id FROM cost_centers WHERE id = ${cc}::uuid AND "companyId" = ${companyId}::uuid`);
@@ -288,4 +309,12 @@ export class ContractsService {
       asHttp(e);
     }
   }
+}
+
+/// A uuid as PostgreSQL accepts it. The check exists so a blank id is refused
+/// with words a person can act on, instead of reaching the database and coming
+/// back as a 500 about uuid syntax.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
 }

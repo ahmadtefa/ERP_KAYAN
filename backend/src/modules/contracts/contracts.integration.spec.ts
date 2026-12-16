@@ -49,11 +49,35 @@ const vmReady =
   afterAll(async () => { await prisma.$disconnect(); });
 
   let id = '';
+  it('refuses a contract with no service item or no customer, in words instead of a uuid error', async () => {
+    const base = { code: 'K-10', titleAr: 'عقد بند ناقص', customerId: CUST, serviceItemId: SERVICE, contractValue: '1000', advanceAmount: '0', retentionPercent: '0' };
+    // What the API used to do with a missing item: an empty string went straight
+    // into `::uuid`, and the caller got a 500 "invalid input syntax for type uuid".
+    for (const blank of ['', '   ', undefined]) {
+      const error = await svc
+        .create(COMPANY, USER, { ...base, serviceItemId: blank })
+        .catch((thrown) => thrown);
+      expect(error.status).toBe(400);
+      expect(error.response.code).toBe('CONTRACT_SERVICE_ITEM_REQUIRED');
+      expect(error.response.message).toMatch(/بند خدمة/);
+      expect(error.response.message).toMatch(/service item/);
+    }
+    const noCustomer = await svc.create(COMPANY, USER, { ...base, customerId: '' }).catch((thrown) => thrown);
+    expect(noCustomer.response.code).toBe('CONTRACT_CUSTOMER_REQUIRED');
+    // Refused before anything was written: no half contract behind the message.
+    const rows = await prisma.$queryRawUnsafe(`SELECT count(*)::int AS n FROM contracts WHERE code = 'K-10'`);
+    expect(Number(rows[0].n)).toBe(0);
+  });
+
   it('creates a contract, refuses a stock item, a bad value and a repeated code', async () => {
     const base = { code: 'K-1', titleAr: 'عقد توريد وتركيب', customerId: CUST, serviceItemId: SERVICE, contractValue: '1000000', advanceAmount: '100000', retentionPercent: '5', taxRatePercent: '14' };
     id = (await svc.create(COMPANY, USER, base)).id;
     await expect(svc.create(COMPANY, USER, { ...base, code: 'k-1' })).rejects.toMatchObject({ response: { code: 'CONTRACT_CODE_EXISTS' } });
     await expect(svc.create(COMPANY, USER, { ...base, code: 'K-2', serviceItemId: STOCK })).rejects.toMatchObject({ response: { code: 'CONTRACT_ITEM_NOT_SERVICE' } });
+    // A stock item is refused with its own code, and the sentence says what the
+    // item has to be. This is the case the screen reported as working.
+    const stockItem = await svc.create(COMPANY, USER, { ...base, code: 'K-2b', serviceItemId: STOCK }).catch((thrown) => thrown);
+    expect(stockItem.response.code).toBe('CONTRACT_ITEM_NOT_SERVICE');
     await expect(svc.create(COMPANY, USER, { ...base, code: 'K-3', contractValue: '0' })).rejects.toMatchObject({ response: { code: 'CONTRACT_AMOUNT_BAD' } });
     await expect(svc.create(COMPANY, USER, { ...base, code: 'K-4', advanceAmount: '2000000' })).rejects.toMatchObject({ response: { code: 'CONTRACT_ADVANCE_TOO_HIGH' } });
   });
