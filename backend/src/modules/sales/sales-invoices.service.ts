@@ -1500,15 +1500,37 @@ export class SalesInvoicesService {
       // keeps no lots is put back on the shelf book the way it always was.
       // The issue movements are read per ITEM, so an item that appears on two
       // lines must have them given back once, not once per line.
-      const givenBack = new Set<string>();
+      // The books move once per ITEM, from the same rows the movements were
+      // written from. An item that appears on two lines is one stock story: the
+      // balance has to be the sum of what the movements say, not the invoice's
+      // own line totals. When the two disagreed, the stock balance kept a value
+      // its movements never built, and the reconciliation centre reported a
+      // difference that was really this reversal's own arithmetic.
+      const linesByItem = new Map<string, typeof invoice.lines>();
       for (const line of invoice.lines) {
         if (!line.itemId) continue;
+        const group = linesByItem.get(line.itemId) ?? [];
+        group.push(line);
+        linesByItem.set(line.itemId, group);
+      }
+
+      for (const [itemId, itemLines] of linesByItem) {
         const item = await tx.item.findFirst({
-          where: { id: line.itemId, companyId, deletedAt: null },
-          select: { id: true, isStockTracked: true },
+          where: { id: itemId, companyId, deletedAt: null },
+          select: { id: true, isStockTracked: true, requiresBatch: true },
         });
         if (!item) throw new BadRequestException({ code: 'SALES_LINE_ITEM_GONE', message: 'A sales invoice item no longer exists' });
         if (!item.isStockTracked) continue;
+
+        const lineQuantity = itemLines.reduce(
+          (sum, line) => sum.plus(line.quantity),
+          new Prisma.Decimal(0),
+        );
+        const lineCost = itemLines.reduce(
+          (sum, line) => sum.plus(line.costTotal ?? new Prisma.Decimal(0)),
+          new Prisma.Decimal(0),
+        );
+        const lineUnitCost = itemLines[0].unitCost ?? new Prisma.Decimal(0);
 
         // What this invoice actually took, lot by lot. Read from the movements
         // rather than recomputed: the movements are the record of the sale, and
@@ -1517,7 +1539,7 @@ export class SalesInvoicesService {
         const consumed = await tx.stockMovement.findMany({
           where: {
             companyId,
-            itemId: line.itemId,
+            itemId,
             direction: StockDirection.OUT,
             referenceType: 'SALES_INVOICE',
             referenceId: invoice.id,
@@ -1525,31 +1547,26 @@ export class SalesInvoicesService {
           select: { batchId: true, storageLocationId: true, quantity: true, unitCost: true, totalCost: true },
         });
 
-        const firstLineOfItem = !givenBack.has(line.itemId);
-        givenBack.add(line.itemId);
-        const lotRows = firstLineOfItem ? consumed.filter((row) => row.batchId !== null) : [];
-        const unbatchedRows = firstLineOfItem ? consumed.filter((row) => row.batchId === null) : [];
-        const lotQuantity = lotRows.reduce(
-          (sum, row) => sum.plus(row.quantity),
-          new Prisma.Decimal(0),
-        );
+        const lotRows = consumed.filter((row) => row.batchId !== null);
+        const unbatchedRows = consumed.filter((row) => row.batchId === null);
 
         // A posted invoice that took goods from lots must give them back to
         // those lots. If the historical movements are missing and the item is
         // lot-controlled, a blind shelf credit would invent stock that no lot
         // owns - refuse instead of hiding the discrepancy.
-        if (lotRows.length === 0 && consumed.length === 0 && line.quantity.greaterThan(0)) {
-          const policy = batchPolicyOf(
-            await tx.item.findFirst({
-              where: { id: line.itemId, companyId, deletedAt: null },
-              select: { requiresBatch: true },
-            }),
-          );
+        if (consumed.length === 0 && lineQuantity.greaterThan(0)) {
+          const policy = batchPolicyOf(item);
           if (policy.requiresBatch) {
             throw new BadRequestException({ code: 'SALES_INVOICES_REVERSE_E204', message: 'لا يمكن عكس فاتورة صنف يتطلب دفعة دون حركات دفعات مسجّلة. / ' +
                 'A lot-controlled invoice cannot be reversed: its original lot movements are missing.' });
           }
         }
+
+        // What the reversal itself writes. The balance is posted from these two
+        // figures and nothing else, so the stock book and the movement history
+        // cannot drift apart inside one reversal.
+        let restoredQuantity = new Prisma.Decimal(0);
+        let restoredValue = new Prisma.Decimal(0);
 
         for (const row of lotRows) {
           // Conditional reopen: fail loudly if the lot has vanished rather than
@@ -1581,7 +1598,7 @@ export class SalesInvoicesService {
               companyId,
               branchId: invoice.branchId,
               warehouseId,
-              itemId: line.itemId,
+              itemId,
               batchId: row.batchId,
               storageLocationId: row.storageLocationId,
               movementDate: companyTodayDate(),
@@ -1596,37 +1613,40 @@ export class SalesInvoicesService {
               createdBy: userId,
             },
           });
+          restoredQuantity = restoredQuantity.plus(row.quantity);
+          restoredValue = restoredValue.plus(row.totalCost);
         }
 
         // Whatever was not taken from a named lot goes back on the branch book
         // with no lot attached, which is exactly how it left.
-        // Rows that left a shelf without a lot go back to that same shelf (once
-        // per item); an old invoice with no recorded movements falls back to the
-        // line quantity on the branch book.
         for (const row of unbatchedRows) {
           await tx.stockMovement.create({
             data: {
-              companyId, branchId: invoice.branchId, warehouseId, itemId: line.itemId,
+              companyId, branchId: invoice.branchId, warehouseId, itemId,
               storageLocationId: row.storageLocationId, movementDate: companyTodayDate(),
               direction: StockDirection.IN, quantity: row.quantity, unitCost: row.unitCost, totalCost: row.totalCost,
               referenceType: 'SALES_INVOICE_REVERSAL', referenceId: invoice.id,
               referenceNumber: invoice.invoiceNumber, notes: `Reversal of ${invoice.invoiceNumber}`, createdBy: userId,
             },
           });
+          restoredQuantity = restoredQuantity.plus(row.quantity);
+          restoredValue = restoredValue.plus(row.totalCost);
         }
-        const backfill = consumed.length > 0 ? new Prisma.Decimal(0) : line.quantity;
-        if (backfill.greaterThan(0)) {
+
+        // An old invoice whose movements were never recorded: the line is the
+        // only record of what left, so it is what comes back.
+        if (consumed.length === 0 && lineQuantity.greaterThan(0)) {
           await tx.stockMovement.create({
             data: {
               companyId,
               branchId: invoice.branchId,
               warehouseId,
-              itemId: line.itemId,
+              itemId,
               movementDate: companyTodayDate(),
               direction: StockDirection.IN,
-              quantity: backfill,
-              unitCost: line.unitCost,
-              totalCost: line.costTotal,
+              quantity: lineQuantity,
+              unitCost: lineUnitCost,
+              totalCost: lineCost,
               referenceType: 'SALES_INVOICE_REVERSAL',
               referenceId: invoice.id,
               referenceNumber: invoice.invoiceNumber,
@@ -1634,21 +1654,39 @@ export class SalesInvoicesService {
               createdBy: userId,
             },
           });
+          restoredQuantity = restoredQuantity.plus(lineQuantity);
+          restoredValue = restoredValue.plus(lineCost);
         }
 
-        // The branch and shelf books are moved once for the whole line, by the
-        // same ledger the issue used - not once per lot. Doing it per lot would
-        // round each slice and leave a fils behind on every reversal.
+        // The invoice says the goods were worth something and the movements that
+        // carried them say they were worth nothing. Crediting the balance from
+        // either figure alone leaves the stock book disagreeing with its own
+        // movements - a difference the reconciliation centre can only report,
+        // never repair. Refused, with the fix named, and nothing is written.
+        if (restoredValue.isZero() && !lineCost.isZero()) {
+          throw new BadRequestException({
+            code: 'SALES_INVOICES_REVERSE_E206',
+            message:
+              `حركات الصنف الأصلية مسجّلة بتكلفة صفر والفاتورة مسجّلة بتكلفة ${lineCost.toFixed(MONEY_SCALE)}، فإلغاؤها كان هيسيب فرق صامت بين رصيد المخزون ومجموع حركاته. ` +
+              'الإصلاح: سجّل تسوية تكلفة للصنف بالقيمة الصحيحة من شاشة تسويات التكلفة، ثم أعد إلغاء الفاتورة. / ' +
+              `The original movements of this item carry no cost while the invoice carries ${lineCost.toFixed(MONEY_SCALE)}, so reversing it would leave the stock balance disagreeing with its movements. ` +
+              'Set the item cost with a cost adjustment, then reverse the invoice again.',
+            params: { cost: lineCost.toFixed(MONEY_SCALE) },
+          });
+        }
+
+        // One posting for the whole item, from the movements the reversal itself
+        // wrote: quantity and value come from the same rows, so the balance and
+        // the movement history agree by construction.
         await this.ledger.post(tx, {
           companyId,
           branchId: invoice.branchId,
           warehouseId,
-          itemId: line.itemId,
-          quantity: line.quantity,
-          value: line.costTotal,
+          itemId,
+          quantity: restoredQuantity,
+          value: restoredValue,
         });
       }
-
 
       // One reversal path for the whole system: it claims the original,
       // refuses a closed period with a readable message (instead of the

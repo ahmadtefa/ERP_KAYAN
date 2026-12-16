@@ -142,6 +142,34 @@ async function seedDraftInvoice(db: PGlite, quantity: number, unitPrice = 10) {
   );
 }
 
+/// The same item on two lines, which is how a shop writes a sale when the
+/// buyer takes two lots at two prices - and the shape that used to credit the
+/// stock balance twice while recording the movement once.
+async function seedTwoLineInvoice(db: PGlite, first: number, second: number, unitPrice = 10) {
+  const total = unitPrice * (first + second);
+  await db.query(
+    `INSERT INTO sales_invoices
+       (id, "companyId", "branchId", "warehouseId", "invoiceNumber", "invoiceDate",
+        "customerId", status, currency, "subTotal", "taxAmount", "totalAmount",
+        "paidAmount", "costOfGoods", "documentType", "updatedAt")
+     VALUES ($1,$2,$3,$4,'SI-0002','2026-11-07',$5,'DRAFT','EGP',$6,0,$6,0,0,'INVOICE',now())`,
+    [INVOICE, COMPANY, BRANCH, WAREHOUSE, CUSTOMER, total],
+  );
+  const lines: Array<[string, number, number]> = [
+    ['88888888-8888-4888-8888-888888888881', 1, first],
+    ['88888888-8888-4888-8888-888888888882', 2, second],
+  ];
+  for (const [id, number, quantity] of lines) {
+    await db.query(
+      `INSERT INTO sales_invoice_lines
+         (id, "invoiceId", "lineNumber", "itemId", description, quantity, "unitPrice",
+          "taxRate", "taxAmount", "lineTotal", "unitCost", "costTotal")
+       VALUES ($1,$2,$3,$4,'Milk',$5,$6,0,0,$7,0,0)`,
+      [id, INVOICE, number, ITEM, quantity, unitPrice, unitPrice * quantity],
+    );
+  }
+}
+
 async function seedLot(
   db: PGlite,
   batchNumber: string,
@@ -251,6 +279,24 @@ const branchBook = async (db: PGlite): Promise<number> => {
     [COMPANY, BRANCH, ITEM],
   );
   return Number(rows.rows[0]?.q ?? 0);
+};
+
+const branchValue = async (db: PGlite): Promise<number> => {
+  const rows = await db.query<{ v: string }>(
+    `SELECT value::text AS v FROM stock_balances
+      WHERE "companyId"=$1 AND "branchId"=$2 AND "itemId"=$3`,
+    [COMPANY, BRANCH, ITEM],
+  );
+  return Number(rows.rows[0]?.v ?? 0);
+};
+
+const movementNet = async (db: PGlite): Promise<number> => {
+  const rows = await db.query<{ n: string }>(
+    `SELECT COALESCE(SUM(CASE WHEN direction='IN' THEN "totalCost" ELSE -"totalCost" END), 0)::text AS n
+       FROM stock_movements WHERE "companyId"=$1 AND "itemId"=$2`,
+    [COMPANY, ITEM],
+  );
+  return Number(rows.rows[0]?.n ?? 0);
 };
 
 const movements = async (db: PGlite, direction: string) => {
@@ -528,6 +574,54 @@ const vmLacksDynamicImport = !(
       expect(record!.after).toContain('customer accepted short-dated stock in writing');
       expect(record!.after).toContain(USER);
     });
+    it('reverses an item that appears on two lines once, so the balance equals its movements', async () => {
+      await seedLot(db, 'L-1', 10, isoDaysAhead(365), 5);
+      await seedShelf(db, 10, 50);
+      await seedTwoLineInvoice(db, 2, 3);
+      const { service } = serviceWith(db);
+
+      await service.post(COMPANY, USER, INVOICE);
+      expect(await branchBook(db)).toBe(5);
+      expect(await branchValue(db)).toBe(25);
+
+      await service.reverse(COMPANY, USER, INVOICE);
+
+      expect(await invoiceStatus(db)).toBe('REVERSED');
+      expect(await branchBook(db)).toBe(10);
+      expect(await branchValue(db)).toBe(50);
+      expect(await shelf(db)).toBe(10);
+      // The two figures the reconciliation centre compares: the balance, and
+      // what the movements themselves say it is worth.
+      expect(await branchValue(db)).toBe(await movementNet(db));
+      expect(await movements(db, 'OUT')).toHaveLength(1);
+      expect(await movements(db, 'IN')).toHaveLength(1);
+    });
+
+    it('refuses to reverse when the original movement carries no cost, and changes nothing', async () => {
+      const lot = await seedLot(db, 'L-1', 10, isoDaysAhead(365), 5);
+      await seedShelf(db, 10, 50);
+      await seedDraftInvoice(db, 2);
+      const { service } = serviceWith(db);
+      await service.post(COMPANY, USER, INVOICE);
+
+      // The damage this guards against, as it can appear on a real database: a
+      // sale whose movement records no cost while its invoice line does.
+      await db.query(
+        `UPDATE stock_movements SET "unitCost"=0, "totalCost"=0
+          WHERE "referenceId"=$1 AND direction='OUT'::"StockDirection"`,
+        [INVOICE],
+      );
+
+      const error = await service.reverse(COMPANY, USER, INVOICE).catch((thrown) => thrown);
+      expect(error.getResponse().code).toBe('SALES_INVOICES_REVERSE_E206');
+      // Refused means refused: the invoice is still posted, the lot still holds
+      // what the sale took, and the balance was never credited at no value.
+      expect(await invoiceStatus(db)).toBe('POSTED');
+      expect(await remaining(db, lot)).toBe(8);
+      expect(await branchBook(db)).toBe(8);
+      expect(await movements(db, 'IN')).toHaveLength(0);
+    });
+
   },
 );
 
