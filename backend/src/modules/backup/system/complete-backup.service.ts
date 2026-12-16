@@ -155,6 +155,13 @@ copy licence-state.json onto another machine: a licence belongs to a machine.
 export const COMPLETE_BACKUP_WARNINGS = {
   noUploads: 'لا توجد ملفات مرفوعة على هذا الجهاز، لذلك لا يحمل الأرشيف أي ملفات مرفوعة.',
   noLicence: 'لم يُعثر على ملف ترخيص على هذا الجهاز، لذلك لا يحمل الأرشيف حالة ترخيص.',
+  noLicenceState: 'لم تُسجَّل حالة ترخيص في هذا الأرشيف، لذلك لن تُستعاد أي حالة ترخيص منه.',
+  olderArchive: (archivedUpdates: number, localUpdates: number) =>
+    `هذه النسخة أقدم من البرنامج المثبَّت (${archivedUpdates} تحديثًا لقاعدة البيانات مقابل ${localUpdates}). ` +
+    'بعد الاستعادة شغّل «إصلاح التثبيت» من برنامج الإعداد ليكمل تحديث قاعدة البيانات قبل العمل.',
+  versionMismatch: (archiveVersion: string, installedVersion: string) =>
+    `هذا الأرشيف مكتوب بإصدار ${archiveVersion} والبرنامج المثبَّت هنا إصدار ${installedVersion}. ` +
+    'بعد الاستعادة سيشغّل البرنامج إصلاح الصلاحيات الخاص بهذا الإصدار.',
 } as const;
 
 @Injectable()
@@ -795,18 +802,16 @@ export class CompleteBackupService {
     }
     if (archived && local.appliedMigrations > 0 && archived.appliedMigrations < local.appliedMigrations) {
       warnings.push(
-        `هذه النسخة أقدم من البرنامج المثبَّت (${archived.appliedMigrations} تحديثًا لقاعدة البيانات مقابل ${local.appliedMigrations}). بعد الاستعادة شغّل «إصلاح التثبيت» من برنامج الإعداد ليكمل تحديث قاعدة البيانات قبل العمل. ` +
-          `The backup is older than the installed program (${archived.appliedMigrations} database updates against ${local.appliedMigrations}). After the restore, run the installer's repair so the database update completes before you work.`,
+        COMPLETE_BACKUP_WARNINGS.olderArchive(archived.appliedMigrations, local.appliedMigrations),
       );
     }
     if (manifest.appVersion !== appVersion()) {
       warnings.push(
-        `The archive was written by version ${manifest.appVersion} and this installation is ` +
-          `${appVersion()}. The restore will run this version's access repair afterwards.`,
+        COMPLETE_BACKUP_WARNINGS.versionMismatch(manifest.appVersion, appVersion()),
       );
     }
     if ((manifest.licence?.present ?? false) === false) {
-      warnings.push('No licence state was recorded in this archive.');
+      warnings.push(COMPLETE_BACKUP_WARNINGS.noLicenceState);
     }
     checks.push({ name: 'compatibility', ok: true, detail: 'the archive fits this installation' });
 
