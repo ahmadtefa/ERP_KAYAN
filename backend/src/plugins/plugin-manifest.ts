@@ -24,6 +24,12 @@ export const PLUGIN_CORE_CAPABILITIES = [
   'stock.adjust',
   /** Raise a real customer invoice through the program's own sales invoice. */
   'sales.invoice.create',
+  /**
+   * Read how much of an item the company actually has, so an add-on can plan
+   * against the shelf instead of against a hope. Read-only, and it never sees
+   * another company's stock.
+   */
+  'stock.balance.read',
 ] as const;
 export type PluginCoreCapability = (typeof PLUGIN_CORE_CAPABILITIES)[number];
 

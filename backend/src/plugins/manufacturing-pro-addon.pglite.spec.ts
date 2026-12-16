@@ -90,11 +90,24 @@ function adapter(db: PGlite) {
 describe('the advanced manufacturing add-on on a real database', () => {
   let db: PGlite;
   let query: ReturnType<typeof adapter>;
-  let stockCalls: { reason: string; lines: { itemId: string; quantity: string; unitCost?: string }[] }[];
+  let stockCalls: { reason: string; warehouseId?: string; lines: { itemId: string; quantity: string; unitCost?: string }[] }[];
   let journalCalls: { description?: string; lines: { accountRole?: string; accountCode?: string; debit?: string; credit?: string }[] }[];
   let refuseJournal: boolean;
 
+  const WAREHOUSE = '12345678-1234-4234-8234-123456789012';
+
   const core = {
+    findWarehouse: async (nameOrCode: string) => {
+      if (!['WH-MAIN', 'المخزن الرئيسي'].includes(nameOrCode)) {
+        throw new Error(`مفيش مخزن بالاسم أو الكود «${nameOrCode}» في فرعك.`);
+      }
+      return { id: WAREHOUSE, code: 'WH-MAIN', nameAr: 'المخزن الرئيسي' };
+    },
+    itemAvailability: async (itemId: string) => ({
+      itemId,
+      quantity: itemId === FLOUR ? '40' : '0',
+      value: '0',
+    }),
     findItem: async (id: string) => {
       const item = ITEMS[id];
       if (!item) throw new Error('الصنف المختار مش موجود في شركة الجلسة الحالية.');
@@ -111,6 +124,7 @@ describe('the advanced manufacturing add-on on a real database', () => {
     },
     adjustStock: async (request: {
       reason: string;
+      warehouseId?: string;
       lines: { itemId: string; quantity: string; unitCost?: string }[];
     }) => {
       stockCalls.push(request);
@@ -210,7 +224,12 @@ describe('the advanced manufacturing add-on on a real database', () => {
 
   it('declares the whole shape: orders, recipes, standard cost, settings and five reports', () => {
     expect(addon.manifest.id).toBe('manufacturing-pro');
-    expect(addon.manifest.coreCapabilities).toEqual(['masterdata.read', 'stock.adjust', 'journal.post']);
+    expect(addon.manifest.coreCapabilities).toEqual([
+      'masterdata.read',
+      'stock.adjust',
+      'journal.post',
+      'stock.balance.read',
+    ]);
     const declared = new Set((addon.manifest.permissions ?? []).map((permission) => permission.code));
     for (const entry of addon.routes) expect(declared.has(entry.permission)).toBe(true);
     for (const screen of addon.manifest.screens) {
@@ -453,5 +472,35 @@ describe('the advanced manufacturing add-on on a real database', () => {
     expect(rework.item).toMatchObject({ plannedQty: '2.0000', status: 'PLANNED', reworkOf: 'MP-000001' });
     // A rework order of an order that is still running is refused.
     await expect(call('orders/rework', { number: 'MP-000002' })).rejects.toThrow(/مش منتهي/);
+  });
+
+  it('works in a named warehouse, names the sales order, and plans against the shelf', async () => {
+    const order = (await call('orders', {
+      bomCode: 'FG-BREAD',
+      plannedQty: '20',
+      warehouseCode: 'WH-MAIN',
+      salesOrderRef: 'SO-2026-14',
+    })) as { item: Record<string, string> };
+    expect(order.item.warehouseName).toBe('المخزن الرئيسي');
+    expect(order.item.salesOrderRef).toBe('SO-2026-14');
+
+    await call('orders/start', { number: order.item.number });
+    await call('orders/issue', { number: order.item.number });
+    // The movement went to the order's warehouse, not to the branch default.
+    expect(stockCalls[stockCalls.length - 1].warehouseId).toBe(WAREHOUSE);
+
+    // A warehouse nobody has is refused before an order exists.
+    await expect(
+      call('orders', { bomCode: 'FG-BREAD', plannedQty: '1', warehouseCode: 'WH-NOPE' }),
+    ).rejects.toThrow(/مفيش مخزن/);
+
+    // MRP: what the open orders still need against what the shelf holds. The
+    // stub says the shelf has 40 of the flour.
+    const mrp = (await call('reports/mrp', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    const flour = mrp.items.find((row) => row.itemName === 'دقيق');
+    expect(flour).toBeDefined();
+    expect(Number(flour!.required)).toBeGreaterThan(0);
+    expect(flour!.available).toBe('40.0000');
+    expect(flour!.shortage).toBe(Math.max(Number(flour!.required) - 40, 0).toFixed(4));
   });
 });

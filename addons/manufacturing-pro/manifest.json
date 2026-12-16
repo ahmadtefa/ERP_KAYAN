@@ -2,7 +2,7 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -46,11 +46,13 @@
   "coreCapabilities": [
     "masterdata.read",
     "stock.adjust",
-    "journal.post"
+    "journal.post",
+    "stock.balance.read"
   ],
   "migrations": [
     "0001_init.sql",
-    "0002_phase2.sql"
+    "0002_phase2.sql",
+    "0003_phase3.sql"
   ],
   "screens": [
     {
@@ -362,6 +364,14 @@
           "key": "actualCost",
           "labelAr": "الفعلي",
           "type": "money"
+        },
+        {
+          "key": "warehouseName",
+          "labelAr": "المخزن"
+        },
+        {
+          "key": "salesOrderRef",
+          "labelAr": "أمر البيع"
         }
       ],
       "actions": [
@@ -438,6 +448,16 @@
           "key": "plannedEnd",
           "labelAr": "نهاية مخططة (YYYY-MM-DD)",
           "type": "date"
+        },
+        {
+          "key": "warehouseCode",
+          "labelAr": "كود المخزن أو اسمه (اختياري)",
+          "type": "text"
+        },
+        {
+          "key": "salesOrderRef",
+          "labelAr": "مرجع أمر البيع (اختياري)",
+          "type": "text"
         }
       ]
     },
@@ -1252,6 +1272,39 @@
           "labelAr": "رقم الأمر المنتهي",
           "type": "text",
           "required": true
+        }
+      ]
+    },
+    {
+      "id": "report-mrp",
+      "titleAr": "الاحتياج مقابل المتاح (MRP)",
+      "type": "list",
+      "endpoint": "reports/mrp",
+      "permission": "plugin.manufacturing-pro.reports.read",
+      "columns": [
+        {
+          "key": "itemName",
+          "labelAr": "المكوّن"
+        },
+        {
+          "key": "required",
+          "labelAr": "المطلوب",
+          "type": "number"
+        },
+        {
+          "key": "available",
+          "labelAr": "المتاح في المخزن",
+          "type": "number"
+        },
+        {
+          "key": "shortage",
+          "labelAr": "النقص",
+          "type": "number"
+        },
+        {
+          "key": "orders",
+          "labelAr": "عدد الأوامر",
+          "type": "number"
         }
       ]
     }

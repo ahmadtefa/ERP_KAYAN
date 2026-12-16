@@ -53,6 +53,20 @@ export interface PluginJournalResult {
   totalCredit: string;
 }
 
+/** How much of an item the company has, as the program itself keeps it. */
+export interface PluginItemAvailability {
+  itemId: string;
+  quantity: string;
+  value: string;
+}
+
+/** A warehouse an add-on may name on a movement, as the program knows it. */
+export interface PluginWarehouseLookup {
+  id: string;
+  code: string;
+  nameAr: string;
+}
+
 /** A customer as the add-on may see them: enough to name them on a document. */
 export interface PluginCustomerLookup {
   id: string;
@@ -180,6 +194,10 @@ export interface PluginCoreApi {
   postJournal: (request: PluginJournalRequest) => Promise<PluginJournalResult>;
   findCustomer: (customerId: string) => Promise<PluginCustomerLookup>;
   findItem: (itemId: string) => Promise<PluginItemLookup>;
+  /** How much of this item the company holds right now. */
+  itemAvailability: (itemId: string) => Promise<PluginItemAvailability>;
+  /** A warehouse by its code or its Arabic name, within the signed-in person's branch. */
+  findWarehouse: (nameOrCode: string) => Promise<PluginWarehouseLookup>;
   adjustStock: (request: PluginStockRequest) => Promise<PluginStockResult>;
   createInvoice: (request: PluginInvoiceRequest) => Promise<PluginInvoiceResult>;
   postInvoice: (invoiceId: string, partsCost?: string) => Promise<PluginInvoiceResult>;
@@ -273,6 +291,49 @@ export class PluginCore {
           isStockTracked: item.isStockTracked !== false,
           requiresBatch: item.requiresBatch === true,
         };
+      },
+      itemAvailability: async (itemId) => {
+        requireCapability('stock.balance.read');
+        this.requirePermission(user, 'inventory.stock.read', 'عرض أرصدة المخزون');
+        const item = String(itemId ?? '').trim();
+        if (!item) {
+          throw new PluginFailure(400, 'الصنف مطلوب لمعرفة الرصيد المتاح.');
+        }
+        const totals = await this.prisma.stockBalance.aggregate({
+          where: { companyId: user.companyId, itemId: item },
+          _sum: { quantity: true, value: true },
+        });
+        return {
+          itemId: item,
+          quantity: totals._sum.quantity ? totals._sum.quantity.toString() : '0',
+          value: totals._sum.value ? totals._sum.value.toString() : '0',
+        };
+      },
+      findWarehouse: async (nameOrCode) => {
+        requireCapability('masterdata.read');
+        this.requirePermission(user, 'inventory.stock.read', 'عرض أرصدة المخزون');
+        const wanted = String(nameOrCode ?? '').trim();
+        if (!wanted) {
+          throw new PluginFailure(400, 'اسم المخزن أو كوده مطلوب.');
+        }
+        const branchId = this.requireBranch(user);
+        const warehouse = await this.prisma.warehouse.findFirst({
+          where: {
+            companyId: user.companyId,
+            branchId,
+            isActive: true,
+            deletedAt: null,
+            OR: [{ code: wanted }, { nameAr: wanted }, { nameEn: wanted }],
+          },
+          select: { id: true, code: true, nameAr: true },
+        });
+        if (!warehouse) {
+          throw new PluginFailure(
+            400,
+            `مفيش مخزن بالاسم أو الكود «${wanted}» في فرعك. الإصلاح: راجع اسم المخزن من شاشة المخازن.`,
+          );
+        }
+        return { id: warehouse.id, code: warehouse.code, nameAr: warehouse.nameAr };
       },
       adjustStock: async (request) => {
         requireCapability('stock.adjust');

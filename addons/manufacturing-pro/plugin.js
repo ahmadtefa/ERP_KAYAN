@@ -62,6 +62,8 @@ const ORDER_LIST_SQL = `
          o.status,
          o.standard_cost::text AS "standardCost",
          (o.material_cost + o.labor_cost + o.overhead_cost)::numeric(19, 4)::text AS "actualCost",
+         COALESCE(o.warehouse_name, '') AS "warehouseName",
+         COALESCE(o.sales_order_ref, '') AS "salesOrderRef",
          o.started_at::text AS "startedAt",
          o.closed_at::text AS "closedAt"
     FROM production_orders o
@@ -624,7 +626,7 @@ module.exports = {
           method: 'POST',
           path: 'orders',
           permission: 'plugin.manufacturing-pro.orders.manage',
-          handler: async ({ db, body, fail, user, companyId }) => {
+          handler: async ({ db, body, core, fail, user, companyId }) => {
             const company = companyOf(companyId);
             const bomCode = text(body && body.bomCode);
             const plannedQty = positive(body && body.plannedQty);
@@ -654,13 +656,22 @@ module.exports = {
               [company, bom.item_id],
             );
             const standardUnit = standards.length ? Number(standards[0].unit) : 0;
+            // The warehouse the order works in, when the workshop names one. The
+            // program resolves it inside the signed-in branch, so an order can
+            // only point at a shelf this person may move goods on.
+            const warehouseCode = text(body && body.warehouseCode);
+            const warehouse = warehouseCode ? await core.findWarehouse(warehouseCode) : null;
+            const salesOrderRef = text(body && body.salesOrderRef);
             const seq = await nextNumber(db, company, 'order');
             const number = `MP-${String(seq).padStart(6, '0')}`;
             const rows = await db.rows(
               `INSERT INTO production_orders (company_id, number, bom_id, bom_code, item_id, item_code, item_name,
-                                              planned_qty, planned_start, planned_end, standard_cost, created_by)
-                    VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8::numeric, $9::date, $10::date, $11::numeric, $12::uuid)
-                 RETURNING number, status, planned_qty::text AS "plannedQty", standard_cost::text AS "standardCost"`,
+                                              planned_qty, planned_start, planned_end, standard_cost,
+                                              warehouse_id, warehouse_name, sales_order_ref, created_by)
+                    VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8::numeric, $9::date, $10::date, $11::numeric,
+                            $12::uuid, $13, $14, $15::uuid)
+                 RETURNING number, status, planned_qty::text AS "plannedQty", standard_cost::text AS "standardCost",
+                           COALESCE(warehouse_name, '') AS "warehouseName", COALESCE(sales_order_ref, '') AS "salesOrderRef"`,
               [
                 company,
                 number,
@@ -673,6 +684,9 @@ module.exports = {
                 plannedStart,
                 plannedEnd,
                 fixed(standardUnit * plannedQty, 4),
+                warehouse ? warehouse.id : null,
+                warehouse ? warehouse.nameAr : null,
+                salesOrderRef || null,
                 user?.userId ?? null,
               ],
             );
@@ -779,6 +793,7 @@ module.exports = {
                 documentDate: issueDate,
                 reason: `صرف مواد لأمر الإنتاج ${number}`,
                 idempotencyKey: `mfgpro:${company}:${order.id}:issue:${runId}`,
+                ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
                 lines: chosen.map((row) => ({ itemId: row.issueItemId, quantity: fixed(-row.issueQty, 4) })),
               });
             } catch (error) {
@@ -986,6 +1001,7 @@ module.exports = {
                   documentDate: receivedOn,
                   reason: `إنتاج أمر ${number}`,
                   idempotencyKey: `mfgpro:${company}:${order.id}:receipt:${runId}`,
+                  ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
                   lines,
                 });
               } catch (error) {
@@ -998,6 +1014,7 @@ module.exports = {
                   documentDate: receivedOn,
                   reason: `هالك أمر ${number}`,
                   idempotencyKey: `mfgpro:${company}:${order.id}:waste:${runId}`,
+                  ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
                   lines: [{ itemId: order.item_id, quantity: fixed(-scrapQty, 4) }],
                 });
               } catch (error) {
@@ -1503,6 +1520,57 @@ module.exports = {
               }
             }
             return { items };
+          },
+        },
+        {
+          method: 'GET',
+          path: 'reports/mrp',
+          permission: 'plugin.manufacturing-pro.reports.read',
+          handler: async ({ db, core, companyId }) => {
+            const company = companyOf(companyId);
+            const orders = await db.rows(
+              `SELECT * FROM production_orders
+                WHERE company_id = $1::uuid AND status IN ('PLANNED', 'RUNNING')
+                ORDER BY created_at`,
+              [company],
+            );
+            // Everything the open orders still need, added up per component,
+            // against what the shelf actually holds right now.
+            const totals = new Map();
+            for (const order of orders) {
+              const rows = await requirements(db, company, order, (message) => {
+                throw new Error(message);
+              });
+              for (const row of rows) {
+                const outstanding = Number(row.outstanding);
+                if (!(outstanding > 0)) continue;
+                const existing = totals.get(row.itemId);
+                if (existing) {
+                  existing.required += outstanding;
+                  existing.orders += 1;
+                  continue;
+                }
+                totals.set(row.itemId, {
+                  itemId: row.itemId,
+                  itemName: row.itemName,
+                  required: outstanding,
+                  orders: 1,
+                });
+              }
+            }
+            const items = [];
+            for (const entry of totals.values()) {
+              const available = await core.itemAvailability(entry.itemId);
+              const onHand = Number(available.quantity);
+              items.push({
+                itemName: entry.itemName,
+                required: fixed(entry.required, 4),
+                available: fixed(onHand, 4),
+                shortage: fixed(Math.max(entry.required - onHand, 0), 4),
+                orders: entry.orders,
+              });
+            }
+            return { items: items.sort((left, right) => Number(right.shortage) - Number(left.shortage)) };
           },
         },
         {
