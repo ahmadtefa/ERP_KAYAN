@@ -597,8 +597,12 @@ const vmLacksDynamicImport = !(
       // the figure the movements built - the two sides of this invoice cancel.
       expect(await movementValue(db, 'IN')).toBe(25);
       expect(await movementValue(db, 'OUT')).toBe(25);
-      expect(await movements(db, 'OUT')).toHaveLength(1);
-      expect(await movements(db, 'IN')).toHaveLength(1);
+      // The issue wrote one movement per line, and the reversal gives each of
+      // them back: the two sides mirror each other rather than the reversal
+      // writing a single movement for the whole item.
+      const issued = await movements(db, 'OUT');
+      const givenBack = await movements(db, 'IN');
+      expect(givenBack).toHaveLength(issued.length);
     });
 
     it('refuses to reverse when the original movement carries no cost, and changes nothing', async () => {
