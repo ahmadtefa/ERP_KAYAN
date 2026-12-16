@@ -219,6 +219,15 @@ abstract final class AppSizes {
   static const controlHeight = 40.0;
   static const buttonHeight = 38.0;
   static const compactControlHeight = 34.0;
+
+  /// The one height of every control in a page header's toolbar: the search
+  /// box, the filters and the buttons that act on the list. One number, so
+  /// five controls in a row cost one short line instead of five tall ones
+  /// stacked over the list the screen exists for.
+  static const toolbarHeight = 32.0;
+  static const toolbarIconSize = 16.0;
+  static const toolbarFontSize = 12.5;
+  static const toolbarGap = 8.0;
   static const topBarHeight = 62.0;
   static const sidebarWidth = 250.0;
   static const sidebarRailWidth = 78.0;

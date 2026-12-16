@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/platform/browser_actions.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
+import '../../../../shared/widgets/compact_toolbar.dart';
 import '../../../../shared/widgets/download_feedback.dart';
 import '../providers/data_providers.dart';
 import 'price_visibility_dialog.dart';
@@ -99,7 +100,12 @@ class ReportExportActions extends ConsumerWidget {
       ));
     }
 
-    return Wrap(
+    // The same compact size the page headers use: the report's export buttons
+    // are a toolbar too, and a line of tall buttons above a report pushes the
+    // figures down exactly like the header did on the list screens.
+    return Theme(
+      data: compactToolbarTheme(context),
+      child: Wrap(
       spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -118,7 +124,7 @@ class ReportExportActions extends ConsumerWidget {
                     ),
                   )
               : null,
-          icon: const Icon(Icons.table_view_outlined, size: 18),
+          icon: const Icon(Icons.table_view_outlined, size: 16),
           label: Text(l10n.exportExcel),
         ),
         if (mayExport)
@@ -135,13 +141,13 @@ class ReportExportActions extends ConsumerWidget {
                     ),
                   )
               : null,
-          icon: const Icon(Icons.description_outlined, size: 18),
+          icon: const Icon(Icons.description_outlined, size: 16),
           label: Text(l10n.exportCsv),
         ),
         if (mayExport && pdfReady)
           FilledButton.tonalIcon(
             onPressed: ready ? downloadPdf : null,
-            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
             label: Text(l10n.exportPdf),
           ),
         if (mayPrint)
@@ -151,11 +157,12 @@ class ReportExportActions extends ConsumerWidget {
           message: pdfReady ? l10n.printPdfHint : l10n.printHintWhenNoPdf,
           child: OutlinedButton.icon(
             onPressed: ready ? showPage : null,
-            icon: const Icon(Icons.print_outlined, size: 18),
+            icon: const Icon(Icons.print_outlined, size: 16),
             label: Text(l10n.print),
           ),
         ),
       ],
+      ),
     );
   }
 }

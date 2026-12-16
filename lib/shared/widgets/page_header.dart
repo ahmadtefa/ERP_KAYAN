@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/design_tokens.dart';
+import 'compact_toolbar.dart';
 
 /// The header above a module screen.
 ///
@@ -9,6 +10,12 @@ import '../../app/theme/design_tokens.dart';
 /// actions that belong to the page. Every list screen uses this through
 /// `ModuleScaffold`, so opening customers and opening budgets feels like the
 /// same product.
+///
+/// The actions share the title's line and are drawn by [CompactToolbar], so
+/// the header costs one short line however many controls a screen puts in it.
+/// A list screen's value is the list, and a header that grows with every
+/// button added takes that value away — the customers screen ended up showing
+/// a single row under a header of two or three lines of buttons.
 class PageHeader extends StatelessWidget {
   const PageHeader({
     super.key,
@@ -29,6 +36,10 @@ class PageHeader extends StatelessWidget {
   final Widget? leading;
   final bool dense;
 
+  /// The widest a page title may grow before it wraps. It stops a long name
+  /// from pushing the toolbar onto a line of its own on a wide window.
+  static const _titleMaxWidth = 380.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -37,14 +48,17 @@ class PageHeader extends StatelessWidget {
     final hasEyebrow = eyebrow != null && eyebrow!.trim().isNotEmpty;
 
     final titleBlock = Row(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (leading != null) ...[
           leading!,
           const SizedBox(width: AppSpacing.md),
         ],
-        Expanded(
-          child: Column(
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _titleMaxWidth),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -89,54 +103,43 @@ class PageHeader extends StatelessWidget {
                 ),
             ],
           ),
+          ),
         ),
       ],
     );
 
-    final actionWrap = Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: AppSpacing.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: actions,
-    );
+    final toolbar = actions.isEmpty
+        ? null
+        : CompactToolbar(children: actions);
 
     return Container(
       color: scheme.surface,
       padding: EdgeInsets.fromLTRB(
         AppSpacing.xxl,
-        dense ? AppSpacing.md : AppSpacing.lg,
+        dense ? AppSpacing.sm : AppSpacing.md,
         AppSpacing.xxl,
-        dense ? AppSpacing.md : AppSpacing.lg,
+        dense ? AppSpacing.sm : AppSpacing.md,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // A toolbar of search plus several buttons cannot share one line on
-          // a narrow window without clipping; it moves under the title there.
-          if (actions.isEmpty) return titleBlock;
-          // The toolbar carries a search box and up to three buttons. Sharing
-          // one line with the title can leave it too little room, and a Search
-          // box is a fixed 300 pixels wide: it overflows instead of moving.
-          // Above 1000 the row is shared again, but the toolbar is now allowed
-          // to wrap inside the space it is given rather than overflow.
-          if (constraints.maxWidth >= 1000) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: titleBlock),
-                const SizedBox(width: AppSpacing.lg),
-                Flexible(child: actionWrap),
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+          if (toolbar == null) return titleBlock;
+          // The title and the toolbar sit on one line whenever the controls
+          // actually fit beside the title, and the toolbar drops to its own
+          // line when they do not. A fixed breakpoint guessed at this: the
+          // customers screen carries six controls, a screen with one refresh
+          // button carries one, and the same window width cannot be right for
+          // both. spaceBetween keeps the toolbar at the far end of the line
+          // instead of crowding the title.
+          return Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.lg,
+            runSpacing: AppSpacing.sm,
             children: [
               titleBlock,
-              const SizedBox(height: AppSpacing.md),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: actionWrap,
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                child: toolbar,
               ),
             ],
           );
