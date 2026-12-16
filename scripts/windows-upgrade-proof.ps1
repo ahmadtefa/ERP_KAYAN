@@ -12,6 +12,11 @@ param(
   [Parameter(Mandatory)][string]$OldSetup,
   [Parameter(Mandatory)][string]$NewSetup,
   [string]$LicenceKeysDir = '',
+  # The test-signed build of this same commit. A product Setup cannot be
+  # activated on a runner (its licence is signed by the supplier's key), so the
+  # licence half of the upgrade is proved on this build, installed over the same
+  # installation.
+  [string]$ProofSetup = '',
   [string]$OutDir = 'build/upgrade-proof'
 )
 
@@ -160,7 +165,13 @@ function Activate-Licence([string]$base, [string]$token) {
   $issued = (& node $generator issue activation --home $LicenceKeysDir --licence $licenceId --request $requestCode 2>&1 | Out-String)
   $key = ([regex]::Match($issued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
   if (-not $key) { return @{ ok = $false; reason = ('the generator did not issue a key: ' + $issued.Trim()) } }
-  $activated = Invoke-RestMethod ($base + '/api/v1/license/activate') -Method Post -Headers $headers -ContentType 'application/json' -Body (@{ key = $key } | ConvertTo-Json -Compress) -TimeoutSec 60
+  try {
+    $activated = Invoke-RestMethod ($base + '/api/v1/license/activate') -Method Post -Headers $headers -ContentType 'application/json' -Body (@{ key = $key } | ConvertTo-Json -Compress) -TimeoutSec 60
+  } catch {
+    $why = $_.Exception.Message
+    if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $why = $why + ' — ' + $_.ErrorDetails.Message }
+    return @{ ok = $false; licenceId = $licenceId; reason = $why }
+  }
   return @{ ok = [bool]$activated.ok; licenceId = $licenceId; reason = '' }
 }
 
@@ -196,6 +207,36 @@ function Api([string]$base, [string]$token, [string]$method, [string]$path, $bod
   return Invoke-RestMethod "$base/api/v1$path" -Method $method -Headers $headers -ContentType 'application/json' -Body ($body | ConvertTo-Json -Depth 8 -Compress) -TimeoutSec 120
 }
 function Rows($value) { if ($null -eq $value) { @() } elseif ($value.items) { @($value.items) } else { @($value) } }
+
+function Get-DatabaseParts {
+  # psql takes a URI but not the "?schema=" parameter the program keeps in its
+  # connection string (Prisma's own), so the parts are handed over separately.
+  $uri = [uri]$env:DATABASE_URL
+  $userInfo = $uri.UserInfo
+  $user = $userInfo
+  $password = ''
+  $colon = $userInfo.IndexOf(':')
+  if ($colon -ge 0) {
+    $user = $userInfo.Substring(0, $colon)
+    $password = $userInfo.Substring($colon + 1)
+  }
+  return @{
+    host = $uri.Host
+    port = $(if ($uri.Port -gt 0) { $uri.Port } else { 5432 })
+    user = [uri]::UnescapeDataString($user)
+    password = [uri]::UnescapeDataString($password)
+    database = $uri.AbsolutePath.TrimStart('/')
+  }
+}
+function Invoke-Sql([string]$psqlPath, [string]$sql, [bool]$tuplesOnly = $false) {
+  $parts = Get-DatabaseParts
+  $arguments = @('-h', $parts.host, '-p', [string]$parts.port, '-U', $parts.user, '-d', $parts.database, '-v', 'ON_ERROR_STOP=1', '-c', $sql)
+  if ($tuplesOnly) { $arguments = @('-tA') + $arguments }
+  $previous = $env:PGPASSWORD
+  $env:PGPASSWORD = $parts.password
+  try { $out = (& $psqlPath @arguments 2>&1 | Out-String) } finally { $env:PGPASSWORD = $previous }
+  return @{ ok = ($LASTEXITCODE -eq 0); output = $out.Trim() }
+}
 
 try {
   Stage 'installing the older delivered Setup'
@@ -259,9 +300,9 @@ try {
     $markerNote = 'no company id came back, so a marker row could not be addressed to it'
   } else {
     $sql = 'INSERT INTO customers (id, "companyId", code, "nameEn", "nameAr", "createdAt", "updatedAt") VALUES (gen_random_uuid(), ''' + $companyIdBefore + '''::uuid, ''' + $marker + ''', ''Upgrade marker customer'', ''عميل الترقية'', now(), now())'
-    $markerOut = (& $psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -c $sql 2>&1 | Out-String)
-    $markerWritten = ($LASTEXITCODE -eq 0)
-    $markerNote = $markerOut.Trim()
+    $insert = Invoke-Sql $psql $sql
+    $markerWritten = $insert.ok
+    $markerNote = $insert.output
   }
   Record 'a marker row is written straight into the database before the upgrade (SQL, not the program)' $markerWritten $markerNote
 
@@ -297,9 +338,9 @@ try {
   $markerCountNote = ''
   if (Test-Path -LiteralPath $psql) {
     $check = 'SELECT count(*) FROM customers WHERE code = ''' + $marker + ''''
-    $countOut = (& $psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -t -c $check 2>&1 | Out-String).Trim()
-    $markerCountNote = 'rows: ' + $countOut
-    $markerThere = ($countOut -match '^1$')
+    $counted = Invoke-Sql $psql $check $true
+    $markerCountNote = 'rows: ' + $counted.output
+    $markerThere = ($counted.ok -and $counted.output -match '^1$')
   }
   Record 'the marker row written before the upgrade is still there' $markerThere $markerCountNote
 
@@ -310,8 +351,46 @@ try {
   } catch { $refusedAfter = $true; $refusalAfter = $_.Exception.Message }
   Record 'the upgraded build refuses business work before activation, exactly as before' $refusedAfter ("refusal: " + $refusalAfter)
 
-  # The upgraded build is a test-signed build, so the throwaway key pair signs a
-  # licence it accepts: the licence subsystem is proved on the upgraded program.
+  # A product Setup cannot be activated on a runner: its licence is signed by the
+  # supplier's key, which is never here. So the licence half of the upgrade is
+  # proved on the test-signed build of this same commit, installed over the same
+  # installation - and it has to find the same data behind it.
+  if ($ProofSetup -and (Test-Path -LiteralPath $ProofSetup)) {
+    Stop-Backend
+    Stop-Program
+    Stage 'installing the test-signed build of this commit over the same installation'
+    Install-Setup $ProofSetup 'install-proof.log'
+    Record 'the test-signed build of this commit installs over the same installation' $true (Split-Path -Leaf $ProofSetup)
+    Record 'the installation still has its database service after the second install' $true (Start-DatabaseService)
+    Start-Program
+    try {
+      $port = Find-Api
+    } catch {
+      Record 'the test-signed shell did not answer, so its server was started directly' $true (Start-Backend)
+      try { $port = Find-Api } catch { Save-Diagnostics 'proof-build-never-answered'; throw }
+    }
+    $base = "http://127.0.0.1:$port"
+    $token = Login $base $companyCode
+    $companyIdProof = ''
+    try {
+      $meProof = Invoke-RestMethod "$base/api/v1/auth/me" -Headers @{ authorization = 'Bearer ' + $token } -TimeoutSec 30
+      if ($meProof.user -and $meProof.user.companyId) { $companyIdProof = [string]$meProof.user.companyId }
+    } catch { }
+    Record 'the same company and administrator are there after the second install' ($companyIdProof -ne '' -and $companyIdProof -eq $companyIdBefore) ("company " + $companyIdProof + " (before " + $companyIdBefore + ")")
+    $markerStill = $false
+    $markerStillNote = ''
+    if (Test-Path -LiteralPath $psql) {
+      $counted = Invoke-Sql $psql ('SELECT count(*) FROM customers WHERE code = ''' + $marker + '''') $true
+      $markerStillNote = 'rows: ' + $counted.output
+      $markerStill = ($counted.ok -and $counted.output -match '^1$')
+    }
+    Record 'the marker row is still there after the second install' $markerStill $markerStillNote
+  } else {
+    Record 'the test-signed build of this commit installs over the same installation' $false 'no test-signed Setup was handed to this job'
+  }
+
+  # The test-signed build accepts a licence signed by the throwaway key pair, so
+  # the licence subsystem is proved on an upgraded program.
   $activation = Activate-Licence $base $token
   Record 'the upgraded build activates with the throwaway licence key' ([bool]$activation.ok) (("licence " + $activation.licenceId + ' ' + $activation.reason).Trim())
   $licenceAfter = $null

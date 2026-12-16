@@ -1944,6 +1944,15 @@ jobs:
         with:
           name: kayan-ci-licence-keys-${{ inputs.proof_sha || github.sha }}
           path: licence-keys
+      # A product Setup cannot be activated on a runner. The same commit's
+      # test-signed build is installed over the upgraded installation so the
+      # licence half of the upgrade is proved on a program that can hold one.
+      - name: Download the test-signed build of this commit
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-proof-setup-${{ inputs.proof_sha || github.sha }}
+          path: newproof
       # A real upgrade: the older delivered program is installed first and given
       # data through its own API, then this run's Setup is installed over the
       # same installation. Nothing is wiped between the two.
@@ -1954,7 +1963,10 @@ jobs:
           $new = @(Get-ChildItem -LiteralPath 'new' -Filter '*.exe' -File)[0].FullName
           Write-Host "old: $old"
           Write-Host "new: $new"
-          ./scripts/windows-upgrade-proof.ps1 -OldSetup $old -NewSetup $new -OutDir 'build/upgrade-proof' -LicenceKeysDir 'licence-keys'
+          $proof = ''
+          $proofFiles = @(Get-ChildItem -LiteralPath 'newproof' -Filter '*.exe' -File -ErrorAction SilentlyContinue)
+          if ($proofFiles.Count -gt 0) { $proof = $proofFiles[0].FullName; Write-Host "test-signed: $proof" }
+          ./scripts/windows-upgrade-proof.ps1 -OldSetup $old -NewSetup $new -ProofSetup $proof -OutDir 'build/upgrade-proof' -LicenceKeysDir 'licence-keys'
       - name: Upload the upgrade proof
         if: always()
         uses: actions/upload-artifact@v4
