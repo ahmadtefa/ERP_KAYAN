@@ -223,18 +223,47 @@ try {
   }
   $token = Login $base $companyCode
   Record 'the older build accepts a sign-in' ($null -ne $token) 'admin'
-  $activation = Activate-Licence $base $token
-  Record 'the older build is activated, so business work is allowed' ([bool]$activation.ok) (("licence " + $activation.licenceId + ' ' + $activation.reason).Trim())
 
-  Stage 'writing test data through the older build'
-  $customer = Api $base $token 'Post' '/parties/customers' @{ code = 'UP-CUST'; nameEn = 'Upgrade customer'; nameAr = 'عميل الترقية' }
-  $item = Api $base $token 'Post' '/inventory/items' @{ code = 'UP-ITEM'; nameEn = 'Upgrade item'; nameAr = 'صنف الترقية'; unit = 'قطعة'; isStockTracked = $true; salePrice = '10'; purchasePrice = '5' }
-  Record 'the older build accepts a customer and an item' ($null -ne $customer.id -and $null -ne $item.id) "customer $($customer.code), item $($item.code)"
-  $beforeCustomers = @(Rows (Api $base $token 'Get' '/parties/customers?pageSize=200')).Count
-  $beforeItems = @(Rows (Api $base $token 'Get' '/inventory/items?pageSize=200')).Count
+  Stage 'recording what the older build holds before the upgrade'
   $licenceBefore = $null
   try { $licenceBefore = Api $base $token 'Get' '/license/status' } catch { }
-  Record 'the older build reports its licence state' ($null -ne $licenceBefore) ("state " + $licenceBefore.state + ", blocked " + $licenceBefore.blocked)
+  Record 'the older build reports its licence state before the upgrade' ($null -ne $licenceBefore) ("state " + $licenceBefore.state + ", blocked " + $licenceBefore.blocked + " (this build is a product build and CI holds no product key, so it cannot be activated here)")
+
+  # Before a licence the program stops business work. That refusal is the
+  # product behaving correctly, and the upgrade has to leave it behaving the
+  # same way - so it is recorded, not worked around.
+  $refusedBefore = $false
+  $refusalBefore = ''
+  try {
+    Api $base $token 'Post' '/parties/customers' @{ code = 'UP-REFUSED'; nameEn = 'Refused before activation'; nameAr = 'مرفوض قبل التفعيل' } | Out-Null
+  } catch { $refusedBefore = $true; $refusalBefore = $_.Exception.Message }
+  Record 'the older build refuses business work before activation' $refusedBefore ("refusal: " + $refusalBefore)
+
+  $companyIdBefore = ''
+  try {
+    $me = Invoke-RestMethod "$base/api/v1/auth/me" -Headers @{ authorization = 'Bearer ' + $token } -TimeoutSec 30
+    if ($me.user -and $me.user.companyId) { $companyIdBefore = [string]$me.user.companyId }
+  } catch { }
+  Record 'the older build reports the company and the administrator it created' ($companyIdBefore -ne '') ("company " + $companyIdBefore + ", administrator admin")
+
+  # A marker row written straight into the database: the product cannot write
+  # one here (it is unlicensed), and the upgrade still has to keep rows. This is
+  # proof scaffolding written by this script, not by the program.
+  $marker = 'UP-MARKER-' + (Get-Date).ToUniversalTime().ToString('HHmmss')
+  $psql = Join-Path $root 'backend\postgres\bin\psql.exe'
+  $markerWritten = $false
+  $markerNote = ''
+  if (-not (Test-Path -LiteralPath $psql)) {
+    $markerNote = "psql was not found at $psql"
+  } elseif (-not $companyIdBefore) {
+    $markerNote = 'no company id came back, so a marker row could not be addressed to it'
+  } else {
+    $sql = 'INSERT INTO customers (id, "companyId", code, "nameEn", "nameAr", "createdAt", "updatedAt") VALUES (gen_random_uuid(), ''' + $companyIdBefore + '''::uuid, ''' + $marker + ''', ''Upgrade marker customer'', ''عميل الترقية'', now(), now())'
+    $markerOut = (& $psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -c $sql 2>&1 | Out-String)
+    $markerWritten = ($LASTEXITCODE -eq 0)
+    $markerNote = $markerOut.Trim()
+  }
+  Record 'a marker row is written straight into the database before the upgrade (SQL, not the program)' $markerWritten $markerNote
 
   Stop-Backend
   Stop-Program
@@ -256,16 +285,45 @@ try {
   $token = Login $base $companyCode
   Record 'the upgraded build accepts a sign-in to the same company' ($null -ne $token) "company $companyCode"
 
-  Stage 'checking that nothing was wiped'
-  $afterCustomers = @(Rows (Api $base $token 'Get' '/parties/customers?pageSize=200'))
-  $afterItems = @(Rows (Api $base $token 'Get' '/inventory/items?pageSize=200'))
-  Record 'the customer written before the upgrade is still there' (@($afterCustomers | Where-Object { $_.code -eq 'UP-CUST' }).Count -eq 1) ("customers " + $afterCustomers.Count + " (before " + $beforeCustomers + ")")
-  Record 'the item written before the upgrade is still there' (@($afterItems | Where-Object { $_.code -eq 'UP-ITEM' }).Count -eq 1) ("items " + $afterItems.Count + " (before " + $beforeItems + ")")
-  Record 'the row counts are unchanged by the upgrade' ($afterCustomers.Count -eq $beforeCustomers -and $afterItems.Count -eq $beforeItems) ("customers " + $beforeCustomers + "->" + $afterCustomers.Count + ", items " + $beforeItems + "->" + $afterItems.Count)
+  Stage 'checking that the upgrade kept what was there'
+  $companyIdAfter = ''
+  try {
+    $meAfter = Invoke-RestMethod "$base/api/v1/auth/me" -Headers @{ authorization = 'Bearer ' + $token } -TimeoutSec 30
+    if ($meAfter.user -and $meAfter.user.companyId) { $companyIdAfter = [string]$meAfter.user.companyId }
+  } catch { }
+  Record 'the company and administrator created before the upgrade are the same after it' ($companyIdAfter -ne '' -and $companyIdAfter -eq $companyIdBefore) ("company " + $companyIdAfter + " (before " + $companyIdBefore + ")")
 
+  $markerThere = $false
+  $markerCountNote = ''
+  if (Test-Path -LiteralPath $psql) {
+    $check = 'SELECT count(*) FROM customers WHERE code = ''' + $marker + ''''
+    $countOut = (& $psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -t -c $check 2>&1 | Out-String).Trim()
+    $markerCountNote = 'rows: ' + $countOut
+    $markerThere = ($countOut -match '^1$')
+  }
+  Record 'the marker row written before the upgrade is still there' $markerThere $markerCountNote
+
+  $refusedAfter = $false
+  $refusalAfter = ''
+  try {
+    Api $base $token 'Post' '/parties/customers' @{ code = 'UP-REFUSED'; nameEn = 'Refused before activation'; nameAr = 'مرفوض قبل التفعيل' } | Out-Null
+  } catch { $refusedAfter = $true; $refusalAfter = $_.Exception.Message }
+  Record 'the upgraded build refuses business work before activation, exactly as before' $refusedAfter ("refusal: " + $refusalAfter)
+
+  # The upgraded build is a test-signed build, so the throwaway key pair signs a
+  # licence it accepts: the licence subsystem is proved on the upgraded program.
+  $activation = Activate-Licence $base $token
+  Record 'the upgraded build activates with the throwaway licence key' ([bool]$activation.ok) (("licence " + $activation.licenceId + ' ' + $activation.reason).Trim())
   $licenceAfter = $null
   try { $licenceAfter = Api $base $token 'Get' '/license/status' } catch { }
-  Record 'the licence state is the same after the upgrade' ($null -ne $licenceAfter -and $licenceAfter.state -eq $licenceBefore.state) ("state " + $licenceAfter.state + " (before " + $licenceBefore.state + ")")
+  Record 'the upgraded build is licensed and not blocked' ($null -ne $licenceAfter -and -not [bool]$licenceAfter.blocked) ("state " + $licenceAfter.state + ", blocked " + $licenceAfter.blocked + ", enforcement " + $licenceAfter.enforcement)
+
+  Stage 'writing business data on the upgraded build'
+  $customer = Api $base $token 'Post' '/parties/customers' @{ code = 'UP-CUST'; nameEn = 'Upgrade customer'; nameAr = 'عميل الترقية' }
+  $item = Api $base $token 'Post' '/inventory/items' @{ code = 'UP-ITEM'; nameEn = 'Upgrade item'; nameAr = 'صنف الترقية'; unit = 'قطعة'; isStockTracked = $true; salePrice = '10'; purchasePrice = '5' }
+  Record 'the upgraded build accepts a customer and an item once activated' ($null -ne $customer.id -and $null -ne $item.id) "customer $($customer.code), item $($item.code)"
+  $afterCustomers = @(Rows (Api $base $token 'Get' '/parties/customers?pageSize=200'))
+  Record 'the customer written on the upgraded build is listed' (@($afterCustomers | Where-Object { $_.code -eq 'UP-CUST' }).Count -eq 1) ("customers " + $afterCustomers.Count)
 
   Stage 'checking the restore rehearsal account and a real restore'
   $restoreAdminFile = ''
