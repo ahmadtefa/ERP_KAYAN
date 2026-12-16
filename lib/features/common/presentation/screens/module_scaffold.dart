@@ -85,7 +85,7 @@ class SearchField extends StatefulWidget {
     required this.hint,
     required this.onChanged,
     this.controller,
-    this.width = 300,
+    this.width = 240,
   });
 
   final String hint;
@@ -123,19 +123,22 @@ class _SearchFieldState extends State<SearchField> {
           return TextField(
             controller: _controller,
             onChanged: widget.onChanged,
-            style: Theme.of(context).textTheme.bodyMedium,
+            // The toolbar's height is shared with the buttons beside it, so
+            // the box is drawn dense and one text step smaller: a search box
+            // taller than the buttons makes the whole line taller.
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13),
             decoration: InputDecoration(
               hintText: widget.hint,
               isDense: true,
               filled: true,
               fillColor: scheme.surfaceContainerLow,
-              prefixIcon: const Icon(Icons.search_rounded, size: 18),
+              prefixIcon: const Icon(Icons.search_rounded, size: 16),
               suffixIcon: value.text.isEmpty
                   ? null
                   : IconButton(
                       tooltip: MaterialLocalizations.of(context)
                           .deleteButtonTooltip,
-                      icon: const Icon(Icons.close_rounded, size: 16),
+                      icon: const Icon(Icons.close_rounded, size: 14),
                       onPressed: () {
                         _controller.clear();
                         widget.onChanged('');
@@ -150,8 +153,8 @@ class _SearchFieldState extends State<SearchField> {
                 borderSide: BorderSide(color: scheme.outlineVariant),
               ),
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: 10,
+                horizontal: 10,
+                vertical: 6,
               ),
             ),
           );

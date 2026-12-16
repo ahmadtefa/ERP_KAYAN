@@ -249,72 +249,77 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                 .map((entry) => entry.value)
                 .toList(growable: false),
           ),
-          Builder(
-            builder: (context) {
-              final branches =
-                  ref.watch(branchesProvider).asData?.value ?? const [];
-              final chosen = ref.watch(reportBranchProvider);
-              // A branch that is no longer in the list must not keep filtering
-              // requests while the picker shows "All branches".
-              if (branches.isNotEmpty &&
-                  chosen != null &&
-                  !branches.any((b) => text(b, 'id') == chosen)) {
-                Future.microtask(
-                  () => ref.read(reportBranchProvider.notifier).choose(null),
-                );
-              }
-              // The cost-centre report is read from the whole company ledger and has no
-              // branch filter, so a picker above it would promise a filter it cannot apply.
-              if (branches.length < 2 || _originalIndex == 19) return const SizedBox.shrink();
-              final arabic =
-                  Localizations.localeOf(context).languageCode == 'ar';
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: DropdownButton<String?>(
-                    value: branches.any((b) => text(b, 'id') == ref.watch(reportBranchProvider))
-                        ? ref.watch(reportBranchProvider)
-                        : null,
-                    hint: Text(_t(context, 'كل الفروع', 'All branches')),
-                    items: [
-                      DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text(_t(context, 'كل الفروع', 'All branches')),
-                      ),
-                      for (final b in branches)
-                        DropdownMenuItem<String?>(
-                          value: text(b, 'id'),
-                          child: Text(localizedRecordName(b, arabic: arabic)),
-                        ),
-                    ],
-                    onChanged: (v) =>
-                        ref.read(reportBranchProvider.notifier).choose(v),
-                  ),
-                ),
-              );
-            },
-          ),
-          // Download and print always reflect the tab that is open and the
-          // period on screen, because they are built from the same values.
+          // The branch filter and the export buttons share one line: the
+          // reports screen is read for its figures, and two separate control
+          // rows above them cost more room than either control is worth.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              // The exported report catalogue does not include the two
-              // cost-centre reports yet, so the button is not offered for a
-              // report it would fail to produce.
-              child: (_originalIndex >= 19 && _originalIndex != 23) ||
-                      !mayReadCurrentReport
-                  ? const SizedBox.shrink()
-                  : ReportExportActions(
-                      report: _reportSlug,
-                      from: period.from,
-                      to: period.to,
-                      accountId: _originalIndex == 7
-                          ? ref.watch(ledgerAccountProvider)
+            child: Row(
+              children: [
+                Builder(
+                  builder: (context) {
+                    final branches =
+                        ref.watch(branchesProvider).asData?.value ?? const [];
+                    final chosen = ref.watch(reportBranchProvider);
+                    // A branch that is no longer in the list must not keep
+                    // filtering requests while the picker shows "All branches".
+                    if (branches.isNotEmpty &&
+                        chosen != null &&
+                        !branches.any((b) => text(b, 'id') == chosen)) {
+                      Future.microtask(
+                        () => ref
+                            .read(reportBranchProvider.notifier)
+                            .choose(null),
+                      );
+                    }
+                    // The cost-centre report is read from the whole company
+                    // ledger and has no branch filter, so a picker above it
+                    // would promise a filter it cannot apply.
+                    if (branches.length < 2 || _originalIndex == 19) {
+                      return const SizedBox.shrink();
+                    }
+                    final arabic =
+                        Localizations.localeOf(context).languageCode == 'ar';
+                    return DropdownButton<String?>(
+                      value: branches.any(
+                            (b) => text(b, 'id') == ref.watch(reportBranchProvider),
+                          )
+                          ? ref.watch(reportBranchProvider)
                           : null,
-                    ),
+                      hint: Text(_t(context, 'كل الفروع', 'All branches')),
+                      items: [
+                        DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text(_t(context, 'كل الفروع', 'All branches')),
+                        ),
+                        for (final b in branches)
+                          DropdownMenuItem<String?>(
+                            value: text(b, 'id'),
+                            child: Text(localizedRecordName(b, arabic: arabic)),
+                          ),
+                      ],
+                      onChanged: (v) =>
+                          ref.read(reportBranchProvider.notifier).choose(v),
+                    );
+                  },
+                ),
+                const Spacer(),
+                // Download and print always reflect the tab that is open and
+                // the period on screen, because they are built from the same
+                // values. The exported report catalogue does not include the
+                // two cost-centre reports yet, so the buttons are not offered
+                // for a report they would fail to produce.
+                if (!((_originalIndex >= 19 && _originalIndex != 23) ||
+                    !mayReadCurrentReport))
+                  ReportExportActions(
+                    report: _reportSlug,
+                    from: period.from,
+                    to: period.to,
+                    accountId: _originalIndex == 7
+                        ? ref.watch(ledgerAccountProvider)
+                        : null,
+                  ),
+              ],
             ),
           ),
           Expanded(

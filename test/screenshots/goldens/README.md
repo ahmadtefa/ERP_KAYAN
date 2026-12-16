@@ -156,3 +156,41 @@ regenerated from the same runner and verified by pixel hash before this change:
 To roll back, copy the three `superseded/*.pre-accordion.png` files over the
 baselines. The review material for this change, including full-resolution
 before/after pairs and diff maps, is in `review/goldens-3be9379b/`.
+
+## One compact toolbar line — 2026-12-17
+
+A customer reported that the customers screen's toolbar — search, the
+classification picker, "new customer", backup, restore and the list download —
+took so much room that the customer list showed a single row. `PageHeader` now
+draws the title and the toolbar on one line at one compact control height
+(32 px, `AppSizes.toolbarHeight`), and `CompactToolbar` holds every control in a
+toolbar on every screen to that size. The customers screen's classification
+strip is one row, and the rule the counts are made with moved into a tooltip
+and an information dialog instead of three lines of text above the list.
+
+Ten baselines that show a list screen changed. They were re-rendered from this
+change's own tree, reviewed at full resolution, and replaced. Every differing
+pixel lies in the header block — the bottom of the changed region is y=395 of 900 on
+the 1500x900 images and y=234 of 720 on the 1280x720 images. The table bodies, the
+figures and everything below the header are pixel-identical.
+
+| File | Size | Changed px | Bottom of the changed region | RGBA SHA-256 |
+| --- | --- | --- | --- | --- |
+| export_buttons_ar.png | 1500x900 | 32,844 | y=341 | `724ddbfa2276d3764016e70b3d1e5eac4ab203985798f8368b26ca466c735275` |
+| goldens/brick_orders_ar.png | 1280x720 | 23,817 | y=162 | `a4fd4176163f7442014848276065b629def89d54db9ed31592e35aebd1bd9064` |
+| goldens/brick_recipes_ar.png | 1280x720 | 17,493 | y=165 | `c6b4f5f3837a7f292c2eb31d675b09c359429138ee07bf3221091b52d57a6528` |
+| goldens/feed_mill_formulas_ar.png | 1280x720 | 18,060 | y=162 | `4a0f23925c32daf3f90e095841db08ec8a4ebe929f8bb533b72cf4adb184d22b` |
+| goldens/feed_mill_orders_ar.png | 1280x720 | 24,048 | y=162 | `0cceafb84514442ab18c76d9e53d1728cf3503e3f589f62b8001090bb1f82124` |
+| goldens/manufacturing_boms_ar.png | 1280x720 | 20,264 | y=234 | `9e3d900971b3d74c8ee9d0c3e9b3005bd508619dc30cc5c3e06e98f3b1f94a49` |
+| goldens/manufacturing_orders_ar.png | 1280x720 | 22,594 | y=162 | `1ee9eebc51cd1d00577121c002f6cdf631f1a2e9156e0dd89da2520ce330681d` |
+| item_profit_report.png | 1500x900 | 57,692 | y=383 | `9c8df7ec55d899dba1ea4eb8dcafc44496937bd824ac8bf451e347b02f48170c` |
+| item_reports_item-card.png | 1500x900 | 47,516 | y=395 | `c5e3eedebb6bed10a167ea7ae0a5365cafeedb1828701c22a53f01aed02f9476` |
+| item_reports_item-movement.png | 1500x900 | 44,638 | y=364 | `4bf843bdd80df8319aa1f326e72cc514f37ee53aaccafeeb6a0367e52ee0ea33` |
+
+The three section baselines under `goldens/` that the CI job re-renders with
+`--update-goldens` (dashboard, customers, sales invoices) were already out of
+date before this change and are regenerated on every run; they were left
+untouched here.
+
+This review does not verify Windows rendering, the live backend, or product
+readiness.

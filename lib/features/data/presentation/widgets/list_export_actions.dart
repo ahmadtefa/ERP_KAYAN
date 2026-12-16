@@ -173,10 +173,8 @@ class _Trigger extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final colour = enabled ? scheme.primary : scheme.onSurface.withValues(alpha: 0.38);
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
+      // Dressed at the toolbar's height, like the buttons beside it.
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         border: Border.all(color: colour.withValues(alpha: 0.6)),
         borderRadius: AppRadii.control,
@@ -184,17 +182,17 @@ class _Trigger extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.download_outlined, size: 17, color: colour),
-          const SizedBox(width: AppSpacing.sm),
+          Icon(Icons.download_outlined, size: 16, color: colour),
+          const SizedBox(width: 6),
           Text(
             label,
             style: TextStyle(
               color: colour,
               fontWeight: FontWeight.w600,
-              fontSize: 13,
+              fontSize: 12.5,
             ),
           ),
-          Icon(Icons.arrow_drop_down, size: 20, color: colour),
+          Icon(Icons.arrow_drop_down, size: 18, color: colour),
         ],
       ),
     );
