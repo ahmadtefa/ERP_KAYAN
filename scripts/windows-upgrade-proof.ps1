@@ -364,13 +364,13 @@ try {
     # (CI has no product key), so the key files the product Setup wrote are
     # removed before the test-signed build is installed. The database, the
     # company and every row stay exactly as they are.
+    # The whole folder goes, not only the key file: Setup refuses when a licence
+    # folder exists without a protected key, and an empty folder is exactly that.
     $licenceDir = Join-Path $data 'license'
     $removed = @()
     if (Test-Path -LiteralPath $licenceDir) {
-      foreach ($name in @('public-key.pem', 'public-key-next.pem', 'license-state.json', 'enforcement.required')) {
-        $path = Join-Path $licenceDir $name
-        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force; $removed += $name }
-      }
+      $removed = @(Get-ChildItem -LiteralPath $licenceDir -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+      Remove-Item -LiteralPath $licenceDir -Recurse -Force
     }
     Record 'the licence key files are removed before the test-signed build (this machine holds no licence; the database is untouched)' $true ('removed: ' + ($(if ($removed.Count) { $removed -join ', ' } else { 'nothing was there' })))
     Stage 'installing the test-signed build of this commit over the same installation'
