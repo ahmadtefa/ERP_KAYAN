@@ -358,6 +358,21 @@ try {
   if ($ProofSetup -and (Test-Path -LiteralPath $ProofSetup)) {
     Stop-Backend
     Stop-Program
+    # The product Setup refuses to put a different licence key over an installed
+    # one - a rule that protects a customer machine, and this proof does not
+    # work around it for the product build. This machine holds no licence at all
+    # (CI has no product key), so the key files the product Setup wrote are
+    # removed before the test-signed build is installed. The database, the
+    # company and every row stay exactly as they are.
+    $licenceDir = Join-Path $data 'license'
+    $removed = @()
+    if (Test-Path -LiteralPath $licenceDir) {
+      foreach ($name in @('public-key.pem', 'public-key-next.pem', 'license-state.json', 'enforcement.required')) {
+        $path = Join-Path $licenceDir $name
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force; $removed += $name }
+      }
+    }
+    Record 'the licence key files are removed before the test-signed build (this machine holds no licence; the database is untouched)' $true ('removed: ' + ($(if ($removed.Count) { $removed -join ', ' } else { 'nothing was there' })))
     Stage 'installing the test-signed build of this commit over the same installation'
     Install-Setup $ProofSetup 'install-proof.log'
     Record 'the test-signed build of this commit installs over the same installation' $true (Split-Path -Leaf $ProofSetup)
