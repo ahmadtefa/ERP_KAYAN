@@ -2062,8 +2062,8 @@ jobs:
           $addons = @(Get-ChildItem -LiteralPath 'candidate' -Filter 'Almarwa-Addon-*.exe' -File -ErrorAction SilentlyContinue)
           if ('${{ inputs.expanded_installed_proof }}' -eq 'true') {
             if ('${{ inputs.proof_setup_run_id }}') { throw 'Expanded proof requires a Setup built by this run.' }
-            if ($addons.Count -ne 3) { throw "Expected three add-on Setups, found $($addons.Count)." }
-            foreach ($id in @('maintenance', 'manufacturing', 'agriculture')) {
+            if ($addons.Count -ne 4) { throw "Expected four add-on Setups, found $($addons.Count)." }
+            foreach ($id in @('maintenance', 'manufacturing', 'agriculture', 'manufacturing-pro')) {
               if (@($addons | Where-Object Name -Like "Almarwa-Addon-$id-*.exe").Count -ne 1) { throw "Expected one Setup for $id." }
             }
             if (-not $parameters['LicenceKeysDir']) { throw 'The combined proof needs the disposable signing keys.' }
