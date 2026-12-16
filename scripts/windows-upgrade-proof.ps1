@@ -117,8 +117,18 @@ function Start-Backend {
     }
   }
   if (-not $env:PORT) { $env:PORT = '3000' }
-  Start-Process -FilePath $node -ArgumentList @($entry) -WorkingDirectory (Join-Path $root 'backend') -WindowStyle Hidden | Out-Null
-  return 'the program''s own server was started directly: ' + $node
+  # Its output is kept: a server that dies on start says why on stderr, and a
+  # start that leaves no trace is what made this take three runs to explain.
+  $stdout = Join-Path $OutDir 'backend-direct-out.log'
+  $stderr = Join-Path $OutDir 'backend-direct-err.log'
+  $started = Start-Process -FilePath $node -ArgumentList @($entry) -WorkingDirectory (Join-Path $root 'backend') -NoNewWindow -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+  Start-Sleep -Seconds 5
+  if ($started.HasExited) {
+    $why = ''
+    if (Test-Path -LiteralPath $stderr) { $why = (Get-Content -LiteralPath $stderr -Tail 20 | Out-String).Trim() }
+    throw ('the program''s own server exited at once (exit ' + $started.ExitCode + '): ' + $why)
+  }
+  return 'the program''s own server was started directly: ' + $node + ' (pid ' + $started.Id + ')'
 }
 
 function Stop-Backend {
