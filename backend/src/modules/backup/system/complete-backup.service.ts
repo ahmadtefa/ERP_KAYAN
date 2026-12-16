@@ -147,6 +147,16 @@ database/database.dump", then copy files/uploads to KAYAN_UPLOAD_DIR. Never
 copy licence-state.json onto another machine: a licence belongs to a machine.
 `;
 
+/**
+ * The two warnings a complete backup can carry back to the screen. Arabic only: the operator reads
+ * them next to the result, and a second English sentence under an Arabic one reads as a bug.
+ * Exported so a test can hold them to that.
+ */
+export const COMPLETE_BACKUP_WARNINGS = {
+  noUploads: 'لا توجد ملفات مرفوعة على هذا الجهاز، لذلك لا يحمل الأرشيف أي ملفات مرفوعة.',
+  noLicence: 'لم يُعثر على ملف ترخيص على هذا الجهاز، لذلك لا يحمل الأرشيف حالة ترخيص.',
+} as const;
+
 @Injectable()
 export class CompleteBackupService {
   private readonly logger = new Logger(CompleteBackupService.name);
@@ -378,15 +388,10 @@ export class CompleteBackupService {
       const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
 
       if (manifest.files.count === 0) {
-        warnings.push(
-          'لا توجد ملفات مرفوعة على هذا الجهاز، لذلك لا يحمل الأرشيف أي ملفات. / ' +
-            'The uploads folder is empty, so the archive carries no uploaded files.',
-        );
+        warnings.push(COMPLETE_BACKUP_WARNINGS.noUploads);
       }
       if (!licenceSnapshot.present) {
-        warnings.push(
-          'لم يُعثر على ملف ترخيص على هذا الجهاز. / No licence file was found on this machine.',
-        );
+        warnings.push(COMPLETE_BACKUP_WARNINGS.noLicence);
       }
 
       // 6. One archive, written to a `.partial` name and renamed only when it
