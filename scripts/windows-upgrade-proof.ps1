@@ -121,7 +121,11 @@ function Start-Backend {
   # start that leaves no trace is what made this take three runs to explain.
   $stdout = Join-Path $OutDir 'backend-direct-out.log'
   $stderr = Join-Path $OutDir 'backend-direct-err.log'
-  $started = Start-Process -FilePath $node -ArgumentList @($entry) -WorkingDirectory (Join-Path $root 'backend') -NoNewWindow -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+  # Start-Process joins its arguments without quoting them, and the program
+  # lives under "C:\Program Files": an unquoted path arrives as C:\Program and
+  # node answers "Cannot find module".
+  $quotedEntry = '"' + $entry + '"'
+  $started = Start-Process -FilePath $node -ArgumentList $quotedEntry -WorkingDirectory (Join-Path $root 'backend') -NoNewWindow -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
   Start-Sleep -Seconds 5
   if ($started.HasExited) {
     $why = ''
