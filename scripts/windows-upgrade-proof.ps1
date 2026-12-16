@@ -46,7 +46,14 @@ function Start-Program {
   }
 }
 function Stop-Program {
-  Get-Process -Name 'erp_kayan' -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null; if (-not $_.WaitForExit(15000)) { Stop-Process -Id $_.Id -Force } }
+  # The shell may close itself while this runs, so a process that has already
+  # gone is not a failure: only one that refuses to close is.
+  Get-Process -Name 'erp_kayan' -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+      $_.CloseMainWindow() | Out-Null
+      if (-not $_.WaitForExit(15000)) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+    } catch { }
+  }
   Start-Sleep -Seconds 3
 }
 function Save-Diagnostics([string]$label) {
@@ -141,7 +148,11 @@ function Start-Backend {
 }
 
 function Stop-Backend {
-  Get-Process -Name 'node' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*Almarwa ERP*' } | ForEach-Object { Stop-Process -Id $_.Id -Force }
+  Get-Process -Name 'node' -ErrorAction SilentlyContinue | ForEach-Object {
+    $path = ''
+    try { $path = $_.Path } catch { }
+    if ($path -like '*Almarwa ERP*') { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+  }
   Start-Sleep -Seconds 2
 }
 
