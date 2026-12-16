@@ -1612,7 +1612,7 @@ jobs:
           # One Setup per add-on, every one of them from this same commit: a
           # hand-over is the program's Setup plus the add-ons' Setups, and the
           # set that is proven is the set that is handed over.
-          $addons = @('agriculture', 'manufacturing', 'maintenance')
+          $addons = @('agriculture', 'manufacturing', 'manufacturing-pro', 'maintenance')
           foreach ($addonId in $addons) {
             & .\distribution\windows\build-addon-setup.ps1 -AddonId $addonId
             if ($LASTEXITCODE -ne 0) { throw "The add-on Setup build failed for '$addonId'." }

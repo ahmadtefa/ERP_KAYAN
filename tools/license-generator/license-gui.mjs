@@ -237,6 +237,7 @@ footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;color:var(--muted);fon
           <select id="plugin">
             <option value="maintenance">maintenance — الصيانة</option>
             <option value="manufacturing">manufacturing — التصنيع</option>
+            <option value="manufacturing-pro">manufacturing-pro — تصنيع متقدم</option>
             <option value="agriculture">agriculture — الزراعة</option>
           </select>
         </div>

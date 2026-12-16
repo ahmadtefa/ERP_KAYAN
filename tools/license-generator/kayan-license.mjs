@@ -106,7 +106,7 @@ const PLUGIN_ID = /^[a-z][a-z0-9-]{2,31}$/;
 const COMPANY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Add-ons this tool knows by name. An unknown id is still accepted (a new add-on
 // must not need a new tool), but the operator is warned about a possible typo.
-const KNOWN_PLUGINS = ['maintenance', 'manufacturing', 'agriculture'];
+const KNOWN_PLUGINS = ['maintenance', 'manufacturing', 'manufacturing-pro', 'agriculture'];
 
 // ─────────────────────────────────────────────────────────────────── helpers
 
