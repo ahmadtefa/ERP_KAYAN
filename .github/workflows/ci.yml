@@ -1936,6 +1936,14 @@ jobs:
         with:
           name: kayan-setup-${{ github.sha }}
           path: new
+      # The older build refuses business work until it is licensed, and the
+      # licence is signed with the throwaway key pair the build job made.
+      - name: Download the throwaway licence keys
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: kayan-ci-licence-keys-${{ inputs.proof_sha || github.sha }}
+          path: licence-keys
       # A real upgrade: the older delivered program is installed first and given
       # data through its own API, then this run's Setup is installed over the
       # same installation. Nothing is wiped between the two.
@@ -1946,7 +1954,7 @@ jobs:
           $new = @(Get-ChildItem -LiteralPath 'new' -Filter '*.exe' -File)[0].FullName
           Write-Host "old: $old"
           Write-Host "new: $new"
-          ./scripts/windows-upgrade-proof.ps1 -OldSetup $old -NewSetup $new -OutDir 'build/upgrade-proof'
+          ./scripts/windows-upgrade-proof.ps1 -OldSetup $old -NewSetup $new -OutDir 'build/upgrade-proof' -LicenceKeysDir 'licence-keys'
       - name: Upload the upgrade proof
         if: always()
         uses: actions/upload-artifact@v4

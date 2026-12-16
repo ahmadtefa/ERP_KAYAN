@@ -140,6 +140,30 @@ function Stop-Backend {
   Start-Sleep -Seconds 2
 }
 
+function Activate-Licence([string]$base, [string]$token) {
+  # The older build stops business work until it is licensed, and a licence is
+  # signed by the supplier's key: the run hands this job a throwaway pair, and
+  # the same generator the installed proof uses signs one here.
+  if (-not $LicenceKeysDir -or -not (Test-Path -LiteralPath $LicenceKeysDir)) {
+    return @{ ok = $false; reason = 'no throwaway licence key pair was handed to this job' }
+  }
+  $headers = @{ authorization = 'Bearer ' + $token }
+  $request = $null
+  try { $request = Invoke-RestMethod ($base + '/api/v1/license/request-code') -Headers $headers -TimeoutSec 30 } catch { }
+  $requestCode = ''
+  if ($request) { $requestCode = [string]$request.code }
+  if (-not $requestCode) { return @{ ok = $false; reason = 'the program did not give a request code' } }
+  $generator = 'tools/license-generator/kayan-license.mjs'
+  $created = (& node $generator licence create --home $LicenceKeysDir --ref 'CI upgrade proof' --seats 5 --term 1y 2>&1 | Out-String)
+  $licenceId = ([regex]::Match($created, 'lic_[A-Za-z0-9]+')).Value
+  if (-not $licenceId) { return @{ ok = $false; reason = ('the licence register refused: ' + $created.Trim()) } }
+  $issued = (& node $generator issue activation --home $LicenceKeysDir --licence $licenceId --request $requestCode 2>&1 | Out-String)
+  $key = ([regex]::Match($issued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+  if (-not $key) { return @{ ok = $false; reason = ('the generator did not issue a key: ' + $issued.Trim()) } }
+  $activated = Invoke-RestMethod ($base + '/api/v1/license/activate') -Method Post -Headers $headers -ContentType 'application/json' -Body (@{ key = $key } | ConvertTo-Json -Compress) -TimeoutSec 60
+  return @{ ok = [bool]$activated.ok; licenceId = $licenceId; reason = '' }
+}
+
 function Find-Api {
   # A first start on a fresh machine initialises the database and the shell
   # before the API answers, so this waits minutes rather than seconds and looks
@@ -199,6 +223,8 @@ try {
   }
   $token = Login $base $companyCode
   Record 'the older build accepts a sign-in' ($null -ne $token) 'admin'
+  $activation = Activate-Licence $base $token
+  Record 'the older build is activated, so business work is allowed' ([bool]$activation.ok) (("licence " + $activation.licenceId + ' ' + $activation.reason).Trim())
 
   Stage 'writing test data through the older build'
   $customer = Api $base $token 'Post' '/parties/customers' @{ code = 'UP-CUST'; nameEn = 'Upgrade customer'; nameAr = 'عميل الترقية' }
