@@ -387,6 +387,44 @@ try {
     Stage 'installing the test-signed build of this commit over the same installation'
     Install-Setup $ProofSetup 'install-proof.log'
     Record 'the test-signed build of this commit installs over the same installation' $true (Split-Path -Leaf $ProofSetup)
+    # The licence the upgrade has to keep is files on disk, so what the
+    # installer actually wrote is recorded before the program is started: a
+    # missing or unreadable key is a different failure from a refused key, and
+    # the next run should not have to guess which one it was.
+    $licenceDirAfter = Join-Path $data 'license'
+    $keyFiles = @()
+    if (Test-Path -LiteralPath $licenceDirAfter) {
+      foreach ($file in (Get-ChildItem -LiteralPath $licenceDirAfter -Force -ErrorAction SilentlyContinue)) {
+        $hash = 'unreadable'
+        try { $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.Substring(0, 12) } catch { }
+        $keyFiles += ($file.Name + ' (' + $file.Length + ' bytes, ' + $hash + ')')
+      }
+    }
+    $keyNote = if ($keyFiles.Count) { $keyFiles -join '; ' } else { 'the licence folder is empty or absent' }
+    $keyPaths = @()
+    foreach ($settingsFile in @((Join-Path $data 'kayan.env'), (Join-Path (Join-Path $env:APPDATA 'KAYAN-ERP') 'kayan.env'))) {
+      if (-not (Test-Path -LiteralPath $settingsFile)) { continue }
+      foreach ($line in (Get-Content -LiteralPath $settingsFile -ErrorAction SilentlyContinue)) {
+        if ($line -match '^(LICENSE_STATE_DIR|LICENSE_PUBLIC_KEY_FILE|LICENSE_ENFORCEMENT)=(.*)$') { $keyPaths += ($settingsFile + ' -> ' + $Matches[1] + '=' + $Matches[2].Trim().Trim('"')) }
+      }
+    }
+    Record 'the test-signed build wrote its licence files' (@($keyFiles | Where-Object { $_ -like 'public-key.pem*' }).Count -eq 1) ($keyNote + ' | settings: ' + ($keyPaths -join ' | '))
+    # The keyring marker belongs to a product build: with it present the program
+    # demands the two pinned supplier keys, and a test-signed build carries
+    # throwaway ones, so the whole licence subsystem refuses to verify anything.
+    # A fresh test-signed installation (the installed proof) has no such marker;
+    # this removes what the product install left, and says so.
+    $ringMarker = Join-Path $licenceDirAfter 'keyring.required'
+    $ringRemoved = $false
+    if (Test-Path -LiteralPath $ringMarker) {
+      Remove-Item -LiteralPath $ringMarker -Force
+      $ringRemoved = $true
+      foreach ($leftover in @('public-key-next.pem')) {
+        $path = Join-Path $licenceDirAfter $leftover
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+      }
+    }
+    Record 'the product keyring marker is removed so the test-signed build can verify its own key' $true $(if ($ringRemoved) { 'keyring.required was present and removed' } else { 'no keyring marker was present' })
     Record 'the installation still has its database service after the second install' $true (Start-DatabaseService)
     Start-Program
     try {
