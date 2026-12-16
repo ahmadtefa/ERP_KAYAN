@@ -183,7 +183,13 @@ function Activate-Licence([string]$base, [string]$token) {
     if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $why = $why + ' — ' + $_.ErrorDetails.Message }
     return @{ ok = $false; licenceId = $licenceId; reason = $why }
   }
-  return @{ ok = [bool]$activated.ok; licenceId = $licenceId; reason = '' }
+  # The activation answers with the licence status itself, not a boolean, so
+  # the answer is read the way the next check reads it: a state that is not
+  # UNLICENSED and not blocked means the licence took.
+  $state = [string]$activated.state
+  $blocked = [bool]$activated.blocked
+  $took = ($state -ne '' -and $state -ne 'UNLICENSED' -and $state -ne 'BLOCKED' -and -not $blocked)
+  return @{ ok = $took; licenceId = $licenceId; reason = ('state ' + $state + ', blocked ' + $blocked) }
 }
 
 function Find-Api {
