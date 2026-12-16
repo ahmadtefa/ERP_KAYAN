@@ -380,8 +380,8 @@ class AppErrorMessageResolver {
       'This backup cannot be deleted now: a restore is running, or it is the protective copy an interrupted restore still needs. Wait for the restore to finish, or resolve the recovery first, then try again.',
     ]),
     'FULL_BACKUP_INCOMPLETE': (status: 503, text: [
-      'النسخة الكاملة (قاعدة البيانات والمرفقات والترخيص معًا) غير متاحة في هذا الإصدار، ولم تُنشأ أي نسخة. بياناتك لم تتأثر. استخدم نسخة قاعدة البيانات، وانسخ مجلد المرفقات بنفسك، وأما الترخيص فلا يُنسخ بل يُنقل بمفتاح نقل على الجهاز الجديد.',
-      'The complete backup (database, attachments and licence together) is not available in this version, and no backup was created. Your data is not affected. Use the database backup, copy the attachments folder yourself, and move the licence with a transfer key on the new machine, not by copying it.',
+      'النسخة الكاملة تُؤخذ من زر «إنشاء نسخة كاملة للنظام». هذا الزر ينشئ أرشيف قاعدة البيانات فقط، ولم تُنشأ أي نسخة كاملة. بياناتك لم تتأثر. استخدم «إنشاء نسخة كاملة للنظام» ليأخذ قاعدة البيانات والملفات والترخيص معًا، أو «إنشاء أرشيف على الخادم» إن أردت قاعدة البيانات وحدها.',
+      'A complete backup is taken with the «Create a complete system backup» button. This button makes a database archive only, and no complete backup was created. Your data is not affected. Use «Create a complete system backup» to take the database, the files and the licence together, or «Create archive on server» if you want the database alone.',
     ]),
     'FULL_BACKUP_FAILURE_NOT_RECORDED': (status: 503, text: [
       'النسخة الاحتياطية الكاملة غير متاحة ولم تُنشأ أي نسخة، كما تعذر تسجيل المحاولة. بياناتك لم تتأثر. حاول لاحقًا وإن تكرر الخطأ فتواصل مع الدعم.',

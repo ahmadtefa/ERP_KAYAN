@@ -376,7 +376,7 @@ export class FullBackupService {
    * success. Preserve prior archives and record the failed request when the
    * database is reachable. This never produces or purges an archive. */
   async rejectFullBackup(userId: string, companyId: string | null): Promise<never> {
-    const detail = 'النسخة الكاملة غير متاحة: ربط قاعدة البيانات والملفات والترخيص واستعادتها لم يُثبت بعد. / Complete backup is unavailable: database, files and licence are not yet bound and verified together.';
+    const detail = 'هذا المسار ينشئ نسخة قاعدة البيانات وحدها ولا يحمل الملفات ولا الترخيص، فلم تُنشأ نسخة كاملة. بياناتك لم تتأثر. للحفظ الكامل استخدم «إنشاء نسخة كاملة للنظام»، ولقاعدة البيانات وحدها استخدم «إنشاء أرشيف على الخادم».';
     try {
       await this.prisma.backupRun.create({ data: {
         companyId,
@@ -392,7 +392,7 @@ export class FullBackupService {
       this.logger.error('Could not record the rejected complete-backup request.');
       throw new ServiceUnavailableException({
         code: 'FULL_BACKUP_FAILURE_NOT_RECORDED',
-        detail: 'Complete backup is unavailable and the failed attempt could not be recorded. No backup was created.',
+        detail: 'لم تُنشأ نسخة كاملة، وتعذّر تسجيل المحاولة. بياناتك لم تتأثر. للحفظ الكامل استخدم «إنشاء نسخة كاملة للنظام»، وتواصل مع الدعم إن تكرر الخطأ.',
       });
     }
     throw new ServiceUnavailableException({ code: 'FULL_BACKUP_INCOMPLETE', detail });

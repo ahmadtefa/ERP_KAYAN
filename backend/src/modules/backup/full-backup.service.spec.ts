@@ -152,6 +152,10 @@ describe('FullBackupService guards', () => {
       const error = await service.rejectFullBackup('operator', 'company').catch((e) => e);
       expect(error.getStatus()).toBe(503);
       expect(error.getResponse()).toMatchObject({ code: 'FULL_BACKUP_INCOMPLETE' });
+      // The operator reads this sentence: Arabic only, and it names the button that does take a complete backup.
+      const detail = String((error.getResponse() as { detail?: string }).detail ?? '');
+      expect(detail).toContain('إنشاء نسخة كاملة للنظام');
+      expect(detail).not.toMatch(/[A-Za-z]/);
       expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({
         companyId: 'company', createdBy: 'operator', kind: 'FULL',
         status: 'FAILED', fileName: '-', sizeBytes: BigInt(0),
@@ -167,6 +171,9 @@ describe('FullBackupService guards', () => {
       const error = await service.rejectFullBackup('operator', null).catch((e) => e);
       expect(error.getStatus()).toBe(503);
       expect(error.getResponse()).toMatchObject({ code: 'FULL_BACKUP_FAILURE_NOT_RECORDED' });
+      const detail = String((error.getResponse() as { detail?: string }).detail ?? '');
+      expect(detail).toContain('إنشاء نسخة كاملة للنظام');
+      expect(detail).not.toMatch(/[A-Za-z]/);
       expect(JSON.stringify(error.getResponse())).not.toContain(marker);
     });
   });

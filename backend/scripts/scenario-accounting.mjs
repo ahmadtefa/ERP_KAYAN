@@ -1485,40 +1485,43 @@ async function main() {
     );
 
     // The scheduled path, run once on demand: this is the same code the timer
-    // calls, so proving it here proves the schedule. A schedule that cannot
-    // complete must say so in words the operator reads, not pretend success.
+    // calls, so proving it here proves the schedule. The complete system
+    // backup is the one that carries the database, the files, the settings and
+    // the licence state; it is only reported as a success after the archive
+    // has been read back and every checksum matched.
     const scheduled = await api('/backup/schedule/run', { method: 'POST' });
     const scheduledRun = (scheduled.data ?? [])[0];
     check(
-      'the scheduled full-backup attempt is visibly marked incomplete, never successful',
+      'the scheduled complete backup succeeds and says it was verified',
       scheduled.status < 300 &&
-        scheduledRun?.status === 'FAILED' &&
-        String(scheduledRun?.message ?? '').includes('فشل اكتمال النسخة') &&
-        String(scheduledRun?.message ?? '').includes('الملفات') &&
-        String(scheduledRun?.message ?? '').includes('الترخيص'),
+        scheduledRun?.status === 'SUCCESS' &&
+        String(scheduledRun?.message ?? '').includes('نجحت النسخة الاحتياطية الكاملة') &&
+        String(scheduledRun?.fileName ?? '').endsWith('.kayanbackup'),
       `${scheduledRun?.fileName} — ${scheduledRun?.status}: ${scheduledRun?.message}`,
     );
-    // The incomplete attempt still has to appear in the history the operator
-    // reads; hiding a failure is the same defect as faking a success.
+    // The run the operator reads in the history has to be the run that really
+    // happened: a success that is not recorded is the same defect as a failure
+    // that is hidden.
     const scheduleHistory = await api('/backup/schedule/history');
     check(
-      'the incomplete scheduled attempt remains visible in backup history',
+      'the scheduled attempt is visible in backup history with the same result',
       (scheduleHistory.data ?? []).some((row) =>
         row.kind === 'SCHEDULED' &&
-        row.status === 'FAILED' &&
+        row.status === scheduledRun?.status &&
         row.fileName === scheduledRun?.fileName,
       ),
       `${scheduleHistory.data?.length ?? 0} recorded runs`,
     );
 
-    // The complete backup, which would also have to carry external files and
-    // the licence, is refused on purpose until those are bound and verified
-    // together. The explicit PostgreSQL archive is the path that does exist,
-    // and it says so in its own response rather than pretending to be more.
+    // The legacy `POST /backup/full` route stays refused on purpose: a pg_dump
+    // is not a complete backup, and a route that cannot carry the files and the
+    // licence must say so instead of answering with a dump and calling it
+    // complete. The complete system backup lives on `/backup/complete`.
     const refusedFull = await api('/backup/full', { method: 'POST' });
     check(
-      'a complete backup stays refused until files and licence are bound and verified',
-      refusedFull.status === 503 && refusedFull.data?.code === 'FULL_BACKUP_INCOMPLETE',
+      'the legacy complete-backup route is refused and names the route that does exist',
+      refusedFull.status === 503 && refusedFull.data?.code === 'FULL_BACKUP_INCOMPLETE' &&
+        String(refusedFull.data?.detail ?? '').includes('إنشاء نسخة كاملة للنظام'),
       `status ${refusedFull.status}, code ${refusedFull.data?.code ?? '?'}`,
     );
 
@@ -1531,7 +1534,7 @@ async function main() {
         backup.data?.includesLicence === false,
       `${file?.name} (${file?.sizeBytes ?? '?'} bytes, ${backup.data?.durationMs ?? '?'} ms)`,
     );
-    const name = scheduledRun?.fileName ?? file?.name;
+    const name = file?.name;
     const listed = await api('/backup/full');
     const listedItems = Array.isArray(listed.data) ? listed.data : (listed.data?.items ?? []);
     check(
