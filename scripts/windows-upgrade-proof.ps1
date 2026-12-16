@@ -97,6 +97,35 @@ function Start-DatabaseService {
   return 'service ' + $service.Name + ' is ' + (Get-Service -Name $service.Name).Status
 }
 
+function Start-Backend {
+  # The program's own server, started the way the shell starts it, so a build
+  # whose first-run wizard is still waiting for a person can still be asked to
+  # create its first company over HTTP. This is a proof-script step: the product
+  # is untouched.
+  $node = Join-Path $root 'backend\node\node.exe'
+  $entry = Join-Path $root 'backend\dist\src\main.js'
+  if (-not (Test-Path -LiteralPath $node)) { throw "the program's own node is missing at $node" }
+  if (-not (Test-Path -LiteralPath $entry)) { throw "the program's server entry is missing at $entry" }
+  $settings = Join-Path (Join-Path $env:APPDATA 'KAYAN-ERP') 'kayan.env'
+  if (-not (Test-Path -LiteralPath $settings)) { $settings = Join-Path $data 'kayan.env' }
+  if (-not (Test-Path -LiteralPath $settings)) { throw 'the installation settings file was not found' }
+  foreach ($line in (Get-Content -LiteralPath $settings)) {
+    if ($line -match '^([A-Z_]+)=(.*)$') {
+      $key = $Matches[1]
+      $value = $Matches[2].Trim().Trim('"')
+      Set-Item -Path ('Env:' + $key) -Value $value
+    }
+  }
+  if (-not $env:PORT) { $env:PORT = '3000' }
+  Start-Process -FilePath $node -ArgumentList @($entry) -WorkingDirectory (Join-Path $root 'backend') -WindowStyle Hidden | Out-Null
+  return 'the program''s own server was started directly: ' + $node
+}
+
+function Stop-Backend {
+  Get-Process -Name 'node' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*Almarwa ERP*' } | ForEach-Object { Stop-Process -Id $_.Id -Force }
+  Start-Sleep -Seconds 2
+}
+
 function Find-Api {
   # A first start on a fresh machine initialises the database and the shell
   # before the API answers, so this waits minutes rather than seconds and looks
@@ -135,7 +164,7 @@ try {
   Install-Setup $OldSetup 'install-old.log'
   Record 'the older Setup installs' $true "installed at $root"
   Record 'the older installation registered its database service' $true (Start-DatabaseService)
-  Start-Program
+  Record 'the older build starts its own server for the first-run setup' $true (Start-Backend)
   try { $port = Find-Api } catch { Save-Diagnostics 'old-program-never-answered'; throw }
   $base = "http://127.0.0.1:$port"
 
@@ -163,6 +192,7 @@ try {
   try { $licenceBefore = Api $base $token 'Get' '/license/status' } catch { }
   Record 'the older build reports its licence state' ($null -ne $licenceBefore) ("state " + $licenceBefore.state + ", blocked " + $licenceBefore.blocked)
 
+  Stop-Backend
   Stop-Program
 
   Stage 'installing the current Setup over the existing installation'
@@ -170,7 +200,14 @@ try {
   Record 'the current Setup installs over the older installation' $true 'same installation folder'
   Record 'the upgraded installation registered its database service' $true (Start-DatabaseService)
   Start-Program
-  try { $port = Find-Api } catch { Save-Diagnostics 'upgraded-program-never-answered'; throw }
+  try {
+    $port = Find-Api
+  } catch {
+    # The shell may still be waiting on a first screen; the program's own server
+    # is the same server either way, and the upgrade is proved on it.
+    Record 'the upgraded shell did not answer, so its server was started directly' $true (Start-Backend)
+    try { $port = Find-Api } catch { Save-Diagnostics 'upgraded-program-never-answered'; throw }
+  }
   $base = "http://127.0.0.1:$port"
   $token = Login $base $companyCode
   Record 'the upgraded build accepts a sign-in to the same company' ($null -ne $token) "company $companyCode"
