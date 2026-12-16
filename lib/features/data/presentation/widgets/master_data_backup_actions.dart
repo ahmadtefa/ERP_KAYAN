@@ -64,21 +64,23 @@ class _MasterDataBackupActionsState
         (user?.can(_updatePermission) ?? false);
     if (!mayBackup && !mayRestore) return const SizedBox.shrink();
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    // One row: the toolbar already draws every control at the compact size,
+    // so backup and restore sit beside the search box and the "new" button
+    // instead of taking a line of their own above the list.
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         if (mayBackup)
           OutlinedButton.icon(
             onPressed: _busy ? null : _backup,
-            icon: const Icon(Icons.backup_outlined, size: 18),
+            icon: const Icon(Icons.backup_outlined, size: 16),
             label: Text(_text('نسخ احتياطي', 'Back up')),
           ),
+        if (mayBackup && mayRestore) const SizedBox(width: 8),
         if (mayRestore)
           OutlinedButton.icon(
             onPressed: _busy ? null : _restore,
-            icon: const Icon(Icons.restore_outlined, size: 18),
+            icon: const Icon(Icons.restore_outlined, size: 16),
             label: Text(_text('استعادة', 'Restore')),
           ),
       ],

@@ -638,8 +638,14 @@ class _ClassificationFilter extends StatelessWidget {
   }
 }
 
-/// The card at the top of the customer list: one count per state, and the
+/// The strip at the top of the customer list: one count per state, and the
 /// rule the counts were made with.
+///
+/// It is one short row rather than a card with a title, a three-line
+/// explanation and the chips underneath: the counts are a filter for the list,
+/// and the list has to stay visible. The rule the counts were made with is
+/// kept in the tooltip of the information button, so nothing was removed —
+/// it moved one tap away instead of pushing the list down the screen.
 class _ClassificationCard extends StatelessWidget {
   const _ClassificationCard({
     required this.classification,
@@ -657,51 +663,88 @@ class _ClassificationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final total = classification.counts.values.fold<int>(0, (a, b) => a + b);
-    return Card(
-      margin: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, 0),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              arabic ? 'تصنيف العملاء' : 'Customer classification',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              arabic
-                  ? 'متأخر: أكتر من ${classification.overdueDays} يوم على الاستحقاق مع رصيد. '
-                      'وقف عن الشراء: مفيش بيع بقاله ${classification.dormantDays} يوم أو أكتر. '
-                      'تاريخ التقرير ${classification.asOf}.'
-                  : 'Overdue: more than ${classification.overdueDays} days past due with a balance. '
-                      'Dormant: no sale for ${classification.dormantDays} days or more. '
-                      'Report date ${classification.asOf}.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              children: [
-                ChoiceChip(
-                  label: Text('${arabic ? 'الكل' : 'All'} ($total)'),
-                  selected: selected == null,
-                  onSelected: (_) => onPick(null),
+    final rule = arabic
+        ? 'متأخر: أكتر من ${classification.overdueDays} يوم على الاستحقاق مع رصيد. '
+            'وقف عن الشراء: مفيش بيع بقاله ${classification.dormantDays} يوم أو أكتر. '
+            'تاريخ التقرير ${classification.asOf}.'
+        : 'Overdue: more than ${classification.overdueDays} days past due with a balance. '
+            'Dormant: no sale for ${classification.dormantDays} days or more. '
+            'Report date ${classification.asOf}.';
+    final chipLabel = theme.textTheme.labelMedium?.copyWith(fontSize: 12);
+
+    Widget chip(String text, String? value) => ChoiceChip(
+      label: Text(text, style: chipLabel),
+      selected: selected == value,
+      onSelected: (_) => onPick(selected == value ? null : value),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        0,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            arabic ? 'تصنيف العملاء' : 'Customer classification',
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          IconButton(
+            tooltip: rule,
+            visualDensity: VisualDensity.compact,
+            iconSize: AppSizes.toolbarIconSize,
+            icon: const Icon(Icons.info_outline_rounded),
+            // The rule the counts were made with is not deleted to save a
+            // line: it is one tap away, and the same text answers on hover.
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: Text(
+                  arabic ? 'تصنيف العملاء' : 'Customer classification',
                 ),
-                for (final code in customerClassCodes)
-                  ChoiceChip(
-                    label: Text(
+                content: Text(rule),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: Text(
+                      MaterialLocalizations.of(
+                        dialogContext,
+                      ).closeButtonLabel,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  chip('${arabic ? 'الكل' : 'All'} ($total)', null),
+                  for (final code in customerClassCodes)
+                    chip(
                       '${customerClassLabel(code, arabic)} '
                       '(${classification.counts[code] ?? 0})',
+                      code,
                     ),
-                    selected: selected == code,
-                    onSelected: (_) => onPick(selected == code ? null : code),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
