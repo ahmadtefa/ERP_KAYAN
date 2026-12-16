@@ -131,6 +131,64 @@ const SETTINGS_SQL = `
     FROM settings
    WHERE company_id = $1::uuid`;
 
+const WORK_CENTER_LIST_SQL = `
+  SELECT code,
+         name_ar AS "nameAr",
+         cost_per_hour::text AS "costPerHour",
+         COALESCE(cost_account, '') AS "costAccount",
+         is_active AS "isActive"
+    FROM work_centers
+   WHERE company_id = $1::uuid
+   ORDER BY code`;
+
+const ROUTING_LIST_SQL = `
+  SELECT b.code AS "bomCode",
+         r.step_no AS "stepNo",
+         r.work_center_name AS "workCenterName",
+         r.minutes_per_unit::text AS "minutesPerUnit",
+         COALESCE(r.description, '') AS description
+    FROM routings r
+    JOIN boms b ON b.id = r.bom_id AND b.company_id = r.company_id
+   WHERE r.company_id = $1::uuid
+   ORDER BY b.code, r.step_no`;
+
+const ORDER_TIME_LIST_SQL = `
+  SELECT o.number,
+         t.work_center_name AS "workCenterName",
+         t.minutes::text AS minutes,
+         t.amount::text AS amount,
+         COALESCE(t.journal_number, '') AS "journalNumber",
+         t.booked_on::text AS "bookedOn"
+    FROM order_time t
+    JOIN production_orders o ON o.id = t.order_id AND o.company_id = t.company_id
+   WHERE t.company_id = $1::uuid
+   ORDER BY t.created_at DESC
+   LIMIT 500`;
+
+const QUALITY_LIST_SQL = `
+  SELECT o.number,
+         q.check_name AS "checkName",
+         q.result,
+         q.checked_qty::text AS "checkedQty",
+         q.rejected_qty::text AS "rejectedQty",
+         COALESCE(q.notes, '') AS notes,
+         q.checked_on::text AS "checkedOn"
+    FROM quality_checks q
+    JOIN production_orders o ON o.id = q.order_id AND o.company_id = q.company_id
+   WHERE q.company_id = $1::uuid
+   ORDER BY q.created_at DESC
+   LIMIT 500`;
+
+const BY_PRODUCT_LIST_SQL = `
+  SELECT b.code AS "bomCode",
+         p.item_name AS "itemName",
+         p.qty_per_unit::text AS "qtyPerUnit",
+         p.cost_share_percent::text AS "costSharePercent"
+    FROM by_products p
+    JOIN boms b ON b.id = p.bom_id AND b.company_id = p.company_id
+   WHERE p.company_id = $1::uuid
+   ORDER BY b.code, p.item_name`;
+
 const ACCOUNT_CODE = /^\d{2,8}$/;
 
 function text(value) {
@@ -887,27 +945,48 @@ module.exports = {
             }
 
             // Incremental costing: what has been spent and not yet carried into
-            // stock belongs to the goods received now.
+            // stock belongs to the goods received now. A by-product takes the
+            // share of that cost the recipe gives it; the main item carries the
+            // rest, so the two together add up to what was spent.
             const spent = accumulated(order);
             const delta = spent - Number(order.capitalized_cost);
-            const unitCost = goodQty > 0 ? delta / goodQty : 0;
+            const byProducts = await db.rows(
+              'SELECT * FROM by_products WHERE company_id = $1::uuid AND bom_id = $2::uuid',
+              [company, order.bom_id],
+            );
+            const shareTotal = Math.min(
+              byProducts.reduce((total, row) => total + Number(row.cost_share_percent), 0) / 100,
+              1,
+            );
+            const unitCost = goodQty > 0 ? (delta * (1 - shareTotal)) / goodQty : 0;
             const runId = randomUUID();
 
             let receipt = null;
             let waste = null;
             if (goodQty + scrapQty > 0) {
+              const lines = [
+                {
+                  itemId: order.item_id,
+                  quantity: fixed(goodQty + scrapQty, 4),
+                  unitCost: fixed(unitCost, 4),
+                },
+              ];
+              for (const byProduct of byProducts) {
+                const qty = Number(byProduct.qty_per_unit) * goodQty;
+                if (!(qty > 0)) continue;
+                const value = delta * (Number(byProduct.cost_share_percent) / 100);
+                lines.push({
+                  itemId: byProduct.item_id,
+                  quantity: fixed(qty, 4),
+                  unitCost: fixed(value / qty, 4),
+                });
+              }
               try {
                 receipt = await core.adjustStock({
                   documentDate: receivedOn,
                   reason: `إنتاج أمر ${number}`,
                   idempotencyKey: `mfgpro:${company}:${order.id}:receipt:${runId}`,
-                  lines: [
-                    {
-                      itemId: order.item_id,
-                      quantity: fixed(goodQty + scrapQty, 4),
-                      unitCost: fixed(unitCost, 4),
-                    },
-                  ],
+                  lines,
                 });
               } catch (error) {
                 fail(`البرنامج رفض استلام الإنتاج: ${error.message}`);
@@ -1018,6 +1097,314 @@ module.exports = {
               [company, order.id, reason],
             );
             return { item: { number, status: 'CANCELLED' } };
+          },
+        },
+
+        // ------------------------------------------------------------------
+        // Work centres, routings, booked time, quality, rework, by-products
+        // ------------------------------------------------------------------
+        {
+          method: 'GET',
+          path: 'work-centers',
+          permission: 'plugin.manufacturing-pro.orders.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(WORK_CENTER_LIST_SQL, [companyOf(companyId)]),
+          }),
+        },
+        {
+          method: 'POST',
+          path: 'work-centers',
+          permission: 'plugin.manufacturing-pro.orders.manage',
+          handler: async ({ db, body, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const code = text(body && body.code);
+            const nameAr = text(body && body.nameAr);
+            const costPerHour = nonNegative(body && body.costPerHour);
+            const costAccount = text(body && body.costAccount);
+            if (!code) fail('كود مركز العمل مطلوب.');
+            if (!nameAr) fail('اسم مركز العمل مطلوب.');
+            if (costPerHour === null) fail('تكلفة الساعة لازم تكون صفر أو رقم أكبر.');
+            if (costAccount && !ACCOUNT_CODE.test(costAccount)) {
+              fail('كود حساب تكلفة مركز العمل لازم يكون أرقام دليل الحسابات (من ٢ إلى ٨ أرقام).');
+            }
+            const rows = await db.rows(
+              `INSERT INTO work_centers (company_id, code, name_ar, cost_per_hour, cost_account, created_by)
+                    VALUES ($1::uuid, $2, $3, $4::numeric, $5, $6::uuid)
+               ON CONFLICT (company_id, code)
+                    DO UPDATE SET name_ar = EXCLUDED.name_ar,
+                                  cost_per_hour = EXCLUDED.cost_per_hour,
+                                  cost_account = EXCLUDED.cost_account
+                 RETURNING code, name_ar AS "nameAr", cost_per_hour::text AS "costPerHour"`,
+              [company, code, nameAr, fixed(costPerHour, 4), costAccount || null, user?.userId ?? null],
+            );
+            return { item: rows[0] };
+          },
+        },
+        {
+          method: 'GET',
+          path: 'routings',
+          permission: 'plugin.manufacturing-pro.boms.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(ROUTING_LIST_SQL, [companyOf(companyId)]),
+          }),
+        },
+        {
+          method: 'POST',
+          path: 'routings',
+          permission: 'plugin.manufacturing-pro.boms.manage',
+          handler: async ({ db, body, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const bomCode = text(body && body.bomCode);
+            const stepNo = positive(body && body.stepNo);
+            const workCenterCode = text(body && body.workCenterCode);
+            const minutesPerUnit = nonNegative(body && body.minutesPerUnit);
+            const description = text(body && body.description);
+            if (!bomCode) fail('كود الوصفة مطلوب.');
+            if (stepNo === null) fail('رقم الخطوة لازم يكون رقم أكبر من صفر.');
+            if (!workCenterCode) fail('كود مركز العمل مطلوب.');
+            if (minutesPerUnit === null) fail('الدقائق لكل وحدة لازم تكون صفر أو رقم أكبر.');
+            const boms = await db.rows('SELECT * FROM boms WHERE company_id = $1::uuid AND code = $2', [company, bomCode]);
+            if (boms.length === 0) fail(`مفيش وصفة بالكود «${bomCode}».`);
+            const centers = await db.rows('SELECT * FROM work_centers WHERE company_id = $1::uuid AND code = $2', [company, workCenterCode]);
+            if (centers.length === 0) fail(`مفيش مركز عمل بالكود «${workCenterCode}». الإصلاح: سجّله الأول من شاشة «مراكز العمل».`);
+            const rows = await db.rows(
+              `INSERT INTO routings (company_id, bom_id, step_no, work_center_id, work_center_name, minutes_per_unit, description, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6::numeric, $7, $8::uuid)
+               ON CONFLICT (bom_id, step_no)
+                    DO UPDATE SET work_center_id = EXCLUDED.work_center_id,
+                                  work_center_name = EXCLUDED.work_center_name,
+                                  minutes_per_unit = EXCLUDED.minutes_per_unit,
+                                  description = EXCLUDED.description
+                 RETURNING step_no AS "stepNo", work_center_name AS "workCenterName"`,
+              [
+                company,
+                boms[0].id,
+                stepNo,
+                centers[0].id,
+                centers[0].name_ar,
+                fixed(minutesPerUnit, 4),
+                description || null,
+                user?.userId ?? null,
+              ],
+            );
+            return { item: { bomCode, ...rows[0] } };
+          },
+        },
+        {
+          method: 'GET',
+          path: 'orders/time',
+          permission: 'plugin.manufacturing-pro.orders.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(ORDER_TIME_LIST_SQL, [companyOf(companyId)]),
+          }),
+        },
+        {
+          method: 'POST',
+          path: 'orders/time',
+          permission: 'plugin.manufacturing-pro.orders.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const number = text(body && body.number);
+            const workCenterCode = text(body && body.workCenterCode);
+            const minutes = positive(body && body.minutes);
+            const bookedOn = dateOrToday(body && body.bookedOn);
+            if (!number) fail('رقم أمر الإنتاج مطلوب.');
+            if (!workCenterCode) fail('كود مركز العمل مطلوب.');
+            if (minutes === null) fail('الدقائق لازم تكون رقم أكبر من صفر.');
+            if (bookedOn === null) fail('تاريخ الحجز لازم يكون بالشكل سنة-شهر-يوم.');
+            const order = await orderByNumber(db, company, number, fail);
+            if (order.status !== 'RUNNING') {
+              fail(`الأمر «${number}» مش شغال (حالته «${order.status}»)، والوقت بيتحجز على أمر شغال.`);
+            }
+            const centers = await db.rows('SELECT * FROM work_centers WHERE company_id = $1::uuid AND code = $2', [company, workCenterCode]);
+            if (centers.length === 0) fail(`مفيش مركز عمل بالكود «${workCenterCode}».`);
+            const center = centers[0];
+            const amount = (minutes / 60) * Number(center.cost_per_hour);
+            if (!(amount > 0)) {
+              fail(`مركز العمل «${center.name_ar}» تكلفة ساعته صفر، فمفيش قيد يتعمل. الإصلاح: حدّد تكلفة الساعة من شاشة «مراكز العمل».`);
+            }
+            if (!text(center.cost_account)) {
+              fail(
+                `مركز العمل «${center.name_ar}» من غير حساب تكلفة. ` +
+                  'الإصلاح: افتح شاشة «مراكز العمل» واكتب كود الحساب اللي تكلفة المركز بتتقيّد عليه.',
+              );
+            }
+            let journal;
+            try {
+              journal = await core.postJournal({
+                entryDate: bookedOn,
+                description: `وقت على ${center.name_ar} لأمر الإنتاج ${number}`,
+                lines: [
+                  { accountRole: 'workInProgress', debit: fixed(amount, 4), description: `وقت الأمر ${number}` },
+                  { accountCode: text(center.cost_account), credit: fixed(amount, 4), description: `تكلفة ${center.name_ar}` },
+                ],
+              });
+            } catch (error) {
+              fail(`البرنامج رفض قيد الوقت: ${error.message}`);
+            }
+            await db.run(
+              `INSERT INTO order_time (company_id, order_id, work_center_id, work_center_name, minutes, rate_per_hour,
+                                       amount, journal_id, journal_number, journal_status, booked_on, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::numeric, $6::numeric, $7::numeric, $8::uuid, $9, $10, $11::date, $12::uuid)`,
+              [
+                company,
+                order.id,
+                center.id,
+                center.name_ar,
+                fixed(minutes, 4),
+                fixed(Number(center.cost_per_hour), 4),
+                fixed(amount, 4),
+                journal.id,
+                journal.number,
+                journal.status,
+                bookedOn,
+                user?.userId ?? null,
+              ],
+            );
+            await db.run(
+              `UPDATE production_orders SET labor_cost = labor_cost + $3::numeric
+                WHERE company_id = $1::uuid AND id = $2::uuid`,
+              [company, order.id, fixed(amount, 4)],
+            );
+            return { item: { number, workCenter: center.name_ar, amount: fixed(amount, 4), journal: journal.number } };
+          },
+        },
+        {
+          method: 'GET',
+          path: 'orders/quality',
+          permission: 'plugin.manufacturing-pro.orders.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(QUALITY_LIST_SQL, [companyOf(companyId)]),
+          }),
+        },
+        {
+          method: 'POST',
+          path: 'orders/quality',
+          permission: 'plugin.manufacturing-pro.orders.manage',
+          handler: async ({ db, body, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const number = text(body && body.number);
+            const checkName = text(body && body.checkName);
+            const result = text(body && body.result).toUpperCase();
+            const checkedQty = nonNegative(body && body.checkedQty);
+            const rejectedQty = nonNegative(body && body.rejectedQty);
+            const notes = text(body && body.notes);
+            const checkedOn = dateOrToday(body && body.checkedOn);
+            if (!number) fail('رقم أمر الإنتاج مطلوب.');
+            if (!checkName) fail('اسم الفحص مطلوب.');
+            if (result !== 'PASS' && result !== 'FAIL') fail('نتيجة الفحص لازم تكون «PASS» أو «FAIL».');
+            if (checkedQty === null || rejectedQty === null) fail('الكميات لازم تكون أرقاماً صفر أو أكبر.');
+            if (rejectedQty > checkedQty) fail('المرفوض أكبر من المفحوص. الإصلاح: راجع الكميات.');
+            if (checkedOn === null) fail('تاريخ الفحص لازم يكون بالشكل سنة-شهر-يوم.');
+            const order = await orderByNumber(db, company, number, fail);
+            if (order.status === 'CANCELLED') fail(`الأمر «${number}» ملغي، فمش ممكن يتسجل عليه فحص.`);
+            await db.run(
+              `INSERT INTO quality_checks (company_id, order_id, check_name, result, checked_qty, rejected_qty,
+                                           notes, checked_on, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3, $4, $5::numeric, $6::numeric, $7, $8::date, $9::uuid)`,
+              [
+                company,
+                order.id,
+                checkName,
+                result,
+                fixed(checkedQty, 4),
+                fixed(rejectedQty, 4),
+                notes || null,
+                checkedOn,
+                user?.userId ?? null,
+              ],
+            );
+            return { item: { number, checkName, result, rejectedQty: fixed(rejectedQty, 4) } };
+          },
+        },
+        {
+          method: 'GET',
+          path: 'boms/by-products',
+          permission: 'plugin.manufacturing-pro.boms.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(BY_PRODUCT_LIST_SQL, [companyOf(companyId)]),
+          }),
+        },
+        {
+          method: 'POST',
+          path: 'boms/by-products',
+          permission: 'plugin.manufacturing-pro.boms.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const bomCode = text(body && body.bomCode);
+            const itemId = text(body && body.itemId);
+            const qtyPerUnit = positive(body && body.qtyPerUnit);
+            const share = nonNegative(body && body.costSharePercent);
+            if (!bomCode) fail('كود الوصفة مطلوب.');
+            if (!itemId) fail('اختر الصنف الثانوي.');
+            if (qtyPerUnit === null) fail('الكمية لكل وحدة لازم تكون رقم أكبر من صفر.');
+            if (share === null || share > 100) fail('نسبة تحمّل التكلفة لازم تكون بين صفر و١٠٠.');
+            const boms = await db.rows('SELECT * FROM boms WHERE company_id = $1::uuid AND code = $2', [company, bomCode]);
+            if (boms.length === 0) fail(`مفيش وصفة بالكود «${bomCode}».`);
+            if (itemId === boms[0].item_id) fail('الصنف الأساسي ما ينفعش يكون منتجاً ثانوياً لنفس الوصفة.');
+            const item = await core.findItem(itemId);
+            const rows = await db.rows(
+              `INSERT INTO by_products (company_id, bom_id, item_id, item_code, item_name, qty_per_unit, cost_share_percent, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::numeric, $7::numeric, $8::uuid)
+               ON CONFLICT (bom_id, item_id)
+                    DO UPDATE SET qty_per_unit = EXCLUDED.qty_per_unit,
+                                  cost_share_percent = EXCLUDED.cost_share_percent
+                 RETURNING item_name AS "itemName", qty_per_unit::text AS "qtyPerUnit"`,
+              [
+                company,
+                boms[0].id,
+                itemId,
+                item.code ?? '',
+                item.nameAr || item.nameEn,
+                fixed(qtyPerUnit, 6),
+                fixed(share, 4),
+                user?.userId ?? null,
+              ],
+            );
+            return { item: { bomCode, ...rows[0] } };
+          },
+        },
+        {
+          method: 'POST',
+          path: 'orders/rework',
+          permission: 'plugin.manufacturing-pro.orders.manage',
+          handler: async ({ db, body, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const number = text(body && body.number);
+            const order = await orderByNumber(db, company, number, fail);
+            if (order.status !== 'CLOSED') {
+              fail(`الأمر «${number}» مش منتهي (حالته «${order.status}»)، وإعادة التشغيل بتتعمل على أمر منتهي.`);
+            }
+            const scrap = Number(order.scrap_qty);
+            if (!(scrap > 0)) fail(`الأمر «${number}» مفيش فيه هالك، فمفيش حاجة تتشغّل تاني.`);
+            const standards = await db.rows(
+              'SELECT material_cost + labor_cost + overhead_cost AS unit FROM standards WHERE company_id = $1::uuid AND item_id = $2::uuid',
+              [company, order.item_id],
+            );
+            const standardUnit = standards.length ? Number(standards[0].unit) : 0;
+            const seq = await nextNumber(db, company, 'order');
+            const reworkNumber = `MP-${String(seq).padStart(6, '0')}`;
+            const rows = await db.rows(
+              `INSERT INTO production_orders (company_id, number, bom_id, bom_code, item_id, item_code, item_name,
+                                              planned_qty, status, standard_cost, rework_of, rework_of_number, created_by)
+                    VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8::numeric, 'PLANNED', $9::numeric, $10::uuid, $11, $12::uuid)
+                 RETURNING number, planned_qty::text AS "plannedQty", status`,
+              [
+                company,
+                reworkNumber,
+                order.bom_id,
+                order.bom_code,
+                order.item_id,
+                order.item_code ?? '',
+                order.item_name,
+                fixed(scrap, 4),
+                fixed(standardUnit * scrap, 4),
+                order.id,
+                order.number,
+                user?.userId ?? null,
+              ],
+            );
+            return { item: { ...rows[0], reworkOf: order.number } };
           },
         },
 

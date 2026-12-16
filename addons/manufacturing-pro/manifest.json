@@ -2,21 +2,56 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
-    { "code": "plugin.manufacturing-pro.boms.read", "nameAr": "عرض وصفات التصنيع المتقدم", "nameEn": "View advanced manufacturing recipes" },
-    { "code": "plugin.manufacturing-pro.boms.manage", "nameAr": "إدارة وصفات التصنيع المتقدم", "nameEn": "Manage advanced manufacturing recipes" },
-    { "code": "plugin.manufacturing-pro.orders.read", "nameAr": "عرض أوامر الإنتاج", "nameEn": "View production orders" },
-    { "code": "plugin.manufacturing-pro.orders.manage", "nameAr": "إدارة أوامر الإنتاج", "nameEn": "Manage production orders" },
-    { "code": "plugin.manufacturing-pro.standards.manage", "nameAr": "إدارة التكلفة المعيارية", "nameEn": "Manage standard cost" },
-    { "code": "plugin.manufacturing-pro.settings.manage", "nameAr": "إعدادات التصنيع المتقدم", "nameEn": "Advanced manufacturing settings" },
-    { "code": "plugin.manufacturing-pro.reports.read", "nameAr": "عرض تقارير التصنيع المتقدم", "nameEn": "View advanced manufacturing reports" }
+    {
+      "code": "plugin.manufacturing-pro.boms.read",
+      "nameAr": "عرض وصفات التصنيع المتقدم",
+      "nameEn": "View advanced manufacturing recipes"
+    },
+    {
+      "code": "plugin.manufacturing-pro.boms.manage",
+      "nameAr": "إدارة وصفات التصنيع المتقدم",
+      "nameEn": "Manage advanced manufacturing recipes"
+    },
+    {
+      "code": "plugin.manufacturing-pro.orders.read",
+      "nameAr": "عرض أوامر الإنتاج",
+      "nameEn": "View production orders"
+    },
+    {
+      "code": "plugin.manufacturing-pro.orders.manage",
+      "nameAr": "إدارة أوامر الإنتاج",
+      "nameEn": "Manage production orders"
+    },
+    {
+      "code": "plugin.manufacturing-pro.standards.manage",
+      "nameAr": "إدارة التكلفة المعيارية",
+      "nameEn": "Manage standard cost"
+    },
+    {
+      "code": "plugin.manufacturing-pro.settings.manage",
+      "nameAr": "إعدادات التصنيع المتقدم",
+      "nameEn": "Advanced manufacturing settings"
+    },
+    {
+      "code": "plugin.manufacturing-pro.reports.read",
+      "nameAr": "عرض تقارير التصنيع المتقدم",
+      "nameEn": "View advanced manufacturing reports"
+    }
   ],
   "requires": [],
-  "coreCapabilities": ["masterdata.read", "stock.adjust", "journal.post"],
-  "migrations": ["0001_init.sql"],
+  "coreCapabilities": [
+    "masterdata.read",
+    "stock.adjust",
+    "journal.post"
+  ],
+  "migrations": [
+    "0001_init.sql",
+    "0002_phase2.sql"
+  ],
   "screens": [
     {
       "id": "boms",
@@ -25,15 +60,41 @@
       "endpoint": "boms",
       "permission": "plugin.manufacturing-pro.boms.read",
       "columns": [
-        { "key": "code", "labelAr": "الكود" },
-        { "key": "itemCode", "labelAr": "كود الصنف" },
-        { "key": "itemName", "labelAr": "الصنف الناتج" },
-        { "key": "outputQty", "labelAr": "الكمية الناتجة", "type": "number" },
-        { "key": "components", "labelAr": "عدد المكونات", "type": "number" },
-        { "key": "isActive", "labelAr": "مفعّلة" },
-        { "key": "notes", "labelAr": "ملاحظات" }
+        {
+          "key": "code",
+          "labelAr": "الكود"
+        },
+        {
+          "key": "itemCode",
+          "labelAr": "كود الصنف"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "الصنف الناتج"
+        },
+        {
+          "key": "outputQty",
+          "labelAr": "الكمية الناتجة",
+          "type": "number"
+        },
+        {
+          "key": "components",
+          "labelAr": "عدد المكونات",
+          "type": "number"
+        },
+        {
+          "key": "isActive",
+          "labelAr": "مفعّلة"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات"
+        }
       ],
-      "actions": ["bom-new", "bom-line"]
+      "actions": [
+        "bom-new",
+        "bom-line"
+      ]
     },
     {
       "id": "bom-new",
@@ -42,10 +103,28 @@
       "endpoint": "boms",
       "permission": "plugin.manufacturing-pro.boms.manage",
       "fields": [
-        { "key": "code", "labelAr": "كود الوصفة", "type": "text", "required": true },
-        { "key": "itemId", "labelAr": "الصنف الناتج", "type": "item", "required": true },
-        { "key": "outputQty", "labelAr": "الكمية الناتجة من الوصفة", "type": "number" },
-        { "key": "notes", "labelAr": "ملاحظات", "type": "text" }
+        {
+          "key": "code",
+          "labelAr": "كود الوصفة",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "itemId",
+          "labelAr": "الصنف الناتج",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "outputQty",
+          "labelAr": "الكمية الناتجة من الوصفة",
+          "type": "number"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
       ]
     },
     {
@@ -55,11 +134,34 @@
       "endpoint": "boms/lines",
       "permission": "plugin.manufacturing-pro.boms.manage",
       "fields": [
-        { "key": "bomCode", "labelAr": "كود الوصفة", "type": "text", "required": true },
-        { "key": "componentItemId", "labelAr": "المكوّن", "type": "item", "required": true },
-        { "key": "qtyPerUnit", "labelAr": "الكمية لكل وحدة من الناتج", "type": "number", "required": true },
-        { "key": "scrapPercent", "labelAr": "نسبة الهالك المعيارية %", "type": "number" },
-        { "key": "altGroup", "labelAr": "مجموعة بدائل (نفس الاسم = بدائل لبعضها)", "type": "text" }
+        {
+          "key": "bomCode",
+          "labelAr": "كود الوصفة",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "componentItemId",
+          "labelAr": "المكوّن",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "qtyPerUnit",
+          "labelAr": "الكمية لكل وحدة من الناتج",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "scrapPercent",
+          "labelAr": "نسبة الهالك المعيارية %",
+          "type": "number"
+        },
+        {
+          "key": "altGroup",
+          "labelAr": "مجموعة بدائل (نفس الاسم = بدائل لبعضها)",
+          "type": "text"
+        }
       ]
     },
     {
@@ -69,14 +171,36 @@
       "endpoint": "boms/lines",
       "permission": "plugin.manufacturing-pro.boms.read",
       "columns": [
-        { "key": "bomCode", "labelAr": "الوصفة" },
-        { "key": "bomItemName", "labelAr": "الصنف الناتج" },
-        { "key": "componentName", "labelAr": "المكوّن" },
-        { "key": "qtyPerUnit", "labelAr": "الكمية لكل وحدة", "type": "number" },
-        { "key": "scrapPercent", "labelAr": "هالك معياري %", "type": "number" },
-        { "key": "altGroup", "labelAr": "مجموعة البدائل" }
+        {
+          "key": "bomCode",
+          "labelAr": "الوصفة"
+        },
+        {
+          "key": "bomItemName",
+          "labelAr": "الصنف الناتج"
+        },
+        {
+          "key": "componentName",
+          "labelAr": "المكوّن"
+        },
+        {
+          "key": "qtyPerUnit",
+          "labelAr": "الكمية لكل وحدة",
+          "type": "number"
+        },
+        {
+          "key": "scrapPercent",
+          "labelAr": "هالك معياري %",
+          "type": "number"
+        },
+        {
+          "key": "altGroup",
+          "labelAr": "مجموعة البدائل"
+        }
       ],
-      "actions": ["bom-line"]
+      "actions": [
+        "bom-line"
+      ]
     },
     {
       "id": "bom-levels",
@@ -85,11 +209,28 @@
       "endpoint": "boms/explosion",
       "permission": "plugin.manufacturing-pro.boms.read",
       "columns": [
-        { "key": "bomCode", "labelAr": "الوصفة" },
-        { "key": "level", "labelAr": "المستوى", "type": "number" },
-        { "key": "itemName", "labelAr": "المكوّن النهائي" },
-        { "key": "altGroup", "labelAr": "مجموعة البدائل" },
-        { "key": "qtyPerUnit", "labelAr": "الكمية لوحدة واحدة", "type": "number" }
+        {
+          "key": "bomCode",
+          "labelAr": "الوصفة"
+        },
+        {
+          "key": "level",
+          "labelAr": "المستوى",
+          "type": "number"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "المكوّن النهائي"
+        },
+        {
+          "key": "altGroup",
+          "labelAr": "مجموعة البدائل"
+        },
+        {
+          "key": "qtyPerUnit",
+          "labelAr": "الكمية لوحدة واحدة",
+          "type": "number"
+        }
       ]
     },
     {
@@ -99,14 +240,38 @@
       "endpoint": "standards",
       "permission": "plugin.manufacturing-pro.reports.read",
       "columns": [
-        { "key": "itemCode", "labelAr": "كود الصنف" },
-        { "key": "itemName", "labelAr": "الصنف" },
-        { "key": "materialCost", "labelAr": "مواد", "type": "money" },
-        { "key": "laborCost", "labelAr": "أجرة", "type": "money" },
-        { "key": "overheadCost", "labelAr": "تحميل", "type": "money" },
-        { "key": "scrapPercent", "labelAr": "هالك معياري %", "type": "number" }
+        {
+          "key": "itemCode",
+          "labelAr": "كود الصنف"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "الصنف"
+        },
+        {
+          "key": "materialCost",
+          "labelAr": "مواد",
+          "type": "money"
+        },
+        {
+          "key": "laborCost",
+          "labelAr": "أجرة",
+          "type": "money"
+        },
+        {
+          "key": "overheadCost",
+          "labelAr": "تحميل",
+          "type": "money"
+        },
+        {
+          "key": "scrapPercent",
+          "labelAr": "هالك معياري %",
+          "type": "number"
+        }
       ],
-      "actions": ["standard-set"]
+      "actions": [
+        "standard-set"
+      ]
     },
     {
       "id": "standard-set",
@@ -115,11 +280,32 @@
       "endpoint": "standards",
       "permission": "plugin.manufacturing-pro.standards.manage",
       "fields": [
-        { "key": "itemId", "labelAr": "الصنف", "type": "item", "required": true },
-        { "key": "materialCost", "labelAr": "تكلفة المواد للوحدة", "type": "money" },
-        { "key": "laborCost", "labelAr": "أجرة الوحدة", "type": "money" },
-        { "key": "overheadCost", "labelAr": "تحميل الوحدة", "type": "money" },
-        { "key": "scrapPercent", "labelAr": "نسبة الهالك المعيارية %", "type": "number" }
+        {
+          "key": "itemId",
+          "labelAr": "الصنف",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "materialCost",
+          "labelAr": "تكلفة المواد للوحدة",
+          "type": "money"
+        },
+        {
+          "key": "laborCost",
+          "labelAr": "أجرة الوحدة",
+          "type": "money"
+        },
+        {
+          "key": "overheadCost",
+          "labelAr": "تحميل الوحدة",
+          "type": "money"
+        },
+        {
+          "key": "scrapPercent",
+          "labelAr": "نسبة الهالك المعيارية %",
+          "type": "number"
+        }
       ]
     },
     {
@@ -129,28 +315,99 @@
       "endpoint": "orders",
       "permission": "plugin.manufacturing-pro.orders.read",
       "columns": [
-        { "key": "number", "labelAr": "رقم الأمر" },
-        { "key": "bomCode", "labelAr": "الوصفة" },
-        { "key": "itemName", "labelAr": "الصنف" },
-        { "key": "plannedQty", "labelAr": "المخطط", "type": "number" },
-        { "key": "goodQty", "labelAr": "السليم", "type": "number" },
-        { "key": "scrapQty", "labelAr": "الهالك", "type": "number" },
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر"
+        },
+        {
+          "key": "bomCode",
+          "labelAr": "الوصفة"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "الصنف"
+        },
+        {
+          "key": "plannedQty",
+          "labelAr": "المخطط",
+          "type": "number"
+        },
+        {
+          "key": "goodQty",
+          "labelAr": "السليم",
+          "type": "number"
+        },
+        {
+          "key": "scrapQty",
+          "labelAr": "الهالك",
+          "type": "number"
+        },
         {
           "key": "status",
           "labelAr": "الحالة",
           "type": "status",
-          "labels": { "PLANNED": "مخطط", "RUNNING": "شغال", "CLOSED": "منتهي", "CANCELLED": "ملغي" }
+          "labels": {
+            "PLANNED": "مخطط",
+            "RUNNING": "شغال",
+            "CLOSED": "منتهي",
+            "CANCELLED": "ملغي"
+          }
         },
-        { "key": "standardCost", "labelAr": "المعياري", "type": "money" },
-        { "key": "actualCost", "labelAr": "الفعلي", "type": "money" }
+        {
+          "key": "standardCost",
+          "labelAr": "المعياري",
+          "type": "money"
+        },
+        {
+          "key": "actualCost",
+          "labelAr": "الفعلي",
+          "type": "money"
+        }
       ],
-      "actions": ["order-new"],
+      "actions": [
+        "order-new"
+      ],
       "rowActions": [
-        { "screen": "order-start", "field": "number", "from": "number" },
-        { "screen": "order-issue", "field": "number", "from": "number" },
-        { "screen": "order-receipt", "field": "number", "from": "number" },
-        { "screen": "order-cost", "field": "number", "from": "number" },
-        { "screen": "order-close", "field": "number", "from": "number" }
+        {
+          "screen": "order-start",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "order-issue",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "order-receipt",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "order-cost",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "order-close",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "order-time",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "order-quality",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "order-rework",
+          "field": "number",
+          "from": "number"
+        }
       ]
     },
     {
@@ -160,10 +417,28 @@
       "endpoint": "orders",
       "permission": "plugin.manufacturing-pro.orders.manage",
       "fields": [
-        { "key": "bomCode", "labelAr": "كود الوصفة", "type": "text", "required": true },
-        { "key": "plannedQty", "labelAr": "الكمية المخططة", "type": "number", "required": true },
-        { "key": "plannedStart", "labelAr": "بداية مخططة (YYYY-MM-DD)", "type": "date" },
-        { "key": "plannedEnd", "labelAr": "نهاية مخططة (YYYY-MM-DD)", "type": "date" }
+        {
+          "key": "bomCode",
+          "labelAr": "كود الوصفة",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "plannedQty",
+          "labelAr": "الكمية المخططة",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "plannedStart",
+          "labelAr": "بداية مخططة (YYYY-MM-DD)",
+          "type": "date"
+        },
+        {
+          "key": "plannedEnd",
+          "labelAr": "نهاية مخططة (YYYY-MM-DD)",
+          "type": "date"
+        }
       ]
     },
     {
@@ -172,7 +447,14 @@
       "type": "form",
       "endpoint": "orders/start",
       "permission": "plugin.manufacturing-pro.orders.manage",
-      "fields": [{ "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true }]
+      "fields": [
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر",
+          "type": "text",
+          "required": true
+        }
+      ]
     },
     {
       "id": "order-issue",
@@ -181,10 +463,27 @@
       "endpoint": "orders/issue",
       "permission": "plugin.manufacturing-pro.orders.manage",
       "fields": [
-        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
-        { "key": "itemId", "labelAr": "المكوّن (اتركه فاضي لصرف كل الناقص)", "type": "item" },
-        { "key": "quantity", "labelAr": "الكمية (اتركها فاضية لصرف كل الناقص من المكوّن)", "type": "number" },
-        { "key": "issueDate", "labelAr": "التاريخ (YYYY-MM-DD)", "type": "date" }
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "itemId",
+          "labelAr": "المكوّن (اتركه فاضي لصرف كل الناقص)",
+          "type": "item"
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية (اتركها فاضية لصرف كل الناقص من المكوّن)",
+          "type": "number"
+        },
+        {
+          "key": "issueDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "date"
+        }
       ]
     },
     {
@@ -194,10 +493,27 @@
       "endpoint": "orders/receipt",
       "permission": "plugin.manufacturing-pro.orders.manage",
       "fields": [
-        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
-        { "key": "goodQty", "labelAr": "الكمية السليمة", "type": "number" },
-        { "key": "scrapQty", "labelAr": "الكمية الهالكة", "type": "number" },
-        { "key": "receivedOn", "labelAr": "التاريخ (YYYY-MM-DD)", "type": "date" }
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "goodQty",
+          "labelAr": "الكمية السليمة",
+          "type": "number"
+        },
+        {
+          "key": "scrapQty",
+          "labelAr": "الكمية الهالكة",
+          "type": "number"
+        },
+        {
+          "key": "receivedOn",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "date"
+        }
       ]
     },
     {
@@ -207,11 +523,33 @@
       "endpoint": "orders/cost",
       "permission": "plugin.manufacturing-pro.orders.manage",
       "fields": [
-        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
-        { "key": "hours", "labelAr": "الساعات", "type": "number", "required": true },
-        { "key": "laborRate", "labelAr": "أجر الساعة", "type": "money" },
-        { "key": "overheadRate", "labelAr": "تحميل غير مباشر للساعة", "type": "money" },
-        { "key": "costDate", "labelAr": "تاريخ القيد (YYYY-MM-DD)", "type": "date" }
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "hours",
+          "labelAr": "الساعات",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "laborRate",
+          "labelAr": "أجر الساعة",
+          "type": "money"
+        },
+        {
+          "key": "overheadRate",
+          "labelAr": "تحميل غير مباشر للساعة",
+          "type": "money"
+        },
+        {
+          "key": "costDate",
+          "labelAr": "تاريخ القيد (YYYY-MM-DD)",
+          "type": "date"
+        }
       ]
     },
     {
@@ -220,7 +558,14 @@
       "type": "form",
       "endpoint": "orders/close",
       "permission": "plugin.manufacturing-pro.orders.manage",
-      "fields": [{ "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true }]
+      "fields": [
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر",
+          "type": "text",
+          "required": true
+        }
+      ]
     },
     {
       "id": "order-cancel",
@@ -229,8 +574,18 @@
       "endpoint": "orders/cancel",
       "permission": "plugin.manufacturing-pro.orders.manage",
       "fields": [
-        { "key": "number", "labelAr": "رقم الأمر", "type": "text", "required": true },
-        { "key": "reason", "labelAr": "سبب الإلغاء", "type": "text", "required": true }
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "reason",
+          "labelAr": "سبب الإلغاء",
+          "type": "text",
+          "required": true
+        }
       ]
     },
     {
@@ -240,14 +595,38 @@
       "endpoint": "orders/components",
       "permission": "plugin.manufacturing-pro.orders.read",
       "columns": [
-        { "key": "orderNumber", "labelAr": "رقم الأمر" },
-        { "key": "itemName", "labelAr": "المكوّن" },
-        { "key": "level", "labelAr": "المستوى", "type": "number" },
-        { "key": "required", "labelAr": "المطلوب", "type": "number" },
-        { "key": "issued", "labelAr": "المصروف", "type": "number" },
-        { "key": "outstanding", "labelAr": "الناقص", "type": "number" }
+        {
+          "key": "orderNumber",
+          "labelAr": "رقم الأمر"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "المكوّن"
+        },
+        {
+          "key": "level",
+          "labelAr": "المستوى",
+          "type": "number"
+        },
+        {
+          "key": "required",
+          "labelAr": "المطلوب",
+          "type": "number"
+        },
+        {
+          "key": "issued",
+          "labelAr": "المصروف",
+          "type": "number"
+        },
+        {
+          "key": "outstanding",
+          "labelAr": "الناقص",
+          "type": "number"
+        }
       ],
-      "actions": ["order-issue"]
+      "actions": [
+        "order-issue"
+      ]
     },
     {
       "id": "settings",
@@ -256,10 +635,18 @@
       "endpoint": "settings",
       "permission": "plugin.manufacturing-pro.reports.read",
       "columns": [
-        { "key": "laborAccount", "labelAr": "حساب الأجرة" },
-        { "key": "overheadAccount", "labelAr": "حساب التحميل غير المباشر" }
+        {
+          "key": "laborAccount",
+          "labelAr": "حساب الأجرة"
+        },
+        {
+          "key": "overheadAccount",
+          "labelAr": "حساب التحميل غير المباشر"
+        }
       ],
-      "actions": ["settings-save"]
+      "actions": [
+        "settings-save"
+      ]
     },
     {
       "id": "settings-save",
@@ -268,8 +655,16 @@
       "endpoint": "settings",
       "permission": "plugin.manufacturing-pro.settings.manage",
       "fields": [
-        { "key": "laborAccount", "labelAr": "كود حساب الأجرة", "type": "text" },
-        { "key": "overheadAccount", "labelAr": "كود حساب التحميل غير المباشر", "type": "text" }
+        {
+          "key": "laborAccount",
+          "labelAr": "كود حساب الأجرة",
+          "type": "text"
+        },
+        {
+          "key": "overheadAccount",
+          "labelAr": "كود حساب التحميل غير المباشر",
+          "type": "text"
+        }
       ]
     },
     {
@@ -279,15 +674,50 @@
       "endpoint": "reports/period",
       "permission": "plugin.manufacturing-pro.reports.read",
       "columns": [
-        { "key": "period", "labelAr": "الشهر" },
-        { "key": "orders", "labelAr": "الأوامر", "type": "number" },
-        { "key": "plannedQty", "labelAr": "المخطط", "type": "number" },
-        { "key": "goodQty", "labelAr": "السليم", "type": "number" },
-        { "key": "scrapQty", "labelAr": "الهالك", "type": "number" },
-        { "key": "materialCost", "labelAr": "مواد", "type": "money" },
-        { "key": "laborCost", "labelAr": "أجرة", "type": "money" },
-        { "key": "overheadCost", "labelAr": "تحميل", "type": "money" },
-        { "key": "totalCost", "labelAr": "الإجمالي", "type": "money" }
+        {
+          "key": "period",
+          "labelAr": "الشهر"
+        },
+        {
+          "key": "orders",
+          "labelAr": "الأوامر",
+          "type": "number"
+        },
+        {
+          "key": "plannedQty",
+          "labelAr": "المخطط",
+          "type": "number"
+        },
+        {
+          "key": "goodQty",
+          "labelAr": "السليم",
+          "type": "number"
+        },
+        {
+          "key": "scrapQty",
+          "labelAr": "الهالك",
+          "type": "number"
+        },
+        {
+          "key": "materialCost",
+          "labelAr": "مواد",
+          "type": "money"
+        },
+        {
+          "key": "laborCost",
+          "labelAr": "أجرة",
+          "type": "money"
+        },
+        {
+          "key": "overheadCost",
+          "labelAr": "تحميل",
+          "type": "money"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "الإجمالي",
+          "type": "money"
+        }
       ]
     },
     {
@@ -297,12 +727,35 @@
       "endpoint": "reports/item-cost",
       "permission": "plugin.manufacturing-pro.reports.read",
       "columns": [
-        { "key": "itemName", "labelAr": "الصنف" },
-        { "key": "orders", "labelAr": "الأوامر", "type": "number" },
-        { "key": "goodQty", "labelAr": "الكمية السليمة", "type": "number" },
-        { "key": "actualCost", "labelAr": "التكلفة الفعلية", "type": "money" },
-        { "key": "actualUnitCost", "labelAr": "تكلفة الوحدة الفعلية", "type": "money" },
-        { "key": "standardUnitCost", "labelAr": "تكلفة الوحدة المعيارية", "type": "money" }
+        {
+          "key": "itemName",
+          "labelAr": "الصنف"
+        },
+        {
+          "key": "orders",
+          "labelAr": "الأوامر",
+          "type": "number"
+        },
+        {
+          "key": "goodQty",
+          "labelAr": "الكمية السليمة",
+          "type": "number"
+        },
+        {
+          "key": "actualCost",
+          "labelAr": "التكلفة الفعلية",
+          "type": "money"
+        },
+        {
+          "key": "actualUnitCost",
+          "labelAr": "تكلفة الوحدة الفعلية",
+          "type": "money"
+        },
+        {
+          "key": "standardUnitCost",
+          "labelAr": "تكلفة الوحدة المعيارية",
+          "type": "money"
+        }
       ]
     },
     {
@@ -312,11 +765,29 @@
       "endpoint": "reports/scrap",
       "permission": "plugin.manufacturing-pro.reports.read",
       "columns": [
-        { "key": "itemName", "labelAr": "الصنف" },
-        { "key": "number", "labelAr": "الأمر" },
-        { "key": "goodQty", "labelAr": "السليم", "type": "number" },
-        { "key": "scrapQty", "labelAr": "الهالك", "type": "number" },
-        { "key": "scrapPercent", "labelAr": "نسبة الهالك %", "type": "number" }
+        {
+          "key": "itemName",
+          "labelAr": "الصنف"
+        },
+        {
+          "key": "number",
+          "labelAr": "الأمر"
+        },
+        {
+          "key": "goodQty",
+          "labelAr": "السليم",
+          "type": "number"
+        },
+        {
+          "key": "scrapQty",
+          "labelAr": "الهالك",
+          "type": "number"
+        },
+        {
+          "key": "scrapPercent",
+          "labelAr": "نسبة الهالك %",
+          "type": "number"
+        }
       ]
     },
     {
@@ -326,11 +797,29 @@
       "endpoint": "reports/consumption",
       "permission": "plugin.manufacturing-pro.reports.read",
       "columns": [
-        { "key": "orderNumber", "labelAr": "الأمر" },
-        { "key": "itemName", "labelAr": "المكوّن" },
-        { "key": "required", "labelAr": "المطلوب", "type": "number" },
-        { "key": "issued", "labelAr": "المصروف", "type": "number" },
-        { "key": "variance", "labelAr": "الفرق", "type": "number" }
+        {
+          "key": "orderNumber",
+          "labelAr": "الأمر"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "المكوّن"
+        },
+        {
+          "key": "required",
+          "labelAr": "المطلوب",
+          "type": "number"
+        },
+        {
+          "key": "issued",
+          "labelAr": "المصروف",
+          "type": "number"
+        },
+        {
+          "key": "variance",
+          "labelAr": "الفرق",
+          "type": "number"
+        }
       ]
     },
     {
@@ -340,15 +829,430 @@
       "endpoint": "reports/variance",
       "permission": "plugin.manufacturing-pro.reports.read",
       "columns": [
-        { "key": "number", "labelAr": "الأمر" },
-        { "key": "itemName", "labelAr": "الصنف" },
-        { "key": "plannedQty", "labelAr": "المخطط", "type": "number" },
-        { "key": "goodQty", "labelAr": "السليم", "type": "number" },
-        { "key": "standardCost", "labelAr": "المعياري", "type": "money" },
-        { "key": "actualCost", "labelAr": "الفعلي", "type": "money" },
-        { "key": "variance", "labelAr": "الفرق", "type": "money" },
-        { "key": "variancePercent", "labelAr": "الفرق %", "type": "number" },
-        { "key": "actualUnitCost", "labelAr": "تكلفة الوحدة", "type": "money" }
+        {
+          "key": "number",
+          "labelAr": "الأمر"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "الصنف"
+        },
+        {
+          "key": "plannedQty",
+          "labelAr": "المخطط",
+          "type": "number"
+        },
+        {
+          "key": "goodQty",
+          "labelAr": "السليم",
+          "type": "number"
+        },
+        {
+          "key": "standardCost",
+          "labelAr": "المعياري",
+          "type": "money"
+        },
+        {
+          "key": "actualCost",
+          "labelAr": "الفعلي",
+          "type": "money"
+        },
+        {
+          "key": "variance",
+          "labelAr": "الفرق",
+          "type": "money"
+        },
+        {
+          "key": "variancePercent",
+          "labelAr": "الفرق %",
+          "type": "number"
+        },
+        {
+          "key": "actualUnitCost",
+          "labelAr": "تكلفة الوحدة",
+          "type": "money"
+        }
+      ]
+    },
+    {
+      "id": "work-centers",
+      "titleAr": "مراكز العمل",
+      "type": "list",
+      "endpoint": "work-centers",
+      "permission": "plugin.manufacturing-pro.orders.read",
+      "columns": [
+        {
+          "key": "code",
+          "labelAr": "الكود"
+        },
+        {
+          "key": "nameAr",
+          "labelAr": "المركز"
+        },
+        {
+          "key": "costPerHour",
+          "labelAr": "تكلفة الساعة",
+          "type": "money"
+        },
+        {
+          "key": "costAccount",
+          "labelAr": "حساب التكلفة"
+        },
+        {
+          "key": "isActive",
+          "labelAr": "مفعّل"
+        }
+      ],
+      "actions": [
+        "work-center-new"
+      ]
+    },
+    {
+      "id": "work-center-new",
+      "titleAr": "مركز عمل",
+      "type": "form",
+      "endpoint": "work-centers",
+      "permission": "plugin.manufacturing-pro.orders.manage",
+      "fields": [
+        {
+          "key": "code",
+          "labelAr": "كود المركز",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "nameAr",
+          "labelAr": "اسم المركز",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "costPerHour",
+          "labelAr": "تكلفة الساعة",
+          "type": "money"
+        },
+        {
+          "key": "costAccount",
+          "labelAr": "كود حساب التكلفة",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "routings",
+      "titleAr": "مسارات التشغيل",
+      "type": "list",
+      "endpoint": "routings",
+      "permission": "plugin.manufacturing-pro.boms.read",
+      "columns": [
+        {
+          "key": "bomCode",
+          "labelAr": "الوصفة"
+        },
+        {
+          "key": "stepNo",
+          "labelAr": "الخطوة",
+          "type": "number"
+        },
+        {
+          "key": "workCenterName",
+          "labelAr": "مركز العمل"
+        },
+        {
+          "key": "minutesPerUnit",
+          "labelAr": "دقائق/وحدة",
+          "type": "number"
+        },
+        {
+          "key": "description",
+          "labelAr": "البيان"
+        }
+      ],
+      "actions": [
+        "routing-new"
+      ]
+    },
+    {
+      "id": "routing-new",
+      "titleAr": "خطوة في المسار",
+      "type": "form",
+      "endpoint": "routings",
+      "permission": "plugin.manufacturing-pro.boms.manage",
+      "fields": [
+        {
+          "key": "bomCode",
+          "labelAr": "كود الوصفة",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "stepNo",
+          "labelAr": "رقم الخطوة",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "workCenterCode",
+          "labelAr": "كود مركز العمل",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "minutesPerUnit",
+          "labelAr": "دقائق لكل وحدة",
+          "type": "number"
+        },
+        {
+          "key": "description",
+          "labelAr": "البيان",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "order-time",
+      "titleAr": "حجز وقت على أمر",
+      "type": "form",
+      "endpoint": "orders/time",
+      "permission": "plugin.manufacturing-pro.orders.manage",
+      "fields": [
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "workCenterCode",
+          "labelAr": "كود مركز العمل",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "minutes",
+          "labelAr": "الدقائق",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "bookedOn",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "id": "time-log",
+      "titleAr": "الوقت المحجوز",
+      "type": "list",
+      "endpoint": "orders/time",
+      "permission": "plugin.manufacturing-pro.orders.read",
+      "columns": [
+        {
+          "key": "number",
+          "labelAr": "الأمر"
+        },
+        {
+          "key": "workCenterName",
+          "labelAr": "مركز العمل"
+        },
+        {
+          "key": "minutes",
+          "labelAr": "الدقائق",
+          "type": "number"
+        },
+        {
+          "key": "amount",
+          "labelAr": "القيمة",
+          "type": "money"
+        },
+        {
+          "key": "journalNumber",
+          "labelAr": "القيد"
+        },
+        {
+          "key": "bookedOn",
+          "labelAr": "التاريخ",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "id": "order-quality",
+      "titleAr": "فحص جودة",
+      "type": "form",
+      "endpoint": "orders/quality",
+      "permission": "plugin.manufacturing-pro.orders.manage",
+      "fields": [
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "checkName",
+          "labelAr": "اسم الفحص",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "result",
+          "labelAr": "النتيجة",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "PASS",
+              "labelAr": "مطابق"
+            },
+            {
+              "value": "FAIL",
+              "labelAr": "مرفوض"
+            }
+          ]
+        },
+        {
+          "key": "checkedQty",
+          "labelAr": "الكمية المفحوصة",
+          "type": "number"
+        },
+        {
+          "key": "rejectedQty",
+          "labelAr": "الكمية المرفوضة",
+          "type": "number"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        },
+        {
+          "key": "checkedOn",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "id": "quality",
+      "titleAr": "فحوص الجودة",
+      "type": "list",
+      "endpoint": "orders/quality",
+      "permission": "plugin.manufacturing-pro.orders.read",
+      "columns": [
+        {
+          "key": "number",
+          "labelAr": "الأمر"
+        },
+        {
+          "key": "checkName",
+          "labelAr": "الفحص"
+        },
+        {
+          "key": "result",
+          "labelAr": "النتيجة",
+          "type": "status",
+          "labels": {
+            "PASS": "مطابق",
+            "FAIL": "مرفوض"
+          }
+        },
+        {
+          "key": "checkedQty",
+          "labelAr": "مفحوص",
+          "type": "number"
+        },
+        {
+          "key": "rejectedQty",
+          "labelAr": "مرفوض",
+          "type": "number"
+        },
+        {
+          "key": "checkedOn",
+          "labelAr": "التاريخ",
+          "type": "date"
+        }
+      ],
+      "actions": [
+        "order-quality"
+      ]
+    },
+    {
+      "id": "by-products",
+      "titleAr": "المنتجات الثانوية",
+      "type": "list",
+      "endpoint": "boms/by-products",
+      "permission": "plugin.manufacturing-pro.boms.read",
+      "columns": [
+        {
+          "key": "bomCode",
+          "labelAr": "الوصفة"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "الصنف الثانوي"
+        },
+        {
+          "key": "qtyPerUnit",
+          "labelAr": "الكمية لكل وحدة",
+          "type": "number"
+        },
+        {
+          "key": "costSharePercent",
+          "labelAr": "نصيبه من التكلفة %",
+          "type": "number"
+        }
+      ],
+      "actions": [
+        "by-product-new"
+      ]
+    },
+    {
+      "id": "by-product-new",
+      "titleAr": "منتج ثانوي في الوصفة",
+      "type": "form",
+      "endpoint": "boms/by-products",
+      "permission": "plugin.manufacturing-pro.boms.manage",
+      "fields": [
+        {
+          "key": "bomCode",
+          "labelAr": "كود الوصفة",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "itemId",
+          "labelAr": "الصنف الثانوي",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "qtyPerUnit",
+          "labelAr": "الكمية لكل وحدة من الأساسي",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "costSharePercent",
+          "labelAr": "نصيبه من التكلفة %",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "id": "order-rework",
+      "titleAr": "إعادة تشغيل هالك",
+      "type": "form",
+      "endpoint": "orders/rework",
+      "permission": "plugin.manufacturing-pro.orders.manage",
+      "fields": [
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر المنتهي",
+          "type": "text",
+          "required": true
+        }
       ]
     }
   ]

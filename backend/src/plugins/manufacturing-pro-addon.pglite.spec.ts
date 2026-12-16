@@ -384,4 +384,74 @@ describe('the advanced manufacturing add-on on a real database', () => {
     const bOnly = await query.rows('SELECT count(*)::int AS n FROM production_orders WHERE planned_qty = 100');
     expect(bOnly[0].n).toBe(0);
   });
+
+  it('books time at a work centre and carries it into the order through one entry', async () => {
+    await call('work-centers', { code: 'WC-OVEN', nameAr: 'فرن', costPerHour: '60', costAccount: '5105' });
+    await call('routings', { bomCode: 'FG-BREAD', stepNo: '10', workCenterCode: 'WC-OVEN', minutesPerUnit: '2' });
+    const routings = (await call('routings', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(routings.items[0]).toMatchObject({ bomCode: 'FG-BREAD', stepNo: 10, workCenterName: 'فرن' });
+
+    // 90 minutes at 60 an hour is 90, carried to the centre's own account.
+    const booked = (await call('orders/time', {
+      number: 'MP-000002',
+      workCenterCode: 'WC-OVEN',
+      minutes: '90',
+      bookedOn: '2026-12-17',
+    })) as { item: Record<string, string> };
+    expect(booked.item.amount).toBe('90.0000');
+    expect(journalCalls[0].lines).toEqual([
+      { accountRole: 'workInProgress', debit: '90.0000', description: expect.any(String) },
+      { accountCode: '5105', credit: '90.0000', description: expect.any(String) },
+    ]);
+    const order = await query.rows('SELECT labor_cost::text AS cost FROM production_orders WHERE number = $1', [
+      'MP-000002',
+    ]);
+    expect(order[0].cost).toBe('90.0000');
+
+    // A centre with no account is refused before anything is posted.
+    await call('work-centers', { code: 'WC-PACK', nameAr: 'تغليف', costPerHour: '20' });
+    await expect(
+      call('orders/time', { number: 'MP-000002', workCenterCode: 'WC-PACK', minutes: '30' }),
+    ).rejects.toThrow(/من غير حساب تكلفة/);
+    expect(journalCalls).toHaveLength(1);
+  });
+
+  it('receives a by-product at its share of the order cost, and the main item at the rest', async () => {
+    await call('boms', { code: 'BY-GHEE', itemId: GHEE, outputQty: '1' });
+    await call('boms/lines', { bomCode: 'BY-GHEE', componentItemId: FLOUR, qtyPerUnit: '1' });
+    await call('boms/by-products', { bomCode: 'BY-GHEE', itemId: BUTTER, qtyPerUnit: '0.1', costSharePercent: '20' });
+
+    const order = (await call('orders', { bomCode: 'BY-GHEE', plannedQty: '10' })) as { item: Record<string, string> };
+    await call('orders/start', { number: order.item.number });
+    await call('orders/issue', { number: order.item.number });
+    // 10 flour at 10 = 100 of material.
+    const receipt = (await call('orders/receipt', { number: order.item.number, goodQty: '10' })) as {
+      item: Record<string, string>;
+    };
+    // The main item carries 80 of it (8 a unit); the butter carries 20 over 1 unit.
+    expect(receipt.item.unitCost).toBe('8.0000');
+    const lines = stockCalls[stockCalls.length - 1].lines;
+    expect(lines).toEqual([
+      { itemId: GHEE, quantity: '10.0000', unitCost: '8.0000' },
+      { itemId: BUTTER, quantity: '1.0000', unitCost: '20.0000' },
+    ]);
+  });
+
+  it('records a quality check, and turns the scrap of a closed order into a rework order', async () => {
+    await call('orders/quality', {
+      number: 'MP-000001',
+      checkName: 'الوزن',
+      result: 'FAIL',
+      checkedQty: '50',
+      rejectedQty: '2',
+      notes: 'أقل من الوزن',
+    });
+    const checks = (await call('orders/quality', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(checks.items[0]).toMatchObject({ number: 'MP-000001', result: 'FAIL', rejectedQty: '2.0000' });
+
+    const rework = (await call('orders/rework', { number: 'MP-000001' })) as { item: Record<string, string> };
+    expect(rework.item).toMatchObject({ plannedQty: '2.0000', status: 'PLANNED', reworkOf: 'MP-000001' });
+    // A rework order of an order that is still running is refused.
+    await expect(call('orders/rework', { number: 'MP-000002' })).rejects.toThrow(/مش منتهي/);
+  });
 });
