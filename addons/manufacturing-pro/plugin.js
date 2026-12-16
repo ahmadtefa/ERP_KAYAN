@@ -976,6 +976,24 @@ module.exports = {
             const unitCost = goodQty > 0 ? (delta * (1 - shareTotal)) / goodQty : 0;
             const runId = randomUUID();
 
+            // An item the program tracks by batch comes into stock through a lot,
+            // never as a bare quantity. The lot is recorded first - the same way
+            // the program's own purchase does it - and the movement names it.
+            const finished = await core.findItem(order.item_id);
+            let batchId = null;
+            if (finished.requiresBatch) {
+              const lot = await core.recordLot({
+                itemId: order.item_id,
+                ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
+                ...(text(body && body.lotNumber) ? { batchNumber: text(body.lotNumber) } : {}),
+                ...(text(body && body.expiryDate) ? { expiryDate: text(body.expiryDate) } : {}),
+                quantity: fixed(goodQty + scrapQty, 4),
+                unitCost: fixed(unitCost, 4),
+                date: receivedOn,
+              });
+              batchId = lot.batchId;
+            }
+
             let receipt = null;
             let waste = null;
             if (goodQty + scrapQty > 0) {
@@ -984,6 +1002,7 @@ module.exports = {
                   itemId: order.item_id,
                   quantity: fixed(goodQty + scrapQty, 4),
                   unitCost: fixed(unitCost, 4),
+                  ...(batchId ? { batchId } : {}),
                 },
               ];
               for (const byProduct of byProducts) {

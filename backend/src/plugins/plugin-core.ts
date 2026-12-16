@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { ACCOUNT_CODES, AccountKey, AccountMapService } from '../modules/accounting/account-map.service';
 import { CreateJournalEntryDto } from '../modules/accounting/dto/create-journal-entry.dto';
 import { JournalEntriesService } from '../modules/accounting/journal-entries.service';
+import { BatchesService } from '../modules/inventory/batches.service';
 import { StockDocumentsService } from '../modules/inventory/stock-documents.service';
 import { SalesInvoicesService } from '../modules/sales/sales-invoices.service';
 import { CreateSalesInvoiceDto } from '../modules/sales/dto/sales-invoice.dto';
@@ -60,6 +62,30 @@ export interface PluginItemAvailability {
   value: string;
 }
 
+/**
+ * The lot goods were made in.
+ *
+ * An item the program tracks by batch enters stock through a lot, never as a
+ * bare quantity. An add-on that makes such an item records the lot first and
+ * then moves the goods, which is exactly what the program's own purchase
+ * invoice does.
+ */
+export interface PluginLotRequest {
+  itemId: string;
+  warehouseId?: string;
+  batchNumber?: string;
+  productionDate?: string;
+  expiryDate?: string;
+  quantity: string;
+  unitCost?: string;
+  date: string;
+}
+
+export interface PluginLotResult {
+  batchId: string;
+  batchNumber: string;
+}
+
 /** A warehouse an add-on may name on a movement, as the program knows it. */
 export interface PluginWarehouseLookup {
   id: string;
@@ -94,6 +120,8 @@ export interface PluginStockLine {
   /** Positive quantity returns goods to the shelf; negative takes them out. */
   itemId: string;
   quantity: string;
+  /** The lot the goods belong to, for an item the program tracks by batch. */
+  batchId?: string;
   /**
    * What the goods coming in are worth per unit. Omitted means the program's own
    * valuation, which is right for a return to the shelf and for a correction.
@@ -198,6 +226,8 @@ export interface PluginCoreApi {
   itemAvailability: (itemId: string) => Promise<PluginItemAvailability>;
   /** A warehouse by its code or its Arabic name, within the signed-in person's branch. */
   findWarehouse: (nameOrCode: string) => Promise<PluginWarehouseLookup>;
+  /** Records the lot goods were made in, before the movement that brings them in. */
+  recordLot: (request: PluginLotRequest) => Promise<PluginLotResult>;
   adjustStock: (request: PluginStockRequest) => Promise<PluginStockResult>;
   createInvoice: (request: PluginInvoiceRequest) => Promise<PluginInvoiceResult>;
   postInvoice: (invoiceId: string, partsCost?: string) => Promise<PluginInvoiceResult>;
@@ -217,6 +247,12 @@ export class PluginCore {
     private readonly accounts: AccountMapService,
     private readonly stockDocuments: StockDocumentsService,
     private readonly invoices: SalesInvoicesService,
+    /**
+     * The program's own lot engine. Optional in the type so a test can build the
+     * core without it; an installation always injects it, and a call to
+     * `recordLot` without it refuses rather than pretending.
+     */
+    @Optional() private readonly batches?: BatchesService,
   ) {}
 
   /**
@@ -334,6 +370,10 @@ export class PluginCore {
           );
         }
         return { id: warehouse.id, code: warehouse.code, nameAr: warehouse.nameAr };
+      },
+      recordLot: async (request) => {
+        requireCapability('stock.lot.record');
+        return this.recordLot(user, request);
       },
       adjustStock: async (request) => {
         requireCapability('stock.adjust');
@@ -499,6 +539,88 @@ export class PluginCore {
   }
 
   /**
+   * Records the lot goods were made in.
+   *
+   * The lot engine is the program's own: it checks the item's policy (a lot
+   * number where one is required, an expiry date where one is required), refuses
+   * a lot that is in quarantine or written off, and reuses the lot when the same
+   * number arrives again. The add-on supplies what it knows - what it made, how
+   * much, and when - and the program decides whether that is acceptable.
+   */
+  private async recordLot(user: AuthUser, request: PluginLotRequest): Promise<PluginLotResult> {
+    this.requirePermission(user, 'inventory.stock.adjust', 'تسوية المخزون');
+    const branchId = this.requireBranch(user);
+    const itemId = String(request?.itemId ?? '').trim();
+    const quantity = Number(request?.quantity ?? 0);
+    if (!itemId) throw new PluginFailure(400, 'الصنف مطلوب لتسجيل التشغيلة.');
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new PluginFailure(400, 'كمية التشغيلة لازم تكون رقم أكبر من صفر.');
+    }
+    if (!request?.date) throw new PluginFailure(400, 'تاريخ التشغيلة مطلوب.');
+
+    const item = await this.prisma.item.findFirst({
+      where: { id: itemId, companyId: user.companyId, deletedAt: null },
+      select: {
+        id: true,
+        code: true,
+        unit: true,
+        requiresBatch: true,
+        requiresProductionDate: true,
+        requiresExpiryDate: true,
+        useFefo: true,
+        allowExpiredIssue: true,
+        expiredIssueNeedsApproval: true,
+      },
+    });
+    if (!item) {
+      throw new PluginFailure(400, 'الصنف المختار مش موجود في شركة الجلسة الحالية.');
+    }
+    const warehouse = request.warehouseId
+      ? await this.prisma.warehouse.findFirst({
+          where: { id: String(request.warehouseId), companyId: user.companyId, branchId, deletedAt: null },
+          select: { id: true, branchId: true },
+        })
+      : await this.prisma.warehouse.findFirst({
+          where: { companyId: user.companyId, branchId, isActive: true, deletedAt: null },
+          orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+          select: { id: true, branchId: true },
+        });
+    if (!warehouse) {
+      throw new PluginFailure(
+        400,
+        'مفيش مخزن في فرعك يتسجل فيه الصنف. الإصلاح: راجع المخازن من شاشة المخازن.',
+      );
+    }
+    if (!this.batches) {
+      throw new PluginFailure(
+        503,
+        'خدمة التشغيلات مش متاحة في البرنامج ده، فمش ممكن يتسجل لوت للصنف. الإصلاح: راجع نسخة البرنامج.',
+      );
+    }
+    try {
+      return await this.prisma.$transaction(async (tx) =>
+        this.batches!.recordLotInTx(tx, {
+          companyId: user.companyId,
+          userId: user.userId,
+          warehouse,
+          item,
+          batchNumber: request.batchNumber ?? null,
+          productionDate: request.productionDate ?? null,
+          expiryDate: request.expiryDate ?? null,
+          quantity: new Prisma.Decimal(String(quantity)),
+          unitCost: new Prisma.Decimal(String(request.unitCost ?? '0')),
+          sourceType: 'PRODUCTION_ORDER',
+          sourceId: null,
+          sourceNumber: null,
+          date: new Date(request.date),
+        }),
+      );
+    } catch (error) {
+      this.refused(error, 'البرنامج رفض تسجيل التشغيلة');
+    }
+  }
+
+  /**
    * Moves goods on or off a shelf, at the value the program's own valuation
    * puts on them, and takes that value to or from work in progress.
    *
@@ -542,6 +664,7 @@ export class PluginCore {
             itemId: line.itemId,
             quantity: String(line.quantity),
             ...(line.unitCost === undefined ? {} : { unitCost: String(line.unitCost) }),
+            ...(line.batchId === undefined ? {} : { batchId: String(line.batchId) }),
           })),
         },
         request.idempotencyKey ? { idempotencyKey: request.idempotencyKey } : true,

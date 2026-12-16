@@ -56,6 +56,7 @@ const FLOUR = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const SALT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const GHEE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const BUTTER = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+const LOT_ITEM = '99999999-9999-4999-8999-999999999998';
 
 const ITEMS: Record<string, { code: string; nameAr: string }> = {
   [BREAD]: { code: 'FG-001', nameAr: 'خبز مشرح' },
@@ -64,6 +65,7 @@ const ITEMS: Record<string, { code: string; nameAr: string }> = {
   [SALT]: { code: 'RM-002', nameAr: 'ملح' },
   [GHEE]: { code: 'RM-003', nameAr: 'سمن' },
   [BUTTER]: { code: 'RM-004', nameAr: 'زبدة' },
+  [LOT_ITEM]: { code: 'FG-LOT', nameAr: 'جبن معتّق' },
 };
 
 /** The program's own valuation, as the stock door reports it back. */
@@ -90,8 +92,13 @@ function adapter(db: PGlite) {
 describe('the advanced manufacturing add-on on a real database', () => {
   let db: PGlite;
   let query: ReturnType<typeof adapter>;
-  let stockCalls: { reason: string; warehouseId?: string; lines: { itemId: string; quantity: string; unitCost?: string }[] }[];
+  let stockCalls: {
+    reason: string;
+    warehouseId?: string;
+    lines: { itemId: string; quantity: string; unitCost?: string; batchId?: string }[];
+  }[];
   let journalCalls: { description?: string; lines: { accountRole?: string; accountCode?: string; debit?: string; credit?: string }[] }[];
+  let lotCalls: { itemId: string; quantity: string; batchNumber?: string; expiryDate?: string }[];
   let refuseJournal: boolean;
 
   const WAREHOUSE = '12345678-1234-4234-8234-123456789012';
@@ -119,13 +126,17 @@ describe('the advanced manufacturing add-on on a real database', () => {
         unit: 'كجم',
         salePrice: '0.0000',
         isStockTracked: true,
-        requiresBatch: false,
+        requiresBatch: id === LOT_ITEM,
       };
+    },
+    recordLot: async (request: { itemId: string; quantity: string; batchNumber?: string; expiryDate?: string }) => {
+      lotCalls.push(request);
+      return { batchId: '55555555-5555-4555-8555-555555555555', batchNumber: request.batchNumber ?? 'LOT-AUTO' };
     },
     adjustStock: async (request: {
       reason: string;
       warehouseId?: string;
-      lines: { itemId: string; quantity: string; unitCost?: string }[];
+      lines: { itemId: string; quantity: string; unitCost?: string; batchId?: string }[];
     }) => {
       stockCalls.push(request);
       const lines = request.lines.map((line) => {
@@ -219,6 +230,7 @@ describe('the advanced manufacturing add-on on a real database', () => {
   beforeEach(() => {
     stockCalls = [];
     journalCalls = [];
+    lotCalls = [];
     refuseJournal = false;
   });
 
@@ -229,6 +241,7 @@ describe('the advanced manufacturing add-on on a real database', () => {
       'stock.adjust',
       'journal.post',
       'stock.balance.read',
+      'stock.lot.record',
     ]);
     const declared = new Set((addon.manifest.permissions ?? []).map((permission) => permission.code));
     for (const entry of addon.routes) expect(declared.has(entry.permission)).toBe(true);
@@ -502,5 +515,35 @@ describe('the advanced manufacturing add-on on a real database', () => {
     expect(Number(flour!.required)).toBeGreaterThan(0);
     expect(flour!.available).toBe('40.0000');
     expect(flour!.shortage).toBe(Math.max(Number(flour!.required) - 40, 0).toFixed(4));
+  });
+
+  it('produces a lot-controlled item: the lot is recorded first and the movement names it', async () => {
+    await call('boms', { code: 'FG-LOT', itemId: LOT_ITEM, outputQty: '1' });
+    await call('boms/lines', { bomCode: 'FG-LOT', componentItemId: FLOUR, qtyPerUnit: '2' });
+    const order = (await call('orders', { bomCode: 'FG-LOT', plannedQty: '5' })) as { item: Record<string, string> };
+    await call('orders/start', { number: order.item.number });
+    await call('orders/issue', { number: order.item.number });
+    await call('orders/receipt', {
+      number: order.item.number,
+      goodQty: '5',
+      lotNumber: 'LOT-17',
+      expiryDate: '2027-06-30',
+    });
+
+    // The lot carries what was made, at the cost it was made at.
+    expect(lotCalls).toHaveLength(1);
+    expect(lotCalls[0]).toMatchObject({
+      itemId: LOT_ITEM,
+      quantity: '5.0000',
+      batchNumber: 'LOT-17',
+      expiryDate: '2027-06-30',
+    });
+    // And the stock movement names that lot.
+    const receiptLine = stockCalls[stockCalls.length - 1].lines[0];
+    expect(receiptLine).toMatchObject({
+      itemId: LOT_ITEM,
+      quantity: '5.0000',
+      batchId: '55555555-5555-4555-8555-555555555555',
+    });
   });
 });

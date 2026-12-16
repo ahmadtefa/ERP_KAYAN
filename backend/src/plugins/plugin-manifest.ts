@@ -30,6 +30,12 @@ export const PLUGIN_CORE_CAPABILITIES = [
    * another company's stock.
    */
   'stock.balance.read',
+  /**
+   * Record the lot goods were made in, so an item the program tracks by batch
+   * can be produced into stock the way a purchase brings it in. It records the
+   * lot only; the goods still move through `stock.adjust`.
+   */
+  'stock.lot.record',
 ] as const;
 export type PluginCoreCapability = (typeof PLUGIN_CORE_CAPABILITIES)[number];
 

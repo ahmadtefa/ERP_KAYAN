@@ -2,7 +2,7 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -47,7 +47,8 @@
     "masterdata.read",
     "stock.adjust",
     "journal.post",
-    "stock.balance.read"
+    "stock.balance.read",
+    "stock.lot.record"
   ],
   "migrations": [
     "0001_init.sql",
@@ -532,6 +533,16 @@
         {
           "key": "receivedOn",
           "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "date"
+        },
+        {
+          "key": "lotNumber",
+          "labelAr": "رقم التشغيلة (للأصناف المتابَعة بتشغيلة)",
+          "type": "text"
+        },
+        {
+          "key": "expiryDate",
+          "labelAr": "تاريخ الصلاحية (YYYY-MM-DD)",
           "type": "date"
         }
       ]
