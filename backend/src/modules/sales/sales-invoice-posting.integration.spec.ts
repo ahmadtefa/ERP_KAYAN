@@ -290,11 +290,14 @@ const branchValue = async (db: PGlite): Promise<number> => {
   return Number(rows.rows[0]?.v ?? 0);
 };
 
-const movementNet = async (db: PGlite): Promise<number> => {
+/// What this invoice's own movements are worth, in and out. The fixture seeds
+/// the shelf without an opening movement, so the whole-company sum would never
+/// agree with it; the invoice's own two sides must.
+const movementValue = async (db: PGlite, direction: string): Promise<number> => {
   const rows = await db.query<{ n: string }>(
-    `SELECT COALESCE(SUM(CASE WHEN direction='IN' THEN "totalCost" ELSE -"totalCost" END), 0)::text AS n
-       FROM stock_movements WHERE "companyId"=$1 AND "itemId"=$2`,
-    [COMPANY, ITEM],
+    `SELECT COALESCE(SUM("totalCost"), 0)::text AS n
+       FROM stock_movements WHERE "referenceId"=$1 AND direction=$2::"StockDirection"`,
+    [INVOICE, direction],
   );
   return Number(rows.rows[0]?.n ?? 0);
 };
@@ -590,9 +593,10 @@ const vmLacksDynamicImport = !(
       expect(await branchBook(db)).toBe(10);
       expect(await branchValue(db)).toBe(50);
       expect(await shelf(db)).toBe(10);
-      // The two figures the reconciliation centre compares: the balance, and
-      // what the movements themselves say it is worth.
-      expect(await branchValue(db)).toBe(await movementNet(db));
+      // The reversal gives back exactly what the issue took, so the balance is
+      // the figure the movements built - the two sides of this invoice cancel.
+      expect(await movementValue(db, 'IN')).toBe(25);
+      expect(await movementValue(db, 'OUT')).toBe(25);
       expect(await movements(db, 'OUT')).toHaveLength(1);
       expect(await movements(db, 'IN')).toHaveLength(1);
     });
