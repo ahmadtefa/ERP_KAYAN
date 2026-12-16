@@ -870,6 +870,10 @@ const Map<String, List<String>> wordedRefusals = {
     'إحدى الدفعات الأصلية لم تعد موجودة، فلا يمكن إعادة كميتها. اختر دفعة أخرى أو تواصل مع الدعم.',
     'An original lot no longer exists, so its quantity cannot be given back. Choose another lot or contact support.',
   ],
+  'SALES_INVOICES_REVERSE_E206': [
+    'حركات الصنف الأصلية مسجّلة بتكلفة صفر والفاتورة مسجّلة بتكلفة أكبر، فإلغاؤها كان سيسيب فرقًا بين رصيد المخزون ومجموع حركاته. سجّل تسوية تكلفة للصنف بالقيمة الصحيحة ثم أعد إلغاء الفاتورة. لم يتغير شيء.',
+    'The original movements of this item carry no cost while the invoice carries a cost, so reversing it would leave the stock balance disagreeing with its movements. Set the item cost with a cost adjustment, then reverse the invoice again. Nothing changed.',
+  ],
   'PERMISSIONS_CAN_ACTIVATE_E006': [
     'ليس لديك الصلاحية المطلوبة لتنفيذ هذا الإجراء. اطلب من مدير النظام منحها لدورك من شاشة الأدوار والصلاحيات. لم يتغير شيء.',
     'You do not have the required permission for this action. Ask the system administrator to grant it to your role from the Roles and Permissions screen. Nothing changed.',
