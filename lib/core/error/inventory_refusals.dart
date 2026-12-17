@@ -77,6 +77,10 @@ const Map<String, List<String>> inventoryRefusals = {
     'تعذّر توليد باركود داخلي فارغ. اكتب الباركود بنفسك ثم احفظ. لم يُحفظ شيء.',
     'A free internal barcode could not be generated. Enter the barcode by hand and save. Nothing was saved.',
   ],
+  'REPORT_PERIOD_REVERSED': [
+    'تاريخ بداية الفترة بعد تاريخ نهايتها، فالتقرير مش هيطلع صح. بدّل التاريخين ثم شغّل التقرير تاني.',
+    'The period starts after it ends, so the report cannot be right. Swap the two dates and run the report again.',
+  ],
   'REVERSE_MOVEMENTS_AMBIGUOUS': [
     'حركات المخزون الأصلية ناقصة أو غير واضحة فلا يُعكس المستند تلقائيًا. راجع حركات المخزون مع المحاسب. لم يتغير شيء.',
     'The original stock movements are missing or unclear, so this document cannot be reversed automatically. Check the stock movements with your accountant. Nothing changed.',
