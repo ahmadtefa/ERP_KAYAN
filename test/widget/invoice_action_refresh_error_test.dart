@@ -78,8 +78,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton,'ترحيل'));
     await tester.pumpAndSettle();
-    // The sentence is still the catch-all one, but the person can now report it.
-    expect(find.textContaining('البيانات المرسلة غير صالحة'), findsOneWidget);
+    // A code with no reviewed sentence reads the generic Arabic refusal, and
+    // the person can still report it by the code named next to it.
+    expect(find.textContaining('لم يتغير شيء'), findsOneWidget);
     expect(find.textContaining('UNWRITTEN_REFUSAL_XYZ'), findsOneWidget);
     expect(find.textContaining('synthetic-private-do-not-display'), findsNothing);
     expect(api.status, 'draft');

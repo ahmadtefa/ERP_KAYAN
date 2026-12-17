@@ -81,13 +81,13 @@ void main() {
   test('the English interface still reads the server sentence', () {
     final text = AppErrorMessageResolver(isArabic: false).resolve(
       const ApiFailure(
-        'The warehouse is closed for this date.',
+        'Nothing to depreciate for 2024-01 - FA-M-1: already depreciated for 2024-01',
         statusCode: 400,
         code: 'SOME_UNWORDED_CODE',
       ),
     );
 
-    expect(text.businessMessage, contains('closed for this date'));
+    expect(text.businessMessage, contains('already depreciated for 2024-01'));
   });
 
   test('a field refusal with an English reason and an unknown field stays Arabic', () {
