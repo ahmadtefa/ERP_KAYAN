@@ -167,6 +167,7 @@ void main() {
     });
 
     test('أكواد «${entry.key}» تظهر بالعربي مش بالجملة العامة', () {
+      final generic = genericRefusalSentence(isArabic: true);
       final problems = <String>[];
       for (final code in entry.value) {
         final message = _screenText(code);
