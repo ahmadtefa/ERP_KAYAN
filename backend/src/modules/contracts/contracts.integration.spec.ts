@@ -54,6 +54,13 @@ const vmReady =
     id = (await svc.create(COMPANY, USER, base)).id;
     await expect(svc.create(COMPANY, USER, { ...base, code: 'k-1' })).rejects.toMatchObject({ response: { code: 'CONTRACT_CODE_EXISTS' } });
     await expect(svc.create(COMPANY, USER, { ...base, code: 'K-2', serviceItemId: STOCK })).rejects.toMatchObject({ response: { code: 'CONTRACT_ITEM_NOT_SERVICE' } });
+    // No service line at all: a refusal in words, not a uuid cast failing in the database.
+    await expect(svc.create(COMPANY, USER, { ...base, code: 'K-5', serviceItemId: '' })).rejects.toMatchObject({
+      response: { code: 'CONTRACT_ITEM_REQUIRED' },
+    });
+    await expect(svc.create(COMPANY, USER, { ...base, code: 'K-6', customerId: '' })).rejects.toMatchObject({
+      response: { code: 'CONTRACT_CUSTOMER_REQUIRED' },
+    });
     await expect(svc.create(COMPANY, USER, { ...base, code: 'K-3', contractValue: '0' })).rejects.toMatchObject({ response: { code: 'CONTRACT_AMOUNT_BAD' } });
     await expect(svc.create(COMPANY, USER, { ...base, code: 'K-4', advanceAmount: '2000000' })).rejects.toMatchObject({ response: { code: 'CONTRACT_ADVANCE_TOO_HIGH' } });
   });

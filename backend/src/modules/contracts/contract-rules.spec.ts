@@ -1,4 +1,4 @@
-import { claimFigures, amount, percent } from './contract-rules';
+import { claimFigures, amount, percent, requireId } from './contract-rules';
 
 const base = { effectiveValue: '1000000', contractValue: '1000000', advanceAmount: '100000', advanceRecovered: '0', retentionPercent: '5', taxRatePercent: '14', previousWork: '0', cumulativeWork: '200000' };
 
@@ -30,5 +30,20 @@ describe('contract claim figures', () => {
     expect(() => amount('12.345', 'x')).toThrow();
     expect(() => percent('101', 'p')).toThrow();
     expect(amount('-5', 'x', { negative: true }).toFixed(2)).toBe('-5.00');
+  });
+});
+
+describe('an id the contract names is refused in words before it reaches the database', () => {
+  it('refuses a missing service item instead of letting an empty id reach a uuid cast', () => {
+    expect(() => requireId('', 'CONTRACT_ITEM_REQUIRED', 'Choose the service item')).toThrow(
+      expect.objectContaining({ code: 'CONTRACT_ITEM_REQUIRED' }),
+    );
+    expect(() => requireId(undefined, 'CONTRACT_ITEM_REQUIRED', 'Choose the service item')).toThrow();
+    expect(() => requireId('not-a-uuid', 'CONTRACT_ITEM_REQUIRED', 'Choose the service item')).toThrow();
+  });
+
+  it('takes a real id through unchanged', () => {
+    const id = 'e0000000-0000-4000-8000-000000000001';
+    expect(requireId(` ${id} `, 'CONTRACT_ITEM_REQUIRED', 'Choose the service item')).toBe(id);
   });
 });

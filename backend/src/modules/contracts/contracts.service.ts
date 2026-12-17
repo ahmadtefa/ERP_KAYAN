@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { SalesInvoicesService } from '../sales/sales-invoices.service';
-import { amount, asHttp, ContractError, claimFigures, isoDate, percent } from './contract-rules';
+import { amount, asHttp, ContractError, claimFigures, isoDate, percent, requireId } from './contract-rules';
 
 type ContractRow = {
   id: string; code: string; titleAr: string; customerId: string; serviceItemId: string; costCenterId: string | null;
@@ -107,8 +107,10 @@ export class ContractsService {
       const retention = percent(input.retentionPercent, 'retentionPercent');
       const tax = input.taxRatePercent == null || String(input.taxRatePercent).trim() === '' ? null : percent(input.taxRatePercent, 'taxRatePercent');
       const start = input.startDate ? isoDate(input.startDate, 'startDate') : null;
-      const customerId = String(input.customerId ?? '');
-      const itemId = String(input.serviceItemId ?? '');
+      // Both ids are checked for shape before they are cast: an empty one used to
+      // reach Postgres as `''::uuid` and come back to the person as a server error.
+      const customerId = requireId(input.customerId, 'CONTRACT_CUSTOMER_REQUIRED', 'Choose the contract customer');
+      const itemId = requireId(input.serviceItemId, 'CONTRACT_ITEM_REQUIRED', 'Choose the service item the contract is billed on');
       const cust = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
         SELECT id FROM customers WHERE id = ${customerId}::uuid AND "companyId" = ${companyId}::uuid`);
       if (!cust[0]) throw new ContractError('CONTRACT_CUSTOMER_BAD', 'The customer was not found');

@@ -730,6 +730,14 @@ const Map<String, List<String>> wordedRefusalsAtoI = {
     'لم نجد العميل المختار. اختر عميلًا موجودًا من القائمة ثم أعد الحفظ. لم يُحفظ شيء.',
     'The selected customer was not found. Choose an existing customer from the list, then save again. Nothing was saved.',
   ],
+  'CONTRACT_ITEM_REQUIRED': [
+    'العقد محتاج بند خدمة يتفوتر عليه. اختار بند خدمة من الأصناف (زي "أعمال مقاولات") أو أنشئ واحدًا، ثم أعد الحفظ. لم يُحفظ شيء.',
+    'The contract needs the service item it is billed on. Choose a service item from the items list, or create one, then save again. Nothing was saved.',
+  ],
+  'CONTRACT_CUSTOMER_REQUIRED': [
+    'العقد محتاج عميل. اختار العميل من القائمة ثم أعد الحفظ. لم يُحفظ شيء.',
+    'The contract needs a customer. Choose the customer from the list, then save again. Nothing was saved.',
+  ],
   'CONTRACT_ITEM_NOT_SERVICE': [
     'بند الفوترة المختار ليس بند خدمة، فهو بند مخزني. اختر بند خدمة مثل "أعمال مقاولات" أو أنشئ واحدًا من شاشة الأصناف، ثم أعد الحفظ. لم يُحفظ شيء.',
     'The selected billing item is not a service item because it is a stock item. Choose a service item, or create one in the items screen, then save again. Nothing was saved.',
