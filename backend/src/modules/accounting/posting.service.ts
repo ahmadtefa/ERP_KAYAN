@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { JournalStatus, Prisma } from '@prisma/client';
 import { asHttp, convertEntryLines } from '../currency/currency-rules';
+import { companyToday, dayInZone } from '../../common/time/company-today';
 import { CostCentersService } from './cost-centers.service';
 import { DocumentNumberService } from './document-number.service';
 import { FiscalPeriodsService } from './fiscal-periods.service';
@@ -325,9 +326,17 @@ export class PostingService {
     userId: string,
     journalEntryId: string,
     description: string,
-    entryDate: Date = new Date(),
+    entryDate?: Date,
     discloseBalance = false,
   ): Promise<{ id: string; entryNumber: string }> {
+    // The mirror entry and the document it undoes must land on the same day. A
+    // stock movement is dated the company's own calendar day; stamping the entry
+    // with the instant instead split the pair whenever a reversal ran just after
+    // the company's midnight on a clock that had not got there yet (a UTC server,
+    // a PC left on UTC), and the reconciliation read the posting without its
+    // movement: a gap of exactly the reversed document's value.
+    const companyDay = await companyToday(tx as never, companyId).catch(() => dayInZone(null));
+    const day = entryDate ?? new Date(`${companyDay}T00:00:00.000Z`);
     const original = await tx.journalEntry.findFirst({
       where: { id: journalEntryId, companyId },
       include: {
@@ -363,7 +372,7 @@ export class PostingService {
         debit: line.credit,
         credit: line.debit,
       })),
-      entryDate,
+      day,
       { discloseBalance, candidateNumber: entryNumber },
     );
 
@@ -379,11 +388,11 @@ export class PostingService {
     // period either. Without this check the closed year could still be
     // written to — backwards, but written to all the same — by reversing
     // one of its entries with a date inside it.
-    const reversalPeriod = await this.periods.periodFor(tx, companyId, entryDate);
+    const reversalPeriod = await this.periods.periodFor(tx, companyId, day);
     if (reversalPeriod && reversalPeriod.status === 'CLOSED') {
-      throw new BadRequestException({ code: 'PERIOD_CLOSED_REVERSAL', message: `Period ${reversalPeriod.code} is closed, so the reversal cannot be dated ${entryDate
+      throw new BadRequestException({ code: 'PERIOD_CLOSED_REVERSAL', message: `Period ${reversalPeriod.code} is closed, so the reversal cannot be dated ${day
           .toISOString()
-          .slice(0, 10)}`, params: { code: reversalPeriod.code, day: entryDate.toISOString().slice(0, 10) } });
+          .slice(0, 10)}`, params: { code: reversalPeriod.code, day: day.toISOString().slice(0, 10) } });
     }
 
     const reversal = await tx.journalEntry.create({
@@ -391,7 +400,7 @@ export class PostingService {
         companyId,
         branchId: original.branchId,
         entryNumber,
-        entryDate,
+        entryDate: day,
         description,
         status: JournalStatus.POSTED,
         currency: original.currency,
