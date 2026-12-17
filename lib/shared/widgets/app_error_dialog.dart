@@ -165,7 +165,9 @@ String presentErrorText(
   final text = AppErrorMessageResolver(isArabic: isArabic)
       .resolve(error, statusCode: statusCode);
   final business = text.businessMessage;
-  if (business != null && business.trim().isNotEmpty) return business;
+  if (business != null && business.trim().isNotEmpty) {
+    return _withSupportCode(business, error, isArabic);
+  }
   return _fallbackText(context.l10n, text.reason, error, isArabic);
 }
 
@@ -198,6 +200,16 @@ String _fallbackText(
   return '$sentence\n${isArabic ? 'رمز المساعدة' : 'Support code'}: $code';
 }
 
+/// The generic refusal sentence still names the support code, because a code
+/// nobody wrote words for is exactly the case a person has to report. A
+/// reviewed sentence keeps its own words and gets nothing appended.
+String _withSupportCode(String message, Object? error, bool isArabic) {
+  if (message != genericRefusalSentence(isArabic: isArabic)) return message;
+  final code = supportCodeOf(error);
+  if (code == null) return message;
+  return '$message\n${isArabic ? 'رمز المساعدة' : 'Support code'}: $code';
+}
+
 /// Serialize dialogs per navigator. An Expando does not keep a disposed
 /// navigator alive and a replacement navigator has its own independent queue.
 final Expando<Future<void>> _errorDialogTails = Expando<Future<void>>();
@@ -222,7 +234,7 @@ Future<void> showAppError(
       .resolve(error, statusCode: statusCode);
   final business = resolved.businessMessage;
   final message = business != null && business.trim().isNotEmpty
-      ? business
+      ? _withSupportCode(business, error, isArabic)
       : _fallbackText(context.l10n, resolved.reason, error, isArabic);
 
   final previous = _errorDialogTails[navigator];
