@@ -32,6 +32,22 @@ export function percent(value: unknown, field: string): Prisma.Decimal {
   return D(text);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * An id the contract names, refused in words before it reaches the database.
+ *
+ * The ids go straight into `...::uuid` casts, so an empty or malformed one used
+ * to surface as a database error and reach the person as «Unexpected server
+ * error» with nothing to act on. A missing or malformed id is a refusal like any
+ * other: it says which field to fill.
+ */
+export function requireId(value: unknown, code: string, message: string, params?: Record<string, string>): string {
+  const id = String(value ?? '').trim();
+  if (!UUID.test(id)) throw new ContractError(code, message, params);
+  return id;
+}
+
 export function isoDate(value: unknown, field: string): string {
   const v = String(value ?? '').trim();
   const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`) : null;
