@@ -2765,7 +2765,7 @@ abstract class AppLocalizations {
   /// No description provided for @createFullBackup.
   ///
   /// In en, this message translates to:
-  /// **'Create backup now'**
+  /// **'Database archive only'**
   String get createFullBackup;
 
   /// No description provided for @backupSavedIn.

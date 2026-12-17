@@ -1395,7 +1395,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'A PostgreSQL database archive for all companies and users. It does not include external licence state or legacy files. A readable archive listing alone does not prove a complete restore.';
 
   @override
-  String get createFullBackup => 'Create backup now';
+  String get createFullBackup => 'Database archive only';
 
   @override
   String backupSavedIn(Object directory) {
