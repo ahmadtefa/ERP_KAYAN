@@ -155,16 +155,27 @@ class KayanDatabaseConfig {
     String? errorCode,
   }) {
     if (!serviceExists) {
-      return 'PostgreSQL is not running on $host:$port. Start the configured PostgreSQL service before starting the app.';
+      return 'قاعدة البيانات مش شغالة على هذا الجهاز. من قائمة ابدأ شغّل خدمة قاعدة البيانات، '
+          'وبعدين جرّب تاني. لو المشكلة مستمرة كلّم الدعم الفني.';
     }
     if (!authenticationOk) {
-      final code = errorCode == null ? '' : ' ($errorCode)';
-      final path = settingsPath ?? 'the desktop settings file';
-      return 'PostgreSQL rejected the saved credentials$code. Check '
-          'DATABASE_URL and ADMIN_DATABASE_URL in $path, then restart the app.';
+      return 'قاعدة البيانات رفضت بيانات الاتصال المحفوظة. اقفل البرنامج وافتحه تاني، '
+          'ولو المشكلة مستمرة كلّم الدعم الفني.';
     }
-    return 'PostgreSQL is not reachable on $host:$port.';
+    return 'مش قادر أوصل لقاعدة البيانات على هذا الجهاز. اقفل البرنامج وافتحه تاني، '
+        'ولو المشكلة مستمرة كلّم الدعم الفني.';
   }
+
+  /// The same failure in the words a diagnosis needs: the address, the settings
+  /// file and the error code belong in the log, not on the screen the shop sees.
+  static String startupFailureDetail({
+    required bool serviceExists,
+    required bool authenticationOk,
+    String? settingsPath,
+    String? errorCode,
+  }) =>
+      'database unreachable: host=$host port=$port serviceExists=$serviceExists '
+      'authOk=$authenticationOk settings=${settingsPath ?? '-'} code=${errorCode ?? '-'}';
 }
 
 /// The temporary logo file for the current preparation call, if any. Written
@@ -199,8 +210,7 @@ class LocalBackend {
   // in this process or terminate it mid-migration.
   static Future<ProcessResult>? _preparationInFlight;
   static const _preparationPendingMessage =
-      'تهيئة قاعدة البيانات ما زالت تعمل. لا تغلق البرنامج وانتظر قبل إعادة المحاولة. / '
-      'Database preparation is still running. Keep this window open and retry later.';
+      'تهيئة قاعدة البيانات ما زالت تعمل. لا تغلق البرنامج وانتظر قبل إعادة المحاولة.';
 
   /// The server this copy of the program started, if it started one.
   static LocalBackend? get instance => _instance;
@@ -254,8 +264,7 @@ class LocalBackend {
     }
     if (_stoppingProcess != null) {
       return const LocalBackendStatus.failed(
-        'تعذّر إيقاف الخادم السابق. انتظر أو تواصل مع الدعم قبل إعادة المحاولة. / '
-        'The previous server has not stopped. Wait or contact support before retrying.',
+        'تعذّر إيقاف الخادم السابق. انتظر أو تواصل مع الدعم قبل إعادة المحاولة.',
       );
     }
     // 1. Is a KAYAN API already answering? Then this copy does not need to
@@ -266,8 +275,7 @@ class LocalBackend {
         final health = await _health(port);
         if (health == null) {
           return LocalBackendStatus.failed(
-            'تعذّر قراءة حالة الخادم. حاول مرة أخرى. / '
-            'Could not read the server health status. Please retry.',
+            'تعذّر قراءة حالة الخادم. حاول مرة أخرى.',
             logPath: BackendLayout.discover().logPath,
           );
         }
@@ -297,8 +305,7 @@ class LocalBackend {
             health['databaseName'],
           )) {
             return LocalBackendStatus.failed(
-              'تعذّر التحقق من قاعدة بيانات الخادم بعد استعادة الترخيص. / '
-              'Could not verify the server database after licence recovery.',
+              'تعذّر التحقق من قاعدة بيانات الخادم بعد استعادة الترخيص.',
               logPath: layout.logPath,
               databaseProblem: true,
             );
@@ -314,7 +321,7 @@ class LocalBackend {
         if (setupRequiresRecovery(healthValue: health['recoveryRequired'])) {
           final layout = BackendLayout.discover();
           return LocalBackendStatus.failed(
-            '$setupRecoveryMessageAr / $setupRecoveryMessageEn',
+            setupRecoveryMessageAr,
             logPath: layout.logPath,
           );
         }
@@ -363,8 +370,8 @@ class LocalBackend {
     final port = await _firstFreePort();
     if (port == null) {
       return LocalBackendStatus.failed(
-        'Every port this program uses is already taken '
-        '(${candidatePorts.join(', ')}).',
+        'كل المنافذ اللي البرنامج بيستخدمها مشغولة (${candidatePorts.join(', ')}). '
+        'اقفل البرامج التانية اللي بتستخدمها أو أعد تشغيل الجهاز، وبعدين جرّب تاني.',
       );
     }
 
@@ -394,7 +401,7 @@ class LocalBackend {
       await log.flush();
       await log.close();
       return LocalBackendStatus.failed(
-        'The local database is not ready. Start KAYAN PostgreSQL and try again.',
+        'قاعدة البيانات المحلية مش جاهزة. شغّل خدمة قاعدة البيانات وجرّب تاني.',
         logPath: layout.logPath,
         databaseProblem: true,
       );
@@ -415,6 +422,15 @@ class LocalBackend {
       final authenticationProblem = _isDatabaseAuthenticationFailure(
         preparation.output,
       );
+      if (authenticationProblem) {
+        log.writeln('[shell] ' +
+            KayanDatabaseConfig.startupFailureDetail(
+              serviceExists: true,
+              authenticationOk: false,
+              settingsPath: layout.settingsFile.path,
+              errorCode: 'Prisma P1000',
+            ));
+      }
       return LocalBackendStatus.failed(
         authenticationProblem
             ? KayanDatabaseConfig.startupFailureMessage(
@@ -425,7 +441,7 @@ class LocalBackend {
               )
             : preparation.output.contains(_preparationPendingMessage)
             ? _preparationPendingMessage
-            : 'Database preparation failed. See the backend log for details.',
+            : 'مقدرتش أجهّز قاعدة البيانات. التفاصيل في ملف السجل، ولو المشكلة مستمرة كلّم الدعم الفني.',
         logPath: layout.logPath,
         databaseProblem: true,
       );
@@ -435,7 +451,7 @@ class LocalBackend {
       await log.flush();
       await log.close();
       return LocalBackendStatus.failed(
-        '$setupRecoveryMessageAr / $setupRecoveryMessageEn',
+        setupRecoveryMessageAr,
         logPath: layout.logPath,
       );
     }
@@ -473,7 +489,7 @@ class LocalBackend {
       await log.flush();
       await log.close();
       return LocalBackendStatus.failed(
-        'The server would not start.',
+        'البرنامج مقدرش يشغّل خدمته. اقفل البرنامج وافتحه تاني، ولو المشكلة مستمرة كلّم الدعم الفني.',
         logPath: layout.logPath,
       );
     }
@@ -513,6 +529,15 @@ class LocalBackend {
     final tail = await layout.logTail();
     await _stop(process, log);
     final databaseProblem = _isDatabaseProblem(tail);
+    if (_isDatabaseAuthenticationFailure(tail)) {
+      log.writeln('[shell] ' +
+          KayanDatabaseConfig.startupFailureDetail(
+            serviceExists: true,
+            authenticationOk: false,
+            settingsPath: layout.settingsFile.path,
+            errorCode: 'Prisma P1000',
+          ));
+    }
     return LocalBackendStatus.failed(
       _isDatabaseAuthenticationFailure(tail)
           ? KayanDatabaseConfig.startupFailureMessage(
@@ -522,8 +547,8 @@ class LocalBackend {
               errorCode: 'Prisma P1000',
             )
           : databaseProblem
-          ? 'The server started but the database did not answer.'
-          : 'The server did not become ready in time.',
+          ? 'البرنامج اشتغل بس قاعدة البيانات مردتش. اقفل البرنامج وافتحه تاني، ولو المشكلة مستمرة كلّم الدعم الفني.'
+          : 'البرنامج اتأخر في التشغيل. اقفل البرنامج وافتحه تاني، ولو المشكلة مستمرة كلّم الدعم الفني.',
       logPath: layout.logPath,
       databaseProblem: databaseProblem,
     );
@@ -582,8 +607,7 @@ class LocalBackend {
   static Future<String?> saveClientServer(String raw) async {
     final address = normalizeServerAddress(raw);
     if (address == null) {
-      return 'عنوان الخادم غير صحيح. اكتب رقم الجهاز الرئيسي مثل 192.168.1.20 أو 192.168.1.20:3000 ثم أعد المحاولة. / '
-          'The server address is not valid. Type the main computer address, for example 192.168.1.20 or 192.168.1.20:3000, and try again.';
+      return 'عنوان الخادم غير صحيح. اكتب رقم الجهاز الرئيسي مثل 192.168.1.20 أو 192.168.1.20:3000 ثم أعد المحاولة.';
     }
     final health = await _healthAt(address);
     if (health == null) return _remoteUnreachable(address);
@@ -592,8 +616,7 @@ class LocalBackend {
       await file.parent.create(recursive: true);
       await file.writeAsString(address);
     } on Object {
-      return 'تعذّر حفظ العنوان على هذا الجهاز. تأكد أن حسابك يسمح بالكتابة في مجلد البرنامج ثم أعد المحاولة. / '
-          'The address could not be saved on this computer. Make sure your account can write to the program data folder and try again.';
+      return 'تعذّر حفظ العنوان على هذا الجهاز. تأكد أن حسابك يسمح بالكتابة في مجلد البرنامج ثم أعد المحاولة.';
     }
     return null;
   }
@@ -610,9 +633,7 @@ class LocalBackend {
 
   static String _remoteUnreachable(String address) =>
       'تعذّر الاتصال بالجهاز الرئيسي على $address. تأكد أن الجهاز الرئيسي يعمل وأن البرنامج مفتوح عليه، '
-      'وأن العنوان صحيح، وأن الجهازين على نفس الشبكة وأن جدار الحماية يسمح بالمنفذ، ثم أعد المحاولة. / '
-      'Could not reach the main computer at $address. Check that the main computer is on with the program running, '
-      'that the address is correct, that both computers are on the same network and that the firewall allows the port, then try again.';
+      'وأن العنوان صحيح، وأن الجهازين على نفس الشبكة وأن جدار الحماية يسمح بالمنفذ، ثم أعد المحاولة.';
 
   static Future<LocalBackendStatus> _connectToRemote(String address) async {
     var health = await _healthAt(address);
@@ -623,12 +644,11 @@ class LocalBackend {
     }
     if (health == null) return LocalBackendStatus.failed(_remoteUnreachable(address));
     if (setupRequiresRecovery(healthValue: health['recoveryRequired'])) {
-      return LocalBackendStatus.failed('$setupRecoveryMessageAr / $setupRecoveryMessageEn');
+      return LocalBackendStatus.failed(setupRecoveryMessageAr);
     }
     if (health['needsSetup'] == true) {
       return LocalBackendStatus.failed(
-        'الجهاز الرئيسي لم يُعدّ بعد: لم يُنشأ فيه المدير الأول. افتح البرنامج على الجهاز الرئيسي وأنشئ المدير الأول، ثم أعد المحاولة من هذا الجهاز. / '
-        'The main computer is not set up yet: its first administrator has not been created. Open the program on the main computer and create the first administrator, then try again from this computer.',
+        'الجهاز الرئيسي لم يُعدّ بعد: لم يُنشأ فيه المدير الأول. افتح البرنامج على الجهاز الرئيسي وأنشئ المدير الأول، ثم أعد المحاولة من هذا الجهاز.',
       );
     }
     final licenceProblem = _licenceStateProblem(health);
@@ -637,9 +657,7 @@ class LocalBackend {
     if (minimum.isNotEmpty && isOlderVersion(clientVersion, minimum)) {
       return LocalBackendStatus.failed(
         'نسخة البرنامج على هذا الجهاز ($clientVersion) أقدم من النسخة التي يقبلها الجهاز الرئيسي ($minimum). '
-        'ثبّت نسخة البرنامج نفسها التي على الجهاز الرئيسي على هذا الجهاز ثم افتحه من جديد. / '
-        'This computer runs program version $clientVersion, older than the $minimum the main computer accepts. '
-        'Install the same program version as the main computer on this computer and open it again.',
+        'ثبّت نسخة البرنامج نفسها التي على الجهاز الرئيسي على هذا الجهاز ثم افتحه من جديد.',
       );
     }
     return LocalBackendStatus.ready('$address/api/v1');
@@ -749,20 +767,14 @@ class LocalBackend {
     if (licence is Map && licence['stateError'] == 'LICENSE_STATE_DAMAGED') {
       return 'تعذّر التحقق من ملف حالة الترخيص. احتفظ بالملف التالف وتواصل '
           'مع الدعم لاستعادة نسخة موثوقة وحديثة من الجهاز نفسه؛ لا تحذف الملف '
-          'ولا تعِد التثبيت، ثم أعد المحاولة.\n'
-          'The licence state cannot be verified. Preserve the damaged file and '
-          'contact support to restore a current trusted backup from this '
-          'installation; do not delete it or reinstall. Then retry.';
+          'ولا تعِد التثبيت، ثم أعد المحاولة.';
     }
     if (licence is Map &&
         licence['enforcement'] == 'enforce' &&
         licence['configured'] == false) {
       return 'تعذّر التحقق من مفتاح الترخيص العام أو أنه لا يطابق المفتاح '
           'المسجّل. احتفظ بالبيانات وتواصل مع الدعم لاستعادة المفتاح المعتمد '
-          'لهذا التثبيت؛ لا تحذف حالة الترخيص.\n'
-          'The licence verification key is unavailable or does not match '
-          'this installation. Preserve the data and licence state and '
-          'contact support to restore the approved key.';
+          'لهذا التثبيت؛ لا تحذف حالة الترخيص.';
     }
     return null;
   }
@@ -772,8 +784,7 @@ class LocalBackend {
     RuntimeSettings settings,
   ) {
     if (health == null) {
-      return 'تعذّر قراءة حالة الخادم. حاول مرة أخرى. / '
-          'Could not read the server health status. Please retry.';
+      return 'تعذّر قراءة حالة الخادم. حاول مرة أخرى.';
     }
     final licenceProblem = _licenceStateProblem(health);
     if (licenceProblem != null) return licenceProblem;
@@ -786,11 +797,9 @@ class LocalBackend {
         actual is String &&
         actual.isNotEmpty &&
         actual != expected) {
-      return 'The program is connected to the database "$actual", but this '
-          'installation\'s settings name "$expected". Setup did not finish '
-          'switching to the company database it created, so the program was '
-          'not opened. Run Repair KAYAN ERP, or run Setup again and choose '
-          '"An existing company" to keep the data on this computer.';
+      return 'البرنامج متصل بقاعدة بيانات اسمها «$actual»، لكن إعدادات هذا التثبيت بتقول «$expected». '
+          'التثبيت ما كمّلش التحويل لقاعدة الشركة اللي أنشأها، فالبرنامج مفتحش. '
+          'شغّل «إصلاح KAYAN ERP»، أو شغّل التثبيت تاني واختار «شركة موجودة» عشان تحتفظ ببيانات الجهاز ده.';
     }
 
     final wanted = (settings.licenceEnforcement ?? '').toLowerCase();
@@ -799,11 +808,9 @@ class LocalBackend {
       final enforcement = license is Map ? license['enforcement'] : null;
       final configured = license is Map ? license['configured'] : null;
       if (enforcement != 'enforce' || configured != true) {
-        return 'This installation requires a licence key, but the local server '
-            'answered with licence enforcement "${enforcement ?? 'unknown'}" and '
-            'key installed = $configured. A server that does not enforce the '
-            'licence is not used: close any copy of KAYAN ERP started by hand, '
-            'then open the program from its shortcut again.';
+        return 'التثبيت ده محتاج مفتاح ترخيص، لكن الخادم المحلي رد بحالة فرض ترخيص «${enforcement ?? 'unknown'}» '
+            'ومفتاح مثبّت = $configured. البرنامج مش بيستخدم خادم مش بيفرض الترخيص: '
+            'اقفل أي نسخة من KAYAN ERP مفتوحة بإيدك، وبعدين افتح البرنامج من اختصاره تاني.';
       }
     }
     return null;
@@ -1214,7 +1221,7 @@ class LocalBackend {
     await log.close();
     if (setupRequiresRecovery(preparationState: preparation?.state)) {
       return LocalBackendStatus.failed(
-        '$setupRecoveryMessageAr / $setupRecoveryMessageEn',
+        setupRecoveryMessageAr,
         logPath: layout.logPath,
       );
     }
@@ -1222,6 +1229,15 @@ class LocalBackend {
       final authenticationProblem = _isDatabaseAuthenticationFailure(
         preparation?.output ?? '',
       );
+      if (authenticationProblem) {
+        log.writeln('[shell] ' +
+            KayanDatabaseConfig.startupFailureDetail(
+              serviceExists: true,
+              authenticationOk: false,
+              settingsPath: layout.settingsFile.path,
+              errorCode: 'Prisma P1000',
+            ));
+      }
       return LocalBackendStatus.failed(
         authenticationProblem
             ? KayanDatabaseConfig.startupFailureMessage(

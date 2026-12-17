@@ -421,11 +421,6 @@ class _CouldNotStart extends StatelessWidget {
                               client ? 'تعذّر الاتصال بالجهاز الرئيسي' : 'تعذّر تشغيل البرنامج على هذا الجهاز',
                               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              client ? 'Could not connect to the main computer' : 'The program could not start on this computer',
-                              style: const TextStyle(fontSize: 13, color: Colors.grey),
-                            ),
                           ],
                         );
                       },
@@ -435,9 +430,8 @@ class _CouldNotStart extends StatelessWidget {
                     if (databaseProblem) ...[
                       const SizedBox(height: 12),
                       Text(
-                        'قاعدة البيانات (PostgreSQL) مش شغالة أو الإعدادات غلط. '
-                        'شغّل خدمة PostgreSQL، أو عدّل سطر DATABASE_URL في ملف '
-                        'الإعدادات المذكور تحت، وبعدين اقفل البرنامج وافتحه تاني.',
+                        'قاعدة البيانات مش شغالة أو إعدادات الاتصال غلط. من قائمة ابدأ شغّل خدمة قاعدة البيانات، '
+                        'وبعدين جرّب تاني. لو المشكلة مستمرة كلّم الدعم الفني.',
                         style: const TextStyle(fontSize: 14),
                       ),
                     ],

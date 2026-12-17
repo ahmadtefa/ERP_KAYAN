@@ -181,7 +181,7 @@ void main() {
     });
 
     test(
-      'credential failure guidance names both editable connection settings',
+      'the screen gets words the shop can act on, and the log gets the address and the code',
       () {
         final message = KayanDatabaseConfig.startupFailureMessage(
           serviceExists: true,
@@ -190,10 +190,22 @@ void main() {
           errorCode: 'Prisma P1000',
         );
 
-        expect(message, contains('DATABASE_URL'));
-        expect(message, contains('ADMIN_DATABASE_URL'));
-        expect(message, contains('Prisma P1000'));
-        expect(message, contains(r'C:\Users\test\AppData\kayan.env'));
+        // The shop reads one Arabic sentence and a next step; nothing on the
+        // screen names a setting, a port or an error code.
+        expect(message, contains('الدعم الفني'));
+        expect(message, isNot(contains('DATABASE_URL')));
+        expect(message, isNot(contains('Prisma')));
+        expect(message, isNot(contains(r'C:\Users')));
+
+        final detail = KayanDatabaseConfig.startupFailureDetail(
+          serviceExists: true,
+          authenticationOk: false,
+          settingsPath: r'C:\Users\test\AppData\kayan.env',
+          errorCode: 'Prisma P1000',
+        );
+        expect(detail, contains('Prisma P1000'));
+        expect(detail, contains(r'C:\Users\test\AppData\kayan.env'));
+        expect(detail, contains('authOk=false'));
       },
     );
   });
