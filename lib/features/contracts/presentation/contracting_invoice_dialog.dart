@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/design_tokens.dart';
 import '../../../core/json/json_utils.dart';
 import '../../auth/presentation/providers/auth_providers.dart';
+import '../../../shared/widgets/app_error_dialog.dart';
 
 /// Writing a «فاتورة توريد وتركيب» for one contract.
 ///
@@ -108,7 +109,7 @@ class _ContractingInvoiceDialogState extends ConsumerState<_ContractingInvoiceDi
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = '$error';
+        _error = presentErrorText(context, error);
         _loading = false;
       });
     }
@@ -156,7 +157,7 @@ class _ContractingInvoiceDialogState extends ConsumerState<_ContractingInvoiceDi
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = '$error';
+        _error = presentErrorText(context, error);
       });
     }
   }

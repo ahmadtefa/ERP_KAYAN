@@ -1,3 +1,4 @@
+import '../logging/app_logger.dart';
 import 'failure.dart';
 import 'module_refusals.dart';
 import 'not_found_entities.dart';
@@ -498,7 +499,55 @@ class AppErrorMessageResolver {
   /// sent them in (English) instead of being translated.
   final bool isArabic;
 
+  /// The one gate before the screen.
+  ///
+  /// A message that carries no Arabic letter at all is an English sentence the
+  /// resolver had no reviewed wording for. It never reaches an Arabic screen:
+  /// the person reads [genericRefusalSentence] instead, and the English text is
+  /// written to the log together with its code and status so the cause can
+  /// still be found. An Arabic sentence that carries a code or an item name is
+  /// left as it is.
   AppErrorText resolve(Object? error, {int? statusCode}) {
+    final text = _resolveWording(error, statusCode: statusCode);
+    if (!isArabic) return text;
+    final message = text.businessMessage;
+    final code = error is ApiFailure ? error.code : null;
+    final unwordedCode =
+        code != null && code.isNotEmpty && !hasSentenceFor(code);
+    if (message == null) {
+      // A code nothing here can word would leave the dialog with no reason at
+      // all, so the person reads the generic sentence and the detail is logged.
+      if (!unwordedCode) return text;
+      _logHiddenDetail(error, error is ApiFailure ? error.message : '');
+      return AppErrorText(
+        reason: text.reason,
+        severity: text.severity,
+        businessMessage: genericRefusalSentence(isArabic: true),
+      );
+    }
+    if (!_looksEnglish(message)) return text;
+    _logHiddenDetail(error, message);
+    return AppErrorText(
+      reason: text.reason,
+      severity: text.severity,
+      businessMessage: genericRefusalSentence(isArabic: true),
+    );
+  }
+
+  /// The English text that was kept off the screen, with the code the person
+  /// can read out loud. Financial values and personal data are not added here.
+  void _logHiddenDetail(Object? error, String message) {
+    final code = error is ApiFailure ? error.code : null;
+    final status = error is ApiFailure ? error.statusCode : null;
+    final parts = [
+      if (code != null && code.isNotEmpty) 'code=$code',
+      if (status != null) 'status=$status',
+      'detail=$message',
+    ];
+    AppLogger.of('ui-error').warning(parts.join(' '));
+  }
+
+  AppErrorText _resolveWording(Object? error, {int? statusCode}) {
     if (error == null) {
       return _fallback(statusCode: statusCode);
     }
@@ -2034,9 +2083,17 @@ String describeFieldErrors(
         if (out.isNotEmpty) out[out.length - 1] = '${out.last} (${index + 1})';
         continue;
       }
-      out.add(isArabic ? (_fieldLabelsAr[part] ?? part) : part);
+      out.add(isArabic ? (_fieldLabelsAr[part] ?? 'هذا الحقل') : part);
     }
     return out.join(' - ');
+  }
+
+  // The reason next to a field is the server's own English sentence unless a
+  // reviewed Arabic one exists, so in Arabic an English reason is replaced by a
+  // sentence that still tells the person what to do with that field.
+  String reason(String value) {
+    if (!isArabic || !_looksEnglish(value)) return value;
+    return 'قيمة غير صالحة أو ناقصة، صحّحها ثم أعد المحاولة';
   }
 
   final header = isArabic
@@ -2044,10 +2101,58 @@ String describeFieldErrors(
       : 'Please check these fields:';
   return [
     header,
-    for (final entry in errors.entries) '• ${label(entry.key)}: ${entry.value}',
+    for (final entry in errors.entries)
+      '• ${label(entry.key)}: ${reason(entry.value)}',
   ].join('\n');
 }
 
+
+/// What the screen says when a refusal code has no reviewed wording of its own:
+/// the problem, what to do next, and that the data did not change. It never
+/// names a table, a library or a field, and it carries no English.
+const String genericArabicRefusal =
+    'تعذّر إتمام العملية لأن الخادم رفضها بسبب حالة غير معروفة في البيانات. '
+    'راجع البيانات المدخلة وأعد المحاولة، وإن تكرر ذلك أرسل رمز المساعدة للمسؤول. '
+    'لم يتغير شيء ولم يُحفظ ما أدخلته.';
+
+const String genericEnglishRefusal =
+    'The operation was refused because of an unknown state in the data. Check '
+    'what you entered and try again; if it repeats, send the support code to the '
+    'administrator. Nothing changed and nothing you entered was saved.';
+
+String genericRefusalSentence({required bool isArabic}) =>
+    isArabic ? genericArabicRefusal : genericEnglishRefusal;
+
+/// The sentence a screen shows for a thrown object: the reviewed wording when
+/// there is one, and the generic Arabic refusal when there is not.
+String describeForScreen(Object error, {required bool isArabic}) {
+  final text = AppErrorMessageResolver(isArabic: isArabic).resolve(error);
+  final message = text.businessMessage;
+  if (message != null && message.trim().isNotEmpty) return message;
+  return genericRefusalSentence(isArabic: isArabic);
+}
+
+final RegExp _arabicLetters = RegExp(r'[\u0600-\u06FF]');
+final RegExp _latinLetters = RegExp(r'[A-Za-z]');
+
+/// A message is English when its Latin letters outnumber its Arabic ones. The
+/// support-code line is dropped first, because it is a label plus a code and
+/// not part of the sentence: a real Arabic sentence that carries a code, an
+/// item name or a date therefore keeps its wording.
+bool _looksEnglish(String text) {
+  final body = text
+      .split('\n')
+      .where(
+        (line) =>
+            !line.trimLeft().startsWith('رمز المساعدة') &&
+            !line.trimLeft().startsWith('Support code'),
+      )
+      .join('\n');
+  final latin = _latinLetters.allMatches(body).length;
+  if (latin == 0) return false;
+  final arabic = _arabicLetters.allMatches(body).length;
+  return latin > arabic;
+}
 
 /// Fills the `{name}` places of a reviewed sentence with the plain values the
 /// server sent next to the code. A value that did not arrive becomes a dash,
