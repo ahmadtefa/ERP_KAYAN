@@ -1,3 +1,4 @@
+import { companyDayEnd } from '../../common/time/company-today';
 import { strictDay } from '../reports/strict-date';
 import { fieldError, fieldErrorsOf } from '../../common/validation/field-errors';
 import {
@@ -503,7 +504,9 @@ export class PartiesService {
     const row = await model.findFirst({ where: { id, companyId, deletedAt: null } });
     if (!row) throw new NotFoundException({ code: kind === 'customer' ? 'CUSTOMER_NOT_FOUND' : 'SUPPLIER_NOT_FOUND', message: `${kind} not found` });
 
-    const to = query.to ? strictDay(query.to, 'to', true) : new Date();
+    // A read that defaults to "now" must default to the company's own day: at 22:32 UTC a Cairo
+    // company is already on the next calendar day, and the documents posted for that day carry it.
+    const to = query.to ? strictDay(query.to, 'to', true) : await companyDayEnd(this.prisma as never, companyId);
     const from = query.from ? strictDay(query.from, 'from', false) : new Date(0);
     if (from > to) {
       throw new BadRequestException({ code: 'DATE_RANGE_REVERSED', message: '"from" must not be after "to"' });

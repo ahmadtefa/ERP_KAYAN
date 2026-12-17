@@ -1,3 +1,4 @@
+import { companyDayEnd } from '../../common/time/company-today';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -69,7 +70,9 @@ export class BankReconciliationService {
 
   /** The vouchers nobody has matched to a statement yet. */
   async unmatched(companyId: string, cashAccountId: string, to?: string) {
-    const date = to ? new Date(`${to.slice(0, 10)}T23:59:59.999Z`) : new Date();
+    const date = to
+      ? new Date(`${to.slice(0, 10)}T23:59:59.999Z`)
+      : await companyDayEnd(this.prisma as never, companyId);
     const vouchers = await this.prisma.cashVoucher.findMany({
       where: {
         companyId,

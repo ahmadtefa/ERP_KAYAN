@@ -1,3 +1,4 @@
+import { companyDayEnd } from '../../common/time/company-today';
 import { branchWhere } from '../../common/auth/branch-read-scope';
 import {
   BadRequestException,
@@ -237,7 +238,9 @@ export class CashAccountsService {
 
   /** What each box or bank holds, read from the ledger. */
   async balances(companyId: string, asOf?: string, branchScope: string[] | null = null) {
-    const date = asOf ? new Date(`${asOf.slice(0, 10)}T23:59:59.999Z`) : new Date();
+    const date = asOf
+      ? new Date(`${asOf.slice(0, 10)}T23:59:59.999Z`)
+      : await companyDayEnd(this.prisma as never, companyId);
 
     const accounts = await this.prisma.cashAccount.findMany({
       where: { companyId, deletedAt: null, ...branchWhere(branchScope) },
@@ -286,7 +289,9 @@ export class CashAccountsService {
     });
     if (!cashAccount) throw new NotFoundException({ code: 'CASH_ACCOUNT_NOT_FOUND', message: 'Cash account not found' });
 
-    const to = query.to ? new Date(`${query.to.slice(0, 10)}T23:59:59.999Z`) : new Date();
+    const to = query.to
+      ? new Date(`${query.to.slice(0, 10)}T23:59:59.999Z`)
+      : await companyDayEnd(this.prisma as never, companyId);
     const from = query.from
       ? new Date(`${query.from.slice(0, 10)}T00:00:00.000Z`)
       : new Date(Date.UTC(to.getUTCFullYear(), 0, 1));

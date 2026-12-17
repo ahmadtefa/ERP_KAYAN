@@ -1,3 +1,4 @@
+import { companyDayEnd } from '../../common/time/company-today';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InvoiceStatus, Prisma } from '@prisma/client';
 
@@ -105,7 +106,9 @@ export class PartyOffsetsService {
   /// What the two sides still hold for this pair, and what the settlement may
   /// take: the smaller of the two, never the sum.
   async preview(companyId: string, query: { customerId: string; supplierId: string; asOf?: string }) {
-    const asOf = query.asOf ? new Date(`${query.asOf.slice(0, 10)}T00:00:00.000Z`) : new Date();
+    const asOf = query.asOf
+      ? new Date(`${query.asOf.slice(0, 10)}T23:59:59.999Z`)
+      : await companyDayEnd(this.prisma as never, companyId);
     const [customerOpen, supplierOpen, customerDocuments, supplierDocuments] = await Promise.all([
       this.openOf(this.prisma as never, companyId, 'SALES', query.customerId, asOf),
       this.openOf(this.prisma as never, companyId, 'PURCHASE', query.supplierId, asOf),
