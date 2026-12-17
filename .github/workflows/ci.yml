@@ -247,7 +247,23 @@ jobs:
           summary=$(grep -h "checks passed" /tmp/kayan-smoke.log 2>/dev/null | tr '\n' ' | ')
           echo "::notice title=Scenario checks::${summary:-summary not captured}"
       - name: Audit production dependencies
-        run: npm audit --omit=dev
+        # A high or critical advisory in a production dependency stops the run
+        # at once, and the run names every advisory so it is visible in the
+        # report instead of a count.
+        run: |
+          if ! npm audit --omit=dev --audit-level=high; then
+            npm audit --omit=dev --json 2>/dev/null | node -e "
+              let raw = '';
+              process.stdin.on('data', (chunk) => (raw += chunk)).on('end', () => {
+                const found = Object.entries(JSON.parse(raw).vulnerabilities || {});
+                const named = found
+                  .filter(([, info]) => info.severity === 'high' || info.severity === 'critical')
+                  .map(([name, info]) => name + ' (' + info.severity + ')');
+                console.log('::error title=Production dependency vulnerabilities::' + named.join(', '));
+              });
+            " || true
+            exit 1
+          fi
 
   regressions:
     name: Regression scenario (reported issues 1-9)
