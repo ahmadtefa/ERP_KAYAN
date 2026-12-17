@@ -174,7 +174,7 @@ void main() {
     var chooserCalled = false;
     await _pump(tester, service, choose: () async { chooserCalled = true; return _Target(); });
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Create archive on server'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Create a database archive on the server'));
     await tester.pumpAndSettle();
     expect(service.createCalled, isTrue);
     expect(chooserCalled, isFalse);
@@ -187,7 +187,7 @@ void main() {
     final service = _FakeFullBackupService();
     await _pump(tester, service, choose: () async => null);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
     await tester.pumpAndSettle();
     expect(service.createCalled, isFalse);
     expect(find.textContaining('No backup was created'), findsOneWidget);
@@ -197,7 +197,7 @@ void main() {
     final target = _Target();
     await _pump(tester, service, choose: () async => target);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
     await tester.pumpAndSettle();
     expect(target.saved, [80, 71, 68, 77, 80, 1]);
     expect(find.textContaining('Chosen file saved and verified'), findsOneWidget);
@@ -208,7 +208,7 @@ void main() {
     final target = _Target()..failure = StateError('write refused');
     await _pump(tester, service, choose: () async => target);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
     await tester.pumpAndSettle();
     expect(target.saved, isNull);
     expect(find.textContaining('Chosen file saved and verified'), findsNothing);
@@ -218,7 +218,7 @@ void main() {
     final service = _FakeFullBackupService();
     await _pump(tester, service, choose: () async => throw StateError('dialog unavailable'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
     await tester.pumpAndSettle();
     expect(service.createCalled, isFalse);
     expect(find.textContaining('Chosen file saved and verified'), findsNothing);
@@ -311,7 +311,7 @@ void main() {
       // only button in the section. The create action itself must be on
       // the screen next to it.
       expect(
-        find.widgetWithText(FilledButton, 'Create backup now'),
+        find.widgetWithText(FilledButton, 'Database archive only'),
         findsOneWidget,
       );
     },
@@ -332,7 +332,7 @@ void main() {
       await _pump(tester, service);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
       await tester.pumpAndSettle();
 
       expect(service.createCalled, isTrue);
@@ -352,7 +352,7 @@ void main() {
     await _pump(tester, service);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
     await tester.pump();
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(find.text('Creating the backup…'), findsOneWidget);
@@ -373,7 +373,7 @@ void main() {
       ];
       await _pump(tester, service, locale: locale);
       await tester.pumpAndSettle();
-      final label = locale.languageCode == 'ar' ? 'إنشاء نسخة احتياطية الآن' : 'Create backup now';
+      final label = locale.languageCode == 'ar' ? 'أرشيف قاعدة البيانات فقط' : 'Database archive only';
       await tester.tap(find.widgetWithText(FilledButton,label));
       await tester.pumpAndSettle();
       expect(find.textContaining(locale.languageCode == 'ar'
@@ -399,7 +399,7 @@ void main() {
       await _pump(tester, service);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
       await tester.pumpAndSettle();
 
       expect(find.byType(LinearProgressIndicator), findsNothing);
@@ -430,7 +430,7 @@ void main() {
     final service = _FakeFullBackupService()..createResult = {};
     await _pump(tester, service);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Saved successfully'), findsNothing);
     expect(find.textContaining('outcome could not be confirmed'), findsOneWidget);
@@ -453,7 +453,7 @@ void main() {
     await _pump(tester, service);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Create backup now'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Database archive only'));
     await tester.pumpAndSettle();
 
     expect(find.byType(LinearProgressIndicator), findsNothing);
@@ -462,7 +462,7 @@ void main() {
     expect(find.textContaining('The backup could not be created'), findsNothing);
     // The button is usable again: busy was reset.
     final button = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Create backup now'),
+      find.widgetWithText(FilledButton, 'Database archive only'),
     );
     expect(button.onPressed, isNotNull);
   });

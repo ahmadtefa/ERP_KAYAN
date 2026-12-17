@@ -1388,7 +1388,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'أرشيف PostgreSQL لقاعدة البيانات بجميع الشركات والمستخدمين. لا يتضمن حالة الترخيص أو الملفات القديمة المخزنة خارج القاعدة. قراءة فهرس الأرشيف وحدها لا تثبت نجاح استعادة كاملة.';
 
   @override
-  String get createFullBackup => 'إنشاء نسخة احتياطية الآن';
+  String get createFullBackup => 'أرشيف قاعدة البيانات فقط';
 
   @override
   String backupSavedIn(Object directory) {
