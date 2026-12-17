@@ -423,13 +423,13 @@ class LocalBackend {
         preparation.output,
       );
       if (authenticationProblem) {
-        log.writeln('[shell] ' +
-            KayanDatabaseConfig.startupFailureDetail(
-              serviceExists: true,
-              authenticationOk: false,
-              settingsPath: layout.settingsFile.path,
-              errorCode: 'Prisma P1000',
-            ));
+        final detail = KayanDatabaseConfig.startupFailureDetail(
+          serviceExists: true,
+          authenticationOk: false,
+          settingsPath: layout.settingsFile.path,
+          errorCode: 'Prisma P1000',
+        );
+        log.writeln('[shell] $detail');
       }
       return LocalBackendStatus.failed(
         authenticationProblem
@@ -530,13 +530,13 @@ class LocalBackend {
     await _stop(process, log);
     final databaseProblem = _isDatabaseProblem(tail);
     if (_isDatabaseAuthenticationFailure(tail)) {
-      log.writeln('[shell] ' +
-          KayanDatabaseConfig.startupFailureDetail(
-            serviceExists: true,
-            authenticationOk: false,
-            settingsPath: layout.settingsFile.path,
-            errorCode: 'Prisma P1000',
-          ));
+      final detail = KayanDatabaseConfig.startupFailureDetail(
+        serviceExists: true,
+        authenticationOk: false,
+        settingsPath: layout.settingsFile.path,
+        errorCode: 'Prisma P1000',
+      );
+      log.writeln('[shell] $detail');
     }
     return LocalBackendStatus.failed(
       _isDatabaseAuthenticationFailure(tail)
@@ -1230,13 +1230,13 @@ class LocalBackend {
         preparation?.output ?? '',
       );
       if (authenticationProblem) {
-        log.writeln('[shell] ' +
-            KayanDatabaseConfig.startupFailureDetail(
-              serviceExists: true,
-              authenticationOk: false,
-              settingsPath: layout.settingsFile.path,
-              errorCode: 'Prisma P1000',
-            ));
+        final detail = KayanDatabaseConfig.startupFailureDetail(
+          serviceExists: true,
+          authenticationOk: false,
+          settingsPath: layout.settingsFile.path,
+          errorCode: 'Prisma P1000',
+        );
+        log.writeln('[shell] $detail');
       }
       return LocalBackendStatus.failed(
         authenticationProblem
