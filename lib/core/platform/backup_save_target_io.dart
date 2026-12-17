@@ -6,7 +6,7 @@ import 'backup_save_target.dart';
 Future<BackupSaveTarget?> chooseBackupSaveTarget() async {
   final chosen = await getSaveLocation(
     suggestedName: 'kayan-${DateTime.now().toIso8601String().replaceAll(':', '-')}.dump',
-    acceptedTypeGroups: const [XTypeGroup(label: 'PostgreSQL backup', extensions: ['dump'])],
+    acceptedTypeGroups: const [XTypeGroup(label: 'أرشيف قاعدة البيانات', extensions: ['dump'])],
   );
   return chosen == null ? null : _FileTarget(chosen.path);
 }

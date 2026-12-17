@@ -424,10 +424,10 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
           )
         : _t(
             context,
-            'أنت على وشك استعادة أرشيف قاعدة بيانات (DUMP): يستبدل كل الشركات والمستخدمين على هذا الجهاز.\n'
+            'أنت على وشك استعادة أرشيف قاعدة بيانات: يستبدل كل الشركات والمستخدمين على هذا الجهاز.\n'
                 'الملفات الخارجية (الصور والمرفقات) والإعدادات والترخيص ليست داخله. انسخ مجلد المرفقات من الجهاز القديم بنفسك وإلا ظهرت السجلات بلا ملفاتها، والترخيص لا يُنسخ بل يُنقل بمفتاح نقل على هذا الجهاز.\n'
                 'قبل التنفيذ تؤخذ نسخة وقائية من قاعدة البيانات الحالية، وتُجرَّب الاستعادة أولًا على قاعدة منفصلة.',
-            'You are about to restore a database archive (DUMP): it replaces every company and user on this installation.\n'
+            'You are about to restore a database archive: it replaces every company and user on this installation.\n'
                 'External files (images, attachments), settings and the licence are NOT inside it. Copy the attachments folder from the old machine yourself, or records will appear without their files; the licence is not copied but moved with a transfer key on this machine.\n'
                 'A protective copy of the current database is taken first, and the restore is rehearsed on a separate database before anything is replaced.',
           );
@@ -436,7 +436,7 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
       builder: (dialogContext) => AlertDialog(
         title: Text(complete
             ? l10n.confirmFullRestoreTitle
-            : _t(context, 'استعادة قاعدة البيانات (DUMP)', 'Restore database (DUMP)')),
+            : _t(context, 'استعادة أرشيف قاعدة البيانات', 'Restore a database archive')),
         content: Text(
           '${complete ? l10n.restoreFullWarning : ''}\n\n$scope',
         ),
@@ -861,8 +861,8 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
                   child: Text(
                     _t(
                       context,
-                      'القسم الثاني: نسخ واستعادة النظام (DUMP / استعادة كاملة)',
-                      'Section two: system backup and restore (DUMP / full recovery)',
+                      'القسم الثاني: نسخ واستعادة النظام',
+                      'Section two: system backup and restore',
                     ),
                     style: theme.textTheme.titleMedium,
                   ),
@@ -1040,8 +1040,8 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
               Text(
                 _t(
                   context,
-                  'أرشيفات قاعدة البيانات (DUMP) على الخادم',
-                  'Database archives (DUMP) on the server',
+                  'أرشيفات قاعدة البيانات على الخادم',
+                  'Database archives on the server',
                 ),
                 style: theme.textTheme.titleSmall,
               ),
@@ -1098,8 +1098,8 @@ class _FullBackupSectionState extends ConsumerState<FullBackupSection> {
             IconButton(
               tooltip: complete
                   ? l10n.restoreFullDatabase
-                  : _t(context, 'استعادة قاعدة البيانات (DUMP)',
-                      'Restore database (DUMP)'),
+                  : _t(context, 'استعادة أرشيف قاعدة البيانات',
+                      'Restore a database archive'),
               icon: const Icon(Icons.restore, size: 20),
               onPressed: () => _restore(fileName: name, complete: complete),
             ),
