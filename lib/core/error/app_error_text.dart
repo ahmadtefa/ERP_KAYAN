@@ -469,6 +469,7 @@ class AppErrorMessageResolver {
       _salesPostingReasons.containsKey(code) ||
       _bilingualRefusalCodes.contains(code) ||
       _speciallyWordedCodes.contains(code) ||
+      _backupRefusals.containsKey(code) ||
       fieldRefusal(code) != null ||
       notFoundSentence(code, isArabic: true) != null;
 
