@@ -9,6 +9,8 @@ import '../sale_queue.dart';
 import '../screens/pos_cashier_screen.dart';
 import 'pos_session.dart';
 import 'pos_storage.dart';
+import '../../core/error/app_error_text.dart';
+import '../../core/logging/app_logger.dart';
 
 /// The till as a program of its own: it pairs once, then opens straight on the
 /// sales screen. It shares nothing with the KAYAN application's screens, so a
@@ -345,5 +347,7 @@ String describePosError(Object error) {
   if (text.contains('SocketException') || text.contains('Connection') || text.contains('timeout')) {
     return 'مش قادر أوصل للسيرفر. اتأكد من العنوان ومن الشبكة.';
   }
-  return text.length > 200 ? text.substring(0, 200) : text;
+  // A cashier never reads an English diagnostic: the original goes to the log.
+  AppLogger.of('pos-error').warning('unworded error: $text');
+  return genericRefusalSentence(isArabic: true);
 }

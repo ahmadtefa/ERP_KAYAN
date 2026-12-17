@@ -65,7 +65,7 @@ class _PolicyCheckDialogState extends ConsumerState<_PolicyCheckDialog> {
         },
       );
     } catch (error) {
-      if (mounted) showMessage(context, '$error');
+      if (mounted) showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

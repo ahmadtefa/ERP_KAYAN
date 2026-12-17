@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../shared/widgets/app_error_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -89,7 +90,7 @@ class _ApprovalPoliciesScreenState extends ConsumerState<ApprovalPoliciesScreen>
         _branches = branches;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = presentErrorText(context, e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

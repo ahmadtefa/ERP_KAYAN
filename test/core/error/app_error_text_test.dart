@@ -190,12 +190,15 @@ void main() {
     expect(arabic, contains('تسوية تكلفة'));
   });
 
-  test('an unwritten refusal code keeps the catch-all sentence but carries the support code', () {
-    // The resolver alone has no sentence; the dialog adds the code so a refusal
-    // nobody wrote words for is still reportable instead of a dead end.
+  test('an unwritten refusal code answers in the generic Arabic sentence', () {
+    // Wave zero: a code nobody wrote words for used to leave the dialog with no
+    // reason and, in the worst case, the server's English detail. It now reads
+    // one reviewed Arabic sentence that names the problem, says what to do and
+    // says the data is unchanged; the English text goes to the log with the
+    // code, and the dialog still adds the code to the screen.
     final out = const AppErrorMessageResolver(isArabic: true)
         .resolve(const ApiFailure('server text', statusCode: 400, code: 'UNWRITTEN_REFUSAL_XYZ'));
-    expect(out.businessMessage, isNull);
+    expect(out.businessMessage, genericRefusalSentence(isArabic: true));
     expect(out.reason, AppErrorReason.invalidInput);
   });
 

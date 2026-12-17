@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/design_tokens.dart';
+import '../../../../core/error/app_error_text.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -460,7 +461,7 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                             onChanged: (value) => setState(() => _customerId = value),
                           ),
                           loading: () => const LinearProgressIndicator(),
-                          error: (error, _) => Text('$error'),
+                          error: (error, _) => Text(describeForScreen(error, isArabic: _arabic)),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.md),
@@ -485,7 +486,7 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                             onChanged: (value) => setState(() => _supplierId = value),
                           ),
                           loading: () => const LinearProgressIndicator(),
-                          error: (error, _) => Text('$error'),
+                          error: (error, _) => Text(describeForScreen(error, isArabic: _arabic)),
                         ),
                       ),
                     ],
@@ -680,7 +681,7 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
               ],
             ),
             loading: () => const LinearProgressIndicator(),
-            error: (error, _) => Text('$error'),
+            error: (error, _) => Text(describeForScreen(error, isArabic: _arabic)),
           ),
         ],
       ),
