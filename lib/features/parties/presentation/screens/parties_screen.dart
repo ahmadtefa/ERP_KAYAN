@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
+import '../../../../core/text/name_search.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
@@ -251,16 +252,5 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     );
   }
 
-  List<Json> _filter(List<Json> rows) {
-    if (_query.isEmpty) return rows;
-    final needle = _query.toLowerCase();
-    return rows
-        .where(
-          (r) =>
-              text(r, 'code').toLowerCase().contains(needle) ||
-              text(r, 'nameEn').toLowerCase().contains(needle) ||
-              text(r, 'nameAr').contains(_query),
-        )
-        .toList(growable: false);
-  }
+  List<Json> _filter(List<Json> rows) => filterByCodeAndName(rows, _query);
 }
