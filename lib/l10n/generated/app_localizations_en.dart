@@ -1392,7 +1392,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fullBackupDescription =>
-      'A PostgreSQL database archive for all companies and users. It does not include external licence state or legacy files. A readable archive listing alone does not prove a complete restore.';
+      'A database archive for all companies and users. It does not include external licence state or legacy files. A readable archive listing alone does not prove a complete restore.';
 
   @override
   String get createFullBackup => 'Database archive only';

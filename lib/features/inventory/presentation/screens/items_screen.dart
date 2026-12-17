@@ -14,6 +14,7 @@ import '../../../../app/router/draft_exit_guard.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
+import '../../../../core/text/name_search.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
@@ -36,7 +37,6 @@ import '../../domain/item_create_refusal.dart';
 import '../widgets/barcode_labels_dialog.dart';
 import '../widgets/item_picture.dart';
 import 'stock_screen.dart' show stockListProvider;
-import '../../../../core/text/search_text.dart';
 
 class ItemsController extends JsonListController {
   @override
@@ -1396,16 +1396,5 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
     );
   }
 
-  List<Json> _filter(List<Json> rows) {
-    if (_query.isEmpty) return rows;
-    final needle = _query.toLowerCase();
-    return rows
-        .where(
-          (r) =>
-              text(r, 'code').containsSearch(needle) ||
-              text(r, 'nameEn').containsSearch(needle) ||
-              text(r, 'nameAr').contains(_query),
-        )
-        .toList(growable: false);
-  }
+  List<Json> _filter(List<Json> rows) => filterByCodeAndName(rows, _query);
 }

@@ -10,6 +10,7 @@ import '../../../../app/router/draft_exit_guard.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
+import '../../../../core/text/name_search.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
@@ -28,7 +29,6 @@ import '../../presentation/widgets/party_statement_dialog.dart';
 import '../customer_terms.dart';
 import '../providers/customer_classification_provider.dart';
 import '../providers/party_providers.dart';
-import '../../../../core/text/search_text.dart';
 
 /// Which of the two party lists a screen is showing.
 enum PartyKind { customer, supplier }
@@ -595,10 +595,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
             return false;
           }
           if (_query.isEmpty) return true;
-          final needle = _query.toLowerCase();
-          return text(r, 'code').containsSearch(needle) ||
-              text(r, 'nameEn').containsSearch(needle) ||
-              text(r, 'nameAr').contains(_query);
+          return filterByCodeAndName([r], _query).isNotEmpty;
         })
         .toList(growable: false);
   }

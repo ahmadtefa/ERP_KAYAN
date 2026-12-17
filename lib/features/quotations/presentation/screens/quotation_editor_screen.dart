@@ -19,6 +19,7 @@ import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/discount_math.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
+import '../../../../shared/l10n/column_kind_label.dart';
 import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
@@ -2149,17 +2150,6 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
     return _QColumnDraft(key: key, kind: kind, numeric: kind != 'text');
   }
 
-  String _kindLabel(String kind) {
-    final l10n = context.l10n;
-    return switch (kind) {
-      'number' => l10n.columnTypeNumber,
-      'quantity' => l10n.columnTypeQuantity,
-      'price' => l10n.columnTypePrice,
-      'percent' => l10n.columnTypePercent,
-      _ => l10n.columnTypeText,
-    };
-  }
-
   /// Changes the layout on a working copy, so Cancel really cancels. A saved
   /// template is a starting point; the offer keeps its own copy of whatever
   /// was applied.
@@ -2381,7 +2371,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                                     vertical: 12,
                                                   ),
                                               child: Text(
-                                                _kindLabel(column.kind),
+                                                columnKindLabel(context.l10n, column.kind),
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .bodySmall,
@@ -2409,7 +2399,17 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                                   DropdownMenuItem(
                                                     value: kind,
                                                     child: Text(
-                                                      _kindLabel(kind),
+                                                      switch (kind) {
+                                                        'number' =>
+                                                          l10n.columnTypeNumber,
+                                                        'quantity' =>
+                                                          l10n.columnTypeQuantity,
+                                                        'price' =>
+                                                          l10n.columnTypePrice,
+                                                        'percent' =>
+                                                          l10n.columnTypePercent,
+                                                        _ => l10n.columnTypeText,
+                                                      },
                                                     ),
                                                   ),
                                               ],

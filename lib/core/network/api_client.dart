@@ -4,6 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../logging/redact.dart';
+
 import '../config/app_config.dart';
 import '../error/failure.dart';
 import '../logging/app_logger.dart';
@@ -289,7 +291,9 @@ class ApiClient {
       _log.warning('Could not renew the access token: ${e.type}');
       return const _RefreshOutcome.unavailable();
     } catch (error) {
-      _log.warning('Could not renew the access token (${error.runtimeType})');
+      // The error carries the request that failed, and that request holds the
+      // refresh token, so the line is redacted before it reaches the log.
+      _log.warning('Could not renew the access token: ${redactForLog(error)}');
       return const _RefreshOutcome.unavailable();
     }
   }

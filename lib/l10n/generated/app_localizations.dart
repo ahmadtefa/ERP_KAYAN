@@ -2759,7 +2759,7 @@ abstract class AppLocalizations {
   /// No description provided for @fullBackupDescription.
   ///
   /// In en, this message translates to:
-  /// **'A PostgreSQL database archive for all companies and users. It does not include external licence state or legacy files. A readable archive listing alone does not prove a complete restore.'**
+  /// **'A database archive for all companies and users. It does not include external licence state or legacy files. A readable archive listing alone does not prove a complete restore.'**
   String get fullBackupDescription;
 
   /// No description provided for @createFullBackup.
