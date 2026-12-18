@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path';
 import { BadRequestException } from '@nestjs/common';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import { AUDIT_PURGE_SETTING, AuditPurgeService } from '../../common/audit/audit-purge.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
