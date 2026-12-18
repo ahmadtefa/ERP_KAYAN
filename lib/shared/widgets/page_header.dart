@@ -36,13 +36,19 @@ class PageHeader extends StatelessWidget {
   final Widget? leading;
   final bool dense;
 
-  /// The widest a page title may grow before it wraps. It stops a long name
-  /// from pushing the toolbar onto a line of its own on a wide window.
-  static const _titleMaxWidth = 380.0;
+  /// How much of the header a page title may take before it wraps. It stops a
+  /// long name from pushing the toolbar onto a line of its own on a wide
+  /// window, without squeezing a normal title into two lines on a screen that
+  /// has room for it: the payroll title needed 400 and wrapped at a flat 380,
+  /// which cost the screen the ten pixels the dense header had just won.
+  static const _titleShare = 0.45;
+  static const _titleMin = 320.0;
+  static const _titleMax = 560.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final available = MediaQuery.sizeOf(context).width;
     final scheme = theme.colorScheme;
     final hasSubtitle = subtitle != null && subtitle!.trim().isNotEmpty;
     final hasEyebrow = eyebrow != null && eyebrow!.trim().isNotEmpty;
@@ -57,7 +63,9 @@ class PageHeader extends StatelessWidget {
         ],
         Flexible(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _titleMaxWidth),
+            constraints: BoxConstraints(
+              maxWidth: (available * _titleShare).clamp(_titleMin, _titleMax),
+            ),
             child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
