@@ -15,6 +15,7 @@ import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
@@ -1096,8 +1097,16 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         ref.watch(currentUserProvider)?.canManageSalePrice ?? false;
     final async = ref.watch(itemsListProvider);
 
+    // What the screen is showing right now, counted from the rows it already
+    // holds and the server's own total: no extra request, and nothing that
+    // pretends to know how many items exist when the server did not say.
+    final loaded = async.asData?.value ?? const <Json>[];
+    final shown = _filter(loaded).length;
+    final total = ref.read(itemsListProvider.notifier).total;
+
     return ModuleScaffold(
       title: l10n.items,
+      denseHeader: true,
       actions: [
         ListExportActions(
           list: 'items',
@@ -1112,23 +1121,6 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         spacing: 12,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SearchField(
-            hint: l10n.searchItems,
-            onChanged: (value) {
-              final typed = value.trim();
-              setState(() => _query = typed);
-              // The search is answered by the server, so typing asks the
-              // catalogue for a page of matches instead of filtering a copy of
-              // the whole catalogue held in memory.
-              _searchTimer?.cancel();
-              _searchTimer = Timer(const Duration(milliseconds: 300), () {
-                if (!mounted) return;
-                ref
-                    .read(itemsListProvider.notifier)
-                    .applyFilters({if (typed.isNotEmpty) 'q': typed});
-              });
-            },
-          ),
           FilledButton.icon(
             onPressed: _busy ? null : () => _save(),
             icon: const Icon(Icons.add),
@@ -1143,7 +1135,12 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
           ),
         ],
       ),
-      body: AsyncStateView<List<Json>>(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _strip(l10n, shown: shown, total: total),
+          Expanded(
+            child: AsyncStateView<List<Json>>(
         value: async,
         onRetry: () => ref.read(itemsListProvider.notifier).reload(),
         isEmpty: (rows) => _filter(rows).isEmpty,
@@ -1304,6 +1301,69 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             ],
           ));
         },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The one line above the catalogue: the search, and the two counts that say
+  /// what is on screen.
+  ///
+  /// The counts are read from what the screen holds and from the server's own
+  /// total. They are never guessed: when the server sends no total the line
+  /// says so instead of showing a number that would be a page count dressed as
+  /// a catalogue size.
+  Widget _strip(AppLocalizations l10n, {required int shown, required int? total}) {
+    final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 320,
+            child: SearchField(
+              hint: l10n.searchItems,
+              onChanged: (value) {
+                final typed = value.trim();
+                setState(() => _query = typed);
+                // The search is answered by the server, so typing asks the
+                // catalogue for a page of matches instead of filtering a copy
+                // of the whole catalogue held in memory.
+                _searchTimer?.cancel();
+                _searchTimer = Timer(const Duration(milliseconds: 300), () {
+                  if (!mounted) return;
+                  ref
+                      .read(itemsListProvider.notifier)
+                      .applyFilters({if (typed.isNotEmpty) 'q': typed});
+                });
+              },
+            ),
+          ),
+          const SizedBox(width: 16),
+          Text(
+            arabic ? 'المعروض: $shown' : 'Shown: $shown',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Text(
+            total == null
+                ? (arabic ? 'الإجمالي: غير معروف' : 'Total: unknown')
+                : (arabic ? 'الإجمالي: $total' : 'Total: $total'),
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
