@@ -1,6 +1,7 @@
 import 'package:erp_kayan/app/theme/app_theme.dart';
 import 'package:erp_kayan/shared/widgets/records_table.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The shared table fills the screen when it fits and scrolls when it does not.
@@ -42,6 +43,20 @@ Future<void> _pumpTable(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// The widest word in a heading, measured the way the table measures it.
+double _widestWord(String label, TextStyle style) {
+  var widest = 0.0;
+  for (final word in label.split(' ')) {
+    final painter = TextPainter(
+      text: TextSpan(text: word, style: style),
+      maxLines: 1,
+      textDirection: TextDirection.rtl,
+    )..layout();
+    if (painter.width > widest) widest = painter.width;
+  }
+  return widest;
 }
 
 void main() {
@@ -99,6 +114,34 @@ void main() {
       scrollables.any((view) => view.scrollDirection == Axis.horizontal),
       isTrue,
     );
+  });
+
+  testWidgets('no heading loses a letter: every column fits its longest word',
+      (tester) async {
+    const headings = ['الرمز', 'حد الائتمان', 'الرصيد', 'سعر البيع', 'الحالة'];
+    await _pumpTable(
+      tester,
+      size: const Size(1366, 768),
+      columns: [
+        for (final label in headings)
+          ColumnSpec(label, value: (row) => 'قيمة'),
+      ],
+    );
+
+    final style = AppTheme.light().textTheme.labelSmall!.copyWith(
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.4,
+    );
+    for (final label in headings) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+      // A column narrower than its longest word cuts the word instead of
+      // wrapping it - "حد الائتمان" came out as "حد الائتمن".
+      expect(
+        paragraph.size.width,
+        greaterThanOrEqualTo(_widestWord(label, style)),
+        reason: 'column for "$label" is narrower than its longest word',
+      );
+    }
   });
 
   testWidgets('the same table fills again as soon as the screen is wide enough',

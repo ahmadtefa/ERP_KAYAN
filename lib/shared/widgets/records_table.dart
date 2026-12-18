@@ -114,6 +114,27 @@ class RecordsTable extends StatelessWidget {
   /// room. The screen is filled only when this fits: a table squeezed below
   /// it would cut headings and values, so there it keeps its natural width
   /// and scrolls sideways instead.
+  /// What one heading needs: its longest word, never its whole line.
+  ///
+  /// A heading may wrap onto a second line, but a single word cannot be cut in
+  /// half - and a column narrower than its longest word did exactly that
+  /// ("حد الائتمان" came out as "حد الائتمن"). Measuring the longest word keeps
+  /// the column wide enough for every word it holds, while still letting the
+  /// heading wrap.
+  double _headingNeed(TextStyle? headingStyle, String label, TextDirection direction) {
+    var widest = 0.0;
+    for (final word in label.split(' ')) {
+      if (word.isEmpty) continue;
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: headingStyle),
+        maxLines: 1,
+        textDirection: direction,
+      )..layout();
+      if (painter.width > widest) widest = painter.width;
+    }
+    return math.max(widest + 32, 90);
+  }
+
   /// Room for the row's own buttons: one icon button each, never squeezed.
   double _actionsWidth() {
     final buttons = rows.isEmpty ? 3 : actions!(rows.first).length;
@@ -122,13 +143,9 @@ class RecordsTable extends StatelessWidget {
 
   double _narrowestWidth(BuildContext context, TextStyle? headingStyle) {
     var total = 0.0;
+    final direction = Directionality.of(context);
     for (final column in columns) {
-      final painter = TextPainter(
-        text: TextSpan(text: column.label, style: headingStyle),
-        maxLines: 1,
-        textDirection: Directionality.of(context),
-      )..layout();
-      total += math.max(painter.width + 48, 120);
+      total += _headingNeed(headingStyle, column.label, direction);
     }
     if (actions != null) total += _actionsWidth();
     return total;
@@ -183,15 +200,11 @@ class RecordsTable extends StatelessWidget {
   ) {
     const spacing = 24.0;
     const margin = 12.0;
-    final needs = <double>[];
-    for (final column in columns) {
-      final painter = TextPainter(
-        text: TextSpan(text: column.label, style: headingStyle),
-        maxLines: 1,
-        textDirection: Directionality.of(context),
-      )..layout();
-      needs.add(math.max(painter.width + 32, 90));
-    }
+    final direction = Directionality.of(context);
+    final needs = <double>[
+      for (final column in columns)
+        _headingNeed(headingStyle, column.label, direction),
+    ];
     final actionsWidth = actions == null ? 0.0 : _actionsWidth();
     final gaps = (columns.length - 1) * spacing + 2 * margin;
     final room = width - 16 - actionsWidth - gaps;
