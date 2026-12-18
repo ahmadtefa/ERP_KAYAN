@@ -1,6 +1,12 @@
 import 'failure.dart';
 import 'module_refusals.dart';
 import 'not_found_entities.dart';
+import 'refusal_sentences/backups.dart';
+import 'refusal_sentences/codes.dart';
+import 'refusal_sentences/downloads.dart';
+import 'refusal_sentences/locations.dart';
+import 'refusal_sentences/sales.dart';
+import 'refusal_sentences/stock_documents.dart';
 
 /// What kind of problem the user is being told about.
 ///
@@ -75,328 +81,6 @@ class AppErrorText {
 class AppErrorMessageResolver {
   const AppErrorMessageResolver({required this.isArabic});
 
-  /// Reviewed client-side sentences for stock document refusals. The server
-  /// body is never shown for these codes: only the code selects the text, and
-  /// the only server value used is a plain line number. Each sentence says
-  /// what is wrong and how to fix it, and that the data is kept.
-  static const _stockDocReasons = <String, List<String>>{
-    'WRITE_OFF_SELF_APPROVAL': [
-      'لا يمكنك اعتماد مستند إعدام أنشأته أنت لأن الفصل بين المهام مفعّل. اطلب من شخص آخر لديه صلاحية الاعتماد أن يعتمده، أو أوقف الفصل بين المهام من إعدادات الشركة. المستند محفوظ كما هو.',
-      'You cannot approve a write-off you created yourself while segregation of duties is on. Ask another person with approval permission to approve it, or turn segregation of duties off in the company settings. The document is unchanged.',
-    ],
-    'WRITE_OFF_SELF_POST': [
-      'لا يمكنك ترحيل مستند إعدام أنشأته أنت لأن الفصل بين المهام مفعّل. اطلب من شخص آخر لديه صلاحية الترحيل أن يرحّله، أو أوقف الفصل بين المهام من إعدادات الشركة. المستند محفوظ كما هو.',
-      'You cannot post a write-off you created yourself while segregation of duties is on. Ask another person with posting permission to post it, or turn segregation of duties off in the company settings. The document is unchanged.',
-    ],
-    'WRITE_OFF_NOT_APPROVED': [
-      'لا يمكن ترحيل مستند الإعدام قبل اعتماده. يجب أن يعتمده أولًا شخص آخر غير من أنشأه، ثم يُرحَّل. المستند محفوظ كما هو.',
-      'A write-off cannot be posted before it is approved. A person other than its creator must approve it first, then it can be posted. The document is unchanged.',
-    ],
-    'STOCK_DOC_APPROVED': [
-      'المستند تمت مراجعته أو اعتماده فلا تُعدَّل مواقعه. أعده للمسودة أو أنشئ مستندًا جديدًا. بياناتك محفوظة.',
-      'This document was reviewed or approved, so its locations cannot be changed. Return it to draft or create a new document. Your data is kept.',
-    ],
-    'STOCK_DOC_LINE_UNKNOWN': [
-      'السطر غير موجود في المستند أو مكرر. أعد فتح المستند وحاول مرة أخرى. لم تُحفظ التصحيحات والمسودة كما هي.',
-      'The line is not in this document or is repeated. Reopen the document and try again. The correction was not saved and the draft is unchanged.',
-    ],
-    'STOCK_DOC_LOCATIONS_EMPTY': [
-      'لم تُرسل أي أسطر لتصحيح مواقعها. اختر سطرًا واحدًا على الأقل وحاول مرة أخرى.',
-      'No lines were sent to correct. Choose at least one line and try again.',
-    ],
-    'STOCK_DOC_LOCATION_INACTIVE': [
-      'الموقع المختار غير مفعّل ولا يستقبل بضاعة. فعّل الموقع أو اختر موقعًا مفعّلًا. بياناتك محفوظة ولم يتغير أي رصيد.',
-      'The chosen location is inactive and cannot receive goods. Activate it or choose an active location. Your data is kept and no balance changed.',
-    ],
-    'STOCK_DOC_LOCATION_INVALID': [
-      'الموقع المختار ليس في مخزن المستند. اختر موقعًا من نفس المخزن. بياناتك محفوظة.',
-      'The chosen location is not in the document warehouse. Pick a location of that warehouse. Your data is kept.',
-    ],
-    'STOCK_DOC_LOCATION_NOT_LEAF': [
-      'الموقع المختار يحتوي مواقع أصغر منه، ولا تُوضع البضاعة إلا في الموقع الأدنى. اختر أحد المواقع التي بداخله. بياناتك محفوظة.',
-      'The chosen location has smaller locations inside it, and goods can only be put on the lowest level. Choose one of the locations inside it. Your data is kept.',
-    ],
-    'STOCK_DOC_LOCATION_REQUIRED': [
-      'الصنف مخزَّن على أكثر من موقع. اختر الموقع الذي يخرج منه الصنف في هذا السطر ثم رحّل مرة أخرى. بياناتك محفوظة ولم يتغير أي رصيد.',
-      'The item is stored on several locations. Choose the location this line takes from, then post again. Your data is kept and no balance changed.',
-    ],
-    'STOCK_DOC_LOT_INVALID': [
-      'الدفعة المختارة لا تصلح لهذا الصنف في المخزن المحوَّل منه (قد تكون مشطوبة أو محذوفة). اختر دفعة أخرى. لم تُحفظ التصحيحات والمسودة كما هي.',
-      'The chosen lot cannot be used for this item in the source warehouse (it may be written off or deleted). Choose another lot. The correction was not saved and the draft is unchanged.',
-    ],
-    'STOCK_DOC_LOT_SHORT': [
-      'الدفعة المختارة تحمل أقل من الكمية المطلوبة. خفّض الكمية أو وزّعها على دفعات أخرى. لم تُحفظ التصحيحات والمسودة كما هي.',
-      'The chosen lot holds less than the quantity needed. Lower the quantity or split it over other lots. The correction was not saved and the draft is unchanged.',
-    ],
-    'STOCK_DOC_LOT_TRANSFER_ONLY': [
-      'اختيار الدفعة وتقسيم الكمية متاحان لمستند التحويل فقط، وهذا المستند من نوع آخر. أزل اختيار الدفعة أو التقسيم ثم احفظ. بياناتك محفوظة.',
-      'Choosing a lot and splitting the quantity are available on a transfer document only, and this document is of another type. Remove the lot choice or the split and save. Your data is kept.',
-    ],
-    'STOCK_DOC_NOT_DRAFT': [
-      'لا يمكن تعديل مواقع مستند تم ترحيله. استخدم العكس ثم أنشئ مستندًا جديدًا.',
-      'The locations of a posted document cannot be edited. Reverse it, then create a new document.',
-    ],
-    'STOCK_DOC_REVERSE_LOT_AMBIGUOUS': [
-      'تعذر عكس المستند لأن الدفعة التي نُقلت غير محددة. لم يتغير أي رصيد. راجع المحاسب أو المدير.',
-      'The document cannot be reversed because the lot that was moved cannot be identified. No balance changed. Ask the accountant or a manager.',
-    ],
-    'STOCK_DOC_REVERSE_LOT_COST_UNPROVABLE': [
-      'تعذر عكس المستند لأن تكلفة الدفعة وقت الاستلام غير موثقة بشكل متسق (مستند قديم أو دفعة مختلفة). لم يتغير أي رصيد. راجع المحاسب أو المدير.',
-      'The document cannot be reversed because the lot cost at receipt cannot be proven consistently (older document or a different lot). No balance changed. Ask the accountant or a manager.',
-    ],
-    'STOCK_DOC_REVERSE_LOT_SHELF_SHORT': [
-      'تعذر عكس المستند لأن موقع الاستلام لم يعد يحمل الكمية. لم يتغير أي رصيد. أعد الكمية إلى موقعها أو راجع المحاسب.',
-      'The document cannot be reversed because the receiving location no longer holds the quantity. No balance changed. Move the stock back or ask the accountant.',
-    ],
-    'STOCK_DOC_REVERSE_LOT_SHORT': [
-      'تعذر عكس المستند لأن دفعة الاستلام تحمل أقل من الكمية. لم يتغير أي رصيد. أعد الكمية إلى الدفعة أو راجع المحاسب.',
-      'The document cannot be reversed because the receiving lot holds less than the quantity. No balance changed. Move the stock back or ask the accountant.',
-    ],
-    'STOCK_DOC_REVERSE_SHELF_SHORT': [
-      'تعذر عكس المستند لأن موقع الاستلام لم يعد يحمل الكمية. لم يتغير أي رصيد. أعد الكمية إلى موقعها أو راجع المحاسب.',
-      'The document cannot be reversed because the receiving location no longer holds the quantity. No balance changed. Move the stock back or ask the accountant.',
-    ],
-    'STOCK_DOC_SHELF_SHORT': [
-      'الموقع المختار يحتوي أقل من الكمية المطلوبة. اختر موقعًا آخر أو خفّض الكمية. بياناتك محفوظة ولم يتغير أي رصيد.',
-      'The chosen location holds less than the quantity needed. Choose another location or lower the quantity. Your data is kept and no balance changed.',
-    ],
-    'STOCK_DOC_SPLIT_INVALID': [
-      'التقسيم غير صحيح: أرسل من 2 إلى 20 جزءًا، لكل جزء دفعة وكمية أكبر من صفر. لم تُحفظ التصحيحات والمسودة كما هي.',
-      'The split is not valid: send 2 to 20 parts, each with a lot and a quantity above zero. The correction was not saved and the draft is unchanged.',
-    ],
-    'STOCK_DOC_SPLIT_TOTAL': [
-      'مجموع الأجزاء لا يساوي كمية السطر. عدّل الأجزاء ليصبح مجموعها مساويًا للكمية. لم تُحفظ التصحيحات والمسودة كما هي.',
-      'The parts do not add up to the line quantity. Adjust them so the total equals the line quantity. The correction was not saved and the draft is unchanged.',
-    ],
-    'STOCK_DOC_TARGET_LOCATION_INVALID': [
-      'موقع الاستلام يجب أن يكون في المخزن المحوَّل إليه وفي مستند تحويل فقط. اختر موقعًا صحيحًا. بياناتك محفوظة.',
-      'The receiving location must be in the destination warehouse and only on a transfer document. Choose a valid location. Your data is kept.',
-    ],
-    'STOCK_DOC_TRANSFER_LOT_COVERAGE': [
-      'الكمية تتوزع على أكثر من دفعة أو لا تغطيها دفعة واحدة. اختر دفعة واحدة تغطي الكمية أو قسّم السطر إلى أسطر بدفعة لكل سطر. لم يتغير أي رصيد والمسودة محفوظة.',
-      'The quantity spans several lots or is not fully covered by one lot. Pick one lot that covers it, or split the line into one line per lot. No balance changed and the draft is kept.',
-    ],
-    'LOCATION_KIND_LOCKED': [
-      'نوع الموقع ثابت بعد إنشائه. أنشئ موقعًا جديدًا بالنوع الصحيح وانقل إليه البضاعة، أو اترك النوع كما هو. لم يتغير شيء.',
-      'A location keeps its type after it is created. Create a new location with the right type and move the goods there, or keep the current type. Nothing changed.',
-    ],
-    'STOCK_DOC_TRANSFER_LOT_SHORT': [
-      'الدفعة المختارة لا تغطي كمية السطر، فقد تكون فرغت أو حُجزت أو أُعدمت بعد حفظ المسودة. اختر دفعة أخرى أو عدّل كمية السطر ثم احفظ ورحّل من جديد. لم يتغير أي رصيد والمسودة محفوظة.',
-      'The chosen lot does not cover the quantity on this line: it may have been emptied, quarantined or written off since the draft was saved. Choose another lot or correct the line quantity, then save and post again. No balance changed and the draft is kept.',
-    ],
-    'STOCK_DOC_VERSION_REQUIRED': [
-      'أعد فتح المستند وحاول مرة أخرى. بياناتك محفوظة.',
-      'Reopen the document and try again. Your data is kept.',
-    ],
-  };
-
-  /// Reviewed sentences for location, lot and opening-stock refusals outside
-  /// stock documents. Same rule: the code picks the text, the server body is
-  /// never shown, only a plain line or row number is added.
-  static const _locationRefusalReasons = <String, List<String>>{
-    'ISSUE_ALLOCATION_DUPLICATE': [
-      'هذا الموقع مذكور مرتين. ادمج الكميتين في صف واحد. بياناتك محفوظة.',
-      'This location appears twice. Merge the two quantities into one row. Your data is kept.',
-    ],
-    'ISSUE_ALLOCATION_INVALID': [
-      'اختر موقعًا وكمية أكبر من صفر في كل صف. بياناتك محفوظة.',
-      'Choose a location and a quantity above zero in every row. Your data is kept.',
-    ],
-    'ISSUE_ALLOCATION_SUM': [
-      'مجموع الكميات الموزعة لا يساوي كمية الصرف. عدّل الصفوف حتى تتطابق. بياناتك محفوظة.',
-      'The split does not add up to the issued quantity. Adjust the rows so they match. Your data is kept.',
-    ],
-    'ISSUE_LOCATION_AMBIGUOUS': [
-      'تم إرسال موقع واحد وتوزيع على مواقع معًا، ولا يصح الاثنان. اختر أحدهما ثم أعد المحاولة. لم يتغير شيء.',
-      'One location and a split over locations were sent together, which is not allowed. Choose one of them and try again. Nothing changed.',
-    ],
-    'ISSUE_LOCATION_REQUIRED': [
-      'الصنف مخزَّن على أكثر من موقع. اختر الموقع أو عدة مواقع بالكميات ثم اصرف مرة أخرى. بياناتك محفوظة.',
-      'The item is stored on several locations. Choose the location, or several locations with quantities, then issue again. Your data is kept.',
-    ],
-    'ITEM_OPENING_LOCATION_INACTIVE': [
-      'موقع التخزين للرصيد الافتتاحي غير مفعّل. فعّله أو اختر موقعًا مفعّلًا أو احذف الموقع. بياناتك محفوظة.',
-      'The opening stock location is inactive. Activate it, choose an active location, or leave it empty. Your data is kept.',
-    ],
-    'ITEM_OPENING_LOCATION_NOT_FOUND': [
-      'موقع التخزين للرصيد الافتتاحي غير موجود. اختر موقعًا آخر أو احذف الموقع. بياناتك محفوظة.',
-      'The opening stock location does not exist. Choose another location or leave it empty. Your data is kept.',
-    ],
-    'ITEM_OPENING_LOCATION_WRONG_WAREHOUSE': [
-      'موقع الرصيد الافتتاحي يتبع مخزنًا آخر غير مخزن الفرع. اختر موقعًا من مخزن الفرع. بياناتك محفوظة.',
-      'The opening stock location belongs to a different warehouse than the branch warehouse. Choose a location of the branch warehouse. Your data is kept.',
-    ],
-    'ITEM_OPENING_TARGET_CHANGED': [
-      'المخزن المختار للرصيد الافتتاحي لم يعد متاحًا. أعد فتح النموذج واختر من المخازن الحالية.',
-      'The chosen opening stock warehouse is no longer available. Reopen the form and choose from the current warehouses.',
-    ],
-    'ITEM_OPENING_WAREHOUSE_INACTIVE': [
-      'كل مخازن هذا الفرع غير مفعّلة فلا يمكن حفظ رصيد افتتاحي. فعّل مخزنًا للفرع أو احفظ الصنف بدون رصيد افتتاحي.',
-      'All warehouses of this branch are inactive, so opening stock cannot be saved. Activate a branch warehouse or save the item without opening stock.',
-    ],
-    'OPENING_LOCATION_INACTIVE': [
-      'موقع التخزين غير مفعّل أو محذوف. فعّله أو اختر موقعًا آخر. باقي بياناتك محفوظة.',
-      'The storage location is inactive or deleted. Activate it or choose another one. The rest of your data is kept.',
-    ],
-    'OPENING_LOCATION_NOT_FOUND': [
-      'موقع التخزين غير موجود. اختر موقعًا آخر أو احذف الموقع. باقي بياناتك محفوظة.',
-      'The storage location does not exist. Choose another location or leave it empty. The rest of your data is kept.',
-    ],
-    'OPENING_LOCATION_WITHOUT_ITEM': [
-      'موقع التخزين يخص سطر صنف فقط. احذف الموقع من هذا السطر. باقي بياناتك محفوظة.',
-      'A storage location belongs only on a stock item line. Remove it from this line. The rest of your data is kept.',
-    ],
-    'OPENING_LOCATION_WRONG_WAREHOUSE': [
-      'الموقع يتبع مخزنًا آخر غير مخزن الرصيد الافتتاحي. اختر موقعًا من نفس المخزن. باقي بياناتك محفوظة.',
-      'The location belongs to a different warehouse than the opening balance warehouse. Choose a location of that warehouse. The rest of your data is kept.',
-    ],
-    'OPENING_LOT_CONTROLLED_ITEM': [
-      'هذا الصنف يتطلب رقم دفعة أو تواريخ، والرصيد الافتتاحي لا يحمل بيانات دفعة فلا يمكن صرفه لاحقًا. احذف هذا السطر (باقي الأسطر محفوظة) واطلب من المحاسب أو المدير طريقة مناسبة لإدخال رصيده.',
-      'This item requires a lot number or dates, and an opening balance carries no lot data, so the stock could not be issued later. Remove this line (the other lines are kept) and ask the accountant or an administrator for a traceable way to enter its stock.',
-    ],
-    'OPENING_REVERSE_ORIGIN_AMBIGUOUS': [
-      'تعذر عكس الرصيد الافتتاحي لأن حركة المخزون الأصلية لا تطابق السطر بيقين. لم يتغير شيء. اطلب من المحاسب أو المدير مراجعة المخزن والموقع والتكلفة الأصلية.',
-      'The opening balance cannot be reversed because the original stock movement does not match the line with certainty. Nothing was changed. Ask the accountant or an administrator to verify the original warehouse, location and cost.',
-    ],
-    'OPENING_REVERSE_ORIGIN_UNKNOWN': [
-      'تعذر عكس الرصيد الافتتاحي لأنه لا توجد حركة مخزون أصلية مسجلة لهذا الصنف. لم يتغير شيء. اطلب من المحاسب أو المدير المراجعة.',
-      'The opening balance cannot be reversed because no original stock movement is recorded for this item. Nothing was changed. Ask the accountant or an administrator to verify.',
-    ],
-    'OPENING_REVERSE_SHELF_SHORT': [
-      'تعذر عكس الرصيد الافتتاحي لأن الموقع لا يحمل الكمية المطلوبة. أعد الكمية المنقولة إلى هذا الموقع ثم اعكس مرة أخرى. لم يتغير أي رصيد.',
-      'The opening balance cannot be reversed because its location no longer holds the required quantity. Transfer the moved quantity back to that location, then reverse again. No balance changed.',
-    ],
-    'PURCHASE_LOCATION_INACTIVE': [
-      'موقع التخزين غير مفعّل. فعّله أو اختر موقعًا آخر. بيانات الفاتورة محفوظة.',
-      'The location is inactive. Activate it or choose another. The invoice data is kept.',
-    ],
-    'PURCHASE_LOCATION_NOT_FOUND': [
-      'موقع التخزين غير موجود. اختر موقعًا آخر أو اتركه فارغًا. بيانات الفاتورة محفوظة.',
-      'The storage location does not exist. Choose another location or leave it empty. The invoice data is kept.',
-    ],
-    'PURCHASE_LOCATION_WRONG_WAREHOUSE': [
-      'الموقع يتبع مخزنًا غير مخزن الفاتورة. اختر موقعًا من مخزن الفاتورة أو غيّر مخزن الفاتورة. بيانات الفاتورة محفوظة.',
-      'The location belongs to a different warehouse than the invoice. Choose a location of the invoice warehouse, or change the invoice warehouse. The invoice data is kept.',
-    ],
-    'PURCHASE_LOT_DETAILS_REQUIRED': [
-      'بيانات الدفعة أو التواريخ المطلوبة لهذا الصنف ناقصة. أدخلها في السطر ثم رحّل من جديد. بيانات الفاتورة محفوظة.',
-      'The lot or date details this item needs are missing. Enter them on the line, then post again. The invoice data is kept.',
-    ],
-    'PURCHASE_LOT_NEEDS_WAREHOUSE': [
-      'الصنف يُستلم في دفعة لكن الفرع بلا مخزن. أضف مخزنًا للفرع أو للفاتورة ثم رحّل من جديد. بيانات الفاتورة محفوظة.',
-      'The item is received into a lot but the branch has no warehouse. Add a warehouse to the branch or the invoice, then post again. The invoice data is kept.',
-    ],
-    'PURCHASE_RETURN_LOT_SHORT': [
-      'الدفعة لم يبق منها الكمية المطلوبة للمرتجع لأن جزءًا منها بيع أو نُقل. خفّض كمية المرتجع إلى المتبقي. بيانات المرتجع محفوظة.',
-      'The lot has less left to return than the quantity entered, because part of it was sold or moved. Reduce the returned quantity to what is left. The return data is kept.',
-    ],
-    'PURCHASE_RETURN_SHELF_SHORT': [
-      'موقع الاستلام لا يحمل الكمية المطلوبة لأن البضاعة نُقلت منه. أعدها إلى هذا الموقع ثم رحّل مرة أخرى. بيانات المرتجع محفوظة.',
-      'The receiving location no longer holds the quantity because the goods were moved off it. Move them back to that location, then post again. The return data is kept.',
-    ],
-    'PURCHASE_REVERSE_LOT_USED': [
-      'تعذر عكس السطر لأن جزءًا من الدفعة بيع أو نُقل. تراجع عن تلك العمليات أولًا أو استخدم مرتجع مشتريات للكمية المتبقية.',
-      'The line cannot be reversed because part of its lot was sold or moved. Undo those sales first, or use a purchase return for the remaining quantity.',
-    ],
-    'PURCHASE_REVERSE_SHELF_SHORT': [
-      'تعذر عكس السطر لأن موقعه لا يحمل الكمية بعد نقل البضاعة منه. أعدها إلى هذا الموقع ثم اعكس مرة أخرى.',
-      'The line cannot be reversed because its location no longer holds the quantity, as the goods were moved off it. Move them back to that location, then reverse again.',
-    ],
-    'RETURN_REVERSE_COST_MISMATCH': [
-      'تعذر عكس المرتجع لأن تكلفة حركة المخزون المسجلة لا تطابق تكلفة السطر في القيد المحاسبي، وعكسه سيُخلّ بتوازن المخزون والحسابات. لم يتغير شيء. راجع المحاسب أو المدير.',
-      'The return cannot be reversed because the recorded stock movement cost does not match the line cost in the accounting entry, so reversing it would put stock and accounts out of step. Nothing changed. Ask the accountant or an administrator.',
-    ],
-    'RETURN_REVERSE_LOT_SHORT': [
-      'تعذر عكس المرتجع لأن جزءًا من الدفعة بيع أو نُقل بعد المرتجع. تراجع عن ذلك أولًا ثم اعكس المرتجع مرة أخرى.',
-      'The return cannot be reversed because part of the lot was sold or moved after the return. Undo those first, then reverse the return again.',
-    ],
-    'RETURN_REVERSE_SHELF_SHORT': [
-      'تعذر عكس المرتجع لأن الموقع الذي عادت إليه البضاعة لا يحمل الكمية بعد نقلها. أعدها إلى هذا الموقع ثم اعكس المرتجع مرة أخرى.',
-      'The return cannot be reversed because the location the goods went back to no longer holds the quantity. Move them back to that location, then reverse the return again.',
-    ],
-    'SALES_POST_LOCATION_REQUIRED': [
-      'الصنف مخزَّن على أكثر من موقع. افتح السطر وحدد الموقع والكمية ثم رحّل من جديد. بيانات الفاتورة محفوظة.',
-      'The item is stored on several locations. Open the line, choose the location(s) and quantity to take from, then post again. The invoice data is kept.',
-    ],
-    'TRANSFER_LOCATION_REQUIRED': [
-      'الدفعة مخزَّنة على أكثر من موقع. اختر الموقع الذي تخرج منه البضاعة ثم حوّل مرة أخرى. ما أدخلته محفوظ.',
-      'The lot is stored on several locations. Choose the location the goods leave from, then transfer again. What you entered is kept.',
-    ],
-    'TRANSFER_LOCATION_SHORT': [
-      'الموقع المختار لا يحمل الكمية المطلوبة من هذه الدفعة. اختر موقعًا آخر أو خفّض الكمية. ما أدخلته محفوظ.',
-      'The chosen location does not hold the quantity needed of this lot. Pick another location or lower the quantity. What you entered is kept.',
-    ],
-    'TRANSFER_TARGET_LOCATION_INVALID': [
-      'موقع الوجهة ليس موقعًا مفعّلًا في المخزن المستلم. اختر موقعًا مفعّلًا هناك أو اتركه فارغًا. ما أدخلته محفوظ.',
-      'The destination location is not an active location of the receiving warehouse. Choose an active location there, or leave it empty. What you entered is kept.',
-    ],
-    'WRITEOFF_LOCATION_REQUIRED': [
-      'الدفعة مخزَّنة على أكثر من موقع. اختر الموقع الذي يُشطب منه ثم حاول مرة أخرى. ما أدخلته محفوظ.',
-      'The lot is stored on several locations. Choose the location to write off from, then try again. What you entered is kept.',
-    ],
-    'WRITEOFF_LOCATION_SHORT': [
-      'الموقع المختار لا يحمل الكمية المطلوبة من هذه الدفعة. خفّض الكمية أو اختر موقعًا آخر.',
-      'The chosen location does not hold the quantity needed of this lot. Reduce the quantity or choose another location.',
-    ],
-  };
-
-  /// Backup and restore refusals that are not 400s. Each code is valid for one
-  /// status only; the sentence is reviewed, the server detail is never shown
-  /// (it can name files, folders and original errors).
-  /// What this program says when it could not put the file where the person
-  /// asked. These come from the program, not the server, so the sentence is
-  /// written here instead of being passed through as untrusted text - which is
-  /// what turned a save that failed into "an unexpected error occurred".
-  static const _downloadSaveRefusals = <String, List<String>>{
-    'DOWNLOAD_SAVE_UNAVAILABLE': [
-      'الخادم أرسل الملف، لكن نافذة الحفظ لم تُفتح على هذا الجهاز فلم يُحفظ شيء. أعد المحاولة، وإن تكرر ذلك احفظ الملف من جهاز آخر.',
-      'The server sent the file, but the Save As window could not be opened on this computer, so nothing was saved. Try again, and if it repeats, save it from another computer.',
-    ],
-    'DOWNLOAD_SAVE_CANCELLED': [
-      'أُغلقت نافذة الحفظ بدون اختيار مكان، فلم يُحفظ الملف. أعد المحاولة واختر مكانًا على الجهاز.',
-      'The Save As window was closed without choosing a place, so the file was not saved. Try again and choose a folder on this computer.',
-    ],
-    'DOWNLOAD_SAVE_SIZE_MISMATCH': [
-      'حُفظ الملف، لكن حجمه على الجهاز لا يطابق ما أرسله الخادم. افتحه للتأكد، أو نزّله مرة أخرى في مجلد آخر.',
-      'The file was saved, but its size on this computer does not match what the server sent. Open it to check, or download it again to another folder.',
-    ],
-  };
-
-  static const _backupRefusals = <String, ({int status, List<String> text})>{
-    'BACKUP_RESTORE_DATA_CONFLICT': (status: 409, text: [
-      'الملف فيه سجلات تتعارض مع سجلات موجودة بالفعل على هذا الجهاز، غالبًا لأن نفس الملف استُعيد قبل ذلك في شركة أخرى. لم يتغير شيء. استعد الملف في الشركة التي أُخذ منها، أو استخدم نسخة أخذتها من هذه الشركة.',
-      'The file holds records that clash with records already on this installation, usually because the same file was restored into another company before. Nothing was changed. Restore it in the company it came from, or use a backup taken from this company.',
-    ]),
-    'BACKUP_RESTORE_FAILED': (status: 409, text: [
-      'تعذّر إكمال الاستعادة وتم التراجع عنها بالكامل. لم يتغير شيء. أعد المحاولة، وإن تكرر ذلك فاحتفظ بالملف وتواصل مع الدعم.',
-      'The restore could not be completed and was rolled back. Nothing was changed. Try again; if it repeats, keep the file and contact support.',
-    ]),
-    'BACKUP_DELETE_LAST': (status: 409, text: [
-      'هذه آخر نسخة احتياطية على الخادم، وحذفها لا يترك طريقًا للرجوع. أنشئ نسخة احتياطية أخرى أولًا ثم احذف هذه.',
-      'This is the last backup on the server, and deleting it would leave no way back. Create another backup first, then delete this one.',
-    ]),
-    'BACKUP_DELETE_IN_USE': (status: 409, text: [
-      'لا يمكن حذف هذه النسخة الآن: إما أن استعادة تعمل حاليًا أو أنها نسخة الحماية التي تحتاجها استعادة متوقفة. انتظر انتهاء الاستعادة أو أنهِ الاسترداد أولًا ثم حاول مرة أخرى.',
-      'This backup cannot be deleted now: a restore is running, or it is the protective copy an interrupted restore still needs. Wait for the restore to finish, or resolve the recovery first, then try again.',
-    ]),
-    'FULL_BACKUP_INCOMPLETE': (status: 503, text: [
-      'النسخة الكاملة تُؤخذ من زر «إنشاء نسخة كاملة للنظام». هذا الزر ينشئ أرشيف قاعدة البيانات فقط، ولم تُنشأ أي نسخة كاملة. بياناتك لم تتأثر. استخدم «إنشاء نسخة كاملة للنظام» ليأخذ قاعدة البيانات والملفات والترخيص معًا، أو «إنشاء أرشيف على الخادم» إن أردت قاعدة البيانات وحدها.',
-      'A complete backup is taken with the «Create a complete system backup» button. This button makes a database archive only, and no complete backup was created. Your data is not affected. Use «Create a complete system backup» to take the database, the files and the licence together, or «Create archive on server» if you want the database alone.',
-    ]),
-    'FULL_BACKUP_FAILURE_NOT_RECORDED': (status: 503, text: [
-      'النسخة الاحتياطية الكاملة غير متاحة ولم تُنشأ أي نسخة، كما تعذر تسجيل المحاولة. بياناتك لم تتأثر. حاول لاحقًا وإن تكرر الخطأ فتواصل مع الدعم.',
-      'The complete backup is unavailable, no backup was created, and the attempt could not be recorded. Your data is not affected. Try again later; if it repeats, contact support.',
-    ]),
-    'FULL_RESTORE_UNAVAILABLE': (status: 503, text: [
-      'الاستعادة الكاملة متوقفة على هذا الجهاز لحماية البيانات حتى تكتمل ضمانات الأمان. لم يتغير شيء. استخدم استعادة الشركة أو تواصل مع الدعم.',
-      'Full restore is turned off on this machine to protect your data until every safeguard is in place. Nothing was changed. Use a company restore instead, or contact support.',
-    ]),
-    'RESTORE_FAILED_RECOVERY_FAILED': (status: 503, text: [
-      'فشلت الاستعادة وفشل الاسترداد التلقائي أيضًا. لا تدخل بيانات. استعد يدويًا من نسخة الحماية الموجودة في مجلد النسخ الاحتياطية أو تواصل مع الدعم فورًا.',
-      'The restore failed and the automatic recovery failed too. Do not enter data. Restore manually from the safety backup in the backup folder, or contact support right away.',
-    ]),
-  };
-
   String _stockDocContext(Map<String, String> fields) {
     final line = fields['lineNumber'];
     if (line != null && RegExp(r'^[0-9]{1,4}$').hasMatch(line)) {
@@ -409,65 +93,13 @@ class AppErrorMessageResolver {
     return '';
   }
 
-  static const _salesPostingReasons = <String, List<String>>{
-    'SALES_POST_BRANCH_STOCK': ['لم تُرحّل الفاتورة: مخزون الفرع غير كافٍ. راجع كميات الأصناف وسجّل الاستلام الفعلي قبل الترحيل.', 'Invoice not posted: branch stock is insufficient. Review item quantities and record the actual receipt before posting.'],
-    'SALES_POST_LOT_STOCK': ['لم تُرحّل الفاتورة: الدفعات المتاحة غير كافية. راجع كميات الدفعات والصلاحية في مخزن الفاتورة.', 'Invoice not posted: available lots are insufficient. Review lot quantities and expiry dates in the invoice warehouse.'],
-    'SALES_POST_WAREHOUSE_STOCK': ['لم تُرحّل الفاتورة: مخزون المخزن المختار غير كافٍ. راجع المخزن والكميات.', 'Invoice not posted: stock in the selected warehouse is insufficient. Review the warehouse and quantities.'],
-    'SALES_POST_ACCOUNT_MISSING': ['لم تُرحّل الفاتورة: حساب محاسبي مطلوب غير موجود. اطلب من مسؤول الحسابات مراجعة دليل الحسابات.', 'Invoice not posted: a required account is missing. Ask accounting to review the chart of accounts.'],
-    'SALES_POST_ACCOUNT_UNAVAILABLE': ['لم تُرحّل الفاتورة: حساب محاسبي غير متاح للترحيل. اطلب من مسؤول الحسابات مراجعة الحسابات النشطة والقابلة للترحيل.', 'Invoice not posted: an account is unavailable for posting. Ask accounting to review active posting accounts.'],
-    'SALES_POST_PERIOD_CLOSED': ['لم تُرحّل الفاتورة: تاريخها يقع في فترة محاسبية مغلقة. راجع التاريخ مع مسؤول الحسابات دون تغيير الفترات لتجاوز الرقابة.', 'Invoice not posted: its date falls in a closed fiscal period. Review the date with accounting without bypassing period controls.'],
-    'SALES_POST_WAREHOUSE_REQUIRED': ['لم تُرحّل الفاتورة: صنف يحتاج دفعات ولا يوجد مخزن مناسب للفرع. راجع إعداد مخزن الفرع.', 'Invoice not posted: a lot-controlled item needs a branch warehouse. Review the branch warehouse setup.'],
-    'SALES_POST_ITEM_UNAVAILABLE': ['لم تُرحّل الفاتورة: أحد الأصناف لم يعد متاحًا. افتح المسودة وراجع أصنافها.', 'Invoice not posted: an item is no longer available. Open the draft and review its items.'],
-    'SALES_POST_UNBALANCED': ['لم تُرحّل الفاتورة: القيد غير متوازن. اطلب من مسؤول الحسابات مراجعة الإجماليات وإعداد الحسابات.', 'Invoice not posted: the journal does not balance. Ask accounting to review totals and account setup.'],
-    'SALES_POST_STATE_CHANGED': ['تغيرت حالة الفاتورة. حدّث القائمة وتحقق من حالتها قبل أي محاولة أخرى.', 'Invoice status changed. Refresh the list and check its status before trying again.'],
-    'SALES_POST_RULE_REJECTED': ['لم تُرحّل الفاتورة بسبب قاعدة عمل. احتفظ بالمسودة وأرسل رمز المساعدة للدعم؛ لا تكرر موافقة الائتمان دون معرفة السبب.', 'Invoice not posted because of a business rule. Keep the draft and report the support code; do not repeat credit approval without knowing the reason.'],
-    'SALES_ZERO_COST_ITEM': [
-      'لم تُرحّل الفاتورة: تكلفة الصنف اللي في السطر ده صفر في المخزن، فترحيلها كان هيسجّل سعر البيع كله ربح وهو مش ربح. حدّد تكلفة المخزون من شاشة «تسوية تكلفة» أو بفاتورة شراء، وبعدها رحّل من جديد. الفاتورة لسه مسودة ولم يتغير أي رصيد.',
-      'Invoice not posted: this line\'s item carries no cost in stock, so posting would book the whole selling price as profit. Set the stock cost from Cost adjustment or with a purchase invoice, then post again. The invoice is still a draft and no balance changed.',
-    ],
-  };
-
-  /// Refusals whose server sentence is bounded, written per language and joined
-  /// by " / ": over-stock saves and cash or bank balances that would go negative.
-  static const _bilingualRefusalCodes = <String>{
-    'SALES_SAVE_STOCK_SHORT',
-    'CASH_BALANCE_NEGATIVE',
-    'CASH_SAVE_BALANCE_SHORT',
-    'SALES_RETURN_LEGACY_AMBIGUOUS',
-    'SALES_RETURN_REVERSE_LEGACY_AMBIGUOUS',
-    'PURCHASE_RETURN_REVERSE_LEGACY_AMBIGUOUS',
-    'PURCHASE_REVERSE_LEGACY_AMBIGUOUS',
-    'PURCHASE_RETURN_LEGACY_AMBIGUOUS',
-    'SALES_RETURN_LOT_UNTRACKED',
-    'SALES_RETURN_SHELF_UNTRACKED',
-    'PURCHASE_RETURN_LOT_UNTRACKED',
-    'PURCHASE_RETURN_SHELF_UNTRACKED',
-    // Cost adjustment: the screen that fixes a zero or wrong stock cost. Its
-    // refusals are one short reviewed sentence per language, and the person
-    // needs the reason (no stock, no change, the current cost) to finish.
-    'COST_ADJUST_REASON_REQUIRED',
-    'COST_ADJUST_INVALID_COST',
-    'COST_ADJUST_INVALID_DATE',
-    'COST_ADJUST_INVALID_ID',
-    'COST_ADJUST_WAREHOUSE_MISSING',
-    'COST_ADJUST_NO_STOCK',
-    'COST_ADJUST_NO_CHANGE',
-  };
-
-  /// Whether this app can say something specific about [code]: a reviewed
-  /// sentence exists for it, so the person is not handed the catch-all line.
-  /// Used by the coverage test that keeps every new refusal code worded.
-  /// Codes whose sentence is written in [resolve] itself rather than in one of
-  /// the maps above, so the coverage check can still see them.
-  static const _speciallyWordedCodes = <String>{'STOCK_DOC_TRANSFER_LOT_REQUIRED'};
-
   static bool hasSentenceFor(String code) =>
       moduleRefusals.containsKey(code) ||
-      _stockDocReasons.containsKey(code) ||
-      _locationRefusalReasons.containsKey(code) ||
-      _salesPostingReasons.containsKey(code) ||
-      _bilingualRefusalCodes.contains(code) ||
-      _speciallyWordedCodes.contains(code) ||
+      stockDocumentRefusalSentences.containsKey(code) ||
+      locationRefusalSentences.containsKey(code) ||
+      salesPostingRefusalSentences.containsKey(code) ||
+      bilingualRefusalCodes.contains(code) ||
+      speciallyWordedRefusalCodes.contains(code) ||
       fieldRefusal(code) != null ||
       notFoundSentence(code, isArabic: true) != null;
 
@@ -590,7 +222,7 @@ class AppErrorMessageResolver {
       // fallback would hide which line to change.
       if (error is ApiFailure &&
           error.statusCode == 400 &&
-          _bilingualRefusalCodes.contains(error.code)) {
+          bilingualRefusalCodes.contains(error.code)) {
         final halves = error.message.split(' / ');
         final chosen = halves.length >= 2
             ? (isArabic ? halves.first : halves.sublist(1).join(' / '))
@@ -609,7 +241,7 @@ class AppErrorMessageResolver {
         }
       }
       if (error is ApiFailure && error.statusCode == null) {
-        final save = _downloadSaveRefusals[error.code];
+        final save = downloadSaveRefusals[error.code];
         if (save != null) {
           return AppErrorText(
             reason: AppErrorReason.unknown,
@@ -619,7 +251,7 @@ class AppErrorMessageResolver {
         }
       }
       if (error is ApiFailure) {
-        final backup = _backupRefusals[error.code];
+        final backup = backupRefusals[error.code];
         if (backup != null && backup.status == error.statusCode) {
           return AppErrorText(
             reason: AppErrorReason.conflict,
@@ -630,8 +262,8 @@ class AppErrorMessageResolver {
         }
       }
       if (error is ApiFailure && error.statusCode == 400) {
-        final stockDoc = _stockDocReasons[error.code] ??
-            _locationRefusalReasons[error.code];
+        final stockDoc = stockDocumentRefusalSentences[error.code] ??
+            locationRefusalSentences[error.code];
         if (stockDoc != null) {
           return AppErrorText(
             reason: AppErrorReason.invalidInput,
@@ -640,7 +272,7 @@ class AppErrorMessageResolver {
                 '${stockDoc[isArabic ? 0 : 1]}${_stockDocContext(error.fieldErrors)}\n${isArabic ? 'رمز المساعدة' : 'Support code'}: ${error.code}',
           );
         }
-        final postingReason = _salesPostingReasons[error.code];
+        final postingReason = salesPostingRefusalSentences[error.code];
         if (postingReason != null) {
           return AppErrorText(
             reason: AppErrorReason.invalidInput,
@@ -2047,7 +1679,6 @@ String describeFieldErrors(
     for (final entry in errors.entries) '• ${label(entry.key)}: ${entry.value}',
   ].join('\n');
 }
-
 
 /// Fills the `{name}` places of a reviewed sentence with the plain values the
 /// server sent next to the code. A value that did not arrive becomes a dash,
