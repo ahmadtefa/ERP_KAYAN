@@ -95,6 +95,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
 
     return ModuleScaffold(
       title: l10n.stockBalances,
+      denseHeader: true,
       actions: [
         IconButton(
           tooltip: l10n.refresh,
@@ -368,10 +369,27 @@ class _Totals extends StatelessWidget {
       quantity += _scaled(asString(row['quantity']));
       value += _scaled(asString(row['value']));
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    // One thin line between the header and the table: how many items are on it
+    // and what they add up to. The sums are decimal strings, so the total is
+    // the ledger's own number rather than a float's approximation.
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        ),
+      ),
       child: Row(
         children: [
+          Text(
+            arabic ? 'الأصناف: ${rows.length}' : 'Items: ${rows.length}',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 16),
           Text(
             '${l10n.totalQuantity}: ${_show(quantity, scale)}',
             style: Theme.of(context).textTheme.bodyMedium,
