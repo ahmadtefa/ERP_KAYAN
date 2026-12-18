@@ -52,8 +52,8 @@ const _user = AppUser(
 );
 
 const _rows = [
-  {'id': 'r1', 'returnNumber': 'SR-000004', 'returnDate': '2026-12-16', 'status': 'posted', 'totalAmount': '450.0000'},
-  {'id': 'r2', 'returnNumber': 'SR-000003', 'returnDate': '2026-12-14', 'status': 'draft', 'totalAmount': '120.0000'},
+  {'id': 'r1', 'invoiceNumber': 'SR-000004', 'invoiceDate': '2026-12-16', 'status': 'posted', 'totalAmount': '450.0000'},
+  {'id': 'r2', 'invoiceNumber': 'SR-000003', 'invoiceDate': '2026-12-14', 'status': 'draft', 'totalAmount': '120.0000'},
 ];
 
 Future<_Api> _pump(WidgetTester tester, {_Api? api}) async {
