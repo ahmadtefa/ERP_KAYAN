@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../app/theme/design_tokens.dart';
@@ -106,34 +104,6 @@ class RecordsTable extends StatelessWidget {
 
   static const _wideBreakpoint = 760.0;
 
-  /// The narrowest this table can be while every heading still reads on one
-  /// line and every column keeps room for a value.
-  ///
-  /// Measured from the headings themselves rather than a fixed number of
-  /// pixels per column, because "Actions" and "Unit" do not need the same
-  /// room. The screen is filled only when this fits: a table squeezed below
-  /// it would cut headings and values, so there it keeps its natural width
-  /// and scrolls sideways instead.
-  /// Room for the row's own buttons: one icon button each, never squeezed.
-  double _actionsWidth() {
-    final buttons = rows.isEmpty ? 3 : actions!(rows.first).length;
-    return math.max(120, buttons * 52 + 24);
-  }
-
-  double _narrowestWidth(BuildContext context, TextStyle? headingStyle) {
-    var total = 0.0;
-    for (final column in columns) {
-      final painter = TextPainter(
-        text: TextSpan(text: column.label, style: headingStyle),
-        maxLines: 1,
-        textDirection: Directionality.of(context),
-      )..layout();
-      total += math.max(painter.width + 48, 120);
-    }
-    if (actions != null) total += _actionsWidth();
-    return total;
-  }
-
   @override
   Widget build(BuildContext context) {
     // The available width — not the device's — decides. Inside a
@@ -154,99 +124,33 @@ class RecordsTable extends StatelessWidget {
             boundedHeight: constraints.maxHeight.isFinite,
           );
         }
-        final headingStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
-        );
-        // Fill the screen when the table fits in it; keep the natural width
-        // and the sideways scroll when it does not.
-        final narrowest = _narrowestWidth(context, headingStyle) + 32;
-        final fills = width >= narrowest;
-        final widths = fills
-            ? _columnWidths(context, headingStyle, width)
-            : null;
-        return _table(context, fills: fills, width: width, widths: widths);
+        return _table(context);
       },
     );
   }
 
-  /// The width each column gets when the table fills the screen.
-  ///
-  /// Every column's share is its own measured need, so a wide heading keeps a
-  /// wide column and a short one gives its room away. The shares add up to the
-  /// width that is actually there - the frame's bar, the margins and the
-  /// spacing are taken out first - so the table cannot overflow by a pixel.
-  List<double> _columnWidths(
-    BuildContext context,
-    TextStyle? headingStyle,
-    double width,
-  ) {
-    const spacing = 24.0;
-    const margin = 12.0;
-    final needs = <double>[];
-    for (final column in columns) {
-      final painter = TextPainter(
-        text: TextSpan(text: column.label, style: headingStyle),
-        maxLines: 1,
-        textDirection: Directionality.of(context),
-      )..layout();
-      needs.add(math.max(painter.width + 32, 90));
-    }
-    final actionsWidth = actions == null ? 0.0 : _actionsWidth();
-    final gaps = (columns.length - 1) * spacing + 2 * margin;
-    final room = width - 16 - actionsWidth - gaps;
-    final total = needs.fold<double>(0, (sum, need) => sum + need);
-    if (total <= 0 || room <= 0) return needs.map<double>((_) => 120).toList();
-    return [for (final need in needs) math.max(60, room * need / total)];
-  }
-
-  Widget _table(
-    BuildContext context, {
-    required bool fills,
-    required double width,
-    List<double>? widths,
-  }) {
+  Widget _table(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final table = DataTable(
+    return PersistentTableScroll(
+      child: DataTable(
         showCheckboxColumn: false,
-        columnSpacing: fills ? 24 : 56,
-        horizontalMargin: fills ? 12 : 24,
         headingTextStyle: theme.textTheme.labelSmall?.copyWith(
           color: scheme.onSurfaceVariant,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.4,
         ),
         columns: [
-          for (var index = 0; index < columns.length; index++)
+          for (final column in columns)
             DataColumn(
               // A heading never wraps into a tower of syllables: the
               // column takes the width its heading needs and the
               // table scrolls sideways for the rest.
-              // A heading never wraps into a tower of syllables: the column
-              // takes the width its heading needs and the table scrolls
-              // sideways for the rest. When the table fills the screen there is
-              // no scrolling to fall back on, so there the heading may wrap
-              // rather than overflow the column it was given.
-              label: Text(columns[index].label, softWrap: fills),
-              numeric: columns[index].numeric,
-              // Sharing the width between the columns is what makes the table
-              // reach the edge of the screen. It only happens when the table
-              // fits: inside an unbounded sideways scroll a flexing column
-              // collapses to nothing, which is why the measured width above
-              // decides, not a setting.
-              columnWidth: widths == null
-                  ? null
-                  : FixedColumnWidth(widths[index]),
+              label: Text(column.label, softWrap: false),
+              numeric: column.numeric,
             ),
           if (actions != null)
-            DataColumn(
-              label: Text(context.l10n.actions, softWrap: fills),
-              // The buttons keep their own width when the table fills the
-              // screen: a flexing actions column squeezed them until the row
-              // inside it overflowed.
-              columnWidth: fills ? FixedColumnWidth(_actionsWidth()) : null,
-            ),
+            DataColumn(label: Text(context.l10n.actions, softWrap: false)),
         ],
         rows: [
           for (var index = 0; index < rows.length; index++)
@@ -287,11 +191,7 @@ class RecordsTable extends StatelessWidget {
               ],
             ),
         ],
-      );
-    return PersistentTableScroll(
-      // The frame keeps room for its own bars; the table gets the rest, so the
-      // last column ends at the edge instead of under the bar.
-      child: fills ? SizedBox(width: width - 16, child: table) : table,
+      ),
     );
   }
 
