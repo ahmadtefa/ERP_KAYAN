@@ -189,14 +189,9 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
           ),
         ],
       ),
-      body: AsyncStateView<List<Json>>(
-        value: async,
-        onRetry: () => ref.invalidate(quotationsProvider),
-        isEmpty: (rows) => rows.isEmpty,
-        emptyMessage: language == 'ar'
-            ? 'لا توجد عروض أسعار بعد. اضغط «عرض سعر جديد» لتسجيل أول عرض.'
-            : 'No quotations yet. Choose "New quotation" to record the first one.',
-        data: (rows) => Column(
+        // The filters live on this line, outside the table, so a filter that
+        // returns nothing can still be cleared from the screen that applied it.
+        body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // One thin line: what a draft quotation means, and how many
@@ -250,8 +245,8 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
                   const SizedBox(width: 12),
                   Text(
                     language == 'ar'
-                        ? 'عروض الأسعار: ${rows.length}'
-                        : 'Quotations: ${rows.length}',
+                        ? 'عروض الأسعار: ${ref.watch(quotationsProvider).value?.length ?? '—'}'
+                        : 'Quotations: ${ref.watch(quotationsProvider).value?.length ?? '—'}',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -260,9 +255,16 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
               ),
             ),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: RecordsTable(
+              child: AsyncStateView<List<Json>>(
+                value: async,
+                onRetry: () => ref.invalidate(quotationsProvider),
+                isEmpty: (rows) => rows.isEmpty,
+                emptyMessage: language == 'ar'
+                    ? 'لا توجد عروض أسعار بعد. اضغط «عرض سعر جديد» لتسجيل أول عرض.'
+                    : 'No quotations yet. Choose "New quotation" to record the first one.',
+                data: (rows) => Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: RecordsTable(
                   rows: rows,
                   onTap: (row) => showQuotationDetail(context, id: text(row, 'id')),
                   columns: [
@@ -350,11 +352,11 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
                     ),
                   ],
                 ),
+                ),
               ),
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }

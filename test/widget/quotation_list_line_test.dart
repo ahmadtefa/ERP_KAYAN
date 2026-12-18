@@ -98,11 +98,14 @@ void main() {
     );
   });
 
-  testWidgets('an empty list keeps its message and drops the line',
+  testWidgets('an empty list keeps the filters reachable and counts zero',
       (tester) async {
     await _pump(tester, api: _Api(rows: const []));
 
     expect(find.textContaining('لا توجد عروض أسعار بعد'), findsOneWidget);
-    expect(find.text('عروض الأسعار: 0'), findsNothing);
+    // The filters live on the line above the table, so a filter that returns
+    // nothing can still be cleared from this screen.
+    expect(find.text('عروض الأسعار: 0'), findsOneWidget);
+    expect(find.textContaining('تاريخ عرض السعر'), findsOneWidget);
   });
 }
