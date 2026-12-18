@@ -126,21 +126,22 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
 
     return ModuleScaffold(
       title: l10n.quotations,
-      actions: [
-        if (canManage)
-          FilledButton.icon(
-            onPressed: _busy ? null : () => context.go(AppRoutes.quotationNew),
-            icon: const Icon(Icons.add),
-            label: Text(l10n.newQuotation),
-          ),
-      ],
+      denseHeader: true,
+      // The primary action and the filters share one header row, the same way
+      // the invoice list does; the search is narrower so they fit at 1366.
       trailing: Wrap(
         spacing: 8,
-        runSpacing: 8,
+        runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
+          if (canManage)
+            FilledButton.icon(
+              onPressed: _busy ? null : () => context.go(AppRoutes.quotationNew),
+              icon: const Icon(Icons.add),
+              label: Text(l10n.newQuotation),
+            ),
           SizedBox(
-            width: 240,
+            width: 200,
             child: SearchField(
               controller: _search,
               hint: l10n.searchHint,
@@ -186,26 +187,6 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
                   );
             },
           ),
-          OutlinedButton.icon(
-            onPressed: _pickRange,
-            icon: const Icon(Icons.date_range_outlined, size: 18),
-            label: Text(
-              filters.from == null || filters.to == null
-                  ? l10n.quotationDate
-                  : '${filters.from} → ${filters.to}',
-            ),
-          ),
-          if (filters.isActive)
-            TextButton.icon(
-              onPressed: () {
-                _search.clear();
-                ref
-                    .read(quotationFiltersProvider.notifier)
-                    .set(const QuotationFilters());
-              },
-              icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
-              label: Text(l10n.clear),
-            ),
         ],
       ),
       body: AsyncStateView<List<Json>>(
@@ -215,17 +196,72 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
         emptyMessage: language == 'ar'
             ? 'لا توجد عروض أسعار بعد. اضغط «عرض سعر جديد» لتسجيل أول عرض.'
             : 'No quotations yet. Choose "New quotation" to record the first one.',
-        data: (rows) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.quotationDraftHint,
-                style: Theme.of(context).textTheme.bodySmall,
+        data: (rows) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // One thin line: what a draft quotation means, and how many
+            // quotations the table holds. The hint used to take a block of its
+            // own above the table.
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              Expanded(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.quotationDraftHint,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // The date filter stays on this line with its own label and
+                  // the range it holds, so its value is readable without
+                  // hovering anything.
+                  TextButton.icon(
+                    onPressed: _pickRange,
+                    icon: const Icon(Icons.date_range_outlined, size: 18),
+                    label: Text(
+                      filters.from == null || filters.to == null
+                          ? (language == 'ar'
+                                ? '${l10n.quotationDate}: كل التواريخ'
+                                : '${l10n.quotationDate}: all dates')
+                          : '${l10n.quotationDate}: ${filters.from} → ${filters.to}',
+                    ),
+                  ),
+                  if (filters.isActive)
+                    TextButton.icon(
+                      onPressed: () {
+                        _search.clear();
+                        ref
+                            .read(quotationFiltersProvider.notifier)
+                            .set(const QuotationFilters());
+                      },
+                      icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                      label: Text(l10n.clear),
+                    ),
+                  const SizedBox(width: 12),
+                  Text(
+                    language == 'ar'
+                        ? 'عروض الأسعار: ${rows.length}'
+                        : 'Quotations: ${rows.length}',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: RecordsTable(
                   rows: rows,
                   onTap: (row) => showQuotationDetail(context, id: text(row, 'id')),
@@ -315,8 +351,8 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
