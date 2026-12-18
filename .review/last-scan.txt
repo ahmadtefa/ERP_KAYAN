@@ -1,34 +1,32 @@
-branch: instinct/simplify-items
-head: c37b66e3
-when: 2026-12-18T10:41:03Z
+branch: HEAD
+head: 2547b470
+when: 2026-12-18T12:02:12Z
 objective: 89.7
 strict: 22.4
 scan_exit: 0
 
 --- what the scan said ---
-         boilerplate duplication: 129 clusters
-  [7/7] Duplicates...
-         zones: 3065 functions excluded (non-production)
-         167 clusters, 75 suppressed (<10 LOC)
-
-  Total: 516 issues
-  → query.json updated
-
 Desloppify Scan (dart)
 
+  Plan: 20 subjective dimension(s) queued for review.
   Scan complete
   ──────────────────────────────────────────────────
-  No changes since last scan
-  Scores: overall 22.4/100  objective 89.7/100  strict 22.4/100  verified 89.7/100
+  +499 new
+  Scores: overall 22.4/100 (+22.4)  objective 89.7/100 (+89.7)  strict 22.4/100 (+22.4)  verified 89.7/100 (+89.7)
   ⚠ 20 subjective dimensions are unassessed (scored as 0). The strict score currently reflects only mechanical detectors (25% of score weight). Run `desloppify review --prepare` to assess.
+  Score guide:
+    overall  = 25% mechanical + 75% subjective (lenient — ignores wontfix)
+    objective = mechanical detectors only (no subjective review)
+    strict   = like overall, but wontfix counts against you  <-- your north star
+    verified = strict, but only credits scan-verified fixes
   Strict 22.4 (target: 85.0)
-  * 410 issues hidden (showing 10/detector). Use `desloppify show <detector>` to see all.
+  * 416 issues hidden (showing 10/detector). Use `desloppify show <detector>` to see all.
   Scorecard dimensions (matches scorecard.png):
   File health        █████████████░░  85.3%  (strict  85.3%)
   Code quality       ██████████████░  90.4%  (strict  90.4%)
   Duplication        ███████████████  97.0%  (strict  97.0%)
   Security           ███████████████  98.7%  (strict  98.7%)
-  Test health        ████████████░░░  81.4%  (strict  81.4%)
+  Test health        ████████████░░░  81.2%  (strict  81.2%)
 
   Score recipe:
     overall = 25% mechanical + 75% subjective
@@ -40,7 +38,9 @@ Desloppify Scan (dart)
       - Low elegance: -7.32 pts (score 0.0%, 9.8% of subjective pool)
       - Type safety: -7.32 pts (score 0.0%, 9.8% of subjective pool)
 
-  → ⚠ 11 security issues — review before other cleanup. Score plateaued at 22.4 for 4 scans. Abstraction fit (0.0%) is where the breakthrough is.
+  499 new issues with few resolutions — likely cascading.
+
+  → ⚠ 11 security issues — review before other cleanup. First scan complete. 499 open issues across 3 dimensions.
   Run `desloppify next` for the highest-priority item.
   Run `desloppify plan` to see the updated living plan.
   Run `desloppify status` for the full dashboard.
