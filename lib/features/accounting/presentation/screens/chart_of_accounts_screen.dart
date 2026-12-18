@@ -100,23 +100,18 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
               ),
             ),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: l10n.searchAccounts,
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  ),
-                  onChanged: (value) =>
-                      ref.read(accountSearchProvider.notifier).setQuery(value),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final search = TextField(
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: l10n.searchAccounts,
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              _TypeFilter(ref: ref),
-              const SizedBox(width: AppSpacing.md),
-              Text(
+                onChanged: (value) =>
+                    ref.read(accountSearchProvider.notifier).setQuery(value),
+              );
+              final count = Text(
                 _t(
                   context,
                   'الحسابات: ${ref.watch(accountTreeProvider).length}',
@@ -125,8 +120,34 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-              ),
-            ],
+              );
+              // A phone-width window cannot hold the search, the filter and the
+              // count side by side without overflowing, so it stacks instead.
+              if (constraints.maxWidth < 640) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    search,
+                    Row(
+                      children: [
+                        _TypeFilter(ref: ref),
+                        const Spacer(),
+                        count,
+                      ],
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: search),
+                  const SizedBox(width: AppSpacing.md),
+                  _TypeFilter(ref: ref),
+                  const SizedBox(width: AppSpacing.md),
+                  count,
+                ],
+              );
+            },
           ),
         ),
         Expanded(
