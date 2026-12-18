@@ -63,6 +63,7 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
       children: [
         PageHeader(
           title: l10n.chartOfAccounts,
+          dense: true,
           subtitle: _t(
             context,
             'كل حساب يظهر تحت أبيه. الحساب ذو الـ8 أرقام فقط يقبل القيود، وما فوقه مجاميع.',
@@ -87,18 +88,24 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
           height: 1,
           color: Theme.of(context).colorScheme.outlineVariant,
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xxl,
-            AppSpacing.md,
-            AppSpacing.xxl,
-            AppSpacing.sm,
+        // One thin line: the search, the type filter and how many accounts the
+        // chart holds after them, instead of a padded row that pushed the tree
+        // down the screen. The count is the filtered tree's own length.
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
           ),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
                   decoration: InputDecoration(
+                    isDense: true,
                     hintText: l10n.searchAccounts,
                     prefixIcon: const Icon(Icons.search_rounded, size: 18),
                   ),
@@ -108,6 +115,17 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
               ),
               const SizedBox(width: AppSpacing.md),
               _TypeFilter(ref: ref),
+              const SizedBox(width: AppSpacing.md),
+              Text(
+                _t(
+                  context,
+                  'الحسابات: ${ref.watch(accountTreeProvider).length}',
+                  'Accounts: ${ref.watch(accountTreeProvider).length}',
+                ),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
         ),
