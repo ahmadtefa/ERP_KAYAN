@@ -101,6 +101,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
     return ModuleScaffold(
       title: l10n.backupTitle,
+      denseHeader: true,
       trailing: IconButton(
         tooltip: l10n.retry,
         icon: const Icon(Icons.refresh),
@@ -115,7 +116,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         },
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        // Three sections in one page: the gaps between them are tightened so
+        // the restore steps are closer to the copy button they belong to.
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
         children: [
           // Section one: one company's books, as a JSON file. This is the
           // backup an accountant takes, and the only one that cannot touch
@@ -127,12 +130,12 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 : 'Section one: back up and restore company data (JSON)',
             subtitle: l10n.takeBackupHint,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           _TakingCopy(summary: summary, onDownload: _download),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           if (showDemo) ...[
             _DemoBackupSection(onDownload: _downloadDemo),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
           ],
           _Restoring(
             file: _file,
@@ -144,9 +147,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             onInspect: _inspect,
             onRestore: _restore,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           const AutoBackupSection(),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           // Section two: the whole installation. It carries its own heading
           // and warning, because it is the one operation that can replace
           // every company at once.
