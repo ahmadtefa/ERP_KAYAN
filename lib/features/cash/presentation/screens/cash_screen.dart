@@ -591,6 +591,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
     final l10n = context.l10n;
     return ModuleScaffold(
       title: l10n.cashAndBanks,
+      denseHeader: true,
       trailing: IconButton(
         tooltip: l10n.refresh,
         onPressed: _busy || _refreshing ? null : _refreshAll,
@@ -618,6 +619,45 @@ class _CashScreenState extends ConsumerState<CashScreen>
               controller: _tabs,
               children: [_accountsTab(), _vouchersTab(), _transfersTab()],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The one thin line above each tab's list: what the tab holds on one side,
+  /// its own buttons on the other.
+  ///
+  /// The count is the rows the screen is holding. These three lists are read
+  /// whole rather than paged, so the count is the list - no number is guessed
+  /// and no extra request is made for it.
+  Widget _strip({
+    required String label,
+    required int count,
+    required List<Widget> actions,
+  }) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
+      child: Row(
+        children: [
+          Text(
+            '$label: $count',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const Spacer(),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: actions,
           ),
         ],
       ),
@@ -652,25 +692,18 @@ class _CashScreenState extends ConsumerState<CashScreen>
           ),
         if (balances.isLoading && accounts.hasValue)
           const LinearProgressIndicator(minHeight: 2),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.end,
-              children: [
-                const ListExportActions(list: 'cash-accounts'),
-                if (_can('cash.accounts.manage'))
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _newAccount,
-                    icon: const Icon(Icons.add),
-                    label: Text(l10n.newCashAccount),
-                  ),
-              ],
-            ),
-          ),
+        _strip(
+          label: isArabic ? 'الخزائن والبنوك' : 'Boxes and banks',
+          count: accounts.asData?.value.length ?? 0,
+          actions: [
+            const ListExportActions(list: 'cash-accounts'),
+            if (_can('cash.accounts.manage'))
+              FilledButton.icon(
+                onPressed: _busy ? null : _newAccount,
+                icon: const Icon(Icons.add),
+                label: Text(l10n.newCashAccount),
+              ),
+          ],
         ),
         Expanded(
           child: AsyncStateView<List<Json>>(
@@ -769,25 +802,18 @@ class _CashScreenState extends ConsumerState<CashScreen>
 
     return Column(
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.end,
-              children: [
-                const ListExportActions(list: 'cash-vouchers'),
-                if (_can('cash.vouchers.create'))
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _newVoucher,
-                    icon: const Icon(Icons.add),
-                    label: Text(l10n.newVoucher),
-                  ),
-              ],
-            ),
-          ),
+        _strip(
+          label: isArabic ? 'السندات' : 'Vouchers',
+          count: vouchers.asData?.value.length ?? 0,
+          actions: [
+            const ListExportActions(list: 'cash-vouchers'),
+            if (_can('cash.vouchers.create'))
+              FilledButton.icon(
+                onPressed: _busy ? null : _newVoucher,
+                icon: const Icon(Icons.add),
+                label: Text(l10n.newVoucher),
+              ),
+          ],
         ),
         Expanded(
           child: AsyncStateView<List<Json>>(
@@ -937,25 +963,18 @@ class _CashScreenState extends ConsumerState<CashScreen>
 
     return Column(
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.end,
-              children: [
-                const ListExportActions(list: 'cash-transfers'),
-                if (_can('cash.vouchers.create'))
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _newTransfer,
-                    icon: const Icon(Icons.swap_horiz),
-                    label: Text(l10n.newTransfer),
-                  ),
-              ],
-            ),
-          ),
+        _strip(
+          label: isArabic ? 'التحويلات' : 'Transfers',
+          count: transfers.asData?.value.length ?? 0,
+          actions: [
+            const ListExportActions(list: 'cash-transfers'),
+            if (_can('cash.vouchers.create'))
+              FilledButton.icon(
+                onPressed: _busy ? null : _newTransfer,
+                icon: const Icon(Icons.swap_horiz),
+                label: Text(l10n.newTransfer),
+              ),
+          ],
         ),
         Expanded(
           child: AsyncStateView<List<Json>>(
