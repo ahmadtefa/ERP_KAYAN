@@ -197,8 +197,12 @@ class _JournalEntriesScreenState extends ConsumerState<JournalEntriesScreen> {
     final user = ref.watch(currentUserProvider);
     bool can(String permission) => user?.can(permission) ?? false;
 
+    final shownRows = async.value?.length;
+    final totalRows = ref.read(journalEntriesProvider.notifier).total;
+
     return ModuleScaffold(
       title: l10n.journalEntries,
+      denseHeader: true,
       actions: const [ListExportActions(list: 'journal-entries')],
       trailing: Wrap(
         spacing: 8,
@@ -210,6 +214,22 @@ class _JournalEntriesScreenState extends ConsumerState<JournalEntriesScreen> {
                 ? null
                 : () => ref.read(journalEntriesProvider.notifier).reload(),
             icon: const Icon(Icons.refresh),
+          ),
+          // How many entries the table holds, in the header it belongs to
+          // rather than on a line of its own.
+          Text(
+            totalRows == null
+                ? _label(
+                    'القيود: ${shownRows ?? '—'}',
+                    'Entries: ${shownRows ?? '—'}',
+                  )
+                : _label(
+                    'المعروض: ${shownRows ?? '—'} · الإجمالي: $totalRows',
+                    'Shown: ${shownRows ?? '—'} · Total: $totalRows',
+                  ),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           if (can('accounting.journal.create'))
             FilledButton.icon(
