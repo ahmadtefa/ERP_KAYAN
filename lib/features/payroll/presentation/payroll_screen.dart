@@ -181,6 +181,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
     return ModuleScaffold(
       title: _arabic ? 'الرواتب وشؤون العاملين' : 'Payroll and HR',
       eyebrow: _arabic ? 'الموارد البشرية' : 'Human resources',
+      denseHeader: true,
       trailing: Wrap(
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -261,11 +262,21 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
             )
           : Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                // The section chips are a switch, not a title: they take one
+                // thin line so the month's figures start higher up.
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                  ),
                   child: Wrap(
                     spacing: 8,
-                    runSpacing: 8,
+                    runSpacing: 4,
                     children: [
                       for (final v in views.entries)
                         ChoiceChip(
