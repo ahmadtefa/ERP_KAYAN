@@ -298,15 +298,25 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
     final isSales = widget.kind.isSales;
     final user = ref.watch(currentUserProvider);
 
+    final shownRows = async.value == null ? null : _filter(async.value!).length;
+    final totalRows = ref.read(provider.notifier).total;
+
     return ModuleScaffold(
       title: isSales ? l10n.salesInvoices : l10n.purchaseInvoices,
+      denseHeader: true,
       actions: [
         ListExportActions(
           list: isSales ? 'sales-invoices' : 'purchase-invoices',
           filters: {'status': ?(_status.isEmpty ? null : _status)},
         ),
       ],
-      trailing: Row(
+      // A Wrap, not a Row: the header has a filter, a refresh, the count and
+      // the new-invoice button to hold, and at 1366 they need to reflow rather
+      // than overflow when the title takes its share.
+      trailing: Wrap(
+        spacing: 10,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           DropdownButton<String>(
             value: _status,
@@ -321,7 +331,6 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
               ref.read(provider.notifier).applyFilters({'status': ?(_status.isEmpty ? null : _status)});
             },
           ),
-          const SizedBox(width: 12),
           IconButton(
             tooltip: l10n.refresh,
             onPressed: _busy || async.isLoading
@@ -329,7 +338,23 @@ class _InvoiceListScreenState extends ConsumerState<InvoiceListScreen> {
                 : () => ref.read(provider.notifier).reload(),
             icon: const Icon(Icons.refresh),
           ),
-          const SizedBox(width: 8),
+          // How many invoices the table holds, in the header it belongs to
+          // rather than on a line of its own: the list is read whole, so its
+          // length is the total.
+          Text(
+            totalRows == null
+                ? _t(
+                    'الفواتير: ${shownRows ?? '—'}',
+                    'Invoices: ${shownRows ?? '—'}',
+                  )
+                : _t(
+                    'المعروض: ${shownRows ?? '—'} · الإجمالي: $totalRows',
+                    'Shown: ${shownRows ?? '—'} · Total: $totalRows',
+                  ),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
           if (user?.can(isSales ? 'sales.invoices.create' : 'purchases.invoices.create') == true)
             FilledButton.icon(
               onPressed: _busy ? null : _openEditor,
