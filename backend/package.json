@@ -69,7 +69,7 @@
     "deepmerge-ts": "^8.0.2",
     "argparse": "2.0.1",
     "multer": "^2.5.0",
-    "effect": "3.22.1",
+    "effect": "^3.22.6",
     "archiver-utils": {
       "glob": "14.0.6"
     },
@@ -79,7 +79,8 @@
     "rimraf": {
       "glob": "14.0.6"
     },
-    "unzipper": "^0.12.5"
+    "unzipper": "^0.12.5",
+    "semver": "^7.8.6"
   },
   "allowScripts": {
     "@prisma/client@6.19.3": true,
