@@ -18,9 +18,12 @@ void main() {
     }
   });
 
-  test('labels follow the language and an unknown table never shows blank', () {
+  test('labels follow the language and an unknown table reads as other records', () {
     expect(backupRecordLabel('salesInvoice', arabic: true), 'فواتير المبيعات');
     expect(backupRecordLabel('salesInvoice', arabic: false), 'sales invoices');
-    expect(backupRecordLabel('someNewTable', arabic: true), 'some new table');
+    // An unknown table is never shown as its own name: a Latin key on an Arabic
+    // screen tells the person nothing about what is in their backup.
+    expect(backupRecordLabel('someNewTable', arabic: true), 'بيانات أخرى في النسخة');
+    expect(backupRecordLabel('someNewTable', arabic: false), 'other records');
   });
 }
