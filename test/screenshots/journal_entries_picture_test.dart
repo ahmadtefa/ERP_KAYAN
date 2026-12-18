@@ -43,11 +43,11 @@ class _Api extends ApiClient {
   }) async => const {};
 
   static const _rows = [
-    {'id': 'j1', 'entryNumber': 'JV-000017', 'entryDate': '2026-12-16', 'description': 'تحصيل من مؤسسة النور', 'debit': '12,480.0000', 'credit': '12,480.0000', 'status': 'posted'},
-    {'id': 'j2', 'entryNumber': 'JV-000016', 'entryDate': '2026-12-15', 'description': 'شراء بضاعة من مورد الأمل', 'debit': '9,300.0000', 'credit': '9,300.0000', 'status': 'posted'},
-    {'id': 'j3', 'entryNumber': 'JV-000015', 'entryDate': '2026-12-14', 'description': 'مصروف كهرباء المخزن', 'debit': '740.0000', 'credit': '740.0000', 'status': 'posted'},
-    {'id': 'j4', 'entryNumber': 'JV-000014', 'entryDate': '2026-12-13', 'description': 'مرتبات شهر نوفمبر', 'debit': '48,000.0000', 'credit': '48,000.0000', 'status': 'posted'},
-    {'id': 'j5', 'entryNumber': 'JV-000013', 'entryDate': '2026-12-12', 'description': 'قيد تسوية مخزون', 'debit': '1,200.0000', 'credit': '1,200.0000', 'status': 'draft'},
+    {'id': 'j1', 'entryNumber': 'JV-000017', 'entryDate': '2026-12-16', 'description': 'تحصيل من مؤسسة النور', 'totalDebit': '12,480.0000', 'totalCredit': '12,480.0000', 'status': 'posted'},
+    {'id': 'j2', 'entryNumber': 'JV-000016', 'entryDate': '2026-12-15', 'description': 'شراء بضاعة من مورد الأمل', 'totalDebit': '9,300.0000', 'totalCredit': '9,300.0000', 'status': 'posted'},
+    {'id': 'j3', 'entryNumber': 'JV-000015', 'entryDate': '2026-12-14', 'description': 'مصروف كهرباء المخزن', 'totalDebit': '740.0000', 'totalCredit': '740.0000', 'status': 'posted'},
+    {'id': 'j4', 'entryNumber': 'JV-000014', 'entryDate': '2026-12-13', 'description': 'مرتبات شهر نوفمبر', 'totalDebit': '48,000.0000', 'totalCredit': '48,000.0000', 'status': 'posted'},
+    {'id': 'j5', 'entryNumber': 'JV-000013', 'entryDate': '2026-12-12', 'description': 'قيد تسوية مخزون', 'totalDebit': '1,200.0000', 'totalCredit': '1,200.0000', 'status': 'draft'},
   ];
 }
 

@@ -363,16 +363,19 @@ class _Totals extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     // Summed as decimal strings so the total matches the ledger exactly.
-    var quantity = BigInt.zero;
     var value = BigInt.zero;
+    // Quantities are summed per unit, never across units: a gram and a litre
+    // do not add up, and a single total over both would be a number that means
+    // nothing. The value is money, so it sums as one figure.
+    final byUnit = <String, BigInt>{};
     for (final row in rows) {
-      quantity += _scaled(asString(row['quantity']));
+      final unit = text(row, 'unit');
+      byUnit[unit] = (byUnit[unit] ?? BigInt.zero) + _scaled(asString(row['quantity']));
       value += _scaled(asString(row['value']));
     }
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    // One thin line between the header and the table: how many items are on it
-    // and what they add up to. The sums are decimal strings, so the total is
-    // the ledger's own number rather than a float's approximation.
+    // One thin line between the header and the table: how many items are on it,
+    // what they add up to per unit, and what they are worth.
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
@@ -381,7 +384,10 @@ class _Totals extends StatelessWidget {
           bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
         ),
       ),
-      child: Row(
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
             arabic ? 'الأصناف: ${rows.length}' : 'Items: ${rows.length}',
@@ -389,18 +395,17 @@ class _Totals extends StatelessWidget {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(width: 16),
-          Text(
-            '${l10n.totalQuantity}: ${_show(quantity, scale)}',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          if (canReadCost) ...[
-            const SizedBox(width: 24),
+          for (final entry in byUnit.entries)
+            Text(
+              '${l10n.totalQuantity} (${entry.key.isEmpty ? '—' : entry.key}): '
+              '${_show(entry.value, scale)}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          if (canReadCost)
             Text(
               '${l10n.totalValue}: ${rows.every((row) => RegExp(r'^-?\d+(?:\.\d{1,4})?$').hasMatch(asString(row['value']) ?? '')) ? _show(value, scale) : '—'}',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
-          ],
         ],
       ),
     );

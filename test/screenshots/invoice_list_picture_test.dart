@@ -46,12 +46,12 @@ class _Api extends ApiClient {
   }) async => const {};
 
   static const _rows = [
-    {'id': 'i1', 'invoiceNumber': 'SI-000041', 'invoiceDate': '2026-12-16', 'status': 'posted', 'totalAmount': '12,480.0000', 'party': {'nameAr': 'مؤسسة النور', 'nameEn': 'Al Nour'}},
-    {'id': 'i2', 'invoiceNumber': 'SI-000040', 'invoiceDate': '2026-12-15', 'status': 'posted', 'totalAmount': '3,150.0000', 'party': {'nameAr': 'ورشة الأمل', 'nameEn': 'Al Amal'}},
-    {'id': 'i3', 'invoiceNumber': 'SI-000039', 'invoiceDate': '2026-12-14', 'status': 'draft', 'totalAmount': '740.0000', 'party': {'nameAr': 'مؤسسة النور', 'nameEn': 'Al Nour'}},
-    {'id': 'i4', 'invoiceNumber': 'SI-000038', 'invoiceDate': '2026-12-13', 'status': 'posted', 'totalAmount': '22,900.0000', 'party': {'nameAr': 'شركة الدلتا', 'nameEn': 'Delta Co'}},
-    {'id': 'i5', 'invoiceNumber': 'SI-000037', 'invoiceDate': '2026-12-12', 'status': 'reversed', 'totalAmount': '1,200.0000', 'party': {'nameAr': 'ورشة الأمل', 'nameEn': 'Al Amal'}},
-    {'id': 'i6', 'invoiceNumber': 'SI-000036', 'invoiceDate': '2026-12-11', 'status': 'posted', 'totalAmount': '6,410.0000', 'party': {'nameAr': 'مؤسسة النور', 'nameEn': 'Al Nour'}},
+    {'id': 'i1', 'invoiceNumber': 'SI-000041', 'invoiceDate': '2026-12-16', 'status': 'posted', 'totalAmount': '12,480.0000', 'customer': {'nameAr': 'مؤسسة النور', 'nameEn': 'Al Nour'}},
+    {'id': 'i2', 'invoiceNumber': 'SI-000040', 'invoiceDate': '2026-12-15', 'status': 'posted', 'totalAmount': '3,150.0000', 'customer': {'nameAr': 'ورشة الأمل', 'nameEn': 'Al Amal'}},
+    {'id': 'i3', 'invoiceNumber': 'SI-000039', 'invoiceDate': '2026-12-14', 'status': 'draft', 'totalAmount': '740.0000', 'customer': {'nameAr': 'مؤسسة النور', 'nameEn': 'Al Nour'}},
+    {'id': 'i4', 'invoiceNumber': 'SI-000038', 'invoiceDate': '2026-12-13', 'status': 'posted', 'totalAmount': '22,900.0000', 'customer': {'nameAr': 'شركة الدلتا', 'nameEn': 'Delta Co'}},
+    {'id': 'i5', 'invoiceNumber': 'SI-000037', 'invoiceDate': '2026-12-12', 'status': 'reversed', 'totalAmount': '1,200.0000', 'customer': {'nameAr': 'ورشة الأمل', 'nameEn': 'Al Amal'}},
+    {'id': 'i6', 'invoiceNumber': 'SI-000036', 'invoiceDate': '2026-12-11', 'status': 'posted', 'totalAmount': '6,410.0000', 'customer': {'nameAr': 'مؤسسة النور', 'nameEn': 'Al Nour'}},
   ];
 }
 

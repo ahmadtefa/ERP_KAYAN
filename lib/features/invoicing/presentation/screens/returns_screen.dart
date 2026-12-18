@@ -227,9 +227,18 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
         ) ??
         false;
 
+    final shownRows = async.value == null ? null : _filter(async.value!).length;
+    final totalRows = ref.read(provider.notifier).total;
+
     return ModuleScaffold(
       title: isSales ? l10n.salesReturns : l10n.purchaseReturns,
-      trailing: Row(
+      denseHeader: true,
+      // A Wrap, not a Row: the filter, the refresh, the count and the new-return
+      // button have to reflow at 1366 rather than overflow.
+      trailing: Wrap(
+        spacing: 10,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           DropdownButton<String>(
             value: _status,
@@ -241,7 +250,6 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
             ],
             onChanged: (value) => setState(() => _status = value ?? ''),
           ),
-          const SizedBox(width: 12),
           IconButton(
             tooltip: l10n.refresh,
             onPressed: _busy || async.isLoading
@@ -249,7 +257,16 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
                 : () => ref.read(provider.notifier).reload(),
             icon: const Icon(Icons.refresh),
           ),
-          const SizedBox(width: 8),
+          Text(
+            // The list is read whole, so its length is the total; when the
+            // server reports a total too, the line says both.
+            totalRows == null
+                ? 'المرتجعات: ${shownRows ?? '—'}'
+                : 'المعروض: ${shownRows ?? '—'} · الإجمالي: $totalRows',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
           FilledButton.icon(
             onPressed: _busy || !canCreate ? null : _createReturn,
             icon: const Icon(Icons.add),

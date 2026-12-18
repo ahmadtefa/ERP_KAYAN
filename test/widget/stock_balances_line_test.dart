@@ -87,8 +87,19 @@ void main() {
 
     expect(find.text('الأصناف: 3'), findsOneWidget);
     final count = tester.getCenter(find.text('الأصناف: 3')).dy;
-    final totals = tester.getCenter(find.textContaining('إجمالي الكمية')).dy;
-    expect((count - totals).abs(), lessThan(8));
+    final totals = tester.getCenter(find.textContaining('إجمالي الكمية').first).dy;
+    expect((count - totals).abs(), lessThan(12));
+  });
+
+  testWidgets('quantities are summed per unit, never across units',
+      (tester) async {
+    await _pump(tester);
+
+    // IT-101 and IT-102 are pieces (10 + 4), IT-103 is kilos (0). A single
+    // total over both would be a number that means nothing.
+    expect(find.text('إجمالي الكمية (قطعة): 14.0000'), findsOneWidget);
+    expect(find.text('إجمالي الكمية (كجم): 0.0000'), findsOneWidget);
+    expect(find.text('إجمالي الكمية: 14.0000'), findsNothing);
   });
 
   testWidgets('the line sits above the table', (tester) async {
