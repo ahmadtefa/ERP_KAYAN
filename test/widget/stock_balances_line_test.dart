@@ -122,12 +122,14 @@ void main() {
     expect(find.text('IT-101'), findsNothing);
   });
 
-  testWidgets('an empty balance says what to do next', (tester) async {
+  testWidgets('an empty balance keeps the line and says what to do next',
+      (tester) async {
     await _pump(tester, api: _Api(rows: const []));
 
-    // An empty balance replaces the table, so the line goes with it rather
-    // than standing over nothing.
+    // The line lives above the table, not inside it: an empty result must not
+    // take away the control that would let you search or refresh.
     expect(find.textContaining('لا يوجد رصيد لعرضه'), findsOneWidget);
-    expect(find.text('الأصناف: 0'), findsNothing);
+    expect(find.text('الأصناف: 0'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
   });
 }

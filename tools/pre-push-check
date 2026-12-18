@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# What this branch looks like right before it is pushed.
+#
+# Runs the static review pass over the whole tree and writes the result to
+# .review/last-scan.txt, which is committed with the branch so the numbers in
+# a push report can be checked against the tree they describe.
+#
+# The score never blocks a push by itself. It is recorded so that a drop has to
+# be explained, and a drop caused by new code (rather than by files being split
+# or moved) is fixed before pushing.
+#
+# Usage:
+#   tools/pre-push-check            scan and write the report
+#   tools/pre-push-check --quiet    same, print one line only
+#
+# The reviewer is found through $DESLOPPIFY_CLI, then PATH. When it is not
+# installed the script says so and exits non-zero: a missing reviewer must not
+# look like a clean scan.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="$ROOT/.review/last-scan.txt"
+STATE="${DESLOPPIFY_STATE:-$ROOT/.review/state.json}"
+QUIET=0
+REVIEW=1
+for arg in "$@"; do
+  case "$arg" in
+    --quiet) QUIET=1 ;;
+    --no-review) REVIEW=0 ;;
+  esac
+done
+
+CLI="${DESLOPPIFY_CLI:-$(command -v desloppify || true)}"
+if [ -z "$CLI" ] || [ ! -x "$CLI" ]; then
+  echo "pre-push-check: the static reviewer is not installed (set DESLOPPIFY_CLI or put desloppify on PATH)." >&2
+  exit 2
+fi
+
+mkdir -p "$ROOT/.review"
+BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+HEAD_SHA="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+WHEN="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+scan_log="$(mktemp)"
+"$CLI" scan --path "$ROOT" --profile objective --state "$STATE" >"$scan_log" 2>&1
+scan_status=$?
+
+json="$("$CLI" status --state "$STATE" --json 2>/dev/null)"
+objective="$(printf '%s' "$json" | sed -n 's/.*"objective_score": *\([0-9.]*\).*/\1/p' | head -1)"
+strict="$(printf '%s' "$json" | sed -n 's/.*"strict_score": *\([0-9.]*\).*/\1/p' | head -1)"
+[ -z "$objective" ] && objective="unknown"
+[ -z "$strict" ] && strict="unknown"
+
+{
+  echo "branch: $BRANCH"
+  echo "head: $HEAD_SHA"
+  echo "when: $WHEN"
+  echo "objective: $objective"
+  echo "strict: $strict"
+  echo "scan_exit: $scan_status"
+  echo
+  echo "--- what the scan said ---"
+  tail -40 "$scan_log"
+} >"$OUT"
+rm -f "$scan_log"
+
+# The written review of what this push actually changes. A static score cannot
+# say what could break or how to undo it, so the reviewer is asked for exactly
+# those three things about the diff against the branch this one is built on.
+if [ "$REVIEW" -eq 1 ]; then
+  BASE="${PRE_PUSH_BASE:-origin/instinct/kayan-integration}"
+  git -C "$ROOT" rev-parse --verify -q "$BASE" >/dev/null || BASE="origin/main"
+  if git -C "$ROOT" rev-parse --verify -q "$BASE" >/dev/null; then
+    diffstat="$(git -C "$ROOT" diff --stat "$BASE...HEAD" 2>/dev/null)"
+    difftext="$(git -C "$ROOT" diff "$BASE...HEAD" 2>/dev/null | head -c 12000)"
+    prompt="You are reviewing a change to a Flutter + NestJS ERP before it is pushed.\n\nAnswer in exactly three short sections, no praise, no summary of the tool:\n1. WHAT CHANGED: one line per area, concrete.\n2. WHAT COULD BREAK: the single most dangerous thing in this diff and the concrete scenario in which it breaks.\n3. HOW TO REVERT: the git command, and anything a revert would not undo.\n\nCommit messages:\n$(git -C "$ROOT" log --oneline "$BASE..HEAD" | head -30)\n\nDiffstat:\n$diffstat\n\nDiff (may be truncated):\n$difftext"
+    review="$(timeout 180 npx -y opencode-ai@latest run "$prompt" 2>/dev/null | sed -e 's/\x1b\[[0-9;]*m//g')"
+    {
+      echo
+      echo "--- written review of $BASE...HEAD ---"
+      if [ -n "$review" ]; then
+        printf '%s\n' "$review"
+      else
+        echo "the reviewer produced nothing on this machine; the diff review is missing for this push"
+      fi
+      echo
+      echo "revert: git revert --no-commit $BASE..HEAD   (or: git reset --hard $BASE on an unpushed branch)"
+    } >>"$OUT"
+  fi
+fi
+
+if [ "$QUIET" -eq 1 ]; then
+  echo "objective $objective · strict $strict (written to .review/last-scan.txt)"
+else
+  echo "branch $BRANCH at $HEAD_SHA"
+  echo "objective $objective · strict $strict"
+  echo "written to .review/last-scan.txt"
+fi
+exit "$scan_status"

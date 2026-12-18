@@ -1,0 +1,48 @@
+branch: instinct/simplify-items
+head: c37b66e3
+when: 2026-12-18T10:41:03Z
+objective: 89.7
+strict: 22.4
+scan_exit: 0
+
+--- what the scan said ---
+         boilerplate duplication: 129 clusters
+  [7/7] Duplicates...
+         zones: 3065 functions excluded (non-production)
+         167 clusters, 75 suppressed (<10 LOC)
+
+  Total: 516 issues
+  → query.json updated
+
+Desloppify Scan (dart)
+
+  Scan complete
+  ──────────────────────────────────────────────────
+  No changes since last scan
+  Scores: overall 22.4/100  objective 89.7/100  strict 22.4/100  verified 89.7/100
+  ⚠ 20 subjective dimensions are unassessed (scored as 0). The strict score currently reflects only mechanical detectors (25% of score weight). Run `desloppify review --prepare` to assess.
+  Strict 22.4 (target: 85.0)
+  * 410 issues hidden (showing 10/detector). Use `desloppify show <detector>` to see all.
+  Scorecard dimensions (matches scorecard.png):
+  File health        █████████████░░  85.3%  (strict  85.3%)
+  Code quality       ██████████████░  90.4%  (strict  90.4%)
+  Duplication        ███████████████  97.0%  (strict  97.0%)
+  Security           ███████████████  98.7%  (strict  98.7%)
+  Test health        ████████████░░░  81.4%  (strict  81.4%)
+
+  Score recipe:
+    overall = 25% mechanical + 75% subjective
+    Pool averages: mechanical 89.7% · subjective 0.0%
+    Biggest weighted drags:
+      - High elegance: -13.41 pts (score 0.0%, 17.9% of subjective pool)
+      - Mid elegance: -13.41 pts (score 0.0%, 17.9% of subjective pool)
+      - Contracts: -7.32 pts (score 0.0%, 9.8% of subjective pool)
+      - Low elegance: -7.32 pts (score 0.0%, 9.8% of subjective pool)
+      - Type safety: -7.32 pts (score 0.0%, 9.8% of subjective pool)
+
+  → ⚠ 11 security issues — review before other cleanup. Score plateaued at 22.4 for 4 scans. Abstraction fit (0.0%) is where the breakthrough is.
+  Run `desloppify next` for the highest-priority item.
+  Run `desloppify plan` to see the updated living plan.
+  Run `desloppify status` for the full dashboard.
+
+  ⚠ Could not generate scorecard badge: No module named 'PIL'
