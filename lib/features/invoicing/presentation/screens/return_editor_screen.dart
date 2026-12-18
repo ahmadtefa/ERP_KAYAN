@@ -320,6 +320,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
           if (context.canPop()) { context.pop(); } else { context.go(widget.kind.returnsRoute); }
         }),
       title: widget.kind.isSales ? l10n.newSalesReturn : l10n.newPurchaseReturn,
+      denseHeader: true,
       body: invoices.when(
         loading: () => const LoadingView(),
         error: (error, _) => ErrorView(
@@ -337,7 +338,9 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
             );
           }
           return ListView(
-            padding: const EdgeInsets.all(20),
+            // A return is a form you fill in one sitting, so the room goes to the
+            // lines being counted rather than to the margins around them.
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             children: [
               DropdownButtonFormField<String>(
                 initialValue: _invoiceId,
@@ -363,7 +366,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
                 const SizedBox(height: 14),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(12),
                     child: Wrap(
                       spacing: 20,
                       runSpacing: 12,
@@ -485,9 +488,9 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
     final code = text(line.source, 'itemCode');
     return Card(
       key: line.key,
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 6),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: Row(
           children: [
             const Icon(Icons.inventory_2_outlined),
