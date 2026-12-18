@@ -129,6 +129,10 @@ class _StockVouchersScreenState extends ConsumerState<StockVouchersScreen> {
   final _search = TextEditingController();
   String _query = '';
   late Future<Json> _future;
+  /// What the last read returned, so the line above the list can say it without
+  /// the list having to be rebuilt first.
+  int? _shown;
+  int? _total;
   @override
   void initState() {
     super.initState();
@@ -144,7 +148,7 @@ class _StockVouchersScreenState extends ConsumerState<StockVouchersScreen> {
   Future<Json> _load() async {
     final branchId = ref.read(currentUserProvider)?.branchId;
     if (branchId == null) throw StateError('No user branch');
-    return ref
+    final data = await ref
         .read(apiClientProvider)
         .getObject(
           _base,
@@ -156,7 +160,20 @@ class _StockVouchersScreenState extends ConsumerState<StockVouchersScreen> {
             if (_query.isNotEmpty) 'q': _query,
           },
         );
+    _shown = _voucherRows(data).length;
+    _total = (data['total'] as num?)?.toInt() ?? 0;
+    // The line above the list prints these two, and it lives outside the
+    // FutureBuilder, so it has to be told the read came back.
+    if (mounted) setState(() {});
+    return data;
   }
+
+  /// The rows this list shows: the page the server returned, with anything that
+  /// is not a stock voucher dropped. One definition, used by the list and by the
+  /// count on the line above it, so the two can never disagree.
+  static List<Json> _voucherRows(Json data) => listOf(data['items'])
+      .where((row) => text(row, 'voucherKind').isNotEmpty)
+      .toList();
 
   void _refresh() => setState(() {
     _future = _load();
@@ -213,67 +230,138 @@ class _StockVouchersScreenState extends ConsumerState<StockVouchersScreen> {
       ),
       body: Column(
         children: [
-          Wrap(
-            spacing: 8,
-            children: [
-              if (canPrepare)
-                FilledButton(
-                  onPressed: () => _create('RECEIPT'),
-                  child: Text(_label(context, 'إذن إضافة', 'New receipt')),
+          // One thin line above the list: what you can do with a voucher on one
+          // side, the search and what the read returned on the other. It used to
+          // be two stacked rows that pushed the list down the screen.
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
                 ),
-              if (canIssue)
-                FilledButton(
-                  onPressed: () => _create('ISSUE'),
-                  child: Text(_label(context, 'إذن صرف', 'New issue')),
-                ),
-              if (canPrepare && !canAssignCostCenter)
-                Text(
-                  _label(
-                    context,
-                    'يلزم صلاحية قراءة مراكز التكلفة لإنشاء إذن صرف',
-                    'Cost-centre read permission is required to issue stock',
-                  ),
-                ),
-              if (canCreate && !canPrepare)
-                Text(
-                  _label(
-                    context,
-                    'يلزم صلاحية قراءة الأصناف والمخازن لإنشاء إذن',
-                    'Item and warehouse read permissions are required to create a voucher',
-                  ),
-                ),
-              IconButton(
-                onPressed: _refresh,
-                icon: const Icon(Icons.refresh),
-                tooltip: _label(context, 'تحديث', 'Refresh'),
               ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    maxLength: 120,
-                    onSubmitted: (_) => _submitSearch(),
-                    decoration: InputDecoration(
-                      labelText: _label(
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final actions = <Widget>[
+                  if (canPrepare)
+                    FilledButton(
+                      onPressed: () => _create('RECEIPT'),
+                      child: Text(_label(context, 'إذن إضافة', 'New receipt')),
+                    ),
+                  if (canIssue)
+                    FilledButton(
+                      onPressed: () => _create('ISSUE'),
+                      child: Text(_label(context, 'إذن صرف', 'New issue')),
+                    ),
+                  IconButton(
+                    onPressed: _refresh,
+                    icon: const Icon(Icons.refresh),
+                    tooltip: _label(context, 'تحديث', 'Refresh'),
+                  ),
+                  if (canPrepare && !canAssignCostCenter)
+                    Text(
+                      _label(
                         context,
-                        'البحث بالرقم أو الجهة أو السبب',
-                        'Search by number, counterparty or reason',
+                        'يلزم صلاحية قراءة مراكز التكلفة لإنشاء إذن صرف',
+                        'Cost-centre read permission is required to issue stock',
                       ),
-                      counterText: '',
+                    ),
+                  if (canCreate && !canPrepare)
+                    Text(
+                      _label(
+                        context,
+                        'يلزم صلاحية قراءة الأصناف والمخازن لإنشاء إذن',
+                        'Item and warehouse read permissions are required to create a voucher',
+                      ),
+                    ),
+                ];
+                final search = <Widget>[
+                  SizedBox(
+                    width: 320,
+                    child: TextField(
+                      controller: _search,
+                      maxLength: 120,
+                      onSubmitted: (_) => _submitSearch(),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: _label(
+                          context,
+                          'البحث بالرقم أو الجهة أو السبب',
+                          'Search by number, counterparty or reason',
+                        ),
+                        counterText: '',
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: _label(context, 'بحث', 'Search'),
-                  onPressed: _submitSearch,
-                  icon: const Icon(Icons.search),
-                ),
-              ],
+                  IconButton(
+                    tooltip: _label(context, 'بحث', 'Search'),
+                    onPressed: _submitSearch,
+                    icon: const Icon(Icons.search),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _label(
+                            context,
+                            'المعروض: ${_shown ?? '—'}',
+                            'Shown: ${_shown ?? '—'}',
+                          ),
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          _label(
+                            context,
+                            'الإجمالي: ${_total ?? '—'}',
+                            'Total: ${_total ?? '—'}',
+                          ),
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ];
+                // A desk screen gets the buttons at one end and the search and
+                // the counts at the other. A narrow one reflows instead of
+                // squeezing the search box.
+                if (constraints.maxWidth >= 1000) {
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: actions,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ...search,
+                    ],
+                  );
+                }
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [...actions, ...search],
+                );
+              },
             ),
           ),
           Expanded(
@@ -293,9 +381,7 @@ class _StockVouchersScreenState extends ConsumerState<StockVouchersScreen> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final data = snapshot.data!;
-                final rows = listOf(data['items'])
-                    .where((row) => text(row, 'voucherKind').isNotEmpty)
-                    .toList();
+                final rows = _voucherRows(data);
                 final total = (data['total'] as num?)?.toInt() ?? 0;
                 return Column(
                   children: [
