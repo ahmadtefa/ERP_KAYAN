@@ -518,8 +518,19 @@ class AppErrorMessageResolver {
     if (message == null) {
       // A code nothing here can word would leave the dialog with no reason at
       // all, so the person reads the generic sentence and the detail is logged.
+      // Unless the server's own sentence is already a readable Arabic one: a
+      // specific sentence that names the item and its code tells the person
+      // what to fix, and a generic one would take that away.
       if (!unwordedCode) return text;
-      _logHiddenDetail(error, error is ApiFailure ? error.message : '');
+      final raw = error is ApiFailure ? error.message : '';
+      if (raw.trim().isNotEmpty && !_looksEnglish(raw)) {
+        return AppErrorText(
+          reason: text.reason,
+          severity: text.severity,
+          businessMessage: raw.trim(),
+        );
+      }
+      _logHiddenDetail(error, raw);
       return AppErrorText(
         reason: text.reason,
         severity: text.severity,
@@ -2140,6 +2151,8 @@ final RegExp _latinLetters = RegExp(r'[A-Za-z]');
 /// support-code line is dropped first, because it is a label plus a code and
 /// not part of the sentence: a real Arabic sentence that carries a code, an
 /// item name or a date therefore keeps its wording.
+final RegExp _arabicWord = RegExp(r'[\u0600-\u06FF]+');
+
 bool _looksEnglish(String text) {
   final body = text
       .split('\n')
@@ -2152,6 +2165,13 @@ bool _looksEnglish(String text) {
   final latin = _latinLetters.allMatches(body).length;
   if (latin == 0) return false;
   final arabic = _arabicLetters.allMatches(body).length;
+  if (arabic == 0) return true; // "Item not found", "error 500": nothing Arabic to read
+  // An Arabic sentence stays as it is, even when it carries an item name, a
+  // code or a number in Latin letters. Only a fragment with too little Arabic
+  // to be a sentence is replaced: a generic sentence in place of a specific one
+  // tells the person less, which is the opposite of what this gate is for.
+  final arabicWords = _arabicWord.allMatches(body).length;
+  if (arabic >= 8 && arabicWords >= 2) return false;
   return latin > arabic;
 }
 

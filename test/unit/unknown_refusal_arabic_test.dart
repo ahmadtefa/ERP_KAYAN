@@ -111,4 +111,38 @@ void main() {
     expect(_latin.hasMatch(message), isFalse);
     expect(message, contains('لم يتغير شيء'));
   });
+  group('the gate keeps a specific Arabic sentence', () {
+    String resolved(String message, {String code = 'SOME_CODE'}) {
+      final text = AppErrorMessageResolver(isArabic: true).resolve(
+        ApiFailure(message, statusCode: 409, code: code),
+      );
+      return text.businessMessage ?? '';
+    }
+
+    test('an Arabic sentence with an item code stays exactly as it is', () {
+      const sentence = 'الصنف IT-1041 مش موجود في المخزن';
+      expect(resolved(sentence), sentence);
+    });
+
+    test('an Arabic sentence with a long code stays', () {
+      const sentence = 'العميل CUST-2026-000418 مش مرتبط بأي فرع، اختار الفرع ثم أعد المحاولة.';
+      expect(resolved(sentence), sentence);
+    });
+
+    test('an English sentence never reaches the screen', () {
+      final message = resolved('Item not found');
+      expect(message, isNotEmpty);
+      expect(_arabic.hasMatch(message), isTrue);
+      expect(_latin.hasMatch(message), isFalse);
+      expect(message.toLowerCase(), isNot(contains('not found')));
+    });
+
+    test('a bare code and number never reaches the screen', () {
+      final message = resolved('error 500');
+      expect(_arabic.hasMatch(message), isTrue);
+      expect(message, isNot(contains('500')));
+      expect(_latin.hasMatch(message), isFalse);
+    });
+  });
+
 }
