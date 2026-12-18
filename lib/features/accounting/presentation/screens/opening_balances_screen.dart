@@ -231,6 +231,7 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
 
     return ModuleScaffold(
       title: l10n.openingBalancesTitle,
+      denseHeader: true,
       trailing: Wrap(
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -299,14 +300,55 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
               ),
             );
           }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(l10n.openingBalanceDraftHint),
+              // One thin line: what this page is for, and how many drafts it
+              // holds. The hint used to take a block of its own above the list.
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.openingBalanceDraftHint,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      // The label says exactly what is counted: every
+                      // opening-balance document on the page, drafts and
+                      // posted ones alike.
+                      _t(
+                        context,
+                        'الأرصدة: ${items.length}',
+                        'Balances: ${items.length}',
+                      ),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              for (final row in items)
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  children: [
+                    for (final row in items)
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.account_balance_wallet_outlined),
@@ -324,6 +366,9 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
                         context.go('/accounting/opening-balances/${row['id']}'),
                   ),
                 ),
+                  ],
+                ),
+              ),
             ],
           );
         },
