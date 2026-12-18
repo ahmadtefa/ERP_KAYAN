@@ -84,17 +84,95 @@ const Map<String, List<String>> backupRecordLabels = {
   'posReturn': ['مرتجعات الكاشير', 'cashier returns'],
   'documentSequence': ['تسلسل المستندات', 'document sequences'],
   'auditLog': ['سجل التدقيق', 'audit trail'],
+  // The restore preview counts by the table's own name, so the same kinds come
+  // back in snake case. Each one is named here rather than shown as a key.
+  'installment_plans': ['خطط الأقساط', 'installment plans'],
+  'installment_plan': ['خطط الأقساط', 'installment plans'],
+  'installmentPlan': ['خطط الأقساط', 'installment plans'],
+  'installments': ['الأقساط', 'installments'],
+  'hr_employees': ['الموظفون', 'employees'],
+  'hr_employee': ['الموظفون', 'employees'],
+  'exchange_rates': ['أسعار الصرف', 'exchange rates'],
+  'currencies': ['العملات', 'currencies'],
+  'contracts': ['العقود', 'contracts'],
+  'cheques': ['الشيكات', 'cheques'],
+  'cheques_events': ['حركات الشيكات', 'cheque events'],
+  'serial_units': ['الأرقام التسلسلية', 'serial units'],
+  'sales_reps': ['مندوبو المبيعات', 'sales representatives'],
+  'withholding_rates': ['نسب الخصم والاستقطاع', 'withholding rates'],
+  'fixed_assets': ['الأصول الثابتة', 'fixed assets'],
+  'orders': ['الطلبات', 'orders'],
+  'quotations': ['عروض الأسعار', 'quotations'],
+  'returns': ['المرتجعات', 'returns'],
+  'stock_vouchers': ['أذون المخزون', 'stock vouchers'],
+  'stocktakes': ['محاضر الجرد', 'stock counts'],
+  'commissions': ['العمولات', 'commissions'],
+  'withholding': ['الاستقطاعات', 'withholding'],
+  'licence': ['الترخيص', 'licence'],
+  'permissions': ['الصلاحيات', 'permissions'],
+  'companies': ['الشركات', 'companies'],
+  'settings': ['الإعدادات', 'settings'],
+  'notifications': ['التنبيهات', 'notifications'],
+  'audit_logs': ['سجل التدقيق', 'audit trail'],
+  'sales_invoices': ['فواتير البيع', 'sales invoices'],
+  'purchase_invoices': ['فواتير الشراء', 'purchase invoices'],
+  'journal_entries': ['قيود اليومية', 'journal entries'],
+  'cash_vouchers': ['سندات القبض والصرف', 'cash vouchers'],
+  'item_batches': ['تشغيلات الأصناف', 'item batches'],
+  'warehouses': ['المخازن', 'warehouses'],
+  'items': ['الأصناف', 'items'],
+  'parties': ['العملاء والموردون', 'parties'],
 };
 
-/// The name of one counted record kind. An unknown table name falls back to its
-/// own words split on capitals, so a new table is never shown blank.
+/// The names of the add-ons' own schemas, which hold their rows in a schema of
+/// their own (`plugin_<id>`), so their keys are never a plain table name.
+const Map<String, List<String>> _pluginNames = {
+  'manufacturing': ['إضافة التصنيع', 'manufacturing add-on'],
+  'agriculture': ['إضافة الزراعة', 'agriculture add-on'],
+  'maintenance': ['إضافة الصيانة', 'maintenance add-on'],
+};
+
+/// What the preview says for a key this build has no name for. Never the key.
+const List<String> _unnamedRecord = ['بيانات أخرى في النسخة', 'other records'];
+
+/// The name of one counted record kind.
+///
+/// The backup screen counts by the model's name and the restore preview counts
+/// by the table's own name, so both spellings are looked up: `installmentPlan`
+/// and `installment_plans` are the same thing to the person reading it. A name
+/// this build does not have is never shown as its key: an add-on is named as
+/// its add-on, and anything else reads as other records rather than as Latin
+/// table names on an Arabic screen.
 String backupRecordLabel(String key, {required bool arabic}) {
-  final known = backupRecordLabels[key];
+  final raw = key.trim();
+  final direct = backupRecordLabels[raw];
+  if (direct != null) return arabic ? direct[0] : direct[1];
+
+  final camel = _camelCase(raw);
+  final known = backupRecordLabels[camel];
   if (known != null) return arabic ? known[0] : known[1];
-  return key
-      .replaceAllMapped(
-        RegExp(r'([A-Z])'),
-        (match) => ' ${match.group(1)!.toLowerCase()}',
-      )
-      .trim();
+
+  final plugin = _pluginName(raw, arabic: arabic);
+  if (plugin != null) return plugin;
+
+  return arabic ? _unnamedRecord[0] : _unnamedRecord[1];
+}
+
+/// `installment_plans` -> `installmentPlans`, `plugin_x.lands_all` -> `landsAll`.
+String _camelCase(String key) {
+  final table = key.contains('.') ? key.split('.').last : key;
+  final parts = table.split(RegExp(r'[_-]+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return table;
+  return parts.first +
+      parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join();
+}
+
+/// An add-on's schema (`plugin_manufacturing`) named as the add-on it is.
+String? _pluginName(String key, {required bool arabic}) {
+  final lower = key.toLowerCase();
+  if (!lower.startsWith('plugin_') && !lower.startsWith('plugin.')) return null;
+  final id = lower.split(RegExp(r'[_.]'))[1];
+  final known = _pluginNames[id];
+  final base = known != null ? (arabic ? known[0] : known[1]) : (arabic ? 'إضافة' : 'add-on');
+  return arabic ? '$base: بيانات الإضافة' : '$base: its data';
 }
