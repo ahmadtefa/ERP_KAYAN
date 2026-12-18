@@ -78,9 +78,21 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
   Widget build(BuildContext context) {
     final canManage =
         ref.watch(currentUserProvider)?.can('installments.manage') ?? false;
+    // The count describes the view that is showing: plans, or the overdue
+    // installments. It watches only the active view's provider, so switching
+    // views does not fire a request for the other one.
+    final shown = _view == 'plans'
+        ? ref.watch(installmentPlansProvider).value?.length
+        : ref.watch(installmentOverdueProvider).value?.length;
+    final countLabel = _view == 'plans'
+        ? (_arabic ? 'الخطط: ${shown ?? '—'}' : 'Plans: ${shown ?? '—'}')
+        : (_arabic
+              ? 'الأقساط المتأخرة: ${shown ?? '—'}'
+              : 'Overdue: ${shown ?? '—'}');
     return ModuleScaffold(
       title: _arabic ? 'أقساط العملاء' : 'Customer installments',
       eyebrow: _arabic ? 'المبيعات' : 'Sales',
+      denseHeader: true,
       trailing: Wrap(
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -101,11 +113,31 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Wrap(
+          // One thin line: which view you are looking at, and how much it holds.
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  countLabel,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(
               spacing: 8,
-              runSpacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 ChoiceChip(
                   key: const ValueKey('installment-view-plans'),
@@ -120,6 +152,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                   ),
                   selected: _view == 'overdue',
                   onSelected: (_) => setState(() => _view = 'overdue'),
+                ),
+              ],
+                  ),
                 ),
               ],
             ),
