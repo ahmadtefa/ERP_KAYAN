@@ -102,9 +102,13 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
     final user = ref.watch(currentUserProvider);
     final canCreate = user?.can('cheques.create') ?? false;
     final canManage = user?.can('cheques.manage') ?? false;
+    final shownRows = async.value == null
+        ? null
+        : _visible(async.value!).length;
     return ModuleScaffold(
       title: _arabic ? 'الشيكات' : 'Cheques',
       eyebrow: _arabic ? 'الخزينة والبنوك' : 'Cash and banks',
+      denseHeader: true,
       trailing: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 8,
@@ -124,11 +128,36 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Wrap(
+          // One thin line for the two filters and how many cheques they leave
+          // on the table, instead of a padded row that pushed the table down.
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The label says exactly what it counts: the cheques left
+                // after both filters, which is what the table shows.
+                Text(
+                  _arabic
+                      ? 'الشيكات: ${shownRows ?? '—'}'
+                      : 'Cheques: ${shownRows ?? '—'}',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(
               spacing: 8,
-              runSpacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 for (final d in const ['ALL', 'RECEIVED', 'ISSUED'])
                   ChoiceChip(
@@ -153,6 +182,9 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
                     selected: _status == s,
                     onSelected: (_) => setState(() => _status = s),
                   ),
+              ],
+                  ),
+                ),
               ],
             ),
           ),
