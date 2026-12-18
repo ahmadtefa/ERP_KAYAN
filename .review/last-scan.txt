@@ -1,29 +1,31 @@
 branch: instinct/kayan-integration
-head: 1ab80dfc
-when: 2026-12-18T13:16:35Z
+head: b8e7b5cf
+when: 2026-12-18T20:45:56Z
 objective: 89.8
 strict: 22.4
 scan_exit: 0
 
 --- what the scan said ---
+  [7/7] Duplicates...
+         zones: 3142 functions excluded (non-production)
+         166 clusters, 75 suppressed (<10 LOC)
+
+  Total: 520 issues
+  → query.json updated
+
 Desloppify Scan (dart)
 
-  Plan: 20 subjective dimension(s) queued for review.
+  Plan: 20 refreshed subjective dimension(s) removed from queue.
   Scan complete
   ──────────────────────────────────────────────────
-  +497 new
-  Scores: overall 22.4/100 (+22.4)  objective 89.8/100 (+89.8)  strict 22.4/100 (+22.4)  verified 89.8/100 (+89.8)
+  No changes since last scan
+  Scores: overall 22.4/100  objective 89.8/100  strict 22.4/100  verified 89.8/100
   ⚠ 20 subjective dimensions are unassessed (scored as 0). The strict score currently reflects only mechanical detectors (25% of score weight). Run `desloppify review --prepare` to assess.
-  Score guide:
-    overall  = 25% mechanical + 75% subjective (lenient — ignores wontfix)
-    objective = mechanical detectors only (no subjective review)
-    strict   = like overall, but wontfix counts against you  <-- your north star
-    verified = strict, but only credits scan-verified fixes
   Strict 22.4 (target: 85.0)
   * 414 issues hidden (showing 10/detector). Use `desloppify show <detector>` to see all.
   Scorecard dimensions (matches scorecard.png):
   File health        █████████████░░  85.5%  (strict  85.5%)
-  Code quality       ██████████████░  90.5%  (strict  90.5%)
+  Code quality       ██████████████░  90.6%  (strict  90.6%)
   Duplication        ███████████████  97.0%  (strict  97.0%)
   Security           ███████████████  98.7%  (strict  98.7%)
   Test health        ████████████░░░  81.3%  (strict  81.3%)
@@ -38,9 +40,7 @@ Desloppify Scan (dart)
       - Low elegance: -7.32 pts (score 0.0%, 9.8% of subjective pool)
       - Type safety: -7.32 pts (score 0.0%, 9.8% of subjective pool)
 
-  497 new issues with few resolutions — likely cascading.
-
-  → ⚠ 11 security issues — review before other cleanup. First scan complete. 497 open issues across 3 dimensions.
+  → ⚠ 11 security issues — review before other cleanup. 497 issues open. Abstraction fit (0.0%) needs attention — run `desloppify next` to start.
   Run `desloppify next` for the highest-priority item.
   Run `desloppify plan` to see the updated living plan.
   Run `desloppify status` for the full dashboard.
