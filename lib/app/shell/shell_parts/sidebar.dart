@@ -1,5 +1,8 @@
 part of '../erp_shell.dart';
 
+// The role names live in the auth layer so a test can read them too.
+
+
 class _Sidebar extends StatelessWidget {
   const _Sidebar({
     required this.items,
@@ -15,6 +18,7 @@ class _Sidebar extends StatelessWidget {
   final ValueChanged<String> onToggle;
   final List<_NavItem> items;
   final String selectedPath;
+
   final bool extended;
   final ScrollController scrollController;
   final VoidCallback? onToggleCollapse;
@@ -456,7 +460,13 @@ class _SidebarFooter extends ConsumerWidget {
     final theme = Theme.of(context);
     final initials = _initials(user.fullName, user.username);
     final photo = ref.watch(userPhotoProvider((companyId:user.companyId,userId:user.id))).asData?.value;
-    final role = user.roles.isEmpty ? user.username : user.roles.first;
+    // The role in words, never its code: a Latin code under the person's name
+    // reads as an account handle, and it is the one place the sidebar showed
+    // English to someone reading the program in Arabic. A role with no name
+    // here is left out rather than shown as a code.
+    final role = user.roles.isEmpty
+        ? ''
+        : roleNameFor(user.roles.first, arabic: Localizations.localeOf(context).languageCode == 'ar');
 
     final avatarSize = extended ? 64.0 : 52.0;
     final avatar = Container(
@@ -515,7 +525,7 @@ class _SidebarFooter extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         alignment: Alignment.center,
         child: Tooltip(
-          message: '${user.fullName}\n${role.toLowerCase()}',
+          message: role.isEmpty ? user.fullName : '${user.fullName}\n$role',
           child: avatar,
         ),
       );
@@ -545,15 +555,16 @@ class _SidebarFooter extends ConsumerWidget {
                     fontSize: 13,
                   ),
                 ),
-                Text(
-                  role.toLowerCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: _sidebarMuted(context),
-                    fontSize: 10.5,
+                if (role.isNotEmpty)
+                  Text(
+                    role,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: _sidebarMuted(context),
+                      fontSize: 10.5,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
