@@ -26,9 +26,9 @@ class _Api extends ApiClient {
       );
 
   static const _plans = [
-    {'id': 'p1', 'invoiceNumber': 'SI-000041', 'customerAr': 'مؤسسة النور', 'customerEn': 'Al Nour', 'total': '12,000.0000', 'paid': '4,000.0000', 'installmentsCount': 6, 'paidCount': 2, 'overdueAmount': '0.0000', 'status': 'ACTIVE'},
-    {'id': 'p2', 'invoiceNumber': 'SI-000039', 'customerAr': 'ورشة الأمل', 'customerEn': 'Al Amal', 'total': '6,000.0000', 'paid': '1,000.0000', 'installmentsCount': 4, 'paidCount': 1, 'overdueAmount': '500.0000', 'status': 'ACTIVE'},
-    {'id': 'p3', 'invoiceNumber': 'SI-000036', 'customerAr': 'شركة الدلتا', 'customerEn': 'Delta Co', 'total': '22,900.0000', 'paid': '22,900.0000', 'installmentsCount': 8, 'paidCount': 8, 'overdueAmount': '0.0000', 'status': 'COMPLETED'},
+    {'id': 'p1', 'invoiceNumber': 'SI-000041', 'customerAr': 'مؤسسة النور', 'customerEn': 'Al Nour', 'total': '12,000.0000', 'paid': '4,000.0000', 'installmentsCount': 6, 'paidCount': 2, 'overdueAmount': '0.0000', 'status': 'ACTIVE', 'nextDue': '2027-01-15'},
+    {'id': 'p2', 'invoiceNumber': 'SI-000039', 'customerAr': 'ورشة الأمل', 'customerEn': 'Al Amal', 'total': '6,000.0000', 'paid': '1,000.0000', 'installmentsCount': 4, 'paidCount': 1, 'overdueAmount': '500.0000', 'status': 'ACTIVE', 'nextDue': '2027-01-20'},
+    {'id': 'p3', 'invoiceNumber': 'SI-000036', 'customerAr': 'شركة الدلتا', 'customerEn': 'Delta Co', 'total': '22,900.0000', 'paid': '22,900.0000', 'installmentsCount': 8, 'paidCount': 8, 'overdueAmount': '0.0000', 'status': 'COMPLETED', 'nextDue': null},
   ];
 
   @override

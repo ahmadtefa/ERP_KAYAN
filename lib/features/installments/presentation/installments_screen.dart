@@ -69,6 +69,35 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
       ? text(r, 'customerAr', fallback: text(r, 'customerEn'))
       : text(r, 'customerEn', fallback: text(r, 'customerAr'));
 
+  /// total - paid, as a decimal string with the same scale, so the screen never
+  /// shows a float's approximation of money. Null when either side is missing.
+  String? _remaining(String paid, String total) {
+    if (paid.isEmpty || total.isEmpty) return null;
+    final a = _scaled(total);
+    final b = _scaled(paid);
+    if (a == null || b == null) return null;
+    final left = a - b;
+    if (left <= BigInt.zero) return null;
+    final sign = left < BigInt.zero ? '-' : '';
+    final abs = left.abs();
+    final whole = abs ~/ BigInt.from(10000);
+    final frac = (abs % BigInt.from(10000)).toString().padLeft(4, '0');
+    return formatAmount('$sign$whole.$frac');
+  }
+
+  static BigInt? _scaled(String raw) {
+    // Amounts arrive with thousands separators once the screen has formatted
+    // them; the sum has to read the number, not the separators.
+    final cleaned = raw.replaceAll(',', '').trim();
+    final negative = cleaned.startsWith('-');
+    final parts = (negative ? cleaned.substring(1) : cleaned).split('.');
+    final whole = int.tryParse(parts.first);
+    if (whole == null) return null;
+    final fraction = parts.length > 1 ? parts[1].padRight(4, '0').substring(0, 4) : '0000';
+    final value = BigInt.from(whole) * BigInt.from(10000) + BigInt.parse(fraction);
+    return negative ? -value : value;
+  }
+
   void _reloadAll() {
     ref.invalidate(installmentPlansProvider);
     ref.invalidate(installmentOverdueProvider);
@@ -195,9 +224,22 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
             _arabic ? 'القسط القادم' : 'Next due',
             value: (r) {
               final next = text(r, 'nextDue');
-              return next.isEmpty
-                  ? (_arabic ? 'سُدد بالكامل' : 'All paid')
-                  : _dateLabel(context, next);
+              final paid = asString(r['paid']) ?? '';
+              final total = asString(r['total']) ?? '';
+              // "Paid in full" is a claim, so it is only made when the figures
+              // say so. A plan with a balance and no next date is unknown, and
+              // says unknown rather than pretending to be settled.
+              if (next.isEmpty) {
+                if (paid.isNotEmpty && total.isNotEmpty && paid == total) {
+                  return _arabic ? 'مسدد بالكامل' : 'All paid';
+                }
+                return '—';
+              }
+              final remaining = _remaining(paid, total);
+              return remaining == null
+                  ? _dateLabel(context, next)
+                  : '${_dateLabel(context, next)} · '
+                        '${_arabic ? 'باقي' : 'left'} $remaining';
             },
           ),
           ColumnSpec(

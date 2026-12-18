@@ -61,8 +61,8 @@ const _user = AppUser(
 // Field names are the ones the screen reads: invoiceNumber, total, paid,
 // overdueAmount, plus whatever _customer reads.
 const _plans = [
-  {'id': 'p1', 'invoiceNumber': 'SI-000041', 'customerAr': 'مؤسسة النور', 'customerEn': 'Al Nour', 'total': '12000.0000', 'paid': '4000.0000', 'installmentsCount': 6, 'paidCount': 2, 'overdueAmount': '0.0000', 'status': 'ACTIVE'},
-  {'id': 'p2', 'invoiceNumber': 'SI-000039', 'customerAr': 'ورشة الأمل', 'customerEn': 'Al Amal', 'total': '6000.0000', 'paid': '1000.0000', 'installmentsCount': 4, 'paidCount': 1, 'overdueAmount': '500.0000', 'status': 'ACTIVE'},
+  {'id': 'p1', 'invoiceNumber': 'SI-000041', 'customerAr': 'مؤسسة النور', 'customerEn': 'Al Nour', 'total': '12000.0000', 'paid': '4000.0000', 'installmentsCount': 6, 'paidCount': 2, 'overdueAmount': '0.0000', 'status': 'ACTIVE', 'nextDue': '2027-01-15'},
+  {'id': 'p2', 'invoiceNumber': 'SI-000039', 'customerAr': 'ورشة الأمل', 'customerEn': 'Al Amal', 'total': '6000.0000', 'paid': '1000.0000', 'installmentsCount': 4, 'paidCount': 1, 'overdueAmount': '500.0000', 'status': 'ACTIVE', 'nextDue': '2027-01-20'},
 ];
 
 const _overdue = [
@@ -104,6 +104,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('الأقساط المتأخرة: 1'), findsOneWidget);
+  });
+
+  testWidgets('the next due column says a date and what is left, or unknown',
+      (tester) async {
+    await _pump(tester);
+
+    // A plan with a balance shows its date and what remains of it.
+    expect(find.textContaining('باقي'), findsWidgets);
+    // A plan that is fully paid is the only one that may say so.
+    expect(find.text('مسدد بالكامل'), findsNothing);
   });
 
   testWidgets('the line sits above the table', (tester) async {
