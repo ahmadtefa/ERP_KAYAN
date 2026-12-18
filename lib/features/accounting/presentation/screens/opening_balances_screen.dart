@@ -290,16 +290,8 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
               .whereType<Map>()
               .map(Map<String, dynamic>.from)
               .toList(growable: false);
-          if (items.isEmpty) {
-            return EmptyView(
-              icon: Icons.account_balance_outlined,
-              message: _t(
-                context,
-                'لا توجد مسودات أرصدة افتتاحية بعد. اضغط «إدخال يدوي» لتسجيل أول مسودة، أو نزّل القالب واستورده.',
-                'No opening-balance drafts yet. Choose "Manual entry" to start the first draft, or download the template and import it.',
-              ),
-            );
-          }
+          // The line stays even when there is nothing to list: it is where the
+          // count lives, and an empty page must not take it away.
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -345,7 +337,16 @@ class _OpeningBalancesScreenState extends ConsumerState<OpeningBalancesScreen> {
                 ),
               ),
               Expanded(
-                child: ListView(
+                child: items.isEmpty
+                    ? EmptyView(
+                        icon: Icons.account_balance_outlined,
+                        message: _t(
+                          context,
+                          'لا توجد مسودات أرصدة افتتاحية بعد. اضغط «إدخال يدوي» لتسجيل أول مسودة، أو نزّل القالب واستورده.',
+                          'No opening-balance drafts yet. Choose "Manual entry" to start the first draft, or download the template and import it.',
+                        ),
+                      )
+                    : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                   children: [
                     for (final row in items)

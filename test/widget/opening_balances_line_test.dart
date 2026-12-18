@@ -110,11 +110,12 @@ void main() {
     );
   });
 
-  testWidgets('no documents keeps the empty message and drops the line',
+  testWidgets('no documents keeps the line, the message and the count',
       (tester) async {
     await _pump(tester, items: const []);
 
     expect(find.textContaining('لا توجد مسودات أرصدة افتتاحية'), findsOneWidget);
-    expect(find.text('الأرصدة: 0'), findsNothing);
+    // An empty page must not take away the line: it carries the count.
+    expect(find.text('الأرصدة: 0'), findsOneWidget);
   });
 }

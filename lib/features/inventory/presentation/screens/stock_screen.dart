@@ -126,7 +126,16 @@ class _StockScreenState extends ConsumerState<StockScreen> {
         hint: l10n.searchItems,
         onChanged: (value) => setState(() => _query = value.trim()),
       ),
-      body: AsyncStateView<List<Json>>(
+      // The totals and the count sit above the table, outside it, so they stay
+      // on screen when a search or a filter leaves nothing to show.
+      body: Column(
+        children: [
+          _Totals(
+            rows: async.value == null ? const [] : _filter(async.value!),
+            canReadCost: canReadCost,
+          ),
+          Expanded(
+            child: AsyncStateView<List<Json>>(
         value: async,
         onRetry: () => ref.read(stockListProvider.notifier).reload(),
         isEmpty: (rows) => _filter(rows).isEmpty,
@@ -136,11 +145,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
             : 'No stock to show. Refresh after the first receipt, or search another item code.',
         data: (rows) {
           final visible = _filter(rows);
-          return Column(
-            children: [
-              _Totals(rows: visible, canReadCost: canReadCost),
-              Expanded(
-                child: RecordsTable(
+          return RecordsTable(
                   rows: visible,
                   onTap: _openLedger,
                   actions: (row) => [
@@ -211,11 +216,11 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                         value: (r) => formatAmount(asString(r['value'])),
                       ),
                   ],
-                ),
-              ),
-            ],
-          );
+            );
         },
+            ),
+          ),
+        ],
       ),
     );
   }
