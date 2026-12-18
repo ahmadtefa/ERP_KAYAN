@@ -11,6 +11,7 @@ import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
@@ -318,8 +319,16 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         ? ref.watch(customerClassificationProvider).asData?.value
         : null;
 
+    // What the screen is showing now: the rows it holds and the server's own
+    // total. No extra request, and no invented number when the server sends
+    // none.
+    final loaded = async.asData?.value ?? const <Json>[];
+    final shown = _filter(loaded).length;
+    final total = ref.read(_provider.notifier).total;
+
     return ModuleScaffold(
       title: title,
+      denseHeader: true,
       actions: [
         ListExportActions(
           list: _isCustomer ? 'customers' : 'suppliers',
@@ -331,28 +340,6 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SearchField(
-            hint: l10n.searchParties,
-            onChanged: (value) {
-              final typed = value.trim();
-              setState(() => _query = typed);
-              // The server answers the search, so a company with a thousand
-              // customers is not downloaded in full before the first row shows.
-              _searchTimer?.cancel();
-              _searchTimer = Timer(const Duration(milliseconds: 300), () {
-                if (!mounted) return;
-                ref
-                    .read(_provider.notifier)
-                    .applyFilters({if (typed.isNotEmpty) 'q': typed});
-              });
-            },
-          ),
-          if (mayReadClassification)
-            _ClassificationFilter(
-              value: _classFilter,
-              arabic: isArabic,
-              onChanged: (value) => setState(() => _classFilter = value),
-            ),
           if (_canCreate)
             FilledButton.icon(
               onPressed: _busy ? null : () => _save(),
@@ -369,7 +356,18 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
           ),
         ],
       ),
-      body: AsyncStateView<List<Json>>(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _strip(
+            l10n,
+            shown: shown,
+            total: total,
+            mayReadClassification: mayReadClassification,
+            isArabic: isArabic,
+          ),
+          Expanded(
+            child: AsyncStateView<List<Json>>(
         value: async,
         onRetry: () => ref.read(_provider.notifier).reload(),
         isEmpty: (rows) => _filter(rows).isEmpty,
@@ -461,6 +459,80 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
             ),
           ],
         ))),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The one line above the list: the search, the classification filter when
+  /// the report answered, and the two counts that say what is on screen.
+  ///
+  /// The counts come from the rows on screen and from the server's own total.
+  /// When the server sends no total the line says so instead of showing a page
+  /// count dressed as a list size.
+  Widget _strip(
+    AppLocalizations l10n, {
+    required int shown,
+    required int? total,
+    required bool mayReadClassification,
+    required bool isArabic,
+  }) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 320,
+            child: SearchField(
+              hint: l10n.searchParties,
+              onChanged: (value) {
+                final typed = value.trim();
+                setState(() => _query = typed);
+                // The server answers the search, so a company with a thousand
+                // customers is not downloaded in full before the first row
+                // shows.
+                _searchTimer?.cancel();
+                _searchTimer = Timer(const Duration(milliseconds: 300), () {
+                  if (!mounted) return;
+                  ref
+                      .read(_provider.notifier)
+                      .applyFilters({if (typed.isNotEmpty) 'q': typed});
+                });
+              },
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (mayReadClassification)
+            _ClassificationFilter(
+              value: _classFilter,
+              arabic: isArabic,
+              onChanged: (value) => setState(() => _classFilter = value),
+            ),
+          const SizedBox(width: 16),
+          Text(
+            isArabic ? 'المعروض: $shown' : 'Shown: $shown',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Text(
+            total == null
+                ? (isArabic ? 'الإجمالي: غير معروف' : 'Total: unknown')
+                : (isArabic ? 'الإجمالي: $total' : 'Total: $total'),
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -31,6 +31,11 @@ class _Api extends ApiClient {
     return [];
   }
 
+  /// The real client remembers the total the server reported; this fake says
+  /// it too, so the strip above the list shows a real figure in the picture.
+  @override
+  int? lastTotalFor(String path) => path.contains('/parties/') ? 3 : null;
+
   @override
   Future<Map<String, dynamic>> getObject(String path, {Map<String, dynamic>? query}) async => {};
 }
