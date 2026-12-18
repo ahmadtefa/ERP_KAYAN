@@ -140,6 +140,9 @@ class _NotificationCenterScreenState
   String _severity = '';
   String _type = '';
   bool _busy = false;
+  /// How many alerts the last read brought back. The screen reads every page,
+  /// so this is the whole list, not a page of it.
+  int? _count;
 
   bool get _arabic => Localizations.localeOf(context).languageCode == 'ar';
   String _t(String ar, String en) => _arabic ? ar : en;
@@ -178,6 +181,7 @@ class _NotificationCenterScreenState
         if (rows.isEmpty) break;
         page += 1;
       } while (items.length < total);
+      if (mounted) setState(() => _count = items.length);
       return items;
     } catch (error, stackTrace) {
       // Keep API details in Flutter's diagnostic log, never in the visible
@@ -539,6 +543,7 @@ class _NotificationCenterScreenState
     final theme = Theme.of(context);
     return ModuleScaffold(
       title: _t('التنبيهات', 'Notifications'),
+      denseHeader: true,
       subtitle: _t(
         'كل ما يريد البرنامج أن تعرفه، في مكان واحد: صلاحية البضاعة، الحد الأدنى للمخزون، وما يحتاج قرارًا.',
         'Everything the program wants you to know, in one place: expiry, stock below its minimum, '
@@ -591,14 +596,22 @@ class _NotificationCenterScreenState
           ],
         ),
       ],
-      body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The three filters, the refresh and how many alerts came back, on
+          // one thin line. They used to sit inside the page's padding with a gap
+          // under them, which pushed the first alert down the screen.
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            ),
+            child: Wrap(
               spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
+              runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 DropdownButton<String>(
@@ -662,10 +675,17 @@ class _NotificationCenterScreenState
                   onPressed: _refresh,
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                 ),
+                Text(
+                  _t('التنبيهات: ${_count ?? '—'}', 'Alerts: ${_count ?? '—'}'),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            Expanded(
+          ),
+          const SizedBox(height: 4),
+          Expanded(
               child: FutureBuilder<List<Json>>(
                 future: _future,
                 builder: (context, snapshot) {
@@ -801,8 +821,7 @@ class _NotificationCenterScreenState
                 },
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
