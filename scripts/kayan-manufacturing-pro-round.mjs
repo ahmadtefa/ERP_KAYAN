@@ -322,6 +322,23 @@ async function main() {
   expect('the trial balance is not all zero', debit > 0, true);
   expect('the trial balance balances', money(debit), money(credit));
 
+  // ── an order left running, so the requirement report has rows to show ────
+  // The screenshot of «الاحتياج مقابل المتاح» is taken after this round, and a
+  // report with nothing open says «لا توجد بيانات» - which proves nothing. This
+  // order stays running with one component issued, so the report has a real row.
+  const openOrder = (await call('POST', '/plugins/manufacturing-pro/orders', {
+    token,
+    body: { bomCode: `BOM-${stamp}`, plannedQty: '2', plannedStart: today, plannedEnd: today, warehouseCode: warehouse.code },
+  })).item;
+  await call('POST', '/plugins/manufacturing-pro/orders/start', { token, body: { number: openOrder.number } });
+  await call('POST', '/plugins/manufacturing-pro/orders/issue', {
+    token,
+    body: { number: openOrder.number, itemId: componentA.id, quantity: '1', issueDate: today },
+  });
+  const mrpRows = rowsOf(await call('GET', '/plugins/manufacturing-pro/reports/mrp', { token }));
+  record('the requirement report', `${mrpRows.length} rows for order ${openOrder.number}`);
+  expect('the requirement report carries the running order', mrpRows.some((row) => `${row.orderNumber ?? row.number}` === `${openOrder.number}`), true);
+
   const period = rowsOf(await call('GET', '/plugins/manufacturing-pro/reports/period', { token }));
   const periodRow = period.find((row) => `${row.number ?? row.orderNumber ?? row.month}`.includes(`${order.number}`)) ?? period[0];
   if (periodRow) record('period report row', JSON.stringify(periodRow).slice(0, 240));
