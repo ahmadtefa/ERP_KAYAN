@@ -1060,7 +1060,7 @@ try {
                 $aItems = @((Invoke-RestMethod "$api/inventory/items?q=$sentinelCode&pageSize=50" -Headers $headers -TimeoutSec 30).items)
                 $seenOnA = @($aItems | Where-Object { "$($_.code)" -eq $sentinelCode }).Count -gt 0
               } catch { $seenOnA = $false }
-              RecordAddon 'an item written on one company is invisible to the other' ($seenOnA -and (-not $seenOnB)) "item $sentinelCode: visible on A $seenOnA, visible on B $seenOnB"
+              RecordAddon 'an item written on one company is invisible to the other' ($seenOnA -and (-not $seenOnB)) "item ${sentinelCode}: visible on A $seenOnA, visible on B $seenOnB"
               $crossCall = AddonCall 'Get' "$api/plugins/manufacturing/recipes"
               $crossAnswer = Read-Refusal $crossCall
               $addonProof['isolationCrossRoute'] = @{ status = $crossCall.status; code = $crossAnswer.code; detail = $crossAnswer.short }
