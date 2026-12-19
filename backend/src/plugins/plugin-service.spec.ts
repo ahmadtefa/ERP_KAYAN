@@ -698,6 +698,36 @@ describe('the add-on frame', () => {
     expect(activated.id).toBe('manufacturing-pro');
   });
 
+  it('refuses «التصنيع» on a company that already runs «تصنيع متقدم» - the other direction', async () => {
+    const { service } = build();
+    await service.install(packageFor(manifestFor('manufacturing-pro', { conflicts: ['manufacturing'] })), 'owner');
+    await service.install(packageFor(manifestFor('manufacturing', { conflicts: ['manufacturing-pro'] })), 'owner');
+    await service.activate(
+      'manufacturing-pro',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing-pro', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+
+    await expect(
+      service.activate(
+        'manufacturing',
+        'company-a',
+        mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing', company: 'company-a' }, PRIVATE_PEM),
+        'owner',
+      ),
+    ).rejects.toThrow(/مفعّل عندها «حزمة العلف» بالفعل.*أوقف «حزمة العلف»/s);
+
+    expect((await service.screensForCompany('company-a')).map((screen) => screen.pluginId)).toEqual(['manufacturing-pro']);
+  });
+
+  it('ships the two manufacturing add-ons naming each other', () => {
+    const read = (id: string) =>
+      JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'addons', id, 'manifest.json'), 'utf8'));
+    expect(read('manufacturing-pro').conflicts).toEqual(['manufacturing']);
+    expect(read('manufacturing').conflicts).toEqual(['manufacturing-pro']);
+  });
+
   it('refuses a key signed for another company', async () => {
     const { service } = build();
     await service.install(packageFor(manifestFor('manufacturing')), 'owner');

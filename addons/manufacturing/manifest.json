@@ -2,7 +2,7 @@
   "id": "manufacturing",
   "nameAr": "التصنيع",
   "nameEn": "Manufacturing",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -28,6 +28,7 @@
     }
   ],
   "requires": [],
+  "conflicts": ["manufacturing-pro"],
   "coreCapabilities": ["masterdata.read", "stock.adjust"],
   "migrations": ["0001_init.sql", "0002_simple_recipe.sql"],
   "screens": [
