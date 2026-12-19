@@ -920,7 +920,29 @@ try {
         # must be refused, and must not be switched on behind the refusal.
         $mfgOn = AddonCall 'Post' "$api/plugins/manufacturing/activate" @{ companyId = $companyId; key = $mfgKey }
         RecordAddon 'the plain manufacturing add-on is activated for the company' ([bool]$mfgOn.ok) "activate answered $($mfgOn.ok)"
+        # What the company looks like before the refused call, read the same way
+        # afterwards: a refusal that quietly switched something on, or wrote a
+        # half-finished activation row, would show up as a difference here.
+        function Read-CompanyAddonState {
+          try {
+            $rows = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items)
+            return (@($rows | ForEach-Object {
+              $row = @($_.companies) | Where-Object { "$($_.companyId)" -eq "$companyId" } | Select-Object -First 1
+              "$($_.id):$(if ($row) { $row.enabled } else { 'none' })"
+            }) | Sort-Object) -join ','
+          } catch { return "unreadable: $($_.Exception.Message)" }
+        }
+        function Read-CompanyScreens {
+          try { return (@((Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.pluginId)/$($_.id)" }) | Sort-Object) -join ',' } catch { return "unreadable: $($_.Exception.Message)" }
+        }
+        $stateBeforeRefusal = Read-CompanyAddonState
+        $screensBeforeRefusal = Read-CompanyScreens
         $refusedPro = AddonCall 'Post' "$api/plugins/manufacturing-pro/activate" @{ companyId = $companyId; key = $proKey }
+        $stateAfterRefusal = Read-CompanyAddonState
+        $screensAfterRefusalCall = Read-CompanyScreens
+        $addonProof['refusalStateBefore'] = $stateBeforeRefusal
+        $addonProof['refusalStateAfter'] = $stateAfterRefusal
+        RecordAddon 'a refused activation leaves the company exactly as it was' (($stateBeforeRefusal -eq $stateAfterRefusal) -and ($screensBeforeRefusal -eq $screensAfterRefusalCall)) "before: $stateBeforeRefusal | after: $stateAfterRefusal"
         $proAnswer = Read-Refusal $refusedPro
         $addonProof['manufacturingProRefusal'] = [ordered]@{ status = $refusedPro.status; code = $proAnswer.code; detail = $proAnswer.short }
         RecordAddon 'the advanced add-on is refused while the plain one is on, with an Arabic reason and a fix' ((-not $refusedPro.ok) -and ($proAnswer.detail -match 'التصنيع') -and ($proAnswer.detail -match 'أوقف') -and [bool]$proAnswer.code) "status $($refusedPro.status) code $($proAnswer.code): $($proAnswer.short)"
@@ -986,6 +1008,72 @@ try {
           $shotLines = (($shotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
           RecordAddon 'the four screens of the order are photographed at 1366x768' ($shotsExit -eq 0) $shotLines
         }
+        # ── Two companies, one manufacturing add-on each, at the same time ────
+        # The program keeps one set of add-on tables per company. This puts the
+        # plain manufacturing add-on on the first company and the advanced one on
+        # a second company, both switched on at once, and checks each company sees
+        # its own screens, its own stock and nothing of the other's.
+        try {
+          $proOffForIsolation = AddonCall 'Post' "$api/plugins/manufacturing-pro/deactivate" @{ companyId = $companyId }
+          $mfgOnForIsolation = AddonCall 'Post' "$api/plugins/manufacturing/activate" @{ companyId = $companyId; key = $mfgKey }
+          RecordAddon 'company A keeps the plain manufacturing add-on for the isolation proof' ([bool]$mfgOnForIsolation.ok) "deactivate advanced: $($proOffForIsolation.ok); activate plain: $($mfgOnForIsolation.ok)"
+          $stampB = (Get-Date).ToString('HHmmss')
+          $companyBCode = "PROOF-$stampB"
+          $createdB = AddonCall 'Post' "$api/companies" @{ companyCode = $companyBCode; companyNameEn = 'Second proof company'; companyNameAr = 'الشركة الثانية للإثبات'; adminUsername = 'admin'; adminPassword = 'Shop@12345'; seedChartOfAccounts = $true }
+          $companyBId = if ($createdB.ok) { "$($createdB.body.companyId)" } else { '' }
+          $addonProof['isolationCompanyB'] = @{ code = $companyBCode; id = $companyBId; answer = $(if ($createdB.ok) { 'created' } else { "$($createdB.status) $($createdB.body)" }) }
+          if (-not $companyBId) {
+            RecordAddon 'a second company is created for the isolation proof' $false "the program did not create a second company: status $($createdB.status) $($createdB.body)"
+          } else {
+            RecordAddon 'a second company is created for the isolation proof' $true "company $companyBCode ($companyBId)"
+            $bLogin = $null
+            try { $bLogin = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'admin'; password = 'Shop@12345'; companyCode = $companyBCode } | ConvertTo-Json -Compress) -TimeoutSec 60 } catch { $bLogin = $null }
+            $bToken = if ($bLogin) { "$($bLogin.accessToken)" } else { '' }
+            if (-not $bToken) {
+              RecordAddon 'the second company signs in on its own' $false 'the second company administrator could not sign in'
+            } else {
+              $bHeaders = @{ authorization = "Bearer $bToken" }
+              $proKeyOutB = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin manufacturing-pro --company $companyBId 2>&1 | Out-String)
+              $proKeyB = ([regex]::Match($proKeyOutB, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+              $bActivate = $null
+              try { $bActivate = Invoke-RestMethod "$api/plugins/manufacturing-pro/activate" -Method Post -Headers $headers -ContentType 'application/json' -Body (@{ companyId = $companyBId; key = $proKeyB } | ConvertTo-Json -Compress) -TimeoutSec 60 } catch { $bActivate = $null }
+              RecordAddon 'the advanced add-on is activated for the second company while the plain one runs on the first' ([bool]$bActivate) "activation answered $([bool]$bActivate)"
+              $screensA2 = @()
+              try { $screensA2 = @((Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.pluginId)/$($_.id)" }) } catch { }
+              $screensB2 = @()
+              try { $screensB2 = @((Invoke-RestMethod "$api/plugins/screens" -Headers $bHeaders -TimeoutSec 30).items | ForEach-Object { "$($_.pluginId)/$($_.id)" }) } catch { }
+              $addonProof['isolationScreens'] = @{ a = @($screensA2 | Sort-Object -Unique); b = @($screensB2 | Sort-Object -Unique) }
+              $aHasPlain = @($screensA2 | Where-Object { $_ -like 'manufacturing/*' }).Count -gt 0
+              $aHasAdvanced = @($screensA2 | Where-Object { $_ -like 'manufacturing-pro/*' }).Count -gt 0
+              $bHasAdvanced = @($screensB2 | Where-Object { $_ -like 'manufacturing-pro/*' }).Count -gt 0
+              $bHasPlain = @($screensB2 | Where-Object { $_ -like 'manufacturing/*' }).Count -gt 0
+              RecordAddon 'each company sees only its own manufacturing screens' ($aHasPlain -and (-not $aHasAdvanced) -and $bHasAdvanced -and (-not $bHasPlain)) "company A: plain $aHasPlain / advanced $aHasAdvanced; company B: advanced $bHasAdvanced / plain $bHasPlain"
+              $sentinelCode = "ISO-$stampB"
+              $sentinel = AddonCall 'Post' "$api/inventory/items" @{ code = $sentinelCode; nameEn = 'Company A sentinel'; nameAr = 'صنف الشركة الأولى'; unit = 'قطعة'; isStockTracked = $true }
+              $seenOnB = $false
+              try {
+                $bItems = @((Invoke-RestMethod "$api/inventory/items?q=$sentinelCode&pageSize=50" -Headers $bHeaders -TimeoutSec 30).items)
+                $seenOnB = @($bItems | Where-Object { "$($_.code)" -eq $sentinelCode }).Count -gt 0
+              } catch { $seenOnB = $false }
+              $seenOnA = $false
+              try {
+                $aItems = @((Invoke-RestMethod "$api/inventory/items?q=$sentinelCode&pageSize=50" -Headers $headers -TimeoutSec 30).items)
+                $seenOnA = @($aItems | Where-Object { "$($_.code)" -eq $sentinelCode }).Count -gt 0
+              } catch { $seenOnA = $false }
+              RecordAddon 'an item written on one company is invisible to the other' ($seenOnA -and (-not $seenOnB)) "item $sentinelCode: visible on A $seenOnA, visible on B $seenOnB"
+              $crossCall = AddonCall 'Get' "$api/plugins/manufacturing/recipes"
+              $crossAnswer = Read-Refusal $crossCall
+              $addonProof['isolationCrossRoute'] = @{ status = $crossCall.status; code = $crossAnswer.code; detail = $crossAnswer.short }
+              RecordAddon 'a company without the plain add-on cannot reach its routes' ((-not $crossCall.ok) -and [bool]$crossAnswer.code) "status $($crossCall.status) code $($crossAnswer.code)"
+            }
+          }
+        } catch {
+          RecordAddon 'two companies run one manufacturing add-on each at the same time' $false $_.Exception.Message
+        }
+        # The checks that follow expect a company with nothing switched on, so the
+        # plain add-on the isolation proof put on company A comes off again here.
+        $mfgOffAfterIsolation = AddonCall 'Post' "$api/plugins/manufacturing/deactivate" @{ companyId = $companyId }
+        RecordAddon 'company A is left with nothing switched on for the checks that follow' ([bool]$mfgOffAfterIsolation.ok) "deactivate answered $($mfgOffAfterIsolation.ok)"
         $proOff = AddonCall 'Post' "$api/plugins/manufacturing-pro/deactivate" @{ companyId = $companyId }
         RecordAddon 'the advanced add-on is switched off again after the round, keeping its data' ([bool]$proOff.ok) "deactivate answered $($proOff.ok)"
       }

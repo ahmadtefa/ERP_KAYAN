@@ -122,7 +122,6 @@ async function main() {
       nameAr: 'هيكل ماكينة',
       unit: 'قطعة',
       isStockTracked: true,
-      requiresBatch: true,
       salePrice: '300',
       purchasePrice: '200',
     },
