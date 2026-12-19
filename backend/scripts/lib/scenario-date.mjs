@@ -9,11 +9,20 @@
  * So the day is a value the scenario is told, not one it reads:
  * KAYAN_SCENARIO_TODAY when it is set, and a fixed day otherwise.
  *
- * The fixed day is in the past on purpose: the server refuses a document dated
- * in the future, so a day ahead of the clock fails every scenario that books
- * "today". A day behind the clock is refused by nothing and never moves.
+ * A fixed day of our own choosing is not safe yet: the scenarios' own numbers
+ * depend on where the day falls (which invoices sit inside the customer's
+ * credit window, which documents a period holds), so pinning it to a day other
+ * than the run's day changed their arithmetic and they refused documents for
+ * credit and stock reasons that had nothing to do with the code under test.
+ * Until those windows take their edges from the same day, the day is the run's
+ * own, read once, and KAYAN_SCENARIO_TODAY lets a run choose another on
+ * purpose.
  */
-export const SCENARIO_TODAY = process.env.KAYAN_SCENARIO_TODAY?.trim() || '2026-06-30';
+function readClockDay() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export const SCENARIO_TODAY = process.env.KAYAN_SCENARIO_TODAY?.trim() || readClockDay();
 
 /** The scenario's "today", always the same string for the same input. */
 export function scenarioToday() {
