@@ -20,6 +20,7 @@
  *   DATABASE_URL=... ADMIN_USERNAME=... ADMIN_PASSWORD=... \
  *     node backend/scripts/scenario-budgets.mjs [apiBaseUrl]
  */
+import { scenarioToday } from './lib/scenario-date.mjs';
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const USERNAME = process.env.ADMIN_USERNAME ?? 'admin';
 const PASSWORD = process.env.ADMIN_PASSWORD ?? 'Admin@12345';
@@ -30,7 +31,8 @@ if (!process.env.DATABASE_URL) {
 const results = [];
 let token = '';
 const stamp = String(Date.now()).slice(-7);
-const today = new Date().toISOString().slice(0, 10);
+// The day the scenario books "today" on: told, never read from the clock.
+const today = scenarioToday();
 const monthStart = `${today.slice(0, 7)}-01`;
 const monthEnd = (() => {
   const [year, month] = today.split('-').map(Number);

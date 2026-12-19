@@ -25,6 +25,7 @@
  *     node backend/scripts/scenario-collections-payments.mjs [apiBaseUrl]
  */
 import pg from 'pg';
+import { scenarioToday } from './lib/scenario-date.mjs';
 
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const USERNAME = process.env.ADMIN_USERNAME ?? 'admin';
@@ -38,7 +39,8 @@ const pool = new pg.Pool({ connectionString: DATABASE_URL });
 const results = [];
 let token = '';
 const stamp = String(Date.now()).slice(-7);
-const today = new Date().toISOString().slice(0, 10);
+// The day the scenario books "today" on: told, never read from the clock.
+const today = scenarioToday();
 const from = '2000-01-01';
 
 const money = (value) => Math.round(Number(value ?? 0) * 10000) / 10000;
