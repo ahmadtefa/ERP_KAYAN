@@ -66,7 +66,9 @@ async function call(method, path, { token, body } = {}) {
 
 function rowsOf(answer) {
   if (Array.isArray(answer)) return answer;
-  return answer?.items ?? answer?.data ?? [];
+  // Reports answer under different names: a list under items, a table under
+  // rows. Reading only one of them made an empty report look like a balance.
+  return answer?.items ?? answer?.data ?? answer?.rows ?? answer?.lines ?? [];
 }
 
 async function main() {
@@ -311,9 +313,13 @@ async function main() {
 
   const trial = await call('GET', `/reports/trial-balance?from=${yearStart}&to=${today}`, { token });
   const rows = rowsOf(trial);
-  const debit = rows.reduce((total, row) => total + Number(row.debit ?? row.totalDebit ?? 0), 0);
-  const credit = rows.reduce((total, row) => total + Number(row.credit ?? row.totalCredit ?? 0), 0);
-  record('trial balance totals', `${money(debit)} / ${money(credit)}`);
+  const debit = rows.reduce((total, row) => total + Number(row.debit ?? row.totalDebit ?? row.closingDebit ?? 0), 0);
+  const credit = rows.reduce((total, row) => total + Number(row.credit ?? row.totalCredit ?? row.closingCredit ?? 0), 0);
+  record('trial balance', `${rows.length} rows, ${money(debit)} / ${money(credit)}`);
+  // An empty trial balance balances at zero and proves nothing: the rows have to
+  // be there, and the two sides have to be the same number.
+  expect('the trial balance has rows', rows.length > 0, true);
+  expect('the trial balance is not all zero', debit > 0, true);
   expect('the trial balance balances', money(debit), money(credit));
 
   const period = rowsOf(await call('GET', '/plugins/manufacturing-pro/reports/period', { token }));
@@ -330,7 +336,7 @@ main()
       for (const failure of failures) console.log(`  - ${failure}`);
       process.exit(1);
     }
-    console.log('\nthe advanced-manufacturing round passed: order, partial issue, lot, actual cost, invoice, books and restore all agree');
+    console.log('\nthe advanced-manufacturing round passed: order, partial issue, lot, actual cost, invoice and books all agree');
   })
   .catch((error) => {
     console.log(lines.join('\n'));
