@@ -1019,6 +1019,35 @@ try {
           RecordAddon 'company A keeps the plain manufacturing add-on for the isolation proof' ([bool]$mfgOnForIsolation.ok) "deactivate advanced: $($proOffForIsolation.ok); activate plain: $($mfgOnForIsolation.ok)"
           $stampB = (Get-Date).ToString('HHmmss')
           $companyBCode = "PROOF-$stampB"
+          # A second company is not free: the installation needs the vendor's
+          # multi-company switch and one company key per extra company. Both come
+          # from the same throwaway key tool the rest of this proof uses, applied
+          # on the licence screen's own route - never written by hand.
+          $multiCompanyReady = $false
+          $licenceIdForCompany = "$($licence.licenceId)"
+          if (-not $licenceIdForCompany) {
+            RecordAddon 'the installation can hold a second company' $false 'the licence this job created was not recorded, so no company key can be issued'
+          } else {
+            $requestForCompany = $null
+            try { $requestForCompany = Invoke-RestMethod "$api/license/request-code" -Headers $headers -TimeoutSec 30 } catch { }
+            $requestForCompanyCode = if ($requestForCompany) { "$($requestForCompany.code)" } else { '' }
+            if (-not $requestForCompanyCode) {
+              RecordAddon 'the installation can hold a second company' $false 'the program did not give a request code for a company key'
+            } else {
+              $companyKeyOut = (& node tools/license-generator/kayan-license.mjs issue company --home $LicenceKeysDir --licence $licenceIdForCompany --request $requestForCompanyCode 2>&1 | Out-String)
+              $companyKey = ([regex]::Match($companyKeyOut, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+              if (-not $companyKey) {
+                RecordAddon 'the installation can hold a second company' $false "the key tool issued no company key: $($companyKeyOut.Trim())"
+              } else {
+                $appliedCompanyKey = AddonCall 'Post' "$api/license/company" @{ key = $companyKey }
+                $multiCompanyReady = [bool]$appliedCompanyKey.ok
+                RecordAddon 'the installation can hold a second company' $multiCompanyReady "company key applied: $($appliedCompanyKey.ok) status $($appliedCompanyKey.status)"
+              }
+            }
+          }
+          if (-not $multiCompanyReady) {
+            RecordAddon 'a second company is created for the isolation proof' $false 'the installation was not licensed for a second company, so the two-company proof could not run'
+          } else {
           $createdB = AddonCall 'Post' "$api/companies" @{ companyCode = $companyBCode; companyNameEn = 'Second proof company'; companyNameAr = 'الشركة الثانية للإثبات'; adminUsername = 'admin'; adminPassword = 'Shop@12345'; seedChartOfAccounts = $true }
           $companyBId = if ($createdB.ok) { "$($createdB.body.companyId)" } else { '' }
           $addonProof['isolationCompanyB'] = @{ code = $companyBCode; id = $companyBId; answer = $(if ($createdB.ok) { 'created' } else { "$($createdB.status) $($createdB.body)" }) }
@@ -1066,6 +1095,7 @@ try {
               $addonProof['isolationCrossRoute'] = @{ status = $crossCall.status; code = $crossAnswer.code; detail = $crossAnswer.short }
               RecordAddon 'a company without the plain add-on cannot reach its routes' ((-not $crossCall.ok) -and [bool]$crossAnswer.code) "status $($crossCall.status) code $($crossAnswer.code)"
             }
+          }
           }
         } catch {
           RecordAddon 'two companies run one manufacturing add-on each at the same time' $false $_.Exception.Message

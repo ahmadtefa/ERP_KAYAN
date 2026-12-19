@@ -132,10 +132,13 @@ async function main() {
   // and written nowhere. The program's own master-data copy is the one door that
   // does write it, so the item is made lot-tracked the way a customer who already
   // tracks lots gets there - through the items file the program exports and reads
-  // back - and the flag is then read from the item itself, not assumed.
+  // back - and the flag is then read back from that same file, not assumed.
+  async function itemsFile() {
+    return call('GET', '/master-data-backups/items/download', { token });
+  }
   async function trackByLot() {
-    const archive = await call('GET', '/master-data-backups/items/download', { token });
-    const records = archive?.records ?? archive?.items ?? [];
+    const archive = await itemsFile();
+    const records = archive?.records ?? [];
     const record = records.find((entry) => `${entry.code}` === `${finished.code}`);
     if (!record) throw new Error('the exported items file does not carry the finished item');
     record.requiresBatch = true;
@@ -146,16 +149,14 @@ async function main() {
       token,
       body: { backup: archive, previewFingerprint: fingerprint },
     });
+    // The program's items screen does not carry the flag, so the file the
+    // program itself exports is what is read back: the same record, from the
+    // program, after the restore.
+    const after = await itemsFile();
+    const afterRecord = (after?.records ?? []).find((entry) => `${entry.code}` === `${finished.code}`);
+    return afterRecord?.requiresBatch === true;
   }
-  let trackedByBatch = false;
-  const createdRead = await call('GET', `/inventory/items/${finished.id}`, { token });
-  if ((createdRead.item ?? createdRead).requiresBatch === true) {
-    trackedByBatch = true;
-  } else {
-    await trackByLot();
-    const afterTracking = await call('GET', `/inventory/items/${finished.id}`, { token });
-    trackedByBatch = (afterTracking.item ?? afterTracking).requiresBatch === true;
-  }
+  const trackedByBatch = await trackByLot();
   record('the finished item is tracked by lot', trackedByBatch);
   if (!trackedByBatch) throw new Error('the finished item could not be made lot-tracked, so the lot path cannot be proved');
   const customer = await call('POST', '/parties/customers', {
