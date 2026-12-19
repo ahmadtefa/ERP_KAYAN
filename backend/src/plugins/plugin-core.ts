@@ -79,6 +79,15 @@ export interface PluginLotRequest {
   quantity: string;
   unitCost?: string;
   date: string;
+  /**
+   * The add-on document this lot came from, so the lot can be traced back to it
+   * on the program's own lot card. The type is the add-on's own word for what it
+   * made the goods on - `PRODUCTION_ORDER` for a production order - and the id
+   * and number are the add-on's, which the program keeps as given.
+   */
+  sourceType?: string;
+  sourceId?: string;
+  sourceNumber?: string;
 }
 
 export interface PluginLotResult {
@@ -609,9 +618,9 @@ export class PluginCore {
           expiryDate: request.expiryDate ?? null,
           quantity: new Prisma.Decimal(String(quantity)),
           unitCost: new Prisma.Decimal(String(request.unitCost ?? '0')),
-          sourceType: 'PRODUCTION_ORDER',
-          sourceId: null,
-          sourceNumber: null,
+          sourceType: (request.sourceType ?? 'PRODUCTION_ORDER').slice(0, 32),
+          sourceId: request.sourceId ? String(request.sourceId) : null,
+          sourceNumber: request.sourceNumber ? String(request.sourceNumber).slice(0, 48) : null,
           date: new Date(request.date),
         }),
       );

@@ -98,7 +98,15 @@ describe('the advanced manufacturing add-on on a real database', () => {
     lines: { itemId: string; quantity: string; unitCost?: string; batchId?: string }[];
   }[];
   let journalCalls: { description?: string; lines: { accountRole?: string; accountCode?: string; debit?: string; credit?: string }[] }[];
-  let lotCalls: { itemId: string; quantity: string; batchNumber?: string; expiryDate?: string }[];
+  let lotCalls: {
+    itemId: string;
+    quantity: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    sourceType?: string;
+    sourceId?: string;
+    sourceNumber?: string;
+  }[];
   let refuseJournal: boolean;
 
   const WAREHOUSE = '12345678-1234-4234-8234-123456789012';
@@ -129,7 +137,15 @@ describe('the advanced manufacturing add-on on a real database', () => {
         requiresBatch: id === LOT_ITEM,
       };
     },
-    recordLot: async (request: { itemId: string; quantity: string; batchNumber?: string; expiryDate?: string }) => {
+    recordLot: async (request: {
+      itemId: string;
+      quantity: string;
+      batchNumber?: string;
+      expiryDate?: string;
+      sourceType?: string;
+      sourceId?: string;
+      sourceNumber?: string;
+    }) => {
       lotCalls.push(request);
       return { batchId: '55555555-5555-4555-8555-555555555555', batchNumber: request.batchNumber ?? 'LOT-AUTO' };
     },
@@ -537,7 +553,18 @@ describe('the advanced manufacturing add-on on a real database', () => {
       quantity: '5.0000',
       batchNumber: 'LOT-17',
       expiryDate: '2027-06-30',
+      // The lot names the production order that made it, so the program's lot
+      // card leads back to this order.
+      sourceType: 'PRODUCTION_ORDER',
+      sourceNumber: order.item.number,
     });
+    expect(lotCalls[0].sourceId).toMatch(/^[0-9a-f-]{36}$/);
+    // And the add-on keeps the lot on the receipt it came from.
+    await db.exec(`SET kayan.company_id = '${COMPANY_A}'`);
+    const stored = await query.rows(
+      'SELECT lot_number, lot_id FROM order_receipts WHERE lot_number IS NOT NULL ORDER BY created_at DESC LIMIT 1',
+    );
+    expect(stored[0]).toMatchObject({ lot_number: 'LOT-17' });
     // And the stock movement names that lot.
     const receiptLine = stockCalls[stockCalls.length - 1].lines[0];
     expect(receiptLine).toMatchObject({

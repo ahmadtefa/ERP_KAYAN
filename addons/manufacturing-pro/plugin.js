@@ -981,6 +981,7 @@ module.exports = {
             // the program's own purchase does it - and the movement names it.
             const finished = await core.findItem(order.item_id);
             let batchId = null;
+            let lotNumber = null;
             if (finished.requiresBatch) {
               const lot = await core.recordLot({
                 itemId: order.item_id,
@@ -990,8 +991,14 @@ module.exports = {
                 quantity: fixed(goodQty + scrapQty, 4),
                 unitCost: fixed(unitCost, 4),
                 date: receivedOn,
+                // The lot names the order that made it, so the program's own lot
+                // card leads back to this production order and not to nothing.
+                sourceType: 'PRODUCTION_ORDER',
+                sourceId: order.id,
+                sourceNumber: number,
               });
               batchId = lot.batchId;
+              lotNumber = lot.batchNumber;
             }
 
             let receipt = null;
@@ -1046,8 +1053,10 @@ module.exports = {
 
             await db.run(
               `INSERT INTO order_receipts (company_id, order_id, good_qty, scrap_qty, unit_cost, stock_document_id,
-                                           stock_document, waste_document_id, waste_document, received_on, created_by)
-                    VALUES ($1::uuid, $2::uuid, $3::numeric, $4::numeric, $5::numeric, $6::uuid, $7, $8::uuid, $9, $10::date, $11::uuid)`,
+                                           stock_document, waste_document_id, waste_document, lot_id, lot_number,
+                                           received_on, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3::numeric, $4::numeric, $5::numeric, $6::uuid, $7, $8::uuid, $9,
+                            $10::uuid, $11, $12::date, $13::uuid)`,
               [
                 company,
                 order.id,
@@ -1058,6 +1067,8 @@ module.exports = {
                 receipt ? receipt.documentNumber : null,
                 waste ? waste.documentId : null,
                 waste ? waste.documentNumber : null,
+                batchId,
+                lotNumber,
                 receivedOn,
                 user?.userId ?? null,
               ],
@@ -1078,6 +1089,7 @@ module.exports = {
                 unitCost: fixed(unitCost, 4),
                 stockDocument: receipt ? receipt.documentNumber : null,
                 wasteDocument: waste ? waste.documentNumber : null,
+                lotNumber,
               },
             };
           },
