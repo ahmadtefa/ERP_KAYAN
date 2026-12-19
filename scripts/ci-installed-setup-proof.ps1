@@ -885,6 +885,114 @@ try {
       RecordAddon 'the maintenance round passes on the installed program' $false $_.Exception.Message
     }
 
+    # ── The advanced-manufacturing add-on ────────────────────────────────────
+    # Two manufacturing add-ons on one company would take the same goods out of
+    # the store twice, so the program refuses the second one at the moment it is
+    # turned on, in the words a shopkeeper reads. This block proves that refusal
+    # in both directions, then runs the order's own round on the add-on that
+    # stays: a production order takes part of the components, receives the
+    # finished goods under a lot, closes with an actual cost, and the goods are
+    # sold - every figure read back from this installed program.
+    try {
+      $proPkg = New-AddonPackage (Join-Path $PWD 'addons/manufacturing-pro') 'manufacturing-pro' ''
+      $mfgPkg = New-AddonPackage (Join-Path $PWD 'addons/manufacturing') 'manufacturing' ''
+      $listedMfg = @()
+      try { $listedMfg = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
+      if ($listedMfg -notcontains 'manufacturing') {
+        $addonProof['manufacturingInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($mfgPkg)) }
+      }
+      if ($listedMfg -notcontains 'manufacturing-pro') {
+        $addonProof['manufacturingProInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($proPkg)) }
+      }
+      $mfgKey = ''
+      $proKey = ''
+      if ($LicenceKeysDir -and $companyId -and (Test-Path -LiteralPath (Join-Path $LicenceKeysDir 'private-key.pem'))) {
+        $mfgKeyOut = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin manufacturing --company $companyId 2>&1 | Out-String)
+        $mfgKey = ([regex]::Match($mfgKeyOut, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+        $proKeyOut = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin manufacturing-pro --company $companyId 2>&1 | Out-String)
+        $proKey = ([regex]::Match($proKeyOut, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+        $addonProof['manufacturingProKeyOutput'] = $proKeyOut.Trim()
+      }
+      if (-not ($mfgKey -and $proKey)) {
+        RecordAddon 'the advanced-manufacturing add-on is activated for the company' $false 'no test key pair was handed to this job, so no activation key could be minted'
+      } else {
+        # Direction one: the plain manufacturing add-on is on, so the advanced one
+        # must be refused, and must not be switched on behind the refusal.
+        $mfgOn = AddonCall 'Post' "$api/plugins/manufacturing/activate" @{ companyId = $companyId; key = $mfgKey }
+        RecordAddon 'the plain manufacturing add-on is activated for the company' ([bool]$mfgOn.ok) "activate answered $($mfgOn.ok)"
+        $refusedPro = AddonCall 'Post' "$api/plugins/manufacturing-pro/activate" @{ companyId = $companyId; key = $proKey }
+        $proAnswer = Read-Refusal $refusedPro
+        $addonProof['manufacturingProRefusal'] = [ordered]@{ status = $refusedPro.status; code = $proAnswer.code; detail = $proAnswer.short }
+        RecordAddon 'the advanced add-on is refused while the plain one is on, with an Arabic reason and a fix' ((-not $refusedPro.ok) -and ($proAnswer.detail -match 'التصنيع') -and ($proAnswer.detail -match 'أوقف') -and [bool]$proAnswer.code) "status $($refusedPro.status) code $($proAnswer.code): $($proAnswer.short)"
+        $screensAfterRefusal = @()
+        try { $screensAfterRefusal = @((Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.pluginId)" }) } catch { }
+        RecordAddon 'the refused add-on is not switched on behind the refusal' ($screensAfterRefusal -notcontains 'manufacturing-pro') "screens are offered by: $((($screensAfterRefusal | Sort-Object -Unique)) -join ', ')"
+        # Direction two: the advanced one is on, so the plain one must be refused.
+        $mfgOff = AddonCall 'Post' "$api/plugins/manufacturing/deactivate" @{ companyId = $companyId }
+        RecordAddon 'the plain add-on is switched off again, keeping its data' ([bool]$mfgOff.ok) "deactivate answered $($mfgOff.ok)"
+        $proOn = AddonCall 'Post' "$api/plugins/manufacturing-pro/activate" @{ companyId = $companyId; key = $proKey }
+        RecordAddon 'the advanced add-on is activated once the plain one is off' ([bool]$proOn.ok) "activate answered $($proOn.ok)"
+        $refusedMfg = AddonCall 'Post' "$api/plugins/manufacturing/activate" @{ companyId = $companyId; key = $mfgKey }
+        $mfgAnswer = Read-Refusal $refusedMfg
+        $addonProof['manufacturingRefusal'] = [ordered]@{ status = $refusedMfg.status; code = $mfgAnswer.code; detail = $mfgAnswer.short }
+        RecordAddon 'the plain add-on is refused while the advanced one is on, with an Arabic reason and a fix' ((-not $refusedMfg.ok) -and ($mfgAnswer.detail -match 'تصنيع متقدم') -and ($mfgAnswer.detail -match 'أوقف') -and [bool]$mfgAnswer.code) "status $($refusedMfg.status) code $($mfgAnswer.code): $($mfgAnswer.short)"
+        if ($proOn.ok) {
+          $proScreens = @()
+          try { $proScreens = @((Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.pluginId)/$($_.id)" }) } catch { }
+          $addonProof['manufacturingProScreens'] = $proScreens
+          RecordAddon 'the advanced add-on screens appear in the program after activation' (@($proScreens | Where-Object { $_ -like 'manufacturing-pro/*' }).Count -gt 0) "screens offered: $(($proScreens | Where-Object { $_ -like 'manufacturing-pro/*' }) -join ', ')"
+          $proRoundSaved = @{}
+          foreach ($name in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $proRoundSaved[$name] = [Environment]::GetEnvironmentVariable($name) }
+          $proRoundExit = 1
+          $proRoundOutput = ''
+          try {
+            $env:KAYAN_API_BASE = $api
+            $env:KAYAN_USERNAME = 'admin'
+            $env:KAYAN_PASSWORD = 'Shop@12345'
+            $proRoundOutput = (& node scripts/kayan-manufacturing-pro-round.mjs 2>&1 | Out-String)
+            $proRoundExit = $LASTEXITCODE
+          } finally {
+            foreach ($name in $proRoundSaved.Keys) { [Environment]::SetEnvironmentVariable($name, $proRoundSaved[$name]) }
+          }
+          Write-Host $proRoundOutput
+          $addonProof['manufacturingProRound'] = $proRoundOutput
+          $proRoundSummary = (($proRoundOutput -split "`n") | Where-Object { $_ -match 'production order|partial issue|unit cost of a received|frames on the shelf|actual cost of the order|invoice total|revenue added|net profit added|trial balance|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
+          if ($proRoundExit -eq 0) { RecordAddon 'the advanced-manufacturing round passes on the installed program' $true $proRoundSummary }
+          else { RecordAddon 'the advanced-manufacturing round passes on the installed program' $false "the round failed: $proRoundSummary" }
+
+          # ── The four screens a shop opens after the order ──────────────────
+          # Photographed from the running program at the size a laptop shows
+          # them (1366x768): the production order, the lot the receipt made, the
+          # requirement against what is available, and the period's production.
+          # The program is driven through its own router and the frame it paints
+          # is read back, so the picture is what the program draws and not a
+          # reconstruction.
+          $shotDir = Join-Path $out 'manufacturing-pro-shots'
+          New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
+          $shotsExit = 1
+          $shotsOutput = ''
+          try {
+            $shotsOutput = (& flutter test integration_test/manufacturing_pro_screens_test.dart -d windows `
+              --dart-define=KAYAN_LIVE_API=$api `
+              --dart-define=KAYAN_SHOT_DIR=$shotDir `
+              --dart-define=KAYAN_LOGIN_USER=admin `
+              --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+            $shotsExit = $LASTEXITCODE
+          } catch {
+            $shotsOutput = $_.Exception.Message
+          }
+          Write-Host $shotsOutput
+          $addonProof['manufacturingProShots'] = $shotsOutput
+          $shotLines = (($shotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+          RecordAddon 'the four screens of the order are photographed at 1366x768' ($shotsExit -eq 0) $shotLines
+        }
+        $proOff = AddonCall 'Post' "$api/plugins/manufacturing-pro/deactivate" @{ companyId = $companyId }
+        RecordAddon 'the advanced add-on is switched off again after the round, keeping its data' ([bool]$proOff.ok) "deactivate answered $($proOff.ok)"
+      }
+    } catch {
+      RecordAddon 'the advanced-manufacturing round passes on the installed program' $false $_.Exception.Message
+    }
+
     # ── The same activation, done from the screen ────────────────────────────
     # Everything above reaches the add-on over HTTP. A shop does not: it opens
     # the add-ons screen, reads the company id there, gets a key for that id and
