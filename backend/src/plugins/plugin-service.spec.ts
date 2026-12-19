@@ -659,6 +659,45 @@ describe('the add-on frame', () => {
     ]);
   });
 
+  it('refuses at activation an add-on that cannot run beside one the company already has on', async () => {
+    const { service } = build();
+    await service.install(packageFor(manifestFor('manufacturing')), 'owner');
+    await service.install(packageFor(manifestFor('manufacturing-pro', { conflicts: ['manufacturing'] })), 'owner');
+    await service.activate(
+      'manufacturing',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+
+    await expect(
+      service.activate(
+        'manufacturing-pro',
+        'company-a',
+        mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing-pro', company: 'company-a' }, PRIVATE_PEM),
+        'owner',
+      ),
+    ).rejects.toThrow(/مفعّل عندها «التصنيع» بالفعل.*أوقف «التصنيع»/s);
+
+    // And it was not switched on behind the refusal.
+    expect((await service.screensForCompany('company-a')).map((screen) => screen.pluginId)).toEqual(['manufacturing']);
+  });
+
+  it('lets the add-on on once the one it conflicts with is switched off', async () => {
+    const { service } = build();
+    await service.install(packageFor(manifestFor('manufacturing')), 'owner');
+    await service.install(packageFor(manifestFor('manufacturing-pro', { conflicts: ['manufacturing'] })), 'owner');
+    await service.deactivate('manufacturing', 'company-a', 'owner');
+
+    const activated = await service.activate(
+      'manufacturing-pro',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing-pro', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+    expect(activated.id).toBe('manufacturing-pro');
+  });
+
   it('refuses a key signed for another company', async () => {
     const { service } = build();
     await service.install(packageFor(manifestFor('manufacturing')), 'owner');

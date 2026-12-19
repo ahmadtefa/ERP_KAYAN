@@ -43,6 +43,9 @@
     }
   ],
   "requires": [],
+  "conflicts": [
+    "manufacturing"
+  ],
   "coreCapabilities": [
     "masterdata.read",
     "stock.adjust",

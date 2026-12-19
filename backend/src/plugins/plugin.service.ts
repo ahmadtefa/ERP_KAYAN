@@ -369,6 +369,21 @@ export class PluginService implements OnModuleInit {
       }
     }
 
+    // An add-on that cannot work beside one the company already runs is refused
+    // here, at the moment the person turns it on, and not at the first screen
+    // they open: by then the key is paid for and the complaint is a support call.
+    for (const conflicting of plugin.manifest.conflicts ?? []) {
+      if (!(await this.store.isEnabledForCompany(conflicting, companyId))) continue;
+      const other = await this.store.get(conflicting);
+      const name = other?.nameAr ?? conflicting;
+      throw new ConflictException({
+        code: 'PLUGIN_CONFLICT_ACTIVE',
+        message:
+          `الشركة دي مفعّل عندها «${name}» بالفعل، و«${plugin.nameAr}» ما يشتغلش معاها في نفس الوقت ` +
+          `عشان الشغل ما يتعملش مرتين. الإصلاح: أوقف «${name}» لهذه الشركة من شاشة الإضافات، وبعدها فعّل «${plugin.nameAr}».`,
+      });
+    }
+
     const expiresAt = payload.exp ? new Date(`${payload.exp}T23:59:59.999Z`) : null;
     await this.store.enableForCompany(id, companyId, {
       expiresAt,

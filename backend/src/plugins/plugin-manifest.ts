@@ -152,6 +152,13 @@ export interface PluginManifest {
   /** Other add-ons that must already be installed, e.g. an activity pack needs `manufacturing`. */
   requires: string[];
   /**
+   * Other add-ons that cannot be switched on for the same company at the same
+   * time, because the two would do the same job twice. Declaring one here makes
+   * the program refuse the activation itself, while the person is still on the
+   * screen, instead of leaving an add-on switched on that cannot work.
+   */
+  conflicts?: string[];
+  /**
    * Core operations the add-on asks the program to perform on its behalf
    * (`journal.post`). Nothing here is reachable without both this declaration
    * and the signed-in person's own core permission.
@@ -305,6 +312,30 @@ export function parseManifest(raw: unknown): PluginManifest {
     return required;
   });
 
+  const conflictsRaw = source.conflicts ?? [];
+  if (!Array.isArray(conflictsRaw)) {
+    throw new PluginManifestError(
+      'PLUGIN_MANIFEST_INCOMPLETE',
+      'قائمة الإضافات المتعارضة (conflicts) لازم تكون قائمة. صحّح الملف وأعد التركيب.',
+    );
+  }
+  const conflicts = conflictsRaw.map((entry) => {
+    const conflicting = String(entry ?? '').trim();
+    if (!ID_PATTERN.test(conflicting)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_ID',
+        `معرّف الإضافة المتعارضة «${conflicting}» غير صالح. صحّحه وأعد التركيب.`,
+      );
+    }
+    if (conflicting === id) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_ID',
+        'الإضافة ما تقدرش تتعارض مع نفسها. صحّح الملف وأعد التركيب.',
+      );
+    }
+    return conflicting;
+  });
+
   const migrationsRaw = source.migrations ?? [];
   if (!Array.isArray(migrationsRaw)) {
     throw new PluginManifestError(
@@ -414,7 +445,21 @@ export function parseManifest(raw: unknown): PluginManifest {
 
   const roles = readRoles(source.roles, id, permissions, coreCapabilities);
 
-  return { id, nameAr, nameEn, version, pluginApi, coreMin, permissions, requires, coreCapabilities, migrations, screens, roles };
+  return {
+    id,
+    nameAr,
+    nameEn,
+    version,
+    pluginApi,
+    coreMin,
+    permissions,
+    requires,
+    conflicts,
+    coreCapabilities,
+    migrations,
+    screens,
+    roles,
+  };
 }
 
 /**
