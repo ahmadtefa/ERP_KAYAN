@@ -989,7 +989,10 @@ module.exports = {
               const lot = await core.recordLot({
                 itemId: order.item_id,
                 ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
-                ...(text(body && body.lotNumber) ? { batchNumber: text(body.lotNumber) } : {}),
+                // A produced lot always carries a number: the one the caller gave,
+                // or one the lot card can name - a lot with no number cannot be
+                // told apart from the next one.
+                batchNumber: text(body && body.lotNumber) || `${number}-${runId.slice(0, 6)}`,
                 ...(text(body && body.expiryDate) ? { expiryDate: text(body.expiryDate) } : {}),
                 quantity: fixed(goodQty + scrapQty, 4),
                 unitCost: fixed(unitCost, 4),
