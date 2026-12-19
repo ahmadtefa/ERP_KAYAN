@@ -336,8 +336,16 @@ async function main() {
     body: { number: openOrder.number, itemId: componentA.id, quantity: '1', issueDate: today },
   });
   const mrpRows = rowsOf(await call('GET', '/plugins/manufacturing-pro/reports/mrp', { token }));
-  record('the requirement report', `${mrpRows.length} rows for order ${openOrder.number}`);
-  expect('the requirement report carries the running order', mrpRows.some((row) => `${row.orderNumber ?? row.number}` === `${openOrder.number}`), true);
+  // The report adds up what the open orders still need per component, against the
+  // shelf - it does not carry an order number, so the row is found by its component.
+  const rowForB = mrpRows.find((row) => `${row.itemId}` === `${componentB.id}`);
+  record('the requirement report', `${mrpRows.length} rows while ${openOrder.number} is open`);
+  expect('the requirement report has rows while an order is open', mrpRows.length > 0, true);
+  expect('the requirement report names a component of the open order', Boolean(rowForB), true);
+  if (rowForB) {
+    record('requirement against available for component B', `${rowForB.required} / ${rowForB.available ?? rowForB.availableQty ?? '—'}`);
+    expect('the requirement report shows what is still needed', Number(rowForB.required) > 0, true);
+  }
 
   const period = rowsOf(await call('GET', '/plugins/manufacturing-pro/reports/period', { token }));
   const periodRow = period.find((row) => `${row.number ?? row.orderNumber ?? row.month}`.includes(`${order.number}`)) ?? period[0];
