@@ -1090,7 +1090,15 @@ try {
                 $seenOnA = @($aItems | Where-Object { "$($_.code)" -eq $sentinelCode }).Count -gt 0
               } catch { $seenOnA = $false }
               RecordAddon 'an item written on one company is invisible to the other' ($seenOnA -and (-not $seenOnB)) "item ${sentinelCode}: visible on A $seenOnA, visible on B $seenOnB"
-              $crossCall = AddonCall 'Get' "$api/plugins/manufacturing/recipes"
+              # Asked as the second company, which does not have the plain add-on.
+              $crossCall = $null
+              try { $crossCall = @{ ok = $true; status = 200; body = (Invoke-RestMethod "$api/plugins/manufacturing/recipes" -Headers $bHeaders -TimeoutSec 30) } }
+              catch {
+                $crossText = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { [string]$_.ErrorDetails.Message } else { $_.Exception.Message }
+                $crossStatus = 0
+                try { $crossStatus = [int]$_.Exception.Response.StatusCode } catch { }
+                $crossCall = @{ ok = $false; status = $crossStatus; body = $crossText }
+              }
               $crossAnswer = Read-Refusal $crossCall
               $addonProof['isolationCrossRoute'] = @{ status = $crossCall.status; code = $crossAnswer.code; detail = $crossAnswer.short }
               RecordAddon 'a company without the plain add-on cannot reach its routes' ((-not $crossCall.ok) -and [bool]$crossAnswer.code) "status $($crossCall.status) code $($crossAnswer.code)"

@@ -792,7 +792,10 @@ module.exports = {
               moved = await core.adjustStock({
                 documentDate: issueDate,
                 reason: `صرف مواد لأمر الإنتاج ${number}`,
-                idempotencyKey: `mfgpro:${company}:${order.id}:issue:${runId}`,
+                // The key is scoped to the company and branch it is stored under,
+                // and the document's own column holds 120 characters - the company
+                // id in the key pushed it past that and the program refused the move.
+                idempotencyKey: `mfgpro:${order.id}:issue:${runId}`,
                 ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
                 lines: chosen.map((row) => ({ itemId: row.issueItemId, quantity: fixed(-row.issueQty, 4) })),
               });
@@ -1026,7 +1029,7 @@ module.exports = {
                 receipt = await core.adjustStock({
                   documentDate: receivedOn,
                   reason: `إنتاج أمر ${number}`,
-                  idempotencyKey: `mfgpro:${company}:${order.id}:receipt:${runId}`,
+                  idempotencyKey: `mfgpro:${order.id}:receipt:${runId}`,
                   ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
                   lines,
                 });
@@ -1039,7 +1042,7 @@ module.exports = {
                 waste = await core.adjustStock({
                   documentDate: receivedOn,
                   reason: `هالك أمر ${number}`,
-                  idempotencyKey: `mfgpro:${company}:${order.id}:waste:${runId}`,
+                  idempotencyKey: `mfgpro:${order.id}:waste:${runId}`,
                   ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
                   lines: [{ itemId: order.item_id, quantity: fixed(-scrapQty, 4) }],
                 });
