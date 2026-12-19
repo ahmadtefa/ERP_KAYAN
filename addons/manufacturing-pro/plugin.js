@@ -1600,6 +1600,9 @@ module.exports = {
               const available = await core.itemAvailability(entry.itemId);
               const onHand = Number(available.quantity);
               items.push({
+                // the row carries the item's own id as well as its name, so a
+                // report line can be followed back to the item it is about
+                itemId: entry.itemId,
                 itemName: entry.itemName,
                 required: fixed(entry.required, 4),
                 available: fixed(onHand, 4),

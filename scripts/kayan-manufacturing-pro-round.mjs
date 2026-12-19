@@ -337,14 +337,20 @@ async function main() {
   });
   const mrpRows = rowsOf(await call('GET', '/plugins/manufacturing-pro/reports/mrp', { token }));
   // The report adds up what the open orders still need per component, against the
-  // shelf - it does not carry an order number, so the row is found by its component.
-  const rowForB = mrpRows.find((row) => `${row.itemId}` === `${componentB.id}`);
+  // shelf - it does not carry an order number, so the row is found by the component
+  // it is about: its item id when the row has one, its name when it does not.
+  const rowForB = mrpRows.find((row) => (row.itemId ? `${row.itemId}` === `${componentB.id}` : row.itemName === componentB.name));
   record('the requirement report', `${mrpRows.length} rows while ${openOrder.number} is open`);
+  record('the requirement report row for component B', JSON.stringify(rowForB ?? null).slice(0, 240));
   expect('the requirement report has rows while an order is open', mrpRows.length > 0, true);
   expect('the requirement report names a component of the open order', Boolean(rowForB), true);
   if (rowForB) {
     record('requirement against available for component B', `${rowForB.required} / ${rowForB.available ?? rowForB.availableQty ?? '—'}`);
     expect('the requirement report shows what is still needed', Number(rowForB.required) > 0, true);
+    // the row's own arithmetic: shortage is what is still needed minus what the shelf holds, never below zero
+    const available = Number(rowForB.available ?? rowForB.availableQty ?? 0);
+    expect('the requirement report shortage is required minus available',
+      money(Number(rowForB.shortage ?? 0)), money(Math.max(Number(rowForB.required) - available, 0)));
   }
 
   const period = rowsOf(await call('GET', '/plugins/manufacturing-pro/reports/period', { token }));

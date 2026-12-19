@@ -528,6 +528,8 @@ describe('the advanced manufacturing add-on on a real database', () => {
     const mrp = (await call('reports/mrp', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
     const flour = mrp.items.find((row) => row.itemName === 'دقيق');
     expect(flour).toBeDefined();
+    // the row names the item it is about, so the screen can open the item from it
+    expect(flour!.itemId).toBe(FLOUR);
     expect(Number(flour!.required)).toBeGreaterThan(0);
     expect(flour!.available).toBe('40.0000');
     expect(flour!.shortage).toBe(Math.max(Number(flour!.required) - 40, 0).toFixed(4));
