@@ -122,41 +122,18 @@ async function main() {
       nameAr: 'هيكل ماكينة',
       unit: 'قطعة',
       isStockTracked: true,
+      requiresBatch: true,
       salePrice: '300',
       purchasePrice: '200',
     },
   });
   const finished = created.item ?? created;
-  // The lot path below only runs for an item the program tracks by batch, and no
-  // screen or route turns that on for a single item: the flag is read everywhere
-  // and written nowhere. The program's own master-data copy is the one door that
-  // does write it, so the item is made lot-tracked the way a customer who already
-  // tracks lots gets there - through the items file the program exports and reads
-  // back - and the flag is then read back from that same file, not assumed.
-  async function itemsFile() {
-    return call('GET', '/master-data-backups/items/download', { token });
-  }
-  async function trackByLot() {
-    const archive = await itemsFile();
-    const records = archive?.records ?? [];
-    const record = records.find((entry) => `${entry.code}` === `${finished.code}`);
-    if (!record) throw new Error('the exported items file does not carry the finished item');
-    record.requiresBatch = true;
-    const preview = await call('POST', '/master-data-backups/items/preview', { token, body: { backup: archive } });
-    const fingerprint = preview?.previewFingerprint ?? preview?.fingerprint;
-    if (!fingerprint) throw new Error('the items preview returned no fingerprint to restore with');
-    await call('POST', '/master-data-backups/items/restore', {
-      token,
-      body: { backup: archive, previewFingerprint: fingerprint },
-    });
-    // The program's items screen does not carry the flag, so the file the
-    // program itself exports is what is read back: the same record, from the
-    // program, after the restore.
-    const after = await itemsFile();
-    const afterRecord = (after?.records ?? []).find((entry) => `${entry.code}` === `${finished.code}`);
-    return afterRecord?.requiresBatch === true;
-  }
-  const trackedByBatch = await trackByLot();
+  // The lot path below only runs for an item the program tracks by batch. The
+  // card is where a shop turns that on, so the round turns it on the same way a
+  // person does - on the create call the card sends - and then reads the flag
+  // back from the program instead of trusting what it asked for.
+  const tracked = await call('GET', `/inventory/items/${finished.id}`, { token });
+  const trackedByBatch = (tracked.item ?? tracked).requiresBatch === true;
   record('the finished item is tracked by lot', trackedByBatch);
   if (!trackedByBatch) throw new Error('the finished item could not be made lot-tracked, so the lot path cannot be proved');
   const customer = await call('POST', '/parties/customers', {

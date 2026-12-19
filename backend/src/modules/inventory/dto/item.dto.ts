@@ -42,6 +42,11 @@ export class CreateItemDto {
   @IsOptional() @Transform(({ value }) => typeof value === 'number' && Number.isFinite(value) ? String(value) : value) @IsString() taxRate?: string;
 
   @IsOptional() @IsBoolean() isStockTracked?: boolean;
+
+  /// Whether every movement on this item has to name the lot it came from.
+  /// Optional, and off when it is left out, so a caller that never heard of
+  /// lots creates an item that behaves exactly as it did before.
+  @IsOptional() @IsBoolean() requiresBatch?: boolean;
   /// Where the item was made, printed on quotations. Optional: the program
   /// never guesses a country.
   @IsOptional() @IsString() @MaxLength(80) countryOfOrigin?: string;
@@ -107,6 +112,9 @@ export class UpdateItemDto {
   @IsOptional() @IsString() categoryId?: string;
   @IsOptional() @Transform(({ value }) => typeof value === 'number' && Number.isFinite(value) ? String(value) : value) @IsString() taxRate?: string;
   @IsOptional() @IsBoolean() isStockTracked?: boolean;
+  /// Turning lot tracking on or off for an existing item. Left out, the flag
+  /// keeps whatever it had, so an older editor cannot clear it by omission.
+  @IsOptional() @IsBoolean() requiresBatch?: boolean;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsString() @MaxLength(80) countryOfOrigin?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;

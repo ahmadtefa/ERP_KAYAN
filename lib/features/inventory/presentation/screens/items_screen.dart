@@ -336,6 +336,16 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               ? 'تتبّع المخزون لا يضيف كمية. الرصيد الافتتاحي أدناه يُرحّل عند الحفظ.'
               : 'Tracking adds no stock. Opening stock below posts when you save.',
         ),
+        FieldSpec(
+          'requiresBatch',
+          openingArabic ? 'تتبع اللوط/الدفعات' : 'Lot / batch tracked',
+          kind: FieldKind.toggle,
+          // No section of its own: it belongs under the stock heading the field
+          // above it opened, so the form keeps one stock section.
+          helper: openingArabic
+              ? 'كل حركة على الصنف لازم تسمّي اللوط اللي جت منه. يحتاج الصنف يكون متتبع في المخزون.'
+              : 'Every movement must name the lot it came from. Needs the item to be stock-tracked.',
+        ),
         if (!isEdit && canManageInventoryCost && openingAvailable) ...[
           FieldSpec(
             'openingQuantity',
@@ -1211,6 +1221,12 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                 value: (r) => flag(r, 'isStockTracked')
                     ? l10n.stockTracked
                     : l10n.stockNotTracked,
+              ),
+              ColumnSpec(
+                Localizations.localeOf(context).languageCode == 'ar' ? 'اللوط' : 'Lot',
+                value: (r) => flag(r, 'requiresBatch')
+                    ? (Localizations.localeOf(context).languageCode == 'ar' ? 'متتبَّع' : 'Tracked')
+                    : '—',
               ),
               ColumnSpec(
                 l10n.status,

@@ -498,6 +498,15 @@ export class ItemsService {
     }
 
     const isStockTracked = (dto.isStockTracked as boolean) ?? true;
+    // Off unless it is asked for, so every caller that does not know about lots
+    // creates the item it created before this field existed.
+    const requiresBatch = (dto.requiresBatch as boolean) ?? false;
+    if (requiresBatch && !isStockTracked) {
+      throw new BadRequestException({
+        code: 'ITEM_BATCH_NEEDS_STOCK',
+        message: 'تتبع اللوط/الدفعات يحتاج صنفًا متتبعًا في المخزون. الإصلاح: علّم «تتبع المخزون» الأول، وبعدها علّم تتبع اللوط.',
+      });
+    }
     if (dto.categoryId) await this.assertCategoryInCompany(companyId, String(dto.categoryId));
     const openingQuantity = this.optionalMoney(dto.openingQuantity, 'openingQuantity');
     const openingUnitCost = this.optionalMoney(dto.openingUnitCost, 'openingUnitCost');
@@ -552,6 +561,7 @@ export class ItemsService {
           leadTimeDays: this.leadDays(dto.leadTimeDays),
           taxRate: this.rate(dto.taxRate, 'taxRate'),
           isStockTracked,
+          requiresBatch,
           categoryId: (dto.categoryId as string) ?? null,
           countryOfOrigin: (dto.countryOfOrigin as string | undefined)?.trim() || null,
           notes: (dto.notes as string) ?? null,
@@ -840,8 +850,18 @@ export class ItemsService {
     }
     if (dto.categoryId) await this.assertCategoryInCompany(companyId, String(dto.categoryId));
 
+    if (dto.requiresBatch !== undefined && dto.requiresBatch !== before.requiresBatch) {
+      if (dto.requiresBatch && !(dto.isStockTracked ?? before.isStockTracked)) {
+        throw new BadRequestException({
+          code: 'ITEM_BATCH_NEEDS_STOCK',
+          message: 'تتبع اللوط/الدفعات يحتاج صنفًا متتبعًا في المخزون. الإصلاح: علّم «تتبع المخزون» الأول، وبعدها علّم تتبع اللوط.',
+        });
+      }
+      if (!dto.requiresBatch) await this.assertNoLotsOnHand(companyId, id);
+    }
+
     const data: Prisma.ItemUpdateInput = { updatedBy: userId };
-    for (const key of ['nameEn', 'nameAr', 'barcode', 'notes', 'isActive', 'isStockTracked'] as const) {
+    for (const key of ['nameEn', 'nameAr', 'barcode', 'notes', 'isActive', 'isStockTracked', 'requiresBatch'] as const) {
       if (dto[key] !== undefined) (data as any)[key] = dto[key];
     }
     if (nextBaseUnit !== before.unit) data.unit = nextBaseUnit;
@@ -938,7 +958,7 @@ export class ItemsService {
   }
 
   private changedFields(before: Record<string, any>, after: Record<string, any>) {
-    const keys = ['nameEn', 'nameAr', 'barcode', 'notes', 'isActive', 'isStockTracked', 'unit', 'salePrice', 'purchasePrice', 'reorderLevel', 'leadTimeDays', 'taxRate', 'categoryId', 'countryOfOrigin'];
+    const keys = ['nameEn', 'nameAr', 'barcode', 'notes', 'isActive', 'isStockTracked', 'requiresBatch', 'unit', 'salePrice', 'purchasePrice', 'reorderLevel', 'leadTimeDays', 'taxRate', 'categoryId', 'countryOfOrigin'];
     const show = (v: any) => (v === null || v === undefined ? null : typeof v === 'object' && typeof v.toFixed === 'function' ? v.toFixed(MONEY_SCALE) : v);
     const b: Record<string, unknown> = {};
     const a: Record<string, unknown> = {};
@@ -954,6 +974,23 @@ export class ItemsService {
     if (!onHand.isZero()) {
       throw new BadRequestException({ code: 'ITEM_HAS_STOCK', message: `This item still has ${onHand.toFixed(MONEY_SCALE)} in stock. Move it out before deactivating the item.` });
     }
+  }
+
+  /// A lot that still holds stock is the record of where that stock came from.
+  /// Turning lot tracking off would leave the stock with a history the program
+  /// can no longer ask for, so the change waits until the lots are empty.
+  private async assertNoLotsOnHand(companyId: string, itemId: string): Promise<void> {
+    const lots = await this.prisma.itemBatch.findMany({
+      where: { companyId, itemId, remainingQuantity: { gt: 0 } },
+      select: { batchNumber: true, remainingQuantity: true },
+    });
+    if (lots.length === 0) return;
+    const total = lots.reduce((sum, lot) => sum.plus(lot.remainingQuantity), new Prisma.Decimal(0));
+    throw new BadRequestException({
+      code: 'ITEM_LOTS_ON_HAND',
+      message: `الصنف ده لسه عليه ${total.toFixed(MONEY_SCALE)} موزّعة على ${lots.length} لوط. الإصلاح: اصرف اللوط دي الأول، وبعدها اقفل تتبع اللوط.`,
+      params: { lots: lots.map((lot) => lot.batchNumber) },
+    });
   }
 
   private async assertCategoryInCompany(companyId: string, categoryId: string): Promise<void> {
@@ -1068,6 +1105,7 @@ export class ItemsService {
     leadTimeDays?: number | null;
     taxRate: Prisma.Decimal | null;
     isStockTracked: boolean;
+    requiresBatch?: boolean;
     isActive: boolean;
     categoryId: string | null;
     countryOfOrigin?: string | null;
@@ -1105,6 +1143,9 @@ export class ItemsService {
       // from the string "0" meaning exempt.
       taxRate: item.taxRate === null ? null : item.taxRate.toFixed(RATE_SCALE),
       isStockTracked: item.isStockTracked,
+      // The card's own answer to "does this item move by lot", so a screen never
+      // has to infer it from the presence of lots.
+      requiresBatch: item.requiresBatch ?? false,
       isActive: item.isActive,
       categoryId: item.categoryId,
       countryOfOrigin: item.countryOfOrigin ?? null,

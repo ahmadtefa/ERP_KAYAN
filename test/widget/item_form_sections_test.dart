@@ -74,6 +74,20 @@ void main() {
     expect(find.text('Stock'), findsOneWidget);
   });
 
+  testWidgets('the item card carries the lot-tracking switch', (tester) async {
+    await _open(tester, const Locale('en'), 'New item');
+    await tester.ensureVisible(find.text('Lot / batch tracked'));
+    expect(find.text('Lot / batch tracked'), findsOneWidget);
+    // Two switches in the stock section: stock tracking, and lot tracking under it.
+    expect(find.byType(Switch), findsAtLeastNWidgets(2));
+  });
+
+  testWidgets('the lot-tracking switch is on the Arabic card too', (tester) async {
+    await _open(tester, const Locale('ar'), 'صنف جديد');
+    await tester.ensureVisible(find.text('تتبع اللوط/الدفعات'));
+    expect(find.text('تتبع اللوط/الدفعات'), findsOneWidget);
+  });
+
   testWidgets('the new-item form is grouped under three headings in Arabic', (tester) async {
     await _open(tester, const Locale('ar'), 'صنف جديد');
     expect(find.text('بيانات الصنف'), findsOneWidget);

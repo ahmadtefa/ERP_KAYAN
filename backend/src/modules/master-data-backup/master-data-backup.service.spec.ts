@@ -149,6 +149,20 @@ describe('independent master-data backups', () => {
     },
   );
 
+  it('carries the lot-tracking flag through export and import', async () => {
+    const h = harness('items');
+    h.state.items[0].requiresBatch = true;
+    const archive = await h.service.create('items', COMPANY, FULL);
+    expect(archive.records[0].requiresBatch).toBe(true);
+
+    // The item is switched back off behind the backup's back, and the file puts
+    // it back: the flag a shop set on the item card travels with the file.
+    h.state.items[0].requiresBatch = false;
+    const preview = await h.service.preview('items', COMPANY, archive, FULL);
+    await h.service.restore('items', COMPANY, 'restore-actor', archive, preview.previewFingerprint, FULL);
+    expect(h.state.items[0].requiresBatch).toBe(true);
+  });
+
   it('does not include purchase prices or cost fields in a backup without the price grant', async () => {
     const h = harness('items');
     const archive = await h.service.create('items', COMPANY, {
