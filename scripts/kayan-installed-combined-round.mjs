@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 
+import { resolveScenarioDay, runDay } from './lib/scenario-day.mjs';
+
 const api = new URL(process.env.KAYAN_API_BASE ?? 'about:blank');
 assert(process.env.KAYAN_DISPOSABLE_INSTALLED_PROOF === '1' && api.protocol === 'http:' && api.hostname === '127.0.0.1', 'Use only the disposable installed proof server');
 const username = process.env.KAYAN_USERNAME;
@@ -12,8 +14,9 @@ const password = process.env.KAYAN_PASSWORD;
 const keyHome = process.env.KAYAN_PROOF_KEY_HOME;
 const licenceId = process.env.KAYAN_PROOF_LICENCE;
 assert(username && password && keyHome && licenceId, 'Missing disposable proof credentials');
-const today = new Date().toISOString().slice(0, 10);
-const from = `${today.slice(0, 4)}-01-01`;
+// Set once the program has been asked for its own day; the run day until then.
+let today = runDay();
+let from = `${today.slice(0, 4)}-01-01`;
 const stamp = randomUUID().slice(0, 8).toUpperCase();
 const rows = (r) => Array.isArray(r) ? r : (r?.items ?? r?.rows ?? []);
 const fixed = (v) => Number(v).toFixed(4);
@@ -53,6 +56,13 @@ try {
   const login = await call('POST', '/auth/login', undefined, { username, password });
   const a = login.accessToken;
   const get = (path) => call('GET', path, a);
+  // One day for every document this proof writes and every window it reads:
+  // the program's own calendar day. Read before anything is dated, so the
+  // documents and the report bounds cannot land on different sides of midnight.
+  const scenario = await resolveScenarioDay(() => get('/reports/reconciliation-center').then((answer) => answer?.asOf));
+  today = scenario.day;
+  from = scenario.from;
+  log('scenario_day', { day: today, from, source: scenario.source });
   const post = (path, body) => call('POST', path, a, body);
   const company = await get('/company/profile');
   const companyId = company.id;

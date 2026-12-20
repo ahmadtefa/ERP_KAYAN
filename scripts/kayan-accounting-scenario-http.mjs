@@ -23,14 +23,17 @@
  * Exit code 0 means every check passed; anything else is a failure with the reason printed.
  */
 
+import { resolveScenarioDay, runDay } from './lib/scenario-day.mjs';
+
 const base = (process.env.KAYAN_API_BASE ?? 'http://127.0.0.1:3000/api/v1').replace(/\/$/, '');
 const username = process.env.KAYAN_USERNAME ?? '';
 const password = process.env.KAYAN_PASSWORD ?? '';
 // The day every document is dated with is the company's own calendar day, not the UTC day: on a clock that is behind
 // the shop's zone (a UTC CI runner, a PC left on UTC) the UTC day is still yesterday after local midnight, and a
-// reversal dated today then falls outside an as-of of yesterday. `today` is filled from the program itself once the
-// scenario is signed in, so it is the same day the program writes.
-let today = new Date().toISOString().slice(0, 10);
+// reversal dated today then falls outside an as-of of yesterday. The day and every window bound beside it come from
+// one place - ./lib/scenario-day.mjs - and are filled from the program itself once the scenario is signed in, so the
+// documents and the windows can never sit on different sides of midnight.
+let today = runDay();
 let yearStart = `${today.slice(0, 4)}-01-01`;
 
 const failures = [];
@@ -85,12 +88,12 @@ async function main() {
 
   // Ask the program for the day it is keeping: /reports/reconciliation-center answers with the company's own
   // calendar day when it is not given one. Every date this scenario writes and every report it reads uses that day.
-  const centre = await call('GET', '/reports/reconciliation-center', { token });
-  if (centre?.asOf) {
-    today = String(centre.asOf).slice(0, 10);
-    yearStart = `${today.slice(0, 4)}-01-01`;
-  }
-  record('company day', today);
+  const scenario = await resolveScenarioDay(
+    () => call('GET', '/reports/reconciliation-center', { token }).then((answer) => answer?.asOf),
+  );
+  today = scenario.day;
+  yearStart = scenario.yearStart;
+  record('company day', `${today} (${scenario.source === 'program' ? 'from the program' : 'run day, the program did not answer'})`);
 
   const warehouses = await call('GET', '/inventory/warehouses', { token });
   const warehouseList = Array.isArray(warehouses) ? warehouses : (warehouses.items ?? warehouses.data ?? []);

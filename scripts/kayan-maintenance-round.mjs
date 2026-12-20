@@ -18,6 +18,8 @@
  * Every figure below is computed here, independently of the program, and every
  * one is asserted: a wrong number fails the round instead of being printed.
  */
+import { resolveScenarioDay } from './lib/scenario-day.mjs';
+
 const base = (process.env.KAYAN_API_BASE ?? 'http://127.0.0.1:3000/api/v1').replace(/\/$/, '');
 const username = process.env.KAYAN_USERNAME ?? 'admin';
 const password = process.env.KAYAN_PASSWORD ?? '';
@@ -109,8 +111,16 @@ async function main() {
   });
   record('item and parties created', `${item.code} / ${customer.code}`);
 
-  const today = new Date().toISOString().slice(0, 10);
-  const yearStart = `${today.slice(0, 4)}-01-01`;
+  // The day the documents are dated with and the day the report windows are
+  // read with are the same one: the program's own calendar day when it answers
+  // with one, the run's day otherwise. Two clocks here split at midnight and the
+  // scenario's own documents fall outside its own windows.
+  const scenario = await resolveScenarioDay(
+    () => call('GET', '/reports/reconciliation-center', { token }).then((answer) => answer?.asOf),
+  );
+  const today = scenario.day;
+  const yearStart = scenario.yearStart;
+  record('scenario day', `${today} (${scenario.source === 'program' ? 'from the program' : 'run day, the program did not answer'})`);
   const before = await call('GET', `/reports/profit-and-loss?from=${yearStart}&to=${today}`, { token });
   const revenueBefore = Number(before.totals.revenue ?? 0);
   const expensesBefore = Number(before.totals.expenses ?? 0);

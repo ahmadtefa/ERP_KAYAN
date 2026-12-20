@@ -368,6 +368,13 @@ jobs:
       - name: Prove the quotation PDF verifier reads a real sheet
         run: node --test scripts/verify-quotation-pdf.test.mjs scripts/verify-quotation-pdf.file.test.mjs
 
+      # A scenario dates its documents with one day and reads its report windows
+      # with the same one. Two clocks there split at midnight and the scenario's
+      # own documents fall outside its own windows, which reads as a product
+      # failure at a time of night. The resolver is pinned on that split.
+      - name: Prove the scenario day and its window bounds come from one place
+        run: python ../scripts/ci-diagnose.py node --test ../scripts/scenario-day.test.mjs
+
       # The demo backup check derives its books from trial-balance rows because
       # the report's totals are withheld from non-finance roles. Pin that the
       # exact-decimal comparison fails on unbalanced, dropped, duplicated and
