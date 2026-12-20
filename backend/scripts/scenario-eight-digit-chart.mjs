@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 /**
  * Minimal real-API proof of the eight digit chart of accounts.
  *
@@ -21,7 +22,7 @@ const PASSWORD = process.env.ADMIN_PASSWORD ?? 'Admin@12345';
 const results = [];
 let token = '';
 const stamp = String(Date.now()).slice(-6);
-const today = new Date().toISOString().slice(0, 10);
+const today = runDay();
 
 function check(name, ok, detail) {
   results.push({ name, ok: Boolean(ok), detail: detail ?? '' });

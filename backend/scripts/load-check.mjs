@@ -20,6 +20,7 @@
  */
 import pg from 'pg';
 import fs from 'node:fs';
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const USERNAME = process.env.ADMIN_USERNAME ?? 'admin';
@@ -32,7 +33,7 @@ const STEP_SECONDS = Number(process.env.LOAD_STEP_SECONDS ?? 20);
 const LABEL = process.env.LOAD_LABEL ?? 'run';
 const SERVER_PID = process.env.SERVER_PID ?? '';
 const RESULT_FILE = process.env.LOAD_RESULT_FILE ?? '/tmp/load-result.json';
-const today = new Date().toISOString().slice(0, 10);
+const today = runDay();
 const stamp = String(Date.now()).slice(-6);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -42,6 +42,7 @@
  * database and pg_dump are the real ones.
  */
 import pg from 'pg';
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const USERNAME = process.env.ADMIN_USERNAME ?? 'admin';
@@ -64,7 +65,7 @@ const stamp = String(Date.now()).slice(-6);
 
 const money = (value) => Number(Number(value ?? 0).toFixed(4));
 const near = (a, b, tolerance = 0.005) => Math.abs(money(a) - money(b)) <= tolerance;
-const today = new Date().toISOString().slice(0, 10);
+const today = runDay();
 const from = `${today.slice(0, 4)}-01-01`;
 
 function check(name, ok, detail) {

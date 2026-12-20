@@ -17,6 +17,7 @@
  *     node backend/scripts/scenario-acceptance-cycle.mjs [apiBaseUrl]
  */
 import pg from 'pg';
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const USERNAME = process.env.ADMIN_USERNAME ?? 'admin';
@@ -28,7 +29,7 @@ const pool = new pg.Pool({ connectionString: DATABASE_URL });
 const results = [];
 let token = '';
 const stamp = String(Date.now()).slice(-7);
-const today = new Date().toISOString().slice(0, 10);
+const today = runDay();
 const near = (value, expected, tolerance = 0.0001) =>
   Math.abs(Number(value ?? 0) - Number(expected)) <= tolerance;
 const money = (v) => Number(v ?? 0);

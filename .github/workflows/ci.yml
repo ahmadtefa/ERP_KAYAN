@@ -373,7 +373,7 @@ jobs:
       # own documents fall outside its own windows, which reads as a product
       # failure at a time of night. The resolver is pinned on that split.
       - name: Prove the scenario day and its window bounds come from one place
-        run: python ../scripts/ci-diagnose.py node --test ../scripts/scenario-day.test.mjs
+        run: python ../scripts/ci-diagnose.py node --test ../scripts/scenario-day.test.mjs ../scripts/scenario-day-source.test.mjs
 
       # The demo backup check derives its books from trial-balance rows because
       # the report's totals are withheld from non-finance roles. Pin that the

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 /**
  * End-to-end cost-center scenario against a disposable PostgreSQL database.
  *
@@ -25,7 +26,7 @@ if (!process.env.DATABASE_URL) {
 const results = [];
 let token = '';
 const stamp = String(Date.now()).slice(-7);
-const today = new Date().toISOString().slice(0, 10);
+const today = runDay();
 const near = (value, expected, tolerance = 0.0001) =>
   Math.abs(Number(value ?? 0) - Number(expected)) <= tolerance;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

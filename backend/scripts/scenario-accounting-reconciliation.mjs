@@ -29,6 +29,7 @@
  * are this scenario's own, on real PostgreSQL, nothing mocked.
  */
 import ExcelJS from 'exceljs';
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const USERNAME = process.env.ADMIN_USERNAME ?? 'admin';
@@ -42,7 +43,7 @@ const stamp = String(Date.now()).slice(-6);
 const VAT = '14';
 const YEAR_FROM = '2024-01-01';
 const YEAR_TO = '2024-12-31';
-const today = new Date().toISOString().slice(0, 10);
+const today = runDay();
 
 const money = (value) => Number(Number(value ?? 0).toFixed(4));
 const near = (a, b, tolerance = 0.005) => Math.abs(money(a) - money(b)) <= tolerance;

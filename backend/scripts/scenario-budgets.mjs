@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 /**
  * Budgets and inventory cost-center attribution, end to end, against a
  * disposable PostgreSQL database.
@@ -30,7 +31,7 @@ if (!process.env.DATABASE_URL) {
 const results = [];
 let token = '';
 const stamp = String(Date.now()).slice(-7);
-const today = new Date().toISOString().slice(0, 10);
+const today = runDay();
 const monthStart = `${today.slice(0, 7)}-01`;
 const monthEnd = (() => {
   const [year, month] = today.split('-').map(Number);

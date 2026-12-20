@@ -71,3 +71,18 @@ export async function resolveScenarioDay(ask, { now = new Date() } = {}) {
   if (day) return { ...dayBounds(day), source: 'program' };
   return { ...dayBounds(runDay(now)), source: 'run' };
 }
+
+/**
+ * A day a given number of days away from `day`, counted on the calendar.
+ *
+ * Used for the days a scenario derives from its own - yesterday, a validity
+ * window - so those are counted from the same day the documents carry instead
+ * of from `Date.now()`, which is another clock that can disagree at midnight.
+ */
+export function shiftDay(day, days) {
+  const bounds = dayBounds(day);
+  const [year, month, date] = bounds.day.split('-').map(Number);
+  const moved = new Date(Date.UTC(year, month - 1, date));
+  moved.setUTCDate(moved.getUTCDate() + days);
+  return moved.toISOString().slice(0, 10);
+}

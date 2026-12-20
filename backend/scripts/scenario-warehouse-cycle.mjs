@@ -30,6 +30,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const connectionString = process.env.DATABASE_URL;
@@ -219,7 +220,7 @@ async function main() {
   const approver = client(await signIn(db, approverUser, password));
 
   const keeper = client(await signIn(db, keeperUser, password));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = runDay();
 
   /** Base-unit quantity the ledger says sits on one shelf. */
   const onHand = async (warehouseId) => {

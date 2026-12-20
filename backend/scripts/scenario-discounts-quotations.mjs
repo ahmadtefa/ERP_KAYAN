@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 /**
  * Invoice discounts and quotations, end to end, against a disposable
  * PostgreSQL database and the real HTTP API.
@@ -42,8 +43,8 @@ if (!process.env.DATABASE_URL) {
 const results = [];
 let token = '';
 const stamp = String(Date.now()).slice(-7);
-const today = new Date().toISOString().slice(0, 10);
-const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+const today = runDay();
+const yesterday = shiftDay(today, -1);
 const near = (value, expected, tolerance = 0.0001) =>
   Math.abs(Number(value ?? 0) - Number(expected)) <= tolerance;
 const d = (value) => Number(value ?? 0);
@@ -394,7 +395,7 @@ async function main() {
   const journalCountBefore = (await must('count journal entries', '/accounting/journal-entries?pageSize=1'))?.total;
   const quotationPayload = {
     quotationDate: today,
-    validUntil: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+    validUntil: shiftDay(today, 14),
     customerId: customer.id,
     currency: 'EGP',
     terms: 'Prices are valid for 14 days.\nDelivery within 30 days of acceptance.',
