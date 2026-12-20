@@ -29,6 +29,32 @@ class PluginsDataSource {
     query: query,
   );
 
+  /// The choices a `selectRoute` field offers, read from the add-on's own
+  /// route.
+  ///
+  /// The add-on keeps owning the list - its lands, its worker types, its
+  /// machines - and the shell asks for it through the same `/plugins/<id>/`
+  /// prefix as the screen, so the server still decides whether the add-on is
+  /// enabled here and whether this person holds the route's permission. The
+  /// label falls back to `name`, then to the value itself, so a route that
+  /// names its field differently is never drawn blank.
+  Future<List<PluginFieldOption>> fetchFieldOptions(
+    PluginScreen screen,
+    PluginField field,
+  ) async {
+    final route = field.route ?? '';
+    if (route.isEmpty) return const [];
+    final rows = await _client.getList('/plugins/${screen.pluginId}/$route');
+    final options = <PluginFieldOption>[];
+    for (final row in rows) {
+      final value = '${row[field.optionValue] ?? ''}';
+      if (value.isEmpty) continue;
+      final label = '${row[field.optionLabel] ?? row['name'] ?? value}';
+      options.add(PluginFieldOption(value: value, labelAr: label.isEmpty ? value : label));
+    }
+    return options;
+  }
+
   /// The add-ons installed on this program. Owner only; the server refuses
   /// everyone else with the words the screen shows.
   Future<List<Map<String, dynamic>>> fetchInstalled() => _client.getList('/plugins');

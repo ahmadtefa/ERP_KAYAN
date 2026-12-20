@@ -72,18 +72,35 @@ class PluginField {
     this.type = 'text',
     this.required = false,
     this.options = const [],
+    this.route,
+    this.optionValue = 'id',
+    this.optionLabel = 'nameAr',
   });
 
   final String key;
   final String labelAr;
 
-  /// `text`, `number`, `money`, `date`, `select`, `checkbox` or `item`.
+  /// `text`, `number`, `money`, `date`, `select`, `selectRoute`, `checkbox`,
+  /// `item` or `customer`.
   ///
   /// `item` is the program's own item picker: the add-on stores the id the
   /// picker returns, and never has to read the item catalogue itself.
   final String type;
   final bool required;
   final List<PluginFieldOption> options;
+
+  /// For `selectRoute`: the add-on route the choices are read from, under the
+  /// same `/plugins/<id>/` prefix as the screen itself. The add-on keeps
+  /// owning its own list - a land, a worker type, a machine - and the shell
+  /// asks for it instead of the add-on typing the choices into the manifest,
+  /// where they would go stale the moment a row was added.
+  final String? route;
+
+  /// Which field of a row the form stores (default `id`), and which one the
+  /// person reads (default `nameAr`, falling back to `name` and then the
+  /// value itself, so a route that names it differently is never blank).
+  final String optionValue;
+  final String optionLabel;
 
   factory PluginField.fromJson(Map<String, dynamic> json) {
     final rawOptions = json['options'];
@@ -92,6 +109,9 @@ class PluginField {
       labelAr: '${json['labelAr'] ?? json['key'] ?? ''}',
       type: '${json['type'] ?? 'text'}',
       required: json['required'] == true,
+      route: json['route'] == null ? null : '${json['route']}',
+      optionValue: '${json['optionValue'] ?? 'id'}',
+      optionLabel: '${json['optionLabel'] ?? 'nameAr'}',
       options: rawOptions is List
           ? [
               for (final option in rawOptions)

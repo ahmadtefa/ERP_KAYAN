@@ -29,6 +29,24 @@ class _FakePlugins implements PluginsDataSource {
   @override
   Future<List<Json>> fetchRows(PluginScreen screen, {Map<String, dynamic>? query}) async => rows;
 
+  /// What the add-on's route answers when a `selectRoute` field asks for its
+  /// choices, and which route was asked for.
+  List<Json> routeRows = const [];
+  String? askedRoute;
+
+  @override
+  Future<List<PluginFieldOption>> fetchFieldOptions(PluginScreen screen, PluginField field) async {
+    askedRoute = '/plugins/${screen.pluginId}/${field.route}';
+    return [
+      for (final row in routeRows)
+        if ('${row[field.optionValue] ?? ''}'.isNotEmpty)
+          PluginFieldOption(
+            value: '${row[field.optionValue]}',
+            labelAr: '${row[field.optionLabel] ?? row['name'] ?? row[field.optionValue]}',
+          ),
+    ];
+  }
+
   // The administration calls are not exercised by these cases; the screen
   // that drives them has its own test.
   @override
@@ -89,6 +107,30 @@ const _formScreen = PluginScreen(
     PluginField(key: 'unitCost', labelAr: 'تكلفة الوحدة', type: 'money'),
     PluginField(key: 'note', labelAr: 'ملاحظة'),
     PluginField(key: 'urgent', labelAr: 'عاجل', type: 'checkbox'),
+  ],
+);
+
+const _routeFormScreen = PluginScreen(
+  pluginId: 'agriculture',
+  pluginNameAr: 'الزراعة',
+  id: 'new-cycle',
+  titleAr: 'دورة زراعية جديدة',
+  type: PluginScreenType.form,
+  endpoint: 'cycles',
+  fields: [
+    // The land is not a free-text box: the add-on keeps the list of lands and
+    // the shell draws it, so a cycle cannot name a land the add-on does not
+    // have.
+    PluginField(
+      key: 'landName',
+      labelAr: 'اسم الأرض',
+      type: 'selectRoute',
+      required: true,
+      route: 'lands',
+      optionValue: 'id',
+      optionLabel: 'nameAr',
+    ),
+    PluginField(key: 'qty', labelAr: 'المساحة', type: 'number'),
   ],
 );
 
@@ -358,5 +400,48 @@ void main() {
     expect(router.routeInformationProvider.value.uri.queryParameters['number'], 'SP-2026-00007');
     final field = tester.widget<TextFormField>(find.byKey(const ValueKey('plugin-field-number')));
     expect(field.controller!.text, 'SP-2026-00007');
+  });
+
+  testWidgets('a selectRoute field draws the add-on\'s own list and saves the chosen value', (tester) async {
+    final plugins = _FakePlugins();
+    plugins.routeRows = [
+      {'id': 'land-1', 'nameAr': 'أرض القبلي'},
+      {'id': 'land-2', 'nameAr': 'أرض البحري'},
+    ];
+    await _pump(tester, screen: _routeFormScreen, plugins: plugins);
+
+    // The list came from the add-on's route, not from the manifest.
+    expect(plugins.askedRoute, '/plugins/agriculture/lands');
+    expect(find.text('اسم الأرض *'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('plugin-field-landName')));
+    await tester.pumpAndSettle();
+    expect(find.text('أرض القبلي'), findsWidgets);
+    await tester.tap(find.text('أرض القبلي').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const ValueKey('plugin-field-qty')), '3');
+    await tester.tap(find.text('حفظ').last);
+    await tester.pumpAndSettle();
+
+    expect(plugins.submittedEndpoint, '/plugins/agriculture/cycles');
+    expect(plugins.submitted?['landName'], 'land-1');
+  });
+
+  testWidgets('a selectRoute field keeps a stored value its route no longer lists', (tester) async {
+    final plugins = _FakePlugins();
+    plugins.routeRows = [
+      {'id': 'land-2', 'nameAr': 'أرض البحري'},
+    ];
+    await _pump(
+      tester,
+      screen: _routeFormScreen,
+      plugins: plugins,
+      initial: const {'landName': 'land-1'},
+    );
+
+    // The row still carries a land the add-on has since removed: it stays
+    // visible and stays saved, instead of being silently dropped.
+    expect(find.text('land-1'), findsOneWidget);
   });
 }

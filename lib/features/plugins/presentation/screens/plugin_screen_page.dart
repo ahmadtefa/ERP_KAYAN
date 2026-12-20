@@ -321,6 +321,10 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   final _controllers = <String, TextEditingController>{};
   final _values = <String, Object?>{};
   final _itemLabels = <String, String>{};
+  /// The choices a `selectRoute` field is still reading from its add-on, and
+  /// the answer once it arrives. Kept per field so a form with two route
+  /// selects does not ask twice for the same list.
+  final _routeOptions = <String, Future<List<PluginFieldOption>>>{};
   bool _saving = false;
   /// Only true after the first save attempt, so a required picker does not
   /// turn red before the person has had a chance to fill it.
@@ -330,10 +334,19 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   void initState() {
     super.initState();
     for (final field in widget.screen.fields) {
-      if (field.type == 'checkbox' || field.type == 'select') {
+      if (field.type == 'checkbox' || field.type == 'select' || field.type == 'selectRoute') {
         _values[field.key] = field.type == 'checkbox' ? false : null;
       } else {
         _controllers[field.key] = TextEditingController();
+      }
+    }
+    // The choices of a route select are read once, when the form opens: the
+    // add-on's own list, drawn as the form's dropdown.
+    for (final field in widget.screen.fields) {
+      if (field.type == 'selectRoute') {
+        _routeOptions[field.key] = ref
+            .read(pluginsDataSourceProvider)
+            .fetchFieldOptions(widget.screen, field);
       }
     }
     // A form opened from a row arrives with the row's own value, so the order
@@ -348,6 +361,10 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
           // Only a value the add-on declared may seed a dropdown: anything
           // else would be a choice the form cannot draw.
           if (field.options.any((option) => option.value == seed)) _values[field.key] = seed;
+        case 'selectRoute':
+          // The stored value is kept even before its list has arrived: a form
+          // saved without touching this field must not lose it.
+          _values[field.key] = seed;
         case 'item':
         case 'customer':
           _values[field.key] = seed;
@@ -372,6 +389,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         case 'checkbox':
           body[field.key] = _values[field.key] == true;
         case 'select':
+        case 'selectRoute':
         case 'item':
         case 'customer':
           body[field.key] = _values[field.key];
@@ -413,7 +431,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     }
     for (final field in widget.screen.fields) {
       if (field.type == 'checkbox') _values[field.key] = false;
-      if (field.type == 'select') _values[field.key] = null;
+      if (field.type == 'select' || field.type == 'selectRoute') _values[field.key] = null;
     }
     messenger.showSnackBar(SnackBar(content: Text(savedText)));
     // A sibling list screen of the same add-on shows the new row without a
@@ -471,6 +489,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
       if (!field.required) return null;
       final filled = field.type == 'checkbox' ||
           field.type == 'select' ||
+          field.type == 'selectRoute' ||
           field.type == 'item' ||
           field.type == 'customer'
           ? _values[field.key] != null && _values[field.key] != false
@@ -547,6 +566,50 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
             _itemLabels[field.key] ?? chosenId ?? '',
           ),
         ),
+      );
+    }
+    if (field.type == 'selectRoute') {
+      final chosen = _values[field.key] as String?;
+      return FutureBuilder<List<PluginFieldOption>>(
+        future: _routeOptions[field.key],
+        builder: (context, snapshot) {
+          final loading = snapshot.connectionState != ConnectionState.done;
+          final options = snapshot.data ?? const <PluginFieldOption>[];
+          // A stored value the route no longer returns still has to be visible:
+          // dropping it would silently rewrite the row on the next save.
+          final items = [
+            ...options,
+            if (chosen != null && !options.any((option) => option.value == chosen))
+              PluginFieldOption(value: chosen, labelAr: chosen),
+          ];
+          return DropdownButtonFormField<String>(
+            key: ValueKey('plugin-field-${field.key}'),
+            initialValue: items.any((option) => option.value == chosen) ? chosen : null,
+            decoration: InputDecoration(
+              labelText: label,
+              helperText: loading
+                  ? 'بنجيب الخيارات…'
+                  : snapshot.hasError
+                  ? 'تعذّر تحميل الخيارات من الإضافة. اقفل الشاشة وافتحها تاني.'
+                  : null,
+              suffixIcon: loading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+            ),
+            items: [
+              for (final option in items)
+                DropdownMenuItem(value: option.value, child: Text(option.labelAr)),
+            ],
+            validator: validate,
+            onChanged: loading || snapshot.hasError
+                ? null
+                : (value) => setState(() => _values[field.key] = value),
+          );
+        },
       );
     }
     if (field.type == 'select') {
