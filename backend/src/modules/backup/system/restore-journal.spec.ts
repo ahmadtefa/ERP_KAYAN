@@ -7,6 +7,9 @@ import {
   describeJournal,
   isDestructive,
   isUnfinished,
+  renameWhileUnlocked,
+  retryWhileLocked,
+  unlinkWhileUnlocked,
   type RestoreJournal,
 } from './restore-journal';
 
@@ -114,5 +117,71 @@ describe('restore journal', () => {
     await fs.writeFile(join(dir, 'restore-journal.json'), JSON.stringify({ phase: 'unknown', id: 'x', checks: [] }));
     await expect(store.read()).rejects.toThrow(/damaged or invalid/);
     expect(await fs.readFile(join(dir, 'restore-journal.json'), 'utf8')).toContain('unknown');
+  });
+
+  /// Windows hands back `EPERM` while another process holds the file open, and
+  /// the upgrade proof on a Windows runner lost a whole restore to exactly
+  /// that: the journal could not be renamed for a moment, the restore was
+  /// declared failed and the safety backup was put back. The lock is
+  /// momentary, so it must be waited out, not reported.
+  describe('a file the platform has locked for a moment', () => {
+    const locked = () => Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+
+    it('retries a rename that Windows refused twice and then succeeds', async () => {
+      const waits: number[] = [];
+      let calls = 0;
+      const move = jest.fn(async () => {
+        calls += 1;
+        if (calls <= 2) throw locked();
+      });
+      await retryWhileLocked(() => move(), {
+        wait: async (milliseconds) => { waits.push(milliseconds); },
+      });
+      expect(move).toHaveBeenCalledTimes(3);
+      // Backs off instead of hammering the file.
+      expect(waits).toEqual([25, 50]);
+    });
+
+    it('renames and removes through the same wait', async () => {
+      let renames = 0;
+      const rename = jest.fn(async () => { renames += 1; if (renames === 1) throw locked(); });
+      await renameWhileUnlocked('a.tmp', 'a', { rename, wait: async () => {} });
+      expect(rename).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up after the last attempt, with the error the platform gave', async () => {
+      const remove = jest.fn(async () => { throw locked(); });
+      await expect(retryWhileLocked(() => remove(), {
+        attempts: 3,
+        wait: async () => {},
+      })).rejects.toMatchObject({ code: 'EPERM' });
+      expect(remove).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not retry an error that is not a lock', async () => {
+      const missing = jest.fn(async () => {
+        throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
+      });
+      await expect(retryWhileLocked(() => missing(), { wait: async () => {} }))
+        .rejects.toMatchObject({ code: 'ENOENT' });
+      expect(missing).toHaveBeenCalledTimes(1);
+    });
+
+    it('still fails the restore when the file stays locked', async () => {
+      const store = new RestoreJournalStore(dir);
+      // A directory where the journal should be cannot be replaced by a file
+      // on any platform: the write must fail, never silently drop the state.
+      const fs = await import('node:fs/promises');
+      await fs.mkdir(join(dir, 'restore-journal.json'));
+      await expect(store.write(journal())).rejects.toBeTruthy();
+      expect((await fs.stat(join(dir, 'restore-journal.json'))).isDirectory()).toBe(true);
+    });
+
+    it('exposes unlink through the same wait', async () => {
+      let removals = 0;
+      const remove = jest.fn(async () => { removals += 1; if (removals === 1) throw locked(); });
+      await unlinkWhileUnlocked('x', { unlink: remove, wait: async () => {} });
+      expect(remove).toHaveBeenCalledTimes(2);
+    });
   });
 });

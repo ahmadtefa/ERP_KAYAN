@@ -76,6 +76,65 @@ export interface RestoreJournal {
   checks: Array<{ name: string; ok: boolean; detail: string }>;
 }
 
+/// Windows refuses to replace a file while another process holds it open: a
+/// virus scanner that has just noticed the journal, the search indexer, a
+/// backup agent. The refusal arrives as `EPERM`, which on POSIX would mean the
+/// file itself is wrong. The lock is momentary, so the journal waits it out
+/// instead of declaring a restore failed: an upgrade proof on a Windows runner
+/// lost a whole restore to a rename that would have worked a moment later.
+const LOCKED_FILE_CODES = ['EPERM', 'EACCES', 'EBUSY'];
+const FILE_ATTEMPTS = 8;
+
+/// Runs one file operation, retrying only while the platform says the file is
+/// momentarily locked. Anything else, and the last attempt, is thrown as it
+/// came: a journal that cannot be written must still fail the restore.
+export async function retryWhileLocked<T>(
+  operation: () => Promise<T>,
+  options: {
+    attempts?: number;
+    wait?: (milliseconds: number) => Promise<void>;
+  } = {},
+): Promise<T> {
+  const attempts = options.attempts ?? FILE_ATTEMPTS;
+  const wait = options.wait ?? ((milliseconds: number) => new Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds);
+  }));
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (attempt >= attempts || !LOCKED_FILE_CODES.includes(code)) throw error;
+      await wait(Math.min(25 * 2 ** (attempt - 1), 400));
+    }
+  }
+}
+
+export function renameWhileUnlocked(
+  from: string,
+  to: string,
+  options: {
+    attempts?: number;
+    wait?: (milliseconds: number) => Promise<void>;
+    rename?: (from: string, to: string) => Promise<void>;
+  } = {},
+): Promise<void> {
+  const move = options.rename ?? rename;
+  return retryWhileLocked(() => move(from, to), options);
+}
+
+export function unlinkWhileUnlocked(
+  path: string,
+  options: {
+    attempts?: number;
+    wait?: (milliseconds: number) => Promise<void>;
+    unlink?: (path: string) => Promise<void>;
+  } = {},
+): Promise<void> {
+  const remove = options.unlink ?? unlink;
+  return retryWhileLocked(() => remove(path), options);
+}
+
 export function journalPath(backupDir: string): string {
   return join(backupDir, 'restore-journal.json');
 }
@@ -140,7 +199,7 @@ export class RestoreJournalStore {
     } finally {
       await handle.close();
     }
-    await rename(temporary, this.path);
+    await renameWhileUnlocked(temporary, this.path);
     // POSIX needs the directory entry flushed too for the rename to survive a
     // sudden power loss. Windows does not expose a portable directory fsync
     // through Node; the installed-platform crash test remains necessary.
@@ -165,7 +224,7 @@ export class RestoreJournalStore {
 
   async clear(): Promise<void> {
     try {
-      await unlink(this.path);
+      await unlinkWhileUnlocked(this.path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw new Error('The restore journal could not be removed safely.');
