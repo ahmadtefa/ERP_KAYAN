@@ -14,6 +14,7 @@ import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { ItemImageController, ItemPictureIndexController } from './item-image.controller';
 import { ItemImageService } from './item-image.service';
+import { ItemRepriceService } from './item-reprice.service';
 import { ItemsController } from './items.controller';
 import { ItemsService } from './items.service';
 import { SalePriceSuggestionService } from './sale-price-suggestion.service';
@@ -109,6 +110,10 @@ const itemImageStub = {
   },
 };
 
+/// The controller asks this only on the bulk-reprice routes, which this file
+/// does not exercise; the module still has to be able to build it.
+const repriceStub = { preview: jest.fn(async () => ({})), apply: jest.fn(async () => ({})) };
+
 const itemsStub = {
   findOne: async (_companyId: string, id: string) => {
     touched.push(`findOne:${id}`);
@@ -130,6 +135,9 @@ const itemsStub = {
     // The controller asks this only on the suggested-price routes, which this
     // file does not exercise; the module still has to be able to build it.
     { provide: SalePriceSuggestionService, useValue: priceSuggestionStub },
+    // Same reason as the suggested price above: the bulk-reprice routes are
+    // not exercised here, but the controller cannot be built without it.
+    { provide: ItemRepriceService, useValue: repriceStub },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     PrincipalMiddleware,
   ],

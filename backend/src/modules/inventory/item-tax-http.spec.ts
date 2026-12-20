@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { ItemsController } from './items.controller';
 import { ItemsService } from './items.service';
+import { ItemRepriceService } from './item-reprice.service';
 import { SalePriceSuggestionService } from './sale-price-suggestion.service';
 
 const D = (value:string) => new Prisma.Decimal(value);
@@ -22,8 +23,12 @@ const service=new ItemsService(prisma as never,{record:jest.fn()} as never,{} as
 // routes, which this file does not exercise; the module still has to be able to
 // build it, or the whole suite dies before a single DTO is checked.
 const priceSuggestionStub = { suggest: jest.fn(async () => null), suggestFor: jest.fn(async () => null) };
+// The controller asks this only on the bulk-reprice routes, which this file
+// does not exercise; the module still has to be able to build it.
+const repriceStub = { preview: jest.fn(async () => ({})), apply: jest.fn(async () => ({})) };
 @Module({controllers:[ItemsController],providers:[{provide:ItemsService,useValue:service},
-  {provide:SalePriceSuggestionService,useValue:priceSuggestionStub}]}) class Fixture {}
+  {provide:SalePriceSuggestionService,useValue:priceSuggestionStub},
+  {provide:ItemRepriceService,useValue:repriceStub}]}) class Fixture {}
 
 describe('item blank tax HTTP DTO', () => {
   it('accepts explicit blank and null as zero, while omission keeps the existing rate', async () => {

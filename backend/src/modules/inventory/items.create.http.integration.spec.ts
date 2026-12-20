@@ -18,6 +18,7 @@ import { WarehouseService } from '../../common/warehouse/warehouse.service';
 import { pglitePrisma } from '../../testing/pglite-adapter';
 import { ItemsController } from './items.controller';
 import { ItemsService } from './items.service';
+import { ItemRepriceService } from './item-reprice.service';
 import { SalePriceSuggestionService } from './sale-price-suggestion.service';
 
 /// "New item with opening stock" over real HTTP: the production ValidationPipe
@@ -112,6 +113,9 @@ const vmLacksDynamicImport = !(
         // Item creation never asks for a suggested price; the module still has
         // to satisfy the controller's constructor.
         { provide: SalePriceSuggestionService, useValue: { suggestionFor: async () => null, apply: async () => null } },
+        // Same reason: creation never asks for a bulk reprice, but the
+        // controller's constructor now includes it.
+        { provide: ItemRepriceService, useValue: { preview: async () => ({}), apply: async () => ({}) } },
       ],
     })
     class M {}
