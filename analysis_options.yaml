@@ -12,3 +12,10 @@ analyzer:
     # A separate package with its own SDK dependencies and its own analysis
     # options; it is analysed by .github/workflows/key-generator-android.yml.
     - tools/license-generator/android-app/**
+    # The English-UI scanner is a separate package too: it depends on
+    # `package:analyzer`, which only resolves after `dart pub get` inside its
+    # own directory. A job that runs `flutter analyze` on the app without that
+    # step (the Linux desktop job) would otherwise report its imports as 32
+    # missing-library errors. The Flutter Web job fetches its dependencies and
+    # runs it on every push, so the scanner itself is still exercised in CI.
+    - tool/english_ui/**
