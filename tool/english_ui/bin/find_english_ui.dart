@@ -20,6 +20,8 @@
 /// so a new English message a person can read fails the build instead of
 /// shipping.
 
+library;
+
 import 'dart:convert';
 import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -75,7 +77,6 @@ class _ArabicFinder extends RecursiveAstVisitor<void> {
 
 /// The UI position this literal is displayed in, if any.
 String? uiPosition(SimpleStringLiteral node) {
-  AstNode? child = node;
   AstNode? parent = node.parent;
   var depth = 0;
   while (parent != null && depth < 6) {
@@ -88,7 +89,6 @@ String? uiPosition(SimpleStringLiteral node) {
         return name;
       }
     }
-    child = parent;
     parent = parent.parent;
     depth++;
   }

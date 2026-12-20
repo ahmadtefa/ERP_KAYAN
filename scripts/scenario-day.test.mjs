@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 
 import { dayBounds, resolveScenarioDay, runDay } from './lib/scenario-day.mjs';
@@ -60,7 +61,21 @@ test('a malformed day is refused rather than written into a document', () => {
   assert.throws(() => dayBounds(''), /yyyy-mm-dd/);
 });
 
-test('runDay reads the zone the machine is set to', () => {
-  const day = runDay(new Date('2026-01-01T00:30:00+02:00'));
-  assert.equal(day, '2026-01-01');
+test('runDay reads the zone the machine is set to, not UTC', () => {
+  // A CI runner is on UTC and a shop east of Greenwich is not, so the answer
+  // has to be asked of the machine's own zone rather than assumed: the same
+  // instant is two different days either side of that line.
+  const instant = '2025-12-31T23:30:00Z';
+  const ask = (zone) =>
+    execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e',
+        `import { runDay } from './lib/scenario-day.mjs'; process.stdout.write(runDay(new Date('${instant}')));`],
+      { cwd: new URL('.', import.meta.url).pathname, env: { ...process.env, TZ: zone } },
+    ).toString();
+
+  // 23:30 UTC is already 01:30 the next day in Cairo.
+  assert.equal(ask('Africa/Cairo'), '2026-01-01');
+  // The same instant is still yesterday for a machine on UTC.
+  assert.equal(ask('UTC'), '2025-12-31');
 });
