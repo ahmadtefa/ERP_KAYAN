@@ -215,9 +215,12 @@ describe('the agriculture add-on on a real database', () => {
       'new-cycle',
       'add-expense',
       'expenses',
+      'labor-kinds',
+      'add-labor-kind',
       'harvest',
       'harvests',
       'report-cycles',
+      'report-labor',
       'settings',
       'settings-save',
     ]);
@@ -253,7 +256,13 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('adds the cycle cost up from its own expenses, by kind', async () => {
-    await call('cycles/expenses', { cycleNumber: 'AG-000001', kind: 'LABOR', description: 'عمالة حرث', amount: '4000' });
+    await call('cycles/expenses', {
+      cycleNumber: 'AG-000001',
+      kind: 'LABOR',
+      laborKind: 'زراعة',
+      description: 'عمالة حرث',
+      amount: '4000',
+    });
     await call('cycles/expenses', { cycleNumber: 'AG-000001', kind: 'WATER', amount: '1500', expenseDate: '2026-11-20' });
     await call('cycles/expenses', { cycleNumber: 'AG-000001', kind: 'SEEDS', amount: '2500' });
 
@@ -335,7 +344,7 @@ describe('the agriculture add-on on a real database', () => {
 
     // And a number that only company A could have answers nothing for B.
     await expect(
-      call('cycles/expenses', { cycleNumber: 'AG-000009', kind: 'LABOR', amount: '100' }, COMPANY_B),
+      call('cycles/expenses', { cycleNumber: 'AG-000009', kind: 'LABOR', laborKind: 'زراعة', amount: '100' }, COMPANY_B),
     ).rejects.toThrow(/مفيش دورة زراعية بالرقم/);
   });
 
@@ -366,7 +375,7 @@ describe('the agriculture add-on on a real database', () => {
       plantedOn: '2026-12-05',
     })) as { item: { number: string } };
     const number = cycle.item.number;
-    await call('cycles/expenses', { cycleNumber: number, kind: 'LABOR', amount: '3000' });
+    await call('cycles/expenses', { cycleNumber: number, kind: 'LABOR', laborKind: 'حصاد', amount: '3000' });
     await call('cycles/expenses', { cycleNumber: number, kind: 'WATER', amount: '1000' });
 
     const harvested = (await call('cycles/harvests', { cycleNumber: number, quantity: '500' })) as {
@@ -435,7 +444,12 @@ describe('the agriculture add-on on a real database', () => {
       cropItemId: COTTON,
       plantedOn: '2026-12-07',
     })) as { item: { number: string } };
-    await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'LABOR', amount: '250' });
+    await call('cycles/expenses', {
+      cycleNumber: cycle.item.number,
+      kind: 'LABOR',
+      laborKind: 'حصاد',
+      amount: '250',
+    });
 
     refuseJournal = true;
     await expect(
@@ -446,5 +460,215 @@ describe('the agriculture add-on on a real database', () => {
       'SELECT amount::text AS amount FROM cycle_expenses WHERE capitalized = false',
     );
     expect(pending.map((row) => row.amount)).toContain('250.0000');
+  });
+
+  it('records the planted part of the land on the cycle, and leaves the whole land as the default', async () => {
+    const whole = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: COTTON,
+      plantedOn: '2027-05-01',
+    })) as { item: Record<string, string> };
+    // No area typed: the cycle is the whole land, with the land's own unit.
+    expect(whole.item).toMatchObject({ plantedArea: '12.5000', plantedAreaUnit: 'فدان' });
+
+    const part = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: COTTON,
+      plantedOn: '2027-05-02',
+      plantedArea: '3.5',
+      plantedAreaUnit: 'هكتار',
+    })) as { item: Record<string, string> };
+    expect(part.item).toMatchObject({ plantedArea: '3.5000', plantedAreaUnit: 'هكتار' });
+
+    // A part of a land that does not exist, or an area that is not a number, is refused.
+    await expect(
+      call('cycles', { landName: 'أرض المروة الشرقية', cropItemId: COTTON, plantedArea: '0' }),
+    ).rejects.toThrow(/المساحة المزروعة لازم تكون رقم أكبر من صفر/);
+    await expect(
+      call('cycles', {
+        landName: 'أرض المروة الشرقية',
+        cropItemId: COTTON,
+        plantedArea: '2',
+        plantedAreaUnit: 'دونم',
+      }),
+    ).rejects.toThrow(/وحدة المساحة لازم تكون فدان أو قيراط أو هكتار أو متر مربع/);
+
+    const report = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    const partRow = report.items.find((row) => row.number === part.item.number)!;
+    // 3.5 hectares is 8.3333 feddans; with no expenses and no harvest yet the two
+    // per-feddan figures are zero, not blank, because the area is known.
+    expect(partRow).toMatchObject({ plantedArea: '3.5000', plantedAreaUnit: 'هكتار', yieldPerFeddan: '0.0000', costPerFeddan: '0.0000' });
+  });
+
+  it('starts a company with five labour types and lets the farm add its own', async () => {
+    const seeded = (await call('labor-kinds', {}, COMPANY_A, 'GET')) as {
+      items: { nameAr: string; sortOrder: number; isActiveLabel: string }[];
+    };
+    expect(seeded.items.map((kind) => kind.nameAr)).toEqual(['زراعة', 'حصاد', 'ري', 'نقل', 'أخرى']);
+    expect(seeded.items.every((kind) => kind.isActiveLabel === 'مفعّل')).toBe(true);
+
+    const added = (await call('labor-kinds', { nameAr: 'تسميد يدوي', sortOrder: '15' })) as {
+      item: Record<string, unknown>;
+    };
+    expect(added.item).toMatchObject({ nameAr: 'تسميد يدوي', sortOrder: 15, isActiveLabel: 'مفعّل' });
+    const listed = (await call('labor-kinds', {}, COMPANY_A, 'GET')) as { items: { nameAr: string }[] };
+    expect(listed.items.map((kind) => kind.nameAr)).toContain('تسميد يدوي');
+
+    // A labour expense takes the new type; the type is required, and an unknown
+    // name is refused with the ones that exist.
+    const cycle = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: COTTON,
+      plantedOn: '2027-07-01',
+    })) as { item: { number: string } };
+    await call('cycles/expenses', {
+      cycleNumber: cycle.item.number,
+      kind: 'LABOR',
+      laborKind: 'تسميد يدوي',
+      amount: '120',
+    });
+    await expect(
+      call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'LABOR', amount: '50' }),
+    ).rejects.toThrow(/محتاج «نوع العمالة»/);
+    await expect(
+      call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'LABOR', laborKind: 'نوع وهمي', amount: '50' }),
+    ).rejects.toThrow(/مفيش نوع عمالة اسمه/);
+
+    // A type switched off stays on the record but leaves the list.
+    await call('labor-kinds', { nameAr: 'تسميد يدوي', sortOrder: '15', isActive: false });
+    const after = (await call('labor-kinds', {}, COMPANY_A, 'GET')) as {
+      items: { nameAr: string; isActiveLabel: string }[];
+    };
+    expect(after.items.find((kind) => kind.nameAr === 'تسميد يدوي')).toMatchObject({ isActiveLabel: 'موقوف' });
+    await expect(
+      call('cycles/expenses', {
+        cycleNumber: cycle.item.number,
+        kind: 'LABOR',
+        laborKind: 'تسميد يدوي',
+        amount: '50',
+      }),
+    ).rejects.toThrow(/مفيش نوع عمالة اسمه/);
+  });
+
+  it('names the labour type on the expense and in the labour report, and leaves other kinds alone', async () => {
+    const cycle = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: COTTON,
+      plantedOn: '2027-07-02',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+    await call('cycles/expenses', { cycleNumber: number, kind: 'LABOR', laborKind: 'زراعة', amount: '1000' });
+    await call('cycles/expenses', { cycleNumber: number, kind: 'LABOR', laborKind: 'حصاد', amount: '400' });
+    // A water expense carries no labour type at all.
+    const water = (await call('cycles/expenses', { cycleNumber: number, kind: 'WATER', amount: '250' })) as {
+      item: Record<string, string>;
+    };
+    expect(water.item.laborKind).toBe('');
+
+    const expenses = (await call('cycles/expenses', {}, COMPANY_A, 'GET')) as {
+      items: { cycleNumber: string; kind: string; laborKind: string }[];
+    };
+    const mine = expenses.items.filter((row) => row.cycleNumber === number);
+    expect(mine.filter((row) => row.kind === 'LABOR').map((row) => row.laborKind).sort()).toEqual(['حصاد', 'زراعة']);
+    expect(mine.find((row) => row.kind === 'WATER')!.laborKind).toBe('');
+
+    const labour = (await call('reports/labor', {}, COMPANY_A, 'GET')) as {
+      items: { cycleNumber: string; laborKind: string; amount: string }[];
+    };
+    const rows = labour.items.filter((row) => row.cycleNumber === number);
+    expect(rows).toEqual([
+      expect.objectContaining({ laborKind: 'حصاد', amount: '400.0000' }),
+      expect.objectContaining({ laborKind: 'زراعة', amount: '1000.0000' }),
+    ]);
+
+    // The cycle cost still adds the labour up as one line, as before.
+    const report = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(report.items.find((row) => row.number === number)).toMatchObject({
+      laborCost: '1400.0000',
+      waterCost: '250.0000',
+      totalCost: '1650.0000',
+    });
+  });
+
+  it('records what the harvest cost as expenses of the cycle, and does not count the same harvest twice', async () => {
+    // An earlier case turned the harvest-at-cost switch on with only some of its
+    // accounts; this case is about the harvest's own cost lines, so the switch is
+    // off and the store values the crop itself, as on a fresh installation.
+    await call('settings', { harvestAtCost: false });
+    await call('lands', { nameAr: 'أرض الحصاد', area: '4', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض الحصاد',
+      cropItemId: WHEAT,
+      plantedOn: '2027-06-01',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+
+    // A harvest with nothing typed costs nothing and records nothing extra.
+    const plain = (await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '100',
+      harvestDate: '2027-09-01',
+    })) as { item: Record<string, string> };
+    expect(plain.item).toMatchObject({ harvestLabor: '0.0000', harvestEquipment: '0.0000', totalCost: '0.0000' });
+    const none = await query.rows('SELECT count(*)::int AS n FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id WHERE c.number = $1', [number]);
+    expect(none[0].n).toBe(0);
+
+    // Labour only.
+    await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '50',
+      harvestDate: '2027-09-02',
+      harvestLabor: '700',
+    });
+    const afterLabour = await query.rows(
+      `SELECT kind, labor_kind, amount::text AS amount FROM cycle_expenses e
+         JOIN cycles c ON c.id = e.cycle_id
+        WHERE c.number = $1 ORDER BY amount`,
+      [number],
+    );
+    expect(afterLabour).toEqual([{ kind: 'LABOR', labor_kind: 'حصاد', amount: '700.0000' }]);
+
+    // Both.
+    const both = (await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '25',
+      harvestDate: '2027-09-03',
+      harvestLabor: '300',
+      harvestEquipment: '450',
+    })) as { item: Record<string, string> };
+    expect(both.item).toMatchObject({ harvestLabor: '300.0000', harvestEquipment: '450.0000' });
+
+    // The same harvest saved again: the two lines are replaced, not doubled.
+    await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '25',
+      harvestDate: '2027-09-03',
+      harvestLabor: '400',
+      harvestEquipment: '500',
+    });
+    const harvests = await query.rows(
+      'SELECT count(*)::int AS n FROM cycle_harvests h JOIN cycles c ON c.id = h.cycle_id WHERE c.number = $1',
+      [number],
+    );
+    expect(harvests[0].n).toBe(3);
+    const stored = await query.rows(
+      `SELECT e.kind, e.labor_kind, e.amount::text AS amount, e.harvest_id
+         FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id
+        WHERE c.number = $1 ORDER BY e.kind, e.amount`,
+      [number],
+    );
+    expect(stored.map((row) => [row.kind, row.labor_kind, row.amount])).toEqual([
+      ['EQUIPMENT', null, '500.0000'],
+      ['LABOR', 'حصاد', '400.0000'],
+      ['LABOR', 'حصاد', '700.0000'],
+    ]);
+    expect(stored.every((row) => row.harvest_id !== null)).toBe(true);
+
+    // The cycle's own figures: 175 harvested, 1600 spent, so 9.1429 a unit.
+    const totals = (await query.rows(
+      'SELECT harvested_qty::text AS qty, total_cost::text AS cost, unit_cost::text AS unit FROM cycles WHERE number = $1',
+      [number],
+    )) as { qty: string; cost: string; unit: string }[];
+    expect(totals[0]).toEqual({ qty: '175.0000', cost: '1600.0000', unit: '9.1429' });
   });
 });

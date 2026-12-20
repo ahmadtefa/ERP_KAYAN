@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -55,7 +55,10 @@
   ],
   "migrations": [
     "0001_init.sql",
-    "0002_harvest_cost.sql"
+    "0002_harvest_cost.sql",
+    "0003_planted_area.sql",
+    "0004_labor_kinds.sql",
+    "0005_harvest_costs.sql"
   ],
   "screens": [
     {
@@ -156,6 +159,15 @@
           "labelAr": "الأرض"
         },
         {
+          "key": "plantedArea",
+          "labelAr": "المساحة المزروعة",
+          "type": "number"
+        },
+        {
+          "key": "plantedAreaUnit",
+          "labelAr": "الوحدة"
+        },
+        {
           "key": "cropName",
           "labelAr": "المحصول"
         },
@@ -222,6 +234,22 @@
           "required": true
         },
         {
+          "key": "plantedArea",
+          "labelAr": "المساحة المزروعة في الدورة دي (فاضية = مساحة الأرض كلها)",
+          "type": "number"
+        },
+        {
+          "key": "plantedAreaUnit",
+          "labelAr": "وحدة المساحة (فاضية = وحدة الأرض)",
+          "type": "select",
+          "options": [
+            { "value": "فدان", "labelAr": "فدان" },
+            { "value": "قيراط", "labelAr": "قيراط" },
+            { "value": "هكتار", "labelAr": "هكتار" },
+            { "value": "متر مربع", "labelAr": "متر مربع" }
+          ]
+        },
+        {
           "key": "expectedHarvestOn",
           "labelAr": "الحصاد المتوقع (YYYY-MM-DD)",
           "type": "date"
@@ -279,6 +307,11 @@
           ]
         },
         {
+          "key": "laborKind",
+          "labelAr": "نوع العمالة (اكتبه زي ما هو في «أنواع العمالة»، ومطلوب لما النوع «عمالة»)",
+          "type": "text"
+        },
+        {
           "key": "description",
           "labelAr": "البيان",
           "type": "text"
@@ -317,6 +350,10 @@
           "labelAr": "النوع"
         },
         {
+          "key": "laborKind",
+          "labelAr": "نوع العمالة"
+        },
+        {
           "key": "description",
           "labelAr": "البيان"
         },
@@ -327,6 +364,34 @@
         }
       ],
       "actions": ["add-expense"]
+    },
+    {
+      "id": "labor-kinds",
+      "titleAr": "أنواع العمالة",
+      "type": "list",
+      "endpoint": "labor-kinds",
+      "permission": "plugin.agriculture.expenses.manage",
+      "columns": [
+        { "key": "nameAr", "labelAr": "نوع العمالة" },
+        { "key": "sortOrder", "labelAr": "الترتيب", "type": "number" },
+        { "key": "isActiveLabel", "labelAr": "الحالة" }
+      ],
+      "actions": ["add-labor-kind"],
+      "rowActions": [
+        { "screen": "add-labor-kind", "field": "nameAr", "from": "nameAr" }
+      ]
+    },
+    {
+      "id": "add-labor-kind",
+      "titleAr": "نوع عمالة جديد",
+      "type": "form",
+      "endpoint": "labor-kinds",
+      "permission": "plugin.agriculture.settings.manage",
+      "fields": [
+        { "key": "nameAr", "labelAr": "اسم نوع العمالة", "type": "text", "required": true },
+        { "key": "sortOrder", "labelAr": "الترتيب (الأصغر يظهر الأول)", "type": "number" },
+        { "key": "isActive", "labelAr": "مفعّل", "type": "checkbox" }
+      ]
     },
     {
       "id": "harvest",
@@ -351,6 +416,16 @@
           "key": "harvestDate",
           "labelAr": "تاريخ الحصاد (YYYY-MM-DD)",
           "type": "date"
+        },
+        {
+          "key": "harvestLabor",
+          "labelAr": "عمالة الحصاد (اختياري — بتتسجل مصروف عمالة نوعه «حصاد»)",
+          "type": "money"
+        },
+        {
+          "key": "harvestEquipment",
+          "labelAr": "تكلفة معدة الحصاد (اختياري — بتتسجل مصروف معدات)",
+          "type": "money"
         }
       ]
     },
@@ -444,7 +519,31 @@
           "key": "unitCost",
           "labelAr": "تكلفة الوحدة",
           "type": "money"
+        },
+        {
+          "key": "yieldPerFeddan",
+          "labelAr": "الإنتاجية للفدان",
+          "type": "number"
+        },
+        {
+          "key": "costPerFeddan",
+          "labelAr": "تكلفة الفدان",
+          "type": "money"
         }
+      ]
+    },
+    {
+      "id": "report-labor",
+      "titleAr": "تفصيل العمالة",
+      "type": "list",
+      "endpoint": "reports/labor",
+      "permission": "plugin.agriculture.reports.read",
+      "columns": [
+        { "key": "cycleNumber", "labelAr": "رقم الدورة" },
+        { "key": "landName", "labelAr": "الأرض" },
+        { "key": "cropName", "labelAr": "المحصول" },
+        { "key": "laborKind", "labelAr": "نوع العمالة" },
+        { "key": "amount", "labelAr": "المبلغ", "type": "money" }
       ]
     },
     {

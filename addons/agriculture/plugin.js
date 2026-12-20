@@ -34,6 +34,8 @@ const LAND_LIST_SQL = `
 const CYCLE_LIST_SQL = `
   SELECT c.number,
          c.land_name AS "landName",
+         COALESCE(c.planted_area::text, '') AS "plantedArea",
+         COALESCE(c.planted_area_unit, '') AS "plantedAreaUnit",
          c.crop_name AS "cropName",
          c.planted_on::text AS "plantedOn",
          c.expected_harvest_on::text AS "expectedHarvestOn",
@@ -44,6 +46,27 @@ const CYCLE_LIST_SQL = `
     FROM cycles c
    WHERE c.company_id = $1::uuid
    ORDER BY c.planted_on DESC, c.number DESC`;
+
+const LABOR_KIND_LIST_SQL = `
+  SELECT k.name_ar AS "nameAr",
+         k.sort_order::int AS "sortOrder",
+         CASE WHEN k.is_active THEN 'مفعّل' ELSE 'موقوف' END AS "isActiveLabel"
+    FROM labor_kinds k
+   WHERE k.company_id = $1::uuid
+   ORDER BY k.sort_order, k.name_ar`;
+
+/** Labour by type, under the one labour line the cost report already shows. */
+const LABOR_REPORT_SQL = `
+  SELECT c.number AS "cycleNumber",
+         c.land_name AS "landName",
+         c.crop_name AS "cropName",
+         COALESCE(e.labor_kind, 'بدون نوع') AS "laborKind",
+         SUM(e.amount)::numeric(19, 4)::text AS amount
+    FROM cycle_expenses e
+    JOIN cycles c ON c.id = e.cycle_id AND c.company_id = e.company_id
+   WHERE e.company_id = $1::uuid AND e.kind = 'LABOR'
+   GROUP BY c.number, c.land_name, c.crop_name, COALESCE(e.labor_kind, 'بدون نوع')
+   ORDER BY c.number, COALESCE(e.labor_kind, 'بدون نوع')`;
 
 const EXPENSE_LIST_SQL = `
   SELECT c.number AS "cycleNumber",
@@ -57,6 +80,7 @@ const EXPENSE_LIST_SQL = `
            WHEN 'FERTILIZER' THEN 'أسمدة ومبيدات'
            ELSE 'أخرى'
          END AS "kindLabel",
+         COALESCE(e.labor_kind, '') AS "laborKind",
          COALESCE(e.description, '') AS description,
          e.amount::text AS amount
     FROM cycle_expenses e
@@ -87,7 +111,9 @@ const CYCLE_REPORT_SQL = `
          COALESCE(SUM(e.amount) FILTER (WHERE e.kind = 'OTHER'), 0)::numeric(19, 4)::text AS "otherCost",
          c.total_cost::text AS "totalCost",
          c.harvested_qty::text AS "harvestedQty",
-         c.unit_cost::text AS "unitCost"
+         c.unit_cost::text AS "unitCost",
+         COALESCE(c.planted_area::text, '') AS "plantedArea",
+         COALESCE(c.planted_area_unit, '') AS "plantedAreaUnit"
     FROM cycles c
     LEFT JOIN cycle_expenses e
            ON e.cycle_id = c.id AND e.company_id = c.company_id
@@ -95,7 +121,8 @@ const CYCLE_REPORT_SQL = `
    -- Every selected column is grouped: the add-on reads a view, and PostgreSQL
    -- only infers "the other columns follow the primary key" for a real table.
    GROUP BY c.id, c.number, c.land_name, c.crop_name, c.status,
-            c.total_cost, c.harvested_qty, c.unit_cost, c.planted_on
+            c.total_cost, c.harvested_qty, c.unit_cost, c.planted_on,
+            c.planted_area, c.planted_area_unit
    ORDER BY c.planted_on DESC, c.number DESC`;
 
 const SETTINGS_SQL = `
@@ -123,6 +150,30 @@ const ACCOUNT_CODE = /^\d{2,8}$/;
 
 const KINDS = new Set(['LABOR', 'EQUIPMENT', 'WATER', 'SEEDS', 'FERTILIZER', 'OTHER']);
 
+/**
+ * The area units a farm may use, in square metres.
+ *
+ * The land keeps its own unit and so does the cycle, because a feddan and a
+ * hectare are not the same number. Reports that put them side by side convert
+ * here, once, and report per feddan - the unit the farm reads in.
+ */
+const AREA_IN_SQUARE_METRES = {
+  'فدان': 4200.83,
+  'قيراط': 175.035,
+  'هكتار': 10000,
+  'متر مربع': 1,
+};
+const SQUARE_METRES_PER_FEDDAN = 4200.83;
+
+/**
+ * The labour types a company starts with, in the order a season runs them.
+ *
+ * Seeded the first time a company opens «أنواع العمالة», so the farm can record
+ * a labour expense on day one and still add its own types - the list belongs to
+ * the farm, not to this file.
+ */
+const DEFAULT_LABOR_KINDS = ['زراعة', 'حصاد', 'ري', 'نقل', 'أخرى'];
+
 function text(value) {
   return value === null || value === undefined ? '' : String(value).trim();
 }
@@ -136,6 +187,14 @@ function positive(value) {
 
 function fixed(value, decimals) {
   return Number(value).toFixed(decimals);
+}
+
+/** A planted area in feddans, so a qirat and a hectare can be compared. */
+function inFeddans(area, unit) {
+  const factor = AREA_IN_SQUARE_METRES[text(unit)] ?? null;
+  const value = Number(area);
+  if (!factor || !Number.isFinite(value) || value <= 0) return null;
+  return (value * factor) / SQUARE_METRES_PER_FEDDAN;
 }
 
 function dateOrToday(value) {
@@ -167,6 +226,36 @@ module.exports = {
         [companyId, series],
       );
       return Number(rows[0].value);
+    }
+
+    /**
+     * The company's labour types, seeded with the default five the first time it
+     * asks. A farm that never opens the screen still gets the list it needs to
+     * record a labour expense.
+     */
+    async function ensureLaborKinds(db, companyId) {
+      const existing = await db.rows(
+        'SELECT count(*)::int AS n FROM labor_kinds WHERE company_id = $1::uuid',
+        [companyId],
+      );
+      if (Number(existing[0].n) > 0) return;
+      for (let index = 0; index < DEFAULT_LABOR_KINDS.length; index += 1) {
+        await db.rows(
+          `INSERT INTO labor_kinds (company_id, name_ar, sort_order)
+                VALUES ($1::uuid, $2, $3)
+           ON CONFLICT (company_id, name_ar) DO NOTHING`,
+          [companyId, DEFAULT_LABOR_KINDS[index], (index + 1) * 10],
+        );
+      }
+    }
+
+    /** The names a labour expense may be given, in the farm's own order. */
+    async function activeLaborKinds(db, companyId) {
+      const rows = await db.rows(
+        'SELECT name_ar AS "nameAr" FROM labor_kinds WHERE company_id = $1::uuid AND is_active ORDER BY sort_order, name_ar',
+        [companyId],
+      );
+      return rows.map((row) => row.nameAr);
     }
 
     async function cycleByNumber(db, companyId, number, fail) {
@@ -280,7 +369,7 @@ module.exports = {
             if (expectedRaw && expectedHarvestOn === null) fail('الحصاد المتوقع لازم يكون بالشكل سنة-شهر-يوم.');
 
             const lands = await db.rows(
-              `SELECT id, name_ar AS "nameAr" FROM lands
+              `SELECT id, name_ar AS "nameAr", area::text AS "area", area_unit AS "areaUnit" FROM lands
                 WHERE company_id = $1::uuid AND lower(btrim(name_ar)) = lower(btrim($2))`,
               [company, landName],
             );
@@ -298,14 +387,35 @@ module.exports = {
               );
             }
 
+            // The planted part of the land. Left empty it is the whole land, so a
+            // farm that never splits a field keeps filling in nothing.
+            const plantedAreaRaw = text(body && body.plantedArea);
+            const plantedArea = plantedAreaRaw ? positive(plantedAreaRaw) : null;
+            if (plantedAreaRaw && plantedArea === null) {
+              fail(
+                'المساحة المزروعة لازم تكون رقم أكبر من صفر. ' +
+                  'الإصلاح: اكتب المساحة، أو سيبها فاضية والدورة تاخد مساحة الأرض كلها.',
+              );
+            }
+            const plantedAreaUnitRaw = text(body && body.plantedAreaUnit);
+            if (plantedAreaUnitRaw && !(plantedAreaUnitRaw in AREA_IN_SQUARE_METRES)) {
+              fail('وحدة المساحة لازم تكون فدان أو قيراط أو هكتار أو متر مربع.');
+            }
+            const plantedAreaValue = plantedArea ?? Number(lands[0].area);
+            const plantedAreaUnit = plantedAreaUnitRaw || lands[0].areaUnit;
+
             const seq = await nextNumber(db, company, 'cycle');
             const number = `AG-${String(seq).padStart(6, '0')}`;
             const rows = await db.rows(
               `INSERT INTO cycles (company_id, number, land_id, land_name, crop_item_id, crop_code, crop_name,
-                                   planted_on, expected_harvest_on, notes, created_by)
-                    VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8::date, $9::date, $10, $11::uuid)
+                                   planted_on, expected_harvest_on, notes, created_by,
+                                   planted_area, planted_area_unit)
+                    VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8::date, $9::date, $10, $11::uuid,
+                            $12::numeric, $13)
                  RETURNING number, land_name AS "landName", crop_name AS "cropName",
-                           planted_on::text AS "plantedOn", status`,
+                           planted_on::text AS "plantedOn", status,
+                           planted_area::text AS "plantedArea",
+                           planted_area_unit AS "plantedAreaUnit"`,
               [
                 company,
                 number,
@@ -318,6 +428,8 @@ module.exports = {
                 expectedHarvestOn,
                 notes || null,
                 user?.userId ?? null,
+                fixed(plantedAreaValue, 4),
+                plantedAreaUnit,
               ],
             );
             logger.log(`cycle ${number} created in company ${company}`);
@@ -357,15 +469,52 @@ module.exports = {
               fail(`الدورة «${cycleNumber}» ملغاة، فمش ممكن يتسجل عليها مصروف.`);
             }
 
+            // A labour expense says which kind of labour it paid for. The list is
+            // the farm's own, so an unknown name is refused with the names that
+            // are actually on it rather than accepted and misfiled.
+            let laborKind = null;
+            if (kind === 'LABOR') {
+              await ensureLaborKinds(db, company);
+              const names = await activeLaborKinds(db, company);
+              const chosen = text(body && body.laborKind);
+              if (!chosen) {
+                fail(
+                  'مصروف العمالة محتاج «نوع العمالة»: ' +
+                    (names.length > 0 ? names.join('، ') : 'مفيش أنواع مسجلة') +
+                    '. الإصلاح: اختار النوع، أو ضيف نوع جديد من شاشة «أنواع العمالة».',
+                );
+              }
+              if (!names.includes(chosen)) {
+                fail(
+                  `مفيش نوع عمالة اسمه «${chosen}» في الشركة دي. ` +
+                    'الإصلاح: اكتب النوع زي ما هو في شاشة «أنواع العمالة»، أو ضيفه من هناك الأول.' +
+                    (names.length > 0 ? ` الأنواع المتاحة: ${names.join('، ')}.` : ''),
+                );
+              }
+              laborKind = chosen;
+            }
+
             await db.run(
-              `INSERT INTO cycle_expenses (company_id, cycle_id, kind, description, amount, expense_date, created_by)
-                    VALUES ($1::uuid, $2::uuid, $3, $4, $5::numeric, $6::date, $7::uuid)`,
-              [company, cycle.id, kind, description || null, fixed(amount, 4), expenseDate, user?.userId ?? null],
+              `INSERT INTO cycle_expenses (company_id, cycle_id, kind, labor_kind, description, amount, expense_date,
+                                           created_by)
+                    VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::numeric, $7::date, $8::uuid)`,
+              [
+                company,
+                cycle.id,
+                kind,
+                laborKind,
+                description || null,
+                fixed(amount, 4),
+                expenseDate,
+                user?.userId ?? null,
+              ],
             );
             const totals = await refreshCycleCost(db, company, cycle.id);
             return {
               item: {
                 cycleNumber,
+                kind,
+                laborKind: laborKind ?? '',
                 amount: fixed(amount, 4),
                 totalCost: totals.totalCost,
                 unitCost: totals.unitCost,
@@ -398,9 +547,95 @@ module.exports = {
             if (quantity === null) fail('الكمية المحصودة لازم تكون رقم أكبر من صفر.');
             if (harvestDate === null) fail('تاريخ الحصاد لازم يكون بالشكل سنة-شهر-يوم.');
 
+            // What the harvest itself cost: the crew and the machine. Both are
+            // optional and both are zero when left empty, so a farm that does not
+            // split them out keeps working exactly as before.
+            const harvestLaborRaw = text(body && body.harvestLabor);
+            const harvestEquipmentRaw = text(body && body.harvestEquipment);
+            const harvestLabor = harvestLaborRaw ? positive(harvestLaborRaw) : 0;
+            const harvestEquipment = harvestEquipmentRaw ? positive(harvestEquipmentRaw) : 0;
+            if (harvestLaborRaw && harvestLabor === null) {
+              fail('عمالة الحصاد لازم تكون رقم أكبر من صفر، أو تسيبها فاضية.');
+            }
+            if (harvestEquipmentRaw && harvestEquipment === null) {
+              fail('تكلفة معدة الحصاد لازم تكون رقم أكبر من صفر، أو تسيبها فاضية.');
+            }
+
             const cycle = await cycleByNumber(db, company, cycleNumber, fail);
             if (cycle.status === 'CANCELLED') {
               fail(`الدورة «${cycleNumber}» ملغاة، فمش ممكن يتسجل عليها حصاد.`);
+            }
+
+            // The same harvest saved again - the button pressed twice, or the
+            // person came back and saved the same quantities - is the same
+            // harvest, not a second one. Its own cost lines are removed and
+            // written again in this same step, so nothing is counted twice.
+            const prior = await db.rows(
+              `SELECT id FROM cycle_harvests
+                WHERE company_id = $1::uuid AND cycle_id = $2::uuid
+                  AND harvest_date = $3::date AND quantity = $4::numeric
+                ORDER BY created_at
+                LIMIT 1`,
+              [company, cycle.id, harvestDate, fixed(quantity, 4)],
+            );
+            const repeated = prior.length > 0;
+            const harvestId = repeated
+              ? prior[0].id
+              : (
+                  await db.rows(
+                    `INSERT INTO cycle_harvests (company_id, cycle_id, item_id, item_name, quantity, harvest_date,
+                                                 created_by)
+                          VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::numeric, $6::date, $7::uuid)
+                       RETURNING id`,
+                    [
+                      company,
+                      cycle.id,
+                      cycle.crop_item_id,
+                      cycle.crop_name,
+                      fixed(quantity, 4),
+                      harvestDate,
+                      user?.userId ?? null,
+                    ],
+                  )
+                )[0].id;
+
+            // Delete the old lines of this harvest, then write the ones just
+            // typed: the two halves of the same edit, in one operation.
+            await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND harvest_id = $2::uuid', [
+              company,
+              harvestId,
+            ]);
+            if (harvestLabor > 0) {
+              await db.run(
+                `INSERT INTO cycle_expenses (company_id, cycle_id, kind, labor_kind, description, amount, expense_date,
+                                             harvest_id, created_by)
+                      VALUES ($1::uuid, $2::uuid, 'LABOR', 'حصاد', $3, $4::numeric, $5::date, $6::uuid, $7::uuid)`,
+                [
+                  company,
+                  cycle.id,
+                  `عمالة حصاد ${cycleNumber}`,
+                  fixed(harvestLabor, 4),
+                  harvestDate,
+                  harvestId,
+                  user?.userId ?? null,
+                ],
+              );
+            }
+            if (harvestEquipment > 0) {
+              await db.run(
+                `INSERT INTO cycle_expenses (company_id, cycle_id, kind, description, amount, expense_date,
+                                             harvest_id, created_by)
+                      VALUES ($1::uuid, $2::uuid, 'EQUIPMENT', $3, $4::numeric, $5::date, $6::uuid, $7::uuid)`,
+                [
+                  company,
+                  cycle.id,
+                  `معدة حصاد ${cycleNumber}`,
+                  fixed(harvestEquipment, 4),
+                  harvestDate,
+                  harvestId,
+                  user?.userId ?? null,
+                ],
+              );
             }
 
             // What this harvest is worth. Off by default: the program values the
@@ -473,6 +708,19 @@ module.exports = {
                 ],
               });
             } catch (error) {
+              // Nothing of this harvest stays behind when the store refuses it:
+              // its own cost lines go, and the harvest row itself goes unless it
+              // was already there from an earlier save.
+              await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND harvest_id = $2::uuid', [
+                company,
+                harvestId,
+              ]);
+              if (!repeated) {
+                await db.run('DELETE FROM cycle_harvests WHERE company_id = $1::uuid AND id = $2::uuid', [
+                  company,
+                  harvestId,
+                ]);
+              }
               fail(
                 `البرنامج رفض تسجيل الحصاد في المخزن: ${error.message}` +
                   (costJournal
@@ -497,28 +745,21 @@ module.exports = {
             }
 
             await db.run(
-              `INSERT INTO cycle_harvests (company_id, cycle_id, item_id, item_name, quantity, harvest_date,
-                                           stock_document_id, stock_document, created_by)
-                    VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::numeric, $6::date, $7::uuid, $8, $9::uuid)`,
-              [
-                company,
-                cycle.id,
-                cycle.crop_item_id,
-                cycle.crop_name,
-                fixed(quantity, 4),
-                harvestDate,
-                moved.documentId,
-                moved.documentNumber,
-                user?.userId ?? null,
-              ],
-            );
-            await db.run(
-              `UPDATE cycles
-                  SET harvested_qty = harvested_qty + $3::numeric,
-                      status = 'HARVESTED'
+              `UPDATE cycle_harvests
+                  SET stock_document_id = $3::uuid, stock_document = $4
                 WHERE company_id = $1::uuid AND id = $2::uuid`,
-              [company, cycle.id, fixed(quantity, 4)],
+              [company, harvestId, moved.documentId, moved.documentNumber],
             );
+            // A harvest saved a second time does not add its quantity again.
+            if (!repeated) {
+              await db.run(
+                `UPDATE cycles
+                    SET harvested_qty = harvested_qty + $3::numeric,
+                        status = 'HARVESTED'
+                  WHERE company_id = $1::uuid AND id = $2::uuid`,
+                [company, cycle.id, fixed(quantity, 4)],
+              );
+            }
             const totals = await refreshCycleCost(db, company, cycle.id);
 
             logger.log(`harvest of ${quantity} on cycle ${cycleNumber} posted in company ${company}`);
@@ -532,6 +773,8 @@ module.exports = {
                 totalCost: totals.totalCost,
                 unitCost: totals.unitCost,
                 capitalizedCost: fixed(capitalized, 4),
+                harvestLabor: fixed(harvestLabor, 4),
+                harvestEquipment: fixed(harvestEquipment, 4),
                 costJournal: costJournal ? costJournal.number : null,
                 costJournalStatus: costJournal ? costJournal.status : 'none',
               },
@@ -621,11 +864,73 @@ module.exports = {
         // ------------------------------------------------------------------
         {
           method: 'GET',
-          path: 'reports/cycles',
+          path: 'labor-kinds',
+          method: 'GET',
+          permission: 'plugin.agriculture.expenses.manage',
+          handler: async ({ db, companyId }) => {
+            const company = companyOf(companyId);
+            await ensureLaborKinds(db, company);
+            return { items: await db.rows(LABOR_KIND_LIST_SQL, [company]) };
+          },
+        },
+        {
+          // Add a type, or change one that is already there. The name is the key,
+          // so saving the same name again switches it on or off instead of
+          // creating a second line with the same words.
+          path: 'labor-kinds',
+          method: 'POST',
+          permission: 'plugin.agriculture.settings.manage',
+          handler: async ({ db, companyId, body, user, fail }) => {
+            const company = companyOf(companyId);
+            const nameAr = text(body && body.nameAr);
+            if (!nameAr) fail('اسم نوع العمالة مطلوب.');
+            const sortRaw = text(body && body.sortOrder);
+            const sortOrder = sortRaw ? Number(sortRaw) : 100;
+            if (!Number.isFinite(sortOrder) || sortOrder < 0) {
+              fail('الترتيب لازم يكون رقم من صفر وطالع.');
+            }
+            const activeRaw = body && body.isActive;
+            const off = activeRaw === false || ['false', '0', 'موقوف', 'متوقف'].includes(text(activeRaw).toLowerCase());
+            const isActive = activeRaw === undefined || activeRaw === null || text(activeRaw) === '' ? true : !off;
+            const rows = await db.rows(
+              `INSERT INTO labor_kinds (company_id, name_ar, sort_order, is_active, created_by)
+                    VALUES ($1::uuid, $2, $3, $4, $5::uuid)
+               ON CONFLICT (company_id, name_ar) DO UPDATE
+                    SET sort_order = EXCLUDED.sort_order, is_active = EXCLUDED.is_active
+                 RETURNING name_ar AS "nameAr", sort_order::int AS "sortOrder",
+                           CASE WHEN is_active THEN 'مفعّل' ELSE 'موقوف' END AS "isActiveLabel"`,
+              [company, nameAr, Math.trunc(sortOrder), isActive, user?.userId ?? null],
+            );
+            return { item: rows[0] };
+          },
+        },
+        {
+          path: 'reports/labor',
+          method: 'GET',
           permission: 'plugin.agriculture.reports.read',
           handler: async ({ db, companyId }) => ({
-            items: await db.rows(CYCLE_REPORT_SQL, [companyOf(companyId)]),
+            items: await db.rows(LABOR_REPORT_SQL, [companyOf(companyId)]),
           }),
+        },
+        {
+          path: 'reports/cycles',
+          method: 'GET',
+          permission: 'plugin.agriculture.reports.read',
+          handler: async ({ db, companyId }) => {
+            const items = await db.rows(CYCLE_REPORT_SQL, [companyOf(companyId)]);
+            return {
+              items: items.map((row) => {
+                const feddans = inFeddans(row.plantedArea, row.plantedAreaUnit);
+                return {
+                  ...row,
+                  // Blank, not zero, when the cycle has no area to divide by: a
+                  // zero would read as "nothing grew" instead of "not known".
+                  yieldPerFeddan: feddans ? fixed(Number(row.harvestedQty) / feddans, 4) : '',
+                  costPerFeddan: feddans ? fixed(Number(row.totalCost) / feddans, 4) : '',
+                };
+              }),
+            };
+          },
         },
       ],
     };
