@@ -1174,6 +1174,15 @@ jobs:
           cache: true
       - name: Install Flutter dependencies
         run: flutter pub get
+      # The program speaks Arabic. An English sentence a person can read with no
+      # Arabic beside it is a defect; the English half of a deliberate pair is
+      # not. This reads the parsed Dart tree instead of matching a pattern, and
+      # its pinned baseline only ever comes down.
+      - name: Find English text a person can read with no Arabic beside it
+        run: |
+          cd tool/english_ui
+          dart pub get
+          dart run bin/find_english_ui.dart ../../lib
       - name: Analyze
         run: python scripts/ci-diagnose.py flutter analyze
       # Renders real screens (shell + dashboard, customers, sales) to PNG so

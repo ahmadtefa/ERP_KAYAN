@@ -243,7 +243,7 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
               session['warehouseId'] ==
                   (pending['body'] as Map)['warehouseId']) {
             if (!await preferences.remove(recoveryScope)) {
-              throw StateError('Recovery clear failed');
+              throw StateError('تعذّر مسح سجل الاسترجاع');
             }
             await ref.read(stockTakesProvider.notifier).refreshQuietly();
             if (mounted) await _openSession({'id': session['id']});

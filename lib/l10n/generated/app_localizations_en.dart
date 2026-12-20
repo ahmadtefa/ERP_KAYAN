@@ -806,6 +806,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fullNameEn => 'Name in English';
 
   @override
+  String get descriptionEn => 'Description in English';
+
+  @override
+  String get descriptionAr => 'Description in Arabic';
+
+  @override
   String get fullNameAr => 'Name in Arabic';
 
   @override

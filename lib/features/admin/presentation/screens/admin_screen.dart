@@ -1000,7 +1000,7 @@ class _RolesTabState extends ConsumerState<_RolesTab> {
         FieldSpec('nameAr', l10n.fullNameAr, maxLength: 200, required: true),
         FieldSpec(
           'descriptionEn',
-          'Description (English)',
+          l10n.descriptionEn,
           maxLength: 500,
           kind: FieldKind.multiline,
         ),

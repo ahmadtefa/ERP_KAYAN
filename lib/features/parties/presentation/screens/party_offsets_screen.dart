@@ -266,7 +266,7 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
         },
       );
       final id = '${created['id'] ?? ''}';
-      if (id.isEmpty) throw const ApiFailure('The settlement was not created.');
+      if (id.isEmpty) throw const ApiFailure('المقاصة ما اتعملتش. اتأكد إن البرنامج شغال وأعد المحاولة.');
       await api.post('/parties/offsets/$id/post');
       _amount.clear();
       _reference.clear();

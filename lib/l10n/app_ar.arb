@@ -258,6 +258,8 @@
   "editUser": "تعديل مستخدم",
   "usernameHelper": "هذا هو اسم الدخول. الاسم admin محجوز للنظام.",
   "fullNameEn": "الاسم بالإنجليزية",
+  "descriptionEn": "الوصف بالإنجليزية",
+  "descriptionAr": "الوصف بالعربية",
   "fullNameAr": "الاسم بالعربية",
   "passwordHelper": "١٢ حرفاً على الأقل.",
   "changePassword": "تغيير كلمة المرور",

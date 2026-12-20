@@ -1646,6 +1646,18 @@ abstract class AppLocalizations {
   /// **'Name in English'**
   String get fullNameEn;
 
+  /// No description provided for @descriptionEn.
+  ///
+  /// In en, this message translates to:
+  /// **'Description in English'**
+  String get descriptionEn;
+
+  /// No description provided for @descriptionAr.
+  ///
+  /// In en, this message translates to:
+  /// **'Description in Arabic'**
+  String get descriptionAr;
+
   /// No description provided for @fullNameAr.
   ///
   /// In en, this message translates to:

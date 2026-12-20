@@ -186,7 +186,7 @@ class _NotificationCenterScreenState
         exception: error,
         stack: stackTrace,
         library: 'notifications',
-        context: ErrorDescription('Loading notifications failed'),
+        context: ErrorDescription('تعذّر تحميل الإشعارات'),
       ));
       rethrow;
     }

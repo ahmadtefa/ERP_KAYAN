@@ -258,6 +258,8 @@
   "editUser": "Edit user",
   "usernameHelper": "This is the name used to sign in. \"admin\" is reserved.",
   "fullNameEn": "Name in English",
+  "descriptionEn": "Description in English",
+  "descriptionAr": "Description in Arabic",
   "fullNameAr": "Name in Arabic",
   "passwordHelper": "At least 12 characters.",
   "changePassword": "Change password",

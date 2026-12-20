@@ -108,7 +108,7 @@ String _message(Object error) {
       return data['detail'] as String;
     }
     if (error.type == DioExceptionType.connectionError) {
-      return 'The server could not be reached.';
+      return 'تعذّر الوصول للخادم. تأكد إن البرنامج شغال وأعد المحاولة.';
     }
   }
   return error.toString();

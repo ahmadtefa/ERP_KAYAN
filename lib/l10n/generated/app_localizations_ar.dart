@@ -803,6 +803,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get fullNameEn => 'الاسم بالإنجليزية';
 
   @override
+  String get descriptionEn => 'الوصف بالإنجليزية';
+
+  @override
+  String get descriptionAr => 'الوصف بالعربية';
+
+  @override
   String get fullNameAr => 'الاسم بالعربية';
 
   @override
