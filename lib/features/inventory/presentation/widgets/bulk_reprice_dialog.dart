@@ -372,10 +372,13 @@ class _BulkRepriceDialogState extends ConsumerState<BulkRepriceDialog> {
                   DataRow(cells: [
                     DataCell(Text(asString(row['code']) ?? '')),
                     DataCell(Text(asString(row['nameAr']) ?? '')),
-                    DataCell(Text(asString(row['currentPrice']) ?? '')),
-                    DataCell(Text(asString(row['newPrice']) ?? '')),
+                    // A number keeps its own direction inside an Arabic row: a
+                    // negative margin read right-to-left would print as
+                    // «4.55-» instead of «-4.55».
+                    DataCell(_number(asString(row['currentPrice']) ?? '')),
+                    DataCell(_number(asString(row['newPrice']) ?? '')),
                     if (widget.canSeeCost)
-                      DataCell(Text(asString(row['newMarginPercent']) ?? '—')),
+                      DataCell(_number(asString(row['newMarginPercent']) ?? '—')),
                     DataCell(Text(_warningText(_warnings(row['warnings']), l10n))),
                   ]),
               ],
@@ -386,6 +389,12 @@ class _BulkRepriceDialogState extends ConsumerState<BulkRepriceDialog> {
       ],
     );
   }
+
+  /// One number, drawn left to right whatever the sentence around it does.
+  Widget _number(String value) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text(value, textAlign: TextAlign.start),
+      );
 
   Widget _appliedSummary(Json applied) {
     final l10n = context.l10n;
