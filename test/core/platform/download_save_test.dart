@@ -47,7 +47,12 @@ void main() {
           (failure) => failure.message,
           'message',
           allOf(
-            contains('size'),
+            // The message says what happened and what to do next, in the
+            // program's own language: the file was saved, its size does not
+            // match what the server sent, and the person can check it or
+            // download it again. It never shrugs with "unexpected".
+            contains('حجمه'),
+            contains('نزّله تاني'),
             isNot(contains('unexpected')),
           ),
         ),
