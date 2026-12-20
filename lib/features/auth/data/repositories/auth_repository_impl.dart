@@ -37,7 +37,7 @@ class AuthRepositoryImpl implements AuthRepository {
       _log.info('Sign-in succeeded for user ${user.id}');
       return Success(user);
     } on Failure catch (failure) {
-      _log.warning('Sign-in failed: ${failure.runtimeType}');
+      _log.warning('تعذّر تسجيل الدخول: ${failure.runtimeType}');
       return ResultFailure(failure);
     } on FormatException catch (e) {
       // The password was accepted and a session was issued, but the answer
@@ -50,7 +50,7 @@ class AuthRepositoryImpl implements AuthRepository {
       return const ResultFailure(IncompleteSignInFailure());
     } catch (e) {
       _log.severe('Sign-in error', e);
-      return ResultFailure(ServerFailure('Sign-in failed', e));
+      return ResultFailure(ServerFailure('تعذّر تسجيل الدخول. تأكد من اسم المستخدم وكلمة المرور وأعد المحاولة.', e));
     }
   }
 
@@ -76,7 +76,7 @@ class AuthRepositoryImpl implements AuthRepository {
       return ResultFailure(failure);
     } catch (e) {
       await _tokenStore.clear();
-      return ResultFailure(ServerFailure('Could not restore session', e));
+      return ResultFailure(ServerFailure('تعذّر استرجاع الجلسة', e));
     }
   }
 

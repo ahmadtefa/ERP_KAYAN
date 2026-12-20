@@ -1012,7 +1012,7 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
           );
     if (!ok) {
       throw const ValidationFailure(
-        'The recovery record could not be saved. No new request was sent.',
+        'تعذّر حفظ سجل الاسترجاع، فما اتبعتش أي طلب جديد.',
       );
     }
   }

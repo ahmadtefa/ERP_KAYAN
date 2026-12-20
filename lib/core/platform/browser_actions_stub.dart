@@ -45,7 +45,7 @@ Future<void> openInNewTab(String url) => _openInBrowser(url);
 Future<void> downloadFile(DownloadRequest request) async {
   final uri = Uri.tryParse(request.url);
   if (uri == null) {
-    throw const DownloadFailure('The address for this file is not valid.');
+    throw const DownloadFailure('عنوان الملف غير صالح.');
   }
 
   final client = HttpClient();
@@ -84,7 +84,7 @@ Future<void> downloadFile(DownloadRequest request) async {
       final path = await saveLocationChooser(suggested);
       if (path == null) {
         throw const DownloadFailure(
-          'Saving the file was cancelled.',
+          'اتلغى حفظ الملف.',
           code: 'DOWNLOAD_SAVE_CANCELLED',
         );
       }
@@ -166,9 +166,8 @@ Future<String?> _askWhereToSave(String suggestedName) async {
     );
   } on Object catch (error) {
     throw DownloadFailure(
-      'The Save As window could not be opened on this computer, so the file '
-      'was not saved. ${error is Error ? '' : '$error '}'
-      'Try again, and if it repeats, save it from another computer.',
+      'تعذّر فتح نافذة «حفظ باسم» على الجهاز، فما اتحفظش الملف. ${error is Error ? '' : '$error '}'
+      'أعد المحاولة، ولو اتكرر احفظه من جهاز تاني.',
       code: 'DOWNLOAD_SAVE_UNAVAILABLE',
     );
   }
@@ -206,8 +205,7 @@ Future<void> verifySavedFile(String path, int expectedBytes) async {
   }
   if (onDisk == expectedBytes) return;
   throw const DownloadFailure(
-    'The file was saved, but its size does not match what the server sent. '
-    'Open it to check, or download it again to another folder.',
+    'الملف اتحفظ، بس حجمه مش مطابق للّي الخادم بعته. افتحه واتأكد، أو نزّله تاني في فولدر مختلف.',
     code: 'DOWNLOAD_SAVE_SIZE_MISMATCH',
   );
 }
@@ -257,8 +255,7 @@ Future<void> _openInBrowser(String url) async {
     await started;
   } catch (_) {
     throw const DownloadFailure(
-      'No web browser could be opened on this computer. Install one, or make '
-      'one the default program for web addresses, then try again.',
+      'تعذّر فتح متصفح على الجهاز. ثبّت متصفحًا، أو اجعله المتصفح الافتراضي، وبعدها أعد المحاولة.',
     );
   }
 }

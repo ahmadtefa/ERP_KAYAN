@@ -527,18 +527,18 @@ class ApiClient {
     } on Failure {
       rethrow;
     } catch (e) {
-      throw ServerFailure('Unexpected client error', e);
+      throw ServerFailure('خطأ غير متوقع في التطبيق. أعد المحاولة، وإن تكرر أرسل لنا صورة الشاشة.', e);
     }
   }
 
   Failure _mapDioException(DioException e) {
     switch (e.type) {
       case DioExceptionType.connectionTimeout:
-        return const NetworkFailure('Network unavailable', null, NetworkKind.noAnswer);
+        return const NetworkFailure('تعذّر الاتصال بالخادم.', null, NetworkKind.noAnswer);
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.transformTimeout:
-        return const NetworkFailure('Network unavailable', null, NetworkKind.slowAnswer);
+        return const NetworkFailure('تعذّر الاتصال بالخادم.', null, NetworkKind.slowAnswer);
       case DioExceptionType.connectionError:
         final detail = '${e.error ?? e.message ?? ''}'.toLowerCase();
         final kind = detail.contains('refused') || detail.contains('10061') || detail.contains('errno = 111')
@@ -551,11 +551,11 @@ class ApiClient {
                   detail.contains('10065')
             ? NetworkKind.wrongAddress
             : NetworkKind.unknown;
-        return NetworkFailure('Network unavailable', null, kind);
+        return NetworkFailure('تعذّر الاتصال بالخادم.', null, kind);
       case DioExceptionType.badCertificate:
-        return const NetworkFailure('Server certificate could not be verified');
+        return const NetworkFailure('تعذّر التحقق من شهادة الخادم. تأكد من عنوان البرنامج، أو اطلب من مسؤول النظام ضبط الشهادة.');
       case DioExceptionType.cancel:
-        return const NetworkFailure('Request cancelled');
+        return const NetworkFailure('تم إلغاء الطلب.');
       case DioExceptionType.badResponse:
         final status = e.response?.statusCode ?? 0;
         final message =

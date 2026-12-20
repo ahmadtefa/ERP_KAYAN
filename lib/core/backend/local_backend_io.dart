@@ -363,7 +363,7 @@ class LocalBackend {
     final port = await _firstFreePort();
     if (port == null) {
       return LocalBackendStatus.failed(
-        'Every port this program uses is already taken '
+        'كل المنافذ اللي البرنامج بيستخدمها مشغولة '
         '(${candidatePorts.join(', ')}).',
       );
     }
@@ -394,7 +394,7 @@ class LocalBackend {
       await log.flush();
       await log.close();
       return LocalBackendStatus.failed(
-        'The local database is not ready. Start KAYAN PostgreSQL and try again.',
+        'قاعدة البيانات المحلية مش جاهزة. شغّل KAYAN PostgreSQL وأعد المحاولة.',
         logPath: layout.logPath,
         databaseProblem: true,
       );
@@ -425,7 +425,7 @@ class LocalBackend {
               )
             : preparation.output.contains(_preparationPendingMessage)
             ? _preparationPendingMessage
-            : 'Database preparation failed. See the backend log for details.',
+            : 'فشّل تجهيز قاعدة البيانات. راجع سجل الخادم للتفاصيل.',
         logPath: layout.logPath,
         databaseProblem: true,
       );
@@ -473,7 +473,7 @@ class LocalBackend {
       await log.flush();
       await log.close();
       return LocalBackendStatus.failed(
-        'The server would not start.',
+        'الخادم ماشتغلش.',
         logPath: layout.logPath,
       );
     }
@@ -522,8 +522,8 @@ class LocalBackend {
               errorCode: 'Prisma P1000',
             )
           : databaseProblem
-          ? 'The server started but the database did not answer.'
-          : 'The server did not become ready in time.',
+          ? 'الخادم اشتغل بس قاعدة البيانات ماردّتش.'
+          : 'الخادم مابقاش جاهز في الوقت المتوقع.',
       logPath: layout.logPath,
       databaseProblem: databaseProblem,
     );

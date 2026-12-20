@@ -30,6 +30,12 @@ final _arabic = RegExp(r'[\u0600-\u06FF]');
 final _latin = RegExp(r'[A-Za-z]');
 final _prose = RegExp(r"^[A-Za-z][A-Za-z0-9 ,.'’()\-/%:!?+&]*$");
 const _brand = {'KAYAN ERP', 'KAYAN file', 'KAYAN', 'PostgreSQL backup', 'Supported files'};
+
+/// An error code or a file-format name is not a sentence: `Prisma P1000` is a
+/// code the log carries, and `Excel` is the format on an export button. Neither
+/// is English text a person has to read, so neither counts as a defect.
+final _code = RegExp(r'^[A-Za-z]+ [A-Z]\d+$');
+const _formatNames = {'Excel', 'CSV', 'PDF', 'JSON', 'XML', 'SQL'};
 const _uiNames = {
   'Text', 'SelectableText', 'label', 'labelText', 'hintText', 'helperText',
   'errorText', 'tooltip', 'title', 'content', 'message', 'subtitle', 'caption',
@@ -38,7 +44,8 @@ const _uiNames = {
 
 bool isProse(String v) {
   final s = v.trim();
-  if (s.isEmpty || s.contains(r'$') || _arabic.hasMatch(s) || _brand.contains(s)) return false;
+  if (s.isEmpty || s.contains(r'$') || _arabic.hasMatch(s)) return false;
+  if (_brand.contains(s) || _formatNames.contains(s) || _code.hasMatch(s)) return false;
   if (!_prose.hasMatch(s)) return false;
   if (_latin.allMatches(s).length < 3) return false;
   final capitalised = RegExp(r'^[A-Z][A-Za-z]{2,}$').hasMatch(s);
@@ -102,7 +109,7 @@ const _visibleOwners = {
 
 /// Pinned: the number of user-visible lone English strings at the time this
 /// check was added. Each wave of translation lowers it. It must never be raised.
-const visibleBaseline = 48;
+const visibleBaseline = 0;
 
 bool isVisible(Map<String, Object?> row) =>
     row['position'] != null || _visibleOwners.contains(row['owner']);

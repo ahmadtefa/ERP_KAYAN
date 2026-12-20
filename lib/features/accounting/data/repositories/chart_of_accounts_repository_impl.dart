@@ -21,7 +21,7 @@ class ChartOfAccountsRepositoryImpl implements ChartOfAccountsRepository {
       return ResultFailure(failure);
     } catch (e) {
       return ResultFailure(
-        ServerFailure('Could not load chart of accounts', e),
+        ServerFailure('تعذّر تحميل دليل الحسابات', e),
       );
     }
   }
@@ -33,7 +33,7 @@ class ChartOfAccountsRepositoryImpl implements ChartOfAccountsRepository {
     } on Failure catch (failure) {
       return ResultFailure(failure);
     } catch (e) {
-      return ResultFailure(ServerFailure('Could not suggest a code', e));
+      return ResultFailure(ServerFailure('تعذّر اقتراح كود', e));
     }
   }
 
@@ -44,7 +44,7 @@ class ChartOfAccountsRepositoryImpl implements ChartOfAccountsRepository {
     } on Failure catch (failure) {
       return ResultFailure(failure);
     } catch (e) {
-      return ResultFailure(ServerFailure('Could not create the account', e));
+      return ResultFailure(ServerFailure('تعذّر إنشاء الحساب', e));
     }
   }
 
@@ -55,7 +55,7 @@ class ChartOfAccountsRepositoryImpl implements ChartOfAccountsRepository {
     } on Failure catch (failure) {
       return ResultFailure(failure);
     } catch (e) {
-      return ResultFailure(ServerFailure('Could not update the account', e));
+      return ResultFailure(ServerFailure('تعذّر تعديل الحساب', e));
     }
   }
 
@@ -70,7 +70,7 @@ class ChartOfAccountsRepositoryImpl implements ChartOfAccountsRepository {
       return ResultFailure(failure);
     } catch (e) {
       return ResultFailure(
-        ServerFailure('Could not change the account status', e),
+        ServerFailure('تعذّر تغيير حالة الحساب', e),
       );
     }
   }
@@ -83,7 +83,7 @@ class ChartOfAccountsRepositoryImpl implements ChartOfAccountsRepository {
     } on Failure catch (failure) {
       return ResultFailure(failure);
     } catch (e) {
-      return ResultFailure(ServerFailure('Could not delete the account', e));
+      return ResultFailure(ServerFailure('تعذّر حذف الحساب', e));
     }
   }
 }

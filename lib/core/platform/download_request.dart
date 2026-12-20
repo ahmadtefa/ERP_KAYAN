@@ -31,7 +31,7 @@ class DownloadRequest {
 void validateDownloadedFile(Uint8List bytes, String fileName) {
   if (bytes.isEmpty) {
     throw const DownloadFailure(
-      'The server sent an empty file, so nothing was saved.',
+      'الخادم بعت ملفًا فارغًا، فما اتحفظش حاجة.',
     );
   }
   bool startsWith(List<int> magic) {
@@ -47,28 +47,25 @@ void validateDownloadedFile(Uint8List bytes, String fileName) {
   if (name.endsWith('.pdf') &&
       !startsWith(const [0x25, 0x50, 0x44, 0x46, 0x2d])) {
     throw const DownloadFailure(
-      'The server did not send a real PDF file, so nothing was saved. '
-      'Try again; if it keeps happening, the server logs will say why.',
+      'الخادم مابعتش ملف PDF سليم، فما اتحفظش حاجة. أعد المحاولة، ولو اتكرر راجع سجل الخادم.',
     );
   }
   // PK\x03\x04 - every .xlsx is a ZIP, and so is every .zip.
   if ((name.endsWith('.xlsx') || name.endsWith('.zip')) &&
       !startsWith(const [0x50, 0x4b, 0x03, 0x04])) {
     throw const DownloadFailure(
-      'The server did not send a real spreadsheet file, so nothing was '
-      'saved. Try again; if it keeps happening, the server logs will '
-      'say why.',
+      'الخادم مابعتش ملف جدول سليم، فما اتحفظش حاجة. أعد المحاولة، ولو اتكرر راجع سجل الخادم.',
     );
   }
   if (name.endsWith('.dump') && !startsWith(const [0x50, 0x47, 0x44, 0x4d, 0x50])) {
-    throw const DownloadFailure('The server did not send a PostgreSQL archive, so nothing was saved.');
+    throw const DownloadFailure('الخادم مابعتش أرشيف PostgreSQL سليم، فما اتحفظش حاجة.');
   }
   if (name.endsWith('.json')) {
     try {
       jsonDecode(utf8.decode(bytes));
     } catch (_) {
       throw const DownloadFailure(
-        'The server did not send a valid JSON backup, so nothing was saved.',
+        'الخادم مابعتش نسخة JSON سليمة، فما اتحفظش حاجة.',
       );
     }
   }

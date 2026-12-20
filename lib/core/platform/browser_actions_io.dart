@@ -15,8 +15,7 @@ Future<void> openInNewTab(String url) async {
   );
   if (!launched) {
     throw DownloadFailure(
-      'No web browser could be opened on this computer, so the page cannot '
-      'be shown. Install a browser, or open the address by hand.',
+      'تعذّر فتح متصفح على الجهاز، فمش ممكن تظهر الصفحة. ثبّت متصفحًا، أو افتح العنوان يدويًا.',
     );
   }
 }

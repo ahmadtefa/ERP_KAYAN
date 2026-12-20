@@ -18,10 +18,10 @@ class SignInUseCase {
     required String password,
   }) async {
     if (!Validators.isNotBlank(username)) {
-      return const ResultFailure(ValidationFailure('Username is required'));
+      return const ResultFailure(ValidationFailure('اسم المستخدم مطلوب'));
     }
     if (!Validators.isNotBlank(password)) {
-      return const ResultFailure(ValidationFailure('Password is required'));
+      return const ResultFailure(ValidationFailure('كلمة المرور مطلوبة'));
     }
     return _repository.signIn(username: username.trim(), password: password);
   }

@@ -17,11 +17,11 @@ class JournalLine {
   }) : debit = debit ?? Money.zero(_currencyOf(debit, credit)),
        credit = credit ?? Money.zero(_currencyOf(debit, credit)) {
     if (this.debit.isNegative || this.credit.isNegative) {
-      throw const ValidationFailure('Journal line amounts cannot be negative');
+      throw const ValidationFailure('مبالغ سطر القيد مينفعش تكون سالبة');
     }
     if (this.debit.isPositive && this.credit.isPositive) {
       throw const ValidationFailure(
-        'A journal line cannot be both a debit and a credit',
+        'سطر القيد مينفعش يكون مدين ودائن في نفس الوقت',
       );
     }
   }
@@ -44,7 +44,7 @@ class JournalLine {
   static String _currencyOf(Money? a, Money? b) {
     final currency = a?.currency ?? b?.currency;
     if (currency == null) {
-      throw const ValidationFailure('Journal line requires a currency');
+      throw const ValidationFailure('سطر القيد محتاج عملة');
     }
     return currency;
   }
@@ -74,13 +74,13 @@ class JournalEntry {
   }) : lines = List.unmodifiable(lines) {
     if (this.lines.length < 2) {
       throw const ValidationFailure(
-        'A journal entry requires at least two lines',
+        'القيد محتاج سطرين على الأقل',
       );
     }
     final currencies = this.lines.map((l) => l.currency).toSet();
     if (currencies.length != 1) {
       throw const ValidationFailure(
-        'All lines of a journal entry must share one currency',
+        'كل سطور القيد لازم تكون بنفس العملة',
       );
     }
     if (currencies.single != currency) {
@@ -124,7 +124,7 @@ class JournalEntry {
     required DateTime date,
   }) {
     if (!isPosted) {
-      throw const ValidationFailure('Only posted entries can be reversed');
+      throw const ValidationFailure('مش ممكن نعكس إلا قيد مرحّل');
     }
     return JournalEntry(
       id: id,

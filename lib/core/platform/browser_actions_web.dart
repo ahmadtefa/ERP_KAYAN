@@ -55,8 +55,7 @@ Future<void> _fetchAndSave(DownloadRequest request) async {
   }
   if (bytes == null) {
     throw DownloadFailure(
-      'The server sent no file. Ask the person who looks after the program '
-      'to check its logs.',
+      'الخادم مابعتش أي ملف. اطلب من مسؤول البرنامج يراجع السجل.',
       statusCode: status,
     );
   }
