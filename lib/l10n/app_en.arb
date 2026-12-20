@@ -924,5 +924,75 @@
       }
     }
   },
-  "addonsScreenUnavailable": "This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen."
+  "addonsScreenUnavailable": "This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen.",
+  "bulkRepriceButton": "Bulk reprice",
+  "bulkRepriceTitle": "Bulk reprice",
+  "bulkRepricePercent": "Percent",
+  "bulkRepriceIncrease": "Increase",
+  "bulkRepriceDecrease": "Decrease",
+  "bulkRepriceScopeAll": "Every item",
+  "bulkRepriceScopeCategory": "A category",
+  "bulkRepriceCategory": "Category",
+  "bulkRepricePreview": "Preview",
+  "bulkRepriceApply": "Apply",
+  "bulkRepriceConfirmTitle": "Confirm",
+  "bulkRepriceCurrent": "Now",
+  "bulkRepriceNew": "After",
+  "bulkRepriceMargin": "New margin",
+  "bulkRepriceWarnings": "Warning",
+  "bulkRepriceBelowCost": "Below cost",
+  "bulkRepriceNotPositive": "Zero or below",
+  "bulkRepriceUnchanged": "Unchanged",
+  "bulkRepriceNoCost": "Cost unknown",
+  "bulkRepriceItemCode": "Code",
+  "bulkRepriceItemName": "Item",
+  "bulkRepriceScopeItems": "Chosen items ({count})",
+  "@bulkRepriceScopeItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkRepriceConfirmBody": "{count} item prices will change. Items whose price does not move are left alone, and nothing but the sale price changes.",
+  "@bulkRepriceConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkRepriceSummary": "{changing} prices move, {unchanged} stay the same after rounding, and {belowCost} would land under their own cost.",
+  "@bulkRepriceSummary": {
+    "placeholders": {
+      "changing": {
+        "type": "int"
+      },
+      "unchanged": {
+        "type": "int"
+      },
+      "belowCost": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkRepriceDone": "{changed} prices changed. Batch {batch}.",
+  "@bulkRepriceDone": {
+    "placeholders": {
+      "changed": {
+        "type": "int"
+      },
+      "batch": {
+        "type": "String"
+      }
+    }
+  },
+  "bulkRepriceDoneNote": "{skipped} items were left alone (rounding would not have moved them). Every change is in the audit trail under that batch number.",
+  "@bulkRepriceDoneNote": {
+    "placeholders": {
+      "skipped": {
+        "type": "int"
+      }
+    }
+  }
 }

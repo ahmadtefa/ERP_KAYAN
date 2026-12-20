@@ -2849,4 +2849,92 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get addonsScreenUnavailable =>
       'الشاشة دي مش متاحة للشركة: الإضافة مش مفعّلة. الإصلاح: فعّل الإضافة من شاشة الإضافات.';
+
+  @override
+  String get bulkRepriceButton => 'إعادة تسعير جماعي';
+
+  @override
+  String get bulkRepriceTitle => 'إعادة تسعير جماعي';
+
+  @override
+  String get bulkRepricePercent => 'النسبة ٪';
+
+  @override
+  String get bulkRepriceIncrease => 'زيادة';
+
+  @override
+  String get bulkRepriceDecrease => 'خصم';
+
+  @override
+  String get bulkRepriceScopeAll => 'كل الأصناف';
+
+  @override
+  String get bulkRepriceScopeCategory => 'فئة';
+
+  @override
+  String get bulkRepriceCategory => 'الفئة';
+
+  @override
+  String get bulkRepricePreview => 'معاينة';
+
+  @override
+  String get bulkRepriceApply => 'تطبيق';
+
+  @override
+  String get bulkRepriceConfirmTitle => 'تأكيد التطبيق';
+
+  @override
+  String get bulkRepriceCurrent => 'السعر الحالي';
+
+  @override
+  String get bulkRepriceNew => 'السعر الجديد';
+
+  @override
+  String get bulkRepriceMargin => 'الهامش الجديد';
+
+  @override
+  String get bulkRepriceWarnings => 'تحذير';
+
+  @override
+  String get bulkRepriceBelowCost => 'تحت التكلفة';
+
+  @override
+  String get bulkRepriceNotPositive => 'سعر صفر أو أقل';
+
+  @override
+  String get bulkRepriceUnchanged => 'ما اتغيرش';
+
+  @override
+  String get bulkRepriceNoCost => 'التكلفة مش معروفة';
+
+  @override
+  String get bulkRepriceItemCode => 'الكود';
+
+  @override
+  String get bulkRepriceItemName => 'الصنف';
+
+  @override
+  String bulkRepriceScopeItems(int count) {
+    return 'أصناف مختارة ($count)';
+  }
+
+  @override
+  String bulkRepriceConfirmBody(int count) {
+    return 'هيتغير سعر $count صنف. الأصناف اللي سعرها ما اتغيرش مش هتتلمس، ومفيش حاجة هتتغير غير سعر البيع.';
+  }
+
+  @override
+  String bulkRepriceSummary(int changing, int unchanged, int belowCost) {
+    return '$changing صنف هيتغير سعره، $unchanged ما اتغيرش بعد التقريب، و$belowCost هيبقى تحت تكلفته.';
+  }
+
+  @override
+  String bulkRepriceDone(int changed, String batch) {
+    return 'اتغيّر سعر $changed صنف. رقم الدفعة: $batch.';
+  }
+
+  @override
+  String bulkRepriceDoneNote(int skipped) {
+    return '$skipped صنف اتساب زي ما هو (سعره ماكانش هيتغير بعد التقريب). كل تغيير مسجل في سجل التغيير برقم الدفعة.';
+  }
 }

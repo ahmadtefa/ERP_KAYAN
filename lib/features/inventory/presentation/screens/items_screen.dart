@@ -33,6 +33,7 @@ import '../../../data/presentation/widgets/master_data_backup_actions.dart';
 import '../../data/item_image_data_source.dart';
 import '../../domain/item_create_refusal.dart';
 import '../widgets/barcode_labels_dialog.dart';
+import '../widgets/bulk_reprice_dialog.dart';
 import '../widgets/item_picture.dart';
 import 'stock_screen.dart' show stockListProvider;
 import '../../../../core/text/search_text.dart';
@@ -1139,6 +1140,23 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               });
             },
           ),
+          if (canManageSalePrice)
+            OutlinedButton.icon(
+              key: const ValueKey('bulk-reprice'),
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final changed = await showBulkRepriceDialog(
+                        context,
+                        canSeeCost: canSeeSalePrice,
+                      );
+                      if (changed && mounted) {
+                        await ref.read(itemsListProvider.notifier).reload();
+                      }
+                    },
+              icon: const Icon(Icons.price_change_outlined, size: 18),
+              label: Text(l10n.bulkRepriceButton),
+            ),
           FilledButton.icon(
             onPressed: _busy ? null : () => _save(),
             icon: const Icon(Icons.add),

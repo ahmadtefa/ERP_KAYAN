@@ -8,6 +8,7 @@ import { canReadCost, canReadPurchasePrice, canReadSalePrice } from '../../commo
 import { redactPriceFields } from '../../common/auth/price-redaction';
 import { CreateItemDto, ListItemsDto, UpdateItemDto } from './dto/item.dto';
 import { ItemsService } from './items.service';
+import { ItemRepriceService } from './item-reprice.service';
 import { SalePriceSuggestionService } from './sale-price-suggestion.service';
 
 @Controller('inventory/items')
@@ -15,6 +16,7 @@ export class ItemsController {
   constructor(
     private readonly service: ItemsService,
     private readonly priceSuggestion: SalePriceSuggestionService,
+    private readonly reprice: ItemRepriceService,
   ) {}
 
   @Get()
@@ -47,6 +49,33 @@ export class ItemsController {
 
   /// What the shop's own margin would put on this item, beside the price it
   /// carries now. Read-only: reading it changes nothing.
+  /// Moving every sale price by one percentage. The preview writes nothing; it
+  /// answers with the numbers, the warnings and the fingerprint that applying
+  /// has to carry back. Declared before `:id` so the literal path is not
+  /// swallowed by the parameterised one.
+  @Post('reprice/preview')
+  @RequirePermissions('inventory.items.saleprice.manage')
+  repricePreview(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
+    return this.reprice.preview(user.companyId, {
+      percent: body?.percent as string,
+      direction: body?.direction as never,
+      scope: (body?.scope ?? {}) as never,
+    });
+  }
+
+  /// The same pass, written: one transaction, an audit entry per moved item,
+  /// and a refusal if any price would land on zero or below.
+  @Post('reprice/apply')
+  @RequirePermissions('inventory.items.saleprice.manage')
+  repriceApply(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
+    return this.reprice.apply(user.companyId, user.userId, {
+      percent: body?.percent as string,
+      direction: body?.direction as never,
+      scope: (body?.scope ?? {}) as never,
+      fingerprint: body?.fingerprint as string,
+    });
+  }
+
   @Get(':id/price-suggestion')
   @RequirePermissions('inventory.items.read')
   priceSuggestionFor(@CurrentUser() user: AuthUser, @Param('id') id: string) {

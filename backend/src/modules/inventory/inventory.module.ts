@@ -20,6 +20,7 @@ import { InventoryAnalysisService } from './inventory-analysis.service';
 import { InventoryReportsController } from './inventory-reports.controller';
 import { InventoryReportsService } from './inventory-reports.service';
 import { ReorderSuggestionService } from './reorder-suggestion.service';
+import { ItemRepriceService } from './item-reprice.service';
 import { SalePriceSuggestionService } from './sale-price-suggestion.service';
 import { ItemsController } from './items.controller';
 import { ItemsService } from './items.service';
@@ -69,6 +70,7 @@ import { WarehousesController } from './warehouses.controller';
     InventoryReportsService,
     InventoryAnalysisService,
     SalePriceSuggestionService,
+    ItemRepriceService,
     ReorderSuggestionService,
     BarcodeLabelsService,
     BatchesService,

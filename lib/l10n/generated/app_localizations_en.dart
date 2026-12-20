@@ -2870,4 +2870,92 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get addonsScreenUnavailable =>
       'This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen.';
+
+  @override
+  String get bulkRepriceButton => 'Bulk reprice';
+
+  @override
+  String get bulkRepriceTitle => 'Bulk reprice';
+
+  @override
+  String get bulkRepricePercent => 'Percent';
+
+  @override
+  String get bulkRepriceIncrease => 'Increase';
+
+  @override
+  String get bulkRepriceDecrease => 'Decrease';
+
+  @override
+  String get bulkRepriceScopeAll => 'Every item';
+
+  @override
+  String get bulkRepriceScopeCategory => 'A category';
+
+  @override
+  String get bulkRepriceCategory => 'Category';
+
+  @override
+  String get bulkRepricePreview => 'Preview';
+
+  @override
+  String get bulkRepriceApply => 'Apply';
+
+  @override
+  String get bulkRepriceConfirmTitle => 'Confirm';
+
+  @override
+  String get bulkRepriceCurrent => 'Now';
+
+  @override
+  String get bulkRepriceNew => 'After';
+
+  @override
+  String get bulkRepriceMargin => 'New margin';
+
+  @override
+  String get bulkRepriceWarnings => 'Warning';
+
+  @override
+  String get bulkRepriceBelowCost => 'Below cost';
+
+  @override
+  String get bulkRepriceNotPositive => 'Zero or below';
+
+  @override
+  String get bulkRepriceUnchanged => 'Unchanged';
+
+  @override
+  String get bulkRepriceNoCost => 'Cost unknown';
+
+  @override
+  String get bulkRepriceItemCode => 'Code';
+
+  @override
+  String get bulkRepriceItemName => 'Item';
+
+  @override
+  String bulkRepriceScopeItems(int count) {
+    return 'Chosen items ($count)';
+  }
+
+  @override
+  String bulkRepriceConfirmBody(int count) {
+    return '$count item prices will change. Items whose price does not move are left alone, and nothing but the sale price changes.';
+  }
+
+  @override
+  String bulkRepriceSummary(int changing, int unchanged, int belowCost) {
+    return '$changing prices move, $unchanged stay the same after rounding, and $belowCost would land under their own cost.';
+  }
+
+  @override
+  String bulkRepriceDone(int changed, String batch) {
+    return '$changed prices changed. Batch $batch.';
+  }
+
+  @override
+  String bulkRepriceDoneNote(int skipped) {
+    return '$skipped items were left alone (rounding would not have moved them). Every change is in the audit trail under that batch number.';
+  }
 }

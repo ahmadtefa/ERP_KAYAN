@@ -5503,6 +5503,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen.'**
   String get addonsScreenUnavailable;
+
+  /// No description provided for @bulkRepriceButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulk reprice'**
+  String get bulkRepriceButton;
+
+  /// No description provided for @bulkRepriceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulk reprice'**
+  String get bulkRepriceTitle;
+
+  /// No description provided for @bulkRepricePercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Percent'**
+  String get bulkRepricePercent;
+
+  /// No description provided for @bulkRepriceIncrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase'**
+  String get bulkRepriceIncrease;
+
+  /// No description provided for @bulkRepriceDecrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease'**
+  String get bulkRepriceDecrease;
+
+  /// No description provided for @bulkRepriceScopeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Every item'**
+  String get bulkRepriceScopeAll;
+
+  /// No description provided for @bulkRepriceScopeCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'A category'**
+  String get bulkRepriceScopeCategory;
+
+  /// No description provided for @bulkRepriceCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get bulkRepriceCategory;
+
+  /// No description provided for @bulkRepricePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get bulkRepricePreview;
+
+  /// No description provided for @bulkRepriceApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get bulkRepriceApply;
+
+  /// No description provided for @bulkRepriceConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get bulkRepriceConfirmTitle;
+
+  /// No description provided for @bulkRepriceCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get bulkRepriceCurrent;
+
+  /// No description provided for @bulkRepriceNew.
+  ///
+  /// In en, this message translates to:
+  /// **'After'**
+  String get bulkRepriceNew;
+
+  /// No description provided for @bulkRepriceMargin.
+  ///
+  /// In en, this message translates to:
+  /// **'New margin'**
+  String get bulkRepriceMargin;
+
+  /// No description provided for @bulkRepriceWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get bulkRepriceWarnings;
+
+  /// No description provided for @bulkRepriceBelowCost.
+  ///
+  /// In en, this message translates to:
+  /// **'Below cost'**
+  String get bulkRepriceBelowCost;
+
+  /// No description provided for @bulkRepriceNotPositive.
+  ///
+  /// In en, this message translates to:
+  /// **'Zero or below'**
+  String get bulkRepriceNotPositive;
+
+  /// No description provided for @bulkRepriceUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Unchanged'**
+  String get bulkRepriceUnchanged;
+
+  /// No description provided for @bulkRepriceNoCost.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost unknown'**
+  String get bulkRepriceNoCost;
+
+  /// No description provided for @bulkRepriceItemCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get bulkRepriceItemCode;
+
+  /// No description provided for @bulkRepriceItemName.
+  ///
+  /// In en, this message translates to:
+  /// **'Item'**
+  String get bulkRepriceItemName;
+
+  /// No description provided for @bulkRepriceScopeItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen items ({count})'**
+  String bulkRepriceScopeItems(int count);
+
+  /// No description provided for @bulkRepriceConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} item prices will change. Items whose price does not move are left alone, and nothing but the sale price changes.'**
+  String bulkRepriceConfirmBody(int count);
+
+  /// No description provided for @bulkRepriceSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{changing} prices move, {unchanged} stay the same after rounding, and {belowCost} would land under their own cost.'**
+  String bulkRepriceSummary(int changing, int unchanged, int belowCost);
+
+  /// No description provided for @bulkRepriceDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{changed} prices changed. Batch {batch}.'**
+  String bulkRepriceDone(int changed, String batch);
+
+  /// No description provided for @bulkRepriceDoneNote.
+  ///
+  /// In en, this message translates to:
+  /// **'{skipped} items were left alone (rounding would not have moved them). Every change is in the audit trail under that batch number.'**
+  String bulkRepriceDoneNote(int skipped);
 }
 
 class _AppLocalizationsDelegate

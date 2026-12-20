@@ -921,5 +921,75 @@
       }
     }
   },
-  "addonsScreenUnavailable": "الشاشة دي مش متاحة للشركة: الإضافة مش مفعّلة. الإصلاح: فعّل الإضافة من شاشة الإضافات."
+  "addonsScreenUnavailable": "الشاشة دي مش متاحة للشركة: الإضافة مش مفعّلة. الإصلاح: فعّل الإضافة من شاشة الإضافات.",
+  "bulkRepriceButton": "إعادة تسعير جماعي",
+  "bulkRepriceTitle": "إعادة تسعير جماعي",
+  "bulkRepricePercent": "النسبة ٪",
+  "bulkRepriceIncrease": "زيادة",
+  "bulkRepriceDecrease": "خصم",
+  "bulkRepriceScopeAll": "كل الأصناف",
+  "bulkRepriceScopeCategory": "فئة",
+  "bulkRepriceCategory": "الفئة",
+  "bulkRepricePreview": "معاينة",
+  "bulkRepriceApply": "تطبيق",
+  "bulkRepriceConfirmTitle": "تأكيد التطبيق",
+  "bulkRepriceCurrent": "السعر الحالي",
+  "bulkRepriceNew": "السعر الجديد",
+  "bulkRepriceMargin": "الهامش الجديد",
+  "bulkRepriceWarnings": "تحذير",
+  "bulkRepriceBelowCost": "تحت التكلفة",
+  "bulkRepriceNotPositive": "سعر صفر أو أقل",
+  "bulkRepriceUnchanged": "ما اتغيرش",
+  "bulkRepriceNoCost": "التكلفة مش معروفة",
+  "bulkRepriceItemCode": "الكود",
+  "bulkRepriceItemName": "الصنف",
+  "bulkRepriceScopeItems": "أصناف مختارة ({count})",
+  "@bulkRepriceScopeItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkRepriceConfirmBody": "هيتغير سعر {count} صنف. الأصناف اللي سعرها ما اتغيرش مش هتتلمس، ومفيش حاجة هتتغير غير سعر البيع.",
+  "@bulkRepriceConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkRepriceSummary": "{changing} صنف هيتغير سعره، {unchanged} ما اتغيرش بعد التقريب، و{belowCost} هيبقى تحت تكلفته.",
+  "@bulkRepriceSummary": {
+    "placeholders": {
+      "changing": {
+        "type": "int"
+      },
+      "unchanged": {
+        "type": "int"
+      },
+      "belowCost": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkRepriceDone": "اتغيّر سعر {changed} صنف. رقم الدفعة: {batch}.",
+  "@bulkRepriceDone": {
+    "placeholders": {
+      "changed": {
+        "type": "int"
+      },
+      "batch": {
+        "type": "String"
+      }
+    }
+  },
+  "bulkRepriceDoneNote": "{skipped} صنف اتساب زي ما هو (سعره ماكانش هيتغير بعد التقريب). كل تغيير مسجل في سجل التغيير برقم الدفعة.",
+  "@bulkRepriceDoneNote": {
+    "placeholders": {
+      "skipped": {
+        "type": "int"
+      }
+    }
+  }
 }
