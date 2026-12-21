@@ -1835,7 +1835,13 @@ function optionalNumber(value, labelAr, fail) {
               stock = await core.adjustStock({
                 documentDate: saleDate,
                 reason: `بيع منفذ ${outlet.name_ar} — ${item.nameAr}`,
-                reclass: 'none',
+                // The goods leave the outlet's shelf and their value goes to work
+                // in progress; the invoice raised below then takes that value from
+                // work in progress to cost of goods sold, which is the pair the
+                // program's own books expect. Left un-reclassed, the shelf's value
+                // would land in the stock-difference account instead, and the sale
+                // would show no cost at all in the profit and loss account while
+                // the outlet report showed one - two reports telling two stories.
                 idempotencyKey: `dairy:outlet-sale:${company}:${number}`,
                 warehouseId: outletWarehouse.id,
                 lines: [{ itemId: item.id, quantity: fixed(-quantity, 4), unitCost: fixed(unitCost, 4) }],

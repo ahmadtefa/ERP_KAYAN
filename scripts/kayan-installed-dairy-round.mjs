@@ -191,10 +191,10 @@ async function main() {
     body: { code: `DRY-C-${stamp}`, nameEn: 'Outlet buyer', nameAr: 'عميل المنفذ', creditLimit: '1000000' },
   });
 
+  // The books before the round: read so a later reader can see where the
+  // company started, not asserted on - the steps move cost between accounts.
   const before = await call('GET', `/reports/profit-and-loss?from=${yearStart}&to=${today}`, { token });
-  const revenueBefore = Number(before.totals.revenue ?? 0);
-  const expensesBefore = Number(before.totals.expenses ?? 0);
-  const netBefore = Number(before.totals.netProfit ?? 0);
+  expect('the company starts the round with a profit and loss account', Number.isFinite(Number(before.totals?.netProfit)), true);
 
   async function shelfOf(itemId) {
     const stock = rowsOf(await call('GET', '/inventory/stock', { token }));
@@ -295,6 +295,14 @@ async function main() {
   expect('the outlet holds the cheese at what it cost', money(transfer.unitCost), '10.0000');
   expect('the outlet transfer’s value', money(transfer.totalCost), '200.0000');
 
+  // What the sale alone did to the books. The snapshot is taken here and not at
+  // the top of the round: the steps before it move stock and reclass cost
+  // between accounts, and those movements are the production's, not the sale's.
+  const saleBefore = await call('GET', `/reports/profit-and-loss?from=${yearStart}&to=${today}`, { token });
+  const saleRevenueBefore = Number(saleBefore.totals.revenue ?? 0);
+  const saleExpensesBefore = Number(saleBefore.totals.expenses ?? 0);
+  const saleNetBefore = Number(saleBefore.totals.netProfit ?? 0);
+
   const sale = itemOf(await dairy('POST', '/outlet-sales', {
     outletName,
     itemId: cheese.id,
@@ -308,11 +316,30 @@ async function main() {
   expect('the sale posted a real sales invoice', sale.invoiceStatus, 'posted');
   expect('the invoice has a number of the program’s own', `${sale.invoiceNumber}`.length > 0, true);
 
-  // ── what the program's own books say ────────────────────────────────────
+  // ── what the program's own books say about this sale ────────────────────
   const after = await call('GET', `/reports/profit-and-loss?from=${yearStart}&to=${today}`, { token });
-  expect('revenue added to the profit and loss account', money(Number(after.totals.revenue ?? 0) - revenueBefore), '600.0000');
-  expect('cost added to the profit and loss account', money(Number(after.totals.expenses ?? 0) - expensesBefore), '50.0000');
-  expect('net profit added to the profit and loss account', money(Number(after.totals.netProfit ?? 0) - netBefore), '550.0000');
+  expect('revenue added to the profit and loss account by the sale', money(Number(after.totals.revenue ?? 0) - saleRevenueBefore), '600.0000');
+  expect('cost added to the profit and loss account by the sale', money(Number(after.totals.expenses ?? 0) - saleExpensesBefore), '50.0000');
+  expect('net profit added to the profit and loss account by the sale', money(Number(after.totals.netProfit ?? 0) - saleNetBefore), '550.0000');
+
+  // The cost of what was sold has to reach the books as a posted entry, not
+  // only sit in the add-on's own table: that is what makes the profit the
+  // accounts show the same profit the outlet report shows. Reading the entry
+  // is a check of the proof, so a permission that hides it is reported, not
+  // raised.
+  try {
+    const journal = rowsOf(await call('GET', '/accounting/journal-entries?page=1&pageSize=50', { token }));
+    const costEntry = journal.find((row) => `${row.description ?? ''}`.includes(`${sale.invoiceNumber}`));
+    if (!costEntry) {
+      expect('the sale’s cost entry in the books', 'missing', 'posted');
+    } else {
+      const lines = (costEntry.lines ?? []).map((line) => `${line.account?.code ?? '?'} ${line.account?.nameEn ?? ''} debit ${line.debit} credit ${line.credit}`);
+      console.log(`the sale's cost entry in the books: ${costEntry.entryNumber} ${costEntry.status} - ${lines.join(' | ')}`);
+      expect('the sale’s cost entry is posted', costEntry.status, 'posted');
+    }
+  } catch (error) {
+    expect('the sale’s cost entry could be read', `${error.message}`, 'read');
+  }
 
   // ── the add-on's own reports ────────────────────────────────────────────
   const cost = rowsOf(await dairy('GET', `/reports/cost?month=${month}`))[0];

@@ -926,6 +926,11 @@ try {
           $dairyOffered = @($dairyScreensAnswer.items | ForEach-Object { "$($_.pluginId)/$($_.id)" })
           $addonProof['dairyScreensAfterActivation'] = $dairyOffered
           RecordAddon 'the dairy screens appear in the program after activation' (@($dairyOffered | Where-Object { $_ -like 'dairy/*' }).Count -gt 0) "screens offered: $($dairyOffered.Count) ($(($dairyOffered | Where-Object { $_ -like 'dairy/*' }) -join ', '))"
+          # The round ends by restoring the company's own archive over itself,
+          # which signs every session out. The company code is read here, before
+          # that, so the proof can sign in again for the checks that follow.
+          $dairyCompanyCode = ''
+          try { $dairyCompanyCode = "$((Invoke-RestMethod "$api/company/profile" -Headers $headers -TimeoutSec 30).code)" } catch { }
           $dairySaved = @{}
           foreach ($name in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $dairySaved[$name] = [Environment]::GetEnvironmentVariable($name) }
           $dairyExit = 1
@@ -943,9 +948,17 @@ try {
           $addonProof['dairyRound'] = $dairyOutput
           # Plain ASCII inside the pattern: a curly apostrophe ends a
           # single-quoted PowerShell string, and the whole script stops parsing.
-          $dairySummary = (($dairyOutput -split "`n") | Where-Object { $_ -match 'ration cost|reception|production|kilo of cheese|outlet|profit and loss|archive|restored|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
+          $dairySummary = (($dairyOutput -split "`n") | Where-Object { $_ -match 'ration cost|reception|production|kilo of cheese|outlet|profit and loss|cost entry|archive|restored|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
           if ($dairyExit -eq 0) { RecordAddon 'the dairy round passes on the installed program' $true $dairySummary }
           else { RecordAddon 'the dairy round passes on the installed program' $false "the round failed: $dairySummary" }
+          # The round restored the company's archive over itself, so the session
+          # this proof was holding is gone: sign in again before going on.
+          $dairyReLogin = $null
+          try {
+            $dairyReLogin = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'admin'; password = 'Shop@12345'; companyCode = $dairyCompanyCode } | ConvertTo-Json -Compress) -TimeoutSec 60
+            if ($dairyReLogin.accessToken) { $token = $dairyReLogin.accessToken; $headers = @{ authorization = "Bearer $token" } }
+          } catch { }
+          RecordAddon 'the proof signs in again after the round restored the archive' ([bool]$dairyReLogin.accessToken) $(if ($dairyReLogin.accessToken) { 'signed in again with the company code' } else { 'the sign-in after the restore answered nothing' })
           # Back to a company with no add-on enabled, so the checks that follow
           # keep telling an installed package from an activated one. Switching
           # off keeps every row the round wrote, including the restored ones.

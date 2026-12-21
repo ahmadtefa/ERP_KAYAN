@@ -551,6 +551,14 @@ describe('the dairy farm add-on on a real database', () => {
     expect(invoiceCalls).toHaveLength(1);
     expect(invoiceCalls[0]).toMatchObject({ customerId: CUSTOMER });
     expect(invoiceCalls[0].lines[0].amount).toBe('600.0000');
+    // The shelf's value has to move to work in progress, so that the invoice's
+    // own cost entry carries it to cost of goods sold. A movement left
+    // un-reclassed lands the value in the stock-difference account instead, and
+    // the sale then shows no cost in the program's profit and loss account while
+    // this report shows one.
+    const saleMovement = stockCalls.find((entry) => entry.reason.includes('بيع منفذ'));
+    expect(saleMovement).toBeDefined();
+    expect(saleMovement?.reclass).toBeUndefined();
 
     await expect(
       call('outlet-sales', { outletName: 'منفذ وسط البلد', itemId: CHEESE, quantity: 50, unitPrice: 120 }),
