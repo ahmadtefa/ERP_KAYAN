@@ -60,7 +60,7 @@ import { pathToFileURL } from 'node:url';
 
 import { startGui } from './license-gui.mjs';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 // A second product (a separate keypair in its own --home) may issue keys with its
 // own prefix, for example KAYAN_KEY_PREFIX=ALM1 KAYAN_REQUEST_PREFIX=ALMREQ1. With
 // neither variable set the prefixes are exactly KYN1 and KYNREQ1 as before.
@@ -106,7 +106,7 @@ const PLUGIN_ID = /^[a-z][a-z0-9-]{2,31}$/;
 const COMPANY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Add-ons this tool knows by name. An unknown id is still accepted (a new add-on
 // must not need a new tool), but the operator is warned about a possible typo.
-const KNOWN_PLUGINS = ['maintenance', 'manufacturing', 'manufacturing-pro', 'agriculture'];
+const KNOWN_PLUGINS = ['maintenance', 'manufacturing', 'manufacturing-pro', 'agriculture', 'dairy'];
 
 // ─────────────────────────────────────────────────────────────────── helpers
 

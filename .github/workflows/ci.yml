@@ -1461,6 +1461,30 @@ jobs:
           $json = $payload | ConvertFrom-Json
           if ($json.v -ne 1 -or $json.kind -ne 'PLUGIN' -or $json.plugin -ne 'maintenance' -or $json.company -ne $company) { throw 'the add-on key payload is not the documented shape' }
           foreach ($field in 'machineId', 'licenseId', 'seats') { if ($json.PSObject.Properties.Name -contains $field) { throw "an add-on key must not carry $field" } }
+          # The add-on type this build adds: the same packaged executable mints a
+          # dairy key, it verifies, and its payload names dairy and the company -
+          # and a key for another company is a different key that names that one.
+          $dairyIssued = (& $exe issue plugin --plugin dairy --company $company) -join "`n"
+          Write-Host $dairyIssued
+          $dairyKey = ([regex]::Match($dairyIssued, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+          if (-not $dairyKey) { throw 'the packaged tool did not print a dairy add-on key' }
+          $dairyVerified = (& $exe verify $dairyKey) -join "`n"
+          Write-Host $dairyVerified
+          if ($dairyVerified -notmatch 'signature : valid') { throw 'the packaged tool did not verify its own dairy key' }
+          function Read-KeyPayload([string]$text) {
+            $body = ($text -split '\.')[1].Replace('-', '+').Replace('_', '/')
+            while ($body.Length % 4) { $body += '=' }
+            return ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($body)) | ConvertFrom-Json)
+          }
+          $dairyPayload = Read-KeyPayload $dairyKey
+          if ($dairyPayload.plugin -ne 'dairy' -or $dairyPayload.company -ne $company) { throw 'the dairy key payload does not name dairy and the company' }
+          $otherCompany = '7a2d9b10-4c3e-4f58-8a11-9c6b2e4d7f05'
+          $otherIssued = (& $exe issue plugin --plugin dairy --company $otherCompany) -join "`n"
+          $otherKey = ([regex]::Match($otherIssued, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+          if (-not $otherKey -or $otherKey -eq $dairyKey) { throw 'a dairy key for another company is not a different key' }
+          $otherPayload = Read-KeyPayload $otherKey
+          if ($otherPayload.company -ne $otherCompany -or $otherPayload.plugin -ne 'dairy') { throw 'the second dairy key does not name its own company' }
+          Write-Host "dairy key names $($dairyPayload.plugin) for $($dairyPayload.company); the second names $($otherPayload.company)"
           # A company id that is not a company id is refused, and nothing is signed.
           $bad = & $exe issue plugin --company 'nope' 2>&1 | Out-String
           Write-Host $bad

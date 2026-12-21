@@ -918,6 +918,27 @@ try {
       if (-not $dairyKey) {
         RecordAddon 'the dairy add-on is activated for the company' $false 'no test key pair was handed to this job, so no activation key could be minted'
       } else {
+        # The key names one add-on and one company, and the program honours both.
+        # A dairy key minted for another company opens nothing here, and the
+        # maintenance key already minted for this company does not open dairy.
+        # Both are tried first, so the real activation starts from dairy off.
+        $dairyForeignCompany = '5b8e2f41-7c6a-4d19-9f3b-2e0a7c5d81b4'
+        $dairyForeignOut = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin dairy --company $dairyForeignCompany 2>&1 | Out-String)
+        $dairyForeignKey = ([regex]::Match($dairyForeignOut, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+        if ($dairyForeignKey) {
+          $foreignTry = AddonCall 'Post' "$api/plugins/dairy/activate" @{ companyId = $companyId; key = $dairyForeignKey }
+          $foreignRefusal = Read-Refusal $foreignTry
+          RecordAddon 'a dairy key minted for another company opens nothing here' ((-not $foreignTry.ok) -and ($foreignRefusal.code -eq 'PLUGIN_KEY_WRONG_COMPANY')) "activate answered $($foreignTry.ok); code $($foreignRefusal.code)"
+        } else {
+          RecordAddon 'a dairy key minted for another company opens nothing here' $false 'the key tool did not mint a second dairy key'
+        }
+        if ($pluginKey) {
+          $wrongAddonTry = AddonCall 'Post' "$api/plugins/dairy/activate" @{ companyId = $companyId; key = $pluginKey }
+          $wrongAddonRefusal = Read-Refusal $wrongAddonTry
+          RecordAddon 'the maintenance key does not open the dairy add-on' ((-not $wrongAddonTry.ok) -and ($wrongAddonRefusal.code -eq 'PLUGIN_KEY_WRONG_PLUGIN')) "activate answered $($wrongAddonTry.ok); code $($wrongAddonRefusal.code)"
+        } else {
+          RecordAddon 'the maintenance key does not open the dairy add-on' $false 'no maintenance key was minted in this run'
+        }
         $dairyActivated = AddonCall 'Post' "$api/plugins/dairy/activate" @{ companyId = $companyId; key = $dairyKey }
         RecordAddon 'the dairy add-on is activated for the company' ([bool]$dairyActivated.ok) "activate answered $($dairyActivated.ok)"
         if ($dairyActivated.ok) {

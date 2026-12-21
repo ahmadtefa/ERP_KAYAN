@@ -87,6 +87,20 @@ test('an add-on key is bound to one company and one add-on', () => {
   }
 });
 
+test('the tool issues a dairy key for the dairy add-on, and only for that add-on and company', () => {
+  const api = generator.guiApi();
+  const first = api.pluginKey({ plugin: 'dairy', company: COMPANY });
+  const payload = payloadOf(first.key);
+  assert.deepEqual(payload, { v: 1, kind: 'PLUGIN', plugin: 'dairy', company: COMPANY });
+  // A key for another company is a different key that names that company: the
+  // add-on id is the same, the company is not, and the program checks both.
+  const second = api.pluginKey({ plugin: 'dairy', company: OTHER_COMPANY });
+  assert.deepEqual(payloadOf(second.key), { v: 1, kind: 'PLUGIN', plugin: 'dairy', company: OTHER_COMPANY });
+  assert.notEqual(first.key, second.key);
+  // The add-on id is the one the program's own verifier reads.
+  assert.equal(payloadOf(second.key).plugin, 'dairy');
+});
+
 test('an expiry is written into the key only when one is asked for', () => {
   const api = generator.guiApi();
   const { key } = api.pluginKey({ plugin: 'maintenance', company: COMPANY, exp: '2027-03-31' });
