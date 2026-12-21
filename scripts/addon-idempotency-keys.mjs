@@ -35,7 +35,7 @@ const WIDTHS = [
   // A digest of a batch: the add-ons keep it to 40 hex characters.
   [/batchKey\s*\(/, 40],
   // Ids are uuids: 36 characters, hyphens included.
-  [/\.id$|\bid$|company|runId|itemId|orderId|cycleId|userId/, 36],
+  [/\.[iI]d$|\b[iI]d$|company|runId|itemId|orderId|cycleId|userId|issueId|healthId/, 36],
   // A calendar day as the program writes it.
   [/date|Date|day|Day|on$|On$/, 10],
   // A quantity or an amount as the program writes it: 999999.9999 and wider.
