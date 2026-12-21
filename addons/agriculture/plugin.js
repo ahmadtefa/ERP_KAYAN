@@ -88,12 +88,52 @@ const EXPENSE_LIST_SQL = `
    WHERE e.company_id = $1::uuid
    ORDER BY e.expense_date DESC, e.created_at DESC`;
 
+const RENT_LIST_SQL = `
+  SELECT r.land_name AS "landName",
+         r.amount::text AS amount,
+         r.period_from::text AS "periodFrom",
+         r.period_to::text AS "periodTo",
+         COALESCE(r.notes, '') AS notes,
+         (SELECT COUNT(DISTINCT e.cycle_id)::int FROM cycle_expenses e
+           WHERE e.rent_id = r.id) AS "cyclesCount",
+         COALESCE((SELECT SUM(e.amount) FROM cycle_expenses e
+                    WHERE e.rent_id = r.id), 0)::numeric(19, 4)::text AS "distributed"
+    FROM land_rents r
+   WHERE r.company_id = $1::uuid
+   ORDER BY r.period_from DESC, r.land_name`;
+
+const SUPPLY_LIST_SQL = `
+  SELECT c.number AS "cycleNumber",
+         s.item_code AS "itemCode",
+         s.item_name AS "itemName",
+         s.issued_qty::text AS "issuedQty",
+         s.returned_qty::text AS "returnedQty",
+         (GREATEST(s.issued_qty - s.returned_qty, 0) * s.cost_per_unit)::numeric(19, 4)::text AS cost,
+         COALESCE(s.warehouse_name, '') AS "warehouseName"
+    FROM cycle_supplies s
+    JOIN cycles c ON c.id = s.cycle_id AND c.company_id = s.company_id
+   WHERE s.company_id = $1::uuid
+   ORDER BY s.created_at DESC, s.item_name`;
+
 const HARVEST_LIST_SQL = `
   SELECT c.number AS "cycleNumber",
          h.harvest_date::text AS "harvestDate",
          h.item_name AS "cropName",
          h.quantity::text AS quantity,
-         COALESCE(h.stock_document, '') AS "stockDocument"
+         COALESCE(h.stock_document, '') AS "stockDocument",
+         -- What this one instalment cost: the crew and the machine recorded with
+         -- it, and nothing else - a harvest does not carry the season's expenses.
+         COALESCE((SELECT SUM(e.amount) FROM cycle_expenses e
+                    WHERE e.harvest_id = h.id AND e.kind = 'LABOR'), 0)::numeric(19, 4)::text AS "harvestLabor",
+         COALESCE((SELECT SUM(e.amount) FROM cycle_expenses e
+                    WHERE e.harvest_id = h.id AND e.kind = 'EQUIPMENT'), 0)::numeric(19, 4)::text AS "harvestEquipment",
+         COALESCE((SELECT SUM(e.amount) FROM cycle_expenses e
+                    WHERE e.harvest_id = h.id), 0)::numeric(19, 4)::text AS "instalmentCost",
+         -- And where the cycle stands after it: the whole season's cost over the
+         -- whole quantity, which is what a per-unit figure means on a field
+         -- picked over several days.
+         c.harvested_qty::text AS "cycleHarvestedQty",
+         c.unit_cost::text AS "cycleUnitCost"
     FROM cycle_harvests h
     JOIN cycles c ON c.id = h.cycle_id AND c.company_id = h.company_id
    WHERE h.company_id = $1::uuid
@@ -110,6 +150,7 @@ const CYCLE_REPORT_SQL = `
          COALESCE(SUM(e.amount) FILTER (WHERE e.kind IN ('SEEDS', 'FERTILIZER')), 0)::numeric(19, 4)::text AS "inputsCost",
          COALESCE(SUM(e.amount) FILTER (WHERE e.kind = 'OTHER'), 0)::numeric(19, 4)::text AS "otherCost",
          c.total_cost::text AS "totalCost",
+         c.supplies_cost::text AS "suppliesCost",
          c.harvested_qty::text AS "harvestedQty",
          c.unit_cost::text AS "unitCost",
          COALESCE(c.planted_area::text, '') AS "plantedArea",
@@ -121,7 +162,7 @@ const CYCLE_REPORT_SQL = `
    -- Every selected column is grouped: the add-on reads a view, and PostgreSQL
    -- only infers "the other columns follow the primary key" for a real table.
    GROUP BY c.id, c.number, c.land_name, c.crop_name, c.status,
-            c.total_cost, c.harvested_qty, c.unit_cost, c.planted_on,
+            c.total_cost, c.supplies_cost, c.harvested_qty, c.unit_cost, c.planted_on,
             c.planted_area, c.planted_area_unit
    ORDER BY c.planted_on DESC, c.number DESC`;
 
@@ -258,6 +299,86 @@ module.exports = {
       return rows.map((row) => row.nameAr);
     }
 
+    /** The cycle's cost figures as they stand now, read back after a change. */
+    async function cycleCosts(db, companyId, cycleId) {
+      const rows = await db.rows(
+        `SELECT c.number,
+                c.total_cost::text AS "totalCost",
+                c.supplies_cost::text AS "suppliesCost",
+                c.harvested_qty::text AS "harvestedQty",
+                c.unit_cost::text AS "unitCost"
+           FROM cycles c
+          WHERE c.company_id = $1::uuid AND c.id = $2::uuid`,
+        [companyId, cycleId],
+      );
+      return rows[0];
+    }
+
+    /**
+     * Spreads one rent over the cycles that used its period.
+     *
+     * A cycle takes the part of the rent the days it overlapped the period
+     * account for, and within that the part of the land it planted. The lines it
+     * writes replace the ones this rent wrote before, so recalculating after a
+     * cycle is added never doubles a pound.
+     */
+    async function distributeRent(db, companyId, rent) {
+      await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND rent_id = $2::uuid', [
+        companyId,
+        rent.id,
+      ]);
+      const land = await db.rows(
+        `SELECT area::text AS area, area_unit AS "areaUnit" FROM lands
+          WHERE company_id = $1::uuid AND id = $2::uuid`,
+        [companyId, rent.land_id],
+      );
+      const landFeddans = land.length > 0 ? inFeddans(land[0].area, land[0].areaUnit) : null;
+      if (!landFeddans) return 0;
+
+      const periodDays = Math.max(
+        1,
+        Math.round((Date.parse(rent.period_to) - Date.parse(rent.period_from)) / 86_400_000) + 1,
+      );
+      const cycles = await db.rows(
+        `SELECT c.id, c.number, c.planted_on::text AS "plantedOn",
+                COALESCE(c.expected_harvest_on::text, $3) AS "endsOn",
+                COALESCE(c.planted_area::text, $4) AS "plantedArea",
+                COALESCE(c.planted_area_unit, $5) AS "plantedAreaUnit"
+           FROM cycles c
+          WHERE c.company_id = $1::uuid AND c.land_id = $2::uuid`,
+        [companyId, rent.land_id, rent.period_to, land[0].area, land[0].areaUnit],
+      );
+
+      let written = 0;
+      for (const cycle of cycles) {
+        const startsOn = cycle.plantedOn > rent.period_from ? cycle.plantedOn : rent.period_from;
+        const endsOn = cycle.endsOn < rent.period_to ? cycle.endsOn : rent.period_to;
+        const overlapDays = Math.round((Date.parse(endsOn) - Date.parse(startsOn)) / 86_400_000) + 1;
+        if (overlapDays <= 0) continue;
+        const cycleFeddans = inFeddans(cycle.plantedArea, cycle.plantedAreaUnit) ?? landFeddans;
+        const share =
+          Number(rent.amount) * (overlapDays / periodDays) * Math.min(cycleFeddans / landFeddans, 1);
+        if (!(share > 0)) continue;
+        await db.run(
+          `INSERT INTO cycle_expenses (company_id, cycle_id, kind, description, amount, expense_date, rent_id,
+                                       created_by)
+                VALUES ($1::uuid, $2::uuid, 'OTHER', $3, $4::numeric, $5::date, $6::uuid, $7::uuid)`,
+          [
+            companyId,
+            cycle.id,
+            `إيجار الأرض ${rent.land_name} - الدورة ${cycle.number}`,
+            fixed(share, 4),
+            rent.period_from,
+            rent.id,
+            rent.created_by ?? null,
+          ],
+        );
+        await refreshCycleCost(db, companyId, cycle.id);
+        written += 1;
+      }
+      return written;
+    }
+
     async function cycleByNumber(db, companyId, number, fail) {
       const rows = await db.rows(
         'SELECT * FROM cycles WHERE company_id = $1::uuid AND number = $2',
@@ -277,15 +398,18 @@ module.exports = {
       const rows = await db.rows(
         `UPDATE cycles c
             SET total_cost = COALESCE((SELECT SUM(e.amount) FROM cycle_expenses e
-                                        WHERE e.cycle_id = c.id AND e.company_id = c.company_id), 0),
+                                        WHERE e.cycle_id = c.id AND e.company_id = c.company_id), 0)
+                             + c.supplies_cost,
                 unit_cost = CASE
                               WHEN c.harvested_qty > 0 THEN
-                                COALESCE((SELECT SUM(e.amount) FROM cycle_expenses e
-                                           WHERE e.cycle_id = c.id AND e.company_id = c.company_id), 0) / c.harvested_qty
+                                (COALESCE((SELECT SUM(e.amount) FROM cycle_expenses e
+                                            WHERE e.cycle_id = c.id AND e.company_id = c.company_id), 0)
+                                 + c.supplies_cost) / c.harvested_qty
                               ELSE 0
                             END
           WHERE c.company_id = $1::uuid AND c.id = $2::uuid
       RETURNING c.number, c.total_cost::text AS "totalCost",
+                c.supplies_cost::text AS "suppliesCost",
                 c.harvested_qty::text AS "harvestedQty", c.unit_cost::text AS "unitCost"`,
         [companyId, cycleId],
       );
@@ -902,6 +1026,429 @@ module.exports = {
               [company, nameAr, Math.trunc(sortOrder), isActive, user?.userId ?? null],
             );
             return { item: rows[0] };
+          },
+        },
+        // ----------------------------------------------------------------
+        // What the cycle took out of the store
+        // ----------------------------------------------------------------
+        {
+          path: 'cycles/supplies',
+          method: 'GET',
+          permission: 'plugin.agriculture.cycles.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(SUPPLY_LIST_SQL, [companyOf(companyId)]),
+          }),
+        },
+        {
+          path: 'cycles/supplies',
+          method: 'POST',
+          permission: 'plugin.agriculture.expenses.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const cycleNumber = text(body && body.cycleNumber);
+            const itemId = text(body && body.itemId);
+            const quantity = positive(body && body.quantity);
+            const movedOn = dateOrToday(body && body.movedOn);
+            if (!cycleNumber) fail('رقم الدورة مطلوب.');
+            if (!itemId) fail('اختار الصنف اللي بيتصرف من المخزن.');
+            if (quantity === null) fail('الكمية المصروفة لازم تكون رقم أكبر من صفر.');
+            if (movedOn === null) fail('تاريخ الصرف لازم يكون بالشكل سنة-شهر-يوم.');
+
+            const cycle = await cycleByNumber(db, company, cycleNumber, fail);
+            if (cycle.status === 'CANCELLED') {
+              fail(`الدورة «${cycleNumber}» ملغاة، فمش ممكن يتصرف عليها مستلزمات.`);
+            }
+
+            const item = await core.findItem(itemId);
+            if (!item.isStockTracked) {
+              fail(
+                `الصنف «${item.nameAr}» مش صنف مخزون، فمش ممكن يتصرف من المخزن. ` +
+                  'الإصلاح: علّمه كصنف مخزون من شاشة الأصناف.',
+              );
+            }
+            const warehouseCode = text(body && body.warehouseCode);
+            const warehouse = warehouseCode ? await core.findWarehouse(warehouseCode) : null;
+
+            // The store's own valuation prices what leaves: the add-on asks for
+            // the movement and takes the cost the document comes back with, so a
+            // cycle never carries a cost somebody typed.
+            const moved = await core.adjustStock({
+              documentDate: movedOn,
+              reason: `مستلزمات الدورة ${cycleNumber} - ${item.nameAr}`,
+              reclass: 'workInProgress',
+              idempotencyKey: `agri-supply-${company}-${cycle.id}-${itemId}-${fixed(quantity, 4)}-${movedOn}`,
+              ...(warehouse ? { warehouseId: warehouse.id } : {}),
+              lines: [{ itemId, quantity: `-${fixed(quantity, 4)}` }],
+            });
+            const priced = Array.isArray(moved.lines) && moved.lines.length > 0 ? moved.lines[0] : null;
+            const unitCost = Number(text(priced && priced.unitCost) || '0');
+            const lineCost = Number(text(priced && priced.totalCost) || fixed(unitCost * quantity, 4));
+
+            const existing = await db.rows(
+              `SELECT id FROM cycle_supplies
+                WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND item_id = $3::uuid
+                ORDER BY created_at LIMIT 1`,
+              [company, cycle.id, itemId],
+            );
+            let supplyId;
+            if (existing.length > 0) {
+              supplyId = existing[0].id;
+              await db.run(
+                `UPDATE cycle_supplies
+                    SET issued_qty = issued_qty + $2::numeric,
+                        cost_per_unit = CASE WHEN issued_qty = 0 THEN $3::numeric
+                                             ELSE ROUND(((issued_qty * cost_per_unit) + $4::numeric)
+                                                        / (issued_qty + $2::numeric), 4)
+                                        END,
+                        warehouse_id = COALESCE($5::uuid, warehouse_id),
+                        warehouse_name = COALESCE($6, warehouse_name)
+                  WHERE company_id = $1::uuid AND id = $7::uuid`,
+                [
+                  company,
+                  fixed(quantity, 4),
+                  fixed(unitCost, 4),
+                  fixed(lineCost, 4),
+                  warehouse ? warehouse.id : null,
+                  warehouse ? warehouse.nameAr : null,
+                  supplyId,
+                ],
+              );
+            } else {
+              supplyId = (
+                await db.rows(
+                  `INSERT INTO cycle_supplies (company_id, cycle_id, item_id, item_code, item_name, issued_qty,
+                                               cost_per_unit, warehouse_id, warehouse_name, created_by)
+                        VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::numeric, $7::numeric, $8::uuid, $9,
+                                $10::uuid)
+                     RETURNING id`,
+                  [
+                    company,
+                    cycle.id,
+                    itemId,
+                    item.code ?? '',
+                    item.nameAr,
+                    fixed(quantity, 4),
+                    fixed(unitCost, 4),
+                    warehouse ? warehouse.id : null,
+                    warehouse ? warehouse.nameAr : null,
+                    user?.userId ?? null,
+                  ],
+                )
+              )[0].id;
+            }
+
+            await db.run(
+              `INSERT INTO cycle_supply_moves (company_id, cycle_id, supply_id, item_id, item_code, item_name, kind,
+                                               quantity, cost, stock_document_id, stock_document_number,
+                                               reclass_journal_id, reclass_status, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, 'ISSUE', $7::numeric, $8::numeric,
+                            $9::uuid, $10, $11::uuid, $12, $13::uuid)`,
+              [
+                company,
+                cycle.id,
+                supplyId,
+                itemId,
+                item.code ?? '',
+                item.nameAr,
+                fixed(quantity, 4),
+                fixed(lineCost, 4),
+                moved.documentId,
+                moved.documentNumber,
+                moved.reclassJournalId ?? null,
+                moved.reclassStatus ?? 'none',
+                user?.userId ?? null,
+              ],
+            );
+            await db.run(
+              `UPDATE cycles SET supplies_cost = supplies_cost + $3::numeric
+                WHERE company_id = $1::uuid AND id = $2::uuid`,
+              [company, cycle.id, fixed(lineCost, 4)],
+            );
+            await refreshCycleCost(db, company, cycle.id);
+            const totals = await cycleCosts(db, company, cycle.id);
+
+            logger.log(`supplies issued to cycle ${cycleNumber} in company ${company}`);
+            return {
+              item: {
+                cycleNumber,
+                itemName: item.nameAr,
+                quantity: fixed(quantity, 4),
+                unitCost: fixed(unitCost, 4),
+                cost: fixed(lineCost, 4),
+                stockDocument: moved.documentNumber,
+                reclassStatus: moved.reclassStatus ?? 'none',
+                suppliesCost: totals.suppliesCost,
+                totalCost: totals.totalCost,
+                unitCostPerHarvested: totals.unitCost,
+              },
+            };
+          },
+        },
+        {
+          // What came back goes back to the shelf it left, at the cost it left
+          // with, and comes off the cycle's supplies.
+          path: 'cycles/supplies/returns',
+          method: 'POST',
+          permission: 'plugin.agriculture.expenses.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const cycleNumber = text(body && body.cycleNumber);
+            const itemId = text(body && body.itemId);
+            const quantity = positive(body && body.quantity);
+            const movedOn = dateOrToday(body && body.movedOn);
+            if (!cycleNumber) fail('رقم الدورة مطلوب.');
+            if (!itemId) fail('اختار الصنف الراجع للمخزن.');
+            if (quantity === null) fail('الكمية الراجعة لازم تكون رقم أكبر من صفر.');
+            if (movedOn === null) fail('تاريخ الرجوع لازم يكون بالشكل سنة-شهر-يوم.');
+
+            const cycle = await cycleByNumber(db, company, cycleNumber, fail);
+            const supply = await db.rows(
+              `SELECT id, item_code, item_name, issued_qty::text AS "issuedQty",
+                      returned_qty::text AS "returnedQty", cost_per_unit::text AS "costPerUnit",
+                      warehouse_id
+                 FROM cycle_supplies
+                WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND item_id = $3::uuid
+                ORDER BY created_at LIMIT 1`,
+              [company, cycle.id, itemId],
+            );
+            if (supply.length === 0) {
+              fail(
+                `مفيش مستلزمات من الصنف ده مصروفة للدورة ${cycleNumber}. ` +
+                  'الإصلاح: راجع المستلزمات المصروفة من شاشة «مستلزمات الدورة».',
+              );
+            }
+            const line = supply[0];
+            const outstanding = Number(line.issuedQty) - Number(line.returnedQty);
+            if (quantity > outstanding) {
+              fail(
+                `الكمية الراجعة أكبر من المصروف. المتبقي من الصنف ده ${outstanding}. ` +
+                  'الإصلاح: اكتب كمية أقل من أو تساوي المتبقي.',
+              );
+            }
+            const moved = await core.adjustStock({
+              documentDate: movedOn,
+              reason: `رجوع مستلزمات من الدورة ${cycleNumber} - ${line.item_name}`,
+              reclass: 'workInProgress',
+              idempotencyKey: `agri-supply-return-${company}-${cycle.id}-${itemId}-${fixed(quantity, 4)}-${movedOn}`,
+              ...(line.warehouse_id ? { warehouseId: line.warehouse_id } : {}),
+              lines: [{ itemId, quantity: fixed(quantity, 4) }],
+            });
+            const priced = Array.isArray(moved.lines) && moved.lines.length > 0 ? moved.lines[0] : null;
+            const lineCost = Number(text(priced && priced.totalCost) || fixed(Number(line.costPerUnit) * quantity, 4));
+
+            await db.run(
+              `UPDATE cycle_supplies SET returned_qty = returned_qty + $2::numeric
+                WHERE company_id = $1::uuid AND id = $3::uuid`,
+              [company, fixed(quantity, 4), line.id],
+            );
+            await db.run(
+              `INSERT INTO cycle_supply_moves (company_id, cycle_id, supply_id, item_id, item_code, item_name, kind,
+                                               quantity, cost, stock_document_id, stock_document_number,
+                                               reclass_journal_id, reclass_status, created_by)
+                    VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, 'RETURN', $7::numeric, $8::numeric,
+                            $9::uuid, $10, $11::uuid, $12, $13::uuid)`,
+              [
+                company,
+                cycle.id,
+                line.id,
+                itemId,
+                line.item_code ?? '',
+                line.item_name,
+                fixed(quantity, 4),
+                fixed(lineCost, 4),
+                moved.documentId,
+                moved.documentNumber,
+                moved.reclassJournalId ?? null,
+                moved.reclassStatus ?? 'none',
+                user?.userId ?? null,
+              ],
+            );
+            await db.run(
+              `UPDATE cycles SET supplies_cost = GREATEST(supplies_cost - $3::numeric, 0)
+                WHERE company_id = $1::uuid AND id = $2::uuid`,
+              [company, cycle.id, fixed(lineCost, 4)],
+            );
+            await refreshCycleCost(db, company, cycle.id);
+            const totals = await cycleCosts(db, company, cycle.id);
+
+            logger.log(`supplies returned from cycle ${cycleNumber} in company ${company}`);
+            return {
+              item: {
+                cycleNumber,
+                itemName: line.item_name,
+                quantity: fixed(quantity, 4),
+                cost: fixed(lineCost, 4),
+                stockDocument: moved.documentNumber,
+                suppliesCost: totals.suppliesCost,
+                totalCost: totals.totalCost,
+                unitCostPerHarvested: totals.unitCost,
+              },
+            };
+          },
+        },
+        // ----------------------------------------------------------------
+        // What the land itself costs
+        // ----------------------------------------------------------------
+        {
+          path: 'lands/rents',
+          method: 'GET',
+          permission: 'plugin.agriculture.cycles.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(RENT_LIST_SQL, [companyOf(companyId)]),
+          }),
+        },
+        {
+          path: 'lands/rents',
+          method: 'POST',
+          permission: 'plugin.agriculture.expenses.manage',
+          handler: async ({ db, body, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const landName = text(body && body.landName);
+            const amount = positive(body && body.amount);
+            const periodFrom = text(body && body.periodFrom);
+            const periodTo = text(body && body.periodTo);
+            const notes = text(body && body.notes);
+            if (!landName) fail('اسم الأرض مطلوب.');
+            if (amount === null) fail('قيمة الإيجار لازم تكون رقم أكبر من صفر.');
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(periodFrom) || !/^\d{4}-\d{2}-\d{2}$/.test(periodTo)) {
+              fail('فترة الإيجار لازم تكون بتاريخين بالشكل سنة-شهر-يوم.');
+            }
+            if (periodTo < periodFrom) fail('نهاية فترة الإيجار قبل بدايتها.');
+
+            const lands = await db.rows(
+              `SELECT id, name_ar AS "nameAr" FROM lands
+                WHERE company_id = $1::uuid AND lower(btrim(name_ar)) = lower(btrim($2))`,
+              [company, landName],
+            );
+            if (lands.length === 0) {
+              fail(
+                `مفيش أرض بالاسم «${landName}». ` +
+                  'الإصلاح: سجّل الأرض الأول من شاشة «أرض جديدة»، وبعدها سجّل الإيجار.',
+              );
+            }
+            const rent = (
+              await db.rows(
+                `INSERT INTO land_rents (company_id, land_id, land_name, amount, period_from, period_to, notes,
+                                         created_by)
+                      VALUES ($1::uuid, $2::uuid, $3, $4::numeric, $5::date, $6::date, $7, $8::uuid)
+                   RETURNING id, land_id, land_name, amount::text AS amount, period_from::text AS "period_from",
+                             period_to::text AS "period_to", created_by`,
+                [company, lands[0].id, lands[0].nameAr, fixed(amount, 4), periodFrom, periodTo, notes || null,
+                 user?.userId ?? null],
+              )
+            )[0];
+
+            const cycles = await distributeRent(db, company, rent);
+            return {
+              item: {
+                landName: lands[0].nameAr,
+                amount: fixed(amount, 4),
+                periodFrom,
+                periodTo,
+                cyclesCount: cycles,
+              },
+            };
+          },
+        },
+        {
+          // Recalculating after another cycle was opened in the same period.
+          path: 'lands/rents/recalc',
+          method: 'POST',
+          permission: 'plugin.agriculture.expenses.manage',
+          handler: async ({ db, body, fail, companyId }) => {
+            const company = companyOf(companyId);
+            const landName = text(body && body.landName);
+            if (!landName) fail('اسم الأرض مطلوب.');
+            const rents = await db.rows(
+              `SELECT id, land_id, land_name, amount::text AS amount, period_from::text AS "period_from",
+                      period_to::text AS "period_to", created_by
+                 FROM land_rents
+                WHERE company_id = $1::uuid AND lower(btrim(land_name)) = lower(btrim($2))`,
+              [company, landName],
+            );
+            if (rents.length === 0) fail(`مفيش إيجار مسجل للأرض «${landName}».`);
+            let cycles = 0;
+            for (const rent of rents) {
+              cycles += await distributeRent(db, company, rent);
+            }
+            return { item: { landName, rents: rents.length, cyclesCount: cycles } };
+          },
+        },
+        {
+          // Every crop beside every other, season by season: what it took, what
+          // it gave, and what it left.
+          //
+          // Revenue is the harvested quantity at the crop's own sale price on the
+          // item card - the program's figure, not a guess the add-on invents - so
+          // it is what the crop would bring at today's price, and the report says
+          // so. A farm that wants the money it actually took needs the invoice
+          // link, which this add-on does not have yet.
+          path: 'reports/seasons',
+          method: 'GET',
+          permission: 'plugin.agriculture.reports.read',
+          handler: async ({ db, core, companyId }) => {
+            const rows = await db.rows(
+              `SELECT c.crop_item_id AS "cropItemId",
+                      c.crop_name AS "cropName",
+                      c.planted_on::text AS "plantedOn",
+                      COALESCE(c.planted_area::text, '') AS "plantedArea",
+                      COALESCE(c.planted_area_unit, '') AS "plantedAreaUnit",
+                      c.harvested_qty::text AS "harvestedQty",
+                      c.total_cost::text AS "totalCost"
+                 FROM cycles c
+                WHERE c.company_id = $1::uuid`,
+              [companyOf(companyId)],
+            );
+
+            const prices = new Map();
+            const seasons = new Map();
+            for (const row of rows) {
+              const season = Number(row.plantedOn.slice(0, 4));
+              const key = `${row.cropItemId}|${season}`;
+              const feddans = inFeddans(row.plantedArea, row.plantedAreaUnit);
+              const entry =
+                seasons.get(key) ??
+                {
+                  cropItemId: row.cropItemId,
+                  cropName: row.cropName,
+                  season,
+                  cycles: 0,
+                  feddans: 0,
+                  harvestedQty: 0,
+                  totalCost: 0,
+                };
+              entry.cycles += 1;
+              entry.feddans += feddans ?? 0;
+              entry.harvestedQty += Number(row.harvestedQty);
+              entry.totalCost += Number(row.totalCost);
+              seasons.set(key, entry);
+            }
+
+            const items = [];
+            for (const entry of seasons.values()) {
+              if (!prices.has(entry.cropItemId)) {
+                const item = await core.findItem(entry.cropItemId);
+                prices.set(entry.cropItemId, Number(item.salePrice ?? 0));
+              }
+              const price = prices.get(entry.cropItemId) ?? 0;
+              const revenue = entry.harvestedQty * price;
+              items.push({
+                cropName: entry.cropName,
+                season: entry.season,
+                cycles: entry.cycles,
+                areaFeddan: fixed(entry.feddans, 4),
+                harvestedQty: fixed(entry.harvestedQty, 4),
+                yieldPerFeddan: entry.feddans > 0 ? fixed(entry.harvestedQty / entry.feddans, 4) : '',
+                totalCost: fixed(entry.totalCost, 4),
+                costPerFeddan: entry.feddans > 0 ? fixed(entry.totalCost / entry.feddans, 4) : '',
+                salePrice: fixed(price, 4),
+                revenue: fixed(revenue, 4),
+                profit: fixed(revenue - entry.totalCost, 4),
+              });
+            }
+            // Newest season first, and inside it the crop that left the most.
+            items.sort((a, b) => b.season - a.season || Number(b.profit) - Number(a.profit));
+            return { items };
           },
         },
         {

@@ -59,8 +59,8 @@ describe('the agriculture add-on on an installation that already has data', () =
       )) as { rows: Record<string, string>[] };
 
       // The upgrade, all three migrations in the order an installation applies them.
-      for (const migration of ['0003_planted_area.sql', '0004_labor_kinds.sql', '0005_harvest_costs.sql']) {
-        await old.exec(readFileSync(join(addonDir, 'migrations', migration), 'utf8'));
+      for (const migration of migrations().filter((_, index) => index > 1)) {
+        await old.exec(migration);
       }
 
       const after = await old.query(
@@ -99,6 +99,63 @@ describe('the agriculture add-on on an installation that already has data', () =
           GROUP BY COALESCE(e.labor_kind, 'بدون نوع')`,
       );
       expect(reported.rows[0]).toEqual({ kind: 'بدون نوع', amount: '900.0000' });
+    } finally {
+      await old.close();
+    }
+  }, 60_000);
+
+  it('upgrades an installed 1.3.0 - the version the farm runs today - without moving a figure', async () => {
+    const old = new PGlite();
+    try {
+      await old.exec('CREATE SCHEMA plugin_agriculture');
+      await old.exec('SET search_path TO plugin_agriculture, public');
+      await old.exec(`SET kayan.company_id = '${COMPANY_A}'`);
+      // The five migrations a 1.3.0 installation has.
+      const all = migrations();
+      for (const sql of all.slice(0, 5)) {
+        await old.exec(sql);
+      }
+      await old.exec(
+        `INSERT INTO lands_all (company_id, name_ar, area, area_unit) VALUES ('${COMPANY_A}', 'أرض ١.٣', 10, 'فدان')`,
+      );
+      await old.exec(
+        `INSERT INTO cycles_all (company_id, number, land_id, land_name, crop_item_id, crop_name, planted_on,
+                                 planted_area, planted_area_unit, harvested_qty, total_cost, unit_cost)
+         SELECT '${COMPANY_A}', 'AG-000001', id, 'أرض ١.٣', '${WHEAT}', 'قمح', '2026-11-01',
+                4, 'فدان', 400, 6000, 15
+           FROM lands_all`,
+      );
+      await old.exec(
+        `INSERT INTO cycle_expenses_all (company_id, cycle_id, kind, labor_kind, description, amount, expense_date)
+         SELECT '${COMPANY_A}', id, 'LABOR', 'حصاد', 'عمالة حصاد', 2000, '2027-03-01' FROM cycles_all`,
+      );
+      await old.exec(
+        `INSERT INTO cycle_harvests_all (company_id, cycle_id, item_id, item_name, quantity, harvest_date)
+         SELECT '${COMPANY_A}', id, '${WHEAT}', 'قمح', 400, '2027-03-01' FROM cycles_all`,
+      );
+      const before = (await old.query(
+        `SELECT number, planted_area::text AS area, planted_area_unit AS unit, harvested_qty::text AS qty,
+                total_cost::text AS cost, unit_cost::text AS unit_cost FROM cycles`,
+      )) as { rows: Record<string, string>[] };
+
+      // The two migrations 1.4.0 adds.
+      for (const sql of all.slice(5)) {
+        await old.exec(sql);
+      }
+
+      const after = (await old.query(
+        `SELECT number, planted_area::text AS area, planted_area_unit AS unit, harvested_qty::text AS qty,
+                total_cost::text AS cost, unit_cost::text AS unit_cost,
+                supplies_cost::text AS supplies FROM cycles`,
+      )) as { rows: Record<string, string>[] };
+      expect(after.rows[0]).toEqual({ ...before.rows[0], supplies: '0.0000' });
+
+      // The new tables are there and empty: the upgrade adds room, it does not
+      // invent a supply or a rent the farm never recorded.
+      const supplies = (await old.query('SELECT count(*)::int AS n FROM cycle_supplies')) as { rows: { n: number }[] };
+      const rents = (await old.query('SELECT count(*)::int AS n FROM land_rents')) as { rows: { n: number }[] };
+      const moves = (await old.query('SELECT count(*)::int AS n FROM cycle_supply_moves')) as { rows: { n: number }[] };
+      expect([supplies.rows[0].n, rents.rows[0].n, moves.rows[0].n]).toEqual([0, 0, 0]);
     } finally {
       await old.close();
     }
