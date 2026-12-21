@@ -941,7 +941,9 @@ try {
           }
           Write-Host $dairyOutput
           $addonProof['dairyRound'] = $dairyOutput
-          $dairySummary = (($dairyOutput -split "`n") | Where-Object { $_ -match 'ration cost|reception’s cost|production’s total|kilo of cheese|sale’s profit|profit and loss|backup|restored|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
+          # Plain ASCII inside the pattern: a curly apostrophe ends a
+          # single-quoted PowerShell string, and the whole script stops parsing.
+          $dairySummary = (($dairyOutput -split "`n") | Where-Object { $_ -match 'ration cost|reception|production|kilo of cheese|outlet|profit and loss|archive|restored|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
           if ($dairyExit -eq 0) { RecordAddon 'the dairy round passes on the installed program' $true $dairySummary }
           else { RecordAddon 'the dairy round passes on the installed program' $false "the round failed: $dairySummary" }
           # Back to a company with no add-on enabled, so the checks that follow
