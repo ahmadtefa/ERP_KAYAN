@@ -1,0 +1,2228 @@
+{
+  "id": "dairy",
+  "nameAr": "مزرعة الحلاب",
+  "nameEn": "Dairy Farm",
+  "version": "1.0.0",
+  "pluginApi": 1,
+  "coreMin": "0.1.0",
+  "permissions": [
+    {
+      "code": "plugin.dairy.herd.read",
+      "nameAr": "عرض القطيع",
+      "nameEn": "View herd"
+    },
+    {
+      "code": "plugin.dairy.herd.manage",
+      "nameAr": "إدارة القطيع وكارت الرأس",
+      "nameEn": "Manage herd"
+    },
+    {
+      "code": "plugin.dairy.milk.read",
+      "nameAr": "عرض الحلب",
+      "nameEn": "View milking"
+    },
+    {
+      "code": "plugin.dairy.milk.manage",
+      "nameAr": "تسجيل الحلب",
+      "nameEn": "Record milking"
+    },
+    {
+      "code": "plugin.dairy.feed.read",
+      "nameAr": "عرض العليقة",
+      "nameEn": "View feed"
+    },
+    {
+      "code": "plugin.dairy.feed.manage",
+      "nameAr": "إدارة العليقة وصرفها",
+      "nameEn": "Manage feed"
+    },
+    {
+      "code": "plugin.dairy.health.read",
+      "nameAr": "عرض الصحة",
+      "nameEn": "View health"
+    },
+    {
+      "code": "plugin.dairy.health.manage",
+      "nameAr": "تسجيل الصحة والتحصينات",
+      "nameEn": "Manage health"
+    },
+    {
+      "code": "plugin.dairy.breeding.read",
+      "nameAr": "عرض التناسق",
+      "nameEn": "View breeding"
+    },
+    {
+      "code": "plugin.dairy.breeding.manage",
+      "nameAr": "إدارة التناسق والولادات",
+      "nameEn": "Manage breeding"
+    },
+    {
+      "code": "plugin.dairy.plant.read",
+      "nameAr": "عرض الاستلام والإنتاج",
+      "nameEn": "View plant"
+    },
+    {
+      "code": "plugin.dairy.plant.manage",
+      "nameAr": "استلام اللبن والإنتاج",
+      "nameEn": "Manage plant"
+    },
+    {
+      "code": "plugin.dairy.outlets.read",
+      "nameAr": "عرض المنافذ ومبيعاتها",
+      "nameEn": "View outlets"
+    },
+    {
+      "code": "plugin.dairy.outlets.manage",
+      "nameAr": "إدارة المنافذ والتحويل والبيع",
+      "nameEn": "Manage outlets"
+    },
+    {
+      "code": "plugin.dairy.reports.read",
+      "nameAr": "عرض تقارير المزرعة",
+      "nameEn": "View reports"
+    },
+    {
+      "code": "plugin.dairy.settings.manage",
+      "nameAr": "إعدادات المزرعة",
+      "nameEn": "Farm settings"
+    }
+  ],
+  "requires": [],
+  "coreCapabilities": [
+    "masterdata.read",
+    "stock.adjust",
+    "stock.balance.read",
+    "sales.invoice.create"
+  ],
+  "migrations": [
+    "0001_init.sql"
+  ],
+  "screens": [
+    {
+      "id": "animals",
+      "titleAr": "القطيع",
+      "type": "list",
+      "endpoint": "animals",
+      "permission": "plugin.dairy.herd.read",
+      "columns": [
+        {
+          "key": "tag",
+          "labelAr": "رقم الرأس"
+        },
+        {
+          "key": "nameAr",
+          "labelAr": "الاسم"
+        },
+        {
+          "key": "breed",
+          "labelAr": "السلالة"
+        },
+        {
+          "key": "statusLabel",
+          "labelAr": "الحالة"
+        },
+        {
+          "key": "birthDate",
+          "labelAr": "تاريخ الميلاد",
+          "type": "date"
+        },
+        {
+          "key": "ageMonths",
+          "labelAr": "العمر (شهر)",
+          "type": "number"
+        },
+        {
+          "key": "weightKg",
+          "labelAr": "الوزن (كجم)",
+          "type": "number"
+        },
+        {
+          "key": "damTag",
+          "labelAr": "الأم"
+        },
+        {
+          "key": "lastMilkDate",
+          "labelAr": "آخر حلب",
+          "type": "date"
+        }
+      ],
+      "actions": [
+        "new-animal"
+      ],
+      "rowActions": [
+        {
+          "screen": "move-status",
+          "field": "animalTag",
+          "from": "tag"
+        }
+      ]
+    },
+    {
+      "id": "new-animal",
+      "titleAr": "رأس جديد",
+      "type": "form",
+      "endpoint": "animals",
+      "permission": "plugin.dairy.herd.manage",
+      "fields": [
+        {
+          "key": "tag",
+          "labelAr": "رقم الرأس (زي ما هو على الودنة)",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "nameAr",
+          "labelAr": "الاسم (اختياري)",
+          "type": "text"
+        },
+        {
+          "key": "breed",
+          "labelAr": "السلالة (فريزيان، بلدي، خلاسي…)",
+          "type": "text"
+        },
+        {
+          "key": "sex",
+          "labelAr": "النوع",
+          "type": "select",
+          "options": [
+            {
+              "value": "F",
+              "labelAr": "أنثى"
+            },
+            {
+              "value": "M",
+              "labelAr": "ذكر"
+            }
+          ]
+        },
+        {
+          "key": "birthDate",
+          "labelAr": "تاريخ الميلاد (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "damTag",
+          "labelAr": "رقم الأم (اختياري)",
+          "type": "text"
+        },
+        {
+          "key": "sire",
+          "labelAr": "الفحل / السائل المنوي (اختياري)",
+          "type": "text"
+        },
+        {
+          "key": "status",
+          "labelAr": "الحالة",
+          "type": "select",
+          "options": [
+            {
+              "value": "CALF",
+              "labelAr": "عجل"
+            },
+            {
+              "value": "HEIFER",
+              "labelAr": "عشار لم تلد"
+            },
+            {
+              "value": "PREGNANT",
+              "labelAr": "عشار"
+            },
+            {
+              "value": "MILKING",
+              "labelAr": "حلّابة"
+            },
+            {
+              "value": "DRY",
+              "labelAr": "جافة"
+            },
+            {
+              "value": "BULL",
+              "labelAr": "فحل"
+            },
+            {
+              "value": "SOLD",
+              "labelAr": "مبيع"
+            },
+            {
+              "value": "DEAD",
+              "labelAr": "نافق"
+            }
+          ]
+        },
+        {
+          "key": "weightKg",
+          "labelAr": "الوزن (كجم)",
+          "type": "number"
+        },
+        {
+          "key": "entryDate",
+          "labelAr": "تاريخ الدخول للقطيع (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "move-status",
+      "titleAr": "نقل حالة الرأس",
+      "type": "form",
+      "endpoint": "animals/status",
+      "permission": "plugin.dairy.herd.manage",
+      "fields": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس",
+          "type": "selectRoute",
+          "route": "choices/animals",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "status",
+          "labelAr": "الحالة الجديدة",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "CALF",
+              "labelAr": "عجل"
+            },
+            {
+              "value": "HEIFER",
+              "labelAr": "عشار لم تلد"
+            },
+            {
+              "value": "PREGNANT",
+              "labelAr": "عشار"
+            },
+            {
+              "value": "MILKING",
+              "labelAr": "حلّابة"
+            },
+            {
+              "value": "DRY",
+              "labelAr": "جافة"
+            },
+            {
+              "value": "BULL",
+              "labelAr": "فحل"
+            },
+            {
+              "value": "SOLD",
+              "labelAr": "مبيع"
+            },
+            {
+              "value": "DEAD",
+              "labelAr": "نافق"
+            }
+          ]
+        },
+        {
+          "key": "eventDate",
+          "labelAr": "تاريخ النقل (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "weightKg",
+          "labelAr": "الوزن الحالي (كجم)",
+          "type": "number"
+        },
+        {
+          "key": "notes",
+          "labelAr": "السبب / ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "milkings",
+      "titleAr": "الحلب",
+      "type": "list",
+      "endpoint": "milkings",
+      "permission": "plugin.dairy.milk.read",
+      "columns": [
+        {
+          "key": "milkDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "shiftLabel",
+          "labelAr": "الوردية"
+        },
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس"
+        },
+        {
+          "key": "quantityL",
+          "labelAr": "الكمية (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "rejectedL",
+          "labelAr": "مرفوض (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "rejectLabel",
+          "labelAr": "سبب الرفض"
+        },
+        {
+          "key": "fatPct",
+          "labelAr": "الدهن %",
+          "type": "number"
+        },
+        {
+          "key": "proteinPct",
+          "labelAr": "البروتين %",
+          "type": "number"
+        },
+        {
+          "key": "antibioticLabel",
+          "labelAr": "مضاد حيوي"
+        },
+        {
+          "key": "milkedBy",
+          "labelAr": "الحلّاب"
+        }
+      ],
+      "actions": [
+        "record-milking"
+      ]
+    },
+    {
+      "id": "record-milking",
+      "titleAr": "تسجيل حلب",
+      "type": "form",
+      "endpoint": "milkings",
+      "permission": "plugin.dairy.milk.manage",
+      "fields": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس",
+          "type": "selectRoute",
+          "route": "choices/animals",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "milkDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "shift",
+          "labelAr": "الوردية",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "AM",
+              "labelAr": "صباح"
+            },
+            {
+              "value": "PM",
+              "labelAr": "مساء"
+            }
+          ]
+        },
+        {
+          "key": "quantityL",
+          "labelAr": "الكمية (لتر)",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "rejectedL",
+          "labelAr": "الكمية المرفوضة (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "rejectReason",
+          "labelAr": "سبب الرفض",
+          "type": "select",
+          "options": [
+            {
+              "value": "MASTITIS",
+              "labelAr": "التهاب ضرع"
+            },
+            {
+              "value": "ANTIBIOTIC",
+              "labelAr": "تحت مضاد حيوي"
+            },
+            {
+              "value": "BLOOD",
+              "labelAr": "دم"
+            },
+            {
+              "value": "OTHER",
+              "labelAr": "أخرى"
+            }
+          ]
+        },
+        {
+          "key": "fatPct",
+          "labelAr": "نسبة الدهن %",
+          "type": "number"
+        },
+        {
+          "key": "proteinPct",
+          "labelAr": "نسبة البروتين %",
+          "type": "number"
+        },
+        {
+          "key": "antibiotic",
+          "labelAr": "اللبن تحت مضاد حيوي (مايتحولش للتصنيع)",
+          "type": "checkbox"
+        },
+        {
+          "key": "milkedBy",
+          "labelAr": "الحلّاب",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "rations",
+      "titleAr": "العليقة",
+      "type": "list",
+      "endpoint": "rations",
+      "permission": "plugin.dairy.feed.read",
+      "columns": [
+        {
+          "key": "nameAr",
+          "labelAr": "العليقة"
+        },
+        {
+          "key": "linesCount",
+          "labelAr": "عدد المكونات",
+          "type": "number"
+        },
+        {
+          "key": "costPerHead",
+          "labelAr": "تكلفة الرأس/يوم",
+          "type": "money"
+        },
+        {
+          "key": "isActiveLabel",
+          "labelAr": "الحالة"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات"
+        }
+      ],
+      "actions": [
+        "new-ration"
+      ],
+      "rowActions": [
+        {
+          "screen": "ration-line",
+          "field": "rationName",
+          "from": "nameAr"
+        }
+      ]
+    },
+    {
+      "id": "new-ration",
+      "titleAr": "عليقة جديدة",
+      "type": "form",
+      "endpoint": "rations",
+      "permission": "plugin.dairy.feed.manage",
+      "fields": [
+        {
+          "key": "nameAr",
+          "labelAr": "اسم العليقة",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "ration-line",
+      "titleAr": "مكوّن في العليقة",
+      "type": "form",
+      "endpoint": "rations/lines",
+      "permission": "plugin.dairy.feed.manage",
+      "fields": [
+        {
+          "key": "rationName",
+          "labelAr": "العليقة",
+          "type": "selectRoute",
+          "route": "choices/rations",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "itemId",
+          "labelAr": "المكوّن (من الأصناف)",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "qtyPerHead",
+          "labelAr": "الكمية للرأس في اليوم",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "unit",
+          "labelAr": "الوحدة (كجم، لتر…)",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "ration-lines",
+      "titleAr": "مكونات العليقة",
+      "type": "list",
+      "endpoint": "rations/lines",
+      "permission": "plugin.dairy.feed.read",
+      "columns": [
+        {
+          "key": "rationName",
+          "labelAr": "العليقة"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "المكوّن"
+        },
+        {
+          "key": "qtyPerHead",
+          "labelAr": "الكمية/رأس",
+          "type": "number"
+        },
+        {
+          "key": "unit",
+          "labelAr": "الوحدة"
+        },
+        {
+          "key": "itemCost",
+          "labelAr": "سعر الوحدة",
+          "type": "money"
+        },
+        {
+          "key": "lineCost",
+          "labelAr": "تكلفة الرأس/يوم",
+          "type": "money"
+        }
+      ],
+      "actions": [
+        "ration-line"
+      ]
+    },
+    {
+      "id": "feed-issues",
+      "titleAr": "صرف العليقة",
+      "type": "list",
+      "endpoint": "feed-issues",
+      "permission": "plugin.dairy.feed.read",
+      "columns": [
+        {
+          "key": "number",
+          "labelAr": "المستند"
+        },
+        {
+          "key": "issueDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "rationName",
+          "labelAr": "العليقة"
+        },
+        {
+          "key": "animalTag",
+          "labelAr": "الرأس"
+        },
+        {
+          "key": "heads",
+          "labelAr": "عدد الرؤوس",
+          "type": "number"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "stockDocument",
+          "labelAr": "مستند المخزن"
+        }
+      ],
+      "actions": [
+        "issue-feed"
+      ]
+    },
+    {
+      "id": "issue-feed",
+      "titleAr": "صرف عليقة",
+      "type": "form",
+      "endpoint": "feed-issues",
+      "permission": "plugin.dairy.feed.manage",
+      "fields": [
+        {
+          "key": "rationName",
+          "labelAr": "العليقة",
+          "type": "selectRoute",
+          "route": "choices/rations",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "issueDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "heads",
+          "labelAr": "عدد الرؤوس (فاضي = رأس واحد)",
+          "type": "number"
+        },
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس (فاضي = عليقة القطيع كلها)",
+          "type": "text"
+        },
+        {
+          "key": "warehouse",
+          "labelAr": "المخزن (فاضي = مخزن الفرع الافتراضي)",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "health",
+      "titleAr": "الصحة",
+      "type": "list",
+      "endpoint": "health",
+      "permission": "plugin.dairy.health.read",
+      "columns": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس"
+        },
+        {
+          "key": "eventDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "kindLabel",
+          "labelAr": "النوع"
+        },
+        {
+          "key": "product",
+          "labelAr": "الدواء / التحصين"
+        },
+        {
+          "key": "dose",
+          "labelAr": "الجرعة"
+        },
+        {
+          "key": "withdrawalUntil",
+          "labelAr": "اللبن يرجع في",
+          "type": "date"
+        },
+        {
+          "key": "nextDueDate",
+          "labelAr": "الموعد القادم",
+          "type": "date"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "vet",
+          "labelAr": "الطبيب"
+        }
+      ],
+      "actions": [
+        "record-health"
+      ]
+    },
+    {
+      "id": "record-health",
+      "titleAr": "تسجيل حالة صحية",
+      "type": "form",
+      "endpoint": "health",
+      "permission": "plugin.dairy.health.manage",
+      "fields": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس",
+          "type": "selectRoute",
+          "route": "choices/animals",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "kind",
+          "labelAr": "النوع",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "VACCINATION",
+              "labelAr": "تحصين"
+            },
+            {
+              "value": "TREATMENT",
+              "labelAr": "علاج"
+            },
+            {
+              "value": "CHECKUP",
+              "labelAr": "كشف"
+            },
+            {
+              "value": "DEATH",
+              "labelAr": "نفوق"
+            }
+          ]
+        },
+        {
+          "key": "eventDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "product",
+          "labelAr": "الدواء أو التحصين",
+          "type": "text"
+        },
+        {
+          "key": "dose",
+          "labelAr": "الجرعة",
+          "type": "text"
+        },
+        {
+          "key": "withdrawalDays",
+          "labelAr": "فترة سحب اللبن (أيام)",
+          "type": "number"
+        },
+        {
+          "key": "nextDueDate",
+          "labelAr": "الموعد القادم للتحصين (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "itemId",
+          "labelAr": "الدواء من المخزن (اختياري — بيتصرف بحركة مخزون)",
+          "type": "item"
+        },
+        {
+          "key": "otherCost",
+          "labelAr": "تكلفة كشف/خدمة بيطرية (جنيه)",
+          "type": "money"
+        },
+        {
+          "key": "vet",
+          "labelAr": "الطبيب",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "withdrawal",
+      "titleAr": "حالات سحب اللبن",
+      "type": "list",
+      "endpoint": "reports/withdrawal",
+      "permission": "plugin.dairy.health.read",
+      "columns": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس"
+        },
+        {
+          "key": "product",
+          "labelAr": "الدواء"
+        },
+        {
+          "key": "eventDate",
+          "labelAr": "تاريخ العلاج",
+          "type": "date"
+        },
+        {
+          "key": "withdrawalUntil",
+          "labelAr": "اللبن يرجع في",
+          "type": "date"
+        },
+        {
+          "key": "daysLeft",
+          "labelAr": "فاضل أيام",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "id": "breedings",
+      "titleAr": "التناسق",
+      "type": "list",
+      "endpoint": "breedings",
+      "permission": "plugin.dairy.breeding.read",
+      "columns": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس"
+        },
+        {
+          "key": "serviceDate",
+          "labelAr": "تاريخ التلقيح",
+          "type": "date"
+        },
+        {
+          "key": "methodLabel",
+          "labelAr": "الطريقة"
+        },
+        {
+          "key": "bull",
+          "labelAr": "الفحل / السائل"
+        },
+        {
+          "key": "pregnancyStatusLabel",
+          "labelAr": "نتيجة التشخيص"
+        },
+        {
+          "key": "expectedCalving",
+          "labelAr": "الولادة المتوقعة",
+          "type": "date"
+        },
+        {
+          "key": "calvingDate",
+          "labelAr": "الولادة",
+          "type": "date"
+        },
+        {
+          "key": "calfTag",
+          "labelAr": "رقم العجل"
+        }
+      ],
+      "actions": [
+        "record-breeding",
+        "pregnancy-check",
+        "calving"
+      ]
+    },
+    {
+      "id": "record-breeding",
+      "titleAr": "تلقيح جديد",
+      "type": "form",
+      "endpoint": "breedings",
+      "permission": "plugin.dairy.breeding.manage",
+      "fields": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس",
+          "type": "selectRoute",
+          "route": "choices/animals",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "method",
+          "labelAr": "الطريقة",
+          "type": "select",
+          "options": [
+            {
+              "value": "AI",
+              "labelAr": "تلقيح صناعي"
+            },
+            {
+              "value": "NATURAL",
+              "labelAr": "طبيعي"
+            }
+          ]
+        },
+        {
+          "key": "serviceDate",
+          "labelAr": "تاريخ التلقيح (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "bull",
+          "labelAr": "الفحل أو رقم السائل المنوي",
+          "type": "text"
+        },
+        {
+          "key": "technician",
+          "labelAr": "الفني",
+          "type": "text"
+        },
+        {
+          "key": "expectedCalving",
+          "labelAr": "الولادة المتوقعة (فاضي = ٢٨٣ يوم من التلقيح)",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "pregnancy-check",
+      "titleAr": "تشخيص الحمل",
+      "type": "form",
+      "endpoint": "breedings/check",
+      "permission": "plugin.dairy.breeding.manage",
+      "fields": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس",
+          "type": "selectRoute",
+          "route": "choices/animals",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "checkDate",
+          "labelAr": "تاريخ التشخيص (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "result",
+          "labelAr": "النتيجة",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "PREGNANT",
+              "labelAr": "عشار"
+            },
+            {
+              "value": "EMPTY",
+              "labelAr": "فارغة"
+            }
+          ]
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "calving",
+      "titleAr": "تسجيل ولادة",
+      "type": "form",
+      "endpoint": "breedings/calving",
+      "permission": "plugin.dairy.breeding.manage",
+      "fields": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الأم",
+          "type": "selectRoute",
+          "route": "choices/animals",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "calvingDate",
+          "labelAr": "تاريخ الولادة (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "calfTag",
+          "labelAr": "رقم العجل (بيتسجل في القطيع أوتوماتيك)",
+          "type": "text"
+        },
+        {
+          "key": "calfSex",
+          "labelAr": "نوع العجل",
+          "type": "select",
+          "options": [
+            {
+              "value": "F",
+              "labelAr": "أنثى"
+            },
+            {
+              "value": "M",
+              "labelAr": "ذكر"
+            }
+          ]
+        },
+        {
+          "key": "calfWeight",
+          "labelAr": "وزن العجل (كجم)",
+          "type": "number"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "overheads",
+      "titleAr": "مصاريف التشغيل",
+      "type": "list",
+      "endpoint": "overheads",
+      "permission": "plugin.dairy.reports.read",
+      "columns": [
+        {
+          "key": "kindLabel",
+          "labelAr": "النوع"
+        },
+        {
+          "key": "description",
+          "labelAr": "البيان"
+        },
+        {
+          "key": "amount",
+          "labelAr": "المبلغ",
+          "type": "money"
+        },
+        {
+          "key": "periodFrom",
+          "labelAr": "من",
+          "type": "date"
+        },
+        {
+          "key": "periodTo",
+          "labelAr": "إلى",
+          "type": "date"
+        }
+      ],
+      "actions": [
+        "add-overhead"
+      ]
+    },
+    {
+      "id": "add-overhead",
+      "titleAr": "مصروف تشغيل",
+      "type": "form",
+      "endpoint": "overheads",
+      "permission": "plugin.dairy.settings.manage",
+      "fields": [
+        {
+          "key": "kind",
+          "labelAr": "النوع",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "LABOR",
+              "labelAr": "عمالة"
+            },
+            {
+              "value": "UTILITIES",
+              "labelAr": "كهرباء ومياه"
+            },
+            {
+              "value": "VET",
+              "labelAr": "بيطري"
+            },
+            {
+              "value": "TRANSPORT",
+              "labelAr": "نقل"
+            },
+            {
+              "value": "OTHER",
+              "labelAr": "أخرى"
+            }
+          ]
+        },
+        {
+          "key": "description",
+          "labelAr": "البيان",
+          "type": "text"
+        },
+        {
+          "key": "amount",
+          "labelAr": "المبلغ",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "periodFrom",
+          "labelAr": "من تاريخ (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "periodTo",
+          "labelAr": "إلى تاريخ (YYYY-MM-DD)",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "receptions",
+      "titleAr": "استلام اللبن في المصنع",
+      "type": "list",
+      "endpoint": "receptions",
+      "permission": "plugin.dairy.plant.read",
+      "columns": [
+        {
+          "key": "number",
+          "labelAr": "المستند"
+        },
+        {
+          "key": "receptionDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "shiftLabel",
+          "labelAr": "الفترة"
+        },
+        {
+          "key": "quantitySentL",
+          "labelAr": "مرسل (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "quantityReceivedL",
+          "labelAr": "مستلم (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "differenceL",
+          "labelAr": "الفرق",
+          "type": "number"
+        },
+        {
+          "key": "unitCostStock",
+          "labelAr": "تكلفة اللتر المحاسبية",
+          "type": "money"
+        },
+        {
+          "key": "unitCostFull",
+          "labelAr": "تكلفة اللتر الكاملة",
+          "type": "money"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "قيمة المستلم",
+          "type": "money"
+        },
+        {
+          "key": "stockDocument",
+          "labelAr": "مستند المخزن"
+        }
+      ],
+      "actions": [
+        "receive-milk"
+      ]
+    },
+    {
+      "id": "receive-milk",
+      "titleAr": "استلام لبن",
+      "type": "form",
+      "endpoint": "receptions",
+      "permission": "plugin.dairy.plant.manage",
+      "fields": [
+        {
+          "key": "receptionDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "shift",
+          "labelAr": "الفترة",
+          "type": "select",
+          "options": [
+            {
+              "value": "AM",
+              "labelAr": "صباح"
+            },
+            {
+              "value": "PM",
+              "labelAr": "مساء"
+            },
+            {
+              "value": "DAY",
+              "labelAr": "يوم كامل"
+            }
+          ]
+        },
+        {
+          "key": "quantitySentL",
+          "labelAr": "الكمية المرسلة (لتر)",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "quantityReceivedL",
+          "labelAr": "الكمية المستلمة في المصنع (لتر)",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "differenceReason",
+          "labelAr": "سبب الفرق (لو فيه)",
+          "type": "select",
+          "options": [
+            {
+              "value": "SPILL",
+              "labelAr": "انسكاب"
+            },
+            {
+              "value": "FILTER",
+              "labelAr": "ترشيح"
+            },
+            {
+              "value": "TEST",
+              "labelAr": "عينات واختبار"
+            },
+            {
+              "value": "OTHER",
+              "labelAr": "أخرى"
+            }
+          ]
+        },
+        {
+          "key": "unitCostStock",
+          "labelAr": "تكلفة اللتر المحاسبية (فاضي = المحسوبة من حركات المخزون)",
+          "type": "money"
+        },
+        {
+          "key": "unitCostFull",
+          "labelAr": "تكلفة اللتر الكاملة (فاضي = المحسوبة)",
+          "type": "money"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "productions",
+      "titleAr": "الإنتاج",
+      "type": "list",
+      "endpoint": "productions",
+      "permission": "plugin.dairy.plant.read",
+      "columns": [
+        {
+          "key": "number",
+          "labelAr": "المستند"
+        },
+        {
+          "key": "productionDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "productName",
+          "labelAr": "المنتج"
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية",
+          "type": "number"
+        },
+        {
+          "key": "wasteQty",
+          "labelAr": "هالك",
+          "type": "number"
+        },
+        {
+          "key": "milkL",
+          "labelAr": "لبن (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "materialCost",
+          "labelAr": "تكلفة المواد",
+          "type": "money"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "إجمالي التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "unitCost",
+          "labelAr": "تكلفة الوحدة",
+          "type": "money"
+        },
+        {
+          "key": "inDocument",
+          "labelAr": "مستند الإضافة"
+        }
+      ],
+      "actions": [
+        "produce"
+      ]
+    },
+    {
+      "id": "produce",
+      "titleAr": "تشغيلة إنتاج",
+      "type": "form",
+      "endpoint": "productions",
+      "permission": "plugin.dairy.plant.manage",
+      "fields": [
+        {
+          "key": "productItemId",
+          "labelAr": "المنتج النهائي (من الأصناف)",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "productionDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية السليمة المنتجة",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "wasteQty",
+          "labelAr": "الهالك",
+          "type": "number"
+        },
+        {
+          "key": "milkL",
+          "labelAr": "اللبن المستخدم (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "otherCost",
+          "labelAr": "تكلفة تشغيل مباشرة (جنيه)",
+          "type": "money"
+        },
+        {
+          "key": "ingredient1ItemId",
+          "labelAr": "مكوّن إضافي ١ (اختياري)",
+          "type": "item"
+        },
+        {
+          "key": "ingredient1Qty",
+          "labelAr": "كمية المكوّن ١",
+          "type": "number"
+        },
+        {
+          "key": "ingredient2ItemId",
+          "labelAr": "مكوّن إضافي ٢ (اختياري)",
+          "type": "item"
+        },
+        {
+          "key": "ingredient2Qty",
+          "labelAr": "كمية المكوّن ٢",
+          "type": "number"
+        },
+        {
+          "key": "ingredient3ItemId",
+          "labelAr": "مكوّن إضافي ٣ (اختياري)",
+          "type": "item"
+        },
+        {
+          "key": "ingredient3Qty",
+          "labelAr": "كمية المكوّن ٣",
+          "type": "number"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "production-inputs",
+      "titleAr": "مدخلات الإنتاج",
+      "type": "list",
+      "endpoint": "productions/inputs",
+      "permission": "plugin.dairy.plant.read",
+      "columns": [
+        {
+          "key": "productionNumber",
+          "labelAr": "التشغيلة"
+        },
+        {
+          "key": "sourceLabel",
+          "labelAr": "المصدر"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "الصنف"
+        },
+        {
+          "key": "qty",
+          "labelAr": "الكمية",
+          "type": "number"
+        },
+        {
+          "key": "unitCost",
+          "labelAr": "تكلفة الوحدة",
+          "type": "money"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "الإجمالي",
+          "type": "money"
+        }
+      ]
+    },
+    {
+      "id": "outlets",
+      "titleAr": "منافذ البيع",
+      "type": "list",
+      "endpoint": "outlets",
+      "permission": "plugin.dairy.outlets.read",
+      "columns": [
+        {
+          "key": "nameAr",
+          "labelAr": "المنفذ"
+        },
+        {
+          "key": "customerName",
+          "labelAr": "العميل في البرنامج"
+        },
+        {
+          "key": "warehouse",
+          "labelAr": "المخزن"
+        },
+        {
+          "key": "isActiveLabel",
+          "labelAr": "الحالة"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات"
+        }
+      ],
+      "actions": [
+        "new-outlet"
+      ]
+    },
+    {
+      "id": "new-outlet",
+      "titleAr": "منفذ جديد",
+      "type": "form",
+      "endpoint": "outlets",
+      "permission": "plugin.dairy.outlets.manage",
+      "fields": [
+        {
+          "key": "nameAr",
+          "labelAr": "اسم المنفذ",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "customerId",
+          "labelAr": "العميل اللي الفواتير بتتسجل عليه",
+          "type": "customer",
+          "required": true
+        },
+        {
+          "key": "warehouse",
+          "labelAr": "مخزن المنفذ",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "outlet-transfers",
+      "titleAr": "تحويل للمنافذ",
+      "type": "list",
+      "endpoint": "outlet-transfers",
+      "permission": "plugin.dairy.outlets.read",
+      "columns": [
+        {
+          "key": "number",
+          "labelAr": "المستند"
+        },
+        {
+          "key": "transferDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "outletName",
+          "labelAr": "المنفذ"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "المنتج"
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية",
+          "type": "number"
+        },
+        {
+          "key": "unitCost",
+          "labelAr": "تكلفة الوحدة",
+          "type": "money"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "inDocument",
+          "labelAr": "مستند المنفذ"
+        }
+      ],
+      "actions": [
+        "transfer-to-outlet"
+      ]
+    },
+    {
+      "id": "transfer-to-outlet",
+      "titleAr": "تحويل منتج لمنفذ",
+      "type": "form",
+      "endpoint": "outlet-transfers",
+      "permission": "plugin.dairy.outlets.manage",
+      "fields": [
+        {
+          "key": "outletName",
+          "labelAr": "المنفذ",
+          "type": "selectRoute",
+          "route": "choices/outlets",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "itemId",
+          "labelAr": "المنتج (من الأصناف)",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "unitCost",
+          "labelAr": "تكلفة الوحدة (فاضي = آخر تكلفة إنتاج)",
+          "type": "money"
+        },
+        {
+          "key": "transferDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "outlet-sales",
+      "titleAr": "مبيعات المنافذ",
+      "type": "list",
+      "endpoint": "outlet-sales",
+      "permission": "plugin.dairy.outlets.read",
+      "columns": [
+        {
+          "key": "number",
+          "labelAr": "المستند"
+        },
+        {
+          "key": "saleDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "outletName",
+          "labelAr": "المنفذ"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "المنتج"
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية",
+          "type": "number"
+        },
+        {
+          "key": "unitPrice",
+          "labelAr": "سعر الوحدة",
+          "type": "money"
+        },
+        {
+          "key": "totalAmount",
+          "labelAr": "الإجمالي",
+          "type": "money"
+        },
+        {
+          "key": "costAmount",
+          "labelAr": "التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "profit",
+          "labelAr": "الربح",
+          "type": "money"
+        },
+        {
+          "key": "invoiceNumber",
+          "labelAr": "فاتورة البيع"
+        },
+        {
+          "key": "invoiceStatusLabel",
+          "labelAr": "حالة الفاتورة"
+        }
+      ],
+      "actions": [
+        "record-sale"
+      ]
+    },
+    {
+      "id": "record-sale",
+      "titleAr": "بيع من منفذ",
+      "type": "form",
+      "endpoint": "outlet-sales",
+      "permission": "plugin.dairy.outlets.manage",
+      "fields": [
+        {
+          "key": "outletName",
+          "labelAr": "المنفذ",
+          "type": "selectRoute",
+          "route": "choices/outlets",
+          "optionValue": "nameAr",
+          "optionLabel": "nameAr"
+        },
+        {
+          "key": "itemId",
+          "labelAr": "المنتج (من الأصناف)",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "unitPrice",
+          "labelAr": "سعر البيع للوحدة",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "saleDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "titleAr": "إعدادات المزرعة",
+      "type": "list",
+      "endpoint": "settings",
+      "permission": "plugin.dairy.reports.read",
+      "columns": [
+        {
+          "key": "rawMilkItemName",
+          "labelAr": "صنف اللبن الخام"
+        },
+        {
+          "key": "plantWarehouseLabel",
+          "labelAr": "مخزن المصنع"
+        },
+        {
+          "key": "costBasisLabel",
+          "labelAr": "أساس تكلفة اللتر"
+        },
+        {
+          "key": "milkPriceLabel",
+          "labelAr": "سعر تقييم اللتر"
+        },
+        {
+          "key": "gestationDays",
+          "labelAr": "مدة الحمل (يوم)",
+          "type": "number"
+        },
+        {
+          "key": "reportMonthLabel",
+          "labelAr": "شهر التقارير"
+        }
+      ],
+      "actions": [
+        "settings-save"
+      ]
+    },
+    {
+      "id": "settings-save",
+      "titleAr": "حفظ إعدادات المزرعة",
+      "type": "form",
+      "endpoint": "settings",
+      "permission": "plugin.dairy.settings.manage",
+      "fields": [
+        {
+          "key": "rawMilkItemId",
+          "labelAr": "صنف اللبن الخام (بيستلم في مخزن المصنع)",
+          "type": "item"
+        },
+        {
+          "key": "plantWarehouse",
+          "labelAr": "مخزن المصنع (الاسم أو الكود، فاضي = المخزن الافتراضي)",
+          "type": "text"
+        },
+        {
+          "key": "costBasis",
+          "labelAr": "أساس تكلفة اللتر اللي بيتحمل على المخزون",
+          "type": "select",
+          "options": [
+            {
+              "value": "STOCK",
+              "labelAr": "المحاسبية (عليقة وأدوية اتصرفت من المخزن)"
+            },
+            {
+              "value": "FULL",
+              "labelAr": "الكاملة (بتحميل المصاريف العامة)"
+            }
+          ]
+        },
+        {
+          "key": "milkPrice",
+          "labelAr": "سعر تقييم اللتر في تقرير ربحية الرأس (فاضي = التكلفة الكاملة)",
+          "type": "money"
+        },
+        {
+          "key": "gestationDays",
+          "labelAr": "مدة الحمل بالأيام (افتراضي ٢٨٣)",
+          "type": "number"
+        },
+        {
+          "key": "reportMonth",
+          "labelAr": "شهر التقارير (YYYY-MM، فاضي = الشهر الحالي)",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "report-milk",
+      "titleAr": "تقرير إنتاج اللبن",
+      "type": "list",
+      "endpoint": "reports/milk",
+      "permission": "plugin.dairy.reports.read",
+      "columns": [
+        {
+          "key": "day",
+          "labelAr": "اليوم",
+          "type": "date"
+        },
+        {
+          "key": "liters",
+          "labelAr": "اللبن (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "rejectedL",
+          "labelAr": "مرفوض (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "antibioticL",
+          "labelAr": "تحت مضاد حيوي (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "heads",
+          "labelAr": "عدد الرؤوس الحلّابة",
+          "type": "number"
+        },
+        {
+          "key": "avgPerHead",
+          "labelAr": "متوسط الرأس (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "fatAvg",
+          "labelAr": "متوسط الدهن %",
+          "type": "number"
+        },
+        {
+          "key": "proteinAvg",
+          "labelAr": "متوسط البروتين %",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "id": "report-cost",
+      "titleAr": "تقرير تكلفة اللتر",
+      "type": "list",
+      "endpoint": "reports/cost",
+      "permission": "plugin.dairy.reports.read",
+      "columns": [
+        {
+          "key": "period",
+          "labelAr": "الفترة"
+        },
+        {
+          "key": "liters",
+          "labelAr": "اللبن (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "feedCost",
+          "labelAr": "العليقة",
+          "type": "money"
+        },
+        {
+          "key": "healthCost",
+          "labelAr": "الصحة",
+          "type": "money"
+        },
+        {
+          "key": "overheadCost",
+          "labelAr": "مصاريف التشغيل",
+          "type": "money"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "إجمالي التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "costPerLiterStock",
+          "labelAr": "تكلفة اللتر المحاسبية",
+          "type": "money"
+        },
+        {
+          "key": "costPerLiterFull",
+          "labelAr": "تكلفة اللتر الكاملة",
+          "type": "money"
+        },
+        {
+          "key": "milkValue",
+          "labelAr": "قيمة اللبن المسلمة",
+          "type": "money"
+        },
+        {
+          "key": "margin",
+          "labelAr": "الفرق عن التكلفة الكاملة",
+          "type": "money"
+        }
+      ]
+    },
+    {
+      "id": "report-animal",
+      "titleAr": "ربحية الرأس",
+      "type": "list",
+      "endpoint": "reports/animals",
+      "permission": "plugin.dairy.reports.read",
+      "columns": [
+        {
+          "key": "tag",
+          "labelAr": "رقم الرأس"
+        },
+        {
+          "key": "statusLabel",
+          "labelAr": "الحالة"
+        },
+        {
+          "key": "liters",
+          "labelAr": "اللبن (لتر)",
+          "type": "number"
+        },
+        {
+          "key": "milkValue",
+          "labelAr": "قيمة اللبن",
+          "type": "money"
+        },
+        {
+          "key": "feedCost",
+          "labelAr": "العليقة",
+          "type": "money"
+        },
+        {
+          "key": "healthCost",
+          "labelAr": "الصحة",
+          "type": "money"
+        },
+        {
+          "key": "overheadShare",
+          "labelAr": "نصيب المصاريف",
+          "type": "money"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "net",
+          "labelAr": "الصافي",
+          "type": "money"
+        },
+        {
+          "key": "perDay",
+          "labelAr": "الصافي/يوم",
+          "type": "money"
+        }
+      ]
+    },
+    {
+      "id": "report-feed",
+      "titleAr": "استهلاك العليقة",
+      "type": "list",
+      "endpoint": "reports/feed",
+      "permission": "plugin.dairy.reports.read",
+      "columns": [
+        {
+          "key": "rationName",
+          "labelAr": "العليقة"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "المكوّن"
+        },
+        {
+          "key": "qty",
+          "labelAr": "الكمية",
+          "type": "number"
+        },
+        {
+          "key": "unit",
+          "labelAr": "الوحدة"
+        },
+        {
+          "key": "totalCost",
+          "labelAr": "التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "costPerLiter",
+          "labelAr": "تكلفة اللتر من المكوّن",
+          "type": "money"
+        }
+      ]
+    },
+    {
+      "id": "report-outlets",
+      "titleAr": "ربحية المنافذ",
+      "type": "list",
+      "endpoint": "reports/outlets",
+      "permission": "plugin.dairy.outlets.read",
+      "columns": [
+        {
+          "key": "outletName",
+          "labelAr": "المنفذ"
+        },
+        {
+          "key": "quantity",
+          "labelAr": "الكمية المبيعة",
+          "type": "number"
+        },
+        {
+          "key": "revenue",
+          "labelAr": "المبيعات",
+          "type": "money"
+        },
+        {
+          "key": "cost",
+          "labelAr": "التكلفة",
+          "type": "money"
+        },
+        {
+          "key": "profit",
+          "labelAr": "الربح",
+          "type": "money"
+        },
+        {
+          "key": "marginPct",
+          "labelAr": "هامش الربح %",
+          "type": "number"
+        },
+        {
+          "key": "transferredQty",
+          "labelAr": "المحول للمنفذ",
+          "type": "number"
+        },
+        {
+          "key": "stockLeft",
+          "labelAr": "المتبقي في المنفذ",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "id": "report-herd",
+      "titleAr": "تكوين القطيع",
+      "type": "list",
+      "endpoint": "reports/herd",
+      "permission": "plugin.dairy.herd.read",
+      "columns": [
+        {
+          "key": "statusLabel",
+          "labelAr": "الحالة"
+        },
+        {
+          "key": "count",
+          "labelAr": "العدد",
+          "type": "number"
+        },
+        {
+          "key": "avgAgeMonths",
+          "labelAr": "متوسط العمر (شهر)",
+          "type": "number"
+        },
+        {
+          "key": "avgWeight",
+          "labelAr": "متوسط الوزن (كجم)",
+          "type": "number"
+        },
+        {
+          "key": "liters",
+          "labelAr": "لبن الشهر (لتر)",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "id": "report-calvings",
+      "titleAr": "الولادات المتوقعة",
+      "type": "list",
+      "endpoint": "reports/calvings",
+      "permission": "plugin.dairy.breeding.read",
+      "columns": [
+        {
+          "key": "animalTag",
+          "labelAr": "رقم الرأس"
+        },
+        {
+          "key": "serviceDate",
+          "labelAr": "تاريخ التلقيح",
+          "type": "date"
+        },
+        {
+          "key": "expectedCalving",
+          "labelAr": "الولادة المتوقعة",
+          "type": "date"
+        },
+        {
+          "key": "daysLeft",
+          "labelAr": "فاضل أيام",
+          "type": "number"
+        },
+        {
+          "key": "pregnancyStatusLabel",
+          "labelAr": "التشخيص"
+        }
+      ]
+    }
+  ],
+  "roles": [
+    {
+      "code": "DAIRY_MANAGER",
+      "nameAr": "مدير مزرعة",
+      "nameEn": "Dairy farm manager",
+      "descriptionAr": "كل شاشات المزرعة والإعدادات والتقارير، والتصرف في المخزن وفواتير المنافذ.",
+      "permissions": [
+        "plugin.dairy.herd.read",
+        "plugin.dairy.herd.manage",
+        "plugin.dairy.milk.read",
+        "plugin.dairy.milk.manage",
+        "plugin.dairy.feed.read",
+        "plugin.dairy.feed.manage",
+        "plugin.dairy.health.read",
+        "plugin.dairy.health.manage",
+        "plugin.dairy.breeding.read",
+        "plugin.dairy.breeding.manage",
+        "plugin.dairy.plant.read",
+        "plugin.dairy.plant.manage",
+        "plugin.dairy.outlets.read",
+        "plugin.dairy.outlets.manage",
+        "plugin.dairy.reports.read",
+        "plugin.dairy.settings.manage",
+        "inventory.items.read",
+        "parties.customers.read",
+        "inventory.stock.adjust",
+        "inventory.stock.read",
+        "sales.invoices.create",
+        "sales.invoices.post"
+      ]
+    },
+    {
+      "code": "DAIRY_PARLOUR",
+      "nameAr": "حلّاب وأمين مخزن",
+      "nameEn": "Parlour and store",
+      "descriptionAr": "الحلب والعليقة والصحة والقطيع، وصرف العليقة من المخزن.",
+      "permissions": [
+        "plugin.dairy.herd.read",
+        "plugin.dairy.milk.read",
+        "plugin.dairy.milk.manage",
+        "plugin.dairy.feed.read",
+        "plugin.dairy.feed.manage",
+        "plugin.dairy.health.read",
+        "plugin.dairy.health.manage",
+        "inventory.items.read",
+        "inventory.stock.adjust",
+        "inventory.stock.read"
+      ]
+    },
+    {
+      "code": "DAIRY_ACCOUNTANT",
+      "nameAr": "محاسب المزرعة",
+      "nameEn": "Dairy accountant",
+      "descriptionAr": "التقارير والمنافذ والاستلام والإنتاج وفواتير البيع.",
+      "permissions": [
+        "plugin.dairy.reports.read",
+        "plugin.dairy.outlets.read",
+        "plugin.dairy.outlets.manage",
+        "plugin.dairy.plant.read",
+        "plugin.dairy.plant.manage",
+        "plugin.dairy.herd.read",
+        "plugin.dairy.milk.read",
+        "plugin.dairy.feed.read",
+        "plugin.dairy.health.read",
+        "plugin.dairy.breeding.read",
+        "inventory.items.read",
+        "parties.customers.read",
+        "inventory.stock.adjust",
+        "inventory.stock.read",
+        "sales.invoices.create",
+        "sales.invoices.post"
+      ]
+    }
+  ]
+}
