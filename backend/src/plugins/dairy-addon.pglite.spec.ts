@@ -601,6 +601,28 @@ describe('the dairy farm add-on on a real database', () => {
     expect(herd[0]).toMatchObject({ statusLabel: 'حلّابة', count: 2 });
   });
 
+
+  it('takes a dead animal out of the herd, and an empty check leaves a milking cow alone', async () => {
+    await ensureAnimal('401', 'CALF');
+    await ensureAnimal('402');
+    const death = await call('health', { animalTag: '401', kind: 'DEATH', eventDate: '2026-12-15', notes: 'نفوق مفاجئ' });
+    expect(item(death)).toMatchObject({ kind: 'نفوق' });
+    const dead = await query.rows("SELECT status, exit_date::text AS exit FROM animals WHERE tag = '401'");
+    expect(dead[0]).toMatchObject({ status: 'DEAD', exit: '2026-12-15' });
+    await expect(
+      call('milkings', { animalTag: '401', milkDate: '2026-12-16', shift: 'AM', quantityL: 5 }),
+    ).rejects.toThrow(/نافق/);
+
+    await call('breedings', { animalTag: '402', serviceDate: '2026-12-01' });
+    const check = await call('breedings/check', { animalTag: '402', checkDate: '2026-12-20', result: 'EMPTY' });
+    expect(item(check)).toMatchObject({ result: 'فارغة' });
+    const cow = await query.rows("SELECT status FROM animals WHERE tag = '402'");
+    expect(cow[0].status).toBe('MILKING');
+
+    const saved = await call('settings', { rawMilkItemId: MILK, costBasis: 'FULL', milkPrice: 25, reportMonth: '2026-12' });
+    expect(item(saved)).toMatchObject({ costBasis: 'الكاملة (بالمصاريف العامة)', reportMonth: '2026-12' });
+  });
+
   it('keeps two companies apart, down to the animal tag and the document number', async () => {
     const first = freshCompany();
     const second = freshCompany();
