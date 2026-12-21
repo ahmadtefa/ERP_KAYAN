@@ -176,7 +176,12 @@ try {
   const landName = `أرض الإثبات ${stamp}`;
   await agri('lands', { nameAr: landName, area: '12.5', areaUnit: 'فدان' });
   const cycle = (await agri('cycles', { landName, cropItemId: crop.id, plantedOn: today })).item;
-  await agri('cycles/expenses', { cycleNumber: cycle.number, kind: 'LABOR', description: 'عمالة', amount: '120', expenseDate: today });
+  // A labour expense names the kind of labour it paid for, from the farm's own
+  // list: the add-on seeds five and refuses a labour line that names none.
+  const laborKinds = rows(await plugin('agriculture', 'GET', 'labor-kinds'));
+  const laborKind = `${laborKinds[0]?.nameAr ?? laborKinds[0]?.name ?? ''}`;
+  assert(laborKind, 'The add-on offered no labour kind to name on the expense');
+  await agri('cycles/expenses', { cycleNumber: cycle.number, kind: 'LABOR', laborKind, description: 'عمالة', amount: '120', expenseDate: today });
   const harvest = (await agri('cycles/harvests', { cycleNumber: cycle.number, quantity: '30', harvestDate: today })).item;
   assert(harvest.stockDocument, 'Harvest did not leave a stock document');
   sameMoney(harvest.unitCost, 4, 'farm expense per harvested unit');
