@@ -358,6 +358,65 @@ async function main() {
   if (!outletRow) throw new Error('the outlet report is missing the outlet that sold');
   expect('the outlet’s profit in its report', money(outletRow.profit), '550.0000');
 
+  // ── the withdrawal rule, on the installed program ───────────────────────
+  // A cow under treatment is milked, and the program keeps her milk out of the
+  // tank for the whole withdrawal period: the milking is flagged the moment it
+  // is recorded, it never counts as milk the plant may receive, and a reception
+  // that reaches for it is refused. The first day after the period the same
+  // cow's same quantity is accepted - so the difference is the flag, not the
+  // arithmetic.
+  const shiftDay = (date, days) => {
+    const moved = new Date(`${date}T00:00:00Z`);
+    moved.setUTCDate(moved.getUTCDate() + days);
+    return moved.toISOString().slice(0, 10);
+  };
+  const treatedTag = '901';
+  await dairy('POST', '/animals', {
+    tag: treatedTag, nameAr: 'مريضة', breed: 'فريزيان', sex: 'F', status: 'MILKING', entryDate: shiftDay(today, -60),
+  });
+  const treatedOn = shiftDay(today, -6);
+  const withdrawalUntil = shiftDay(today, -1);
+  const treatment = itemOf(await dairy('POST', '/health', {
+    animalTag: treatedTag,
+    kind: 'TREATMENT',
+    eventDate: treatedOn,
+    product: 'أوكسي تتراسيكلين',
+    withdrawalDays: 5,
+    itemId: medicine.id,
+    otherCost: 0,
+  }));
+  expect('the treatment set the last day of the withdrawal period', `${treatment.withdrawalUntil}`, withdrawalUntil);
+  const milkedUnderWithdrawal = itemOf(await dairy('POST', '/milkings', {
+    animalTag: treatedTag, milkDate: shiftDay(today, -5), shift: 'AM', quantityL: 12,
+  }));
+  expect('milk taken inside the period is flagged at the parlour', `${milkedUnderWithdrawal.antibiotic}`, 'نعم');
+  let refusedUnderWithdrawal = '';
+  try {
+    await dairy('POST', '/receptions', {
+      receptionDate: shiftDay(today, -5), shift: 'AM', quantitySentL: 12, quantityReceivedL: 12,
+    });
+  } catch (error) {
+    refusedUnderWithdrawal = `${error.message}`;
+  }
+  expect(
+    'the plant refuses that milk while the period runs',
+    /أكبر من اللبن المتاح/.test(refusedUnderWithdrawal),
+    true,
+  );
+  const milkedAfterWithdrawal = itemOf(await dairy('POST', '/milkings', {
+    animalTag: treatedTag, milkDate: today, shift: 'PM', quantityL: 12,
+  }));
+  expect('the same cow’s milk is clean the day after the period', `${milkedAfterWithdrawal.antibiotic}`, 'لا');
+  const acceptedAfterWithdrawal = itemOf(await dairy('POST', '/receptions', {
+    receptionDate: today, shift: 'PM', quantitySentL: 12, quantityReceivedL: 12,
+  }));
+  expect(
+    'the plant accepts it the day after the period',
+    `${acceptedAfterWithdrawal.stockDocument}`.length > 0,
+    true,
+  );
+  record('withdrawal', `${treatedOn} treatment, milk kept out until ${withdrawalUntil}, ${today} accepted on ${acceptedAfterWithdrawal.stockDocument}`);
+
   // ── the company that now holds dairy data, backed up and restored ────────
   const cheeseBefore = await shelfOf(cheese.id);
   const backupRaw = await call('GET', '/backup/download', { token, raw: true });

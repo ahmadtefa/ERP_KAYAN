@@ -918,6 +918,20 @@ try {
       if (-not $dairyKey) {
         RecordAddon 'the dairy add-on is activated for the company' $false 'no test key pair was handed to this job, so no activation key could be minted'
       } else {
+        # What every other add-on looks like for this company, read the same way
+        # before and after: switching one add-on on must leave the others exactly
+        # where they were. The read is local to this block because the add-on
+        # blocks below define their own.
+        function Read-OtherAddonState {
+          try {
+            $rows = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items)
+            return (@($rows | ForEach-Object {
+              $row = @($_.companies) | Where-Object { "$($_.companyId)" -eq "$companyId" } | Select-Object -First 1
+              "$($_.id):$(if ($row) { $row.enabled } else { 'none' })"
+            } | Where-Object { $_ -notlike 'dairy:*' }) | Sort-Object) -join ','
+          } catch { return "unreadable: $($_.Exception.Message)" }
+        }
+        $dairyOthersBefore = Read-OtherAddonState
         # The key names one add-on and one company, and the program honours both.
         # A dairy key minted for another company opens nothing here, and the
         # maintenance key already minted for this company does not open dairy.
@@ -941,6 +955,8 @@ try {
         }
         $dairyActivated = AddonCall 'Post' "$api/plugins/dairy/activate" @{ companyId = $companyId; key = $dairyKey }
         RecordAddon 'the dairy add-on is activated for the company' ([bool]$dairyActivated.ok) "activate answered $($dairyActivated.ok)"
+        $dairyOthersAfter = Read-OtherAddonState
+        RecordAddon 'switching the dairy add-on on leaves every other add-on as it was' (($dairyOthersBefore -eq $dairyOthersAfter) -and ($dairyOthersBefore -notlike 'unreadable*')) "before: $dairyOthersBefore | after: $dairyOthersAfter"
         if ($dairyActivated.ok) {
           $dairyScreensAnswer = $null
           try { $dairyScreensAnswer = Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30 } catch { }
@@ -985,6 +1001,8 @@ try {
           # off keeps every row the round wrote, including the restored ones.
           $dairyOff = AddonCall 'Post' "$api/plugins/dairy/deactivate" @{ companyId = $companyId }
           RecordAddon 'the dairy add-on is switched off again after the round, keeping its data' ([bool]$dairyOff.ok) "deactivate answered $($dairyOff.ok)"
+          $dairyOthersAfterOff = Read-OtherAddonState
+          RecordAddon 'switching it off again leaves every other add-on as it was' (($dairyOthersBefore -eq $dairyOthersAfterOff) -and ($dairyOthersBefore -notlike 'unreadable*')) "before: $dairyOthersBefore | after: $dairyOthersAfterOff"
         }
       }
     } catch {

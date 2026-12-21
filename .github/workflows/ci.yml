@@ -2074,13 +2074,15 @@ jobs:
           path: candidate
 
       - name: Download the add-on Setup built beside it
-        # A proof of an older Setup has no add-on Setup beside it; that is a
-        # documented gap, not a reason to stop proving the program itself.
+        # The add-on Setups always come from this run: proving the add-on on the
+        # program a customer already has means the program's Setup is the older
+        # one and the add-on's Setup is this commit's, and the two are proven
+        # together. A run that has no add-on Setup still proves the program.
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: kayan-addon-setup-${{ inputs.proof_sha || github.sha }}
-          run-id: ${{ inputs.proof_setup_run_id || github.run_id }}
+          name: kayan-addon-setup-${{ github.sha }}
+          run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: candidate
 
@@ -2117,7 +2119,8 @@ jobs:
           else { Write-Host 'no throwaway licence key beside this Setup: the add-on steps will be recorded as not proven' }
           $addons = @(Get-ChildItem -LiteralPath 'candidate' -Filter 'Almarwa-Addon-*.exe' -File -ErrorAction SilentlyContinue)
           if ('${{ inputs.expanded_installed_proof }}' -eq 'true') {
-            if ('${{ inputs.proof_setup_run_id }}') { throw 'Expanded proof requires a Setup built by this run.' }
+            # An older program is a valid subject for the expanded proof: that
+            # is how an add-on is proved on the exact program a customer runs.
             if ($addons.Count -ne 5) { throw "Expected five add-on Setups, found $($addons.Count)." }
             foreach ($id in @('maintenance', 'manufacturing', 'agriculture', 'manufacturing-pro', 'dairy')) {
               # `-Like "Almarwa-Addon-manufacturing-*"` also matches
