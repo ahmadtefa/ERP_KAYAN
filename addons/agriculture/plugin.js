@@ -1076,7 +1076,10 @@ module.exports = {
               documentDate: movedOn,
               reason: `مستلزمات الدورة ${cycleNumber} - ${item.nameAr}`,
               reclass: 'workInProgress',
-              idempotencyKey: `agri-supply-${company}-${cycle.id}-${itemId}-${fixed(quantity, 4)}-${movedOn}`,
+              // The program keeps a movement key to 128 characters and the id it
+              // names is the cycle's: three ids and a date overflow it, so the
+              // company is left out - a cycle belongs to one company anyway.
+              idempotencyKey: `agri-supply-${cycle.id}-${itemId}-${fixed(quantity, 4)}-${movedOn}`,
               ...(warehouse ? { warehouseId: warehouse.id } : {}),
               lines: [{ itemId, quantity: `-${fixed(quantity, 4)}` }],
             });
@@ -1229,7 +1232,7 @@ module.exports = {
               documentDate: movedOn,
               reason: `رجوع مستلزمات من الدورة ${cycleNumber} - ${line.item_name}`,
               reclass: 'workInProgress',
-              idempotencyKey: `agri-supply-return-${company}-${cycle.id}-${itemId}-${fixed(quantity, 4)}-${movedOn}`,
+              idempotencyKey: `agri-supply-return-${cycle.id}-${itemId}-${fixed(quantity, 4)}-${movedOn}`,
               ...(line.warehouse_id ? { warehouseId: line.warehouse_id } : {}),
               lines: [{ itemId, quantity: fixed(quantity, 4) }],
             });
