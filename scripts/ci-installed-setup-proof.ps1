@@ -885,6 +885,76 @@ try {
       RecordAddon 'the maintenance round passes on the installed program' $false $_.Exception.Message
     }
 
+    # ── The dairy farm add-on's own round, on the installed program ──────────
+    # The farm's day is proved the way the workshop's is: over HTTP, against this
+    # installed program. A head enters the herd, the parlour records the milking,
+    # the ration leaves the shelf at the program's own valuation, the milk reaches
+    # the plant at what a litre cost, the plant makes cheese, the cheese moves to
+    # an outlet and is sold there through a real sales invoice - and then the
+    # company that holds all of it is backed up, changed and restored. Every
+    # figure the round asserts is computed in the round itself, from the prices
+    # it bought at, so a wrong number fails it instead of being printed.
+    #
+    # The key that turns the add-on on is minted here with the operator's own
+    # tool against the throwaway pair this run built, exactly as the maintenance
+    # block above does it; without the pair the activation is recorded as
+    # blocked, never as passed.
+    try {
+      $dairyPkg = New-AddonPackage (Join-Path $PWD 'addons/dairy') 'dairy' ''
+      $dairyListed = @()
+      try { $dairyListed = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
+      if ($dairyListed -notcontains 'dairy') {
+        $addonProof['dairyInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($dairyPkg)) }
+      }
+      $dairyKey = ''
+      if ($LicenceKeysDir -and $companyId) {
+        $keyFile = Join-Path $LicenceKeysDir 'private-key.pem'
+        if (Test-Path -LiteralPath $keyFile) {
+          $dairyKeyOutput = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin dairy --company $companyId 2>&1 | Out-String)
+          $dairyKey = ([regex]::Match($dairyKeyOutput, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+          $addonProof['dairyKeyOutput'] = $dairyKeyOutput.Trim()
+        }
+      }
+      if (-not $dairyKey) {
+        RecordAddon 'the dairy add-on is activated for the company' $false 'no test key pair was handed to this job, so no activation key could be minted'
+      } else {
+        $dairyActivated = AddonCall 'Post' "$api/plugins/dairy/activate" @{ companyId = $companyId; key = $dairyKey }
+        RecordAddon 'the dairy add-on is activated for the company' ([bool]$dairyActivated.ok) "activate answered $($dairyActivated.ok)"
+        if ($dairyActivated.ok) {
+          $dairyScreensAnswer = $null
+          try { $dairyScreensAnswer = Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30 } catch { }
+          $dairyOffered = @($dairyScreensAnswer.items | ForEach-Object { "$($_.pluginId)/$($_.id)" })
+          $addonProof['dairyScreensAfterActivation'] = $dairyOffered
+          RecordAddon 'the dairy screens appear in the program after activation' (@($dairyOffered | Where-Object { $_ -like 'dairy/*' }).Count -gt 0) "screens offered: $($dairyOffered.Count) ($(($dairyOffered | Where-Object { $_ -like 'dairy/*' }) -join ', '))"
+          $dairySaved = @{}
+          foreach ($name in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $dairySaved[$name] = [Environment]::GetEnvironmentVariable($name) }
+          $dairyExit = 1
+          $dairyOutput = ''
+          try {
+            $env:KAYAN_API_BASE = $api
+            $env:KAYAN_USERNAME = 'admin'
+            $env:KAYAN_PASSWORD = 'Shop@12345'
+            $dairyOutput = (& node scripts/kayan-installed-dairy-round.mjs 2>&1 | Out-String)
+            $dairyExit = $LASTEXITCODE
+          } finally {
+            foreach ($name in $dairySaved.Keys) { [Environment]::SetEnvironmentVariable($name, $dairySaved[$name]) }
+          }
+          Write-Host $dairyOutput
+          $addonProof['dairyRound'] = $dairyOutput
+          $dairySummary = (($dairyOutput -split "`n") | Where-Object { $_ -match 'ration cost|reception’s cost|production’s total|kilo of cheese|sale’s profit|profit and loss|backup|restored|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
+          if ($dairyExit -eq 0) { RecordAddon 'the dairy round passes on the installed program' $true $dairySummary }
+          else { RecordAddon 'the dairy round passes on the installed program' $false "the round failed: $dairySummary" }
+          # Back to a company with no add-on enabled, so the checks that follow
+          # keep telling an installed package from an activated one. Switching
+          # off keeps every row the round wrote, including the restored ones.
+          $dairyOff = AddonCall 'Post' "$api/plugins/dairy/deactivate" @{ companyId = $companyId }
+          RecordAddon 'the dairy add-on is switched off again after the round, keeping its data' ([bool]$dairyOff.ok) "deactivate answered $($dairyOff.ok)"
+        }
+      }
+    } catch {
+      RecordAddon 'the dairy round passes on the installed program' $false $_.Exception.Message
+    }
+
     # ── The advanced-manufacturing add-on ────────────────────────────────────
     # Two manufacturing add-ons on one company would take the same goods out of
     # the store twice, so the program refuses the second one at the moment it is
