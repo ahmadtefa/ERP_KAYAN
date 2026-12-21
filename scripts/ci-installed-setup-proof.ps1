@@ -1003,6 +1003,25 @@ try {
           RecordAddon 'the dairy add-on is switched off again after the round, keeping its data' ([bool]$dairyOff.ok) "deactivate answered $($dairyOff.ok)"
           $dairyOthersAfterOff = Read-OtherAddonState
           RecordAddon 'switching it off again leaves every other add-on as it was' (($dairyOthersBefore -eq $dairyOthersAfterOff) -and ($dairyOthersBefore -notlike 'unreadable*')) "before: $dairyOthersBefore | after: $dairyOthersAfterOff"
+          # Everything above switched dairy on in a company with no other add-on
+          # running, which proves the program is unchanged but not that an add-on
+          # already running survives it. The maintenance add-on is switched on
+          # here, dairy goes on beside it, and maintenance has to still be on
+          # with the same screens; then both are switched off again for the
+          # blocks that follow.
+          $maintBeside = AddonCall 'Post' "$api/plugins/maintenance/activate" @{ companyId = $companyId; key = $pluginKey }
+          $maintScreensBefore = ''
+          try { $maintScreensBefore = (@((Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.pluginId)/$($_.id)" }) | Sort-Object) -join ',' } catch { }
+          $dairyBeside = AddonCall 'Post' "$api/plugins/dairy/activate" @{ companyId = $companyId; key = $dairyKey }
+          $besideState = Read-OtherAddonState
+          $besideScreens = ''
+          try { $besideScreens = (@((Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.pluginId)/$($_.id)" }) | Sort-Object) -join ',' } catch { }
+          $maintOnlyBefore = (@($maintScreensBefore -split ',' | Where-Object { $_ -like 'maintenance/*' })) -join ','
+          $maintOnlyAfter = (@($besideScreens -split ',' | Where-Object { $_ -like 'maintenance/*' })) -join ','
+          $maintKept = ($maintOnlyBefore.Length -gt 0) -and ($maintOnlyBefore -eq $maintOnlyAfter)
+          RecordAddon 'a running add-on survives the dairy add-on being switched on beside it' (([bool]$maintBeside.ok) -and ([bool]$dairyBeside.ok) -and $maintKept -and ($besideState -like '*maintenance:True*')) "maintenance on: $($maintBeside.ok); dairy on: $($dairyBeside.ok); maintenance screens kept: $maintKept ($($maintOnlyBefore.Count) screens); state: $besideState"
+          $null = AddonCall 'Post' "$api/plugins/dairy/deactivate" @{ companyId = $companyId }
+          $null = AddonCall 'Post' "$api/plugins/maintenance/deactivate" @{ companyId = $companyId }
         }
       }
     } catch {

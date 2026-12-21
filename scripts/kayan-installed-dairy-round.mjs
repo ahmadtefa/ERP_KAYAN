@@ -333,7 +333,7 @@ async function main() {
     if (!costEntry) {
       expect('the sale’s cost entry in the books', 'missing', 'posted');
     } else {
-      const lines = (costEntry.lines ?? []).map((line) => `${line.account?.code ?? '?'} ${line.account?.nameEn ?? ''} debit ${line.debit} credit ${line.credit}`);
+      const lines = (costEntry.lines ?? []).map((line) => `${line.accountCode ?? '?'} ${line.accountNameEn ?? ''} debit ${line.debit} credit ${line.credit}`);
       console.log(`the sale's cost entry in the books: ${costEntry.entryNumber} ${costEntry.status} - ${lines.join(' | ')}`);
       expect('the sale’s cost entry is posted', costEntry.status, 'posted');
     }
