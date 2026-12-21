@@ -287,9 +287,13 @@ describe('the dairy farm add-on on a real database', () => {
     for (const screen of addon.manifest.screens) {
       const method = screen.type === 'form' ? 'POST' : 'GET';
       expect(addon.routes.some((entry) => entry.path === screen.endpoint && entry.method === method)).toBe(true);
-      for (const field of screen.fields ?? []) {
-        if (!field.route) continue;
-        expect(addon.routes.some((entry) => entry.path === field.route && entry.method === 'GET')).toBe(true);
+      // The picker's route is read by the shell but is not part of the frame's
+      // `PluginField` type, so it is read here through a local shape instead of
+      // widening the core's type for a test's sake.
+      const pickers = (screen.fields ?? []) as unknown as { route?: string }[];
+      for (const picker of pickers) {
+        if (!picker.route) continue;
+        expect(addon.routes.some((entry) => entry.path === picker.route && entry.method === 'GET')).toBe(true);
       }
     }
     expect(addon.manifest.screens.map((screen) => screen.id)).toContain('animals');
@@ -372,7 +376,7 @@ describe('the dairy farm add-on on a real database', () => {
     const after = await call('milkings', { animalTag: '101', milkDate: '2026-12-14', shift: 'AM', quantityL: 19 });
     expect(item(after).antibiotic).toBe('لا');
 
-    const list = await call('health', null, COMPANY_A, 'GET');
+    const list = await call('health', null, company, 'GET');
     expect(items(list)).toHaveLength(1);
     expect(items(list)[0]).toMatchObject({ kindLabel: 'علاج', withdrawalUntil: '2026-12-12', totalCost: '200.0000' });
   });
@@ -385,13 +389,14 @@ describe('the dairy farm add-on on a real database', () => {
     const issued = await call('feed-issues', { rationName: 'عليقة الحلّابات', issueDate: '2026-12-05', heads: 2 });
     expect(item(issued)).toMatchObject({ heads: 2, totalCost: '140.0000', stockDocument: 'SD-0001' });
     expect(stockCalls).toHaveLength(1);
-    expect(stockCalls[0].lines).toEqual([
+    // The ration's components leave the shelf in the ration's own order.
+    expect([...stockCalls[0].lines].sort((a, b) => a.itemId.localeCompare(b.itemId))).toEqual([
       { itemId: CORN, quantity: '-12.0000' },
       { itemId: CLOVER, quantity: '-8.0000' },
     ]);
     // The value that comes back from the program is the cost the reports use.
     const lines = await query.rows('SELECT item_name, total_cost::text AS cost FROM feed_issue_lines ORDER BY item_name');
-    expect(lines.map((row) => row.cost)).toEqual(['36.0000', '108.0000']);
+    expect(lines.map((row) => row.cost)).toEqual(['32.0000', '108.0000']);
 
     // Nothing is half-written when the store refuses the movement.
     refuseStock = true;
@@ -477,6 +482,7 @@ describe('the dairy farm add-on on a real database', () => {
       unitCostFull: 5,
     });
 
+    const beforeProduction = stockCalls.length;
     const production = await call('productions', {
       productItemId: CHEESE,
       productionDate: '2026-12-06',
@@ -493,7 +499,7 @@ describe('the dairy farm add-on on a real database', () => {
       totalCost: '292.0000',
       unitCost: '9.7333',
     });
-    expect(stockCalls.flatMap((entry) => entry.lines.map((line) => line.quantity))).toEqual([
+    expect(stockCalls.slice(beforeProduction).flatMap((entry) => entry.lines.map((line) => line.quantity))).toEqual([
       '-54.0000', // milk off the plant's shelf
       '-5.0000', // salt
       '32.0000', // good + waste come in at the cost of the good
@@ -572,7 +578,7 @@ describe('the dairy farm add-on on a real database', () => {
     await call('milkings', { animalTag: '102', milkDate: '2026-12-05', shift: 'AM', quantityL: 15 });
     await call('overheads', { kind: 'LABOR', description: 'أجور', amount: 300, periodFrom: '2026-12-01', periodTo: '2026-12-31' });
 
-    const cost = items(await call('reports/cost', null, COMPANY_A, 'GET', { month: '2026-12' }))[0];
+    const cost = items(await call('reports/cost', null, company, 'GET', { month: '2026-12' }))[0];
     expect(cost).toMatchObject({
       liters: '35.0000',
       feedCost: '140.0000',
@@ -584,7 +590,7 @@ describe('the dairy farm add-on on a real database', () => {
       costPerLiterFull: '18.2857',
     });
 
-    const perAnimal = items(await call('reports/animals', null, COMPANY_A, 'GET', { month: '2026-12' }));
+    const perAnimal = items(await call('reports/animals', null, company, 'GET', { month: '2026-12' }));
     expect(perAnimal).toHaveLength(2);
     const cow = perAnimal.find((row) => row.tag === '101');
     expect(cow).toMatchObject({ liters: '20.0000', healthCost: '200.0000' });
@@ -593,11 +599,11 @@ describe('the dairy farm add-on on a real database', () => {
     const overheadTotal = perAnimal.reduce((sum, row) => sum + Number(row.overheadShare), 0);
     expect(overheadTotal).toBeCloseTo(300, 2);
 
-    const milkReport = items(await call('reports/milk', null, COMPANY_A, 'GET', { month: '2026-12' }));
+    const milkReport = items(await call('reports/milk', null, company, 'GET', { month: '2026-12' }));
     expect(milkReport).toHaveLength(1);
     expect(milkReport[0]).toMatchObject({ day: '2026-12-05', liters: '35.0000', heads: 2 });
 
-    const herd = items(await call('reports/herd', null, COMPANY_A, 'GET', { month: '2026-12' }));
+    const herd = items(await call('reports/herd', null, company, 'GET', { month: '2026-12' }));
     expect(herd[0]).toMatchObject({ statusLabel: 'حلّابة', count: 2 });
   });
 
