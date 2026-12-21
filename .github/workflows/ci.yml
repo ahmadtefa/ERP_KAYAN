@@ -1644,7 +1644,7 @@ jobs:
           # One Setup per add-on, every one of them from this same commit: a
           # hand-over is the program's Setup plus the add-ons' Setups, and the
           # set that is proven is the set that is handed over.
-          $addons = @('agriculture', 'manufacturing', 'manufacturing-pro', 'maintenance')
+          $addons = @('agriculture', 'manufacturing', 'manufacturing-pro', 'maintenance', 'dairy')
           foreach ($addonId in $addons) {
             & .\distribution\windows\build-addon-setup.ps1 -AddonId $addonId
             if ($LASTEXITCODE -ne 0) { throw "The add-on Setup build failed for '$addonId'." }
@@ -2094,8 +2094,8 @@ jobs:
           $addons = @(Get-ChildItem -LiteralPath 'candidate' -Filter 'Almarwa-Addon-*.exe' -File -ErrorAction SilentlyContinue)
           if ('${{ inputs.expanded_installed_proof }}' -eq 'true') {
             if ('${{ inputs.proof_setup_run_id }}') { throw 'Expanded proof requires a Setup built by this run.' }
-            if ($addons.Count -ne 4) { throw "Expected four add-on Setups, found $($addons.Count)." }
-            foreach ($id in @('maintenance', 'manufacturing', 'agriculture', 'manufacturing-pro')) {
+            if ($addons.Count -ne 5) { throw "Expected five add-on Setups, found $($addons.Count)." }
+            foreach ($id in @('maintenance', 'manufacturing', 'agriculture', 'manufacturing-pro', 'dairy')) {
               if (@($addons | Where-Object Name -Like "Almarwa-Addon-$id-*.exe").Count -ne 1) { throw "Expected one Setup for $id." }
             }
             if (-not $parameters['LicenceKeysDir']) { throw 'The combined proof needs the disposable signing keys.' }
