@@ -62,7 +62,13 @@ test('every backend scenario takes its day from the one resolver', () => {
 /// must: the program dates a posting by the company's own calendar, so a scenario that
 /// bounds its reports with the runner's day reads the posting without its document
 /// between 22:00 and 24:00 UTC.
-const ASKS_THE_PROGRAM = ['scenario-accounting-reconciliation.mjs', 'scenario-collections-payments.mjs'];
+const ASKS_THE_PROGRAM = [
+  'scenario-accounting-reconciliation.mjs',
+  'scenario-collections-payments.mjs',
+  'scenario-accounting.mjs',
+  'scenario-returns.mjs',
+  'scenario-warehouses-orders.mjs',
+];
 
 test('a scenario that runs against a running program takes the company day from it', () => {
   for (const name of ASKS_THE_PROGRAM) {
