@@ -2096,7 +2096,12 @@ jobs:
             if ('${{ inputs.proof_setup_run_id }}') { throw 'Expanded proof requires a Setup built by this run.' }
             if ($addons.Count -ne 4) { throw "Expected four add-on Setups, found $($addons.Count)." }
             foreach ($id in @('maintenance', 'manufacturing', 'agriculture', 'manufacturing-pro')) {
-              if (@($addons | Where-Object Name -Like "Almarwa-Addon-$id-*.exe").Count -ne 1) { throw "Expected one Setup for $id." }
+              # `-Like "Almarwa-Addon-manufacturing-*"` also matches
+              # `Almarwa-Addon-manufacturing-pro-1.4.0.exe`, so this counted two Setups for
+              # manufacturing and refused the whole proof. The id is matched up to the
+              # version instead, which is what "one Setup for this add-on" means.
+              $matching = @($addons | Where-Object { $_.Name -match "^Almarwa-Addon-$([regex]::Escape($id))-\d+(\.\d+)*\.exe$" })
+              if ($matching.Count -ne 1) { throw "Expected one Setup for $id, found $($matching.Count)." }
             }
             if (-not $parameters['LicenceKeysDir']) { throw 'The combined proof needs the disposable signing keys.' }
             $parameters['RequireCombinedProof'] = $true
