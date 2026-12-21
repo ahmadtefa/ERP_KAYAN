@@ -79,3 +79,14 @@ test('runDay reads the zone the machine is set to, not UTC', () => {
   // The same instant is still yesterday for a machine on UTC.
   assert.equal(ask('UTC'), '2025-12-31');
 });
+
+test('a scenario that talks to a program and never asks it is told so, loudly', async () => {
+  const { unaskedDayMessage } = await import('./lib/scenario-day.mjs');
+  const line = unaskedDayMessage('2026-12-21', 'scenario-x.mjs');
+  // who, which day, why it matters, and what to do about it
+  assert.match(line, /scenario-x\.mjs/);
+  assert.match(line, /2026-12-21/);
+  assert.match(line, /COMPANY's/);
+  assert.match(line, /calendar day/);
+  assert.match(line, /resolveScenarioDay/);
+});
