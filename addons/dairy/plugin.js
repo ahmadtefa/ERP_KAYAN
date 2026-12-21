@@ -302,7 +302,18 @@ module.exports = {
       return value ? 'نعم' : 'لا';
     }
 
-    /** A stock movement the program refused is the add-on's refusal too, in Arabic. */
+    /** An optional number: absent stays absent, and a value the farm cannot mean is refused, not read as zero. */
+function optionalNumber(value, labelAr, fail) {
+  const raw = text(value);
+  if (!raw) return null;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    fail(`${labelAr} لازم يكون رقم صفر أو أكبر. راجع الرقم وأعد المحاولة.`);
+  }
+  return parsed;
+}
+
+/** A stock movement the program refused is the add-on's refusal too, in Arabic. */
     function stockRefusal(error, what) {
       return `${what}: ${error && error.message ? error.message : 'البرنامج رفض حركة المخزون.'}`;
     }
@@ -577,7 +588,7 @@ module.exports = {
             const shift = text(body && body.shift);
             const milkDate = dateOrToday(body && body.milkDate);
             const quantity = positive(body && body.quantityL);
-            const rejected = nonNegative(body && body.rejectedL);
+            const rejected = optionalNumber(body && body.rejectedL, 'الكمية المرفوضة', fail) ?? 0;
             const fatRaw = text(body && body.fatPct);
             const proteinRaw = text(body && body.proteinPct);
             const fat = fatRaw ? positive(fatRaw) : null;
@@ -886,7 +897,7 @@ module.exports = {
             const kind = text(body && body.kind);
             const eventDate = dateOrToday(body && body.eventDate);
             const withdrawalDays = integer(body && body.withdrawalDays, 0);
-            const otherCost = nonNegative(body && body.otherCost) || 0;
+            const otherCost = optionalNumber(body && body.otherCost, 'التكلفة البيطرية', fail) ?? 0;
             const nextDueDate = body && body.nextDueDate ? dateOrToday(body.nextDueDate) : null;
 
             if (!HEALTH_KINDS[kind]) fail('نوع الحالة الصحية لازم يكون: تحصين، علاج، كشف، أو نفوق.');
@@ -896,48 +907,56 @@ module.exports = {
 
             const withdrawalUntil = withdrawalDays > 0 ? addDays(eventDate, withdrawalDays) : null;
 
-            // Medicine that comes off the shelf is issued by the program at its
-            // own value; the cost the reports use is that value, not a guess.
+            // The health record goes in first, so the medicine that leaves the
+            // shelf afterwards names this record and a retry can never issue it
+            // twice; if the store refuses, the record goes with it.
             let itemId = null;
             let itemName = null;
-            let stockCost = 0;
-            let stockDocument = null;
-            let stockDocumentId = null;
             if (text(body && body.itemId)) {
               const item = await core.findItem(text(body && body.itemId));
               itemId = item.id;
               itemName = item.nameAr;
-              let moved;
-              try {
-                moved = await core.adjustStock({
-                  documentDate: eventDate,
-                  reason: `صرف دواء ${item.nameAr} — الرأس ${animal.tag}`,
-                  reclass: 'none',
-                  idempotencyKey: `dairy:health:${company}:${animal.id}:${eventDate}:${item.id}`,
-                  lines: [{ itemId: item.id, quantity: '-1' }],
-                });
-              } catch (error) {
-                fail(stockRefusal(error, `البرنامج رفض صرف «${item.nameAr}» من المخزن، فمفيش حاجة اتسجلت`));
-              }
-              stockCost = Math.abs(Number(moved.value || 0));
-              stockDocument = moved.documentNumber;
-              stockDocumentId = moved.documentId;
             }
-
-            const rows = await db.rows(
+            const created = await db.rows(
               `INSERT INTO health_events (company_id, animal_id, animal_tag, kind, event_date, product, item_id, item_name,
                                           dose, withdrawal_days, withdrawal_until, next_due_date, vet, stock_cost,
                                           other_cost, stock_document_id, stock_document, notes, created_by)
                     VALUES ($1::uuid, $2::uuid, $3, $4, $5::date, $6, $7::uuid, $8, $9, $10, $11::date, $12::date, $13,
-                            $14::numeric, $15::numeric, $16::uuid, $17, $18, $19::uuid)
+                            0, $14::numeric, NULL, NULL, $15, $16::uuid)
                  RETURNING id`,
               [
                 company, animal.id, animal.tag, kind, eventDate, text(body && body.product) || null, itemId, itemName,
                 text(body && body.dose) || null, withdrawalDays, withdrawalUntil, nextDueDate,
-                text(body && body.vet) || null, fixed(stockCost, 4), fixed(otherCost, 4), stockDocumentId,
-                stockDocument, text(body && body.notes) || null, user?.userId ?? null,
+                text(body && body.vet) || null, fixed(otherCost, 4), text(body && body.notes) || null,
+                user?.userId ?? null,
               ],
             );
+            const healthId = created[0].id;
+
+            let stockCost = 0;
+            let stockDocument = null;
+            if (itemId) {
+              let moved;
+              try {
+                moved = await core.adjustStock({
+                  documentDate: eventDate,
+                  reason: `صرف دواء ${itemName} — الرأس ${animal.tag}`,
+                  reclass: 'none',
+                  idempotencyKey: `dairy:health:${company}:${healthId}`,
+                  lines: [{ itemId, quantity: '-1' }],
+                });
+              } catch (error) {
+                await db.run('DELETE FROM health_events WHERE company_id = $1::uuid AND id = $2::uuid', [company, healthId]);
+                fail(stockRefusal(error, `البرنامج رفض صرف «${itemName}» من المخزن، فمفيش حاجة اتسجلت`));
+              }
+              stockCost = Math.abs(Number(moved.value || 0));
+              stockDocument = moved.documentNumber;
+              await db.run(
+                `UPDATE health_events SET stock_cost = $3::numeric, stock_document_id = $4::uuid, stock_document = $5
+                  WHERE company_id = $1::uuid AND id = $2::uuid`,
+                [company, healthId, fixed(stockCost, 4), moved.documentId, moved.documentNumber],
+              );
+            }
 
             if (kind === 'DEATH') {
               await db.run(
@@ -1239,7 +1258,7 @@ module.exports = {
             const receptionDate = dateOrToday(body && body.receptionDate);
             const shift = text(body && body.shift) || 'DAY';
             const sent = positive(body && body.quantitySentL);
-            const received = nonNegative(body && body.quantityReceivedL);
+            const received = optionalNumber(body && body.quantityReceivedL, 'الكمية المستلمة', fail);
             const differenceReason = text(body && body.differenceReason);
 
             if (!settings.raw_milk_item_id) {
@@ -1410,9 +1429,9 @@ module.exports = {
             const settings = await settingsOf(db, company);
             const productionDate = dateOrToday(body && body.productionDate);
             const quantity = positive(body && body.quantity);
-            const waste = nonNegative(body && body.wasteQty) || 0;
-            const milkL = nonNegative(body && body.milkL) || 0;
-            const otherCost = nonNegative(body && body.otherCost) || 0;
+            const waste = optionalNumber(body && body.wasteQty, 'الهالك', fail) ?? 0;
+            const milkL = optionalNumber(body && body.milkL, 'اللبن المستخدم', fail) ?? 0;
+            const otherCost = optionalNumber(body && body.otherCost, 'تكلفة التشغيل المباشرة', fail) ?? 0;
 
             if (!productionDate) fail('تاريخ التشغيلة لازم يكون بالشكل YYYY-MM-DD.');
             if (quantity === null) fail('الكمية السليمة المنتجة لازم تكون رقم أكبر من صفر.');
@@ -1442,7 +1461,7 @@ module.exports = {
             }
             for (const index of [1, 2, 3]) {
               const itemId = text(body && body[`ingredient${index}ItemId`]);
-              const qty = nonNegative(body && body[`ingredient${index}Qty`]) || 0;
+              const qty = optionalNumber(body && body[`ingredient${index}Qty`], `كمية المكوّن الإضافي ${index}`, fail) ?? 0;
               if (!itemId && qty === 0) continue;
               if (!itemId || qty <= 0) {
                 fail(`المكوّن الإضافي ${index}: لازم تختار الصنف وتكتب كمية أكبر من صفر، أو تسيب الاتنين فاضيين.`);
@@ -1809,6 +1828,7 @@ module.exports = {
             }
             const unitCost = Number(moved[0].unitCost || 0);
             const outletWarehouse = await core.findWarehouse(outlet.warehouse);
+            const number = await nextNumber(db, company, 'outlet-sale', 'OS');
 
             let stock;
             try {
@@ -1816,7 +1836,7 @@ module.exports = {
                 documentDate: saleDate,
                 reason: `بيع منفذ ${outlet.name_ar} — ${item.nameAr}`,
                 reclass: 'none',
-                idempotencyKey: `dairy:outlet-sale:${company}:${outlet.id}:${item.id}:${saleDate}:${fixed(quantity, 4)}:${fixed(unitPrice, 4)}`,
+                idempotencyKey: `dairy:outlet-sale:${company}:${number}`,
                 warehouseId: outletWarehouse.id,
                 lines: [{ itemId: item.id, quantity: fixed(-quantity, 4), unitCost: fixed(unitCost, 4) }],
               });
@@ -1850,7 +1870,6 @@ module.exports = {
               );
             }
 
-            const number = await nextNumber(db, company, 'outlet-sale', 'OS');
             await db.run(
               `INSERT INTO outlet_sales (company_id, number, sale_date, outlet_id, outlet_name, item_id, item_code,
                                          item_name, quantity, unit_price, total_amount, cost_amount, invoice_id,
@@ -1915,7 +1934,7 @@ module.exports = {
             const current = await settingsOf(db, company);
             const costBasis = text(body && body.costBasis) || current.cost_basis;
             const gestationDays = integer(body && body.gestationDays, current.gestation_days);
-            const milkPrice = nonNegative(body && body.milkPrice);
+            const milkPrice = optionalNumber(body && body.milkPrice, 'سعر تقييم اللتر', fail);
             const reportMonth = text(body && body.reportMonth);
 
             if (!COST_BASIS[costBasis]) fail('أساس تكلفة اللتر لازم يكون المحاسبية أو الكاملة.');

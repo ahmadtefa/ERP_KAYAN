@@ -2177,7 +2177,6 @@
         "inventory.items.read",
         "parties.customers.read",
         "inventory.stock.adjust",
-        "inventory.stock.read",
         "sales.invoices.create",
         "sales.invoices.post"
       ]
@@ -2196,8 +2195,7 @@
         "plugin.dairy.health.read",
         "plugin.dairy.health.manage",
         "inventory.items.read",
-        "inventory.stock.adjust",
-        "inventory.stock.read"
+        "inventory.stock.adjust"
       ]
     },
     {
@@ -2219,7 +2217,6 @@
         "inventory.items.read",
         "parties.customers.read",
         "inventory.stock.adjust",
-        "inventory.stock.read",
         "sales.invoices.create",
         "sales.invoices.post"
       ]
