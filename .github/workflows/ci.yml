@@ -375,6 +375,16 @@ jobs:
       - name: Prove the scenario day and its window bounds come from one place
         run: python ../scripts/ci-diagnose.py node --test ../scripts/scenario-day.test.mjs ../scripts/scenario-day-source.test.mjs
 
+      # The program refuses a stock document whose idempotency key is outside 16-128
+      # safe characters. Two add-ons were refused on ordinary work: agriculture at 141
+      # characters, maintenance at 132 with two parts. Every key an add-on builds is
+      # measured from the add-on's own code, and a key that spells every part out is
+      # refused here instead of on a customer's shelf.
+      - name: Prove every add-on idempotency key fits the program's 128 characters
+        run: |
+          python ../scripts/ci-diagnose.py node ../scripts/addon-idempotency-keys.mjs
+          python ../scripts/ci-diagnose.py node --test ../scripts/addon-idempotency-keys.test.mjs
+
       # The demo backup check derives its books from trial-balance rows because
       # the report's totals are withheld from non-finance roles. Pin that the
       # exact-decimal comparison fails on unbalanced, dropped, duplicated and

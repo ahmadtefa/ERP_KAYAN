@@ -57,9 +57,12 @@ const ITEM_GAS = '33333333-3333-4333-8333-333333333333';
 const TAX = 14;
 
 /** The program's own valuation, as the stock door reports it back. */
+const ITEM_THERMOSTAT = '44444444-4444-4444-8444-444444444444';
+
 const COSTS: Record<string, string> = {
   [ITEM_COMPRESSOR]: '250.0000',
   [ITEM_GAS]: '60.0000',
+  [ITEM_THERMOSTAT]: '95.0000',
 };
 
 function adapter(db: PGlite) {
@@ -90,6 +93,8 @@ describe('the maintenance add-on on a real database', () => {
   }[];
   /** How many of the next invoices the fake program refuses to post. */
   let draftInvoices: number;
+  /** How many of the next stock movements the fake program refuses. */
+  let refuseStock: number;
 
   /** The frame's two doors, answering the way the real ones do. */
   const core = {
@@ -101,6 +106,7 @@ describe('the maintenance add-on on a real database', () => {
       const names: Record<string, { code: string; nameAr: string; salePrice: string }> = {
         [ITEM_COMPRESSOR]: { code: 'SP-100', nameAr: 'كباس ثلاجة', salePrice: '300.0000' },
         [ITEM_GAS]: { code: 'SP-200', nameAr: 'شحنة فريون', salePrice: '160.0000' },
+        [ITEM_THERMOSTAT]: { code: 'SP-300', nameAr: 'ترموستات', salePrice: '150.0000' },
       };
       const item = names[id];
       if (!item) throw new Error('unknown item');
@@ -108,6 +114,10 @@ describe('the maintenance add-on on a real database', () => {
     },
     adjustStock: async (request: { reason: string; lines: { itemId: string; quantity: string }[] }) => {
       stockCalls.push(request);
+      if (refuseStock > 0) {
+        refuseStock -= 1;
+        throw new Error('the store refused the movement');
+      }
       const lines = request.lines.map((line) => {
         const quantity = Math.abs(Number(line.quantity));
         const unitCost = COSTS[line.itemId];
@@ -214,6 +224,7 @@ describe('the maintenance add-on on a real database', () => {
     stockCalls = [];
     invoiceCalls = [];
     draftInvoices = 0;
+    refuseStock = 0;
   });
 
   it('declares the capabilities and screens it needs, and routes only to its own permissions', () => {
@@ -486,6 +497,77 @@ describe('the maintenance add-on on a real database', () => {
     expect(stockCalls[0].idempotencyKey).toContain('maintenance-issue-');
     const partsCost = await query.rows('SELECT parts_cost FROM orders WHERE number = $1', [number]);
     expect(partsCost[0].parts_cost).toBe('250.0000');
+  });
+
+  it('keeps the parts key inside the program\'s 128 characters with one, two and three parts', async () => {
+    // The program refuses a stock key outside 16-128 safe characters. Spelled out, two
+    // parts came to 132 and an ordinary two-part repair could not take its parts out.
+    const keyOf = (movement: { idempotencyKey?: string }) => {
+      const key = movement.idempotencyKey ?? '';
+      expect(key).toMatch(/^[a-zA-Z0-9._:-]{16,128}$/);
+      return key;
+    };
+    const batches: { key: string; parts: number }[] = [];
+
+    for (const parts of [
+      [{ itemId: ITEM_COMPRESSOR, quantity: '1' }],
+      [{ itemId: ITEM_COMPRESSOR, quantity: '1' }, { itemId: ITEM_GAS, quantity: '2.5' }],
+      [{ itemId: ITEM_COMPRESSOR, quantity: '1' }, { itemId: ITEM_GAS, quantity: '2.5' }, { itemId: ITEM_THERMOSTAT, quantity: '12.75' }],
+    ]) {
+      const created = (await call('orders', {
+        customerId: CUSTOMER,
+        deviceName: 'شفاط مطبخ',
+        fault: 'صوت',
+        orderDate: '2026-12-12',
+      })) as { item: { number: string } };
+      const number = created.item.number;
+      for (const part of parts) {
+        await call('orders/parts', { number, itemId: part.itemId, quantity: part.quantity, unitPrice: '300' });
+      }
+      const before = stockCalls.length;
+      await call('orders/issue-parts', { number });
+      const key = keyOf(stockCalls[before]);
+      batches.push({ key, parts: parts.length });
+      // The number of parts cannot change the key's length any more.
+      expect(key.length).toBeLessThanOrEqual(128);
+    }
+    // One, two and three parts: three different batches, three different keys.
+    expect(new Set(batches.map((batch) => batch.key)).size).toBe(3);
+    expect(new Set(batches.map((batch) => batch.key.length)).size).toBe(1);
+  });
+
+  it('gives the same batch the same key when it is sent again, and a changed quantity a different one', async () => {
+    const created = (await call('orders', {
+      customerId: CUSTOMER,
+      deviceName: 'غسالة',
+      fault: 'مش بتعصر',
+      orderDate: '2026-12-12',
+    })) as { item: { number: string } };
+    const number = created.item.number;
+    await call('orders/parts', { number, itemId: ITEM_COMPRESSOR, quantity: '1', unitPrice: '300' });
+    await call('orders/parts', { number, itemId: ITEM_GAS, quantity: '2.5', unitPrice: '100' });
+
+    // The store refuses the first attempt, so the parts are still waiting: the retry is
+    // the same batch and has to land on the same key, or the goods could move twice.
+    refuseStock = 1;
+    await expect(call('orders/issue-parts', { number })).rejects.toThrow(/the store refused/);
+    const first = stockCalls[0].idempotencyKey ?? '';
+    await call('orders/issue-parts', { number });
+    const retry = stockCalls[1].idempotencyKey ?? '';
+    expect(retry).toBe(first);
+    expect(retry).toMatch(/^[a-zA-Z0-9._:-]{16,128}$/);
+
+    // A different quantity is a different batch, so it gets a key of its own.
+    const other = (await call('orders', {
+      customerId: CUSTOMER,
+      deviceName: 'غسالة',
+      fault: 'مش بتعصر',
+      orderDate: '2026-12-12',
+    })) as { item: { number: string } };
+    await call('orders/parts', { number: other.item.number, itemId: ITEM_COMPRESSOR, quantity: '1', unitPrice: '300' });
+    await call('orders/parts', { number: other.item.number, itemId: ITEM_GAS, quantity: '3', unitPrice: '100' });
+    await call('orders/issue-parts', { number: other.item.number });
+    expect(stockCalls[2].idempotencyKey).not.toBe(first);
   });
 
   it('keeps two companies on one installation apart: own orders, own numbers, no way across', async () => {

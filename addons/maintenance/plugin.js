@@ -1,5 +1,7 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
+
 /**
  * The maintenance add-on («الصيانة»).
  *
@@ -302,6 +304,18 @@ function dateOnly(value, fallbackToday = true) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
   if (!raw && fallbackToday) return new Date().toISOString().slice(0, 10);
   return null;
+}
+
+/// A short, stable name for one batch of parts: the same parts with the same
+/// quantities always hash to the same key (a retry finds its own document), and a
+/// change in any part or quantity hashes to a different one. Sorted, so the order the
+/// rows came back in cannot make a second batch of the same thing.
+function batchKey(parts) {
+  const batch = parts
+    .map((part) => `${part.itemId}:${part.remaining}`)
+    .sort()
+    .join('|');
+  return createHash('sha256').update(batch).digest('hex').slice(0, 40);
 }
 
 function today() {
@@ -684,8 +698,11 @@ module.exports = {
               // The key names exactly this batch. A retry after a failure finds
               // the same document instead of taking the parts out a second time,
               // and a genuinely new batch (different parts or quantities) gets a
-              // key of its own.
-              idempotencyKey: `maintenance-issue-${order.id}-${parts.map((part) => `${part.itemId}:${part.remaining}`).join('|')}`,
+              // key of its own. The batch is a digest rather than the parts
+              // spelled out: two parts spelled out came to 132 characters, and the
+              // program refuses a key over 128 - so an ordinary repair with two
+              // parts in it could not take its parts out at all.
+              idempotencyKey: `maintenance-issue-${order.id}-${batchKey(parts)}`,
             });
 
             let cost = 0;
