@@ -44,7 +44,7 @@ test('every backend scenario takes its day from the one resolver', () => {
       /import \{[^}]*runDay[^}]*\} from '\.\.\/\.\.\/scripts\/lib\/scenario-day\.mjs';/,
       `${name} must import the scenario day from scripts/lib/scenario-day.mjs`,
     );
-    assert.match(source, /const today = runDay\(\);/, `${name} must set its day with runDay()`);
+    assert.match(source, /(?:const|let) today = runDay\(\);/, `${name} must set its day with runDay()`);
     assert.doesNotMatch(
       source,
       /const today = new Date\(\)\.toISOString\(\)/,
@@ -55,6 +55,24 @@ test('every backend scenario takes its day from the one resolver', () => {
       /const yesterday = new Date\(Date\.now\(\)/,
       `${name} still derives yesterday from the clock instead of from its day`,
     );
+  }
+});
+
+/// A scenario that talks to a running program can ask it for the day it keeps, and it
+/// must: the program dates a posting by the company's own calendar, so a scenario that
+/// bounds its reports with the runner's day reads the posting without its document
+/// between 22:00 and 24:00 UTC.
+const ASKS_THE_PROGRAM = ['scenario-accounting-reconciliation.mjs'];
+
+test('a scenario that runs against a running program takes the company day from it', () => {
+  for (const name of ASKS_THE_PROGRAM) {
+    const source = readFileSync(join(backendScripts, name), 'utf8');
+    assert.match(
+      source,
+      /const scenario = await resolveScenarioDay\(/,
+      `${name} must ask the program for its day`,
+    );
+    assert.match(source, /today = scenario\.day;/, `${name} must write with the day it was given`);
   }
 });
 

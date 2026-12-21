@@ -19,16 +19,55 @@
 export const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * The line printed for a scenario that dated its documents by the run's clock and never
+ * asked the program for its day. Kept as one pure function so it can be tested, and so
+ * every caller says the same thing.
+ */
+export function unaskedDayMessage(day, script = '') {
+  return [
+    '',
+    '!! ' + '='.repeat(78),
+    `!! ${script ? `${script}: ` : ''}this run dated its documents by the run's own clock (${day}) and never`,
+    "!! asked the program for the day it keeps.",
+    "!! The program dates a reversal and every other server-dated action by the COMPANY's",
+    "!! calendar day (Africa/Cairo unless the company says otherwise). On a runner in another",
+    "!! zone the two disagree for the first hours after the company's midnight, and a report",
+    "!! window ending on the run's day then misses what was just written: that is how the",
+    "!! reversal read AR -79 instead of -250 on a UTC runner at 00:54 Cairo time.",
+    "!! Fix: await resolveScenarioDay(() => <ask the program>) and write and read on its day.",
+    '!! ' + '='.repeat(78),
+    '',
+  ].join('\n');
+}
+
+// A scenario that talks to a running program has a program to ask. One that runs inside
+// the process does not, so its own clock is all it has and it stays quiet.
+const talksToProgram = () => Boolean(process.argv[2] ?? process.env.APP_URL);
+let tookTheRunDay = false;
+let askedTheProgram = false;
+let warned = false;
+
+function warnIfTheDayWasNeverAsked() {
+  if (warned || askedTheProgram || !tookTheRunDay || !talksToProgram()) return;
+  warned = true;
+  console.warn(unaskedDayMessage(runDayCache, process.argv[1]?.split(/[\\/]/).pop() ?? ''));
+}
+let runDayCache = '';
+process.on('exit', warnIfTheDayWasNeverAsked);
+
+/**
  * The run's own calendar day, in the zone the machine is set to.
  *
  * Not `toISOString()`: that is always UTC, so on a machine east of Greenwich it
  * is still yesterday for the first hours after local midnight.
  */
 export function runDay(now = new Date()) {
+  tookTheRunDay = true;
   const year = now.getFullYear();
   const month = `${now.getMonth() + 1}`.padStart(2, '0');
   const day = `${now.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  runDayCache = `${year}-${month}-${day}`;
+  return runDayCache;
 }
 
 /** The bounds a scenario reads, all derived from one day. */
@@ -68,7 +107,10 @@ export async function resolveScenarioDay(ask, { now = new Date() } = {}) {
   }
   const asked = answer == null ? '' : String(answer).trim();
   const day = DAY_PATTERN.test(asked.slice(0, 10)) && asked.length >= 10 ? asked.slice(0, 10) : null;
-  if (day) return { ...dayBounds(day), source: 'program' };
+  if (day) {
+    askedTheProgram = true;
+    return { ...dayBounds(day), source: 'program' };
+  }
   return { ...dayBounds(runDay(now)), source: 'run' };
 }
 

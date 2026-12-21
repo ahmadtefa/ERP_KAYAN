@@ -29,7 +29,7 @@
  * are this scenario's own, on real PostgreSQL, nothing mocked.
  */
 import ExcelJS from 'exceljs';
-import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
+import { resolveScenarioDay, runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const USERNAME = process.env.ADMIN_USERNAME ?? 'admin';
@@ -43,7 +43,13 @@ const stamp = String(Date.now()).slice(-6);
 const VAT = '14';
 const YEAR_FROM = '2024-01-01';
 const YEAR_TO = '2024-12-31';
-const today = runDay();
+// The day this scenario writes with. It starts as the run's own and is replaced, once
+// the program answers, with the program's company day: a posting is dated by the
+// company's own calendar (Africa/Cairo unless the company says otherwise), and on a
+// UTC runner the two disagree between 22:00 and 24:00 UTC - which is how a reversal
+// dated the company's tomorrow fell outside a window that ended on the runner's today,
+// and the trial balance read the mirror without its document.
+let today = runDay();
 
 const money = (value) => Number(Number(value ?? 0).toFixed(4));
 const near = (a, b, tolerance = 0.005) => Math.abs(money(a) - money(b)) <= tolerance;
@@ -173,6 +179,14 @@ async function main() {
   token = login.data?.accessToken ?? '';
   check('sign in as the administrator', login.status < 300 && Boolean(token), `status ${login.status}`);
   if (!token) return false;
+
+  // Ask the program for the day it keeps, so every date this scenario writes and every
+  // window it reads is on one calendar - the company's, not the runner's.
+  const scenario = await resolveScenarioDay(
+    async () => (await api('/reports/reconciliation-center')).data?.asOf,
+  );
+  today = scenario.day;
+  console.log(`company day ${today} (${scenario.source === 'program' ? 'from the program' : 'run day, the program did not answer'})\n`);
 
   const roleList = await api('/admin/roles');
   let financeRole = roleList.data?.items?.find((r) => r.code === 'FINANCE_MANAGER');
