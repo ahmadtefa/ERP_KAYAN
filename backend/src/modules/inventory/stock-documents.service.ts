@@ -357,6 +357,34 @@ export class StockDocumentsService {
     };
   }
 
+  /// The key's own rules, in the words the person at the counter reads.
+  ///
+  /// The shared order identity refuses a key that is too short, too long, or
+  /// carries a character a URL cannot: a correct refusal, in English, written
+  /// for a client library. The storekeeper who typed a long issue key saw it,
+  /// so the same refusal is repeated here in Arabic, with the limit spelled
+  /// out and nothing written.
+  private identityOf(
+    dto: { kind?: string },
+    idempotencyKey: string,
+  ): { key: string; hash: string } {
+    try {
+      return orderCreationIdentity({ ...dto, idempotencyKey } as unknown as Record<string, unknown>)!;
+    } catch (error) {
+      const code = error instanceof BadRequestException
+        ? (error.getResponse() as { code?: string } | undefined)?.code
+        : undefined;
+      if (code !== 'IDEMPOTENCY_KEY_INVALID') throw error;
+      throw new BadRequestException({
+        code: 'IDEMPOTENCY_KEY_INVALID',
+        message:
+          'معرّف الطلب لازم يكون من ١٦ لـ١٢٨ حرفًا، وبحروف وأرقام ونقطة ونقطتين وشرطة وشرطة سفلية بس. مفيش مستند اتسجل. ' +
+          '/ idempotencyKey must contain 16-128 safe characters; nothing was saved.',
+        params: { minLength: 16, maxLength: 128 },
+      });
+    }
+  }
+
   async create(
     companyId: string,
     branchId: string | null,
@@ -397,9 +425,7 @@ export class StockDocumentsService {
     const targetBranch = dto.branchId ?? dto.toBranchId ?? branchId;
     if (!targetBranch) throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
     const idempotencyKey = String(options.idempotencyKey ?? dto.idempotencyKey ?? '').trim() || null;
-    const identity = idempotencyKey
-      ? orderCreationIdentity({ ...dto, idempotencyKey } as unknown as Record<string, unknown>)
-      : null;
+    const identity = idempotencyKey ? this.identityOf(dto, idempotencyKey) : null;
     const voucherKind = dto.voucherKind === undefined ? null : String(dto.voucherKind).toUpperCase();
     if (voucherKind !== null && !['RECEIPT', 'ISSUE'].includes(voucherKind)) throw new BadRequestException({ code: 'STOCKVOUCHER_KIND_UNKNOWN', message: 'Unknown stock voucher kind' });
     // A storekeeper without the cost permission may still receive goods by

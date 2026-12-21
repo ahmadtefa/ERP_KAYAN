@@ -1497,7 +1497,11 @@ model StockDocument {
   /// document. The unique index on (companyId, idempotencyKey) is the guard:
   /// a retry finds the first document instead of adding another. The older
   /// StockDocumentCreationRequest table stays for legacy voucher clients.
-  idempotencyKey String? @db.VarChar(120)
+  /// The key the creating request carried. The order-creation identity contract
+  /// allows 16-128 characters and the creation-request table beside this one
+  /// already stores 128; this column was 120, so a key of 121-128 passed every
+  /// check and then failed at the row with "value too long".
+  idempotencyKey String? @db.VarChar(128)
 
   /// Optional attachment carried with a write-off (the photo of the damaged
   /// goods, the disposal certificate).
