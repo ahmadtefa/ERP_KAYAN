@@ -1304,10 +1304,15 @@ try {
 
     if ($RequireCombinedProof) {
       if (-not $licence.activated) { throw 'The combined proof needs an activated disposable installation.' }
+      # The installation may hold a second company by now, and then a sign-in
+      # has to name the company; the round takes the first one's code from here.
+      $proofCompanyCode = ''
+      try { $proofCompanyCode = "$((Invoke-RestMethod "$api/company/profile" -Headers $headers -TimeoutSec 30).code)" } catch { }
       $proofEnv = @{
         KAYAN_API_BASE = $api
         KAYAN_USERNAME = 'admin'
         KAYAN_PASSWORD = 'Shop@12345'
+        KAYAN_COMPANY_CODE = $proofCompanyCode
         KAYAN_DISPOSABLE_INSTALLED_PROOF = '1'
         KAYAN_PROOF_KEY_HOME = (Resolve-Path -LiteralPath $LicenceKeysDir).Path
         KAYAN_PROOF_LICENCE = $licence.licenceId

@@ -98,6 +98,9 @@ async function main() {
   const me = await call('GET', '/auth/me', { token });
   const companyId = me?.user?.companyId;
   if (!companyId) throw new Error('the signed-in administrator has no company');
+  // A warehouse belongs to a branch, and the program asks which one.
+  const branchId = me?.user?.branchId;
+  if (!branchId) throw new Error('the signed-in administrator has no branch, so no outlet store can be opened');
   record('signed in', `${username} in company ${companyId.slice(0, 8)}…`);
 
   const plugins = rowsOf(await call('GET', '/plugins', { token }));
@@ -178,7 +181,9 @@ async function main() {
   // the outlet's own report is built from.
   const outletWarehouse = await call('POST', '/inventory/warehouses', {
     token,
-    body: { code: `OUT-${stamp}`, nameEn: 'Outlet store', nameAr: 'مخزن المنفذ' },
+    // The outlet sits in the plant's own branch, so a transfer between the two
+    // shelves is an ordinary move and not a cross-branch one.
+    body: { code: `OUT-${stamp}`, nameEn: 'Outlet store', nameAr: 'مخزن المنفذ', branchId: plant.branchId ?? branchId },
   });
 
   const customer = await call('POST', '/parties/customers', {
