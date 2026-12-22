@@ -31,7 +31,12 @@ const _liveApi = String.fromEnvironment('KAYAN_LIVE_API');
 const _shotDir = String.fromEnvironment('KAYAN_SHOT_DIR');
 const _username = String.fromEnvironment('KAYAN_LOGIN_USER', defaultValue: 'admin');
 const _password = String.fromEnvironment('KAYAN_LOGIN_PASSWORD', defaultValue: 'Shop@12345');
-const _route = String.fromEnvironment('KAYAN_AGRI_SETTINGS_ROUTE', defaultValue: '/addons/agriculture/settings');
+/// The two screens a farm reads before it changes anything: the settings
+/// themselves, and the accounts a cycle's cost is posted to.
+const _screens = <({String name, String route})>[
+  (name: '01-agriculture-settings', route: '/addons/agriculture/settings'),
+  (name: '02-agriculture-settings-accounts', route: '/addons/agriculture/settings-accounts'),
+];
 
 const _width = 1366.0;
 const _height = 768.0;
@@ -59,7 +64,7 @@ Future<Size> _capture(WidgetTester tester, String path) async {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('the agriculture settings screen is photographed', (tester) async {
+  testWidgets('the agriculture settings and its posting accounts are photographed', (tester) async {
     if (_liveApi.isEmpty || _shotDir.isEmpty) {
       // ignore: avoid_print
       print('skipped: KAYAN_LIVE_API / KAYAN_SHOT_DIR were not given, so there is no program to photograph');
@@ -105,20 +110,23 @@ void main() {
 
     expect(find.byType(Scaffold).evaluate().isNotEmpty, isTrue, reason: 'the program must be running');
 
-    final context = tester.element(find.byType(Scaffold).first);
-    GoRouter.of(context).go(_route);
-    final opened = await _until(tester, () => find.byType(PluginScreenPage).evaluate().isNotEmpty, seconds: 45);
-    expect(opened, isTrue, reason: 'the agriculture settings screen must open');
-    // The screen fetches its row after it is built; the frame is read after the
-    // program has had the time a person gives it to fill it in.
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle(const Duration(seconds: 2));
+    for (final screen in _screens) {
+      final context = tester.element(find.byType(Scaffold).first);
+      GoRouter.of(context).go(screen.route);
+      final opened = await _until(tester, () => find.byType(PluginScreenPage).evaluate().isNotEmpty, seconds: 45);
+      expect(opened, isTrue, reason: 'the screen ${screen.name} must open');
+      // The screen fetches its rows after it is built; the frame is read after
+      // the program has had the time a person gives it to fill it in.
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle(const Duration(seconds: 2));
 
-    final path = '$_shotDir/01-agriculture-settings.png';
-    final size = await _capture(tester, path);
-    expect(File(path).existsSync(), isTrue, reason: 'the picture must be written');
-    expect(File(path).lengthSync() > 20000, isTrue, reason: 'a picture of a filled screen is not a blank file');
-    // ignore: avoid_print
-    print('SHOT agriculture-settings: $path at ${size.width.toInt()}x${size.height.toInt()}');
+      final path = '$_shotDir/${screen.name}.png';
+      final size = await _capture(tester, path);
+      expect(File(path).existsSync(), isTrue, reason: 'the picture ${screen.name} must be written');
+      expect(File(path).lengthSync() > 20000, isTrue,
+          reason: 'a picture of a filled screen is not a blank file: ${screen.name}');
+      // ignore: avoid_print
+      print('SHOT ${screen.name}: $path at ${size.width.toInt()}x${size.height.toInt()}');
+    }
   });
 }

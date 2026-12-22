@@ -962,6 +962,62 @@ module.exports = {
           permission: 'plugin.agriculture.lands.read',
           handler: async ({ db, companyId }) => {
             const rows = await db.rows(SETTINGS_SQL, [companyOf(companyId)]);
+            const current = rows[0] ?? null;
+            const value = (key, fallback) => (current ? current[key] : fallback);
+            return {
+              items: [
+                {
+                  setting: 'وحدة المساحة في التقارير',
+                  value: value('areaUnit', 'فدان'),
+                  note: 'المساحة والإنتاجية وتكلفة الوحدة المساحية بتتعرض بالوحدة دي.',
+                },
+                {
+                  setting: 'المخزن الافتراضي لصرف المستلزمات',
+                  value: value('defaultWarehouse', '') || 'بدون - مخزن الفرع',
+                  note: 'المخزن اللي المستلزمات بتصرف منه لما الفورم ما يحددش مخزن.',
+                },
+                {
+                  setting: 'تقييد تكلفة الدورة في اليومية',
+                  value: value('harvestAtCostLabel', 'مقفول'),
+                  note: 'لما يتفعّل، تكلفة الدورة بتتحمل على قيمة المخزون بقيد يومية وقت الحصاد.',
+                },
+                {
+                  setting: 'توزيع إيجار الأرض',
+                  value: value('rentMethodLabel', 'بالأيام والمساحة'),
+                  note: 'إيجار الأرض بيتوزع على دورات فترته بالأيام والمساحة، أو بالتساوي.',
+                },
+                {
+                  setting: 'مصاريف عامة شهرية',
+                  value: value('overheadMonthly', '0.0000'),
+                  note: 'مبلغ شهري بيتوزع على الدورات بعدد شهور كل دورة. صفر = مفيش.',
+                },
+                {
+                  setting: 'نسبة مصاريف عامة من تكلفة الدورة',
+                  value: `${value('overheadPercent', '0.0000')}%`,
+                  note: 'نسبة من تكلفة الدورة نفسها بتتضاف عليها. صفر = مفيش.',
+                },
+                {
+                  setting: 'فترة التقارير الافتراضية',
+                  value: value('reportPeriodLabel', 'كل الفترات'),
+                  note: 'الفترة اللي تقارير الدورات والمواسم بتفتح عليها.',
+                },
+                {
+                  setting: 'تنبيه قبل الحصاد',
+                  value: Number(value('harvestAlertDays', 0)) > 0 ? `${value('harvestAlertDays', 0)} يوم` : 'مقفول',
+                  note: 'الدورات اللي موعد حصادها المتوقع جاي في المدة دي بتظهر في «حصاد مستحق قريب».',
+                },
+              ],
+            };
+          },
+        },
+        {
+          // The posting accounts, apart from the settings table: five more columns
+          // on the same screen would push it off a laptop.
+          method: 'GET',
+          path: 'settings/accounts',
+          permission: 'plugin.agriculture.lands.read',
+          handler: async ({ db, companyId }) => {
+            const rows = await db.rows(SETTINGS_SQL, [companyOf(companyId)]);
             const settings = rows[0] ?? {
               harvestAtCost: false,
               harvestAtCostLabel: 'مقفول',
@@ -980,7 +1036,15 @@ module.exports = {
               seedsAccount: '',
               otherAccount: '',
             };
-            return { items: [settings] };
+            return {
+              items: [
+                { account: 'حساب العمالة', code: settings.laborAccount || 'غير محدد' },
+                { account: 'حساب المياه', code: settings.waterAccount || 'غير محدد' },
+                { account: 'حساب المعدات', code: settings.equipmentAccount || 'غير محدد' },
+                { account: 'حساب التقاوي والأسمدة', code: settings.seedsAccount || 'غير محدد' },
+                { account: 'حساب مصروفات أخرى', code: settings.otherAccount || 'غير محدد' },
+              ],
+            };
           },
         },
         {

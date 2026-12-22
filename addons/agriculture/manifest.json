@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -729,39 +729,22 @@
       "endpoint": "settings",
       "permission": "plugin.agriculture.lands.read",
       "columns": [
-        {
-          "key": "harvestAtCostLabel",
-          "labelAr": "تقييم الحصاد بتكلفة الدورة"
-        },
-        {
-          "key": "laborAccount",
-          "labelAr": "حساب العمالة"
-        },
-        {
-          "key": "waterAccount",
-          "labelAr": "حساب المياه"
-        },
-        {
-          "key": "equipmentAccount",
-          "labelAr": "حساب المعدات"
-        },
-        {
-          "key": "seedsAccount",
-          "labelAr": "حساب التقاوي"
-        },
-        {
-          "key": "otherAccount",
-          "labelAr": "حساب أخرى"
-        },
-        { "key": "areaUnit", "labelAr": "وحدة المساحة في التقارير" },
-        { "key": "defaultWarehouse", "labelAr": "المخزن الافتراضي للمستلزمات" },
-        { "key": "rentMethodLabel", "labelAr": "توزيع إيجار الأرض" },
-        { "key": "overheadMonthly", "labelAr": "مصاريف عامة شهرية", "type": "money" },
-        { "key": "overheadPercent", "labelAr": "نسبة مصاريف عامة من تكلفة الدورة", "type": "number" },
-        { "key": "reportPeriodLabel", "labelAr": "فترة التقارير" },
-        { "key": "harvestAlertDays", "labelAr": "تنبيه قبل الحصاد (أيام)", "type": "number" }
+        { "key": "setting", "labelAr": "الإعداد" },
+        { "key": "value", "labelAr": "القيمة" },
+        { "key": "note", "labelAr": "بيغيّر إيه" }
       ],
       "actions": ["settings-save"]
+    },
+    {
+      "id": "settings-accounts",
+      "titleAr": "حسابات ترحيل تكلفة الدورة",
+      "type": "list",
+      "endpoint": "settings/accounts",
+      "permission": "plugin.agriculture.lands.read",
+      "columns": [
+        { "key": "account", "labelAr": "الحساب" },
+        { "key": "code", "labelAr": "كود الحساب" }
+      ]
     },
     {
       "id": "settings-save",

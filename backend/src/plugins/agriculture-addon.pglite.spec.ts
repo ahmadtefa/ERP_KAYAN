@@ -272,6 +272,7 @@ describe('the agriculture add-on on a real database', () => {
       'harvest-alerts',
       'report-seasons',
       'settings',
+      'settings-accounts',
       'settings-save',
     ]);
   });
@@ -399,8 +400,8 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('keeps harvest valuation off until the farm asks for it, and refuses a code that is not an account', async () => {
-    const listed = (await call('settings', {}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
-    expect(listed.items[0]).toMatchObject({ harvestAtCost: false, harvestAtCostLabel: 'مقفول' });
+    const listed = (await call('settings', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(listed.items.find((row) => row.setting === 'تقييد تكلفة الدورة في اليومية')!.value).toBe('مقفول');
 
     await expect(call('settings', { harvestAtCost: true, laborAccount: 'عمالة' })).rejects.toThrow(
       /لازم يكون أرقام دليل الحسابات/,
@@ -976,17 +977,40 @@ describe('the agriculture add-on on a real database', () => {
     });
   });
 
-  it('ships every setting at the value the add-on already behaved with', async () => {
-    const settings = (await call('settings', {}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
-    expect(settings.items[0]).toMatchObject({
-      areaUnit: 'فدان',
-      defaultWarehouse: '',
-      rentMethod: 'AREA_DAYS',
-      overheadMonthly: '0.0000',
-      overheadPercent: '0.0000',
-      reportPeriod: 'ALL',
-      harvestAlertDays: 0,
-    });
+  it('shows every setting on a narrow table, at the value the add-on already behaved with', async () => {
+    const screen = addon.manifest.screens.find((entry) => entry.id === 'settings')!;
+    // Three columns, so a laptop screen shows the whole thing without a sideways
+    // scroll; the posting accounts live on their own screen.
+    expect(screen.columns!.map((column) => column.key)).toEqual(['setting', 'value', 'note']);
+
+    const settings = (await call('settings', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(settings.items.map((row) => row.setting)).toEqual([
+      'وحدة المساحة في التقارير',
+      'المخزن الافتراضي لصرف المستلزمات',
+      'تقييد تكلفة الدورة في اليومية',
+      'توزيع إيجار الأرض',
+      'مصاريف عامة شهرية',
+      'نسبة مصاريف عامة من تكلفة الدورة',
+      'فترة التقارير الافتراضية',
+      'تنبيه قبل الحصاد',
+    ]);
+    expect(settings.items.map((row) => row.value)).toEqual([
+      'فدان',
+      'بدون - مخزن الفرع',
+      'مقفول',
+      'بالأيام والمساحة',
+      '0.0000',
+      '0.0000%',
+      'كل الفترات',
+      'مقفول',
+    ]);
+    expect(settings.items.every((row) => row.note.length > 0)).toBe(true);
+
+    const accountsScreen = addon.manifest.screens.find((entry) => entry.id === 'settings-accounts')!;
+    expect(accountsScreen.columns!.map((column) => column.key)).toEqual(['account', 'code']);
+    const accounts = (await call('settings/accounts', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(accounts.items).toHaveLength(5);
+    expect(accounts.items.every((row) => row.code.length > 0)).toBe(true);
   });
 
   it('reports area and yield in hectares when the farm asks for hectares', async () => {
@@ -1182,17 +1206,17 @@ describe('the agriculture add-on on a real database', () => {
     await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '2000' }, COMPANY_B);
     await call('cycles/harvests', { cycleNumber: cycle.item.number, quantity: '600' }, COMPANY_B);
 
-    const settings = (await call('settings', {}, COMPANY_B, 'GET')) as { items: Record<string, unknown>[] };
-    expect(settings.items[0]).toMatchObject({
-      harvestAtCost: false,
-      areaUnit: 'فدان',
-      defaultWarehouse: '',
-      rentMethod: 'AREA_DAYS',
-      overheadMonthly: '0.0000',
-      overheadPercent: '0.0000',
-      reportPeriod: 'ALL',
-      harvestAlertDays: 0,
-    });
+    const settings = (await call('settings', {}, COMPANY_B, 'GET')) as { items: Record<string, string>[] };
+    expect(settings.items.map((row) => row.value)).toEqual([
+      'فدان',
+      'بدون - مخزن الفرع',
+      'مقفول',
+      'بالأيام والمساحة',
+      '0.0000',
+      '0.0000%',
+      'كل الفترات',
+      'مقفول',
+    ]);
 
     // The same figures 1.4.1 gave: 4 feddans, 600 harvested, 2,000 spent.
     const report = (await call('reports/cycles', {}, COMPANY_B, 'GET')) as { items: Record<string, string>[] };
