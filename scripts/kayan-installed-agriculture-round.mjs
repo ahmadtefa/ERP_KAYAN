@@ -260,11 +260,15 @@ async function main() {
   const seasonYear = `${plantedOn.slice(0, 4)}`;
   const wheatRow = seasons.find((row) => `${row.cropName}` === 'قمح' && `${row.season}` === seasonYear);
   if (!wheatRow) throw new Error('the season report is missing this season’s wheat');
-  expect('the season’s planted area', money(wheatRow.areaFeddan), '5.0000');
+  // 1.4.2 renamed the per-area columns to say "per unit" and added the unit
+  // beside them, because the farm can ask for hectares: this company never
+  // opened the settings, so its unit is the feddan it has always been.
+  expect('the season’s unit is the feddan', `${wheatRow.areaUnitLabel}`, 'فدان');
+  expect('the season’s planted area', money(wheatRow.area), '5.0000');
   expect('the season’s harvested quantity', money(wheatRow.harvestedQty), '500.0000');
-  expect('the season’s yield per feddan', money(wheatRow.yieldPerFeddan), '100.0000');
+  expect('the season’s yield per unit', money(wheatRow.yieldPerUnit), '100.0000');
   expect('the season’s total cost', money(wheatRow.totalCost), '6000.0000');
-  expect('the season’s cost per feddan', money(wheatRow.costPerFeddan), '1200.0000');
+  expect('the season’s cost per unit', money(wheatRow.costPerUnit), '1200.0000');
   expect('the crop’s own sale price values the harvest', money(wheatRow.salePrice), '18.0000');
   expect('the season’s revenue at that price', money(wheatRow.revenue), '9000.0000');
   expect('the season’s profit', money(wheatRow.profit), '3000.0000');
