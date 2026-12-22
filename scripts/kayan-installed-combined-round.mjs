@@ -53,7 +53,13 @@ function key(prefix, ...args) {
 
 let stage = 'sign-in';
 try {
-  const login = await call('POST', '/auth/login', undefined, { username, password });
+  // The installation can already hold a second company by the time this round runs
+  // (the installed proof creates one before it gets here), and then a sign-in has to
+  // name the company. The caller passes it when it knows it.
+  const companyCodeForLogin = (process.env.KAYAN_COMPANY_CODE ?? '').trim();
+  const login = await call('POST', '/auth/login', undefined, {
+    username, password, ...(companyCodeForLogin ? { companyCode: companyCodeForLogin } : {}),
+  });
   const a = login.accessToken;
   const get = (path) => call('GET', path, a);
   // One day for every document this proof writes and every window it reads:
