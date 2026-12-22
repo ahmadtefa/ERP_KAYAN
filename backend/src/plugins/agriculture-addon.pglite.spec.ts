@@ -540,11 +540,11 @@ describe('the agriculture add-on on a real database', () => {
     expect(partRow).toMatchObject({ plantedArea: '3.5000', plantedAreaUnit: 'هكتار', yieldPerFeddan: '0.0000', costPerFeddan: '0.0000' });
   });
 
-  it('starts a company with five labour types and lets the farm add its own', async () => {
+  it('starts a company with the four labour types and lets the farm add its own', async () => {
     const seeded = (await call('labor-kinds', {}, COMPANY_A, 'GET')) as {
       items: { nameAr: string; sortOrder: number; isActiveLabel: string }[];
     };
-    expect(seeded.items.map((kind) => kind.nameAr)).toEqual(['زراعة', 'حصاد', 'ري', 'نقل', 'أخرى']);
+    expect(seeded.items.map((kind) => kind.nameAr)).toEqual(['زراعة', 'عزيق', 'حصاد', 'أخرى']);
     expect(seeded.items.every((kind) => kind.isActiveLabel === 'مفعّل')).toBe(true);
 
     const added = (await call('labor-kinds', { nameAr: 'تسميد يدوي', sortOrder: '15' })) as {
@@ -588,6 +588,50 @@ describe('the agriculture add-on on a real database', () => {
         amount: '50',
       }),
     ).rejects.toThrow(/مفيش نوع عمالة اسمه/);
+  });
+
+  it('offers the four labour types as a dropdown on the expense form', () => {
+    const form = addon.manifest.screens.find((screen) => screen.id === 'add-expense')!;
+    const field = form.fields!.find((entry) => entry.key === 'laborKind')!;
+    expect(field.type).toBe('select');
+    expect(field.options!.map((option) => option.value)).toEqual(['زراعة', 'عزيق', 'حصاد', 'أخرى']);
+    expect(field.options!.map((option) => option.labelAr)).toEqual(['زراعة', 'عزيق', 'حصاد', 'أخرى']);
+  });
+
+  it('keeps a labour expense recorded under an older type readable, and reports it as it is', async () => {
+    const cycle = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: COTTON,
+      plantedOn: '2027-07-03',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+
+    // A type the four no longer offer, recorded the way the add-on wrote it
+    // before this version: the expense stays exactly as it was.
+    await query.run(
+      `INSERT INTO cycle_expenses_all (company_id, cycle_id, kind, labor_kind, description, amount, expense_date)
+       SELECT $1::uuid, id, 'LABOR', 'ري', 'عمالة ري قديمة', 300, '2027-07-04' FROM cycles_all WHERE number = $2`,
+      [COMPANY_A, number],
+    );
+
+    const expenses = (await call('cycles/expenses', {}, COMPANY_A, 'GET')) as {
+      items: { cycleNumber: string; kind: string; laborKind: string }[];
+    };
+    expect(expenses.items.find((row) => row.cycleNumber === number)).toMatchObject({
+      kind: 'LABOR',
+      laborKind: 'ري',
+    });
+
+    const labour = (await call('reports/labor', {}, COMPANY_A, 'GET')) as {
+      items: { cycleNumber: string; laborKind: string; amount: string }[];
+    };
+    expect(labour.items.find((row) => row.cycleNumber === number)).toMatchObject({
+      laborKind: 'ري',
+      amount: '300.0000',
+    });
+
+    const report = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(report.items.find((row) => row.number === number)).toMatchObject({ laborCost: '300.0000' });
   });
 
   it('names the labour type on the expense and in the labour report, and leaves other kinds alone', async () => {

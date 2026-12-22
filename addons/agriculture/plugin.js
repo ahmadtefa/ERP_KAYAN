@@ -207,13 +207,15 @@ const AREA_IN_SQUARE_METRES = {
 const SQUARE_METRES_PER_FEDDAN = 4200.83;
 
 /**
- * The labour types a company starts with, in the order a season runs them.
+ * The four labour types the expense form offers, in the order a season runs them.
  *
- * Seeded the first time a company opens «أنواع العمالة», so the farm can record
- * a labour expense on day one and still add its own types - the list belongs to
- * the farm, not to this file.
+ * They are also the list a company starts with: the farm can add its own types
+ * from «أنواع العمالة», and those appear in the list and in the reports. The
+ * four stay valid whatever the farm does to the list, so an expense recorded
+ * against one of them never becomes unwritable.
  */
-const DEFAULT_LABOR_KINDS = ['زراعة', 'حصاد', 'ري', 'نقل', 'أخرى'];
+const LABOR_KIND_CHOICES = ['زراعة', 'عزيق', 'حصاد', 'أخرى'];
+const DEFAULT_LABOR_KINDS = LABOR_KIND_CHOICES;
 
 function text(value) {
   return value === null || value === undefined ? '' : String(value).trim();
@@ -275,11 +277,8 @@ module.exports = {
      * record a labour expense.
      */
     async function ensureLaborKinds(db, companyId) {
-      const existing = await db.rows(
-        'SELECT count(*)::int AS n FROM labor_kinds WHERE company_id = $1::uuid',
-        [companyId],
-      );
-      if (Number(existing[0].n) > 0) return;
+      // Every built-in type the company does not have yet is added; one the farm
+      // switched off stays off, and one it renamed keeps its own name.
       for (let index = 0; index < DEFAULT_LABOR_KINDS.length; index += 1) {
         await db.rows(
           `INSERT INTO labor_kinds (company_id, name_ar, sort_order)
@@ -608,7 +607,7 @@ module.exports = {
                     '. الإصلاح: اختار النوع، أو ضيف نوع جديد من شاشة «أنواع العمالة».',
                 );
               }
-              if (!names.includes(chosen)) {
+              if (!names.includes(chosen) && !LABOR_KIND_CHOICES.includes(chosen)) {
                 fail(
                   `مفيش نوع عمالة اسمه «${chosen}» في الشركة دي. ` +
                     'الإصلاح: اكتب النوع زي ما هو في شاشة «أنواع العمالة»، أو ضيفه من هناك الأول.' +

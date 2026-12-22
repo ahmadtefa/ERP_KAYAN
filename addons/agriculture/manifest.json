@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -310,8 +310,14 @@
         },
         {
           "key": "laborKind",
-          "labelAr": "نوع العمالة (اكتبه زي ما هو في «أنواع العمالة»، ومطلوب لما النوع «عمالة»)",
-          "type": "text"
+          "labelAr": "نوع العمالة (مطلوب لما النوع «عمالة»)",
+          "type": "select",
+          "options": [
+            { "value": "زراعة", "labelAr": "زراعة" },
+            { "value": "عزيق", "labelAr": "عزيق" },
+            { "value": "حصاد", "labelAr": "حصاد" },
+            { "value": "أخرى", "labelAr": "أخرى" }
+          ]
         },
         {
           "key": "description",
