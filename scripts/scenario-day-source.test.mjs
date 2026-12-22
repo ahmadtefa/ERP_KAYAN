@@ -68,6 +68,7 @@ const ASKS_THE_PROGRAM = [
   'scenario-accounting.mjs',
   'scenario-returns.mjs',
   'scenario-warehouses-orders.mjs',
+  'scenario-statement-export.mjs',
 ];
 
 test('a scenario that runs against a running program takes the company day from it', () => {
