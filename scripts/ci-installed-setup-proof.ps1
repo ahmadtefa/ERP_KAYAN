@@ -1098,6 +1098,31 @@ try {
               if ($agriReLogin.accessToken) { $token = $agriReLogin.accessToken; $headers = @{ authorization = "Bearer $token" } }
             } catch { }
             RecordAddon 'the proof signs in again after the agriculture round restored the archive' ([bool]$agriReLogin.accessToken) $(if ($agriReLogin.accessToken) { 'signed in again with the company code' } else { 'the sign-in after the restore answered nothing' })
+
+            # ── The settings screen, photographed from the running program ────
+            # A farm that has just switched the add-on on opens this screen to
+            # see where it stands. It is photographed at 1366x768, the size a
+            # laptop shows it, by opening it on the program's own router and
+            # reading the painted frame back - so the picture is what the
+            # installed program draws, not a reconstruction.
+            $agriShotDir = Join-Path $out 'agriculture-shots'
+            New-Item -ItemType Directory -Force -Path $agriShotDir | Out-Null
+            $agriShotsExit = 1
+            $agriShotsOutput = ''
+            try {
+              $agriShotsOutput = (& flutter test integration_test/agriculture_settings_screens_test.dart -d windows `
+                --dart-define=KAYAN_LIVE_API=$api `
+                --dart-define=KAYAN_SHOT_DIR=$agriShotDir `
+                --dart-define=KAYAN_LOGIN_USER=admin `
+                --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+              $agriShotsExit = $LASTEXITCODE
+            } catch {
+              $agriShotsOutput = $_.Exception.Message
+            }
+            Write-Host $agriShotsOutput
+            $addonProof['agricultureShots'] = $agriShotsOutput
+            $agriShotLines = (($agriShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+            RecordAddon 'the agriculture settings screen is photographed at 1366x768' ($agriShotsExit -eq 0) $agriShotLines
           }
           $agriOff = AddonCall 'Post' "$api/plugins/agriculture/deactivate" @{ companyId = $companyId }
           RecordAddon 'the agriculture add-on is switched off again after the round, keeping its data' ([bool]$agriOff.ok) "deactivate answered $($agriOff.ok)"
