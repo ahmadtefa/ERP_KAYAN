@@ -97,7 +97,13 @@ function adapter(db: PGlite) {
 describe('the agriculture add-on on a real database', () => {
   let db: PGlite;
   let query: ReturnType<typeof adapter>;
-  let stockCalls: { reason: string; reclass?: string; lines: { itemId: string; quantity: string; unitCost?: string }[] }[];
+  let stockCalls: {
+    reason: string;
+    reclass?: string;
+    warehouseId?: string;
+    idempotencyKey?: string;
+    lines: { itemId: string; quantity: string; unitCost?: string }[];
+  }[];
   let journalCalls: { description?: string; lines: { accountRole?: string; accountCode?: string; debit?: string; credit?: string }[] }[];
   let refuseStock: boolean;
   let refuseJournal: boolean;
@@ -150,6 +156,8 @@ describe('the agriculture add-on on a real database', () => {
     adjustStock: async (request: {
       reason: string;
       reclass?: string;
+      warehouseId?: string;
+      idempotencyKey?: string;
       lines: { itemId: string; quantity: string; unitCost?: string }[];
     }) => {
       stockCalls.push(request);
@@ -260,6 +268,8 @@ describe('the agriculture add-on on a real database', () => {
       'recalc-rent',
       'report-cycles',
       'report-labor',
+      'apply-overhead',
+      'harvest-alerts',
       'report-seasons',
       'settings',
       'settings-save',
@@ -537,7 +547,13 @@ describe('the agriculture add-on on a real database', () => {
     const partRow = report.items.find((row) => row.number === part.item.number)!;
     // 3.5 hectares is 8.3333 feddans; with no expenses and no harvest yet the two
     // per-feddan figures are zero, not blank, because the area is known.
-    expect(partRow).toMatchObject({ plantedArea: '3.5000', plantedAreaUnit: 'هكتار', yieldPerFeddan: '0.0000', costPerFeddan: '0.0000' });
+    expect(partRow).toMatchObject({
+      plantedArea: '3.5000',
+      plantedAreaUnit: 'هكتار',
+      areaUnitLabel: 'فدان',
+      yieldPerUnit: '0.0000',
+      costPerUnit: '0.0000',
+    });
   });
 
   it('starts a company with the four labour types and lets the farm add its own', async () => {
@@ -960,6 +976,241 @@ describe('the agriculture add-on on a real database', () => {
     });
   });
 
+  it('ships every setting at the value the add-on already behaved with', async () => {
+    const settings = (await call('settings', {}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
+    expect(settings.items[0]).toMatchObject({
+      areaUnit: 'فدان',
+      defaultWarehouse: '',
+      rentMethod: 'AREA_DAYS',
+      overheadMonthly: '0.0000',
+      overheadPercent: '0.0000',
+      reportPeriod: 'ALL',
+      harvestAlertDays: 0,
+    });
+  });
+
+  it('reports area and yield in hectares when the farm asks for hectares', async () => {
+    const cycle = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: WHEAT,
+      plantedOn: '2026-01-05',
+      plantedArea: '4',
+      plantedAreaUnit: 'فدان',
+    })) as { item: { number: string } };
+    await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '4000' });
+    await call('cycles/harvests', { cycleNumber: cycle.item.number, quantity: '800', harvestDate: '2026-05-05' });
+
+    const feddan = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    const asFeddan = feddan.items.find((row) => row.number === cycle.item.number)!;
+    expect(asFeddan).toMatchObject({ areaUnitLabel: 'فدان', yieldPerUnit: '200.0000', costPerUnit: '1000.0000' });
+
+    await call('settings', { areaUnit: 'هكتار' });
+    const hectare = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    const asHectare = hectare.items.find((row) => row.number === cycle.item.number)!;
+    // 4 feddans is 1.6803 hectares: the same crop, counted in the unit asked for.
+    const hectares = (4 * 4200.83) / 10000;
+    expect(asHectare).toMatchObject({ areaUnitLabel: 'هكتار' });
+    expect(asHectare.yieldPerUnit).toBe((800 / hectares).toFixed(4));
+    expect(asHectare.costPerUnit).toBe((4000 / hectares).toFixed(4));
+  });
+
+  it('takes supplies from the default warehouse when the form names none', async () => {
+    await call('settings', { defaultWarehouse: 'WH-1' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: COTTON,
+      plantedOn: '2027-09-01',
+    })) as { item: { number: string } };
+    await call('cycles/supplies', { cycleNumber: cycle.item.number, itemId: FERTILIZER, quantity: '2' });
+    expect(stockCalls[0].warehouseId).toBe('77777777-7777-4777-8777-777777777777');
+  });
+
+  it('splits the rent equally between the cycles when the farm chooses that', async () => {
+    await call('settings', { rentMethod: 'EQUAL' });
+    await call('lands', { nameAr: 'أرض إيجار متساوي', area: '10', areaUnit: 'فدان' });
+    const first = (await call('cycles', {
+      landName: 'أرض إيجار متساوي',
+      cropItemId: WHEAT,
+      plantedOn: '2026-01-01',
+      expectedHarvestOn: '2026-06-30',
+      plantedArea: '2',
+      plantedAreaUnit: 'فدان',
+    })) as { item: { number: string } };
+    const second = (await call('cycles', {
+      landName: 'أرض إيجار متساوي',
+      cropItemId: COTTON,
+      plantedOn: '2026-07-01',
+      expectedHarvestOn: '2026-12-31',
+      plantedArea: '8',
+      plantedAreaUnit: 'فدان',
+    })) as { item: { number: string } };
+
+    await call('lands/rents', {
+      landName: 'أرض إيجار متساوي',
+      amount: '12000',
+      periodFrom: '2026-01-01',
+      periodTo: '2026-12-31',
+    });
+
+    const rows = (await query.rows(
+      'SELECT number, total_cost::text AS cost FROM cycles WHERE number IN ($1, $2) ORDER BY number',
+      [first.item.number, second.item.number],
+    )) as { number: string; cost: string }[];
+    // Six thousand each, though one planted a fifth of the land: that is what
+    // "equal between the cycles" means, and it is the farm's choice.
+    expect(rows).toEqual([
+      { number: first.item.number, cost: '6000.0000' },
+      { number: second.item.number, cost: '6000.0000' },
+    ]);
+  });
+
+  it('carries the general expenses onto the cycles, once, however often it is run', async () => {
+    await call('settings', { overheadMonthly: '300', overheadPercent: '10' });
+    await call('lands', { nameAr: 'أرض المصاريف العامة', area: '5', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض المصاريف العامة',
+      cropItemId: WHEAT,
+      plantedOn: '2026-01-01',
+      expectedHarvestOn: '2026-03-31',
+    })) as { item: { number: string } };
+    await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '1000' });
+
+    const applied = (await call('overhead/apply', { confirm: true })) as { item: Record<string, string> };
+    expect(Number(applied.item.cycles)).toBeGreaterThan(0);
+
+    const line = (await query.rows(
+      `SELECT amount::text AS amount FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id
+        WHERE c.number = $1 AND e.overhead`,
+      [cycle.item.number],
+    )) as { amount: string }[];
+    // 90 days is three months: 300 x 3 + 10% of the 1,000 the cycle spent.
+    expect(line[0].amount).toBe('1000.0000');
+
+    await call('overhead/apply', { confirm: true });
+    const again = (await query.rows(
+      `SELECT count(*)::int AS n FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id
+        WHERE c.number = $1 AND e.overhead`,
+      [cycle.item.number],
+    )) as { n: number }[];
+    expect(again[0].n).toBe(1);
+  });
+
+  it('shows only the period the farm chose, and everything when it chose nothing', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const thisMonth = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: COTTON,
+      plantedOn: today,
+    })) as { item: { number: string } };
+
+    await call('settings', { reportPeriod: 'ALL' });
+    const all = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(all.items.some((row) => row.number === thisMonth.item.number)).toBe(true);
+    expect(all.items.length).toBeGreaterThan(1);
+
+    await call('settings', { reportPeriod: 'MONTH' });
+    const month = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(month.items.map((row) => row.number)).toContain(thisMonth.item.number);
+    expect(month.items.every((row) => row.plantedOn.slice(0, 7) === today.slice(0, 7))).toBe(true);
+  });
+
+  it('lists the harvests coming up within the days the farm asked to be warned', async () => {
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const cycle = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: WHEAT,
+      plantedOn: '2026-02-01',
+      expectedHarvestOn: soon,
+    })) as { item: { number: string } };
+
+    await call('settings', { harvestAlertDays: 0 });
+    const none = (await call('alerts/harvest', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(none.items.some((row) => row.cycleNumber === cycle.item.number)).toBe(false);
+
+    await call('settings', { harvestAlertDays: 7 });
+    const alerted = (await call('alerts/harvest', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    const mine = alerted.items.find((row) => row.cycleNumber === cycle.item.number)!;
+    expect(mine).toMatchObject({ cropName: 'قمح', expectedHarvestOn: soon });
+    expect(Number(mine.daysLeft)).toBe(3);
+  });
+
+  it('keeps every idempotency key it sends inside the program\'s 128 characters', async () => {
+    const cycle = (await call('cycles', {
+      landName: 'أرض المروة الشرقية',
+      cropItemId: WHEAT,
+      plantedOn: '2026-03-01',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+
+    // The longest realistic figures: a full uuid, a nine-digit quantity with four
+    // decimals, and a ten-character date.
+    await call('cycles/supplies', {
+      cycleNumber: number,
+      itemId: FERTILIZER,
+      quantity: '123456789.1234',
+      movedOn: '2026-03-02',
+    });
+    await call('cycles/supplies/returns', {
+      cycleNumber: number,
+      itemId: FERTILIZER,
+      quantity: '12345678.4321',
+      movedOn: '2026-03-03',
+    });
+    await call('cycles/harvests', { cycleNumber: number, quantity: '98765432.1098', harvestDate: '2026-06-01' });
+
+    const keys = stockCalls.map((call) => call.idempotencyKey ?? '');
+    expect(keys).toHaveLength(3);
+    for (const key of keys) {
+      expect(key.length).toBeGreaterThanOrEqual(16);
+      expect(key.length).toBeLessThanOrEqual(128);
+    }
+    // The two supplies keys name the cycle, not the company: the cycle already
+    // belongs to one, and that is what keeps them short.
+    expect(keys.slice(0, 2).every((key) => !key.includes(COMPANY_A))).toBe(true);
+    expect(keys[0].startsWith('agri-supply-')).toBe(true);
+    expect(keys[1].startsWith('agri-supply-return-')).toBe(true);
+  });
+
+  it('behaves exactly like 1.4.1 for a company that never opened the settings', async () => {
+    // Company B has no settings row at all: every setting is at its default.
+    await call('lands', { nameAr: 'أرض الافتراضي', area: '8', areaUnit: 'فدان' }, COMPANY_B);
+    const cycle = (await call(
+      'cycles',
+      { landName: 'أرض الافتراضي', cropItemId: WHEAT, plantedOn: '2026-01-01', plantedArea: '4', plantedAreaUnit: 'فدان' },
+      COMPANY_B,
+    )) as { item: { number: string } };
+    await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '2000' }, COMPANY_B);
+    await call('cycles/harvests', { cycleNumber: cycle.item.number, quantity: '600' }, COMPANY_B);
+
+    const settings = (await call('settings', {}, COMPANY_B, 'GET')) as { items: Record<string, unknown>[] };
+    expect(settings.items[0]).toMatchObject({
+      harvestAtCost: false,
+      areaUnit: 'فدان',
+      defaultWarehouse: '',
+      rentMethod: 'AREA_DAYS',
+      overheadMonthly: '0.0000',
+      overheadPercent: '0.0000',
+      reportPeriod: 'ALL',
+      harvestAlertDays: 0,
+    });
+
+    // The same figures 1.4.1 gave: 4 feddans, 600 harvested, 2,000 spent.
+    const report = (await call('reports/cycles', {}, COMPANY_B, 'GET')) as { items: Record<string, string>[] };
+    expect(report.items.find((row) => row.number === cycle.item.number)).toMatchObject({
+      areaUnitLabel: 'فدان',
+      yieldPerUnit: '150.0000',
+      costPerUnit: '500.0000',
+      totalCost: '2000.0000',
+    });
+
+    // Nothing was added behind the farm's back: no general expenses, no rent.
+    const extra = await query.rows(
+      `SELECT (SELECT count(*)::int FROM cycle_expenses WHERE overhead) AS overhead,
+              (SELECT count(*)::int FROM land_rents) AS rents`,
+    );
+    expect(extra[0]).toEqual({ overhead: 0, rents: 0 });
+  });
+
   it('puts every crop and season side by side: area, yield, cost, revenue and profit', async () => {
     await call('settings', { harvestAtCost: false });
     // A fresh land and two crops in two seasons, so the figures below are the
@@ -1002,11 +1253,12 @@ describe('the agriculture add-on on a real database', () => {
         cropName: 'قطن',
         season: 2030,
         cycles: 1,
-        areaFeddan: '4.0000',
+        area: '4.0000',
+        areaUnitLabel: 'فدان',
         harvestedQty: '600.0000',
-        yieldPerFeddan: '150.0000',
+        yieldPerUnit: '150.0000',
         totalCost: '9000.0000',
-        costPerFeddan: '2250.0000',
+        costPerUnit: '2250.0000',
         salePrice: '30.0000',
         revenue: '18000.0000',
         profit: '9000.0000',
@@ -1015,11 +1267,12 @@ describe('the agriculture add-on on a real database', () => {
         cropName: 'قمح',
         season: 2029,
         cycles: 1,
-        areaFeddan: '4.0000',
+        area: '4.0000',
+        areaUnitLabel: 'فدان',
         harvestedQty: '800.0000',
-        yieldPerFeddan: '200.0000',
+        yieldPerUnit: '200.0000',
         totalCost: '4000.0000',
-        costPerFeddan: '1000.0000',
+        costPerUnit: '1000.0000',
         salePrice: '18.0000',
         revenue: '14400.0000',
         profit: '10400.0000',

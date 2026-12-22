@@ -161,6 +161,184 @@ describe('the agriculture add-on on an installation that already has data', () =
     }
   }, 60_000);
 
+  it('upgrades an installed 1.4.0 with its own five labour types: the figures stay, the settings arrive at their defaults', async () => {
+    const old = new PGlite();
+    try {
+      await old.exec('CREATE SCHEMA plugin_agriculture');
+      await old.exec('SET search_path TO plugin_agriculture, public');
+      await old.exec(`SET kayan.company_id = '${COMPANY_A}'`);
+      // The seven migrations a 1.4.0 installation has.
+      const all = migrations();
+      for (const sql of all.slice(0, 7)) {
+        await old.exec(sql);
+      }
+      // A farm that has been running: a land, a cycle, a labour expense with one of
+      // the five types 1.4.0 seeded, a rent and a supply that left the store.
+      await old.exec(
+        `INSERT INTO lands_all (company_id, name_ar, area, area_unit) VALUES ('${COMPANY_A}', 'أرض ١.٤', 10, 'فدان')`,
+      );
+      await old.exec(
+        `INSERT INTO cycles_all (company_id, number, land_id, land_name, crop_item_id, crop_name, planted_on,
+                                 planted_area, planted_area_unit, harvested_qty, total_cost, unit_cost)
+         SELECT '${COMPANY_A}', 'AG-000001', id, 'أرض ١.٤', '${WHEAT}', 'قمح', '2026-11-01',
+                4, 'فدان', 400, 6000, 15
+           FROM lands_all`,
+      );
+      await old.exec(
+        `INSERT INTO cycle_expenses_all (company_id, cycle_id, kind, labor_kind, description, amount, expense_date)
+         SELECT '${COMPANY_A}', id, 'LABOR', 'نقل', 'نقل محصول', 750, '2027-03-01' FROM cycles_all`,
+      );
+      await old.exec(
+        `INSERT INTO labor_kinds_all (company_id, name_ar, sort_order, is_active)
+         VALUES ('${COMPANY_A}', 'زراعة', 10, true), ('${COMPANY_A}', 'حصاد', 20, true),
+                ('${COMPANY_A}', 'ري', 30, true), ('${COMPANY_A}', 'نقل', 40, true),
+                ('${COMPANY_A}', 'أخرى', 50, true)`,
+      );
+      // A farm that had opened the add-on's settings before 1.4.2 and told it where
+      // harvest cost goes.
+      await old.exec(
+        `INSERT INTO settings_all (company_id, harvest_at_cost, labor_account, water_account)
+         VALUES ('${COMPANY_A}', true, '5210', '5220')`,
+      );
+      const before = (await old.query(
+        `SELECT number, planted_area::text AS area, harvested_qty::text AS qty,
+                total_cost::text AS cost, unit_cost::text AS unit_cost FROM cycles`,
+      )) as { rows: Record<string, string>[] };
+      const expensesBefore = (await old.query(
+        `SELECT kind, labor_kind AS "laborKind", amount::text AS amount FROM cycle_expenses ORDER BY amount`,
+      )) as { rows: Record<string, string>[] };
+
+      // The one migration 1.4.2 adds.
+      for (const sql of all.slice(7)) {
+        await old.exec(sql);
+      }
+
+      const after = (await old.query(
+        `SELECT number, planted_area::text AS area, harvested_qty::text AS qty,
+                total_cost::text AS cost, unit_cost::text AS unit_cost FROM cycles`,
+      )) as { rows: Record<string, string>[] };
+      expect(after.rows).toEqual(before.rows);
+      const expensesAfter = (await old.query(
+        `SELECT kind, labor_kind AS "laborKind", amount::text AS amount FROM cycle_expenses ORDER BY amount`,
+      )) as { rows: Record<string, string>[] };
+      // The expense keeps the type it was written with, old list and all.
+      expect(expensesAfter.rows).toEqual(expensesBefore.rows);
+      expect(expensesAfter.rows[0].laborKind).toBe('نقل');
+
+      // The five types the farm already had are still the five it has.
+      const kinds = (await old.query(
+        `SELECT name_ar AS "nameAr" FROM labor_kinds ORDER BY sort_order`,
+      )) as { rows: { nameAr: string }[] };
+      expect(kinds.rows.map((row) => row.nameAr)).toEqual(['زراعة', 'حصاد', 'ري', 'نقل', 'أخرى']);
+
+      // The new settings are there, and every one of them is the value the add-on
+      // already behaved with: nothing the farm looks at changes by upgrading.
+      const settings = (await old.query(
+        `SELECT harvest_at_cost AS "atCost", labor_account AS "laborAccount",
+                water_account AS "waterAccount", area_unit AS "areaUnit",
+                default_warehouse AS "defaultWarehouse", rent_method AS "rentMethod",
+                overhead_monthly::text AS monthly, overhead_percent::text AS percent,
+                report_period AS "period", harvest_alert_days AS "alertDays"
+           FROM settings_all`,
+      )) as { rows: Record<string, unknown>[] };
+      expect(settings.rows).toEqual([
+        {
+          atCost: true,
+          laborAccount: '5210',
+          waterAccount: '5220',
+          areaUnit: 'فدان',
+          defaultWarehouse: null,
+          rentMethod: 'AREA_DAYS',
+          monthly: '0.0000',
+          percent: '0.0000',
+          period: 'ALL',
+          alertDays: 0,
+        },
+      ]);
+    } finally {
+      await old.close();
+    }
+  }, 60_000);
+
+  it('upgrades an installed 1.4.1 with the four labour types: the figures stay and the settings arrive at their defaults', async () => {
+    const old = new PGlite();
+    try {
+      await old.exec('CREATE SCHEMA plugin_agriculture');
+      await old.exec('SET search_path TO plugin_agriculture, public');
+      await old.exec(`SET kayan.company_id = '${COMPANY_A}'`);
+      // 1.4.1 added no migration: its schema is 1.4.0's seven.
+      const all = migrations();
+      for (const sql of all.slice(0, 7)) {
+        await old.exec(sql);
+      }
+      await old.exec(
+        `INSERT INTO lands_all (company_id, name_ar, area, area_unit) VALUES ('${COMPANY_A}', 'أرض ١.٤.١', 6, 'فدان')`,
+      );
+      await old.exec(
+        `INSERT INTO cycles_all (company_id, number, land_id, land_name, crop_item_id, crop_name, planted_on,
+                                 planted_area, planted_area_unit, harvested_qty, total_cost, unit_cost)
+         SELECT '${COMPANY_A}', 'AG-000001', id, 'أرض ١.٤.١', '${WHEAT}', 'قمح', '2026-11-15',
+                3, 'فدان', 120, 1800, 15
+           FROM lands_all`,
+      );
+      await old.exec(
+        `INSERT INTO labor_kinds_all (company_id, name_ar, sort_order, is_active)
+         VALUES ('${COMPANY_A}', 'زراعة', 10, true), ('${COMPANY_A}', 'عزيق', 20, true),
+                ('${COMPANY_A}', 'حصاد', 30, true), ('${COMPANY_A}', 'أخرى', 40, true)`,
+      );
+      await old.exec(
+        `INSERT INTO cycle_expenses_all (company_id, cycle_id, kind, labor_kind, description, amount, expense_date)
+         SELECT '${COMPANY_A}', id, 'LABOR', 'عزيق', 'عزيق أول', 600, '2027-01-10' FROM cycles_all`,
+      );
+      await old.exec(
+        `INSERT INTO settings_all (company_id, harvest_at_cost, labor_account) VALUES ('${COMPANY_A}', false, '5210')`,
+      );
+      const before = (await old.query(
+        `SELECT number, planted_area::text AS area, total_cost::text AS cost, unit_cost::text AS unit_cost FROM cycles`,
+      )) as { rows: Record<string, string>[] };
+
+      for (const sql of all.slice(7)) {
+        await old.exec(sql);
+      }
+
+      const after = (await old.query(
+        `SELECT number, planted_area::text AS area, total_cost::text AS cost, unit_cost::text AS unit_cost FROM cycles`,
+      )) as { rows: Record<string, string>[] };
+      expect(after.rows).toEqual(before.rows);
+      const kinds = (await old.query(`SELECT name_ar AS "nameAr" FROM labor_kinds ORDER BY sort_order`)) as {
+        rows: { nameAr: string }[];
+      };
+      expect(kinds.rows.map((row) => row.nameAr)).toEqual(['زراعة', 'عزيق', 'حصاد', 'أخرى']);
+      const expense = (await old.query(`SELECT labor_kind AS "laborKind", amount::text AS amount FROM cycle_expenses`)) as {
+        rows: { laborKind: string; amount: string }[];
+      };
+      expect(expense.rows).toEqual([{ laborKind: 'عزيق', amount: '600.0000' }]);
+      const settings = (await old.query(
+        `SELECT harvest_at_cost AS "atCost", labor_account AS "laborAccount",
+                area_unit AS "areaUnit", default_warehouse AS "defaultWarehouse",
+                rent_method AS "rentMethod", overhead_monthly::text AS monthly,
+                overhead_percent::text AS percent, report_period AS "period",
+                harvest_alert_days AS "alertDays"
+           FROM settings_all`,
+      )) as { rows: Record<string, unknown>[] };
+      expect(settings.rows).toEqual([
+        {
+          atCost: false,
+          laborAccount: '5210',
+          areaUnit: 'فدان',
+          defaultWarehouse: null,
+          rentMethod: 'AREA_DAYS',
+          monthly: '0.0000',
+          percent: '0.0000',
+          period: 'ALL',
+          alertDays: 0,
+        },
+      ]);
+    } finally {
+      await old.close();
+    }
+  }, 60_000);
+
   it('keeps the planted area, the labour type and the harvest cost through a backup and a restore', async () => {
     const source = new PGlite();
     let restored: PGlite | null = null;

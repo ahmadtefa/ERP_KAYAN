@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -60,7 +60,8 @@
     "0004_labor_kinds.sql",
     "0005_harvest_costs.sql",
     "0006_supplies.sql",
-    "0007_land_rents.sql"
+    "0007_land_rents.sql",
+    "0008_settings.sql"
   ],
   "screens": [
     {
@@ -643,14 +644,15 @@
           "labelAr": "تكلفة الوحدة",
           "type": "money"
         },
+        { "key": "areaUnitLabel", "labelAr": "الوحدة" },
         {
-          "key": "yieldPerFeddan",
-          "labelAr": "الإنتاجية للفدان",
+          "key": "yieldPerUnit",
+          "labelAr": "الإنتاجية للوحدة",
           "type": "number"
         },
         {
-          "key": "costPerFeddan",
-          "labelAr": "تكلفة الفدان",
+          "key": "costPerUnit",
+          "labelAr": "تكلفة الوحدة المساحية",
           "type": "money"
         }
       ]
@@ -670,6 +672,36 @@
       ]
     },
     {
+      "id": "apply-overhead",
+      "titleAr": "توزيع المصاريف العامة",
+      "type": "form",
+      "endpoint": "overhead/apply",
+      "permission": "plugin.agriculture.expenses.manage",
+      "fields": [
+        {
+          "key": "confirm",
+          "labelAr": "احسب المصاريف العامة على كل الدورات من جديد",
+          "type": "checkbox"
+        }
+      ]
+    },
+    {
+      "id": "harvest-alerts",
+      "titleAr": "حصاد مستحق قريب",
+      "type": "list",
+      "endpoint": "alerts/harvest",
+      "permission": "plugin.agriculture.cycles.read",
+      "columns": [
+        { "key": "cycleNumber", "labelAr": "رقم الدورة" },
+        { "key": "landName", "labelAr": "الأرض" },
+        { "key": "cropName", "labelAr": "المحصول" },
+        { "key": "expectedHarvestOn", "labelAr": "الحصاد المتوقع", "type": "date" },
+        { "key": "daysLeft", "labelAr": "باقي أيام", "type": "number" },
+        { "key": "plantedArea", "labelAr": "المساحة المزروعة", "type": "number" },
+        { "key": "plantedAreaUnit", "labelAr": "الوحدة" }
+      ]
+    },
+    {
       "id": "report-seasons",
       "titleAr": "مقارنة المواسم",
       "type": "list",
@@ -679,11 +711,12 @@
         { "key": "cropName", "labelAr": "المحصول" },
         { "key": "season", "labelAr": "الموسم", "type": "number" },
         { "key": "cycles", "labelAr": "عدد الدورات", "type": "number" },
-        { "key": "areaFeddan", "labelAr": "المساحة (فدان)", "type": "number" },
+        { "key": "area", "labelAr": "المساحة", "type": "number" },
+        { "key": "areaUnitLabel", "labelAr": "الوحدة" },
         { "key": "harvestedQty", "labelAr": "الكمية المحصودة", "type": "number" },
-        { "key": "yieldPerFeddan", "labelAr": "الإنتاجية للفدان", "type": "number" },
+        { "key": "yieldPerUnit", "labelAr": "الإنتاجية للوحدة", "type": "number" },
         { "key": "totalCost", "labelAr": "التكلفة", "type": "money" },
-        { "key": "costPerFeddan", "labelAr": "تكلفة الفدان", "type": "money" },
+        { "key": "costPerUnit", "labelAr": "تكلفة الوحدة المساحية", "type": "money" },
         { "key": "salePrice", "labelAr": "سعر البيع", "type": "money" },
         { "key": "revenue", "labelAr": "الإيراد (بسعر البيع الحالي)", "type": "money" },
         { "key": "profit", "labelAr": "الربح", "type": "money" }
@@ -719,7 +752,14 @@
         {
           "key": "otherAccount",
           "labelAr": "حساب أخرى"
-        }
+        },
+        { "key": "areaUnit", "labelAr": "وحدة المساحة في التقارير" },
+        { "key": "defaultWarehouse", "labelAr": "المخزن الافتراضي للمستلزمات" },
+        { "key": "rentMethodLabel", "labelAr": "توزيع إيجار الأرض" },
+        { "key": "overheadMonthly", "labelAr": "مصاريف عامة شهرية", "type": "money" },
+        { "key": "overheadPercent", "labelAr": "نسبة مصاريف عامة من تكلفة الدورة", "type": "number" },
+        { "key": "reportPeriodLabel", "labelAr": "فترة التقارير" },
+        { "key": "harvestAlertDays", "labelAr": "تنبيه قبل الحصاد (أيام)", "type": "number" }
       ],
       "actions": ["settings-save"]
     },
@@ -739,6 +779,54 @@
           "key": "laborAccount",
           "labelAr": "كود حساب العمالة",
           "type": "text"
+        },
+        {
+          "key": "areaUnit",
+          "labelAr": "وحدة المساحة في التقارير",
+          "type": "select",
+          "options": [
+            { "value": "فدان", "labelAr": "فدان" },
+            { "value": "هكتار", "labelAr": "هكتار" }
+          ]
+        },
+        {
+          "key": "defaultWarehouse",
+          "labelAr": "المخزن الافتراضي لصرف المستلزمات (كود أو اسم، اختياري)",
+          "type": "text"
+        },
+        {
+          "key": "rentMethod",
+          "labelAr": "توزيع إيجار الأرض",
+          "type": "select",
+          "options": [
+            { "value": "AREA_DAYS", "labelAr": "بالأيام والمساحة" },
+            { "value": "EQUAL", "labelAr": "بالتساوي على الدورات" }
+          ]
+        },
+        {
+          "key": "overheadMonthly",
+          "labelAr": "مصاريف عامة شهرية (صفر = مفيش)",
+          "type": "money"
+        },
+        {
+          "key": "overheadPercent",
+          "labelAr": "نسبة مصاريف عامة من تكلفة الدورة (صفر = مفيش)",
+          "type": "number"
+        },
+        {
+          "key": "reportPeriod",
+          "labelAr": "فترة التقارير الافتراضية",
+          "type": "select",
+          "options": [
+            { "value": "ALL", "labelAr": "كل الفترات" },
+            { "value": "MONTH", "labelAr": "الشهر الحالي" },
+            { "value": "SEASON", "labelAr": "الموسم الحالي" }
+          ]
+        },
+        {
+          "key": "harvestAlertDays",
+          "labelAr": "تنبيه قبل الحصاد المتوقع بكام يوم (صفر = يوم الحصاد وبعده)",
+          "type": "number"
         },
         {
           "key": "waterAccount",

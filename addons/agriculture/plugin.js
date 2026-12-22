@@ -154,7 +154,8 @@ const CYCLE_REPORT_SQL = `
          c.harvested_qty::text AS "harvestedQty",
          c.unit_cost::text AS "unitCost",
          COALESCE(c.planted_area::text, '') AS "plantedArea",
-         COALESCE(c.planted_area_unit, '') AS "plantedAreaUnit"
+         COALESCE(c.planted_area_unit, '') AS "plantedAreaUnit",
+         c.planted_on::text AS "plantedOn"
     FROM cycles c
     LEFT JOIN cycle_expenses e
            ON e.cycle_id = c.id AND e.company_id = c.company_id
@@ -169,6 +170,18 @@ const CYCLE_REPORT_SQL = `
 const SETTINGS_SQL = `
   SELECT harvest_at_cost AS "harvestAtCost",
          CASE WHEN harvest_at_cost THEN 'مفعّل' ELSE 'مقفول' END AS "harvestAtCostLabel",
+         area_unit AS "areaUnit",
+         COALESCE(default_warehouse, '') AS "defaultWarehouse",
+         rent_method AS "rentMethod",
+         CASE rent_method WHEN 'EQUAL' THEN 'بالتساوي على الدورات'
+                          ELSE 'بالأيام والمساحة' END AS "rentMethodLabel",
+         overhead_monthly::text AS "overheadMonthly",
+         overhead_percent::text AS "overheadPercent",
+         report_period AS "reportPeriod",
+         CASE report_period WHEN 'MONTH' THEN 'الشهر الحالي'
+                            WHEN 'SEASON' THEN 'الموسم الحالي'
+                            ELSE 'كل الفترات' END AS "reportPeriodLabel",
+         harvest_alert_days::int AS "harvestAlertDays",
          COALESCE(labor_account, '') AS "laborAccount",
          COALESCE(water_account, '') AS "waterAccount",
          COALESCE(equipment_account, '') AS "equipmentAccount",
@@ -238,6 +251,18 @@ function inFeddans(area, unit) {
   const value = Number(area);
   if (!factor || !Number.isFinite(value) || value <= 0) return null;
   return (value * factor) / SQUARE_METRES_PER_FEDDAN;
+}
+
+/** The same area in the unit the farm reports in: a feddan or a hectare. */
+function inReportUnit(area, unit, reportUnit) {
+  const feddans = inFeddans(area, unit);
+  if (feddans === null) return null;
+  return text(reportUnit) === 'هكتار' ? (feddans * SQUARE_METRES_PER_FEDDAN) / 10_000 : feddans;
+}
+
+/** How many days a date range covers, both ends counted. */
+function daysBetween(from, to) {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 }
 
 function dateOrToday(value) {
@@ -321,7 +346,7 @@ module.exports = {
      * writes replace the ones this rent wrote before, so recalculating after a
      * cycle is added never doubles a pound.
      */
-    async function distributeRent(db, companyId, rent) {
+    async function distributeRent(db, companyId, rent, method = 'AREA_DAYS') {
       await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND rent_id = $2::uuid', [
         companyId,
         rent.id,
@@ -348,14 +373,23 @@ module.exports = {
         [companyId, rent.land_id, rent.period_to, land[0].area, land[0].areaUnit],
       );
 
-      let written = 0;
-      for (const cycle of cycles) {
+      // Which cycles the period covers at all - the equal split needs that count
+      // before it can divide anything.
+      const covering = cycles.filter((cycle) => {
         const startsOn = cycle.plantedOn > rent.period_from ? cycle.plantedOn : rent.period_from;
         const endsOn = cycle.endsOn < rent.period_to ? cycle.endsOn : rent.period_to;
-        const overlapDays = Math.round((Date.parse(endsOn) - Date.parse(startsOn)) / 86_400_000) + 1;
-        if (overlapDays <= 0) continue;
+        return daysBetween(startsOn, endsOn) > 0;
+      });
+      const equalShare = method === 'EQUAL' && covering.length > 0 ? Number(rent.amount) / covering.length : null;
+
+      let written = 0;
+      for (const cycle of covering) {
+        const startsOn = cycle.plantedOn > rent.period_from ? cycle.plantedOn : rent.period_from;
+        const endsOn = cycle.endsOn < rent.period_to ? cycle.endsOn : rent.period_to;
+        const overlapDays = daysBetween(startsOn, endsOn);
         const cycleFeddans = inFeddans(cycle.plantedArea, cycle.plantedAreaUnit) ?? landFeddans;
         const share =
+          equalShare ??
           Number(rent.amount) * (overlapDays / periodDays) * Math.min(cycleFeddans / landFeddans, 1);
         if (!(share > 0)) continue;
         await db.run(
@@ -376,6 +410,20 @@ module.exports = {
         written += 1;
       }
       return written;
+    }
+
+    /**
+     * Whether a planting date falls in the period the reports open on.
+     *
+     * `ALL` is every cycle, which is what the reports showed before this setting
+     * existed. A month is the calendar month today is in, and a season is its
+     * year - the same seasons the comparison report groups by.
+     */
+    function inReportPeriod(plantedOn, period) {
+      if (!plantedOn || period === 'ALL') return true;
+      const today = new Date().toISOString().slice(0, 10);
+      if (period === 'MONTH') return plantedOn.slice(0, 7) === today.slice(0, 7);
+      return plantedOn.slice(0, 4) === today.slice(0, 4);
     }
 
     async function cycleByNumber(db, companyId, number, fail) {
@@ -917,6 +965,15 @@ module.exports = {
             const settings = rows[0] ?? {
               harvestAtCost: false,
               harvestAtCostLabel: 'مقفول',
+              areaUnit: 'فدان',
+              defaultWarehouse: '',
+              rentMethod: 'AREA_DAYS',
+              rentMethodLabel: 'بالأيام والمساحة',
+              overheadMonthly: '0.0000',
+              overheadPercent: '0.0000',
+              reportPeriod: 'ALL',
+              reportPeriodLabel: 'كل الفترات',
+              harvestAlertDays: 0,
               laborAccount: '',
               waterAccount: '',
               equipmentAccount: '',
@@ -947,6 +1004,32 @@ module.exports = {
               seedsAccount: 'التقاوي والأسمدة',
               otherAccount: 'مصروفات أخرى',
             };
+            const areaUnit = text(body && body.areaUnit) || 'فدان';
+            if (!['فدان', 'هكتار'].includes(areaUnit)) {
+              fail('وحدة المساحة لازم تكون «فدان» أو «هكتار».');
+            }
+            const rentMethod = text(body && body.rentMethod) || 'AREA_DAYS';
+            if (!['AREA_DAYS', 'EQUAL'].includes(rentMethod)) {
+              fail('طريقة توزيع الإيجار لازم تكون «بالأيام والمساحة» أو «بالتساوي على الدورات».');
+            }
+            const reportPeriod = text(body && body.reportPeriod) || 'ALL';
+            if (!['ALL', 'MONTH', 'SEASON'].includes(reportPeriod)) {
+              fail('فترة التقارير لازم تكون «كل الفترات» أو «الشهر الحالي» أو «الموسم الحالي».');
+            }
+            const overheadMonthly = Number(text(body && body.overheadMonthly) || '0');
+            if (!Number.isFinite(overheadMonthly) || overheadMonthly < 0) {
+              fail('المصاريف العامة الشهرية لازم تكون رقم من صفر وطالع.');
+            }
+            const overheadPercent = Number(text(body && body.overheadPercent) || '0');
+            if (!Number.isFinite(overheadPercent) || overheadPercent < 0 || overheadPercent > 100) {
+              fail('نسبة المصاريف العامة لازم تكون من صفر إلى ١٠٠.');
+            }
+            const alertRaw = text(body && body.harvestAlertDays) || '0';
+            const harvestAlertDays = Number(alertRaw);
+            if (!Number.isInteger(harvestAlertDays) || harvestAlertDays < 0 || harvestAlertDays > 365) {
+              fail('التنبيه قبل الحصاد لازم يكون عدد أيام من صفر إلى ٣٦٥.');
+            }
+            const defaultWarehouse = text(body && body.defaultWarehouse);
             for (const [key, code] of Object.entries(codes)) {
               if (code && !ACCOUNT_CODE.test(code)) {
                 fail(
@@ -957,8 +1040,12 @@ module.exports = {
             }
             await db.run(
               `INSERT INTO settings (company_id, harvest_at_cost, labor_account, water_account,
-                                     equipment_account, seeds_account, other_account, updated_at)
-                    VALUES ($1::uuid, $2::boolean, $3, $4, $5, $6, $7, now())
+                                     equipment_account, seeds_account, other_account,
+                                     area_unit, default_warehouse, rent_method,
+                                     overhead_monthly, overhead_percent, report_period, harvest_alert_days,
+                                     updated_at)
+                    VALUES ($1::uuid, $2::boolean, $3, $4, $5, $6, $7,
+                            $8, $9, $10, $11::numeric, $12::numeric, $13, $14::int, now())
                ON CONFLICT (company_id)
                     DO UPDATE SET harvest_at_cost = EXCLUDED.harvest_at_cost,
                                   labor_account = EXCLUDED.labor_account,
@@ -966,6 +1053,13 @@ module.exports = {
                                   equipment_account = EXCLUDED.equipment_account,
                                   seeds_account = EXCLUDED.seeds_account,
                                   other_account = EXCLUDED.other_account,
+                                  area_unit = EXCLUDED.area_unit,
+                                  default_warehouse = EXCLUDED.default_warehouse,
+                                  rent_method = EXCLUDED.rent_method,
+                                  overhead_monthly = EXCLUDED.overhead_monthly,
+                                  overhead_percent = EXCLUDED.overhead_percent,
+                                  report_period = EXCLUDED.report_period,
+                                  harvest_alert_days = EXCLUDED.harvest_alert_days,
                                   updated_at = now()`,
               [
                 company,
@@ -975,6 +1069,13 @@ module.exports = {
                 codes.equipmentAccount || null,
                 codes.seedsAccount || null,
                 codes.otherAccount || null,
+                areaUnit,
+                defaultWarehouse || null,
+                rentMethod,
+                fixed(overheadMonthly, 4),
+                fixed(overheadPercent, 4),
+                reportPeriod,
+                harvestAlertDays,
               ],
             );
             const rows = await db.rows(SETTINGS_SQL, [company]);
@@ -1065,7 +1166,11 @@ module.exports = {
                   'الإصلاح: علّمه كصنف مخزون من شاشة الأصناف.',
               );
             }
-            const warehouseCode = text(body && body.warehouseCode);
+            let warehouseCode = text(body && body.warehouseCode);
+            if (!warehouseCode) {
+              const saved = (await db.rows(SETTINGS_SQL, [company]))[0];
+              warehouseCode = saved ? text(saved.defaultWarehouse) : '';
+            }
             const warehouse = warehouseCode ? await core.findWarehouse(warehouseCode) : null;
 
             // The store's own valuation prices what leaves: the add-on asks for
@@ -1075,9 +1180,6 @@ module.exports = {
               documentDate: movedOn,
               reason: `مستلزمات الدورة ${cycleNumber} - ${item.nameAr}`,
               reclass: 'workInProgress',
-              // The program keeps a movement key to 128 characters and the id it
-              // names is the cycle's: three ids and a date overflow it, so the
-              // company is left out - a cycle belongs to one company anyway.
               idempotencyKey: `agri-supply-${cycle.id}-${itemId}-${fixed(quantity, 4)}-${movedOn}`,
               ...(warehouse ? { warehouseId: warehouse.id } : {}),
               lines: [{ itemId, quantity: `-${fixed(quantity, 4)}` }],
@@ -1340,7 +1442,8 @@ module.exports = {
               )
             )[0];
 
-            const cycles = await distributeRent(db, company, rent);
+            const saved = (await db.rows(SETTINGS_SQL, [company]))[0];
+            const cycles = await distributeRent(db, company, rent, saved ? saved.rentMethod : 'AREA_DAYS');
             return {
               item: {
                 landName: lands[0].nameAr,
@@ -1369,11 +1472,104 @@ module.exports = {
               [company, landName],
             );
             if (rents.length === 0) fail(`مفيش إيجار مسجل للأرض «${landName}».`);
+            const saved = (await db.rows(SETTINGS_SQL, [company]))[0];
             let cycles = 0;
             for (const rent of rents) {
-              cycles += await distributeRent(db, company, rent);
+              cycles += await distributeRent(db, company, rent, saved ? saved.rentMethod : 'AREA_DAYS');
             }
             return { item: { landName, rents: rents.length, cyclesCount: cycles } };
+          },
+        },
+        {
+          // Carries the farm's general expenses onto its cycles: a monthly amount
+          // for the months a cycle ran, a share of what the cycle itself cost, or
+          // both. Running it again replaces its own lines and nothing else.
+          path: 'overhead/apply',
+          method: 'POST',
+          permission: 'plugin.agriculture.expenses.manage',
+          handler: async ({ db, companyId }) => {
+            const company = companyOf(companyId);
+            const saved = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
+            const monthly = saved ? Number(saved.overheadMonthly) : 0;
+            const percent = saved ? Number(saved.overheadPercent) : 0;
+
+            await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND overhead', [company]);
+            const cycles = await db.rows(
+              `SELECT c.id, c.number, c.planted_on::text AS "plantedOn",
+                      COALESCE(c.expected_harvest_on::text, c.planted_on::text) AS "endsOn",
+                      c.supplies_cost::text AS "suppliesCost"
+                 FROM cycles c
+                WHERE c.company_id = $1::uuid`,
+              [company],
+            );
+
+            let written = 0;
+            let total = 0;
+            for (const cycle of cycles) {
+              if (monthly > 0 || percent > 0) {
+                const own = await db.rows(
+                  `SELECT COALESCE(SUM(amount), 0)::numeric(19, 4)::text AS base
+                     FROM cycle_expenses
+                    WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND overhead = false`,
+                  [company, cycle.id],
+                );
+                const months = Math.max(daysBetween(cycle.plantedOn, cycle.endsOn), 1) / 30;
+                const share =
+                  monthly * months + (percent / 100) * (Number(own[0].base) + Number(cycle.suppliesCost));
+                if (share > 0) {
+                  await db.run(
+                    `INSERT INTO cycle_expenses (company_id, cycle_id, kind, description, amount, expense_date,
+                                                 overhead)
+                          VALUES ($1::uuid, $2::uuid, 'OTHER', $3, $4::numeric, $5::date, true)`,
+                    [
+                      company,
+                      cycle.id,
+                      `مصاريف عامة - الدورة ${cycle.number}`,
+                      fixed(share, 4),
+                      new Date().toISOString().slice(0, 10),
+                    ],
+                  );
+                  written += 1;
+                  total += share;
+                }
+              }
+              await refreshCycleCost(db, company, cycle.id);
+            }
+            return { item: { cycles: written, total: fixed(total, 4) } };
+          },
+        },
+        {
+          path: 'alerts/harvest',
+          method: 'GET',
+          permission: 'plugin.agriculture.cycles.read',
+          handler: async ({ db, companyId }) => {
+            const company = companyOf(companyId);
+            const saved = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
+            const days = saved ? Number(saved.harvestAlertDays) : 0;
+            const rows = await db.rows(
+              `SELECT c.number AS "cycleNumber",
+                      c.land_name AS "landName",
+                      c.crop_name AS "cropName",
+                      c.expected_harvest_on::text AS "expectedHarvestOn",
+                      c.status,
+                      COALESCE(c.planted_area::text, '') AS "plantedArea",
+                      COALESCE(c.planted_area_unit, '') AS "plantedAreaUnit"
+                 FROM cycles c
+                WHERE c.company_id = $1::uuid
+                  AND c.status = 'PLANTED'
+                  AND c.expected_harvest_on IS NOT NULL
+                  AND c.expected_harvest_on <= (CURRENT_DATE + $2::int)
+                ORDER BY c.expected_harvest_on, c.number`,
+              [company, days],
+            );
+            const today = new Date().toISOString().slice(0, 10);
+            return {
+              items: rows.map((row) => ({
+                ...row,
+                daysLeft: Math.round((Date.parse(row.expectedHarvestOn) - Date.parse(today)) / 86_400_000),
+                alertDays: days,
+              })),
+            };
           },
         },
         {
@@ -1402,12 +1598,18 @@ module.exports = {
               [companyOf(companyId)],
             );
 
+            const company = companyOf(companyId);
+            const saved = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
+            const reportUnit = saved ? saved.areaUnit : 'فدان';
+            const period = saved ? saved.reportPeriod : 'ALL';
+
             const prices = new Map();
             const seasons = new Map();
             for (const row of rows) {
+              if (!inReportPeriod(row.plantedOn, period)) continue;
               const season = Number(row.plantedOn.slice(0, 4));
               const key = `${row.cropItemId}|${season}`;
-              const feddans = inFeddans(row.plantedArea, row.plantedAreaUnit);
+              const feddans = inReportUnit(row.plantedArea, row.plantedAreaUnit, reportUnit);
               const entry =
                 seasons.get(key) ??
                 {
@@ -1438,11 +1640,12 @@ module.exports = {
                 cropName: entry.cropName,
                 season: entry.season,
                 cycles: entry.cycles,
-                areaFeddan: fixed(entry.feddans, 4),
+                area: fixed(entry.feddans, 4),
+                areaUnitLabel: reportUnit,
                 harvestedQty: fixed(entry.harvestedQty, 4),
-                yieldPerFeddan: entry.feddans > 0 ? fixed(entry.harvestedQty / entry.feddans, 4) : '',
+                yieldPerUnit: entry.feddans > 0 ? fixed(entry.harvestedQty / entry.feddans, 4) : '',
                 totalCost: fixed(entry.totalCost, 4),
-                costPerFeddan: entry.feddans > 0 ? fixed(entry.totalCost / entry.feddans, 4) : '',
+                costPerUnit: entry.feddans > 0 ? fixed(entry.totalCost / entry.feddans, 4) : '',
                 salePrice: fixed(price, 4),
                 revenue: fixed(revenue, 4),
                 profit: fixed(revenue - entry.totalCost, 4),
@@ -1466,18 +1669,25 @@ module.exports = {
           method: 'GET',
           permission: 'plugin.agriculture.reports.read',
           handler: async ({ db, companyId }) => {
-            const items = await db.rows(CYCLE_REPORT_SQL, [companyOf(companyId)]);
+            const company = companyOf(companyId);
+            const saved = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
+            const reportUnit = saved ? saved.areaUnit : 'فدان';
+            const period = saved ? saved.reportPeriod : 'ALL';
+            const items = await db.rows(CYCLE_REPORT_SQL, [company]);
             return {
-              items: items.map((row) => {
-                const feddans = inFeddans(row.plantedArea, row.plantedAreaUnit);
-                return {
-                  ...row,
-                  // Blank, not zero, when the cycle has no area to divide by: a
-                  // zero would read as "nothing grew" instead of "not known".
-                  yieldPerFeddan: feddans ? fixed(Number(row.harvestedQty) / feddans, 4) : '',
-                  costPerFeddan: feddans ? fixed(Number(row.totalCost) / feddans, 4) : '',
-                };
-              }),
+              items: items
+                .filter((row) => inReportPeriod(row.plantedOn, period))
+                .map((row) => {
+                  const area = inReportUnit(row.plantedArea, row.plantedAreaUnit, reportUnit);
+                  return {
+                    ...row,
+                    areaUnitLabel: reportUnit,
+                    // Blank, not zero, when the cycle has no area to divide by: a
+                    // zero would read as "nothing grew" instead of "not known".
+                    yieldPerUnit: area ? fixed(Number(row.harvestedQty) / area, 4) : '',
+                    costPerUnit: area ? fixed(Number(row.totalCost) / area, 4) : '',
+                  };
+                }),
             };
           },
         },
