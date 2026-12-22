@@ -20,7 +20,7 @@
  */
 import ExcelJS from 'exceljs';
 import pg from 'pg';
-import { runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
+import { resolveScenarioDay, runDay, shiftDay } from '../../scripts/lib/scenario-day.mjs';
 
 const API = process.argv[2] ?? process.env.APP_URL ?? 'http://127.0.0.1:3000/api/v1';
 const USERNAME = process.env.ADMIN_USERNAME ?? 'admin';
@@ -34,7 +34,13 @@ const pool = new pg.Pool({ connectionString: DATABASE_URL });
 const results = [];
 let token = '';
 const stamp = String(Date.now()).slice(-7);
-const today = runDay();
+// The day this scenario writes with. It starts as the run's own and is replaced, once
+// the program answers, with the program's company day: the program dates a reversal and
+// every other server-dated action by the company's calendar (Africa/Cairo unless the
+// company says otherwise), and on a UTC runner the two disagree between 22:00 and 24:00
+// UTC - a document dated the company's tomorrow then falls outside a window that ends on
+// the runner's today.
+let today = runDay();
 const yesterday = shiftDay(today, -1);
 const monthStart = `${today.slice(0, 7)}-01`;
 const near = (value, expected, tolerance = 0.0001) =>
@@ -151,6 +157,14 @@ async function main() {
   });
   if (!session?.accessToken) return;
   token = session.accessToken;
+
+  // Ask the program for the day it keeps, so every date this scenario writes and every
+  // window it reads is on one calendar - the company's, not the runner's.
+  const scenario = await resolveScenarioDay(
+    async () => (await api('/reports/reconciliation-center')).data?.asOf,
+  );
+  today = scenario.day;
+  console.log(`company day ${today} (${scenario.source === 'program' ? 'from the program' : 'run day, the program did not answer'})\n`);
 
   const me = await must('read the current session', '/auth/me');
   const companyId = me?.user?.companyId ?? me?.companyId;
