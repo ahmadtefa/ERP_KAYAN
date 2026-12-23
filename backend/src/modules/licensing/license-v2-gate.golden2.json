@@ -29,7 +29,8 @@
       "2026-04-01T09:00:00.000Z"
     ],
     "enforcement": null,
-    "sequence": 12
+    "sequence": 13,
+    "legacyProofNoted": true
   },
   "db": {
     "installations": [
@@ -51,6 +52,7 @@
     "seats": 3,
     "events": [
       "ACTIVATION",
+      "LEGACY_UNSIGNED",
       "TRANSFER",
       "CLOCK_TAMPERED",
       "RESTORED_FROM_WATERMARK"
