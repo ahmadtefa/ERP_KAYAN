@@ -59,7 +59,19 @@ class _FakePlugins implements PluginsDataSource {
   Future<Json> inspect(String packageBase64) async => const {};
 
   @override
-  Future<Json> install(String packageBase64) async => const {};
+  Future<Json> install(String packageBase64, {bool confirmedUnsigned = false}) async {
+    lastUnsignedConfirmation = confirmedUnsigned;
+    return const {};
+  }
+
+  /// Whether the screen asked for an unsigned package to be installed anyway.
+  bool? lastUnsignedConfirmation;
+
+  @override
+  Future<List<Json>> refusedInbox() async => const [];
+
+  @override
+  Future<Json> acceptRefused(String file) async => const {};
 
   @override
   Future<Json> activate(String pluginId, String companyId, String key) async => const {};
