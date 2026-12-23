@@ -1,7 +1,12 @@
 import { activation, harness } from './licensing.harness';
 
 describe('one licence per company', () => {
-  it('an expired licence stops its own company and leaves the others working', async () => {
+  /**
+   * A second company's row that no vendor key ever proved is refused before its dates are
+   * even read: the answer is INVALID_STATUS rather than EXPIRED, because "expired" would be a
+   * verdict on a term nobody signed. It still stops only its own company.
+   */
+  it('an unproven licence stops its own company and leaves the others working', async () => {
     const h = harness({ clockIso: '2026-05-01T09:00:00.000Z' });
     try {
       await activation(h);
@@ -21,7 +26,7 @@ describe('one licence per company', () => {
 
       expect(one.state).toBe('ACTIVE');
       expect(one.blocked).toBe(false);
-      expect(two.state).toBe('EXPIRED');
+      expect(two.state).toBe('INVALID_STATUS');
       expect(two.blocked).toBe(true);
       // The installation's own verdict still follows its first licence.
       expect((await h.service.status({ fresh: true })).state).toBe('ACTIVE');
