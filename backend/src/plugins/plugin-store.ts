@@ -12,6 +12,8 @@ export interface InstalledPlugin {
   coreMin: string;
   manifest: PluginManifest;
   isActive: boolean;
+  /// Installed from a package with no vendor signature: the screen says so.
+  unsigned: boolean;
   installedAt: Date;
   companies: { companyId: string; enabled: boolean; activatedAt: Date | null; expiresAt: Date | null }[];
 }
@@ -41,6 +43,7 @@ export class PluginStore {
       coreMin: row.coreMin,
       manifest: row.manifest as unknown as PluginManifest,
       isActive: row.isActive,
+      unsigned: row.unsigned,
       installedAt: row.installedAt,
       companies: row.companies.map((company) => ({
         companyId: company.companyId,
@@ -56,7 +59,7 @@ export class PluginStore {
     return rows.find((row) => row.id === id) ?? null;
   }
 
-  async recordInstalled(manifest: PluginManifest): Promise<void> {
+  async recordInstalled(manifest: PluginManifest, unsigned = false): Promise<void> {
     const data = {
       nameAr: manifest.nameAr,
       nameEn: manifest.nameEn,
@@ -65,6 +68,7 @@ export class PluginStore {
       coreMin: manifest.coreMin,
       manifest: manifest as unknown as object,
       isActive: true,
+      unsigned,
     };
     await this.prisma.plugin.upsert({
       where: { id: manifest.id },

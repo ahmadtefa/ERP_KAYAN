@@ -257,6 +257,7 @@ export class PluginService implements OnModuleInit {
       version: plugin.version,
       coreMin: plugin.coreMin,
       isActive: plugin.isActive,
+      unsigned: plugin.unsigned,
       installedAt: plugin.installedAt,
       requires: plugin.manifest.requires ?? [],
       screens: (plugin.manifest.screens ?? []).length,
@@ -341,7 +342,7 @@ export class PluginService implements OnModuleInit {
     }
 
     await this.seedPermissions(manifest);
-    await this.store.recordInstalled(manifest);
+    await this.store.recordInstalled(manifest, unsignedAccepted);
 
     // Reload from disk so the installed version is the one running, without a restart.
     const recorded = await this.store.get(manifest.id);

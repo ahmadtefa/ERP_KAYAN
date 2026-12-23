@@ -3925,6 +3925,9 @@ model Plugin {
   coreMin     String
   manifest    Json
   isActive    Boolean  @default(true)
+  /// Installed from a package that carried no vendor signature (the add-on Setup ran on this
+  /// machine, or the owner accepted it on the screen). The add-ons screen shows it.
+  unsigned    Boolean  @default(false)
   installedAt DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

@@ -301,7 +301,10 @@ describe('add-on package signatures at install', () => {
     const { service, store } = build();
     const result = await service.install(packageFor(manifestFor('manufacturing')), 'owner');
     expect(result.unsignedAccepted).toBe(false);
-    expect((await store.list()).map((plugin) => plugin.id)).toEqual(['manufacturing']);
+    const [installed] = await store.list();
+    expect(installed.id).toBe('manufacturing');
+    // The screen has to say which add-ons came from a signed package and which did not.
+    expect(installed.unsigned).toBe(false);
   });
 
   it('refuses an unsigned package by default and installs nothing', async () => {
@@ -318,7 +321,9 @@ describe('add-on package signatures at install', () => {
       allowUnsigned: true,
     });
     expect(result.unsignedAccepted).toBe(true);
-    expect((await store.list()).map((plugin) => plugin.id)).toEqual(['manufacturing']);
+    const [installed] = await store.list();
+    expect(installed.id).toBe('manufacturing');
+    expect(installed.unsigned).toBe(true); // recorded, so the add-ons screen shows it
   });
 
   it('never installs a package signed by another key, even when confirmed', async () => {

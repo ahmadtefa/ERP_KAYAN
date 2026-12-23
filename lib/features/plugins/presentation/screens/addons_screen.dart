@@ -488,6 +488,26 @@ class _InstalledCard extends StatelessWidget {
                               ].join('  ·  '),
                               style: TextStyle(color: scheme.outline, fontSize: 12),
                             ),
+                            // An add-on that came from a package with no vendor signature says so
+                            // here, where the owner looks, not only in the program's log.
+                            if ('${plugin['unsigned'] ?? false}' == 'true')
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.gpp_maybe, size: 16, color: scheme.error),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        isArabic
+                                            ? 'متثبتة من حزمة مش موقّعة من المورّد'
+                                            : 'Installed from a package with no vendor signature',
+                                        style: TextStyle(color: scheme.error, fontSize: 12),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             // Where the add-on's screens are, said once and in
                             // place: this screen turns an add-on on, and the
                             // work itself lives in the menu under its name.

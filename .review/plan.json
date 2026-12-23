@@ -1,0 +1,854 @@
+{
+  "version": 8,
+  "created": "2026-12-18T13:16:51+00:00",
+  "updated": "2026-12-18T20:46:10+00:00",
+  "queue_order": [],
+  "deferred": [],
+  "skipped": {},
+  "active_cluster": null,
+  "overrides": {
+    "test_coverage::lib/features/settings/presentation/widgets/daily_summary_settings_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/daily_summary_settings_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/cash_invoice_settings_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/cash_invoice_settings_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/persistent_table_scroll.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/widgets/persistent_table_scroll.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/core/text/search_text.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/core/text/search_text.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/edition_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/edition_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/quotations/presentation/providers/quotation_providers.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/quotations/presentation/providers/quotation_providers.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/search_index_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/search_index_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/resizable_table.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/widgets/resizable_table.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/data/presentation/widgets/master_data_backup_actions.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/data/presentation/widgets/master_data_backup_actions.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/parties/presentation/providers/party_offset_providers.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/parties/presentation/providers/party_offset_providers.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/inventory/presentation/widgets/warehouse_balance_dialog.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/inventory/presentation/widgets/warehouse_balance_dialog.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/sale_price_suggestion_settings_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/sale_price_suggestion_settings_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/pos/pos_client.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/pos/pos_client.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/validation/quantity_scale.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/validation/quantity_scale.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/whatsapp_settings_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/whatsapp_settings_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/reorder_settings_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/reorder_settings_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/party_offset_settings_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/party_offset_settings_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/invoicing/presentation/invoice_status.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/invoicing/presentation/invoice_status.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/data_dialog.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/widgets/data_dialog.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/compact_toolbar.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/widgets/compact_toolbar.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/data/presentation/widgets/export_actions.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/data/presentation/widgets/export_actions.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/data/presentation/widgets/document_export_actions.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/data/presentation/widgets/document_export_actions.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/load_more_bar.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/widgets/load_more_bar.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/currency/presentation/currencies_screen.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/currency/presentation/currencies_screen.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/search/presentation/search_dialog.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/search/presentation/search_dialog.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/lan_access_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/lan_access_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/discount_kind_label.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/widgets/discount_kind_label.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/customer_picker_dialog.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/widgets/customer_picker_dialog.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/smart_alerts_settings_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/smart_alerts_settings_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/providers/locale_provider.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/providers/locale_provider.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/cash/presentation/widgets/approver_credentials_dialog.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/cash/presentation/widgets/approver_credentials_dialog.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/confirm_dialog.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/widgets/confirm_dialog.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/customer_classification_settings_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/customer_classification_settings_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/settings/presentation/widgets/input_vat_accounts_card.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/settings/presentation/widgets/input_vat_accounts_card.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/operations/ops_auto_create.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/operations/ops_auto_create.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/extensions/account_type_labels.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/shared/extensions/account_type_labels.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/quotations/presentation/quotation_status.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/quotations/presentation/quotation_status.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/inventory/presentation/widgets/location_summary.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/inventory/presentation/widgets/location_summary.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/parties/presentation/providers/customer_classification_provider.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/parties/presentation/providers/customer_classification_provider.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/data/presentation/widgets/list_export_actions.dart::transitive_only": {
+      "issue_id": "test_coverage::lib/features/data/presentation/widgets/list_export_actions.dart::transitive_only",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-transitive_only",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/admin/presentation/screens/admin/permissions_dialog.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/admin/presentation/screens/admin/permissions_dialog.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/admin/presentation/screens/admin/policy_check_dialog.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/admin/presentation/screens/admin/policy_check_dialog.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/main.dart::untested_module": {
+      "issue_id": "test_coverage::lib/main.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/shared/widgets/field_option.dart::untested_module": {
+      "issue_id": "test_coverage::lib/shared/widgets/field_option.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::tools/license-generator/android-app/lib/src/der.dart::untested_module": {
+      "issue_id": "test_coverage::tools/license-generator/android-app/lib/src/der.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/app/shell/shell_parts/nav_state.dart::untested_module": {
+      "issue_id": "test_coverage::lib/app/shell/shell_parts/nav_state.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_dialogs.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_dialogs.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/quotations/presentation/screens/quotation_detail_dialog.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/quotations/presentation/screens/quotation_detail_dialog.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_drafts.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_drafts.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/admin/presentation/screens/admin/roles_tab.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/admin/presentation/screens/admin/roles_tab.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/core/platform/browser_actions_web.dart::untested_module": {
+      "issue_id": "test_coverage::lib/core/platform/browser_actions_web.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/main_pos.dart::untested_module": {
+      "issue_id": "test_coverage::lib/main_pos.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::tools/backend_shape_check.dart::untested_module": {
+      "issue_id": "test_coverage::tools/backend_shape_check.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::tools/license-generator/android-app/tool/dart_side.dart::untested_module": {
+      "issue_id": "test_coverage::tools/license-generator/android-app/tool/dart_side.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/admin/presentation/screens/admin/audit_tab.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/admin/presentation/screens/admin/audit_tab.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/app/shell/shell_parts/nav_model.dart::untested_module": {
+      "issue_id": "test_coverage::lib/app/shell/shell_parts/nav_model.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::tools/desktop_check.dart::untested_module": {
+      "issue_id": "test_coverage::tools/desktop_check.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/core/platform/browser_actions_io.dart::untested_module": {
+      "issue_id": "test_coverage::lib/core/platform/browser_actions_io.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::scripts/ci_native_dialog_probe.dart::untested_module": {
+      "issue_id": "test_coverage::scripts/ci_native_dialog_probe.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/core/backend/startup_stage.dart::untested_module": {
+      "issue_id": "test_coverage::lib/core/backend/startup_stage.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::tools/license-generator/android-app/tool/cross_memory.dart::untested_module": {
+      "issue_id": "test_coverage::tools/license-generator/android-app/tool/cross_memory.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/app/shell/shell_parts/nav_helpers.dart::untested_module": {
+      "issue_id": "test_coverage::lib/app/shell/shell_parts/nav_helpers.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/invoicing/presentation/screens/invoice_editor/editor_drafts.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/invoicing/presentation/screens/invoice_editor/editor_drafts.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_labels.dart::untested_module": {
+      "issue_id": "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_labels.dart::untested_module",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/invoicing/presentation/screens/invoice_editor/editor_widgets.dart::untested_critical": {
+      "issue_id": "test_coverage::lib/features/invoicing/presentation/screens/invoice_editor/editor_widgets.dart::untested_critical",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_critical",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/app/shell/shell_parts/sidebar.dart::untested_critical": {
+      "issue_id": "test_coverage::lib/app/shell/shell_parts/sidebar.dart::untested_critical",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_critical",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "test_coverage::lib/features/admin/presentation/screens/admin/users_tab.dart::untested_critical": {
+      "issue_id": "test_coverage::lib/features/admin/presentation/screens/admin/users_tab.dart::untested_critical",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/test_coverage-untested_critical",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::277": {
+      "issue_id": "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::277",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-log_sensitive",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::287": {
+      "issue_id": "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::287",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-log_sensitive",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::291": {
+      "issue_id": "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::291",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-log_sensitive",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::296": {
+      "issue_id": "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::296",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-log_sensitive",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/storage/token_store.dart::security::log_sensitive::lib/core/storage/token_store.dart::221": {
+      "issue_id": "security::lib/core/storage/token_store.dart::security::log_sensitive::lib/core/storage/token_store.dart::221",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-log_sensitive",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/storage/credentials_store.dart::security::hardcoded_secret_name::lib/core/storage/credentials_store.dart::54": {
+      "issue_id": "security::lib/core/storage/credentials_store.dart::security::hardcoded_secret_name::lib/core/storage/credentials_store.dart::54",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-hardcoded_secret_name",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::61": {
+      "issue_id": "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::61",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-hardcoded_secret_name",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::62": {
+      "issue_id": "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::62",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-hardcoded_secret_name",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::67": {
+      "issue_id": "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::67",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-hardcoded_secret_name",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "security::tools/desktop_check.dart::security::hardcoded_secret_name::tools/desktop_check.dart::42": {
+      "issue_id": "security::tools/desktop_check.dart::security::hardcoded_secret_name::tools/desktop_check.dart::42",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/security-hardcoded_secret_name",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::abstraction_fitness": {
+      "issue_id": "subjective::abstraction_fitness",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::ai_generated_debt": {
+      "issue_id": "subjective::ai_generated_debt",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::api_surface_coherence": {
+      "issue_id": "subjective::api_surface_coherence",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::authorization_consistency": {
+      "issue_id": "subjective::authorization_consistency",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::contract_coherence": {
+      "issue_id": "subjective::contract_coherence",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::convention_outlier": {
+      "issue_id": "subjective::convention_outlier",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::cross_module_architecture": {
+      "issue_id": "subjective::cross_module_architecture",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::dependency_health": {
+      "issue_id": "subjective::dependency_health",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::design_coherence": {
+      "issue_id": "subjective::design_coherence",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::error_consistency": {
+      "issue_id": "subjective::error_consistency",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::high_level_elegance": {
+      "issue_id": "subjective::high_level_elegance",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::incomplete_migration": {
+      "issue_id": "subjective::incomplete_migration",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::initialization_coupling": {
+      "issue_id": "subjective::initialization_coupling",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::logic_clarity": {
+      "issue_id": "subjective::logic_clarity",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::low_level_elegance": {
+      "issue_id": "subjective::low_level_elegance",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::mid_level_elegance": {
+      "issue_id": "subjective::mid_level_elegance",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::naming_quality": {
+      "issue_id": "subjective::naming_quality",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::package_organization": {
+      "issue_id": "subjective::package_organization",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::test_strategy": {
+      "issue_id": "subjective::test_strategy",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    },
+    "subjective::type_safety": {
+      "issue_id": "subjective::type_safety",
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "cluster": "auto/initial-review",
+      "updated_at": "2026-12-18T13:16:51+00:00"
+    }
+  },
+  "clusters": {
+    "auto/test_coverage-transitive_only": {
+      "name": "auto/test_coverage-transitive_only",
+      "description": "Fix 40 test coverage issues",
+      "issue_ids": [
+        "test_coverage::lib/features/settings/presentation/widgets/daily_summary_settings_card.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/cash_invoice_settings_card.dart::transitive_only",
+        "test_coverage::lib/shared/widgets/persistent_table_scroll.dart::transitive_only",
+        "test_coverage::lib/core/text/search_text.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/edition_card.dart::transitive_only",
+        "test_coverage::lib/features/quotations/presentation/providers/quotation_providers.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/search_index_card.dart::transitive_only",
+        "test_coverage::lib/shared/widgets/resizable_table.dart::transitive_only",
+        "test_coverage::lib/features/data/presentation/widgets/master_data_backup_actions.dart::transitive_only",
+        "test_coverage::lib/features/parties/presentation/providers/party_offset_providers.dart::transitive_only",
+        "test_coverage::lib/features/inventory/presentation/widgets/warehouse_balance_dialog.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/sale_price_suggestion_settings_card.dart::transitive_only",
+        "test_coverage::lib/pos/pos_client.dart::transitive_only",
+        "test_coverage::lib/shared/validation/quantity_scale.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/whatsapp_settings_card.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/reorder_settings_card.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/party_offset_settings_card.dart::transitive_only",
+        "test_coverage::lib/features/invoicing/presentation/invoice_status.dart::transitive_only",
+        "test_coverage::lib/shared/widgets/data_dialog.dart::transitive_only",
+        "test_coverage::lib/shared/widgets/compact_toolbar.dart::transitive_only",
+        "test_coverage::lib/features/data/presentation/widgets/export_actions.dart::transitive_only",
+        "test_coverage::lib/features/data/presentation/widgets/document_export_actions.dart::transitive_only",
+        "test_coverage::lib/shared/widgets/load_more_bar.dart::transitive_only",
+        "test_coverage::lib/features/currency/presentation/currencies_screen.dart::transitive_only",
+        "test_coverage::lib/features/search/presentation/search_dialog.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/lan_access_card.dart::transitive_only",
+        "test_coverage::lib/shared/widgets/discount_kind_label.dart::transitive_only",
+        "test_coverage::lib/shared/widgets/customer_picker_dialog.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/smart_alerts_settings_card.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/providers/locale_provider.dart::transitive_only",
+        "test_coverage::lib/features/cash/presentation/widgets/approver_credentials_dialog.dart::transitive_only",
+        "test_coverage::lib/shared/widgets/confirm_dialog.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/customer_classification_settings_card.dart::transitive_only",
+        "test_coverage::lib/features/settings/presentation/widgets/input_vat_accounts_card.dart::transitive_only",
+        "test_coverage::lib/features/operations/ops_auto_create.dart::transitive_only",
+        "test_coverage::lib/shared/extensions/account_type_labels.dart::transitive_only",
+        "test_coverage::lib/features/quotations/presentation/quotation_status.dart::transitive_only",
+        "test_coverage::lib/features/inventory/presentation/widgets/location_summary.dart::transitive_only",
+        "test_coverage::lib/features/parties/presentation/providers/customer_classification_provider.dart::transitive_only",
+        "test_coverage::lib/features/data/presentation/widgets/list_export_actions.dart::transitive_only"
+      ],
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "updated_at": "2026-12-18T13:16:51+00:00",
+      "auto": true,
+      "cluster_key": "detector::test_coverage::transitive_only",
+      "action": "review test coverage gaps",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "refactor",
+      "execution_policy": "planned_only"
+    },
+    "auto/test_coverage-untested_module": {
+      "name": "auto/test_coverage-untested_module",
+      "description": "Fix 24 test coverage issues",
+      "issue_ids": [
+        "test_coverage::lib/features/admin/presentation/screens/admin/permissions_dialog.dart::untested_module",
+        "test_coverage::lib/features/admin/presentation/screens/admin/policy_check_dialog.dart::untested_module",
+        "test_coverage::lib/main.dart::untested_module",
+        "test_coverage::lib/shared/widgets/field_option.dart::untested_module",
+        "test_coverage::tools/license-generator/android-app/lib/src/der.dart::untested_module",
+        "test_coverage::lib/app/shell/shell_parts/nav_state.dart::untested_module",
+        "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_dialogs.dart::untested_module",
+        "test_coverage::lib/features/quotations/presentation/screens/quotation_detail_dialog.dart::untested_module",
+        "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_drafts.dart::untested_module",
+        "test_coverage::lib/features/admin/presentation/screens/admin/roles_tab.dart::untested_module",
+        "test_coverage::lib/core/platform/browser_actions_web.dart::untested_module",
+        "test_coverage::lib/main_pos.dart::untested_module",
+        "test_coverage::tools/backend_shape_check.dart::untested_module",
+        "test_coverage::tools/license-generator/android-app/tool/dart_side.dart::untested_module",
+        "test_coverage::lib/features/admin/presentation/screens/admin/audit_tab.dart::untested_module",
+        "test_coverage::lib/app/shell/shell_parts/nav_model.dart::untested_module",
+        "test_coverage::tools/desktop_check.dart::untested_module",
+        "test_coverage::lib/core/platform/browser_actions_io.dart::untested_module",
+        "test_coverage::scripts/ci_native_dialog_probe.dart::untested_module",
+        "test_coverage::lib/core/backend/startup_stage.dart::untested_module",
+        "test_coverage::tools/license-generator/android-app/tool/cross_memory.dart::untested_module",
+        "test_coverage::lib/app/shell/shell_parts/nav_helpers.dart::untested_module",
+        "test_coverage::lib/features/invoicing/presentation/screens/invoice_editor/editor_drafts.dart::untested_module",
+        "test_coverage::lib/features/quotations/presentation/screens/quotation_editor/editor_labels.dart::untested_module"
+      ],
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "updated_at": "2026-12-18T13:16:51+00:00",
+      "auto": true,
+      "cluster_key": "detector::test_coverage::untested_module",
+      "action": "review test coverage gaps",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "refactor",
+      "execution_policy": "planned_only"
+    },
+    "auto/test_coverage-untested_critical": {
+      "name": "auto/test_coverage-untested_critical",
+      "description": "Fix 3 test coverage issues",
+      "issue_ids": [
+        "test_coverage::lib/features/invoicing/presentation/screens/invoice_editor/editor_widgets.dart::untested_critical",
+        "test_coverage::lib/app/shell/shell_parts/sidebar.dart::untested_critical",
+        "test_coverage::lib/features/admin/presentation/screens/admin/users_tab.dart::untested_critical"
+      ],
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "updated_at": "2026-12-18T13:16:51+00:00",
+      "auto": true,
+      "cluster_key": "detector::test_coverage::untested_critical",
+      "action": "review test coverage gaps",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "refactor",
+      "execution_policy": "planned_only"
+    },
+    "auto/security-log_sensitive": {
+      "name": "auto/security-log_sensitive",
+      "description": "Fix 5 security issues",
+      "issue_ids": [
+        "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::277",
+        "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::287",
+        "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::291",
+        "security::lib/core/network/api_client.dart::security::log_sensitive::lib/core/network/api_client.dart::296",
+        "security::lib/core/storage/token_store.dart::security::log_sensitive::lib/core/storage/token_store.dart::221"
+      ],
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "updated_at": "2026-12-18T13:16:51+00:00",
+      "auto": true,
+      "cluster_key": "detector::security::log_sensitive",
+      "action": "review and fix security issues",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    },
+    "auto/security-hardcoded_secret_name": {
+      "name": "auto/security-hardcoded_secret_name",
+      "description": "Fix 5 security issues",
+      "issue_ids": [
+        "security::lib/core/storage/credentials_store.dart::security::hardcoded_secret_name::lib/core/storage/credentials_store.dart::54",
+        "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::61",
+        "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::62",
+        "security::lib/core/storage/token_store.dart::security::hardcoded_secret_name::lib/core/storage/token_store.dart::67",
+        "security::tools/desktop_check.dart::security::hardcoded_secret_name::tools/desktop_check.dart::42"
+      ],
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "updated_at": "2026-12-18T13:16:51+00:00",
+      "auto": true,
+      "cluster_key": "detector::security::hardcoded_secret_name",
+      "action": "review and fix security issues",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    },
+    "auto/initial-review": {
+      "name": "auto/initial-review",
+      "description": "Initial review of 20 unscored subjective dimensions",
+      "issue_ids": [
+        "subjective::abstraction_fitness",
+        "subjective::ai_generated_debt",
+        "subjective::api_surface_coherence",
+        "subjective::authorization_consistency",
+        "subjective::contract_coherence",
+        "subjective::convention_outlier",
+        "subjective::cross_module_architecture",
+        "subjective::dependency_health",
+        "subjective::design_coherence",
+        "subjective::error_consistency",
+        "subjective::high_level_elegance",
+        "subjective::incomplete_migration",
+        "subjective::initialization_coupling",
+        "subjective::logic_clarity",
+        "subjective::low_level_elegance",
+        "subjective::mid_level_elegance",
+        "subjective::naming_quality",
+        "subjective::package_organization",
+        "subjective::test_strategy",
+        "subjective::type_safety"
+      ],
+      "created_at": "2026-12-18T13:16:51+00:00",
+      "updated_at": "2026-12-18T13:16:51+00:00",
+      "auto": true,
+      "cluster_key": "subjective::unscored",
+      "action": "desloppify review --prepare --dimensions abstraction_fitness,ai_generated_debt,api_surface_coherence,authorization_consistency,contract_coherence,convention_outlier,cross_module_architecture,dependency_health,design_coherence,error_consistency,high_level_elegance,incomplete_migration,initialization_coupling,logic_clarity,low_level_elegance,mid_level_elegance,naming_quality,package_organization,test_strategy,type_safety",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    }
+  },
+  "superseded": {},
+  "promoted_ids": [],
+  "plan_start_scores": {
+    "strict": 22.4,
+    "overall": 22.4,
+    "objective": 89.8,
+    "verified": 89.8
+  },
+  "refresh_state": {
+    "_subjective_migration_pruned": true,
+    "lifecycle_phase": "plan"
+  },
+  "execution_log": [
+    {
+      "timestamp": "2026-12-18T13:16:51+00:00",
+      "action": "sync_subjective",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-18T13:16:51+00:00",
+      "action": "auto_cluster",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-18T13:16:51+00:00",
+      "action": "sync_lifecycle_phase",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "phase": "review_initial"
+      }
+    },
+    {
+      "timestamp": "2026-12-18T13:16:51+00:00",
+      "action": "seed_start_scores",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-18T20:46:10+00:00",
+      "action": "sync_subjective",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    }
+  ],
+  "epic_triage_meta": {},
+  "commit_log": [],
+  "uncommitted_issues": [],
+  "commit_tracking_branch": null,
+  "scan_count_at_plan_start": 1
+}
