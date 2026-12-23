@@ -74,6 +74,7 @@ class FakeStore {
     }
     this.plugins.push({
       id: manifest.id,
+      unsigned: false,
       nameAr: manifest.nameAr,
       nameEn: manifest.nameEn,
       version: manifest.version,

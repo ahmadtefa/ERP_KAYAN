@@ -30,6 +30,7 @@ const storeUser: AuthUser = {
 function pluginWith(capabilities: string[]): InstalledPlugin {
   return {
     id: 'manufacturing',
+    unsigned: false,
     nameAr: 'التصنيع',
     nameEn: 'Manufacturing',
     version: '1.0.0',
