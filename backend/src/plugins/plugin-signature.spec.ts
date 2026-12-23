@@ -1,6 +1,6 @@
 import { generateKeyPairSync, type KeyObject } from 'node:crypto';
 
-import { PluginManifest } from './plugin-manifest';
+import { parseManifest, PluginManifest } from './plugin-manifest';
 import {
   canonicalPackageText,
   PluginSignatureError,
@@ -17,14 +17,20 @@ function pair() {
   return { publicKey: publicKey as KeyObject, privateKey: privateKey as KeyObject };
 }
 
-const manifest = {
+// Parsed exactly as the reader will hand it back: a signature over a different
+// shape would never verify.
+const manifest = parseManifest({
   id: 'manufacturing',
-  name: 'Manufacturing',
   nameAr: 'التصنيع',
+  nameEn: 'Manufacturing',
   version: '1.2.0',
-  core: '^0.1.0',
+  pluginApi: 1,
+  coreMin: '0.1.0',
+  permissions: [],
+  requires: [],
   migrations: ['0001_init.sql'],
-} as unknown as PluginManifest;
+  screens: [],
+}) as PluginManifest;
 
 const files = {
   'plugin.js': 'module.exports = {};',
@@ -70,7 +76,7 @@ describe('add-on package signatures', () => {
   it('covers the manifest too, not only the files', () => {
     const { publicKey, privateKey } = pair();
     const signature = signPluginPackage(manifest, files, privateKey, 'pkg_0001');
-    const changed = { ...manifest, version: '9.9.9' } as unknown as PluginManifest;
+    const changed = { ...manifest, version: '9.9.9' } as PluginManifest;
     expect(() => verifyPluginSignature(changed, files, signature, publicKey))
       .toThrow(PluginSignatureError);
   });

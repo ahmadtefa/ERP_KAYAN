@@ -1,6 +1,7 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { PluginManifest, parseManifest } from './plugin-manifest';
+import { PluginSignature } from './plugin-signature';
 
 /**
  * The `.kplugin` file: one gzipped JSON envelope.
@@ -22,6 +23,8 @@ import { PluginManifest, parseManifest } from './plugin-manifest';
 export interface PluginPackage {
   manifest: PluginManifest;
   files: Record<string, string>;
+  /** Present only on a signed package; the install path verifies it. */
+  signature: PluginSignature | null;
 }
 
 /** The one file every package must carry: the code the frame calls. */
@@ -101,10 +104,24 @@ export function readPluginPackage(buffer: Buffer): PluginPackage {
     }
   }
 
-  return { manifest, files };
+  // The signature is read here and verified by the caller, before anything is
+  // unpacked. A malformed one is passed on as it is, so the verifier refuses it
+  // with its own message instead of this reader guessing.
+  const signature = (envelope.signature ?? null) as PluginSignature | null;
+
+  return { manifest, files, signature };
 }
 
 /** Rebuilds the envelope. Used by the tests and by the packaging tool. */
-export function writePluginPackage(manifest: PluginManifest, files: Record<string, string>): Buffer {
-  return gzipSync(Buffer.from(JSON.stringify({ format: 1, manifest, files }), 'utf8'));
+export function writePluginPackage(
+  manifest: PluginManifest,
+  files: Record<string, string>,
+  signature?: PluginSignature | null,
+): Buffer {
+  return gzipSync(
+    Buffer.from(
+      JSON.stringify({ format: 1, manifest, files, ...(signature ? { signature } : {}) }),
+      'utf8',
+    ),
+  );
 }

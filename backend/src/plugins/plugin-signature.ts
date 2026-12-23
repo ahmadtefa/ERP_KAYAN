@@ -1,6 +1,6 @@
 import { KeyObject, sign, verify } from 'node:crypto';
 
-import { PluginManifest } from './plugin-manifest';
+import { PluginManifest, parseManifest } from './plugin-manifest';
 
 /**
  * A `.kplugin` package is code that runs inside this server with the program's
@@ -62,7 +62,11 @@ export function signPluginPackage(
   privateKey: KeyObject,
   keyId: string,
 ): PluginSignature {
-  const text = canonicalPackageText(manifest, files);
+  // Sign the manifest as the reader will hand it back, not as the caller wrote
+  // it: the reader fills in defaults, and a signature over a different shape
+  // would never verify.
+  const normalized = parseManifest(manifest as unknown as Record<string, unknown>);
+  const text = canonicalPackageText(normalized, files);
   const sig = sign(null, Buffer.from(text, 'utf8'), privateKey).toString('base64url');
   return { format: PLUGIN_SIGNATURE_FORMAT, usage: PLUGIN_SIGNATURE_USAGE, keyId, sig };
 }

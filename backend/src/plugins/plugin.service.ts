@@ -19,6 +19,8 @@ import { assertPluginCompatible } from './plugin-compat';
 import { PluginDatabase } from './plugin-db.service';
 import { PluginManifest, PluginManifestError } from './plugin-manifest';
 import { PluginPackageError, readPluginPackage } from './plugin-package';
+import { PluginSignatureError, verifyPluginSignature } from './plugin-signature';
+import { loadPublicKey } from '../modules/licensing/license-key';
 import { ensurePluginDirectory, pluginDirectory, pluginInboxRoot } from './plugin-paths';
 import { PluginRuntime } from './plugin-runtime';
 import { PluginStore } from './plugin-store';
@@ -190,7 +192,16 @@ export class PluginService implements OnModuleInit {
   async install(
     packageBytes: Buffer,
     actor: string,
-  ): Promise<{ id: string; version: string; applied: string[]; skipped: string[]; rolesCreated: number }> {
+    options: { allowUnsigned?: boolean } = {},
+  ): Promise<{
+    id: string;
+    version: string;
+    applied: string[];
+    skipped: string[];
+    rolesCreated: number;
+    /** True only when the owner accepted a package that carries no signature. */
+    unsignedAccepted: boolean;
+  }> {
     let parsed;
     try {
       parsed = readPluginPackage(packageBytes);
@@ -200,6 +211,12 @@ export class PluginService implements OnModuleInit {
       throw error;
     }
     const manifest = parsed.manifest;
+
+    // The signature is checked before a single file is written, and before the
+    // package's own SQL is anywhere near the database. An add-on runs with this
+    // program's database access, so an unsigned or altered package is code from
+    // an unknown hand.
+    const unsignedAccepted = this.assertPackageSignature(parsed, options.allowUnsigned === true);
 
     // Compatibility before anything is written: a refused package must leave
     // no folder, no schema and no registry row behind.
@@ -292,7 +309,55 @@ export class PluginService implements OnModuleInit {
       applied: migrations.applied,
       skipped: migrations.skipped,
       rolesCreated,
+      unsignedAccepted,
     };
+  }
+
+  /**
+   * A package must carry the vendor's signature over its own content.
+   *
+   * The one exception is the transition: the packages the owner already holds
+   * were built before signing existed, so an unsigned package may still be
+   * installed when he has said so explicitly for this file. It is logged, and
+   * the answer says so, so the screen can keep showing it. A signature that is
+   * present but wrong is never accepted: that is either a corrupted file or
+   * somebody else's package.
+   */
+  private assertPackageSignature(
+    parsed: ReturnType<typeof readPluginPackage>,
+    allowUnsigned: boolean,
+  ): boolean {
+    const pem = this.licensing.trustedIssuerPems()[0];
+    let publicKey = null;
+    try {
+      publicKey = pem ? loadPublicKey(pem) : null;
+    } catch {
+      publicKey = null;
+    }
+    try {
+      verifyPluginSignature(parsed.manifest, parsed.files, parsed.signature, publicKey);
+      return false;
+    } catch (error) {
+      if (error instanceof PluginSignatureError && error.code === 'PLUGIN_SIGNATURE_MISSING') {
+        if (!allowUnsigned) {
+          throw new BadRequestException({
+            code: 'PLUGIN_SIGNATURE_MISSING',
+            message:
+              'الحزمة دي مش موقّعة، يعني مش مضمون إنها جاية من المورّد. لو متأكد إنها من عندك، ' +
+              'أكّد تركيبها من الشاشة بعد قراءة التحذير. / This package carries no vendor signature. ' +
+              'Confirm the install on the screen if you trust the file.',
+          });
+        }
+        this.logger.warn(
+          `An unsigned add-on package was installed because the owner confirmed it: ${parsed.manifest.id} ${parsed.manifest.version}.`,
+        );
+        return true;
+      }
+      if (error instanceof PluginSignatureError) {
+        throw new BadRequestException({ code: error.code, message: error.message });
+      }
+      throw error;
+    }
   }
 
   /**
@@ -515,13 +580,30 @@ export class PluginService implements OnModuleInit {
   }
 
   /** Reads a package without installing it: what the shell shows before a confirmation. */
-  inspect(packageBytes: Buffer): { manifest: PluginManifest; compatible: boolean; problem: string | null } {
+  inspect(packageBytes: Buffer): {
+    manifest: PluginManifest;
+    compatible: boolean;
+    problem: string | null;
+    signed: boolean;
+    signatureProblem: string | null;
+  } {
     const parsed = readPluginPackage(packageBytes);
+    // The screen shows this before anything is installed: whether the package
+    // carries the vendor's signature, and why not when it does not.
+    let signed = false;
+    let signatureProblem: string | null = null;
+    try {
+      const pem = this.licensing.trustedIssuerPems()[0];
+      verifyPluginSignature(parsed.manifest, parsed.files, parsed.signature, pem ? loadPublicKey(pem) : null);
+      signed = true;
+    } catch (error) {
+      signatureProblem = error instanceof Error ? error.message : String(error);
+    }
     try {
       assertPluginCompatible(parsed.manifest, coreVersion());
-      return { manifest: parsed.manifest, compatible: true, problem: null };
+      return { manifest: parsed.manifest, compatible: true, problem: null, signed, signatureProblem };
     } catch (error) {
-      return { manifest: parsed.manifest, compatible: false, problem: (error as Error).message };
+      return { manifest: parsed.manifest, compatible: false, problem: (error as Error).message, signed, signatureProblem };
     }
   }
 

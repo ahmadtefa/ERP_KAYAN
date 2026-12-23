@@ -119,9 +119,17 @@ export class PluginController {
   }
 
   @Post('install')
-  async install(@CurrentUser() user: AuthUser, @Body() body: { packageBase64?: string }) {
+  async install(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { packageBase64?: string; confirmedUnsigned?: boolean },
+  ) {
     this.requireOwner(user);
-    return this.service.install(this.decode(body?.packageBase64), user.username ?? user.userId);
+    // `confirmedUnsigned` is the owner's explicit acceptance of a package with no
+    // vendor signature. It is the only way an unsigned package is installed, and
+    // the answer says when it happened.
+    return this.service.install(this.decode(body?.packageBase64), user.username ?? user.userId, {
+      allowUnsigned: body?.confirmedUnsigned === true,
+    });
   }
 
   /**

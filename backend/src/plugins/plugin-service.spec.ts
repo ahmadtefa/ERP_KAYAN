@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { mintPluginKey } from './plugin-activation-key';
 import { PluginManifest } from './plugin-manifest';
 import { writePluginPackage } from './plugin-package';
+import { signPluginPackage } from './plugin-signature';
 import { PluginService } from './plugin.service';
 import { InstalledPlugin } from './plugin-store';
 
@@ -38,11 +39,21 @@ function manifestFor(id: string, extra: Partial<PluginManifest> = {}): PluginMan
   };
 }
 
+const PACKAGE_FILES = (manifest: PluginManifest) => ({
+  'plugin.js': `module.exports = { activate: () => ({ routes: [{ method: 'GET', path: 'items', permission: 'plugin.${manifest.id}.view', handler: () => [] }] }) };`,
+  'migrations/0001_init.sql': 'CREATE TABLE IF NOT EXISTS items (id uuid primary key);',
+});
+
+/** A package signed by the vendor key the service trusts. */
 function packageFor(manifest: PluginManifest): Buffer {
-  return writePluginPackage(manifest, {
-    'plugin.js': `module.exports = { activate: () => ({ routes: [{ method: 'GET', path: 'items', permission: 'plugin.${manifest.id}.view', handler: () => [] }] }) };`,
-    'migrations/0001_init.sql': 'CREATE TABLE IF NOT EXISTS items (id uuid primary key);',
-  });
+  const files = PACKAGE_FILES(manifest);
+  const signature = signPluginPackage(manifest, files, privateKey, `pkg_${manifest.id}`);
+  return writePluginPackage(manifest, files, signature);
+}
+
+/** A package built before signing existed. */
+function unsignedPackageFor(manifest: PluginManifest): Buffer {
+  return writePluginPackage(manifest, PACKAGE_FILES(manifest));
 }
 
 class FakeStore {
@@ -274,6 +285,66 @@ function build() {
   );
   return { store, runtime, database, prisma, service };
 }
+
+describe('add-on package signatures at install', () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'kayan-plugins-sign-'));
+    process.env.KAYAN_PLUGINS_DIR = home;
+  });
+  afterEach(() => {
+    delete process.env.KAYAN_PLUGINS_DIR;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('installs a package signed by the vendor key without asking anything', async () => {
+    const { service, store } = build();
+    const result = await service.install(packageFor(manifestFor('manufacturing')), 'owner');
+    expect(result.unsignedAccepted).toBe(false);
+    expect((await store.list()).map((plugin) => plugin.id)).toEqual(['manufacturing']);
+  });
+
+  it('refuses an unsigned package by default and installs nothing', async () => {
+    const { service, store } = build();
+    await expect(service.install(unsignedPackageFor(manifestFor('manufacturing')), 'owner')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PLUGIN_SIGNATURE_MISSING' }),
+    });
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('installs an unsigned package when the owner confirmed that one file', async () => {
+    const { service, store } = build();
+    const result = await service.install(unsignedPackageFor(manifestFor('manufacturing')), 'owner', {
+      allowUnsigned: true,
+    });
+    expect(result.unsignedAccepted).toBe(true);
+    expect((await store.list()).map((plugin) => plugin.id)).toEqual(['manufacturing']);
+  });
+
+  it('never installs a package signed by another key, even when confirmed', async () => {
+    const { service, store } = build();
+    const other = generateKeyPairSync('ed25519');
+    const manifest = manifestFor('manufacturing');
+    const files = PACKAGE_FILES(manifest);
+    const signature = signPluginPackage(manifest, files, other.privateKey, 'pkg_stranger');
+    await expect(
+      service.install(writePluginPackage(manifest, files, signature), 'owner', { allowUnsigned: true }),
+    ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'PLUGIN_SIGNATURE_INVALID' }) });
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('refuses a package whose bytes were changed after signing', async () => {
+    const { service, store } = build();
+    const manifest = manifestFor('manufacturing');
+    const files = PACKAGE_FILES(manifest);
+    const signature = signPluginPackage(manifest, files, privateKey, 'pkg_manufacturing');
+    const tampered = { ...files, 'plugin.js': `${files['plugin.js']}\n// added later` };
+    await expect(
+      service.install(writePluginPackage(manifest, tampered, signature), 'owner', { allowUnsigned: true }),
+    ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'PLUGIN_SIGNATURE_INVALID' }) });
+    expect(await store.list()).toEqual([]);
+  });
+});
 
 describe('the add-on frame', () => {
   let home: string;
