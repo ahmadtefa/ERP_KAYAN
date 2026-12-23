@@ -65,16 +65,17 @@ class FakeStore {
   async get(id: string) {
     return (await this.list()).find((plugin) => plugin.id === id) ?? null;
   }
-  async recordInstalled(manifest: PluginManifest) {
+  async recordInstalled(manifest: PluginManifest, unsigned = false) {
     const existing = this.plugins.find((plugin) => plugin.id === manifest.id);
     if (existing) {
       existing.version = manifest.version;
       existing.manifest = manifest;
+      existing.unsigned = unsigned;
       return;
     }
     this.plugins.push({
       id: manifest.id,
-      unsigned: false,
+      unsigned,
       nameAr: manifest.nameAr,
       nameEn: manifest.nameEn,
       version: manifest.version,
