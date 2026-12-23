@@ -86,6 +86,7 @@ export class InventoryPrintController {
 
   @Get('reports/valuation/print')
   @AllowQueryToken()
+  @RequirePermissions('inventory.stock.read')
   async valuationPrint(
     @CurrentUser() user: AuthUser,
     @Query() query: PriceQuery,
@@ -97,6 +98,7 @@ export class InventoryPrintController {
 
   @Get('reports/valuation/pdf')
   @AllowQueryToken()
+  @RequirePermissions('inventory.stock.read')
   async valuationPdf(
     @CurrentUser() user: AuthUser,
     @Query() query: PriceQuery,
@@ -108,6 +110,7 @@ export class InventoryPrintController {
 
   @Get('reports/slow-moving/print')
   @AllowQueryToken()
+  @RequirePermissions('inventory.stock.read')
   async slowMovingPrint(
     @CurrentUser() user: AuthUser,
     @Query() query: PriceQuery,
@@ -119,6 +122,7 @@ export class InventoryPrintController {
 
   @Get('reports/slow-moving/pdf')
   @AllowQueryToken()
+  @RequirePermissions('inventory.stock.read')
   async slowMovingPdf(
     @CurrentUser() user: AuthUser,
     @Query() query: PriceQuery,
@@ -130,6 +134,7 @@ export class InventoryPrintController {
 
   @Get('reports/reorder/print')
   @AllowQueryToken()
+  @RequirePermissions('inventory.stock.read')
   async reorderPrint(
     @CurrentUser() user: AuthUser,
     @Query() query: PriceQuery,
@@ -141,6 +146,7 @@ export class InventoryPrintController {
 
   @Get('reports/reorder/pdf')
   @AllowQueryToken()
+  @RequirePermissions('inventory.stock.read')
   async reorderPdf(
     @CurrentUser() user: AuthUser,
     @Query() query: PriceQuery,
@@ -152,6 +158,7 @@ export class InventoryPrintController {
 
   @Get('reports/stock-take-variance/print')
   @AllowQueryToken()
+  @RequirePermissions('inventory.stock.read')
   async stockTakeVariancePrint(
     @CurrentUser() user: AuthUser,
     @Query() query: PriceQuery,
@@ -163,6 +170,7 @@ export class InventoryPrintController {
 
   @Get('reports/stock-take-variance/pdf')
   @AllowQueryToken()
+  @RequirePermissions('inventory.stock.read')
   async stockTakeVariancePdf(
     @CurrentUser() user: AuthUser,
     @Query() query: PriceQuery,

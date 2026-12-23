@@ -26,13 +26,6 @@ const ALLOWED = new Set<string>([
   'modules/company/company.controller.ts Get profile', // the caller reads their own company record and branding
   'modules/export/export.controller.ts Get capabilities', // the catalogue of exports, no document data
   'modules/export/export.controller.ts Get lists', // the catalogue of exports, no document data
-  'modules/inventory/inventory-print.controller.ts Get reports/reorder/pdf', // BASELINE: read-only report print, permission review pending
-  'modules/inventory/inventory-print.controller.ts Get reports/reorder/print', // BASELINE: read-only report print, permission review pending
-  'modules/inventory/inventory-print.controller.ts Get reports/slow-moving/pdf', // BASELINE: read-only report print, permission review pending
-  'modules/inventory/inventory-print.controller.ts Get reports/slow-moving/print', // BASELINE: read-only report print, permission review pending
-  'modules/inventory/inventory-print.controller.ts Get reports/stock-take-variance/print', // BASELINE: read-only report print, permission review pending
-  'modules/inventory/inventory-print.controller.ts Get reports/valuation/pdf', // BASELINE: read-only report print, permission review pending
-  'modules/inventory/inventory-print.controller.ts Get reports/valuation/print', // BASELINE: read-only report print, permission review pending
   'modules/licensing/licensing.controller.ts Get /', // licence calls: verified by signature, no business data
   'modules/licensing/licensing.controller.ts Get events', // licence calls: verified by signature, no business data
   'modules/licensing/licensing.controller.ts Get request-code', // licence calls: verified by signature, no business data
