@@ -138,7 +138,11 @@ export class FakeDb {
   };
 
   licenseKeyRecord = {
-    findMany: async () => this.keys.map(({ keyId }) => ({ keyId })),
+    findMany: async ({ where }: { where?: { licenseId?: string; machineId?: string } } = {}) =>
+      this.keys.filter((row) =>
+        (!where?.licenseId || row.licenseId === where.licenseId) &&
+        (!where?.machineId || row.machineId === where.machineId),
+      ),
     findUnique: async ({ where }: { where: { keyId: string } }) =>
       this.keys.find((row) => row.keyId === where.keyId) ?? null,
     create: async ({ data }: { data: Row }) => {

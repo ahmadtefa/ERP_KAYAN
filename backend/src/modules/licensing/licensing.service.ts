@@ -38,6 +38,7 @@ import {
   LicenseStore,
 } from './license-store';
 import { PublicLicenseKeyring } from './license-keyring';
+import { verifyRecordedLicenseProof } from './license-proof';
 import { LICENSE_V2_BUILD } from './license-v2-gate';
 
 /**
@@ -622,6 +623,93 @@ export class LicensingService implements OnModuleInit {
     }
   }
 
+  /**
+   * Whether the licence row's own claim is backed by the vendor signature that
+   * produced it.
+   *
+   * The row lives in the application database, which the operator can edit, and
+   * which arrives in every backup that is restored. Trusting `status` and
+   * `expiresAt` from it means anybody who can write that row grants themselves a
+   * licence. So the row is checked against the signed key stored beside it: the
+   * same payload, bound to the same key id, licence, machine and text.
+   *
+   * Rows that predate the stored proof (legacy activations) have nothing to
+   * verify. They are covered instead by the protected watermark: an installation
+   * that was activated has `licenseExpiresAt`/`maxSeatLimit` in its signed state
+   * file, and a row claiming far more than that was edited after the fact.
+   */
+  private async recordedRowIsProven(row: LicenseRow): Promise<boolean> {
+    // No key loaded means no key can verify anything; `keyAvailable` already
+    // blocks the installation in that case, and saying "unproven" here would
+    // turn a missing key into a licence error.
+    if (!this.publicKeyPem) return true;
+    let records: Array<{
+      keyId: string; licenseId: string; type: string; machineId: string | null;
+      payloadJson: string; signedKey: string | null; appliedAt?: Date;
+    }> = [];
+    try {
+      records = (await this.prisma.licenseKeyRecord.findMany({
+        where: { licenseId: row.licenseId, machineId: row.machineId },
+        orderBy: { appliedAt: 'asc' },
+        take: 10,
+      })) as unknown as typeof records;
+    } catch {
+      // The database cannot answer: refuse rather than grant. The caller turns
+      // this into a blocked state and the log line says why.
+      return false;
+    }
+    const activation = records.find(
+      (record) => (record.type === 'ACTIVATION' || record.type === 'TRANSFER') && record.signedKey,
+    );
+    if (activation) {
+      try {
+        verifyRecordedLicenseProof(
+          {
+            keyId: activation.keyId,
+            licenseId: activation.licenseId,
+            type: activation.type,
+            machineId: activation.machineId,
+            payloadJson: activation.payloadJson,
+            signedKey: activation.signedKey,
+          },
+          loadPublicKey(this.publicKeyPem),
+        );
+        // The signature proves this row's activation was issued by the vendor.
+        // It does not bind the row's current term: a renewal or a seat key moves
+        // that legitimately, so the protected watermark covers the rest.
+        return true;
+      } catch {
+        // Never echo the key or the payload: they are the proof itself.
+        this.logger.error(
+          'The licence row does not match the signed key stored with it. Business operations stay blocked until a valid proof or a reissued licence is installed.',
+        );
+        return false;
+      }
+    }
+    return this.rowWithinProtectedWatermark(row);
+  }
+
+  /**
+   * A legacy row (no stored proof) may not claim more than this installation was
+   * ever granted. The watermark lives in the HMAC-signed state file, so editing
+   * the database cannot move it.
+   *
+   * A renewal writes the row and then the watermark; a write that fails leaves
+   * the watermark behind by seconds, so only a claim far beyond it is refused.
+   */
+  private rowWithinProtectedWatermark(row: LicenseRow): boolean {
+    const store = this.store.current;
+    // Only the installation's own licence is described by the watermark; another
+    // company's licence is proven by its own signed row.
+    if (store.licenseId && row.licenseId !== store.licenseId) return true;
+    const grace = 40 * 24 * 60 * 60 * 1000;
+    if (store.perpetual) return true;
+    const watermark = store.licenseExpiresAt ? new Date(store.licenseExpiresAt).getTime() : null;
+    if (watermark === null) return true;
+    if (row.expiresAt === null) return false;
+    return row.expiresAt.getTime() <= watermark + grace;
+  }
+
   async status(options: { fresh?: boolean; companyId?: string } = {}): Promise<LicenseStatus> {
     await this.ensureReady();
     this.retryPendingKeyPersist();
@@ -665,8 +753,16 @@ export class LicensingService implements OnModuleInit {
     const lastSeenAt = store.lastSeenAt ? new Date(store.lastSeenAt) : now;
     const validityNow = lastSeenAt.getTime() > now.getTime() ? lastSeenAt : now;
 
+    // The row is a claim, not proof. Check it before it can make this
+    // installation active; an unproven row is reported as an invalid status so
+    // the shell asks for support instead of working on it.
+    // With no usable verification key there is nothing to check against, and
+    // `keyAvailable` already blocks the installation.
+    const proven = row && keyAvailable ? await this.recordedRowIsProven(row) : true;
+
     let state: LicenseState;
     if (!row) state = 'UNLICENSED';
+    else if (!proven) state = 'INVALID_STATUS';
     else if (row.machineId !== currentMachineId) state = 'WRONG_MACHINE';
     else if (row.status === 'REVOKED') state = 'REVOKED';
     else if (!mutableLicenseStatus(row.status)) state = 'INVALID_STATUS';
