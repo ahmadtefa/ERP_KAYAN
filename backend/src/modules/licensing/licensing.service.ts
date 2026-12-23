@@ -648,11 +648,15 @@ export class LicensingService implements OnModuleInit {
       payloadJson: string; signedKey: string | null; appliedAt?: Date;
     }> = [];
     try {
-      records = (await this.prisma.licenseKeyRecord.findMany({
-        where: { licenseId: row.licenseId, machineId: row.machineId },
+      // A key issued without a machine binding (a vendor key typed into the
+      // licence screen, a transfer) is recorded with a null machine, so it
+      // belongs to this installation too: match the machine and the null.
+      const candidates = (await this.prisma.licenseKeyRecord.findMany({
+        where: { licenseId: row.licenseId },
         orderBy: { appliedAt: 'asc' },
-        take: 20,
+        take: 40,
       })) as unknown as typeof records;
+      records = candidates.filter((record) => record.machineId === row.machineId || record.machineId === null);
     } catch {
       // The database cannot answer: refuse rather than grant. The caller turns
       // this into a blocked state and the log line says why.
