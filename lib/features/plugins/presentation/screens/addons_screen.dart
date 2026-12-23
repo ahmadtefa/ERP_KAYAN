@@ -105,6 +105,32 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
     }
   }
 
+  /// The owner accepting a package the inbox refused for want of a vendor signature.
+  Future<void> _acceptRefused(String file) async {
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
+    try {
+      final done = await ref
+          .read(pluginsDataSourceProvider)
+          .acceptRefused(file);
+      setState(
+        () => _notice = _Notice(
+          'اتثبتت الإضافة ${done['id']} ${done['version']}.',
+          isError: false,
+        ),
+      );
+    } catch (error) {
+      setState(() => _notice = _Notice(_messageOf(error), isError: true));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    ref.invalidate(pluginAdminListProvider);
+    ref.invalidate(pluginRefusedInboxProvider);
+    ref.invalidate(pluginScreensProvider);
+  }
+
   Future<void> _deactivate(String plugin) async {
     final l10n = context.l10n;
     setState(() {
@@ -157,6 +183,7 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
     final l10n = context.l10n;
     final cameBack = _routeNotice(context) == 'unavailable';
     final installedAsync = ref.watch(pluginAdminListProvider);
+    final refusedAsync = ref.watch(pluginRefusedInboxProvider);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     return ModuleScaffold(
@@ -189,6 +216,14 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
             error: (error, _) => [_MessageCard(text: _messageOf(error), isError: true)],
             data: (installed) {
               return <Widget>[
+                if ((refusedAsync.value ?? const []).isNotEmpty) ...[
+                  _RefusedCard(
+                    refused: refusedAsync.value ?? const [],
+                    busy: _busy,
+                    onAccept: _acceptRefused,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
                 _InstalledCard(
                   installed: installed,
                   companyId: _companyId,
@@ -230,6 +265,91 @@ class _Notice {
 
   final String text;
   final bool isError;
+}
+
+/// حزم الإضافات اللي البرنامج رفضها، والسبب.
+///
+/// الحزمة اللي مش موقّعة من المورّد بس — مش حزمة توقيعها غلط — بيقدر صاحب المحل يأكّد تركيبها من
+/// هنا، لأنه هو اللي نزّل الملف بنفسه. أي رفض تاني بيتعرض بسببه من غير زرار.
+class _RefusedCard extends StatelessWidget {
+  const _RefusedCard({
+    required this.refused,
+    required this.busy,
+    required this.onAccept,
+  });
+
+  final List<Map<String, dynamic>> refused;
+  final bool busy;
+  final Future<void> Function(String file) onAccept;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.gpp_maybe, color: theme.colorScheme.error),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'حزم الإضافات اللي البرنامج رفضها',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            for (final row in refused) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '${row['file'] ?? ''}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if ('${row['acceptable'] ?? false}' == 'true') ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'الحزمة دي مش موقّعة، يعني مش مضمون إنها من المورّد. '
+                        'لو إنت اللي نزّلتها من عند المورّد، أكّد التركيب.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                    if ('${row['message'] ?? ''}'.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        '${row['message']}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                    if ('${row['acceptable'] ?? false}' == 'true')
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FilledButton(
+                          key: Key('acceptRefused-${row['file']}'),
+                          onPressed: busy
+                              ? null
+                              : () => onAccept('${row['file'] ?? ''}'),
+                          child: const Text('أكّد التركيب'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _CompanyCard extends StatelessWidget {

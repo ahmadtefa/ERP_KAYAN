@@ -29,6 +29,17 @@ final pluginRowsProvider =
       return ref.watch(pluginsDataSourceProvider).fetchRows(screen);
     });
 
+/// The packages the add-on inbox refused, with the reason and whether the owner may accept one.
+///
+/// A package built before signing existed carries no vendor signature; the program refuses it
+/// until the owner says, on this screen, that the file came from him.
+final pluginRefusedInboxProvider =
+    FutureProvider<List<Map<String, dynamic>>>((ref) async {
+      final user = ref.watch(currentUserProvider);
+      if (user == null) return const [];
+      return ref.watch(pluginsDataSourceProvider).refusedInbox();
+    });
+
 /// The add-ons installed on this program, for the administration screen.
 final pluginAdminListProvider = FutureProvider<List<Map<String, dynamic>>>((
   ref,

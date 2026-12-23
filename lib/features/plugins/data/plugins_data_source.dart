@@ -64,8 +64,34 @@ class PluginsDataSource {
   Future<Map<String, dynamic>> inspect(String packageBase64) =>
       _client.post('/plugins/inspect', body: {'packageBase64': packageBase64});
 
-  Future<Map<String, dynamic>> install(String packageBase64) =>
-      _client.post('/plugins/install', body: {'packageBase64': packageBase64});
+  /// Installs a package the screen read with [inspect].
+  ///
+  /// [confirmedUnsigned] is the owner's own words after the warning: this package carries no
+  /// vendor signature and he still wants it. It is the only way an unsigned package is installed,
+  /// and the server refuses it outright for anything but the missing-signature case.
+  Future<Map<String, dynamic>> install(
+    String packageBase64, {
+    bool confirmedUnsigned = false,
+  }) => _client.post('/plugins/install', body: {
+    'packageBase64': packageBase64,
+    if (confirmedUnsigned) 'confirmedUnsigned': true,
+  });
+
+  /// The packages the add-on inbox refused, with the reason and whether the owner may accept
+  /// one (a missing vendor signature can be accepted; a wrong one never).
+  Future<List<Map<String, dynamic>>> refusedInbox() async {
+    final body = await _client.getObject('/plugins/inbox');
+    final rows = body['refused'];
+    return [
+      for (final row in (rows is List ? rows : const []))
+        if (row is Map) Map<String, dynamic>.from(row),
+    ];
+  }
+
+  /// The owner accepting one refused package: the server installs it only when the refusal was
+  /// a missing vendor signature.
+  Future<Map<String, dynamic>> acceptRefused(String file) =>
+      _client.post('/plugins/inbox/accept', body: {'file': file});
 
   /// Installs whatever an add-on's own Setup left for the program.
   ///

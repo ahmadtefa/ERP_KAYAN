@@ -137,6 +137,20 @@ export class PluginController {
    * the add-ons screen asks for this when it opens, so a package installed
    * while the program was running shows up without closing it.
    */
+  /** The packages the inbox refused, and which of them the owner may accept (see the service). */
+  @Get('inbox')
+  inbox(@CurrentUser() user: AuthUser) {
+    this.requireOwner(user);
+    return { refused: this.service.refusedInbox() };
+  }
+
+  /** The owner accepting a package the inbox refused only for want of a signature. */
+  @Post('inbox/accept')
+  acceptRefused(@CurrentUser() user: AuthUser, @Body() body: { file?: string }) {
+    this.requireOwner(user);
+    return this.service.acceptRefused(String(body?.file ?? ''), user.username ?? user.userId);
+  }
+
   @Post('reconcile')
   async reconcile(@CurrentUser() user: AuthUser) {
     this.requireOwner(user);

@@ -41,7 +41,7 @@ export interface PluginSummary {
 
 export interface AddonInboxResult {
   installed: { file: string; id: string; version: string }[];
-  failed: { file: string; message: string }[];
+  failed: { file: string; message: string; code?: string }[];
 }
 
 export interface PluginScreenForShell {
@@ -140,20 +140,94 @@ export class PluginService implements OnModuleInit {
         this.logger.log(`Add-on ${installed.id} ${installed.version} installed from the add-on Setup package ${name}`);
       } catch (error) {
         const message = this.refusalText(error);
+        const code = this.refusalCode(error);
         const failed = join(inbox, 'failed');
         mkdirSync(failed, { recursive: true });
-        writeFileSync(join(failed, `${name}.reason.txt`), message, 'utf8');
+        writeFileSync(join(failed, `${name}.reason.txt`), JSON.stringify({ code, message }), 'utf8');
         try {
           renameSync(file, join(failed, name));
         } catch {
           // The reason file is what matters; a package that cannot be moved is
           // retried on the next start and refused again.
         }
-        result.failed.push({ file: name, message });
+        result.failed.push({ file: name, message, ...(code ? { code } : {}) });
         this.logger.warn(`The add-on Setup package ${name} was refused: ${message}`);
       }
     }
     return result;
+  }
+
+  /** The machine-readable reason a refusal carries, when it has one. */
+  private refusalCode(error: unknown): string | undefined {
+    if (error instanceof HttpException) {
+      const body = error.getResponse();
+      if (body && typeof body === 'object') {
+        const code = (body as { code?: unknown }).code;
+        if (typeof code === 'string') return code;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * The packages the add-on inbox refused, with the sentence and the code that say why.
+   *
+   * A package refused only because it carries no vendor signature can be accepted by the owner
+   * from the add-ons screen: that is the transition for the packages built before signing
+   * existed. Anything else (a wrong signature, an incompatible package) is a plain refusal and
+   * the screen offers no button for it.
+   */
+  refusedInbox(): { file: string; message: string; code?: string; acceptable: boolean }[] {
+    const failed = join(pluginInboxRoot(), 'failed');
+    if (!existsSync(failed)) return [];
+    return readdirSync(failed, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.reason.txt'))
+      .map((entry) => {
+        const file = entry.name.replace(/\.reason\.txt$/i, '');
+        let message = '';
+        let code: string | undefined;
+        try {
+          const raw = readFileSync(join(failed, entry.name), 'utf8');
+          try {
+            const parsed = JSON.parse(raw) as { code?: string; message?: string };
+            message = parsed.message ?? '';
+            code = parsed.code;
+          } catch {
+            message = raw.trim(); // a reason written by an older build
+          }
+        } catch {
+          message = '';
+        }
+        return { file, message, ...(code ? { code } : {}), acceptable: code === 'PLUGIN_SIGNATURE_MISSING' };
+      })
+      .sort((a, b) => a.file.localeCompare(b.file));
+  }
+
+  /**
+   * Installs a package the inbox refused, after the owner accepted it on the screen.
+   *
+   * Only the missing-signature refusal can be accepted here: the owner is saying "this file came
+   * from me". A package whose signature is present but wrong is never installed, whatever the
+   * screen sends.
+   */
+  async acceptRefused(file: string, actor: string): Promise<{ id: string; version: string }> {
+    const name = String(file ?? '').replace(/[\\/]/g, '');
+    const failed = join(pluginInboxRoot(), 'failed');
+    const path = join(failed, name);
+    if (!name || !existsSync(path)) throw new BadRequestException({ code: 'PLUGIN_INBOX_FILE_MISSING', message: 'الحزمة دي مش موجودة في قائمة المرفوض.' });
+    const entry = this.refusedInbox().find((row) => row.file === name);
+    if (!entry?.acceptable)
+      throw new BadRequestException({
+        code: 'PLUGIN_SIGNATURE_INVALID',
+        message: 'الحزمة دي مش بس ناقصة توقيع: توقيعها غلط أو محتواها اتغيّر. مش هتتركب.',
+      });
+    const installed = await this.install(readFileSync(path), actor, { allowUnsigned: true });
+    const done = join(pluginInboxRoot(), 'installed');
+    mkdirSync(done, { recursive: true });
+    renameSync(path, join(done, name));
+    try { rmSync(join(failed, `${name}.reason.txt`)); } catch { /* the package is in; a stale note is harmless */ }
+    this.logger.log(`The owner accepted the unsigned package ${name}: ${installed.id} ${installed.version}`);
+    return { id: installed.id, version: installed.version };
   }
 
   /** The sentence a refusal carries, whether it was typed or a plain error. */

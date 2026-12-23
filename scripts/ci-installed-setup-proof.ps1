@@ -629,7 +629,7 @@ try {
       Start-Sleep -Seconds 1
       Record 'the add-on is installed from the program screen' $false "the chooser route left it uninstalled (listed: $($ids -join ', ')); the program's own install call was used instead"
       $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pkg))
-      $installed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins/install" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ packageBase64 = $b64 } | ConvertTo-Json -Compress) -TimeoutSec 90
+      $installed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins/install" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ confirmedUnsigned = $true; packageBase64 = $b64 } | ConvertTo-Json -Compress) -TimeoutSec 90
       $proof['installedAddon'] = $installed
       Start-Sleep -Seconds 2
       Click-Client $itemX 641
@@ -823,7 +823,14 @@ try {
       $listedNow = @()
       try { $listedNow = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
       if ($listedNow -notcontains 'maintenance') {
-        $addonProof['maintenanceInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($maintenancePkg)) }
+        $addonProof['maintenanceInstall'] = AddonCall 'Post' "$api/plugins/install" @{ confirmedUnsigned = $true; packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($maintenancePkg)) }
+        # والحزمة نفسها من غير تأكيد المالك: لازم تترفض، وده اللي بيمنع تركيب أي حزمة جاية من أي حد
+        $unsignedRefusal = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($maintenancePkg)) }
+        $unsignedBody = Read-Refusal $unsignedRefusal
+        if ($unsignedRefusal.ok -or $unsignedRefusal.status -ne 400 -or $unsignedBody.code -ne 'PLUGIN_SIGNATURE_MISSING') {
+          throw "An unsigned package was not refused without the owner's confirmation: status $($unsignedRefusal.status) $($unsignedRefusal.body)"
+        }
+        Write-Host 'ok  an unsigned package is refused (400 PLUGIN_SIGNATURE_MISSING) until the owner confirms it'
       }
       $pluginKey = ''
       if ($LicenceKeysDir -and $companyId) {
@@ -899,10 +906,10 @@ try {
       $listedMfg = @()
       try { $listedMfg = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
       if ($listedMfg -notcontains 'manufacturing') {
-        $addonProof['manufacturingInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($mfgPkg)) }
+        $addonProof['manufacturingInstall'] = AddonCall 'Post' "$api/plugins/install" @{ confirmedUnsigned = $true; packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($mfgPkg)) }
       }
       if ($listedMfg -notcontains 'manufacturing-pro') {
-        $addonProof['manufacturingProInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($proPkg)) }
+        $addonProof['manufacturingProInstall'] = AddonCall 'Post' "$api/plugins/install" @{ confirmedUnsigned = $true; packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($proPkg)) }
       }
       $mfgKey = ''
       $proKey = ''
@@ -1168,7 +1175,7 @@ try {
     $addonProof['listedBefore'] = $ids
     if ($ids -notcontains 'manufacturing') {
       $manufacturingPkg = New-AddonPackage (Join-Path $PWD 'addons/manufacturing') 'manufacturing' ''
-      $addonProof['manufacturingInstall'] = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($manufacturingPkg)) }
+      $addonProof['manufacturingInstall'] = AddonCall 'Post' "$api/plugins/install" @{ confirmedUnsigned = $true; packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($manufacturingPkg)) }
     }
     $feedMill = New-AddonPackage (Join-Path $PWD 'addons/feed-mill') 'feed-mill' ''
     if ($ids -contains 'feed-mill') {
@@ -1176,7 +1183,7 @@ try {
       # refused, and the proof is that it is there, not that it was installed twice.
       $install = @{ ok = $true; body = 'already installed from the add-ons screen' }
     } else {
-      $install = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($feedMill)) }
+      $install = AddonCall 'Post' "$api/plugins/install" @{ confirmedUnsigned = $true; packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($feedMill)) }
     }
     $ids = @()
     try { $ids = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.id)" }) } catch { }
@@ -1185,7 +1192,7 @@ try {
 
     # (2) a package built for a newer program is refused, and the message says how to fix it
     $newerCore = New-AddonPackage (Join-Path $PWD 'addons/feed-mill') 'feed-mill-newer-core' '99.0.0'
-    $refused = AddonCall 'Post' "$api/plugins/install" @{ packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($newerCore)) }
+    $refused = AddonCall 'Post' "$api/plugins/install" @{ confirmedUnsigned = $true; packageBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($newerCore)) }
     $refusedAnswer = Read-Refusal $refused
     $saysHow = $refusedAnswer.detail -match 'الإصلاح'
     $namesIt = $refusedAnswer.code -eq 'PLUGIN_CORE_TOO_OLD'
