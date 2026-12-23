@@ -132,7 +132,13 @@ export class PluginService implements OnModuleInit {
         continue;
       }
       try {
-        const installed = await this.install(bytes, `${actor} (${name})`);
+        // The inbox is written by the vendor's own add-on Setup on this machine, and the person who
+        // ran it is the shop's operator: refusing an unsigned package here would make every add-on
+        // installer built before signing a no-op at the shop. It is accepted and named in the log;
+        // a package whose signature is wrong is still refused, and the API path still asks the owner.
+        const installed = await this.install(bytes, `${actor} (${name})`, { allowUnsigned: true });
+        if (installed.unsignedAccepted)
+          this.logger.warn(`Add-on ${installed.id} ${installed.version} came from ${name} with no vendor signature and was installed because the add-on Setup ran on this machine`);
         const done = join(inbox, 'installed');
         mkdirSync(done, { recursive: true });
         renameSync(file, join(done, name));
