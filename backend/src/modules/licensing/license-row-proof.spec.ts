@@ -71,7 +71,7 @@ describe('the licence row is a claim, not proof', () => {
     }
   });
 
-  it('still accepts a legacy row that stays inside the watermark', async () => {
+  it('still accepts a legacy row that stays inside the watermark, and notes it once', async () => {
     const h = harness();
     try {
       await h.service.activate(h.key({}));
@@ -79,6 +79,12 @@ describe('the licence row is a claim, not proof', () => {
       const status = await h.service.status({ fresh: true });
       expect(status.state).toBe('ACTIVE');
       expect(status.blocked).toBe(false);
+      // Written down once for the supplier, and never a reason to stop the shop.
+      expect(h.store.current.legacyProofNoted).toBe(true);
+      const notes = () => h.db.events.filter((event) => (event as { type?: string }).type === 'LEGACY_UNSIGNED');
+      expect(notes().length).toBe(1);
+      await h.service.status({ fresh: true });
+      expect(notes().length).toBe(1);
     } finally {
       h.dispose();
     }

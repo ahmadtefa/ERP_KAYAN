@@ -686,7 +686,37 @@ export class LicensingService implements OnModuleInit {
         return false;
       }
     }
+    // A row from before the stored proof: nothing to verify, and the watermark
+    // below is what protects it. Write that down once, so the supplier can see
+    // which installations are still on an unproven licence, without stopping a
+    // shop that is working.
+    this.noteLegacyProofOnce(row);
     return this.rowWithinProtectedWatermark(row);
+  }
+
+  private noteLegacyProofOnce(row: LicenseRow): void {
+    if (this.store.current.legacyProofNoted) return;
+    try {
+      this.store.update((state) => {
+        state.legacyProofNoted = true;
+      });
+    } catch {
+      // A state write that fails must not turn a working licence into a blocked
+      // one; the note is retried on the next status check.
+      return;
+    }
+    this.logger.warn(
+      'This installation runs a licence row that predates the stored proof. It stays valid, and it is recorded once.',
+    );
+    void this.prisma.licenseEvent
+      .create({
+        data: {
+          licenseId: row.licenseId,
+          type: 'LEGACY_UNSIGNED',
+          detail: 'licence row predates the stored vendor proof; protected watermark applies',
+        },
+      })
+      .catch(() => undefined);
   }
 
   /**

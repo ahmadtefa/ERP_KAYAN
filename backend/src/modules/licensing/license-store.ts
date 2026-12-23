@@ -61,6 +61,12 @@ export interface LicenseTrustState {
   /** Set once an administrator/installer chose a mode; it outranks a missing key. */
   enforcement: EnforcementMode | null;
   publicKeyFingerprint: string | null;
+  /**
+   * Set the first time this installation is seen running a licence row that
+   * predates the stored proof, so the fact is written down once and not on
+   * every status check.
+   */
+  legacyProofNoted?: boolean;
   sequence: number;
 }
 
