@@ -27,6 +27,7 @@ export const PERMISSIONS: Array<[string, string, string, string]> = [
   ['admin.approvals.manage', 'Configure approval policies and levels', 'إعداد قواعد الموافقات ومستوياتها', 'admin'],
   ['admin.backup', 'Take and restore backups', 'أخذ واسترجاع نسخة احتياطية', 'admin'],
   ['admin.company.manage', 'Manage company profile and branches', 'إدارة بيانات الشركة والفروع', 'admin'],
+  ['admin.license.manage', 'Manage the licence: activate, renew, seats and transfer', 'إدارة الترخيص: التفعيل والتجديد والمستخدمين والنقل', 'admin'],
 
   ['parties.customers.read', 'View customers', 'عرض العملاء', 'parties'],
   ['parties.customers.create', 'Add customers', 'إضافة عملاء', 'parties'],

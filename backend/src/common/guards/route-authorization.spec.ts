@@ -30,11 +30,6 @@ const ALLOWED = new Set<string>([
   'modules/licensing/licensing.controller.ts Get events', // licence calls: verified by signature, no business data
   'modules/licensing/licensing.controller.ts Get request-code', // licence calls: verified by signature, no business data
   'modules/licensing/licensing.controller.ts Get status', // licence calls: verified by signature, no business data
-  'modules/licensing/licensing.controller.ts Post activate', // licence calls: verified by signature, no business data
-  'modules/licensing/licensing.controller.ts Post company', // licence calls: verified by signature, no business data
-  'modules/licensing/licensing.controller.ts Post renew', // licence calls: verified by signature, no business data
-  'modules/licensing/licensing.controller.ts Post seats', // licence calls: verified by signature, no business data
-  'modules/licensing/licensing.controller.ts Post transfer', // licence calls: verified by signature, no business data
   'plugins/plugin.controller.ts Get screens', // what the shell may draw for this company, no add-on data
 ]);
 

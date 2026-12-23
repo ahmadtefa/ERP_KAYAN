@@ -9,6 +9,7 @@ import {
 import { Request } from 'express';
 
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { LicenseKeyDto } from './dto/license-key.dto';
 import { LicensingService } from './licensing.service';
 
@@ -46,6 +47,7 @@ export class LicensingController {
   }
 
   @Post('activate')
+  @RequirePermissions('admin.license.manage')
   async activate(
     @CurrentUser() user: AuthUser,
     @Body() dto: LicenseKeyDto,
@@ -56,6 +58,7 @@ export class LicensingController {
   }
 
   @Post('renew')
+  @RequirePermissions('admin.license.manage')
   async renew(
     @CurrentUser() user: AuthUser,
     @Body() dto: LicenseKeyDto,
@@ -66,6 +69,7 @@ export class LicensingController {
   }
 
   @Post('seats')
+  @RequirePermissions('admin.license.manage')
   async seats(
     @CurrentUser() user: AuthUser,
     @Body() dto: LicenseKeyDto,
@@ -76,6 +80,7 @@ export class LicensingController {
   }
 
   @Post('company')
+  @RequirePermissions('admin.license.manage')
   async company(
     @CurrentUser() user: AuthUser,
     @Body() dto: LicenseKeyDto,
@@ -86,6 +91,7 @@ export class LicensingController {
   }
 
   @Post('transfer')
+  @RequirePermissions('admin.license.manage')
   async transfer(
     @CurrentUser() user: AuthUser,
     @Body() dto: LicenseKeyDto,
@@ -101,6 +107,7 @@ export class LicensingController {
    * rolled-back date through.
    */
   @Post('confirm-clock')
+  @RequirePermissions('admin.license.manage')
   async confirmClock(@CurrentUser() user: AuthUser, @Req() request: Request) {
     this.superAdmin(user);
     return this.licensing.confirmClock(this.actor(user, request));
