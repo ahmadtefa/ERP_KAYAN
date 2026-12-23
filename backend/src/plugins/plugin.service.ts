@@ -416,7 +416,7 @@ export class PluginService implements OnModuleInit {
       publicKey = null;
     }
     try {
-      verifyPluginSignature(parsed.manifest, parsed.files, parsed.signature, publicKey);
+      verifyPluginSignature(parsed.rawManifest, parsed.files, parsed.signature, publicKey);
       return false;
     } catch (error) {
       if (error instanceof PluginSignatureError && error.code === 'PLUGIN_SIGNATURE_MISSING') {
@@ -675,7 +675,7 @@ export class PluginService implements OnModuleInit {
     let signatureProblem: string | null = null;
     try {
       const pem = this.licensing.trustedIssuerPems()[0];
-      verifyPluginSignature(parsed.manifest, parsed.files, parsed.signature, pem ? loadPublicKey(pem) : null);
+      verifyPluginSignature(parsed.rawManifest, parsed.files, parsed.signature, pem ? loadPublicKey(pem) : null);
       signed = true;
     } catch (error) {
       signatureProblem = error instanceof Error ? error.message : String(error);

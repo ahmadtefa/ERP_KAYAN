@@ -1,6 +1,6 @@
 import { KeyObject, sign, verify } from 'node:crypto';
 
-import { PluginManifest, parseManifest } from './plugin-manifest';
+import { PluginManifest } from './plugin-manifest';
 
 /**
  * A `.kplugin` package is code that runs inside this server with the program's
@@ -41,8 +41,11 @@ export class PluginSignatureError extends Error {
 }
 
 /** The exact bytes a package signature covers. */
+/** The manifest as the package carries it: the vendor's own JSON, not a re-built one. */
+export type SignedManifest = PluginManifest | Record<string, unknown>;
+
 export function canonicalPackageText(
-  manifest: PluginManifest,
+  manifest: SignedManifest,
   files: Record<string, string>,
 ): string {
   const orderedFiles: Record<string, string> = {};
@@ -57,16 +60,17 @@ export function canonicalPackageText(
 
 /** Used by the packaging tool. The private key never leaves the vendor's PC. */
 export function signPluginPackage(
-  manifest: PluginManifest,
+  manifest: SignedManifest,
   files: Record<string, string>,
   privateKey: KeyObject,
   keyId: string,
 ): PluginSignature {
-  // Sign the manifest as the reader will hand it back, not as the caller wrote
-  // it: the reader fills in defaults, and a signature over a different shape
-  // would never verify.
-  const normalized = parseManifest(manifest as unknown as Record<string, unknown>);
-  const text = canonicalPackageText(normalized, files);
+  // The manifest is signed exactly as the package carries it. The packager writes the manifest it
+  // validated, and the tool that signs an existing package must not re-shape it: two normalizations of
+  // the same file would have to agree byte for byte forever, and a reader that fills a new default
+  // later would silently stop matching packages that were signed before it. The signature covers the
+  // bytes in the file; parseManifest still decides what the program may do with them.
+  const text = canonicalPackageText(manifest, files);
   const sig = sign(null, Buffer.from(text, 'utf8'), privateKey).toString('base64url');
   return { format: PLUGIN_SIGNATURE_FORMAT, usage: PLUGIN_SIGNATURE_USAGE, keyId, sig };
 }
@@ -76,7 +80,7 @@ export function signPluginPackage(
  * signature that was made for something else.
  */
 export function verifyPluginSignature(
-  manifest: PluginManifest,
+  manifest: SignedManifest,
   files: Record<string, string>,
   signature: PluginSignature | null | undefined,
   publicKey: KeyObject | null,

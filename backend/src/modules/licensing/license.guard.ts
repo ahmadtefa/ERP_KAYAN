@@ -120,7 +120,11 @@ export class LicenseGuard implements CanActivate {
 
 export function licenceMessage(state: string): string {
   if (state === 'REVOKED' || state === 'INVALID_STATUS') {
-    return 'الترخيص ملغى أو حالته غير صالحة. البيانات محفوظة؛ تواصل مع المورّد. / The licence is revoked or its status is invalid. Preserve the data and contact the supplier.';
+    return (
+      'حالة الترخيص غير صالحة: إما إنه ملغى، أو إن الصف اللي في قاعدة البيانات مش متحقق منه بمفتاح موقّع من المورّد. ' +
+      'البيانات محفوظة كما هي. افتح شاشة الترخيص وأدخل مفتاح الترخيص تاني (ده بيسجّل الإثبات)، أو تواصل مع المورّد لو المفتاح مش معاك. ' +
+      '/ The licence is revoked, or the stored row is not proven by a vendor-signed key. All data is intact; open the licence screen and enter the licence key again (that stores the proof), or contact the supplier.'
+    );
   }
   if (state === 'NOT_YET_VALID') {
     return 'لم يبدأ سريان الترخيص بعد. تحقق من تاريخ الجهاز وتواصل مع المورّد. / This licence is not yet valid. Check the system date and contact the supplier.';

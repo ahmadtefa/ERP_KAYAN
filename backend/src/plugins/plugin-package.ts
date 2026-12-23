@@ -21,6 +21,8 @@ import { PluginSignature } from './plugin-signature';
  * smuggled through a text field.
  */
 export interface PluginPackage {
+  /** The manifest as the file holds it, exactly as it was signed. */
+  rawManifest: Record<string, unknown>;
   manifest: PluginManifest;
   files: Record<string, string>;
   /** Present only on a signed package; the install path verifies it. */
@@ -109,7 +111,7 @@ export function readPluginPackage(buffer: Buffer): PluginPackage {
   // with its own message instead of this reader guessing.
   const signature = (envelope.signature ?? null) as PluginSignature | null;
 
-  return { manifest, files, signature };
+  return { rawManifest: envelope.manifest as Record<string, unknown>, manifest, files, signature };
 }
 
 /** Rebuilds the envelope. Used by the tests and by the packaging tool. */

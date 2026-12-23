@@ -1,0 +1,20 @@
+{
+  "note": "One package the backend and the operator tool must agree on byte for byte. The key here is a TEST key: it signs nothing real, and no shop carries its public half. Both sides sign this manifest and files and must produce `signature`.",
+  "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIM4CJzC+s1bsgKce++SKglZkh1h3PiA/flU/5urxfMbn\n-----END PRIVATE KEY-----\n",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAx9SJKMejZVsfK2OGrxoTjRaA+80kBUk0svhGpKr2+y8=\n-----END PUBLIC KEY-----\n",
+  "manifest": {
+    "id": "maintenance",
+    "nameAr": "الصيانة",
+    "nameEn": "Maintenance",
+    "version": "1.3.0",
+    "pluginApi": 1,
+    "coreMin": "1.0.0",
+    "permissions": [],
+    "screens": []
+  },
+  "files": {
+    "plugin.js": "module.exports = { routes: () => [] };\n",
+    "migrations/0001_init.sql": "CREATE TABLE IF NOT EXISTS m (id int);\n"
+  },
+  "signature": "LC1fLAnP-nbqRa6Kx9X3BDUMJt6fP2g-ktgLM3r6GAJNjNP2-dMdhlKzJeYtR1pog-l-axl5iiS0SW20GcGuAQ"
+}

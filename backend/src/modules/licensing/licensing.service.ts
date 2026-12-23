@@ -651,47 +651,74 @@ export class LicensingService implements OnModuleInit {
       records = (await this.prisma.licenseKeyRecord.findMany({
         where: { licenseId: row.licenseId, machineId: row.machineId },
         orderBy: { appliedAt: 'asc' },
-        take: 10,
+        take: 20,
       })) as unknown as typeof records;
     } catch {
       // The database cannot answer: refuse rather than grant. The caller turns
       // this into a blocked state and the log line says why.
       return false;
     }
-    const activation = records.find(
-      (record) => (record.type === 'ACTIVATION' || record.type === 'TRANSFER') && record.signedKey,
-    );
-    if (activation) {
+
+    const publicKey = loadPublicKey(this.publicKeyPem);
+    const verified: Array<{ type: string; payload: any }> = [];
+    for (const record of records) {
+      if (!record.signedKey) continue;
       try {
         verifyRecordedLicenseProof(
           {
-            keyId: activation.keyId,
-            licenseId: activation.licenseId,
-            type: activation.type,
-            machineId: activation.machineId,
-            payloadJson: activation.payloadJson,
-            signedKey: activation.signedKey,
+            keyId: record.keyId,
+            licenseId: record.licenseId,
+            type: record.type,
+            machineId: record.machineId,
+            payloadJson: record.payloadJson,
+            signedKey: record.signedKey,
           },
-          loadPublicKey(this.publicKeyPem),
+          publicKey,
         );
-        // The signature proves this row's activation was issued by the vendor.
-        // It does not bind the row's current term: a renewal or a seat key moves
-        // that legitimately, so the protected watermark covers the rest.
-        return true;
+        verified.push({ type: record.type, payload: JSON.parse(record.payloadJson) });
       } catch {
-        // Never echo the key or the payload: they are the proof itself.
-        this.logger.error(
-          'The licence row does not match the signed key stored with it. Business operations stay blocked until a valid proof or a reissued licence is installed.',
-        );
-        return false;
+        // One bad record does not condemn the others: a genuine activation may
+        // still sit beside a record somebody rewrote.
       }
     }
-    // A row from before the stored proof: nothing to verify, and the watermark
-    // below is what protects it. Write that down once, so the supplier can see
-    // which installations are still on an unproven licence, without stopping a
-    // shop that is working.
-    this.noteLegacyProofOnce(row);
-    return this.rowWithinProtectedWatermark(row);
+
+    if (verified.length === 0) {
+      // Nothing signed proves this row at all. It is a claim in a database the
+      // operator can edit, so it is refused - and the shop is told exactly what
+      // to do: paste the key again, which stores its proof.
+      this.noteLegacyProofOnce(row);
+      this.logger.error(
+        'No stored licence key proves this installation. The licence is treated as unproven and business operations stay blocked until the key is applied again from the licence screen or the supplier reissues it.',
+      );
+      return false;
+    }
+
+    // A verified key proves the vendor issued something for this installation.
+    // The term the row claims still has to fit what the signed keys and the
+    // protected watermark allow, or an edited `expiresAt` would extend a
+    // licence without any key at all.
+    let bound: number | null = null;
+    for (const record of verified) {
+      const end = signedTermBound(record.payload);
+      if (end === Infinity) { bound = Infinity; break; }
+      if (end !== null && (bound === null || end > bound)) bound = end;
+    }
+    const store = this.store.current;
+    const own = !store.licenseId || row.licenseId === store.licenseId;
+    if (own) {
+      // A renewal moves the expiry forward without stating where it lands, so
+      // the HMAC-signed state watermark is what covers it - and only for this
+      // installation's own licence, which is the one it describes.
+      if (store.perpetual) bound = Infinity;
+      else if (store.licenseExpiresAt) {
+        const watermark = new Date(store.licenseExpiresAt).getTime();
+        if (Number.isFinite(watermark) && (bound === null || watermark > bound)) bound = watermark;
+      }
+    }
+    if (bound === Infinity) return true;
+    if (row.expiresAt === null) return false; // perpetual claimed without a perpetual key
+    if (bound === null) return false; // nothing signed says how far this row may reach
+    return row.expiresAt.getTime() <= bound + PROOF_GRACE_MS;
   }
 
   private noteLegacyProofOnce(row: LicenseRow): void {
@@ -706,7 +733,7 @@ export class LicensingService implements OnModuleInit {
       return;
     }
     this.logger.warn(
-      'This installation runs a licence row that predates the stored proof. It stays valid, and it is recorded once.',
+      'This installation runs a licence row that predates the stored proof, so the row is treated as unproven and blocked until the key is applied again. It is recorded once for the supplier.',
     );
     void this.prisma.licenseEvent
       .create({
@@ -727,19 +754,6 @@ export class LicensingService implements OnModuleInit {
    * A renewal writes the row and then the watermark; a write that fails leaves
    * the watermark behind by seconds, so only a claim far beyond it is refused.
    */
-  private rowWithinProtectedWatermark(row: LicenseRow): boolean {
-    const store = this.store.current;
-    // Only the installation's own licence is described by the watermark; another
-    // company's licence is proven by its own signed row.
-    if (store.licenseId && row.licenseId !== store.licenseId) return true;
-    const grace = 40 * 24 * 60 * 60 * 1000;
-    if (store.perpetual) return true;
-    const watermark = store.licenseExpiresAt ? new Date(store.licenseExpiresAt).getTime() : null;
-    if (watermark === null) return true;
-    if (row.expiresAt === null) return false;
-    return row.expiresAt.getTime() <= watermark + grace;
-  }
-
   async status(options: { fresh?: boolean; companyId?: string } = {}): Promise<LicenseStatus> {
     await this.ensureReady();
     this.retryPendingKeyPersist();
@@ -792,8 +806,11 @@ export class LicensingService implements OnModuleInit {
 
     let state: LicenseState;
     if (!row) state = 'UNLICENSED';
-    else if (!proven) state = 'INVALID_STATUS';
+    // A row copied to another computer is named as such before the proof is
+    // weighed: the proof for that machine cannot exist here, and "wrong machine"
+    // is the answer the shop can act on.
     else if (row.machineId !== currentMachineId) state = 'WRONG_MACHINE';
+    else if (!proven) state = 'INVALID_STATUS';
     else if (row.status === 'REVOKED') state = 'REVOKED';
     else if (!mutableLicenseStatus(row.status)) state = 'INVALID_STATUS';
     else if (row.status === 'SUSPENDED' || store.clockState === 'TAMPERED') {
@@ -2004,6 +2021,38 @@ export type PrismaLike = {
   };
   licenseEvent: { create(args: unknown): Promise<unknown> };
 };
+
+/**
+ * How far past the signed bound a row may sit. A renewal writes the row and then the
+ * watermark, so a write that fails leaves the watermark behind by seconds; forty days is
+ * generous for that, and still far short of extending a licence.
+ */
+const PROOF_GRACE_MS = 40 * 24 * 60 * 60 * 1000;
+
+/**
+ * The furthest expiry a signed payload can justify, from the payload alone:
+ *
+ *  - a transfer states the licence's whole state, expiry included;
+ *  - an activation states a term, counted from the payload's own `issuedAt` - never from
+ *    the row's dates, which are the editable part;
+ *  - a renewal or a seat key states no landing date (it moves the expiry forward), so it
+ *    bounds nothing here and the protected watermark covers it instead.
+ */
+function signedTermBound(payload: any): number | null {
+  const state = payload?.state;
+  if (state && Object.prototype.hasOwnProperty.call(state, 'expiresAt')) {
+    if (state.expiresAt === null) return Infinity;
+    const at = Date.parse(String(state.expiresAt));
+    return Number.isFinite(at) ? at : null;
+  }
+  const term = payload?.term;
+  if (!term) return null;
+  if (term.kind === 'PERPETUAL') return Infinity;
+  const issued = Date.parse(String(payload?.issuedAt ?? ''));
+  if (!Number.isFinite(issued)) return null;
+  const end = activationEnd(term as any, new Date(issued));
+  return end === null ? Infinity : end.getTime();
+}
 
 function describeType(type: LicensePayload['type']): string {
   switch (type) {

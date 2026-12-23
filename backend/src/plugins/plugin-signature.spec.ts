@@ -1,4 +1,6 @@
-import { generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { parseManifest, PluginManifest } from './plugin-manifest';
 import {
@@ -79,6 +81,29 @@ describe('add-on package signatures', () => {
     const changed = { ...manifest, version: '9.9.9' } as PluginManifest;
     expect(() => verifyPluginSignature(changed, files, signature, publicKey))
       .toThrow(PluginSignatureError);
+  });
+
+  /**
+   * The operator tool signs packages the vendor built before signing existed
+   * (`tools/license-generator/kayan-license.mjs sign-package`). The two sides must produce the
+   * same bytes, or every package the tool signs is refused by the program. Ed25519 is
+   * deterministic, so agreement means the identical signature for one shared fixture - and
+   * `plugin-sign-package.test.mjs` asserts the other half of the same file.
+   */
+  it('signs the shared fixture to the identical signature the operator tool produces', () => {
+    const fixture = JSON.parse(
+      readFileSync(resolve(__dirname, '../../../tools/license-generator/plugin-package-golden.json'), 'utf8'),
+    );
+    const signature = signPluginPackage(fixture.manifest, fixture.files, createPrivateKey(fixture.privateKeyPem), 'tool');
+    expect(signature.sig).toBe(fixture.signature);
+    expect(() =>
+      verifyPluginSignature(
+        fixture.manifest,
+        fixture.files,
+        { format: 1, usage: 'plugin-package', keyId: 'tool', sig: fixture.signature },
+        createPublicKey(fixture.publicKeyPem),
+      ),
+    ).not.toThrow();
   });
 
   it('signs the same content to the same text whatever the file order', () => {

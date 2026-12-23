@@ -55,8 +55,10 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+import { gzipSync, gunzipSync } from 'node:zlib';
 
 import { startGui } from './license-gui.mjs';
 
@@ -1428,6 +1430,66 @@ Keep it on removable media in a safe, and keep it away from the customer.
 The private key in this folder can issue licences for every installation.`);
 }
 
+// ───────────────────────────────────────── add-on packages (sign-package)
+
+/**
+ * A `.kplugin` is one gzipped JSON envelope: { format, manifest, files, signature? }.
+ * The program installs a package only when it carries the vendor's signature over the
+ * manifest and every file, so a package built before signing existed has to be signed
+ * here before it can be handed to a shop without the owner confirming an unsigned file.
+ *
+ * The signed text is the manifest exactly as the file holds it, and the files in name
+ * order. `plugin-signature.ts` in the backend builds the same text and
+ * `plugin-package-golden.json` holds one package both sides must agree on.
+ */
+function packageCanonicalText(manifest, files) {
+  const ordered = {};
+  for (const name of Object.keys(files).sort()) ordered[name] = files[name];
+  return JSON.stringify({ format: 1, usage: 'plugin-package', manifest, files: ordered });
+}
+
+function commandSignPackage(args) {
+  const input = args.in ?? args._[1];
+  if (!input || typeof input !== 'string') refuse('sign-package needs --in <file.kplugin>.');
+  const from = resolve(input);
+  if (!existsSync(from)) refuse(`No package at ${from}.`);
+  const out = args.out ? resolve(String(args.out)) : from;
+
+  let envelope;
+  try {
+    envelope = JSON.parse(
+      gunzipSync(readFileSync(from), { maxOutputLength: 32 * 1024 * 1024 }).toString('utf8'),
+    );
+  } catch {
+    refuse('The file is not a .kplugin package (one gzipped JSON envelope).');
+  }
+  if (
+    !envelope || typeof envelope !== 'object' || Array.isArray(envelope) ||
+    Number(envelope.format) !== 1 || !envelope.manifest || typeof envelope.manifest !== 'object' ||
+    !envelope.files || typeof envelope.files !== 'object'
+  ) {
+    refuse('The file is not a .kplugin package: format 1, a manifest and files are required.');
+  }
+  if (envelope.signature && !args.resign) {
+    refuse('This package is already signed. Pass --resign to replace the signature.');
+  }
+
+  const { privateKey } = requireKeys();
+  const keyId = fingerprintOf(readFileSync(paths.publicKey, 'utf8'));
+  const text = packageCanonicalText(envelope.manifest, envelope.files);
+  const sig = sign(null, Buffer.from(text, 'utf8'), privateKey).toString('base64url');
+  const signed = { ...envelope, signature: { format: 1, usage: 'plugin-package', keyId, sig } };
+  writeFileSync(out, gzipSync(Buffer.from(JSON.stringify(signed), 'utf8')));
+  const digest = createHash('sha256').update(readFileSync(out)).digest('hex');
+  audit({ action: 'sign-package', result: `signed ${basename(from)} (${envelope.manifest.id ?? '?'} ${envelope.manifest.version ?? ''})` });
+  console.log(`
+  signed   : ${basename(from)}${out === from ? ' (in place)' : ` -> ${basename(out)}`}
+  add-on   : ${envelope.manifest.id ?? '?'} ${envelope.manifest.version ?? ''}
+  key      : ${keyId}
+  sha256   : ${digest}
+`);
+}
+
 function commandHelp() {
   console.log(`KAYAN licence generator / مولّد مفاتيح ترخيص كيان
 
@@ -1458,6 +1520,9 @@ function commandHelp() {
   verify KYN1...                      check a key against the public key
   verify KYNP1...                     check an add-on key against the public key
   backup --out FOLDER                 copy key + register with checksums
+  sign-package --in FILE.kplugin [--out FILE] [--resign]
+                   sign an add-on package with the vendor key, so a shop installs it
+                   without confirming an unsigned file
 
 Options: --home FOLDER (default %USERPROFILE%\.kayan-license-generator), --note TEXT.
 
@@ -1710,6 +1775,7 @@ async function main() {
     revoke: commandRevoke,
     verify: commandVerify,
     backup: commandBackup,
+    'sign-package': commandSignPackage,
     help: commandHelp,
   }[command];
 
