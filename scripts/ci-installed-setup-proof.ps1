@@ -1155,6 +1155,8 @@ try {
           $addonProof['coreScreenShots'] = $coreShotsOutput
           $coreShotLines = (($coreShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
           RecordAddon 'the ten core screens are photographed at 1366x768' ($coreShotsExit -eq 0) $coreShotLines
+        } catch {
+          RecordAddon 'the ten core screens are photographed at 1366x768' $false $_.Exception.Message
         }
         # ── Two companies, one manufacturing add-on each, at the same time ────
         # The program keeps one set of add-on tables per company. This puts the
