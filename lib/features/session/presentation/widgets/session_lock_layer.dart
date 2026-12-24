@@ -37,11 +37,22 @@ class _SessionLockLayerState extends ConsumerState<SessionLockLayer> {
     // The clock and the keyboard live here, not in the provider: this widget is
     // on screen exactly while the program is, so the timer starts and stops
     // with it and a closed program leaves neither behind.
-    _ticker = Timer.periodic(SessionLockController.tick, (_) {
+    _schedule();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  /// One look at the clock, then the next one is booked. The lock says how
+  /// long to wait: against a half-hour limit that is the ordinary beat, and
+  /// against a limit shorter than two beats it is a quarter of the limit, so
+  /// the notice is seen before the lock lands rather than after it.
+  void _schedule() {
+    _ticker?.cancel();
+    if (!mounted) return;
+    _ticker = Timer(ref.read(sessionLockProvider.notifier).pollInterval, () {
       if (!mounted) return;
       ref.read(sessionLockProvider.notifier).check();
+      _schedule();
     });
-    HardwareKeyboard.instance.addHandler(_onKey);
   }
 
   bool _onKey(KeyEvent event) {
@@ -90,6 +101,11 @@ class _SessionLockLayerState extends ConsumerState<SessionLockLayer> {
 
   @override
   Widget build(BuildContext context) {
+    // The company's limit arrives after the first frame, and a limit shorter
+    // than the ordinary beat has to be picked up at once: until it is, the
+    // clock is still beating at the long interval and the first look could
+    // already be past the limit.
+    ref.listen(sessionLockProvider.select((state) => state.idleLimit), (_, _) => _schedule());
     final state = ref.watch(sessionLockProvider);
     if (!state.locked && !state.warning) return const SizedBox.shrink();
     if (state.locked) return _locked(context, state);

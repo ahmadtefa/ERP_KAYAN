@@ -51,6 +51,28 @@ void main() {
     expect(container.read(sessionLockProvider).warning, isFalse);
   });
 
+  test('a limit shorter than the clock still shows the notice before the lock', () async {
+    // The installed proof sets six seconds, because it cannot sit still for
+    // half an hour. The clock's ordinary beat is fifteen seconds, so without a
+    // shorter beat for a short limit the first look would already be past it
+    // and the program would lock without ever saying it was about to.
+    final container = containerWith(6);
+    await container.read(sessionIdleSecondsProvider.future);
+    final lock = container.read(sessionLockProvider.notifier);
+
+    expect(lock.pollInterval, lessThan(SessionLockController.tick),
+        reason: 'a six-second limit must not be looked at every fifteen seconds');
+
+    lock.debugSetLastActivity(DateTime.now().subtract(const Duration(seconds: 2)));
+    lock.check();
+    expect(container.read(sessionLockProvider).warning, isTrue);
+    expect(container.read(sessionLockProvider).locked, isFalse);
+
+    lock.debugSetLastActivity(DateTime.now().subtract(const Duration(seconds: 7)));
+    lock.check();
+    expect(container.read(sessionLockProvider).locked, isTrue);
+  });
+
   test('any activity puts the countdown back and takes the banner away', () async {
     final container = containerWith(600);
     await container.read(sessionIdleSecondsProvider.future);

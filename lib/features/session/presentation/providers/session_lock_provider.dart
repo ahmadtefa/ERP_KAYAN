@@ -88,6 +88,23 @@ class SessionLockController extends Notifier<SessionLockState> {
     return SessionLockState(idleLimit: Duration(seconds: seconds));
   }
 
+  /// How long the layer waits before it looks at the clock again.
+  ///
+  /// The ordinary beat is fifteen seconds, which is invisible against a
+  /// half-hour limit. A company can set a much shorter one - and the installed
+  /// proof cannot sit still for half an hour - and then the first look would
+  /// land after the limit had already passed: the program would lock without
+  /// ever showing the notice that says it is about to. Below two beats the
+  /// clock follows the limit instead of the other way round.
+  Duration get pollInterval {
+    final limit = state.idleLimit;
+    if (limit <= Duration.zero || limit >= tick * 2) return tick;
+    final quarter = Duration(milliseconds: limit.inMilliseconds ~/ 4);
+    return quarter < _quickestPoll ? _quickestPoll : quarter;
+  }
+
+  static const _quickestPoll = Duration(milliseconds: 200);
+
   /// Something happened: a tap, a key, a scroll. The countdown starts again.
   void noteActivity() {
     _lastActivity = DateTime.now();
