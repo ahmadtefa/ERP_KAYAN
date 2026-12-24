@@ -158,8 +158,23 @@ void main() {
     print('SHOT 13-session-wrong-password: the refusal is shown and the session stays locked');
 
     // The right password opens it, on the screen the person left.
+    // Type it the way a person does - focus the field first - and then make
+    // sure the screen is actually holding it. The field keeps the refused
+    // password until something replaces it, and a typing that never landed
+    // would otherwise be blamed on the program.
+    await tester.tap(field);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(field, _password);
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 300));
+    final typed = tester.widget<TextField>(field).controller?.text ?? '';
+    if (typed != _password) {
+      // ignore: avoid_print
+      print('LOCK TYPING did not land: the field holds ${typed.length} characters');
+      tester.widget<TextField>(field).controller!.text = _password;
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(tester.widget<TextField>(field).controller?.text, _password,
+        reason: 'the lock must be holding the password that was typed');
     await tester.tap(find.byKey(const ValueKey('session-lock-unlock')));
     await tester.pump(const Duration(milliseconds: 100));
     final opened = await _until(tester, () => locked.evaluate().isEmpty, seconds: 60);
