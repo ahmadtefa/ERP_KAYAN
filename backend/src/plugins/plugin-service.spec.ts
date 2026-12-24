@@ -129,7 +129,13 @@ class FakeStore {
 class FakeRuntime {
   loaded: string[] = [];
   unloaded: string[] = [];
+  /// The add-ons whose code the program cannot run: a package built for a newer
+  /// program, or a build that changed what the loader accepts.
+  refuses = new Set<string>();
   load(plugin: InstalledPlugin) {
+    if (this.refuses.has(plugin.id)) {
+      throw new Error(`الإضافة «${plugin.id}» بتحتاج وظيفة مش موجودة في نسخة البرنامج دي`);
+    }
     this.loaded.push(plugin.id);
     return [];
   }
@@ -451,6 +457,40 @@ describe('the add-on frame', () => {
 
     expect((await service.screensForCompany('company-a')).map((screen) => screen.pluginId)).toEqual(['manufacturing']);
     expect(await service.screensForCompany('company-b')).toEqual([]);
+  });
+
+  it('refuses to enable an add-on whose code this program cannot run, and says why', async () => {
+    const { service, store, runtime } = build();
+    await service.install(packageFor(manifestFor('manufacturing')), 'owner');
+    // What a restart leaves behind when the program cannot run the add-on's
+    // code: the registry says stopped, and the code is not loaded.
+    await store.setActive('manufacturing', false);
+    runtime.unload('manufacturing');
+    runtime.refuses.add('manufacturing');
+    const key = mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing', company: 'company-a' }, PRIVATE_PEM);
+
+    await expect(service.activate('manufacturing', 'company-a', key, 'owner')).rejects.toThrow(
+      /مش بيشتغل على نسخة البرنامج دي/,
+    );
+
+    // Nothing was enabled, so the screen cannot claim it was, and no menu is
+    // promised for a company that would never see one.
+    expect(await store.enabledForCompany('company-a')).toEqual([]);
+    expect(await service.screensForCompany('company-a')).toEqual([]);
+    expect((await store.get('manufacturing'))?.isActive).toBe(false);
+  });
+
+  it('brings a stopped add-on back when its code loads again, and then shows its screens', async () => {
+    const { service, store, runtime } = build();
+    await service.install(packageFor(manifestFor('manufacturing')), 'owner');
+    await store.setActive('manufacturing', false);
+    runtime.unload('manufacturing');
+    const key = mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'manufacturing', company: 'company-a' }, PRIVATE_PEM);
+
+    await service.activate('manufacturing', 'company-a', key, 'owner');
+
+    expect((await store.get('manufacturing'))?.isActive).toBe(true);
+    expect((await service.screensForCompany('company-a')).map((screen) => screen.pluginId)).toEqual(['manufacturing']);
   });
 
   it('sends each screen\'s own permission to the shell, and null when the add-on gates the whole screen', async () => {

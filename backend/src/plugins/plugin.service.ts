@@ -530,16 +530,43 @@ export class PluginService implements OnModuleInit {
       });
     }
 
+    // The add-on's code has to be running before the company is told it is on.
+    //
+    // An add-on that is installed but whose code the program could not load -
+    // installed by an older build, or a package that asks for more than this
+    // program offers - stays in the registry with `isActive` false. Enabling it
+    // for a company wrote the row and answered "done" while `enabledForCompany`
+    // kept skipping it, so the shop saw "مفعلة لهذه الشركة" on the add-ons
+    // screen and no menu at all: activation that reports success and produces
+    // nothing. Here the code is loaded first; a load that works brings the
+    // add-on back and the activation is real, and a load that fails refuses the
+    // activation with the loader's own reason and leaves the company untouched.
+    const recorded = await this.store.get(id);
+    if (!this.runtime.isLoaded(id)) {
+      try {
+        if (recorded) this.runtime.load(recorded);
+      } catch (error) {
+        await this.store.setActive(id, false);
+        throw new ConflictException({
+          code: 'PLUGIN_CODE_UNAVAILABLE',
+          message:
+            `الإضافة «${plugin.nameAr}» مثبتة، لكن كودها مش بيشتغل على نسخة البرنامج دي، فشاشاتها مش هتظهر. ` +
+            `السبب: ${error instanceof Error ? error.message : String(error)} ` +
+            'الإصلاح: ركّب نسخة الإضافة اللي تناسب نسخة البرنامج دي، أو حدّث البرنامج لنسخة أحدث. لسه ما اتفعلش أي حاجة لهذه الشركة.',
+        });
+      }
+    }
+    if (recorded && !recorded.isActive) {
+      // It was recorded as stopped by an earlier failed load; the code loads
+      // now, so it is running again and the registry has to say so.
+      await this.store.setActive(id, true);
+    }
+
     const expiresAt = payload.exp ? new Date(`${payload.exp}T23:59:59.999Z`) : null;
     await this.store.enableForCompany(id, companyId, {
       expiresAt,
       keyFingerprint: createHash('sha256').update(key.trim(), 'utf8').digest('hex'),
     });
-
-    if (!this.runtime.isLoaded(id)) {
-      const recorded = await this.store.get(id);
-      if (recorded) this.runtime.load(recorded);
-    }
 
     // The roles the add-on brings are created for this company now, while the
     // person who just turned it on is looking at the screen. A role that is

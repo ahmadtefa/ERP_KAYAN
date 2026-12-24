@@ -90,6 +90,26 @@ export class PluginRuntime implements OnModuleInit {
         this.logger.error(`Add-on ${plugin.id} failed to load and is not running: ${(error as Error).message}`);
       }
     }
+
+    // An add-on the registry recorded as stopped, but that a company is still
+    // paying for, is tried once more on every start: the build that refused its
+    // code is often not the build running now. If it loads, it is marked active
+    // again and its menus come back without anybody switching it off and on -
+    // which is exactly what a shop that upgraded the program expects. If it
+    // still cannot load, nothing changes and the log says why.
+    for (const plugin of installed) {
+      if (plugin.isActive) continue;
+      if (!plugin.companies.some((company) => company.enabled)) continue;
+      try {
+        this.load(plugin);
+        await this.store.setActive(plugin.id, true);
+        this.logger.log(`Add-on ${plugin.id} was stopped and its code loads on this build: running again`);
+      } catch (error) {
+        this.logger.error(
+          `Add-on ${plugin.id} is still stopped: ${(error as Error).message}`,
+        );
+      }
+    }
     if (this.loaded.size > 0) {
       this.logger.log(`Add-ons running: ${[...this.loaded.keys()].join(', ')}`);
     }
