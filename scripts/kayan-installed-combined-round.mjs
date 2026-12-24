@@ -53,9 +53,9 @@ function key(prefix, ...args) {
 
 let stage = 'sign-in';
 try {
-  // The installation can already hold a second company by the time this round runs
-  // (the installed proof creates one before it gets here), and then a sign-in has to
-  // name the company. The caller passes it when it knows it.
+  // The installation can already hold a second company by the time this round
+  // runs (the installed proof creates one before it gets here), and then a
+  // sign-in has to name the company. The caller passes it when it knows it.
   const companyCodeForLogin = (process.env.KAYAN_COMPANY_CODE ?? '').trim();
   const login = await call('POST', '/auth/login', undefined, {
     username, password, ...(companyCodeForLogin ? { companyCode: companyCodeForLogin } : {}),
@@ -171,20 +171,38 @@ try {
   sameMoney(production.unitCost, 12.5, 'unit cost');
   log('production', { number: production.number, rawOut: 20, good: finishedQty, scrap: 2, value: finishedValue, unitCost: production.unitCost, issue: production.issueDocument, receipt: production.receiptDocument, waste: production.wasteDocument });
 
-  stage = 'agriculture: land, cycle, expense and harvest';
+  stage = 'agriculture: land, cycle, labour kinds, expense and harvest';
   const crop = await newItem('CROP');
   const landName = `أرض الإثبات ${stamp}`;
   await agri('lands', { nameAr: landName, area: '12.5', areaUnit: 'فدان' });
   const cycle = (await agri('cycles', { landName, cropItemId: crop.id, plantedOn: today })).item;
-  await agri('cycles/expenses', { cycleNumber: cycle.number, kind: 'LABOR', description: 'عمالة', amount: '120', expenseDate: today });
+  // The kind of labour is a fixed list now: زراعة / عزيق / حصاد / أخرى, seeded with the
+  // add-on. The expense names one of them and the add-on refuses a line that names none.
+  const laborKinds = rows(await plugin('agriculture', 'GET', 'labor-kinds'));
+  const kindNames = laborKinds.map((row) => `${row.nameAr ?? row.name ?? ''}`);
+  for (const expected of ['زراعة', 'عزيق', 'حصاد', 'أخرى']) {
+    assert(kindNames.includes(expected), `The add-on's labour list is missing «${expected}»: ${kindNames.join('، ')}`);
+  }
+  const picked = 'عزيق';
+  const firstExpense = await agri('cycles/expenses', { cycleNumber: cycle.number, kind: 'LABOR', laborKind: picked, description: 'عزيق', amount: '120', expenseDate: today });
+  assert.equal(`${firstExpense.item?.laborKind ?? ''}`, picked, 'The expense did not keep the kind it was given');
+  // A farm that already had one of the old kinds (ري) keeps it: the add-on still
+  // accepts a kind the company already carries, and the expense keeps that kind.
+  await plugin('agriculture', 'POST', 'labor-kinds', { nameAr: 'ري', sortOrder: 50 });
+  const legacyExpense = await agri('cycles/expenses', { cycleNumber: cycle.number, kind: 'LABOR', laborKind: 'ري', description: 'ري', amount: '30', expenseDate: today });
+  assert.equal(`${legacyExpense.item?.laborKind ?? ''}`, 'ري', 'The old kind was not kept on the expense');
   const harvest = (await agri('cycles/harvests', { cycleNumber: cycle.number, quantity: '30', harvestDate: today })).item;
   assert(harvest.stockDocument, 'Harvest did not leave a stock document');
-  sameMoney(harvest.unitCost, 4, 'farm expense per harvested unit');
+  // 120 of عزيق + 30 of ري over 30 harvested units.
+  sameMoney(harvest.unitCost, 5, 'farm expense per harvested unit');
   const [cropQty] = await valuation(crop);
   sameMoney(cropQty, 30, 'crop stock quantity');
   const cycleReport = rows(await plugin('agriculture', 'GET', 'reports/cycles')).find((r) => r.number === cycle.number);
-  sameMoney(cycleReport?.totalCost, 120, 'cycle expense total');
-  log('agriculture', { cycle: cycle.number, stockDocument: harvest.stockDocument, cropQty, expense: cycleReport.totalCost, unitCost: harvest.unitCost });
+  sameMoney(cycleReport?.totalCost, 150, 'cycle expense total');
+  const expenseRows = rows(await plugin('agriculture', 'GET', 'cycles/expenses'))
+    .filter((row) => row.cycleNumber === cycle.number && row.kind === 'LABOR');
+  assert.deepEqual(expenseRows.map((row) => row.laborKind).sort(), ['ري', 'عزيق'].sort(), 'the two labour expenses did not keep their kinds');
+  log('agriculture', { cycle: cycle.number, stockDocument: harvest.stockDocument, cropQty, expense: cycleReport.totalCost, unitCost: harvest.unitCost, labourKinds: kindNames.join('، '), expenseKinds: expenseRows.map((row) => row.laborKind).join('، ') });
 
   stage = 'company isolation: licensed second company without add-ons';
   const request = await get('/license/request-code');
