@@ -175,7 +175,15 @@ void main() {
 
     for (final id in _names(_expectMenu)) {
       final section = _sectionOf[id] ?? id;
-      expect(find.textContaining(section), findsWidgets,
+      // The sidebar's add-on sections come from the server after the program
+      // is up, so this waits for that answer instead of reading the first
+      // frame it paints.
+      final shown = await _until(
+        tester,
+        () => find.textContaining(section).evaluate().isNotEmpty,
+        seconds: 45,
+      );
+      expect(shown, isTrue,
           reason: 'the menu must show the "$section" section for this company');
       // ignore: avoid_print
       print('MENU has $section');

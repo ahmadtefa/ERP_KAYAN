@@ -132,6 +132,10 @@ void main() {
     await tester.enterText(field, 'not-the-password');
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.byKey(const ValueKey('session-lock-unlock')));
+    // The tap only takes effect on the next frame: until then the field still
+    // looks open, so anything that waits for it to close has to let the frame
+    // that closes it happen first.
+    await tester.pump(const Duration(milliseconds: 100));
     expect(await _until(tester, () => locked.evaluate().isNotEmpty, seconds: 30), isTrue,
         reason: 'a wrong password must not open the session');
     // And again before the right one: the refusal has to be on screen in the
@@ -147,6 +151,7 @@ void main() {
     await tester.enterText(field, _password);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.byKey(const ValueKey('session-lock-unlock')));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(await _until(tester, () => locked.evaluate().isEmpty, seconds: 60), isTrue,
         reason: 'the right password must open the session');
     await tester.pump(const Duration(seconds: 1));

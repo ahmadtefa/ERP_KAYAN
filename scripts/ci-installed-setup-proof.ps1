@@ -1363,6 +1363,7 @@ try {
           --dart-define=KAYAN_KEY_HOME=$LicenceKeysDir `
           --dart-define=KAYAN_LOGIN_USER=admin `
           --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 `
+          --dart-define=KAYAN_LOGIN_COMPANY=$companyACode `
           --dart-define=KAYAN_REPO_ROOT=$PWD 2>&1 | Out-String)
         $uiExit = $LASTEXITCODE
       } catch {

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:erp_kayan/app/app.dart';
 import 'package:erp_kayan/core/config/app_config.dart';
+import 'package:erp_kayan/core/storage/token_store.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:erp_kayan/features/plugins/presentation/screens/addons_screen.dart';
 import 'package:erp_kayan/features/plugins/presentation/screens/plugin_screen_page.dart';
@@ -39,6 +40,12 @@ const _liveApi = String.fromEnvironment('KAYAN_LIVE_API');
 const _keyHome = String.fromEnvironment('KAYAN_KEY_HOME');
 const _repoRoot = String.fromEnvironment('KAYAN_REPO_ROOT');
 const _username = String.fromEnvironment('KAYAN_LOGIN_USER', defaultValue: 'admin');
+
+/// The company to sign in as. Empty on an installation with one company. The
+/// installed proof creates a second company before this runs, and the program
+/// keeps the session it signed in with last, so without this the screen path
+/// would be walked on whichever company the machine happened to hold.
+const _company = String.fromEnvironment('KAYAN_LOGIN_COMPANY');
 const _password = String.fromEnvironment('KAYAN_LOGIN_PASSWORD', defaultValue: 'Shop@12345');
 const _plugin = String.fromEnvironment('KAYAN_PLUGIN', defaultValue: 'maintenance');
 
@@ -126,6 +133,14 @@ void main() {
       }
     }
 
+    if (_company.isNotEmpty) {
+      // The machine keeps the session it signed in with last, and the proof has
+      // just signed in as another company to photograph its menu. Signing in as
+      // the company named here means starting from the sign-in screen.
+      await TokenStore().clear();
+      await TokenStore().clearRememberedLogin();
+    }
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appConfigProvider.overrideWithValue(AppConfig.forLocalServer(_liveApi))],
@@ -151,6 +166,14 @@ void main() {
             ? find.widgetWithText(TextFormField, 'Password')
             : find.widgetWithText(TextFormField, 'كلمة المرور');
         await tester.enterText(user.first, _username);
+        if (_company.isNotEmpty) {
+          final code = find.widgetWithText(TextFormField, 'Company code').evaluate().isNotEmpty
+              ? find.widgetWithText(TextFormField, 'Company code')
+              : find.widgetWithText(TextFormField, 'كود الشركة');
+          expect(code, findsWidgets, reason: 'signing in as a named company needs the company code field');
+          await tester.enterText(code.first, _company);
+          await tester.pump(const Duration(milliseconds: 200));
+        }
         await tester.enterText(pass.first, _password);
         await tester.pump(const Duration(milliseconds: 300));
         final button = find.widgetWithText(FilledButton, 'Sign In').evaluate().isNotEmpty
