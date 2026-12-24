@@ -1240,6 +1240,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportPdf => 'PDF';
 
   @override
+  String get etaInvoiceFile => 'E-invoice file';
+
+  @override
+  String get etaInvoiceHint =>
+      'The invoice as an Egyptian Tax Authority XML file. Needs the company tax registration number. It is saved on your machine and is not sent to the authority.';
+
+  @override
   String get printHintWhenNoPdf =>
       'Opens a clean page for paper. In the print window, choose \"Save as PDF\" to keep it as a PDF file.';
 

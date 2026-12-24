@@ -1,9 +1,10 @@
 import { assertWarehouseAccess, WarehouseAccessUser } from '../../common/warehouse/warehouse-access';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { columnLabel, normalizeColumns } from '../sales/quotation-columns';
+import { buildEtaInvoiceXml, etaInvoiceFileName, EtaInvoiceSource } from './eta-invoice-xml';
 import { ReportTable, TableColumn } from './report-table';
 
 export const DOCUMENT_KINDS = [
@@ -134,6 +135,108 @@ export class DocumentsService {
       throw new BadRequestException({ code: 'EXPORT_DOC_UNKNOWN', message: `Unknown document "${kind}". Known: ${DOCUMENT_KINDS.join(', ')}.` });
     }
     return DOCUMENT_SPECS[kind as DocumentKind];
+  }
+
+  /// The sales invoice as the electronic-invoice XML file, for the company that
+  /// has registered with the tax authority and wants the document now.
+  ///
+  /// Only the file is built here: no registration, no keys and no connection.
+  /// A return is a credit note in the same format and names the invoice it
+  /// gives back. The seller's tax registration number is required, and a
+  /// company profile without one is refused with the sentence that says so.
+  async etaInvoiceXml(
+    companyId: string,
+    id: string,
+    branchScope: string[] | null = null,
+  ): Promise<{ xml: string; fileName: string }> {
+    const invoice = await this.prisma.salesInvoice.findFirst({
+      where: {
+        id,
+        companyId,
+        deletedAt: null,
+        ...(branchScope !== null ? { branchId: { in: branchScope } } : {}),
+      },
+      include: {
+        company: {
+          select: {
+            nameEn: true, nameAr: true, taxId: true, address: true, addressAr: true,
+            phone: true, timezone: true, currency: true,
+          },
+        },
+        customer: {
+          select: { code: true, nameEn: true, nameAr: true, taxNumber: true, address: true, phone: true },
+        },
+        originalInvoice: { select: { invoiceNumber: true } },
+        lines: {
+          orderBy: { lineNumber: 'asc' },
+          include: { item: { select: { code: true, nameEn: true, nameAr: true, unit: true } } },
+        },
+      },
+    });
+    if (!invoice) throw new NotFoundException({ code: 'SALES_INVOICE_NOT_FOUND', message: 'Sales invoice not found' });
+
+    const currency = invoice.currency || invoice.company?.currency || 'EGP';
+    const source: EtaInvoiceSource = {
+      kind: invoice.documentType === 'CREDIT_NOTE' ? 'credit-note' : 'invoice',
+      invoiceNumber: invoice.invoiceNumber,
+      documentId: invoice.id,
+      issueDate: invoice.invoiceDate.toISOString().slice(0, 10),
+      issueTime: this.issueTime(invoice.createdAt, invoice.company?.timezone ?? 'Africa/Cairo'),
+      currency,
+      seller: {
+        name: invoice.company?.nameAr || invoice.company?.nameEn || '',
+        taxId: invoice.company?.taxId || null,
+        address: invoice.company?.addressAr || invoice.company?.address || null,
+        phone: invoice.company?.phone ?? null,
+      },
+      buyer: {
+        name: invoice.customer?.nameAr || invoice.customer?.nameEn || '',
+        taxId: invoice.customer?.taxNumber || null,
+        address: invoice.customer?.address || null,
+        phone: invoice.customer?.phone ?? null,
+      },
+      originalInvoiceNumber: invoice.originalInvoice?.invoiceNumber ?? null,
+      lines: invoice.lines.map((line) => ({
+        lineNumber: line.lineNumber,
+        description: line.description || line.item?.nameAr || line.item?.nameEn || '',
+        itemCode: line.item?.code ?? null,
+        quantity: (line.unitQuantity ?? line.quantity).toFixed(4),
+        unitName: line.unitName ?? line.item?.unit ?? null,
+        unitPrice: line.unitPrice.toFixed(4),
+        lineNet: line.lineTotal.toFixed(4),
+        taxRate: line.taxRate.toFixed(4),
+        taxAmount: line.taxAmount.toFixed(4),
+      })),
+      totals: {
+        taxExclusive: invoice.subTotal.toFixed(4),
+        taxAmount: invoice.taxAmount.toFixed(4),
+        taxInclusive: invoice.totalAmount.toFixed(4),
+      },
+    };
+
+    try {
+      return { xml: buildEtaInvoiceXml(source), fileName: etaInvoiceFileName(invoice.invoiceNumber, invoice.id) };
+    } catch (error) {
+      if (error instanceof Error && error.name === 'EtaSellerTaxIdMissing') {
+        throw new UnprocessableEntityException({ code: 'ETA_SELLER_TAX_ID_MISSING', message: error.message });
+      }
+      throw error;
+    }
+  }
+
+  /// The time the document was written, in the company's own clock: the
+  /// authority reads a local time, and a server in another zone would print
+  /// a different one.
+  private issueTime(at: Date, timeZone: string): string {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).formatToParts(at);
+    const read = (type: string) => parts.find((part) => part.type === type)?.value ?? '00';
+    return `${read('hour')}:${read('minute')}:${read('second')}`;
   }
 
   async build(

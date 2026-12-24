@@ -174,6 +174,29 @@ export class ExportController {
     this.send(response, await this.pdf.render(html), 'application/pdf', `${kind}-${this.stamp()}.pdf`);
   }
 
+  /// The sales invoice as the electronic-invoice file the Egyptian tax
+  /// authority's format expects. Only the file: no registration, no keys and no
+  /// connection are involved, which is why it works on a shop's own machine.
+  @Get('documents/:kind/:id/eta-xml')
+  @AllowQueryToken()
+  async documentEtaXml(
+    @CurrentUser() user: AuthUser,
+    @Param('kind') kind: string,
+    @Param('id') id: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    const spec = this.documents.spec(kind);
+    this.allowedExport(user, spec.readPermission, spec.exportPermission);
+    if (spec.kind !== 'sales-invoice') {
+      throw new BadRequestException({
+        code: 'ETA_DOCUMENT_UNSUPPORTED',
+        message: 'An electronic invoice file can be built for a sales invoice only.',
+      });
+    }
+    const document = await this.documents.etaInvoiceXml(user.companyId, id, this.branchScope(user));
+    this.send(response, Buffer.from(document.xml, 'utf8'), 'application/xml; charset=utf-8', document.fileName);
+  }
+
   @Get('documents/:kind/:id/print')
   @AllowQueryToken()
   async documentPrint(

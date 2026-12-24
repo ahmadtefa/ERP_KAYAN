@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -2473,6 +2470,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'PDF'**
   String get exportPdf;
+
+  /// No description provided for @etaInvoiceFile.
+  ///
+  /// In en, this message translates to:
+  /// **'E-invoice file'**
+  String get etaInvoiceFile;
+
+  /// No description provided for @etaInvoiceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The invoice as an Egyptian Tax Authority XML file. Needs the company tax registration number. It is saved on your machine and is not sent to the authority.'**
+  String get etaInvoiceHint;
 
   /// No description provided for @printHintWhenNoPdf.
   ///

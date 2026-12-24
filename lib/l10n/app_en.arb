@@ -396,6 +396,8 @@
   "restoreDone": "Restored",
   "printPdfHint": "Opens a clean page for paper, ready for any printer.",
   "exportPdf": "PDF",
+  "etaInvoiceFile": "E-invoice file",
+  "etaInvoiceHint": "The invoice as an Egyptian Tax Authority XML file. Needs the company tax registration number. It is saved on your machine and is not sent to the authority.",
   "printHintWhenNoPdf": "Opens a clean page for paper. In the print window, choose \"Save as PDF\" to keep it as a PDF file.",
   "downloadList": "Download the list",
   "downloadStatement": "Download the statement",

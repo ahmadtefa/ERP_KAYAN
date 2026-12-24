@@ -105,6 +105,24 @@ class DocumentExportActions extends ConsumerWidget {
           icon: const Icon(Icons.table_view_outlined, size: 18),
           label: Text(l10n.exportExcel),
         ),
+        // The electronic-invoice file is the sales invoice in the format the
+        // Egyptian tax authority reads. Only the file: it is built here and
+        // sent to the authority after the company is registered, so the button
+        // is offered before any registration exists.
+        if (canExport && kind == 'sales-invoice')
+          Tooltip(
+            message: l10n.etaInvoiceHint,
+            child: OutlinedButton.icon(
+              onPressed: ready
+                  ? () => runDownload(
+                        context,
+                        links.documentEtaXml(kind: kind, id: id),
+                      )
+                  : null,
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: Text(l10n.etaInvoiceFile),
+            ),
+          ),
         // CSV is written by the program itself, so it is offered even when no
         // browser is installed for PDF; the two files are separate requests.
         if (canExport) OutlinedButton.icon(

@@ -1233,6 +1233,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get exportPdf => 'PDF';
 
   @override
+  String get etaInvoiceFile => 'ملف الفاتورة الإلكترونية';
+
+  @override
+  String get etaInvoiceHint =>
+      'ملف XML بشكل فاتورة مصلحة الضرائب المصرية. يحتاج رقم التسجيل الضريبي في بيانات الشركة. الملف بيتحفظ على جهازك ومش بيتبعت للمصلحة.';
+
+  @override
   String get printHintWhenNoPdf =>
       'يفتح صفحة نظيفة للطباعة. من نافذة الطباعة اختر «حفظ كـ PDF» لحفظها ملفًا.';
 

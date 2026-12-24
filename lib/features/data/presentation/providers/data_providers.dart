@@ -267,6 +267,19 @@ class ReportLinkBuilder {
     );
   }
 
+  /// The sales invoice as the electronic-invoice XML file. The address carries
+  /// a one-minute ticket like every other file, so it opens in the browser's
+  /// downloader and saves without a second sign-in.
+  Future<DownloadRequest> documentEtaXml({
+    required String kind,
+    required String id,
+  }) async {
+    final query = <String, String>{'ticket': await _downloadTicket()};
+    return DownloadRequest(
+      url: '$_base/exports/documents/$kind/$id/eta-xml?${_encode(query)}',
+    );
+  }
+
   Future<String> documentPrint({
     required String kind,
     required String id,
