@@ -1822,10 +1822,17 @@ async function main() {
     noAuth: true,
     noRetry: true,
   });
+  // The program refuses the right password once the account is shut, and it
+  // says exactly what it says for a wrong password: a lock that announces
+  // itself tells anyone who finds a screen which accounts exist. So the check
+  // is the refusal, and the absence of the word that would give it away.
+  const lockedDetail = String(lockedOut.data?.detail ?? '');
   check(
-    'five wrong passwords lock the account against the right one',
-    lockedOut.status === 401 && /lock/i.test(String(lockedOut.data?.detail ?? '')),
-    `HTTP ${lockedOut.status}; ${String(lockedOut.data?.detail ?? '').slice(0, 70)}`,
+    'five wrong passwords shut the account against the right one, without saying so',
+    lockedOut.status === 401 &&
+      /password|كلمة المرور/i.test(lockedDetail) &&
+      !/lock|مقفول/i.test(lockedDetail),
+    `HTTP ${lockedOut.status}; ${lockedDetail.slice(0, 70)}`,
   );
 
   const flood = await Promise.all(

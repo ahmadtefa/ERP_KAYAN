@@ -1173,7 +1173,7 @@ try {
               --dart-define=KAYAN_SHOT_DIR=$lockShotDir `
               --dart-define=KAYAN_LOGIN_USER=admin `
               --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 `
-              --dart-define=KAYAN_SESSION_IDLE_SECONDS=6 2>&1 | Out-String)
+              --dart-define=KAYAN_SESSION_IDLE_SECONDS=10 2>&1 | Out-String)
             $lockShotsExit = $LASTEXITCODE
           } catch {
             $lockShotsOutput = $_.Exception.Message
@@ -1297,7 +1297,7 @@ try {
               } else {
                 $shotsOk = $true
                 $shotResults = @()
-                foreach ($pair in @(@{ name = 'company-a'; code = $companyACode }, @{ name = 'company-b'; code = $companyBCode })) {
+                foreach ($pair in @(@{ name = 'company-a'; code = $companyACode; menu = 'manufacturing' }, @{ name = 'company-b'; code = $companyBCode; menu = 'manufacturing-pro' })) {
                   $shotDir = Join-Path $twoCompanyShotRoot $pair.name
                   New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
                   $shotOut = ''
@@ -1308,6 +1308,7 @@ try {
                       --dart-define=KAYAN_SHOT_DIR=$shotDir `
                       --dart-define=KAYAN_SHOT_ONLY=01-dashboard `
                       --dart-define=KAYAN_LOGIN_COMPANY=$($pair.code) `
+                      --dart-define=KAYAN_EXPECT_MENU=$($pair.menu) `
                       --dart-define=KAYAN_LOGIN_USER=admin `
                       --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
                     $shotExit = $LASTEXITCODE
@@ -1317,7 +1318,7 @@ try {
                   Write-Host $shotOut
                   $addonProof["menuShot-$($pair.name)"] = $shotOut
                   if ($shotExit -ne 0) { $shotsOk = $false }
-                  $shotLines = (($shotOut -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+                  $shotLines = (($shotOut -split "`n") | Where-Object { $_ -match 'SHOT |MENU |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
                   $shotResults += "$($pair.name): exit $shotExit$(if ($shotLines) { " ($shotLines)" } else { '' })"
                 }
                 $addonProof['twoCompanyShots'] = $shotResults -join ' ; '

@@ -122,11 +122,22 @@ void main() {
     // A wrong password is refused and leaves the lock where it is.
     final field = find.byKey(const ValueKey('session-lock-password'));
     expect(field, findsOneWidget, reason: 'the lock screen must offer a password field');
+    // The field and the button are disabled while the answer is on its way, so
+    // a test that types the next password too early types into nothing. The
+    // answer is one round trip, not an instant.
+    bool ready() =>
+        field.evaluate().isNotEmpty && (tester.widget<TextField>(field).enabled ?? true);
+    expect(await _until(tester, ready, seconds: 30), isTrue,
+        reason: 'the lock screen must take a password again once the last answer is in');
     await tester.enterText(field, 'not-the-password');
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.byKey(const ValueKey('session-lock-unlock')));
     expect(await _until(tester, () => locked.evaluate().isNotEmpty, seconds: 30), isTrue,
         reason: 'a wrong password must not open the session');
+    // And again before the right one: the refusal has to be on screen in the
+    // picture, which means the answer has landed before the picture is taken.
+    expect(await _until(tester, ready, seconds: 30), isTrue,
+        reason: 'the lock screen must take a password again after a refusal');
     await tester.pump(const Duration(seconds: 1));
     await _capture(tester, '$_shotDir/13-session-wrong-password.png');
     // ignore: avoid_print

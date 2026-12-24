@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:erp_kayan/app/app.dart';
 import 'package:erp_kayan/app/router/app_router.dart';
 import 'package:erp_kayan/core/config/app_config.dart';
+import 'package:erp_kayan/core/storage/token_store.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -43,6 +44,30 @@ const _company = String.fromEnvironment('KAYAN_LOGIN_COMPANY');
 /// all of them; the two-company proof asks for the dashboard alone, because
 /// the menu is what it is proving.
 const _only = String.fromEnvironment('KAYAN_SHOT_ONLY');
+
+/// Section names the menu must show, and must not show, comma separated. The
+/// two-company proof passes each company's own add-on here, so the picture and
+/// the check say the same thing: this company has its add-on and not the
+/// other's.
+const _expectMenu = String.fromEnvironment('KAYAN_EXPECT_MENU');
+const _expectNoMenu = String.fromEnvironment('KAYAN_EXPECT_NO_MENU');
+
+/// The menu section an add-on draws, by the add-on's own id. The proof passes
+/// ids rather than Arabic names: the command line it builds is plain ASCII, so
+/// nothing about the runner's code page can change what is being checked.
+const _sectionOf = <String, String>{
+  'agriculture': 'الزراعة',
+  'manufacturing': 'التصنيع',
+  'manufacturing-pro': 'تصنيع متقدم',
+  'maintenance': 'الصيانة',
+  'dairy': 'مزرعة الحلاب',
+};
+
+List<String> _names(String value) => value
+    .split(',')
+    .map((name) => name.trim())
+    .where((name) => name.isNotEmpty)
+    .toList();
 
 const _width = 1366.0;
 const _height = 768.0;
@@ -96,6 +121,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    if (_company.isNotEmpty) {
+      // The program remembers the session in the machine's keystore. A picture
+      // of "this company's menu" is worthless if the program simply reopened
+      // the company that was signed in before it, so the stored session and
+      // the remembered login are dropped and the sign-in screen is the start.
+      await TokenStore().clear();
+      await TokenStore().clearRememberedLogin();
+    }
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appConfigProvider.overrideWithValue(AppConfig.forLocalServer(_liveApi))],
@@ -138,6 +172,21 @@ void main() {
     }
 
     expect(find.byType(Scaffold).evaluate().isNotEmpty, isTrue, reason: 'the program must be running');
+
+    for (final id in _names(_expectMenu)) {
+      final section = _sectionOf[id] ?? id;
+      expect(find.textContaining(section), findsWidgets,
+          reason: 'the menu must show the "$section" section for this company');
+      // ignore: avoid_print
+      print('MENU has $section');
+    }
+    for (final id in _names(_expectNoMenu)) {
+      final section = _sectionOf[id] ?? id;
+      expect(find.text(section), findsNothing,
+          reason: 'the menu must not show the "$section" section for this company');
+      // ignore: avoid_print
+      print('MENU has no $section');
+    }
 
     final wanted = _only.isEmpty
         ? _screens
