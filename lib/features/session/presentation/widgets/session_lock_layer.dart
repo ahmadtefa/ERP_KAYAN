@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
+import '../../../../core/error/failure.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../providers/session_lock_provider.dart';
@@ -92,7 +93,13 @@ class _SessionLockLayerState extends ConsumerState<SessionLockLayer> {
       ref.read(sessionLockProvider.notifier).unlock();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = presentErrorText(context, error));
+      // The server's own sentence here is the useful one - it says the password
+      // is wrong and that the program is still locked - so it is shown as it
+      // came instead of being flattened into the generic line.
+      final refusal = error is AuthFailure && error.message.trim().isNotEmpty
+          ? error.message.trim()
+          : presentErrorText(context, error);
+      setState(() => _error = refusal);
       _focus.requestFocus();
     } finally {
       if (mounted) setState(() => _busy = false);

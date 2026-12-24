@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:erp_kayan/app/app.dart';
 import 'package:erp_kayan/core/config/app_config.dart';
+import 'package:erp_kayan/core/storage/token_store.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -70,6 +71,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    // The program keeps the session it signed in with last. The password is
+    // the thing this test proves, so it starts from the sign-in screen and
+    // types it, instead of riding a session it never checked.
+    await TokenStore().clear();
+    await TokenStore().clearRememberedLogin();
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appConfigProvider.overrideWithValue(AppConfig.forLocalServer(_liveApi))],
@@ -83,6 +90,8 @@ void main() {
         find.widgetWithText(TextFormField, 'اسم المستخدم').evaluate().isNotEmpty;
 
     await _until(tester, () => loginShown() || find.byType(Scaffold).evaluate().isNotEmpty);
+    expect(await _until(tester, loginShown, seconds: 30), isTrue,
+        reason: 'a cleared session must open the sign-in screen');
     if (loginShown()) {
       final user = find.widgetWithText(TextFormField, 'Username').evaluate().isNotEmpty
           ? find.widgetWithText(TextFormField, 'Username')
@@ -97,7 +106,8 @@ void main() {
           ? find.widgetWithText(FilledButton, 'Sign In')
           : find.widgetWithText(FilledButton, 'تسجيل الدخول');
       await tester.tap(button.last);
-      expect(await _until(tester, () => !loginShown()), isTrue);
+      expect(await _until(tester, () => !loginShown()), isTrue,
+          reason: 'the proof password must be accepted by the sign-in screen');
     }
 
     // The warning: a minute before the lock, which in the proof's own short
@@ -152,8 +162,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.byKey(const ValueKey('session-lock-unlock')));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(await _until(tester, () => locked.evaluate().isEmpty, seconds: 60), isTrue,
-        reason: 'the right password must open the session');
+    final opened = await _until(tester, () => locked.evaluate().isEmpty, seconds: 60);
+    if (!opened) {
+      // A failure here has to say what the screen said, otherwise the next
+      // reader is guessing: the refusal text, and what the field actually holds.
+      final stillThere = find.byKey(const ValueKey('session-lock-password'));
+      final shown = stillThere.evaluate().isEmpty
+          ? 'the password field is gone'
+          : 'field holds ${tester.widget<TextField>(stillThere).controller?.text.length} characters; '
+                'error: ${tester.widget<TextField>(stillThere).decoration?.errorText}';
+      // ignore: avoid_print
+      print('LOCK STILL SHUT: $shown');
+      await _capture(tester, '$_shotDir/14-unlock-refused.png');
+    }
+    expect(opened, isTrue, reason: 'the right password must open the session');
     await tester.pump(const Duration(seconds: 1));
     await _capture(tester, '$_shotDir/14-session-unlocked.png');
     // ignore: avoid_print
