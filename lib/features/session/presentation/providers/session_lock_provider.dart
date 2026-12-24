@@ -96,7 +96,12 @@ class SessionLockController extends Notifier<SessionLockState> {
   }
 
   /// A screen says whether it is holding work that is not saved yet.
+  ///
+  /// A closing screen reports this after the frame, and the whole program may
+  /// be gone by then (a test tears its container down, a sign-out disposes it),
+  /// so a disposed lock simply keeps quiet instead of throwing.
   void markUnsavedWork(bool value) {
+    if (!ref.mounted) return;
     if (state.unsavedWork == value) return;
     state = state.copyWith(unsavedWork: value);
   }

@@ -173,6 +173,10 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
   /// scanner can fire again without anyone clicking.
   final _barcodeFocus = FocusNode();
 
+  /// Kept from initState: `ref` may not be used while the widget is being
+  /// disposed, and this screen tells the lock it is closing on the way out.
+  late final SessionLockController _sessionLock;
+
   /// Small pictures for the items this invoice can name, so a line shows the
   /// same picture as the catalogue. Absent means "no picture".
   Map<String, Uint8List> _itemPictures = const {};
@@ -357,6 +361,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
   @override
   void initState() {
     super.initState();
+    _sessionLock = ref.read(sessionLockProvider.notifier);
     final now = DateTime.now();
     _invoiceDate =
         '${now.year.toString().padLeft(4, '0')}-'
@@ -494,7 +499,7 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
           (line.description ?? '').trim().isNotEmpty ||
           (line.quantity.text.trim() != '1' && line.quantity.text.trim().isNotEmpty),
     );
-    final lock = ref.read(sessionLockProvider.notifier);
+    final lock = _sessionLock;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) lock.markUnsavedWork(hasWork);
     });
@@ -503,9 +508,10 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
   @override
   void dispose() {
     // The invoice is gone from the screen, so the lock banner stops saying it
-    // is open. It runs after the frame: a provider change during dispose is
-    // not allowed to rebuild anything.
-    final lock = ref.read(sessionLockProvider.notifier);
+    // is open. The notifier was captured while the widget was alive: `ref` is
+    // unsafe here. It runs after the frame, because a provider change during
+    // dispose is not allowed to rebuild anything.
+    final lock = _sessionLock;
     WidgetsBinding.instance.addPostFrameCallback((_) => lock.markUnsavedWork(false));
     widget.exitRelay?.detach(_confirmExit);
     for (final line in _lines) {
