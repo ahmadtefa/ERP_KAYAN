@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -75,51 +72,20 @@ class SessionLockState {
 /// where it was after the password. That is the whole point - a lock that
 /// costs the cashier an invoice is a lock the shop will switch off.
 class SessionLockController extends Notifier<SessionLockState> {
-  Timer? _ticker;
   DateTime _lastActivity = DateTime.now();
-  bool _listening = false;
 
   /// A minute before the limit, the banner appears.
   static const _warningWindow = Duration(minutes: 1);
 
-  /// How often the clock is looked at. Short enough to be on time, long enough
-  /// not to wake a sleeping machine every second.
-  static const _tick = Duration(seconds: 15);
+  /// How often the layer on screen looks at the clock. Short enough to be on
+  /// time, long enough not to wake a sleeping machine every second.
+  static const tick = Duration(seconds: 15);
 
   @override
   SessionLockState build() {
-    ref.onDispose(() {
-      _ticker?.cancel();
-      if (_listening) {
-        HardwareKeyboard.instance.removeHandler(_onKey);
-        _listening = false;
-      }
-    });
-
     final seconds = ref.watch(sessionIdleSecondsProvider).value ?? 30 * 60;
-    final limit = Duration(seconds: seconds);
-    // The ticker is started with the limit rather than reading it back from
-    // `state`, which does not exist yet while the provider is being built.
-    _start(limit);
-    return SessionLockState(idleLimit: limit);
-  }
-
-  void _start(Duration limit) {
-    _ticker?.cancel();
     _lastActivity = DateTime.now();
-    if (limit <= Duration.zero) return;
-    if (!_listening) {
-      // A person typing into a field moves no pointer. Without the keyboard the
-      // program would lock in the middle of a sentence.
-      HardwareKeyboard.instance.addHandler(_onKey);
-      _listening = true;
-    }
-    _ticker = Timer.periodic(_tick, (_) => _check());
-  }
-
-  bool _onKey(KeyEvent event) {
-    noteActivity();
-    return false;
+    return SessionLockState(idleLimit: Duration(seconds: seconds));
   }
 
   /// Something happened: a tap, a key, a scroll. The countdown starts again.
@@ -135,13 +101,15 @@ class SessionLockController extends Notifier<SessionLockState> {
     state = state.copyWith(unsavedWork: value);
   }
 
-  void _check() {
+  /// Looks at the clock once. Called by the layer on screen, which owns the
+  /// timer: a provider has no lifetime a widget can cancel, and a timer left
+  /// running behind a closed screen is a leak.
+  void check() {
     if (state.locked || state.idleLimit <= Duration.zero) return;
     final idle = DateTime.now().difference(_lastActivity);
     final untilLock = state.idleLimit - idle;
     if (untilLock <= Duration.zero) {
       state = state.copyWith(locked: true, warning: false);
-      _ticker?.cancel();
       return;
     }
     final shouldWarn = untilLock <= _warningWindow;
@@ -154,7 +122,6 @@ class SessionLockController extends Notifier<SessionLockState> {
   void unlock() {
     _lastActivity = DateTime.now();
     state = state.copyWith(locked: false, warning: false);
-    _start(state.idleLimit);
   }
 
   /// Moves the idle clock, for a test that cannot sit still for half an hour.
@@ -163,15 +130,10 @@ class SessionLockController extends Notifier<SessionLockState> {
     _lastActivity = at;
   }
 
-  /// Looks at the clock once, the way the ticker does.
-  @visibleForTesting
-  void debugTick() => _check();
-
   /// Locks now, for a person who wants to leave the machine.
   void lockNow() {
     if (state.idleLimit <= Duration.zero) return;
     state = state.copyWith(locked: true, warning: false);
-    _ticker?.cancel();
   }
 }
 

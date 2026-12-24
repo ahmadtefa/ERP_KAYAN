@@ -29,23 +29,23 @@ const baseUser: AuthUser = {
 };
 
 describe('PermissionsGuard', () => {
-  it('allows routes without permission metadata', async () => {
-    expect(await makeGuard(undefined).canActivate(makeContext())).toBe(true);
+  it('allows routes without permission metadata', () => {
+    expect(makeGuard(undefined).canActivate(makeContext())).toBe(true);
   });
 
-  it('rejects a missing principal when permissions are required', async () => {
-    await expect(makeGuard(['reports.read']).canActivate(makeContext())).rejects.toThrow(
+  it('rejects a missing principal when permissions are required', () => {
+    expect(() => makeGuard(['reports.read']).canActivate(makeContext())).toThrow(
       ForbiddenException,
     );
   });
 
-  it('rejects a principal missing the required permission', async () => {
-    await expect(
+  it('rejects a principal missing the required permission', () => {
+    expect(() =>
       makeGuard(['reports.read']).canActivate(makeContext(baseUser)),
-    ).rejects.toThrow(ForbiddenException);
+    ).toThrow(ForbiddenException);
   });
 
-  it('writes who was refused, where, and for which permission before it refuses', async () => {
+  it('writes who was refused, where, and for which permission before it refuses', () => {
     const audit = { record: jest.fn().mockResolvedValue(undefined) };
     const request = {
       user: baseUser,
@@ -60,7 +60,7 @@ describe('PermissionsGuard', () => {
       switchToHttp: () => ({ getRequest: () => request }),
     } as unknown as ExecutionContext;
 
-    await expect(makeGuard(['sales.invoices.create'], audit).canActivate(context)).rejects.toThrow(
+    expect(() => makeGuard(['sales.invoices.create'], audit).canActivate(context)).toThrow(
       ForbiddenException,
     );
 
@@ -78,33 +78,33 @@ describe('PermissionsGuard', () => {
     });
   });
 
-  it('still refuses when the trail cannot be written', async () => {
+  it('still refuses when the trail cannot be written', () => {
     // The audit service swallows its own write failures; this asserts the guard
     // does not turn a broken trail into a different answer.
     const audit = { record: jest.fn().mockResolvedValue(undefined) };
-    await expect(
-      makeGuard(['reports.read'], audit).canActivate(makeContext(baseUser)),
-    ).rejects.toThrow(ForbiddenException);
+    expect(() => makeGuard(['reports.read'], audit).canActivate(makeContext(baseUser))).toThrow(
+      ForbiddenException,
+    );
   });
 
-  it('allows a principal with every required permission', async () => {
+  it('allows a principal with every required permission', () => {
     const user = { ...baseUser, permissions: ['reports.read', 'reports.export'] };
     expect(
-      await makeGuard(['reports.read', 'reports.export']).canActivate(makeContext(user)),
+      makeGuard(['reports.read', 'reports.export']).canActivate(makeContext(user)),
     ).toBe(true);
   });
 
-  it('allows the designated super administrator', async () => {
+  it('allows the designated super administrator', () => {
     const user = { ...baseUser, isSuperAdmin: true };
     expect(
-      await makeGuard(['reports.read']).canActivate(makeContext(user)),
+      makeGuard(['reports.read']).canActivate(makeContext(user)),
     ).toBe(true);
   });
 
-  it('writes nothing when the call is allowed', async () => {
+  it('writes nothing when the call is allowed', () => {
     const audit = { record: jest.fn().mockResolvedValue(undefined) };
     const user = { ...baseUser, permissions: ['reports.read'] };
-    expect(await makeGuard(['reports.read'], audit).canActivate(makeContext(user))).toBe(true);
+    expect(makeGuard(['reports.read'], audit).canActivate(makeContext(user))).toBe(true);
     expect(audit.record).not.toHaveBeenCalled();
   });
 });

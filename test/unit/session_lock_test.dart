@@ -26,7 +26,7 @@ void main() {
     final lock = container.read(sessionLockProvider.notifier);
 
     lock.debugSetLastActivity(DateTime.now().subtract(const Duration(minutes: 5)));
-    lock.debugTick();
+    lock.check();
 
     final state = container.read(sessionLockProvider);
     expect(state.locked, isFalse);
@@ -40,13 +40,13 @@ void main() {
 
     // Nine and a half minutes idle: inside the last minute of a ten-minute limit.
     lock.debugSetLastActivity(DateTime.now().subtract(const Duration(seconds: 570)));
-    lock.debugTick();
+    lock.check();
     expect(container.read(sessionLockProvider).warning, isTrue);
     expect(container.read(sessionLockProvider).locked, isFalse);
 
     // Ten minutes and a second: locked.
     lock.debugSetLastActivity(DateTime.now().subtract(const Duration(seconds: 601)));
-    lock.debugTick();
+    lock.check();
     expect(container.read(sessionLockProvider).locked, isTrue);
     expect(container.read(sessionLockProvider).warning, isFalse);
   });
@@ -57,13 +57,13 @@ void main() {
     final lock = container.read(sessionLockProvider.notifier);
 
     lock.debugSetLastActivity(DateTime.now().subtract(const Duration(seconds: 590)));
-    lock.debugTick();
+    lock.check();
     expect(container.read(sessionLockProvider).warning, isTrue);
 
     lock.noteActivity();
     expect(container.read(sessionLockProvider).warning, isFalse);
 
-    lock.debugTick();
+    lock.check();
     expect(container.read(sessionLockProvider).locked, isFalse);
   });
 
@@ -73,7 +73,7 @@ void main() {
     final lock = container.read(sessionLockProvider.notifier);
 
     lock.debugSetLastActivity(DateTime.now().subtract(const Duration(hours: 1)));
-    lock.debugTick();
+    lock.check();
     expect(container.read(sessionLockProvider).locked, isTrue);
 
     // Activity while locked must not quietly open it: the password is the only way.
@@ -90,7 +90,7 @@ void main() {
     final lock = container.read(sessionLockProvider.notifier);
 
     lock.debugSetLastActivity(DateTime.now().subtract(const Duration(days: 1)));
-    lock.debugTick();
+    lock.check();
     expect(container.read(sessionLockProvider).locked, isFalse);
     expect(container.read(sessionLockProvider).warning, isFalse);
   });

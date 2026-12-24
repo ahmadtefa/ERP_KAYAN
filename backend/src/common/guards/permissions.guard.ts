@@ -38,7 +38,7 @@ export class PermissionsGuard implements CanActivate {
     }
   }
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+  canActivate(context: ExecutionContext): boolean | Promise<boolean> {
     const required = this.reflector.getAllAndOverride<string[]>(
       PERMISSIONS_KEY,
       [context.getHandler(), context.getClass()],
@@ -66,7 +66,12 @@ export class PermissionsGuard implements CanActivate {
       // trail; a failure to write it is swallowed by the audit service and does
       // not change the refusal itself.
       const path = request.originalUrl ?? request.url ?? '';
-      await this.audit?.record({
+      // The write is started before the refusal leaves and is not awaited: the
+      // guard answers synchronously so a caller that expects a decision - not a
+      // promise - keeps working, and the audit service swallows its own write
+      // failures, so nothing here can turn a broken trail into a different
+      // answer or an unhandled rejection.
+      void this.audit?.record({
         companyId: user.companyId,
         userId: user.userId,
         action: 'PERMISSION_DENIED',
@@ -86,8 +91,11 @@ export class PermissionsGuard implements CanActivate {
           `/ Missing permission: ${missing.join(', ')}. Ask an administrator to grant it to your role.`, params: { permission: missing.join(', ') } });
       // With a database the refusal names the permission in Arabic (a promise); without one it is immediate.
       if (!this.prisma) throw refuse(missing);
-      const names = await this.arabicNames(missing);
-      throw refuse(names);
+      // The Arabic names are read only when refusing, and the refusal is thrown
+      // from the promise the lookup returns.
+      return this.arabicNames(missing).then((names) => {
+        throw refuse(names);
+      });
     }
     return true;
   }

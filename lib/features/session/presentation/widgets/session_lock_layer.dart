@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/design_tokens.dart';
@@ -26,9 +29,32 @@ class _SessionLockLayerState extends ConsumerState<SessionLockLayer> {
   final _focus = FocusNode();
   bool _busy = false;
   String? _error;
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    // The clock and the keyboard live here, not in the provider: this widget is
+    // on screen exactly while the program is, so the timer starts and stops
+    // with it and a closed program leaves neither behind.
+    _ticker = Timer.periodic(SessionLockController.tick, (_) {
+      if (!mounted) return;
+      ref.read(sessionLockProvider.notifier).check();
+    });
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  bool _onKey(KeyEvent event) {
+    // A person typing into a field moves no pointer; without this the program
+    // would lock in the middle of a sentence.
+    ref.read(sessionLockProvider.notifier).noteActivity();
+    return false;
+  }
 
   @override
   void dispose() {
+    _ticker?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _password.dispose();
     _focus.dispose();
     super.dispose();
