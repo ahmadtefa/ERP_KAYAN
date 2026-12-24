@@ -1131,6 +1131,31 @@ try {
           $shotLines = (($shotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
           RecordAddon 'the four screens of the order are photographed at 1366x768' ($shotsExit -eq 0) $shotLines
         }
+        # ── The core screens Ahmed asked about, photographed as the shop sees them
+        # The ten screens the simplification register lists are photographed on the
+        # installed program at 1366x768, by driving its own router. A screen is only
+        # called simplified after its new picture has been looked at, so the pictures
+        # come first: they are the evidence the next pass works from.
+        try {
+          $coreShotDir = Join-Path $out 'core-screen-shots'
+          New-Item -ItemType Directory -Force -Path $coreShotDir | Out-Null
+          $coreShotsExit = 1
+          $coreShotsOutput = ''
+          try {
+            $coreShotsOutput = (& flutter test integration_test/core_screens_test.dart -d windows `
+              --dart-define=KAYAN_LIVE_API=$api `
+              --dart-define=KAYAN_SHOT_DIR=$coreShotDir `
+              --dart-define=KAYAN_LOGIN_USER=admin `
+              --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+            $coreShotsExit = $LASTEXITCODE
+          } catch {
+            $coreShotsOutput = $_.Exception.Message
+          }
+          Write-Host $coreShotsOutput
+          $addonProof['coreScreenShots'] = $coreShotsOutput
+          $coreShotLines = (($coreShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+          RecordAddon 'the ten core screens are photographed at 1366x768' ($coreShotsExit -eq 0) $coreShotLines
+        }
         # ── Two companies, one manufacturing add-on each, at the same time ────
         # The program keeps one set of add-on tables per company. This puts the
         # plain manufacturing add-on on the first company and the advanced one on
