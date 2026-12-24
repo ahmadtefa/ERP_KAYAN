@@ -892,6 +892,122 @@ try {
       RecordAddon 'the maintenance round passes on the installed program' $false $_.Exception.Message
     }
 
+    # ── The agriculture add-on ──────────────────────────────────────
+    # The add-on as delivered at 1.4.0, on the program the customer runs: its own
+    # key, its own screens, and a round that walks a season - the land's rent
+    # spread over the cycle, supplies out of the store and back to it, two harvest
+    # instalments each with its own cost, and every crop and season beside the
+    # others - then backs the company up and restores it.
+    if ($AddonSetup) {
+      try {
+        $agriKey = ''
+        if ($LicenceKeysDir -and $companyId -and (Test-Path -LiteralPath (Join-Path $LicenceKeysDir 'private-key.pem'))) {
+          $agriKeyOutput = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin agriculture --company $companyId 2>&1 | Out-String)
+          $agriKey = ([regex]::Match($agriKeyOutput, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+          $addonProof['agricultureKeyOutput'] = $agriKeyOutput.Trim()
+        }
+        if (-not $agriKey) {
+          RecordAddon 'the agriculture add-on is activated for the company' $false 'no test key pair was handed to this job, so no activation key could be minted'
+        } else {
+          function Read-OtherAddonState([string]$except = 'agriculture') {
+          try {
+            $rows = @((Invoke-RestMethod "$api/plugins" -Headers $headers -TimeoutSec 30).items)
+            return (@($rows | ForEach-Object {
+              $row = @($_.companies) | Where-Object { "$($_.companyId)" -eq "$companyId" } | Select-Object -First 1
+              "$($_.id):$(if ($row) { $row.enabled } else { 'none' })"
+            } | Where-Object { $_ -notlike "$($except):*" }) | Sort-Object) -join ','
+          } catch { return "unreadable: $($_.Exception.Message)" }
+        }
+        $agriOthersBefore = Read-OtherAddonState 'agriculture'
+          $agriForeignCompany = '9c4d7e21-3b58-4a6f-8d02-5e17b9c3a846'
+          $agriForeignOut = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin agriculture --company $agriForeignCompany 2>&1 | Out-String)
+          $agriForeignKey = ([regex]::Match($agriForeignOut, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
+          if ($agriForeignKey) {
+            $agriForeignTry = AddonCall 'Post' "$api/plugins/agriculture/activate" @{ companyId = $companyId; key = $agriForeignKey }
+            $agriForeignRefusal = Read-Refusal $agriForeignTry
+            RecordAddon 'an agriculture key minted for another company opens nothing here' ((-not $agriForeignTry.ok) -and ($agriForeignRefusal.code -eq 'PLUGIN_KEY_WRONG_COMPANY')) "activate answered $($agriForeignTry.ok); code $($agriForeignRefusal.code)"
+          } else {
+            RecordAddon 'an agriculture key minted for another company opens nothing here' $false 'the key tool did not mint a second agriculture key'
+          }
+          if ($pluginKey) {
+            $agriWrongTry = AddonCall 'Post' "$api/plugins/agriculture/activate" @{ companyId = $companyId; key = $pluginKey }
+            $agriWrongRefusal = Read-Refusal $agriWrongTry
+            RecordAddon 'the maintenance key does not open the agriculture add-on' ((-not $agriWrongTry.ok) -and ($agriWrongRefusal.code -eq 'PLUGIN_KEY_WRONG_PLUGIN')) "activate answered $($agriWrongTry.ok); code $($agriWrongRefusal.code)"
+          } else {
+            RecordAddon 'the maintenance key does not open the agriculture add-on' $false 'no maintenance key was minted in this run'
+          }
+          $agriActivated = AddonCall 'Post' "$api/plugins/agriculture/activate" @{ companyId = $companyId; key = $agriKey }
+          RecordAddon 'the agriculture add-on is activated for the company' ([bool]$agriActivated.ok) "activate answered $($agriActivated.ok)"
+          $agriOthersAfter = Read-OtherAddonState 'agriculture'
+          RecordAddon 'switching the agriculture add-on on leaves every other add-on as it was' (($agriOthersBefore -eq $agriOthersAfter) -and ($agriOthersBefore -notlike 'unreadable*')) "before: $agriOthersBefore | after: $agriOthersAfter"
+          if ($agriActivated.ok) {
+            $agriScreensAnswer = $null
+            try { $agriScreensAnswer = Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30 } catch { }
+            $agriOffered = @($agriScreensAnswer.items | ForEach-Object { "$($_.pluginId)/$($_.id)" })
+            $agriScreenList = @($agriOffered | Where-Object { $_ -like 'agriculture/*' })
+            $addonProof['agricultureScreensAfterActivation'] = $agriOffered
+            RecordAddon 'the agriculture screens appear in the program after activation' ($agriScreenList.Count -gt 0) "screens offered: $($agriOffered.Count) ($($agriScreenList.Count) agriculture: $($agriScreenList -join ', '))"
+            $agriSaved = @{}
+            foreach ($name in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $agriSaved[$name] = [Environment]::GetEnvironmentVariable($name) }
+            $agriExit = 1
+            $agriOutput = ''
+            try {
+              $env:KAYAN_API_BASE = $api
+              $env:KAYAN_USERNAME = 'admin'
+              $env:KAYAN_PASSWORD = 'Shop@12345'
+              $agriOutput = (& node scripts/kayan-installed-agriculture-round.mjs 2>&1 | Out-String)
+              $agriExit = $LASTEXITCODE
+            } finally {
+              foreach ($name in $agriSaved.Keys) { [Environment]::SetEnvironmentVariable($name, $agriSaved[$name]) }
+            }
+            Write-Host $agriOutput
+            $addonProof['agricultureRound'] = $agriOutput
+            $agriSummary = (($agriOutput -split "`n") | Where-Object { $_ -match 'rent|supplies|instalment|harvest|season|archive|restored|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
+            if ($agriExit -eq 0) { RecordAddon 'the agriculture round passes on the installed program' $true $agriSummary }
+            else { RecordAddon 'the agriculture round passes on the installed program' $false "the round failed: $agriSummary" }
+            $agriReLogin = $null
+            try {
+              $agriReLogin = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'admin'; password = 'Shop@12345'; companyCode = $dairyCompanyCode } | ConvertTo-Json -Compress) -TimeoutSec 60
+              if ($agriReLogin.accessToken) { $token = $agriReLogin.accessToken; $headers = @{ authorization = "Bearer $token" } }
+            } catch { }
+            RecordAddon 'the proof signs in again after the agriculture round restored the archive' ([bool]$agriReLogin.accessToken) $(if ($agriReLogin.accessToken) { 'signed in again with the company code' } else { 'the sign-in after the restore answered nothing' })
+
+            # ── The settings screen, photographed from the running program ────
+            # A farm that has just switched the add-on on opens this screen to
+            # see where it stands. It is photographed at 1366x768, the size a
+            # laptop shows it, by opening it on the program's own router and
+            # reading the painted frame back - so the picture is what the
+            # installed program draws, not a reconstruction.
+            $agriShotDir = Join-Path $out 'agriculture-shots'
+            New-Item -ItemType Directory -Force -Path $agriShotDir | Out-Null
+            $agriShotsExit = 1
+            $agriShotsOutput = ''
+            try {
+              $agriShotsOutput = (& flutter test integration_test/agriculture_settings_screens_test.dart -d windows `
+                --dart-define=KAYAN_LIVE_API=$api `
+                --dart-define=KAYAN_SHOT_DIR=$agriShotDir `
+                --dart-define=KAYAN_LOGIN_USER=admin `
+                --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+              $agriShotsExit = $LASTEXITCODE
+            } catch {
+              $agriShotsOutput = $_.Exception.Message
+            }
+            Write-Host $agriShotsOutput
+            $addonProof['agricultureShots'] = $agriShotsOutput
+            $agriShotLines = (($agriShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+            RecordAddon 'the agriculture settings screen is photographed at 1366x768' ($agriShotsExit -eq 0) $agriShotLines
+          }
+          $agriOff = AddonCall 'Post' "$api/plugins/agriculture/deactivate" @{ companyId = $companyId }
+          RecordAddon 'the agriculture add-on is switched off again after the round, keeping its data' ([bool]$agriOff.ok) "deactivate answered $($agriOff.ok)"
+          $agriOthersAfterOff = Read-OtherAddonState 'agriculture'
+          RecordAddon 'switching it off again leaves every other add-on as it was' (($agriOthersBefore -eq $agriOthersAfterOff) -and ($agriOthersBefore -notlike 'unreadable*')) "before: $agriOthersBefore | after: $agriOthersAfterOff"
+        }
+      } catch {
+        RecordAddon 'the agriculture round passes on the installed program' $false $_.Exception.Message
+      }
+    }
+
+
     # ── The advanced-manufacturing add-on ────────────────────────────────────
     # Two manufacturing add-ons on one company would take the same goods out of
     # the store twice, so the program refuses the second one at the moment it is
