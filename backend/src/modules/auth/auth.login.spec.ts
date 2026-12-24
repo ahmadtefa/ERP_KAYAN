@@ -199,15 +199,39 @@ describe('POST /auth/login outcomes', () => {
     });
   });
 
-  it('refuses an account that is still locked', async () => {
+  it('answers a locked account exactly as it answers a wrong password', async () => {
     jest.mocked(argon2.verify).mockResolvedValue(true);
-    const { service } = build({
+    const locked = build({
       lockedUntil: new Date(Date.now() + 5 * 60_000),
     });
-    await expect(service.login('admin', 'correct-password')).rejects.toMatchObject({
-      status: 401,
-      message: expect.stringContaining('locked'),
+    const wrong = build();
+    jest.mocked(argon2.verify).mockResolvedValue(false);
+
+    const lockedAnswer = await locked.service
+      .login('admin', 'correct-password')
+      .then(() => null, (error: unknown) => error as { status: number; message: string; getResponse?: () => unknown });
+    const wrongAnswer = await wrong.service
+      .login('admin', 'wrong-password')
+      .then(() => null, (error: unknown) => error as { status: number; message: string; getResponse?: () => unknown });
+
+    // Same status and the same words: a different answer would tell a guesser
+    // that this username exists and is merely locked.
+    expect(lockedAnswer?.status).toBe(401);
+    expect(lockedAnswer?.status).toBe(wrongAnswer?.status);
+    expect(lockedAnswer?.message).toBe(wrongAnswer?.message);
+    expect(String(lockedAnswer?.message).toLowerCase()).not.toContain('lock');
+  });
+
+  it('keeps the fact that the account was locked in the audit trail', async () => {
+    jest.mocked(argon2.verify).mockResolvedValue(true);
+    const { service, audit } = build({
+      lockedUntil: new Date(Date.now() + 5 * 60_000),
     });
+    await expect(service.login('admin', 'correct-password')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    const actions = (audit.record as jest.Mock).mock.calls.map((call) => call[0].action);
+    expect(actions).toContain('LOGIN_LOCKED');
   });
 
   it('rejects a dead refresh token and an expired one', async () => {

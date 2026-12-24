@@ -1158,6 +1158,33 @@ try {
         } catch {
           RecordAddon 'the ten core screens are photographed at 1366x768' $false $_.Exception.Message
         }
+        # ── The idle lock, on the installed program ───────────────────────────
+        # Half an hour is the shop's setting; the proof cannot wait for it, so the
+        # idle time is passed in seconds. Everything else is the real thing: the
+        # real session, the real password, the real lock over the real screen.
+        try {
+          $lockShotDir = Join-Path $out 'session-lock-shots'
+          New-Item -ItemType Directory -Force -Path $lockShotDir | Out-Null
+          $lockShotsExit = 1
+          $lockShotsOutput = ''
+          try {
+            $lockShotsOutput = (& flutter test integration_test/session_lock_test.dart -d windows `
+              --dart-define=KAYAN_LIVE_API=$api `
+              --dart-define=KAYAN_SHOT_DIR=$lockShotDir `
+              --dart-define=KAYAN_LOGIN_USER=admin `
+              --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 `
+              --dart-define=KAYAN_SESSION_IDLE_SECONDS=6 2>&1 | Out-String)
+            $lockShotsExit = $LASTEXITCODE
+          } catch {
+            $lockShotsOutput = $_.Exception.Message
+          }
+          Write-Host $lockShotsOutput
+          $addonProof['sessionLockShots'] = $lockShotsOutput
+          $lockShotLines = (($lockShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+          RecordAddon 'an idle session locks itself, refuses a wrong password and opens with the right one' ($lockShotsExit -eq 0) $lockShotLines
+        } catch {
+          RecordAddon 'an idle session locks itself, refuses a wrong password and opens with the right one' $false $_.Exception.Message
+        }
         # ── Two companies, one manufacturing add-on each, at the same time ────
         # The program keeps one set of add-on tables per company. This puts the
         # plain manufacturing add-on on the first company and the advanced one on

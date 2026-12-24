@@ -796,6 +796,12 @@ model CompanySetting {
   /// scanner raises a notice. 0 turns the notice off.
   staleStockCountHours Int @default(24)
 
+  /// How long a signed-in session may sit idle before the program locks itself
+  /// and asks for the password again. A tablet left open on a counter is
+  /// otherwise anyone's session for as long as the refresh token lives.
+  /// 0 turns the lock off; the default is half an hour.
+  sessionIdleMinutes Int @default(30)
+
   /// How many full backups to keep on the server before the oldest are
   /// removed. 0 disables pruning, which is only sensible when the operator
   /// archives them elsewhere.

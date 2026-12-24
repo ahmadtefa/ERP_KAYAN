@@ -139,12 +139,25 @@ export class AuthService {
     }
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
+      // The answer is the same one a wrong password gets. A distinct "this
+      // account is locked" reply tells a guesser which usernames exist, one
+      // attempt at a time, which is exactly what the generic message above is
+      // there to prevent. The difference is kept for the shop, in the audit
+      // trail, where only someone who may read it will see it.
       this.logger.warn(
         `Sign-in refused for "${username}": locked until ${user.lockedUntil.toISOString()}`,
       );
-      throw new UnauthorizedException(
-        { code: 'AUTH_ACCOUNT_LOCKED', message: 'Account temporarily locked after repeated failed sign-ins' },
-      );
+      await argon2.verify(await decoyHash(), password).catch(() => false);
+      await this.audit.record({
+        action: 'LOGIN_LOCKED',
+        entity: 'users',
+        entityId: user.id,
+        companyId: user.companyId,
+        ipAddress: ip ?? null,
+        userAgent: userAgent ?? null,
+        after: { lockedUntil: user.lockedUntil.toISOString() },
+      });
+      throw invalid;
     }
 
     const passwordOk = await argon2.verify(user.passwordHash, password);
@@ -584,6 +597,43 @@ export class AuthService {
       },
     });
     return token;
+  }
+
+  /// Asks the person behind an open session to prove they are still the person
+  /// behind it: the lock screen's own check.
+  ///
+  /// Deliberately separate from sign-in: the session, the company and the
+  /// permissions are already known, and a wrong password here must not throw
+  /// the session away. A refusal is recorded, so a run of wrong passwords on a
+  /// locked tablet is visible to the shop instead of only to the person typing.
+  async verifyPassword(
+    user: { userId: string; companyId: string },
+    password: string,
+    context: { ip?: string | null; userAgent?: string | null } = {},
+  ): Promise<void> {
+    const record = await this.prisma.user.findUnique({
+      where: { id: user.userId },
+      select: { passwordHash: true, isActive: true, deletedAt: true },
+    });
+    const ok =
+      record !== null &&
+      record.isActive &&
+      record.deletedAt === null &&
+      (await argon2.verify(record.passwordHash, password).catch(() => false));
+    if (!ok) {
+      await this.audit.record({
+        action: 'REAUTH_FAILED',
+        entity: 'users',
+        entityId: user.userId,
+        companyId: user.companyId,
+        ipAddress: context.ip ?? null,
+        userAgent: context.userAgent ?? null,
+      });
+      throw new UnauthorizedException({
+        code: 'REAUTH_FAILED',
+        message: 'كلمة المرور غير صحيحة. البرنامج لسه مقفول — اكتب كلمة المرور الصح عشان ترجع تكمل.',
+      });
+    }
   }
 
   private hashToken(token: string): string {

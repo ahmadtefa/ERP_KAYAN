@@ -1240,6 +1240,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportPdf => 'PDF';
 
   @override
+  String get sessionLockTitle => 'Session locked';
+
+  @override
+  String get sessionLockBody =>
+      'Enter your password to carry on where you left off.';
+
+  @override
+  String get sessionLockBodyUnsaved =>
+      'Nothing was lost — enter your password and carry on where you left off.';
+
+  @override
+  String get sessionLockWarning =>
+      'The session locks in a minute without activity. Any tap or key restarts the countdown.';
+
+  @override
+  String get sessionLockWarningUnsaved =>
+      'The session locks in a minute without activity — the invoice you have open keeps its lines and is not lost.';
+
+  @override
+  String get sessionUnlock => 'Unlock';
+
+  @override
+  String get sessionLockPasswordRequired => 'Enter your password first.';
+
+  @override
+  String get sessionLockNow => 'Lock the session';
+
+  @override
   String get etaInvoiceFile => 'E-invoice file';
 
   @override

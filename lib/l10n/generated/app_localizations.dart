@@ -2471,6 +2471,54 @@ abstract class AppLocalizations {
   /// **'PDF'**
   String get exportPdf;
 
+  /// No description provided for @sessionLockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Session locked'**
+  String get sessionLockTitle;
+
+  /// No description provided for @sessionLockBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password to carry on where you left off.'**
+  String get sessionLockBody;
+
+  /// No description provided for @sessionLockBodyUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was lost — enter your password and carry on where you left off.'**
+  String get sessionLockBodyUnsaved;
+
+  /// No description provided for @sessionLockWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The session locks in a minute without activity. Any tap or key restarts the countdown.'**
+  String get sessionLockWarning;
+
+  /// No description provided for @sessionLockWarningUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The session locks in a minute without activity — the invoice you have open keeps its lines and is not lost.'**
+  String get sessionLockWarningUnsaved;
+
+  /// No description provided for @sessionUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get sessionUnlock;
+
+  /// No description provided for @sessionLockPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password first.'**
+  String get sessionLockPasswordRequired;
+
+  /// No description provided for @sessionLockNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock the session'**
+  String get sessionLockNow;
+
   /// No description provided for @etaInvoiceFile.
   ///
   /// In en, this message translates to:

@@ -1,0 +1,146 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:erp_kayan/app/app.dart';
+import 'package:erp_kayan/core/config/app_config.dart';
+import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+
+/// Photographs the idle lock on the program the shop actually runs.
+///
+/// The pictures are taken from the program's own window while it is running,
+/// at the size a laptop shows it (1366x768), by opening each screen on the
+/// program's own router and reading the painted frame back. Nothing here calls
+/// an endpoint or builds a screen by hand: what is photographed is what the
+/// installed program draws.
+///
+/// Run:
+///   flutter test integration_test/session_lock_test.dart -d windows \
+///     --dart-define=KAYAN_LIVE_API=http://127.0.0.1:PORT/api/v1 \
+///     --dart-define=KAYAN_SHOT_DIR=C:\path\to\shots \
+///     --dart-define=KAYAN_SESSION_IDLE_SECONDS=6
+///
+/// Without both values it is skipped: a machine with no program under test has
+/// nothing to photograph, and a test that quietly passed there would be worse
+/// than no test.
+const _liveApi = String.fromEnvironment('KAYAN_LIVE_API');
+const _shotDir = String.fromEnvironment('KAYAN_SHOT_DIR');
+const _username = String.fromEnvironment('KAYAN_LOGIN_USER', defaultValue: 'admin');
+const _password = String.fromEnvironment('KAYAN_LOGIN_PASSWORD', defaultValue: 'Shop@12345');
+
+const _width = 1366.0;
+const _height = 768.0;
+
+Future<bool> _until(WidgetTester tester, bool Function() ready, {int seconds = 60}) async {
+  for (var i = 0; i < seconds * 2; i++) {
+    if (ready()) return true;
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+  return ready();
+}
+
+/// Writes the frame the program is painting to a PNG and returns its size.
+Future<Size> _capture(WidgetTester tester, String path) async {
+  final view = tester.binding.renderViews.first;
+  final layer = view.debugLayer! as OffsetLayer;
+  final image = await layer.toImage(Offset.zero & view.size);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  final file = File(path);
+  file.parent.createSync(recursive: true);
+  file.writeAsBytesSync(data!.buffer.asUint8List());
+  return view.size;
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('the idle session locks itself and opens again with the password', (tester) async {
+    if (_liveApi.isEmpty || _shotDir.isEmpty) {
+      // ignore: avoid_print
+      print('skipped: KAYAN_LIVE_API / KAYAN_SHOT_DIR were not given, so there is no program to photograph');
+      return;
+    }
+
+    tester.view.physicalSize = const Size(_width, _height);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appConfigProvider.overrideWithValue(AppConfig.forLocalServer(_liveApi))],
+        child: const ErpApp(),
+      ),
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    bool loginShown() =>
+        find.widgetWithText(TextFormField, 'Username').evaluate().isNotEmpty ||
+        find.widgetWithText(TextFormField, 'اسم المستخدم').evaluate().isNotEmpty;
+
+    await _until(tester, () => loginShown() || find.byType(Scaffold).evaluate().isNotEmpty);
+    if (loginShown()) {
+      final user = find.widgetWithText(TextFormField, 'Username').evaluate().isNotEmpty
+          ? find.widgetWithText(TextFormField, 'Username')
+          : find.widgetWithText(TextFormField, 'اسم المستخدم');
+      final pass = find.widgetWithText(TextFormField, 'Password').evaluate().isNotEmpty
+          ? find.widgetWithText(TextFormField, 'Password')
+          : find.widgetWithText(TextFormField, 'كلمة المرور');
+      await tester.enterText(user.first, _username);
+      await tester.enterText(pass.first, _password);
+      await tester.pump(const Duration(milliseconds: 300));
+      final button = find.widgetWithText(FilledButton, 'Sign In').evaluate().isNotEmpty
+          ? find.widgetWithText(FilledButton, 'Sign In')
+          : find.widgetWithText(FilledButton, 'تسجيل الدخول');
+      await tester.tap(button.last);
+      expect(await _until(tester, () => !loginShown()), isTrue);
+    }
+
+    // The warning: a minute before the lock, which in the proof's own short
+    // limit is right away. The person can still work, so the banner must be
+    // there while the program is still usable.
+    final warning = find.textContaining('الجلسة هتقفل بعد دقيقة');
+    expect(await _until(tester, () => warning.evaluate().isNotEmpty, seconds: 60), isTrue,
+        reason: 'the banner must appear before the lock');
+    await _capture(tester, '$_shotDir/11-session-warning.png');
+    // ignore: avoid_print
+    print('SHOT 11-session-warning: the banner is on screen while the program is still usable');
+
+    // The lock itself.
+    final locked = find.text('الجلسة مقفولة');
+    expect(await _until(tester, () => locked.evaluate().isNotEmpty, seconds: 120), isTrue,
+        reason: 'an idle session must lock itself');
+    await tester.pump(const Duration(milliseconds: 500));
+    await _capture(tester, '$_shotDir/12-session-locked.png');
+    // ignore: avoid_print
+    print('SHOT 12-session-locked: the session is covered and asks for the password');
+
+    // A wrong password is refused and leaves the lock where it is.
+    final field = find.byKey(const ValueKey('session-lock-password'));
+    expect(field, findsOneWidget, reason: 'the lock screen must offer a password field');
+    await tester.enterText(field, 'not-the-password');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byKey(const ValueKey('session-lock-unlock')));
+    expect(await _until(tester, () => locked.evaluate().isNotEmpty, seconds: 30), isTrue,
+        reason: 'a wrong password must not open the session');
+    await tester.pump(const Duration(seconds: 1));
+    await _capture(tester, '$_shotDir/13-session-wrong-password.png');
+    // ignore: avoid_print
+    print('SHOT 13-session-wrong-password: the refusal is shown and the session stays locked');
+
+    // The right password opens it, on the screen the person left.
+    await tester.enterText(field, _password);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byKey(const ValueKey('session-lock-unlock')));
+    expect(await _until(tester, () => locked.evaluate().isEmpty, seconds: 60), isTrue,
+        reason: 'the right password must open the session');
+    await tester.pump(const Duration(seconds: 1));
+    await _capture(tester, '$_shotDir/14-session-unlocked.png');
+    // ignore: avoid_print
+    print('SHOT 14-session-unlocked: the program is back on the same screen');
+  });
+}

@@ -2,6 +2,9 @@ import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEve
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/session/presentation/providers/session_lock_provider.dart';
+import '../../features/session/presentation/widgets/session_lock_layer.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/providers/auth_providers.dart';
@@ -541,7 +544,14 @@ class _ErpShellState extends ConsumerState<ErpShell> {
             ),
       body: SafeArea(
         bottom: false,
-        child: Row(
+        // Every tap is activity: the idle clock is the shell's, not one
+        // screen's, so it is reset here where all of them meet.
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => ref.read(sessionLockProvider.notifier).noteActivity(),
+          child: Stack(
+            children: [
+              Row(
           children: [
             if (isWide && !topNavigation)
               _Sidebar(
@@ -581,6 +591,12 @@ class _ErpShellState extends ConsumerState<ErpShell> {
               ),
             ),
           ],
+              ),
+              // Above the program, not instead of it: the screen underneath
+              // keeps its state, so a locked session costs nobody their work.
+              const SessionLockLayer(),
+            ],
+          ),
         ),
       ),
     );

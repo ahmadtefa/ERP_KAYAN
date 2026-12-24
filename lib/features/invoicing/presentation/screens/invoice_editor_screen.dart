@@ -10,6 +10,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../session/presentation/providers/session_lock_provider.dart';
+
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../cash/presentation/providers/cash_providers.dart';
@@ -482,8 +484,27 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     }
   }
 
+  /// Tells the session lock whether this invoice holds anything worth keeping.
+  void _reportUnsavedWork() {
+    final hasWork = _lines.any(
+      (line) =>
+          line.itemId != null ||
+          (line.description ?? '').trim().isNotEmpty ||
+          (line.quantity.text.trim() != '1' && line.quantity.text.trim().isNotEmpty),
+    );
+    final lock = ref.read(sessionLockProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) lock.markUnsavedWork(hasWork);
+    });
+  }
+
   @override
   void dispose() {
+    // The invoice is gone from the screen, so the lock banner stops saying it
+    // is open. It runs after the frame: a provider change during dispose is
+    // not allowed to rebuild anything.
+    final lock = ref.read(sessionLockProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) => lock.markUnsavedWork(false));
     widget.exitRelay?.detach(_confirmExit);
     for (final line in _lines) {
       line.dispose();
@@ -1110,6 +1131,10 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // The lock screen's warning is worth very different words when an invoice
+    // with lines is open in front of the person. A line counts as work once it
+    // names an item or carries a description; an empty draft row does not.
+    _reportUnsavedWork();
     final salesTaxPricing = widget.kind.isSales
         ? ref.watch(_salesTaxPricingProvider)
         : const AsyncData(false);

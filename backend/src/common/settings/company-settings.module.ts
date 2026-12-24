@@ -36,6 +36,9 @@ export interface CompanySettings {
   /// Hours an open count may stay open before the scanner raises a notice;
   /// 0 turns the notice off.
   staleStockCountHours: number;
+  /// How long a session may sit idle before the program locks itself. 0 turns
+  /// the lock off.
+  sessionIdleMinutes: number;
   backupRetentionCount: number;
   backupIntervalHours: number;
   maxDiscountPercent: string;
@@ -206,6 +209,9 @@ export class CompanySettingsService {
       }
       if (dto.blindStockCount !== undefined) {
         data.blindStockCount = this.flag(dto.blindStockCount, 'blindStockCount');
+      }
+      if (dto.sessionIdleMinutes !== undefined) {
+        data.sessionIdleMinutes = this.count(dto.sessionIdleMinutes, 'sessionIdleMinutes', 0, 1440);
       }
       if (dto.staleStockCountHours !== undefined) {
         data.staleStockCountHours = this.count(dto.staleStockCountHours, 'staleStockCountHours', 0, 8760);
@@ -449,6 +455,7 @@ export class CompanySettingsService {
     segregationOfDuties: boolean;
     blindStockCount?: boolean;
     staleStockCountHours?: number;
+    sessionIdleMinutes?: number;
     backupRetentionCount: number;
     backupIntervalHours: number;
     maxDiscountPercent: Prisma.Decimal;
@@ -498,6 +505,7 @@ export class CompanySettingsService {
       segregationOfDuties: row.segregationOfDuties,
       blindStockCount: row.blindStockCount === true,
       staleStockCountHours: row.staleStockCountHours ?? 24,
+      sessionIdleMinutes: row.sessionIdleMinutes ?? 30,
       backupRetentionCount: row.backupRetentionCount,
       backupIntervalHours: row.backupIntervalHours,
       maxDiscountPercent: row.maxDiscountPercent.toFixed(4),

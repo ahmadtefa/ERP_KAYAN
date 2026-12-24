@@ -33,6 +33,6 @@ describe('PermissionsGuard refusal', () => {
   });
 
   it('lets a holder of the permission through', async () => {
-    expect(guardNeeding(['x.y.z']).canActivate(contextFor({ permissions: ['x.y.z'] }))).toBe(true);
+    expect(await guardNeeding(['x.y.z']).canActivate(contextFor({ permissions: ['x.y.z'] }))).toBe(true);
   });
 });

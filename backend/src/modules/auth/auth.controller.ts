@@ -43,6 +43,20 @@ export class AuthController {
     );
   }
 
+  /// The lock screen's own check: the session stays, the password is proved
+  /// again. Not `@Public()` - there is already a session to prove.
+  @Post('verify-password')
+  verifyPassword(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { password?: string },
+    @Req() req: Request,
+  ) {
+    return this.auth.verifyPassword(user, body?.password ?? '', {
+      ip: req.ip ?? null,
+      userAgent: req.headers['user-agent'] ?? null,
+    });
+  }
+
   @Public()
   @Post('refresh')
   refresh(@Body() dto: RefreshDto) {

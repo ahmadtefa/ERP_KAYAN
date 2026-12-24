@@ -1233,6 +1233,34 @@ class AppLocalizationsAr extends AppLocalizations {
   String get exportPdf => 'PDF';
 
   @override
+  String get sessionLockTitle => 'الجلسة مقفولة';
+
+  @override
+  String get sessionLockBody =>
+      'اكتب كلمة المرور عشان ترجع تكمل من نفس المكان.';
+
+  @override
+  String get sessionLockBodyUnsaved =>
+      'الشغل اللي فاتح زي ما هو — اكتب كلمة المرور وكمّل من نفس المكان.';
+
+  @override
+  String get sessionLockWarning =>
+      'الجلسة هتقفل بعد دقيقة من غير حركة. أي لمسة أو حرف يرجّع العدّاد.';
+
+  @override
+  String get sessionLockWarningUnsaved =>
+      'الجلسة هتقفل بعد دقيقة من غير حركة — والفاتورة اللي فاتحة فيها بنود هتفضل زي ما هي، مش هتضيع.';
+
+  @override
+  String get sessionUnlock => 'افتح الجلسة';
+
+  @override
+  String get sessionLockPasswordRequired => 'اكتب كلمة المرور الأول.';
+
+  @override
+  String get sessionLockNow => 'اقفل الجلسة';
+
+  @override
   String get etaInvoiceFile => 'ملف الفاتورة الإلكترونية';
 
   @override
