@@ -10,6 +10,7 @@ import '../../core/json/json_utils.dart';
 import '../../core/text/western_digits.dart';
 import '../../core/error/failure.dart';
 import '../extensions/l10n_extension.dart';
+import '../utils/today.dart';
 import 'confirm_dialog.dart';
 import 'app_error_dialog.dart';
 import 'field_option.dart';
@@ -39,6 +40,7 @@ class FieldSpec {
     this.key,
     this.label, {
     this.kind = FieldKind.text,
+    this.defaultToday = false,
     this.required = false,
     this.helper,
     this.options = const [],
@@ -75,6 +77,12 @@ class FieldSpec {
 
   final String key;
   final String label;
+
+  /// A date field that records something happening now starts at today's date
+  /// instead of empty: the date of a voucher, a claim, a purchase. A planned
+  /// date - a due date, an end, an expected date - leaves it false and starts
+  /// empty, because a default there would be a wrong answer waiting to be
+  /// saved.
   final FieldKind kind;
   final bool required;
   final String? helper;
@@ -100,6 +108,13 @@ class FieldSpec {
 
   /// Optional date fields can expose a clear button in addition to the picker.
   final bool clearable;
+
+  /// A date field that records something happening now starts at today's date
+  /// instead of empty: the date of a voucher, a claim, a purchase. A planned
+  /// date - a due date, an end, an expected date - leaves it false and starts
+  /// empty, because a default there would be a wrong answer waiting to be
+  /// saved.
+  final bool defaultToday;
 
   /// Sensitive fields must not be shown in clear text or offered to the IME.
   final bool obscure;
@@ -202,8 +217,13 @@ class _FormSheetState extends State<_FormSheet> {
               ? raw.map((value) => value.toString()).toSet()
               : <String>{};
         case FieldKind.date:
+          // A new record starts on today's date when the field records
+          // something happening now; an existing record keeps its own date.
+          final stored = raw?.toString().split('T').first ?? '';
           _controllers[field.key] = TextEditingController(
-            text: raw?.toString().split('T').first ?? '',
+            text: isBlankDate(stored) && field.defaultToday
+                ? isoToday()
+                : stored,
           );
         default:
           _controllers[field.key] = TextEditingController(

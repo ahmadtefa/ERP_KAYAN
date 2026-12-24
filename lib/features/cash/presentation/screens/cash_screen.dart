@@ -323,6 +323,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
           'voucherDate',
           l10n.invoiceDate,
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
         ),
         FieldSpec(
@@ -458,6 +459,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
           'transferDate',
           l10n.invoiceDate,
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
         ),
         FieldSpec(

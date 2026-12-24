@@ -447,12 +447,14 @@
         {
           "key": "plannedStart",
           "labelAr": "بداية مخططة (YYYY-MM-DD)",
-          "type": "date"
+          "type": "date",
+          "defaultToday": false
         },
         {
           "key": "plannedEnd",
           "labelAr": "نهاية مخططة (YYYY-MM-DD)",
-          "type": "date"
+          "type": "date",
+          "defaultToday": false
         },
         {
           "key": "warehouseCode",
@@ -547,7 +549,8 @@
         {
           "key": "expiryDate",
           "labelAr": "تاريخ الصلاحية (YYYY-MM-DD)",
-          "type": "date"
+          "type": "date",
+          "defaultToday": false
         }
       ]
     },

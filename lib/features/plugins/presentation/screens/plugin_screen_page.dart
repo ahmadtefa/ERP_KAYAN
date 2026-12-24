@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../../shared/utils/today.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -337,7 +339,12 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
       if (field.type == 'checkbox' || field.type == 'select' || field.type == 'selectRoute') {
         _values[field.key] = field.type == 'checkbox' ? false : null;
       } else {
-        _controllers[field.key] = TextEditingController();
+        // A date field records when something happened, so a new form opens on
+        // today instead of empty. A field the add-on marks as a future date
+        // (`"defaultToday": false`) keeps starting empty.
+        _controllers[field.key] = TextEditingController(
+          text: field.type == 'date' && field.defaultToday ? isoToday() : '',
+        );
       }
     }
     // The choices of a route select are read once, when the form opens: the
@@ -625,13 +632,40 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         onChanged: (value) => setState(() => _values[field.key] = value),
       );
     }
+    if (field.type == 'date') {
+      return TextFormField(
+        key: ValueKey('plugin-field-${field.key}'),
+        controller: _controllers[field.key],
+        readOnly: true,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: 'YYYY-MM-DD',
+          suffixIcon: const Icon(Icons.event_outlined, size: 18),
+        ),
+        validator: validate,
+        onTap: () async {
+          final current = DateTime.tryParse(_controllers[field.key]!.text.trim());
+          final now = DateTime.now();
+          final picked = await showDatePicker(
+            context: context,
+            initialDate: current ?? now,
+            firstDate: DateTime(now.year - 5),
+            lastDate: DateTime(now.year + 5, 12, 31),
+          );
+          if (picked == null || !mounted) return;
+          setState(() {
+            _controllers[field.key]!.text =
+                '${picked.year.toString().padLeft(4, '0')}-'
+                '${picked.month.toString().padLeft(2, '0')}-'
+                '${picked.day.toString().padLeft(2, '0')}';
+          });
+        },
+      );
+    }
     return TextFormField(
       key: ValueKey('plugin-field-${field.key}'),
       controller: _controllers[field.key],
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: field.type == 'date' ? 'YYYY-MM-DD' : null,
-      ),
+      decoration: InputDecoration(labelText: label),
       keyboardType: field.type == 'number' || field.type == 'money'
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,

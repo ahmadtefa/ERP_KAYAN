@@ -180,7 +180,7 @@ class _ContractsScreenState extends ConsumerState<ContractsScreen> {
             helper: _arabic ? 'تُخصم من المستخلصات بنسبة الأعمال المنفذة. سجّل استلامها بسند قبض ثم اربطه بفاتورة المستخلص.' : 'It is deducted from the claims in proportion to the work done. Record its receipt with a receipt voucher, then link it to the claim invoice.'),
         FieldSpec('retentionPercent', _arabic ? 'نسبة المحتجز %' : 'Retention %', kind: FieldKind.decimal),
         FieldSpec('taxRatePercent', _arabic ? 'نسبة ضريبة القيمة المضافة % (اختياري)' : 'VAT % (optional)', kind: FieldKind.decimal),
-        FieldSpec('startDate', _arabic ? 'تاريخ البدء' : 'Start date', kind: FieldKind.date, section: _arabic ? 'التاريخ' : 'Dates'),
+        FieldSpec('startDate', _arabic ? 'تاريخ البدء' : 'Start date', kind: FieldKind.date, defaultToday: true, section: _arabic ? 'التاريخ' : 'Dates'),
       ],
       onSubmit: (values) async {
         await ref.read(apiClientProvider).post('/contracts', body: {
@@ -301,7 +301,7 @@ class _ContractsScreenState extends ConsumerState<ContractsScreen> {
                       submitLabel: _arabic ? 'حفظ المستخلص' : 'Save the claim',
                       initial: {'claimDate': _today()},
                       fields: [
-                        FieldSpec('claimDate', _arabic ? 'تاريخ المستخلص' : 'Claim date', kind: FieldKind.date, required: true),
+                        FieldSpec('claimDate', _arabic ? 'تاريخ المستخلص' : 'Claim date', kind: FieldKind.date, defaultToday: true, required: true),
                         FieldSpec('cumulativeWork', _arabic ? 'إجمالي الأعمال المنفذة منذ بداية العقد' : 'Total work done since the start', kind: FieldKind.decimal, required: true,
                             helper: _arabic ? 'يحسب البرنامج أعمال الفترة وخصم الدفعة المقدمة والمحتجز تلقائيًا.' : 'The program works out this period, the advance deduction and the retention.'),
                         FieldSpec('note', _arabic ? 'ملاحظة' : 'Note', maxLength: 200),
@@ -331,7 +331,7 @@ class _ContractsScreenState extends ConsumerState<ContractsScreen> {
                       submitLabel: _arabic ? 'حفظ' : 'Save',
                       initial: {'variationDate': _today()},
                       fields: [
-                        FieldSpec('variationDate', _arabic ? 'التاريخ' : 'Date', kind: FieldKind.date, required: true),
+                        FieldSpec('variationDate', _arabic ? 'التاريخ' : 'Date', kind: FieldKind.date, defaultToday: true, required: true),
                         FieldSpec('amount', _arabic ? 'مبلغ التغيير (سالب للتخفيض)' : 'Change amount (negative to reduce)', kind: FieldKind.decimal, required: true),
                         FieldSpec('note', _arabic ? 'البيان' : 'Description', required: true, maxLength: 200),
                       ],
@@ -360,7 +360,7 @@ class _ContractsScreenState extends ConsumerState<ContractsScreen> {
                       submitLabel: _arabic ? 'حفظ' : 'Save',
                       initial: {'releaseDate': _today()},
                       fields: [
-                        FieldSpec('releaseDate', _arabic ? 'التاريخ' : 'Date', kind: FieldKind.date, required: true),
+                        FieldSpec('releaseDate', _arabic ? 'التاريخ' : 'Date', kind: FieldKind.date, defaultToday: true, required: true),
                         FieldSpec('amount', _arabic ? 'المبلغ المفرج عنه' : 'Amount released', kind: FieldKind.decimal, required: true,
                             helper: _arabic ? 'هذا تسجيل لما أفرج عنه العميل. التحصيل نفسه يُسجَّل بسند قبض على فاتورة المستخلص.' : 'This records what the customer released. The collection itself is recorded with a receipt voucher on the claim invoice.'),
                         FieldSpec('note', _arabic ? 'ملاحظة' : 'Note', maxLength: 200),

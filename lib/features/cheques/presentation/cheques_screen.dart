@@ -399,7 +399,7 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> {
                 ? (_arabic ? 'اكتب مبلغاً أكبر من صفر.' : 'Enter an amount above zero.')
                 : null;
           }),
-        FieldSpec('issueDate', _arabic ? 'تاريخ الشيك' : 'Cheque date', kind: FieldKind.date, required: true),
+        FieldSpec('issueDate', _arabic ? 'تاريخ الشيك' : 'Cheque date', kind: FieldKind.date, defaultToday: true, required: true),
         FieldSpec('dueDate', _arabic ? 'تاريخ الاستحقاق' : 'Due date', kind: FieldKind.date, required: true),
         FieldSpec(
           'cashAccountId',

@@ -846,6 +846,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
           'hireDate',
           _arabic ? 'تاريخ التعيين' : 'Hire date',
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
           section: _arabic ? 'التعيين' : 'Employment',
         ),
@@ -924,6 +925,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
           'effectiveFrom',
           _arabic ? 'يسري من تاريخ' : 'Effective from',
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
           helper: _arabic
               ? 'المرتب القديم يبقى محفوظًا في السجل.'
@@ -1292,6 +1294,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
           'loanDate',
           _arabic ? 'تاريخ السلفة' : 'Loan date',
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
         ),
         FieldSpec(
@@ -1681,6 +1684,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
           'payoutDate',
           _arabic ? 'تاريخ الصرف' : 'Payment date',
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
         ),
         FieldSpec(
@@ -1835,6 +1839,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
           'effectiveFrom',
           _arabic ? 'تسري من تاريخ' : 'Effective from',
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
         ),
         FieldSpec(

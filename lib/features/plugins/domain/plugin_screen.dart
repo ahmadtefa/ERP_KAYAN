@@ -75,6 +75,7 @@ class PluginField {
     this.route,
     this.optionValue = 'id',
     this.optionLabel = 'nameAr',
+    this.defaultToday = true,
   });
 
   final String key;
@@ -102,6 +103,12 @@ class PluginField {
   final String optionValue;
   final String optionLabel;
 
+  /// A date field records when something happened, so a new form starts it at
+  /// today rather than empty. An add-on whose date is about the future - a
+  /// planned start, an expected harvest, an expiry - declares
+  /// `"defaultToday": false` on that field and keeps starting empty.
+  final bool defaultToday;
+
   factory PluginField.fromJson(Map<String, dynamic> json) {
     final rawOptions = json['options'];
     return PluginField(
@@ -112,6 +119,7 @@ class PluginField {
       route: json['route'] == null ? null : '${json['route']}',
       optionValue: '${json['optionValue'] ?? 'id'}',
       optionLabel: '${json['optionLabel'] ?? 'nameAr'}',
+      defaultToday: json['defaultToday'] != false,
       options: rawOptions is List
           ? [
               for (final option in rawOptions)

@@ -211,12 +211,14 @@ class _FixedAssetsScreenState extends ConsumerState<FixedAssetsScreen> {
           'purchaseDate',
           l10n.purchaseDate,
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
          section: _t('الشراء والتكلفة', 'Purchase and cost')),
         FieldSpec(
           'inServiceDate',
           l10n.inServiceDate,
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
         ),
         FieldSpec(
@@ -329,7 +331,7 @@ class _FixedAssetsScreenState extends ConsumerState<FixedAssetsScreen> {
           required: true,
           options: _options(accounts),
         ),
-        FieldSpec('date', l10n.purchaseDate, kind: FieldKind.date),
+        FieldSpec('date', l10n.purchaseDate, kind: FieldKind.date, defaultToday: true),
       ],
       onSubmit: (values) => _postFromForm(
         confirm: l10n.confirmActivateAsset,
@@ -357,6 +359,7 @@ class _FixedAssetsScreenState extends ConsumerState<FixedAssetsScreen> {
           'date',
           l10n.disposalDate,
           kind: FieldKind.date,
+          defaultToday: true,
           required: true,
         ),
         FieldSpec('proceeds', l10n.disposalProceeds, kind: FieldKind.decimal),

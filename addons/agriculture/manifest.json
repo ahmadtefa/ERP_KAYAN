@@ -255,7 +255,8 @@
         {
           "key": "expectedHarvestOn",
           "labelAr": "الحصاد المتوقع (YYYY-MM-DD)",
-          "type": "date"
+          "type": "date",
+          "defaultToday": false
         },
         {
           "key": "notes",
@@ -566,7 +567,7 @@
         { "key": "landName", "labelAr": "اسم الأرض (زي ما هو مسجل)", "type": "text", "required": true },
         { "key": "amount", "labelAr": "قيمة الإيجار", "type": "money", "required": true },
         { "key": "periodFrom", "labelAr": "من تاريخ (YYYY-MM-DD)", "type": "date", "required": true },
-        { "key": "periodTo", "labelAr": "إلى تاريخ (YYYY-MM-DD)", "type": "date", "required": true },
+        { "key": "periodTo", "labelAr": "إلى تاريخ (YYYY-MM-DD)", "type": "date", "required": true, "defaultToday": false },
         { "key": "notes", "labelAr": "ملاحظات", "type": "text" }
       ]
     },

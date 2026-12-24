@@ -142,7 +142,7 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
       submitLabel: _arabic ? 'حفظ السعر' : 'Save the rate',
       initial: {'rateDate': '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}'},
       fields: [
-        FieldSpec('rateDate', _arabic ? 'التاريخ' : 'Date', kind: FieldKind.date, required: true, section: _arabic ? 'سعر الصرف' : 'Exchange rate'),
+        FieldSpec('rateDate', _arabic ? 'التاريخ' : 'Date', kind: FieldKind.date, defaultToday: true, required: true, section: _arabic ? 'سعر الصرف' : 'Exchange rate'),
         FieldSpec(
           'rate',
           _arabic ? 'عدد وحدات عملة الشركة الأساسية لكل وحدة واحدة' : 'Company base-currency units for one unit',
