@@ -69,6 +69,8 @@ class UserDto {
       id: id,
       username: username,
       fullName: str(['fullName', 'full_name', 'name']) ?? username,
+      fullNameEn: str(['fullNameEn', 'full_name_en']) ?? '',
+      fullNameAr: str(['fullNameAr', 'full_name_ar']) ?? '',
       companyId: str(['companyId', 'company_id']) ?? '',
       branchId: str(['branchId', 'branch_id']),
       roles: list(['roles']),

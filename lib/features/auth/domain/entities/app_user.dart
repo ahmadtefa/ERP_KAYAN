@@ -8,6 +8,8 @@ class AppUser {
     required this.username,
     required this.fullName,
     required this.companyId,
+    this.fullNameEn = '',
+    this.fullNameAr = '',
     this.branchId,
     this.roles = const [],
     this.permissions = const [],
@@ -18,6 +20,21 @@ class AppUser {
   final String id;
   final String username;
   final String fullName;
+
+  /// The same person's name in each language. The screen shows the name of the
+  /// language it is reading in, so an Arabic screen never carries an English
+  /// name beside it. Empty on a server that only sends one name, and then
+  /// [fullName] is the one shown.
+  final String fullNameEn;
+  final String fullNameAr;
+
+  /// The name to show on a screen written in [arabic].
+  String displayName({required bool arabic}) {
+    final wanted = arabic ? fullNameAr : fullNameEn;
+    if (wanted.trim().isNotEmpty) return wanted;
+    return fullName.trim().isNotEmpty ? fullName : username;
+  }
+
   final String companyId;
   final String? branchId;
   final List<String> roles;

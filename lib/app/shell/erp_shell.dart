@@ -1577,9 +1577,10 @@ class _SidebarFooter extends ConsumerWidget {
     final user = ref.watch(currentUserProvider);
     if (user == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final initials = _initials(user.fullName, user.username);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final shownName = user.displayName(arabic: arabic);
+    final initials = _initials(shownName, user.username);
     final photo = ref.watch(userPhotoProvider((companyId:user.companyId,userId:user.id))).asData?.value;
-    final role = user.roles.isEmpty ? user.username : user.roles.first;
 
     final avatarSize = extended ? 64.0 : 52.0;
     final avatar = Container(
@@ -1638,7 +1639,7 @@ class _SidebarFooter extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         alignment: Alignment.center,
         child: Tooltip(
-          message: '${user.fullName}\n${role.toLowerCase()}',
+          message: shownName,
           child: avatar,
         ),
       );
@@ -1658,23 +1659,17 @@ class _SidebarFooter extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // One line: the person's name in the language of the screen.
+                // The login name used to sit underneath it, in Latin letters,
+                // and told the person nothing the top bar does not.
                 Text(
-                  user.fullName,
+                  shownName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: _sidebarText(context),
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
-                  ),
-                ),
-                Text(
-                  role.toLowerCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: _sidebarMuted(context),
-                    fontSize: 10.5,
                   ),
                 ),
               ],
@@ -1891,7 +1886,9 @@ class _TopBar extends ConsumerWidget {
               if (!compact) ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: isExtended ? 130 : 72),
                 child: Text(
-                  user.fullName,
+                  user.displayName(
+                    arabic: Localizations.localeOf(context).languageCode == 'ar',
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),

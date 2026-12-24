@@ -81,6 +81,7 @@ export class AuthController {
       select: {
         id: true,
         fullNameEn: true,
+        fullNameAr: true,
         isActive: true,
       },
     });
@@ -95,6 +96,8 @@ export class AuthController {
         id: user.userId,
         username: user.username,
         fullName: record.fullNameEn,
+        fullNameEn: record.fullNameEn,
+        fullNameAr: record.fullNameAr ?? '',
         companyId: user.companyId,
         branchId: user.branchId,
         roles,

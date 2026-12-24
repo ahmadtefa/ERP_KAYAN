@@ -6,6 +6,7 @@ describe('AuthController current principal', () => {
     const findUniqueOrThrow = jest.fn().mockResolvedValue({
       id: 'user-1',
       fullNameEn: 'Employee',
+      fullNameAr: 'موظف',
       isActive: true,
       userRoles: [{ role: { code: 'DISABLED_MANAGER' } }],
     });
@@ -28,6 +29,8 @@ describe('AuthController current principal', () => {
         id: 'user-1',
         username: 'employee',
         fullName: 'Employee',
+        fullNameEn: 'Employee',
+        fullNameAr: 'موظف',
         companyId: 'company-1',
         branchId: 'branch-current',
         roles: ['COMPANY_ACCOUNTANT'],
@@ -41,6 +44,7 @@ describe('AuthController current principal', () => {
       select: {
         id: true,
         fullNameEn: true,
+        fullNameAr: true,
         isActive: true,
       },
     });

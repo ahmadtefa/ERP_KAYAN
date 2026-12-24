@@ -31,6 +31,11 @@ export interface SessionUser {
   id: string;
   username: string;
   fullName: string;
+  /// The same person's name in each language, so the screen can show the one
+  /// the person is reading in. `fullName` stays as it was for every caller that
+  /// only wants one name.
+  fullNameEn: string;
+  fullNameAr: string;
   companyId: string;
   branchId: string | null;
   roles: string[];
@@ -603,6 +608,8 @@ export class AuthService {
       id: user.id,
       username: user.username,
       fullName: user.fullNameEn,
+      fullNameEn: user.fullNameEn,
+      fullNameAr: user.fullNameAr ?? '',
       companyId: user.companyId,
       branchId,
       roles,
