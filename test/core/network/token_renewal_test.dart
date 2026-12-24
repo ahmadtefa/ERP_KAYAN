@@ -68,6 +68,32 @@ class _ScriptedAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// A server whose lock-screen check refuses a wrong password and nothing else.
+class _ReauthRefusedAdapter implements HttpClientAdapter {
+  _ReauthRefusedAdapter();
+
+  final List<String> paths = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    paths.add(options.path);
+    return ResponseBody.fromString(
+      '{"code":"REAUTH_FAILED","message":"كلمة المرور غير صحيحة."}',
+      401,
+      headers: const {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 class _RefusingBackend implements SecureTokenBackend {
   @override
   Future<void> write(String key, String value) async =>
@@ -80,7 +106,7 @@ class _RefusingBackend implements SecureTokenBackend {
   Future<void> delete(String key) async {}
 }
 
-ApiClient _buildClient(_ScriptedAdapter adapter, TokenStore store) {
+ApiClient _buildClient(HttpClientAdapter adapter, TokenStore store) {
   final dio = Dio(
     BaseOptions(
       baseUrl: 'http://127.0.0.1:3000/api/v1',
@@ -205,5 +231,23 @@ void main() {
     // The rotating refresh token is presented exactly once; a second
     // presentation would look like a stolen token and end the session.
     expect(adapter.paths.where((p) => p == '/auth/refresh').length, 1);
+  });
+
+  test('a wrong password on the lock screen is a refusal, not the end of the session', () async {
+    // The lock screen checks the password again on a session it already has.
+    // A 401 there used to be read as an expired session, which signed the
+    // person out and lost the work the lock had promised to keep.
+    final adapter = _ReauthRefusedAdapter();
+    var expired = 0;
+    final client = _buildClient(adapter, TokenStore(backend: _RefusingBackend()));
+    client.onSessionExpired = () => expired += 1;
+
+    await expectLater(
+      client.post('/auth/verify-password', body: {'password': 'not-the-password'}),
+      throwsA(isA<AuthFailure>()),
+    );
+    expect(expired, 0, reason: 'a wrong password must not end the session');
+    expect(adapter.paths, isNot(contains('/auth/refresh')),
+        reason: 'the token was never the problem, so there is nothing to renew');
   });
 }

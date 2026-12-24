@@ -565,6 +565,19 @@ class ApiClient {
           // Sign-in and refresh themselves answer 401 for a wrong password
           // or a dead refresh token; that is not an expired session.
           final path = e.requestOptions.path;
+          // The lock screen proves the password again on a session it already
+          // has. A wrong password there is a wrong password, not the end of the
+          // session: reading it as an expiry signed the person out and threw
+          // away the work the lock had promised to keep. The server names that
+          // answer REAUTH_FAILED, which is what separates it from a genuinely
+          // expired token.
+          if (path.endsWith('/auth/verify-password')) {
+            final body = e.response?.data;
+            final rawCode = body is Map ? (body['errorCode'] ?? body['code']) : null;
+            if (rawCode == 'REAUTH_FAILED') {
+              return AuthFailure(message, null, 'REAUTH_FAILED');
+            }
+          }
           if (path.endsWith('/auth/login') ||
               path.endsWith('/auth/refresh') ||
               path.endsWith('/auth/change-password')) {
