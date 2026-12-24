@@ -607,12 +607,16 @@ describe('the agriculture add-on on a real database', () => {
     ).rejects.toThrow(/مفيش نوع عمالة اسمه/);
   });
 
-  it('offers the four labour types as a dropdown on the expense form', () => {
+  it('offers the farm own labour types as a dropdown on the expense form', () => {
+    // The list is the farm's, not four names written into the form: a type the
+    // farm adds on the labour-types screen has to appear here without a new
+    // build of the add-on.
     const form = addon.manifest.screens.find((screen) => screen.id === 'add-expense')!;
     const field = form.fields!.find((entry) => entry.key === 'laborKind')!;
-    expect(field.type).toBe('select');
-    expect(field.options!.map((option) => option.value)).toEqual(['زراعة', 'عزيق', 'حصاد', 'أخرى']);
-    expect(field.options!.map((option) => option.labelAr)).toEqual(['زراعة', 'عزيق', 'حصاد', 'أخرى']);
+    const declared = field as { type?: string; route?: string; optionValue?: string };
+    expect(declared.type).toBe('selectRoute');
+    expect(declared.route).toBe('labor-kinds');
+    expect(declared.optionValue).toBe('nameAr');
   });
 
   it('keeps a labour expense recorded under an older type readable, and reports it as it is', async () => {

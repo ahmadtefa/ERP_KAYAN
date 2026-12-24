@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+
+import '../../../../shared/utils/today.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/failure.dart';
@@ -682,6 +684,16 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                           'Production date (optional)',
                         ),
                         hintText: 'YYYY-MM-DD',
+                        suffixIcon: IconButton(
+                          tooltip: _label('اختر من التقويم', 'Pick from the calendar'),
+                          icon: const Icon(Icons.event_outlined, size: 18),
+                          onPressed: () async {
+                            final picked = await pickIsoDate(context, current: _productionDate.text);
+                            if (picked == null) return;
+                            setState(() => _productionDate.text = picked);
+                            _clearField('productionDate');
+                          },
+                        ),
                       ),
                       keyboardType: TextInputType.datetime,
                       validator: _date,
@@ -699,6 +711,16 @@ class _BatchOperationDialogState extends ConsumerState<_BatchOperationDialog> {
                           'Expiry date (optional)',
                         ),
                         hintText: 'YYYY-MM-DD',
+                        suffixIcon: IconButton(
+                          tooltip: _label('اختر من التقويم', 'Pick from the calendar'),
+                          icon: const Icon(Icons.event_outlined, size: 18),
+                          onPressed: () async {
+                            final picked = await pickIsoDate(context, current: _expiryDate.text);
+                            if (picked == null) return;
+                            setState(() => _expiryDate.text = picked);
+                            _clearField('expiryDate');
+                          },
+                        ),
                       ),
                       keyboardType: TextInputType.datetime,
                       validator: _date,

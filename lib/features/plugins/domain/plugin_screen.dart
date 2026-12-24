@@ -76,6 +76,8 @@ class PluginField {
     this.optionValue = 'id',
     this.optionLabel = 'nameAr',
     this.defaultToday = true,
+    this.showWhenField,
+    this.showWhenValues = const {},
   });
 
   final String key;
@@ -109,6 +111,20 @@ class PluginField {
   /// `"defaultToday": false` on that field and keeps starting empty.
   final bool defaultToday;
 
+  /// Shown only while another field of the same form holds one of these values.
+  /// A labour expense says which kind of labour only once it says it is one;
+  /// an empty field that has nothing to do with the row is a question the
+  /// person has to answer twice.
+  final String? showWhenField;
+  final Set<String> showWhenValues;
+
+  /// Whether this field belongs on the form, given what has been chosen.
+  bool visibleWith(Map<String, dynamic> values) {
+    final gate = showWhenField;
+    if (gate == null) return true;
+    return showWhenValues.contains('${values[gate] ?? ''}');
+  }
+
   factory PluginField.fromJson(Map<String, dynamic> json) {
     final rawOptions = json['options'];
     return PluginField(
@@ -120,6 +136,10 @@ class PluginField {
       optionValue: '${json['optionValue'] ?? 'id'}',
       optionLabel: '${json['optionLabel'] ?? 'nameAr'}',
       defaultToday: json['defaultToday'] != false,
+      showWhenField: json['showWhenField'] == null ? null : '${json['showWhenField']}',
+      showWhenValues: json['showWhenValues'] is List
+          ? {for (final value in json['showWhenValues'] as List) '$value'}
+          : const {},
       options: rawOptions is List
           ? [
               for (final option in rawOptions)

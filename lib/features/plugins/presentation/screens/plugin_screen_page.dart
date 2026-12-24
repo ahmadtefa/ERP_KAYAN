@@ -392,6 +392,10 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   Map<String, dynamic> _body() {
     final body = <String, dynamic>{};
     for (final field in widget.screen.fields) {
+      // A field the form is not showing is not part of what is being saved: a
+      // labour type left over from a choice the person changed their mind about
+      // must not travel with an equipment expense.
+      if (!field.visibleWith(_values)) continue;
       switch (field.type) {
         case 'checkbox':
           body[field.key] = _values[field.key] == true;
@@ -462,10 +466,11 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final field in widget.screen.fields) ...[
-                    _fieldWidget(field),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
+                  for (final field in widget.screen.fields)
+                    if (field.visibleWith(_values)) ...[
+                      _fieldWidget(field),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                   const SizedBox(height: AppSpacing.sm),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
@@ -488,6 +493,28 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         ),
       ),
     );
+  }
+
+  /// A choice that hides another field also forgets that field's value.
+  void _clearFieldsHiddenBy(String changedKey) {
+    for (final field in widget.screen.fields) {
+      if (field.showWhenField != changedKey) continue;
+      if (field.visibleWith(_values)) continue;
+      _values[field.key] = null;
+      _controllers[field.key]?.clear();
+    }
+  }
+
+  /// The add-on screen whose list is behind a route, so an empty choice can
+  /// send the person to the screen that fills it.
+  PluginScreen? _screenForRoute(String? route) {
+    if (route == null || route.isEmpty) return null;
+    for (final screen in ref.read(pluginScreensProvider).value ?? const <PluginScreen>[]) {
+      if (screen.pluginId != widget.screen.pluginId) continue;
+      if (screen.type != PluginScreenType.list) continue;
+      if (screen.endpoint == route) return screen;
+    }
+    return null;
   }
 
   Widget _fieldWidget(PluginField field) {
@@ -582,6 +609,40 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         builder: (context, snapshot) {
           final loading = snapshot.connectionState != ConnectionState.done;
           final options = snapshot.data ?? const <PluginFieldOption>[];
+          // A required choice from a list that is empty cannot be typed around:
+          // the add-on would refuse the name anyway, and a person staring at an
+          // empty dropdown needs to be told what to do first, with the way there.
+          if (!loading && options.isEmpty && !snapshot.hasError && field.required) {
+            final target = _screenForRoute(field.route);
+            return Container(
+              key: ValueKey('plugin-field-${field.key}-empty'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border.all(color: Theme.of(context).colorScheme.error.withValues(alpha: 0.5)),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'مفيش «${field.labelAr}» مسجّل لسه، والحقل ده اختيار من القائمة مش كتابة. '
+                    'سجّل ${target == null ? 'الأول' : '«${target.titleAr}»'} الأول، وبعدها ارجع للشاشة دي.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (target != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        key: ValueKey('plugin-field-${field.key}-go'),
+                        onPressed: () => context.go('/addons/${widget.screen.pluginId}/${target.id}'),
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: Text('افتح «${target.titleAr}»'),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          }
           // A stored value the route no longer returns still has to be visible:
           // dropping it would silently rewrite the row on the next save.
           final items = [
@@ -629,7 +690,10 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
             DropdownMenuItem(value: option.value, child: Text(option.labelAr)),
         ],
         validator: validate,
-        onChanged: (value) => setState(() => _values[field.key] = value),
+        onChanged: (value) => setState(() {
+          _values[field.key] = value;
+          _clearFieldsHiddenBy(field.key);
+        }),
       );
     }
     if (field.type == 'date') {

@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -159,7 +159,11 @@
         },
         {
           "key": "landName",
-          "labelAr": "الأرض"
+          "labelAr": "الأرض",
+          "type": "selectRoute",
+          "route": "lands",
+          "optionValue": "nameAr",
+          "required": true
         },
         {
           "key": "plantedArea",
@@ -221,7 +225,9 @@
         {
           "key": "landName",
           "labelAr": "اسم الأرض (زي ما هو مسجل)",
-          "type": "text",
+          "type": "selectRoute",
+          "route": "lands",
+          "optionValue": "nameAr",
           "required": true
         },
         {
@@ -312,14 +318,13 @@
         },
         {
           "key": "laborKind",
-          "labelAr": "نوع العمالة (مطلوب لما النوع «عمالة»)",
-          "type": "select",
-          "options": [
-            { "value": "زراعة", "labelAr": "زراعة" },
-            { "value": "عزيق", "labelAr": "عزيق" },
-            { "value": "حصاد", "labelAr": "حصاد" },
-            { "value": "أخرى", "labelAr": "أخرى" }
-          ]
+          "labelAr": "نوع العمالة",
+          "type": "selectRoute",
+          "route": "labor-kinds",
+          "optionValue": "nameAr",
+          "required": true,
+          "showWhenField": "kind",
+          "showWhenValues": ["LABOR"]
         },
         {
           "key": "description",
@@ -361,7 +366,10 @@
         },
         {
           "key": "laborKind",
-          "labelAr": "نوع العمالة"
+          "labelAr": "نوع العمالة",
+          "type": "selectRoute",
+          "route": "labor-kinds",
+          "optionValue": "nameAr"
         },
         {
           "key": "description",
@@ -547,7 +555,7 @@
       "endpoint": "lands/rents",
       "permission": "plugin.agriculture.cycles.read",
       "columns": [
-        { "key": "landName", "labelAr": "الأرض" },
+        { "key": "landName", "labelAr": "الأرض", "type": "selectRoute", "route": "lands", "optionValue": "nameAr", "required": true },
         { "key": "amount", "labelAr": "قيمة الإيجار", "type": "money" },
         { "key": "periodFrom", "labelAr": "من", "type": "date" },
         { "key": "periodTo", "labelAr": "إلى", "type": "date" },
@@ -564,7 +572,7 @@
       "endpoint": "lands/rents",
       "permission": "plugin.agriculture.expenses.manage",
       "fields": [
-        { "key": "landName", "labelAr": "اسم الأرض (زي ما هو مسجل)", "type": "text", "required": true },
+        { "key": "landName", "labelAr": "اسم الأرض (زي ما هو مسجل)", "type": "selectRoute", "route": "lands", "optionValue": "nameAr", "required": true },
         { "key": "amount", "labelAr": "قيمة الإيجار", "type": "money", "required": true },
         { "key": "periodFrom", "labelAr": "من تاريخ (YYYY-MM-DD)", "type": "date", "required": true },
         { "key": "periodTo", "labelAr": "إلى تاريخ (YYYY-MM-DD)", "type": "date", "required": true, "defaultToday": false },
@@ -578,7 +586,7 @@
       "endpoint": "lands/rents/recalc",
       "permission": "plugin.agriculture.expenses.manage",
       "fields": [
-        { "key": "landName", "labelAr": "اسم الأرض", "type": "text", "required": true }
+        { "key": "landName", "labelAr": "اسم الأرض", "type": "selectRoute", "route": "lands", "optionValue": "nameAr", "required": true }
       ]
     },
     {
@@ -594,7 +602,11 @@
         },
         {
           "key": "landName",
-          "labelAr": "الأرض"
+          "labelAr": "الأرض",
+          "type": "selectRoute",
+          "route": "lands",
+          "optionValue": "nameAr",
+          "required": true
         },
         {
           "key": "cropName",
@@ -666,9 +678,9 @@
       "permission": "plugin.agriculture.reports.read",
       "columns": [
         { "key": "cycleNumber", "labelAr": "رقم الدورة" },
-        { "key": "landName", "labelAr": "الأرض" },
+        { "key": "landName", "labelAr": "الأرض", "type": "selectRoute", "route": "lands", "optionValue": "nameAr", "required": true },
         { "key": "cropName", "labelAr": "المحصول" },
-        { "key": "laborKind", "labelAr": "نوع العمالة" },
+        { "key": "laborKind", "labelAr": "نوع العمالة", "type": "selectRoute", "route": "labor-kinds", "optionValue": "nameAr" },
         { "key": "amount", "labelAr": "المبلغ", "type": "money" }
       ]
     },
@@ -694,7 +706,7 @@
       "permission": "plugin.agriculture.cycles.read",
       "columns": [
         { "key": "cycleNumber", "labelAr": "رقم الدورة" },
-        { "key": "landName", "labelAr": "الأرض" },
+        { "key": "landName", "labelAr": "الأرض", "type": "selectRoute", "route": "lands", "optionValue": "nameAr", "required": true },
         { "key": "cropName", "labelAr": "المحصول" },
         { "key": "expectedHarvestOn", "labelAr": "الحصاد المتوقع", "type": "date" },
         { "key": "daysLeft", "labelAr": "باقي أيام", "type": "number" },

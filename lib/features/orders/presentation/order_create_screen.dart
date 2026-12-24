@@ -1,5 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+
+import '../../../shared/utils/today.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -266,7 +268,20 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
               validator: (value) => value == null ? tr('مطلوب', 'Required') : _srv(widget.kind.isSales ? 'customerId' : 'supplierId'),
             ),
             TextFormField(controller: _date, onChanged: (_) => _edited('orderDate'),
-              decoration: InputDecoration(labelText: tr('تاريخ الأمر (YYYY-MM-DD)', 'Order date (YYYY-MM-DD)')),
+              decoration: InputDecoration(
+                labelText: tr('تاريخ الأمر (YYYY-MM-DD)', 'Order date (YYYY-MM-DD)'),
+                // The date can still be typed, and the calendar sits beside it.
+                suffixIcon: IconButton(
+                  tooltip: tr('اختر من التقويم', 'Pick from the calendar'),
+                  icon: const Icon(Icons.event_outlined, size: 18),
+                  onPressed: () async {
+                    final picked = await pickIsoDate(context, current: _date.text);
+                    if (picked == null || !mounted) return;
+                    setState(() => _date.text = picked);
+                    _edited('orderDate');
+                  },
+                ),
+              ),
               validator: (value) {
                 final raw = (value ?? '').trim();
                 final date = DateTime.tryParse(raw);

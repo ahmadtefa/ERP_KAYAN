@@ -8,6 +8,8 @@ import 'package:decimal/decimal.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+
+import '../../../../shared/utils/today.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../session/presentation/providers/session_lock_provider.dart';
@@ -2301,6 +2303,16 @@ class _LinesTable extends StatelessWidget {
                                 decoration: InputDecoration(
                                   labelText: language == 'ar' ? 'تاريخ الإنتاج' : 'Production date',
                                   hintText: 'YYYY-MM-DD',
+                                  suffixIcon: IconButton(
+                                    tooltip: language == 'ar' ? 'اختر من التقويم' : 'Pick from the calendar',
+                                    icon: const Icon(Icons.event_outlined, size: 18),
+                                    onPressed: () async {
+                                      final picked = await pickIsoDate(context, current: lines[index].batchProductionDate);
+                                      if (picked == null) return;
+                                      lines[index].batchProductionDate = picked;
+                                      onChanged();
+                                    },
+                                  ),
                                 ),
                                 onChanged: (v) {
                                   lines[index].batchProductionDate = v;
@@ -2317,6 +2329,16 @@ class _LinesTable extends StatelessWidget {
                                 decoration: InputDecoration(
                                   labelText: language == 'ar' ? 'تاريخ الانتهاء' : 'Expiry date',
                                   hintText: 'YYYY-MM-DD',
+                                  suffixIcon: IconButton(
+                                    tooltip: language == 'ar' ? 'اختر من التقويم' : 'Pick from the calendar',
+                                    icon: const Icon(Icons.event_outlined, size: 18),
+                                    onPressed: () async {
+                                      final picked = await pickIsoDate(context, current: lines[index].batchExpiryDate);
+                                      if (picked == null) return;
+                                      lines[index].batchExpiryDate = picked;
+                                      onChanged();
+                                    },
+                                  ),
                                 ),
                                 onChanged: (v) {
                                   lines[index].batchExpiryDate = v;
