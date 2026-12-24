@@ -1498,6 +1498,32 @@ describe('notifications', () => {
     expect(row?.bodyAr).toContain('مدير النظام');
   });
 
+  it('words a company operation for a person instead of printing its audit code', async () => {
+    const { service, state } = makeHarness();
+    state.auditLogs = [
+      {
+        id: 'audit-words',
+        companyId: COMPANY,
+        action: 'RESTORE_REPLACE',
+        entity: 'company_json_backup',
+        entityId: 'c-1',
+        createdAt: days(0),
+        user: { username: 'admin', fullNameEn: 'System Administrator', fullNameAr: 'مدير النظام' },
+      },
+    ];
+
+    await service.scanBusiness(COMPANY, TODAY);
+
+    const row = state.notifications.find((one) => one.type === 'ADMIN_ALERT');
+    // The person reading the alert gets a sentence, not the two codes the
+    // audit trail stores.
+    expect(row?.titleAr).toContain('استعادة بالاستبدال');
+    expect(row?.titleAr).not.toContain('RESTORE_REPLACE');
+    expect(row?.bodyAr).toContain('ملف نسخة الشركة');
+    expect(row?.bodyAr).not.toContain('company_json_backup');
+    expect(row?.titleEn).toContain('restored and replaced');
+  });
+
   it('says nothing when a business kind is switched off, and still closes nothing it did not evaluate', async () => {
     const { service, state } = makeHarness({
       settings: [{ companyId: COMPANY, type: 'INVOICE_OVERDUE', isEnabled: false }],

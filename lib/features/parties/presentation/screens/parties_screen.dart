@@ -347,12 +347,6 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               });
             },
           ),
-          if (mayReadClassification)
-            _ClassificationFilter(
-              value: _classFilter,
-              arabic: isArabic,
-              onChanged: (value) => setState(() => _classFilter = value),
-            ),
           if (_canCreate)
             FilledButton.icon(
               onPressed: _busy ? null : () => _save(),
@@ -529,40 +523,6 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               text(r, 'nameAr').contains(_query);
         })
         .toList(growable: false);
-  }
-}
-
-/// The classification picker above the customer list.
-class _ClassificationFilter extends StatelessWidget {
-  const _ClassificationFilter({
-    required this.value,
-    required this.arabic,
-    required this.onChanged,
-  });
-
-  final String? value;
-  final bool arabic;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButton<String?>(
-      value: value,
-      underline: const SizedBox.shrink(),
-      hint: Text(arabic ? 'التصنيف' : 'Classification'),
-      items: [
-        DropdownMenuItem<String?>(
-          value: null,
-          child: Text(arabic ? 'كل التصنيفات' : 'All classifications'),
-        ),
-        for (final code in customerClassCodes)
-          DropdownMenuItem<String?>(
-            value: code,
-            child: Text(customerClassLabel(code, arabic)),
-          ),
-      ],
-      onChanged: onChanged,
-    );
   }
 }
 

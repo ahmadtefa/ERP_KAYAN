@@ -128,6 +128,36 @@ async function unpaidPages<T extends { totalAmount: unknown; paidAmount: unknown
   return out.slice(0, 200);
 }
 
+/// The words a person reads for the operations that change the company.
+///
+/// The audit trail stores a code (`RESTORE_REPLACE`) and an entity
+/// (`company_json_backup`), which is right for a machine and wrong on a screen:
+/// an alert that says "operation: RESTORE_REPLACE on company_json_backup" tells
+/// the shop nothing. A code this table does not know is printed as it is,
+/// because a made-up sentence about an operation nobody described would be
+/// worse than the code.
+const ADMIN_ACTION_WORDS: Record<string, { ar: string; en: string }> = {
+  'admin.backup.restore': { ar: 'استعادة نسخة احتياطية', en: 'restored a backup' },
+  RESTORE: { ar: 'استعادة بيانات', en: 'restored the data' },
+  RESTORE_REPLACE: { ar: 'استعادة بالاستبدال', en: 'restored and replaced the data' },
+  RESTORE_DATABASE_ARCHIVE: { ar: 'استعادة أرشيف قاعدة البيانات', en: 'restored a database archive' },
+  RESTORE_ROLLBACK: { ar: 'رجوع عن استعادة', en: 'rolled a restore back' },
+};
+
+const ADMIN_ENTITY_WORDS: Record<string, { ar: string; en: string }> = {
+  company_json_backup: { ar: 'ملف نسخة الشركة', en: 'the company backup file' },
+  company_database_archive: { ar: 'أرشيف قاعدة البيانات', en: 'the database archive' },
+  Company: { ar: 'بيانات الشركة', en: 'the company record' },
+};
+
+function adminActionLabel(action: string, lang: 'ar' | 'en'): string {
+  return ADMIN_ACTION_WORDS[action]?.[lang] ?? action;
+}
+
+function adminEntityLabel(entity: string, lang: 'ar' | 'en'): string {
+  return ADMIN_ENTITY_WORDS[entity]?.[lang] ?? entity;
+}
+
 @Injectable()
 export class NotificationsService {
   constructor(
@@ -1737,10 +1767,10 @@ export class NotificationsService {
           entityRef: change.action,
           actionPath: '/administration',
           dueAt: change.createdAt,
-          titleEn: `Company operation: ${change.action}`,
-          titleAr: `عملية على الشركة: ${change.action}`,
-          bodyEn: `${change.user?.fullNameEn ?? change.user?.username ?? 'The system'} on ${change.entity}.`,
-          bodyAr: `${change.user?.fullNameAr ?? change.user?.username ?? 'النظام'} على ${change.entity}.`,
+          titleEn: `Company operation: ${adminActionLabel(change.action, 'en')}`,
+          titleAr: `عملية على الشركة: ${adminActionLabel(change.action, 'ar')}`,
+          bodyEn: `${change.user?.fullNameEn ?? change.user?.username ?? 'The system'} on ${adminEntityLabel(change.entity, 'en')}.`,
+          bodyAr: `${change.user?.fullNameAr ?? change.user?.username ?? 'النظام'} على ${adminEntityLabel(change.entity, 'ar')}.`,
           dedupe,
         });
         raised += 1;

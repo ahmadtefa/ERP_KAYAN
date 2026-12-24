@@ -71,7 +71,9 @@ class _WithholdingScreenState extends ConsumerState<WithholdingScreen> {
     final canManage = user?.can('withholding.manage') ?? false;
     return ModuleScaffold(
       title: _arabic ? 'ضريبة الخصم والإضافة' : 'Withholding tax',
-      eyebrow: _arabic ? 'الخزينة والبنوك' : 'Cash and banks',
+      // The page belongs to accounting: withholding tax is a tax on payments,
+      // not a treasury screen, and the sidebar already says so.
+      eyebrow: _arabic ? 'المحاسبة' : 'Accounting',
       trailing: Wrap(
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
