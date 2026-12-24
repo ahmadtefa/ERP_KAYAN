@@ -34,6 +34,16 @@ const _shotDir = String.fromEnvironment('KAYAN_SHOT_DIR');
 const _username = String.fromEnvironment('KAYAN_LOGIN_USER', defaultValue: 'admin');
 const _password = String.fromEnvironment('KAYAN_LOGIN_PASSWORD', defaultValue: 'Shop@12345');
 
+/// The company to sign in as. Empty on an installation with one company; the
+/// two-company proof passes the second company's code here so the picture it
+/// takes is that company's own menu, not whichever company the program picked.
+const _company = String.fromEnvironment('KAYAN_LOGIN_COMPANY');
+
+/// Which of the screens to photograph, by name, comma separated. Empty means
+/// all of them; the two-company proof asks for the dashboard alone, because
+/// the menu is what it is proving.
+const _only = String.fromEnvironment('KAYAN_SHOT_ONLY');
+
 const _width = 1366.0;
 const _height = 768.0;
 
@@ -107,6 +117,15 @@ void main() {
           ? find.widgetWithText(TextFormField, 'Password')
           : find.widgetWithText(TextFormField, 'كلمة المرور');
       await tester.enterText(user.first, _username);
+      if (_company.isNotEmpty) {
+        final code = find.widgetWithText(TextFormField, 'Company code').evaluate().isNotEmpty
+            ? find.widgetWithText(TextFormField, 'Company code')
+            : find.widgetWithText(TextFormField, 'كود الشركة');
+        expect(code, findsWidgets,
+            reason: 'signing in as a named company needs the company code field');
+        await tester.enterText(code.first, _company);
+        await tester.pump(const Duration(milliseconds: 200));
+      }
       await tester.enterText(pass.first, _password);
       await tester.pump(const Duration(milliseconds: 300));
       final button = find.widgetWithText(FilledButton, 'Sign In').evaluate().isNotEmpty
@@ -120,7 +139,14 @@ void main() {
 
     expect(find.byType(Scaffold).evaluate().isNotEmpty, isTrue, reason: 'the program must be running');
 
-    for (final screen in _screens) {
+    final wanted = _only.isEmpty
+        ? _screens
+        : _screens
+              .where((screen) => _only.split(',').map((name) => name.trim()).contains(screen.name))
+              .toList();
+    expect(wanted, isNotEmpty, reason: 'KAYAN_SHOT_ONLY named no screen this test photographs');
+
+    for (final screen in wanted) {
       final context = tester.element(find.byType(Scaffold).first);
       GoRouter.of(context).go(screen.route);
       final opened = await _until(tester, () => find.byType(Scaffold).evaluate().isNotEmpty, seconds: 45);

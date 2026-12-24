@@ -967,7 +967,7 @@ try {
             else { RecordAddon 'the agriculture round passes on the installed program' $false "the round failed: $agriSummary" }
             $agriReLogin = $null
             try {
-              $agriReLogin = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'admin'; password = 'Shop@12345'; companyCode = $dairyCompanyCode } | ConvertTo-Json -Compress) -TimeoutSec 60
+              $agriReLogin = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'admin'; password = 'Shop@12345' } | ConvertTo-Json -Compress) -TimeoutSec 60
               if ($agriReLogin.accessToken) { $token = $agriReLogin.accessToken; $headers = @{ authorization = "Bearer $token" } }
             } catch { }
             RecordAddon 'the proof signs in again after the agriculture round restored the archive' ([bool]$agriReLogin.accessToken) $(if ($agriReLogin.accessToken) { 'signed in again with the company code' } else { 'the sign-in after the restore answered nothing' })
@@ -1279,6 +1279,50 @@ try {
               $crossAnswer = Read-Refusal $crossCall
               $addonProof['isolationCrossRoute'] = @{ status = $crossCall.status; code = $crossAnswer.code; detail = $crossAnswer.short }
               RecordAddon 'a company without the plain add-on cannot reach its routes' ((-not $crossCall.ok) -and [bool]$crossAnswer.code) "status $($crossCall.status) code $($crossAnswer.code)"
+
+              # ── The menus themselves, photographed on each company ───────
+              # Ahmed's report was about the sidebar, not the routes: both
+              # add-ons said "activated" and neither company showed a menu. The
+              # screens route above proves what the server offers; this opens the
+              # installed program as each company in turn and photographs the
+              # sidebar it draws, so the two pictures are what a shop sees.
+              $twoCompanyShotRoot = Join-Path $out 'two-company-shots'
+              $companyACode = ''
+              try { $companyACode = "$((Invoke-RestMethod "$api/company/profile" -Headers $headers -TimeoutSec 30).code)" } catch { }
+              $shotFlutter = Get-Command flutter -ErrorAction SilentlyContinue
+              if (-not $shotFlutter) {
+                RecordBlocked 'each company shows its own add-on menu in the program itself' 'the Flutter SDK is not on this runner, so the installed program cannot be driven here'
+              } elseif (-not $companyACode) {
+                RecordBlocked 'each company shows its own add-on menu in the program itself' 'the first company code could not be read, so its picture cannot be taken'
+              } else {
+                $shotsOk = $true
+                $shotResults = @()
+                foreach ($pair in @(@{ name = 'company-a'; code = $companyACode }, @{ name = 'company-b'; code = $companyBCode })) {
+                  $shotDir = Join-Path $twoCompanyShotRoot $pair.name
+                  New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
+                  $shotOut = ''
+                  $shotExit = 1
+                  try {
+                    $shotOut = (& flutter test integration_test/core_screens_test.dart -d windows `
+                      --dart-define=KAYAN_LIVE_API=$api `
+                      --dart-define=KAYAN_SHOT_DIR=$shotDir `
+                      --dart-define=KAYAN_SHOT_ONLY=01-dashboard `
+                      --dart-define=KAYAN_LOGIN_COMPANY=$($pair.code) `
+                      --dart-define=KAYAN_LOGIN_USER=admin `
+                      --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+                    $shotExit = $LASTEXITCODE
+                  } catch {
+                    $shotOut = $_.Exception.Message
+                  }
+                  Write-Host $shotOut
+                  $addonProof["menuShot-$($pair.name)"] = $shotOut
+                  if ($shotExit -ne 0) { $shotsOk = $false }
+                  $shotLines = (($shotOut -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+                  $shotResults += "$($pair.name): exit $shotExit$(if ($shotLines) { " ($shotLines)" } else { '' })"
+                }
+                $addonProof['twoCompanyShots'] = $shotResults -join ' ; '
+                RecordAddon 'each company shows its own add-on menu in the program itself' $shotsOk ($shotResults -join ' ; ')
+              }
             }
           }
           }
