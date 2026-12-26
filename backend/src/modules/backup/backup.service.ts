@@ -101,6 +101,56 @@ export interface RestoreSummary {
   written: Record<string, number>;
   total: number;
   safetyBackup: string;
+  /// Rows the restore left out on purpose, with the reason and the keys.
+  skipped: RestoreSkip[];
+  /// What the person has to know after a restore that finished: a barcode that
+  /// appears twice, an add-on that is not installed here. A warning never
+  /// blocks the restore.
+  warnings: string[];
+}
+
+/// A row the restore left out because the database's own uniqueness rule
+/// refused it, or a whole table it left out because the add-on that owns the
+/// table is not installed here.
+///
+/// A company file is the one file a person cannot edit by hand, and it is the
+/// file they reach for when a machine has died. Refusing the whole company
+/// because one legacy row clashes with a rule added since then leaves them with
+/// nothing they can do; finishing the restore and naming what was left out
+/// leaves them with their books and a short list to correct.
+export interface RestoreSkip {
+  table: string;
+  kind: 'DUPLICATE_KEY' | 'ADDON_MISSING';
+  count: number;
+  /// The keys the database named (or the row's own id), so the rows can be
+  /// found again in the file.
+  keys: string[];
+}
+
+/// The triggers that keep a barcode unique inside one company (see migration
+/// 20261027120000). A restore names them so it can switch them off for its own
+/// transaction and report the duplicates instead of refusing the file.
+const BARCODE_TRIGGERS: ReadonlyArray<readonly [string, string]> = [
+  ['items', 'items_barcode_unique'],
+  ['item_units', 'item_units_barcode_unique'],
+];
+
+/// A row the database refused for a reason that cannot be skipped: a value the
+/// column's type does not accept, a check constraint, a missing parent. It
+/// carries the row, because the transaction's rollback would otherwise take the
+/// evidence with it.
+class RestoreRowRefused extends Error {
+  constructor(
+    readonly model: string,
+    readonly row: Record<string, unknown>,
+    readonly refusal: unknown,
+    /// A file that carries the same row twice is corrupt, not old; the sentence
+    /// the person reads has to say which of the two it is.
+    readonly reason: 'rejected' | 'duplicate-row' = 'rejected',
+  ) {
+    super(`The restore was refused at ${model}`);
+    this.name = 'RestoreRowRefused';
+  }
 }
 
 /// The database client a restore writes through.
@@ -435,7 +485,7 @@ export class BackupService {
     const body = Buffer.from(JSON.stringify(snapshot, (_key, value: unknown) =>
       typeof value === 'bigint' ? value.toString() : value), 'utf8');
     // The recovery file must be usable by the same upload endpoint.
-    if (body.length > 64 * 1024 * 1024) {
+    if (body.length > 2 * 1024 * 1024 * 1024) {
       throw new ServiceUnavailableException({ code: 'BACKUP_WRITE_SAFETY_BACKUP_E039', message: 'The company safety backup exceeds the restore upload limit. The database was not changed.' });
     }
     const directory = backupDirectory();
@@ -839,7 +889,7 @@ export class BackupService {
         await this.assertNoIdsHeldByOtherCompany(file, requesterCompanyId);
         return await this.performRestore(file, requesterCompanyId, options);
       } catch (error) {
-        throw this.readableRestoreError(error);
+        throw await this.readableRestoreError(error);
       }
     } finally {
       await lock?.end().catch(() => {});
@@ -882,8 +932,13 @@ export class BackupService {
   /// An unexpected database error inside the restore transaction used to reach the person as a bare
   /// HTTP 500. The transaction has rolled back, so nothing changed; say that and say what to do.
   /// The real cause goes to the server log (error class and database code, never the data).
-  private readableRestoreError(error: unknown): unknown {
+  private async readableRestoreError(error: unknown): Promise<unknown> {
     if (error instanceof HttpException) return error;
+    // A row the database would not take gets its own sentence: the table, the
+    // column and the value. "The restore could not be completed" tells the
+    // person nothing they can act on, and this is the one error they meet while
+    // their books are on the line.
+    if (error instanceof RestoreRowRefused) return this.describeRefusal(error);
     const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
     // Busy server, deadlock and closed-transaction errors keep their own readable handling in the error filter.
     if (code === 'P2028' || code === 'P2024' || code === 'P2034') return error;
@@ -905,6 +960,279 @@ export class BackupService {
       return new ConflictException({ code: 'BACKUP_RESTORE_DATA_CONFLICT', message: 'The backup holds records that clash with records already in this installation (another company, or data this file does not cover). Nothing was changed.' });
     }
     return new ConflictException({ code: 'BACKUP_RESTORE_FAILED', message: 'The restore could not be completed and was rolled back. Nothing was changed.' });
+  }
+
+  /// The sentence a refused row deserves: the table, the column and the value
+  /// the database would not take. Everything is read from the refusal itself
+  /// (the driver adapter's own words, then the constraint the database names),
+  /// because the rollback has already taken the row away.
+  private async describeRefusal(refusal: RestoreRowRefused): Promise<HttpException> {
+    const original = databaseOriginalMessage(refusal.refusal);
+    const table =
+      /relation "([^"]+)"/i.exec(original)?.[1] ??
+      /on table "([^"]+)"/i.exec(original)?.[1] ??
+      this.tableNameFor(refusal.model) ??
+      refusal.model;
+    const constraintName = /constraint "([^"]+)"/i.exec(original)?.[1] ?? null;
+    const columns = await this.refusedColumns(refusal, original, constraintName);
+    const shown =
+      columns.length > 0
+        ? columns
+            .map((column) => `${column} = ${quoteValue(refusal.row[column])}`)
+            .join(', ')
+        : `id = ${quoteValue(refusal.row.id)}`;
+    const rule = constraintName ? `القيد "${constraintName}"` : 'قاعدة البيانات';
+    const ruleEn = constraintName ? `constraint "${constraintName}"` : 'the database';
+    this.logger.error(
+      `Company restore refused at ${table}: ${original.slice(0, 300)}`,
+    );
+    const message =
+      refusal.reason === 'duplicate-row'
+        ? `الملف فيه نفس الصف مرتين في جدول "${table}" (${shown}). ده ملف تالف، مش بيانات قديمة، ` +
+          'ومفيش أي تغيير اتحفظ. اطلب نسخة جديدة من الملف أو راجع اللي أنتجه. / ' +
+          `The file carries the same row twice in table "${table}" (${shown}). ` +
+          'That is a corrupt file rather than old data, and nothing was changed. ' +
+          'Take a fresh backup, or check what produced this file.'
+        : `الاستعادة اترفضت عند الجدول "${table}": ${rule} مش بيقبل ${shown}. ` +
+          'الملف نفسه فيه صف مش مقبول في النسخة الحالية، ومفيش أي تغيير اتحفظ. ' +
+          'صحّح الصف في الملف أو حدّث البرنامج، وبعدها أعد الاستعادة. / ' +
+          `The restore was refused at table "${table}": ${ruleEn} does not accept ${shown}. ` +
+          'The file itself carries a row this version cannot store, and nothing was changed. ' +
+          'Correct the row in the file (or update the program) and restore again.';
+    return new BadRequestException({
+      code: 'BACKUP_RESTORE_ROW_REFUSED',
+      message,
+      params: { table, constraint: constraintName, columns, reason: refusal.reason },
+    });
+  }
+
+  /// Which column the database objected to. The driver adapter names it for a
+  /// unique key; a check, foreign key or not-null rule is named by constraint,
+  /// and its columns are read from the catalogue once the transaction has
+  /// rolled back. A type error names the value, so the row says which columns
+  /// carry it.
+  private async refusedColumns(
+    refusal: RestoreRowRefused,
+    original: string,
+    constraintName: string | null,
+  ): Promise<string[]> {
+    const fields = driverAdapterConstraintFields(refusal.refusal);
+    if (fields.length > 0) return fields;
+    const named = /column "([^"]+)"/i.exec(original)?.[1];
+    if (named) return [named];
+    const badValue = /invalid input syntax for type \w+: "([^"]*)"/i.exec(original)?.[1];
+    if (badValue !== undefined) {
+      const keys = Object.keys(refusal.row).filter(
+        (key) => String(refusal.row[key] ?? '') === badValue,
+      );
+      if (keys.length > 0) return keys;
+    }
+    return this.constraintColumns(constraintName);
+  }
+
+  private async constraintColumns(constraintName: string | null): Promise<string[]> {
+    if (!constraintName) return [];
+    try {
+      const rows = await this.prisma.$queryRawUnsafe<Array<{ columns: string | null }>>(
+        `SELECT (SELECT string_agg(a.attname, ',' ORDER BY k.ord)
+                   FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+                   JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum) AS columns
+           FROM pg_constraint c
+          WHERE c.conname = $1
+          LIMIT 1`,
+        constraintName,
+      );
+      const columns = rows?.[0]?.columns;
+      return typeof columns === 'string' && columns.length > 0 ? columns.split(',') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /// The table a Prisma model is stored in. The schema maps most models to a
+  /// plural snake-case table, so the model name alone would name nothing the
+  /// person can find.
+  private tableNameFor(model: string): string | null {
+    const dmmf = (
+      Prisma as unknown as {
+        dmmf?: { datamodel?: { models?: Array<{ name: string; dbName?: string | null }> } };
+      }
+    ).dmmf;
+    const modelName = model.charAt(0).toUpperCase() + model.slice(1);
+    const info = dmmf?.datamodel?.models?.find((candidate) => candidate.name === modelName);
+    return info?.dbName ?? info?.name ?? null;
+  }
+
+  /// The two barcode triggers, switched off for the length of this restore
+  /// transaction and put back afterwards. `ALTER TABLE ... DISABLE TRIGGER` is
+  /// transactional in PostgreSQL, so a rollback restores them by itself; the
+  /// restore still asks for them back in a finally, and a closed transaction
+  /// (which is what a failure leaves behind) simply cannot answer.
+  private async setBarcodeTriggers(
+    tx: Prisma.TransactionClient,
+    on: boolean,
+  ): Promise<void> {
+    const action = on ? 'ENABLE' : 'DISABLE';
+    for (const [table, trigger] of BARCODE_TRIGGERS) {
+      try {
+        await tx.$executeRawUnsafe(`ALTER TABLE "${table}" ${action} TRIGGER "${trigger}"`);
+      } catch (error) {
+        // A database from before the rule has neither the trigger nor, on an
+        // old enough installation, the table. Nothing to switch off.
+        this.logger.warn(
+          `Could not ${action.toLowerCase()} trigger ${trigger} on ${table} during the restore: ${errorText(error).slice(0, 200)}`,
+        );
+      }
+    }
+  }
+
+  /// SAVEPOINT / RELEASE / ROLLBACK TO on whichever client the restore writes
+  /// through. A test double without raw access simply has none, and the restore
+  /// behaves as it did before.
+  private async savepoint(
+    client: RestoreClient,
+    name: string,
+    action: 'start' | 'release' | 'rollback',
+  ): Promise<void> {
+    const raw = client as unknown as {
+      $executeRawUnsafe?: (sql: string) => Promise<unknown>;
+    };
+    if (typeof raw.$executeRawUnsafe !== 'function') return;
+    const sql =
+      action === 'start'
+        ? `SAVEPOINT ${name}`
+        : action === 'release'
+          ? `RELEASE SAVEPOINT ${name}`
+          : `ROLLBACK TO SAVEPOINT ${name}`;
+    await raw.$executeRawUnsafe(sql);
+  }
+
+  /// Barcodes that appear on more than one item or unit of this company once
+  /// the restore is in. The database refuses to create them today; a file from
+  /// before that rule brings them back, and a scanner cannot tell two things
+  /// with one code apart, so the person hears about it instead of the restore
+  /// being refused.
+  private async duplicateBarcodes(
+    client: RestoreClient,
+    companyId: string,
+  ): Promise<Array<{ barcode: string; count: number }>> {
+    const reader = client as unknown as {
+      $queryRawUnsafe?: <T>(sql: string, ...params: unknown[]) => Promise<T>;
+    };
+    if (typeof reader.$queryRawUnsafe !== 'function') return [];
+    const rows = await reader.$queryRawUnsafe<Array<{ barcode: string; count: number | bigint }>>(
+      `WITH codes AS (
+         SELECT i.barcode AS barcode
+           FROM items i
+          WHERE i."companyId" = $1::uuid
+            AND i."deletedAt" IS NULL
+            AND i.barcode IS NOT NULL
+            AND btrim(i.barcode) <> ''
+         UNION ALL
+         SELECT u.barcode
+           FROM item_units u
+           JOIN items i ON i.id = u."itemId"
+          WHERE i."companyId" = $1::uuid
+            AND i."deletedAt" IS NULL
+            AND u.barcode IS NOT NULL
+            AND btrim(u.barcode) <> ''
+       )
+       SELECT barcode, count(*)::int AS count
+         FROM codes
+        GROUP BY barcode
+       HAVING count(*) > 1
+        ORDER BY count DESC, barcode
+        LIMIT 50`,
+      companyId,
+    );
+    return (rows ?? [])
+      .filter(
+        (row) =>
+          typeof row?.barcode === 'string' &&
+          row.barcode.length > 0 &&
+          Number.isFinite(Number(row.count)) &&
+          Number(row.count) > 1,
+      )
+      .map((row) => ({ barcode: String(row.barcode), count: Number(row.count) }));
+  }
+
+  /// What the person must know after a restore that finished anyway. A warning
+  /// never blocks: the books are in, and this is the short list of what the
+  /// file brought that this program cannot treat as ordinary data.
+  private restoreWarnings(
+    skipped: RestoreSkip[],
+    duplicateBarcodes: Array<{ barcode: string; count: number }>,
+  ): string[] {
+    const warnings: string[] = [];
+    if (duplicateBarcodes.length > 0) {
+      const total = duplicateBarcodes.reduce((sum, entry) => sum + entry.count, 0);
+      const shown = duplicateBarcodes
+        .slice(0, 10)
+        .map((entry) => `${entry.barcode} (${entry.count})`)
+        .join('، ');
+      warnings.push(
+        `الملف فيه ${duplicateBarcodes.length} باركود مكرر على ${total} صنف/وحدة، منهم: ${shown}. ` +
+          'البيانات اتسترجعت كلها زي ما هي، بس السكانر مش هيعرف يفرّق بينهم لحد ما كل باركود يبقى لوحده. / ' +
+          `The file carries ${duplicateBarcodes.length} barcode(s) that appear more than once across ${total} item or unit rows, including: ${shown}. ` +
+          'Everything was restored as it was; a scanner cannot tell those apart until each code is unique.',
+      );
+    }
+    for (const skip of skipped) {
+      if (skip.kind === 'ADDON_MISSING') {
+        const addon = skip.table.split('.')[0];
+        warnings.push(
+          `تم تخطي ${skip.count} صف من جدول الإضافة «${skip.table}» لأن الإضافة «${addon}» مش مركبة على البرنامج. ` +
+            'ركّب الإضافة وبعدها أعد الاستعادة لو محتاج بياناتها. / ' +
+            `${skip.count} row(s) of add-on table "${skip.table}" were left out: the add-on "${addon}" is not installed here. ` +
+            'Install it and restore again if you need that data.',
+        );
+        continue;
+      }
+      const shownKeys = skip.keys.slice(0, 5).join(' | ');
+      const more = skip.keys.length > 5 ? ' …' : '';
+      warnings.push(
+        `تم تخطي ${skip.count} صف من جدول «${skip.table}» لأن الملف بيكرر مفتاح البرنامج بيعتبره فريد (${shownKeys}${more}). ` +
+          'باقي الصفوف اتسترجعت. / ' +
+          `${skip.count} row(s) of table "${skip.table}" were left out because the file repeats a key this program keeps unique (${shownKeys}${more}). ` +
+          'Every other row was restored.',
+      );
+    }
+    return warnings;
+  }
+
+  /// One row the database refused because a unique key already holds it. The
+  /// row stays out and the person hears about it: the alternative is refusing a
+  /// whole company file over a rule that arrived after the file was written.
+  private noteSkippedRow(
+    skips: RestoreSkip[],
+    model: string,
+    row: Record<string, unknown>,
+    error: unknown,
+  ): void {
+    const fields = driverAdapterConstraintFields(error);
+    const key =
+      fields.length > 0
+        ? fields.map((field) => `${field}=${quoteValue(row[field])}`).join(', ')
+        : `id=${quoteValue(row.id)}`;
+    this.noteSkippedTable(skips, model, 'DUPLICATE_KEY', 1, key);
+  }
+
+  private noteSkippedTable(
+    skips: RestoreSkip[],
+    table: string,
+    kind: RestoreSkip['kind'],
+    count: number,
+    key?: string,
+  ): void {
+    const existing = skips.find((entry) => entry.table === table && entry.kind === kind);
+    if (existing) {
+      existing.count += count;
+      if (key && existing.keys.length < 20 && !existing.keys.includes(key)) {
+        existing.keys.push(key);
+      }
+      return;
+    }
+    skips.push({ table, kind, count, keys: key ? [key] : [] });
   }
 
   private async holdAdvisoryLock() {
@@ -1004,6 +1332,10 @@ export class BackupService {
     let hasData = false;
     let safetyBackup = '';
     const written: Record<string, number> = {};
+    /// What the file could not put back, and why. Reported to the person; never
+    /// a refusal on its own.
+    const skipped: RestoreSkip[] = [];
+    let duplicateBarcodes: Array<{ barcode: string; count: number }> = [];
     /// Rows the purge removed, reported by the record written at the end.
     let removedTrailRows = 0;
 
@@ -1059,9 +1391,17 @@ export class BackupService {
         const rawPlan = await this.rawPlanFor(tx);
         const knownRaw = new Set((rawPlan?.plan ?? []).map((entry) => entry.table));
         for (const [name, rows] of Object.entries(file.rawTables ?? {})) {
-          if (rows.length > 0 && !knownRaw.has(name)) {
-            throw new BadRequestException({ code: 'BACKUP_TABLE_UNSUPPORTED', message: `The backup contains data for unsupported table "${name}". Use a matching program version; nothing was changed.` });
+          if (rows.length === 0 || knownRaw.has(name)) continue;
+          // A table whose name carries a schema ("plugin_agriculture.plantings")
+          // belongs to an add-on. A company that had the add-on installed
+          // restores on a machine without it: the add-on's rows are left out
+          // and the person is told which add-on to install, instead of the whole
+          // company being refused over a module this machine may not need.
+          if (name.includes('.')) {
+            this.noteSkippedTable(skipped, name, 'ADDON_MISSING', rows.length);
+            continue;
           }
+          throw new BadRequestException({ code: 'BACKUP_TABLE_UNSUPPORTED', message: `The backup contains data for unsupported table "${name}". Use a matching program version; nothing was changed.` });
         }
         // A restore must never hand out a document number that was already
         // issued: the file's numbering counters are a snapshot of their
@@ -1157,28 +1497,42 @@ export class BackupService {
           }
         }
 
-        const fileUserIds = new Set((file.tables.user ?? []).map((row) => String(row.id)));
-        for (const spec of TABLES) {
-          const rows = file.tables[spec.model] ?? [];
-          if (rows.length === 0) continue;
-          // Historical documents must pass the same open-period triggers as
-          // ordinary inserts. Periods are open only inside this transaction;
-          // restore their saved closed state after all dependent rows exist.
-          const restoreRows = (spec.model === 'fiscalPeriod'
-            ? rows.map((row) => row.status === PeriodStatus.CLOSED
-                ? { ...row, status: PeriodStatus.OPEN }
-                : row)
-            : rows).map((row) => {
-            const userField = spec.model === 'auditLog' ? 'userId' : spec.model === 'journalEntry' ? 'createdBy' : null;
-            if (userField === null) return row;
-            const ref = row[userField];
-            return typeof ref === 'string' && !fileUserIds.has(ref) ? { ...row, [userField]: null } : row;
-          });
-          written[spec.model] = await this.insertTable(tx, spec, restoreRows, requesterCompanyId, {
-            actorUserId: actor?.id ?? null,
-            actorIsSuperAdmin: actor?.isSuperAdmin === true,
-          });
+        // A barcode that appears twice in the file is not a reason to refuse the
+        // company: the rule that keeps barcodes unique arrived after some of
+        // these files were written, and the duplicates are reported to the
+        // person instead (see `restoreWarnings`). The two triggers are switched
+        // off for the length of this transaction only - PostgreSQL puts them
+        // back when it commits or rolls back - and the finally asks for them
+        // back even if a later step throws.
+        await this.setBarcodeTriggers(tx, false);
+        try {
+          const fileUserIds = new Set((file.tables.user ?? []).map((row) => String(row.id)));
+          for (const spec of TABLES) {
+            const rows = file.tables[spec.model] ?? [];
+            if (rows.length === 0) continue;
+            // Historical documents must pass the same open-period triggers as
+            // ordinary inserts. Periods are open only inside this transaction;
+            // restore their saved closed state after all dependent rows exist.
+            const restoreRows = (spec.model === 'fiscalPeriod'
+              ? rows.map((row) => row.status === PeriodStatus.CLOSED
+                  ? { ...row, status: PeriodStatus.OPEN }
+                  : row)
+              : rows).map((row) => {
+              const userField = spec.model === 'auditLog' ? 'userId' : spec.model === 'journalEntry' ? 'createdBy' : null;
+              if (userField === null) return row;
+              const ref = row[userField];
+              return typeof ref === 'string' && !fileUserIds.has(ref) ? { ...row, [userField]: null } : row;
+            });
+            written[spec.model] = await this.insertTable(tx, spec, restoreRows, requesterCompanyId, {
+              actorUserId: actor?.id ?? null,
+              actorIsSuperAdmin: actor?.isSuperAdmin === true,
+            }, skipped);
+          }
+
+        } finally {
+          await this.setBarcodeTriggers(tx, true);
         }
+        duplicateBarcodes = await this.duplicateBarcodes(tx, requesterCompanyId);
 
         // Put the company's own edition back on the settings row the file just
         // wrote. A warehouse-only company that loses its row would read as FULL.
@@ -1359,6 +1713,8 @@ export class BackupService {
       written,
       safetyBackup,
       total: Object.values(written).reduce((sum, count) => sum + count, 0),
+      skipped,
+      warnings: this.restoreWarnings(skipped, duplicateBarcodes),
     };
   }
 
@@ -1628,6 +1984,7 @@ export class BackupService {
     rows: Array<Record<string, unknown>>,
     companyId: string,
     security: { actorUserId: string | null; actorIsSuperAdmin: boolean },
+    skips: RestoreSkip[] = [],
   ): Promise<number> {
     const delegate = this.delegate(client, spec.model);
     if (!delegate?.createMany) {
@@ -1752,11 +2109,60 @@ export class BackupService {
     let inserted = 0;
     for (let index = 0; index < ordered.length; index += size) {
       const chunk = ordered.slice(index, index + size);
-      const result = await delegate.createMany({ data: chunk, skipDuplicates: false });
-      if (result.count !== chunk.length) {
-        throw new ServiceUnavailableException({ code: 'BACKUP_INSERT_TABLE_E047', message: `The restored row count for ${spec.model} did not match the database result. Nothing was changed.`, params: { table: spec.model } });
+      // A refusal inside a transaction aborts it, and PostgreSQL then answers
+      // nothing but "current transaction is aborted" until it is rolled back to
+      // a point before the failure. The savepoint is what makes the row-by-row
+      // retry below possible at all.
+      await this.savepoint(client, 'kayan_restore_batch', 'start');
+      let wrote: number | null = null;
+      let failure: unknown = null;
+      try {
+        wrote = (await delegate.createMany({ data: chunk, skipDuplicates: false })).count;
+      } catch (error) {
+        // A deadlock or a serialization failure is not about this row: the whole
+        // transaction is gone, and the error filter turns it into a retry.
+        if (isRetryableTransactionError(error)) throw error;
+        failure = error;
       }
-      inserted += result.count;
+      if (failure === null && wrote !== null) {
+        await this.savepoint(client, 'kayan_restore_batch', 'release');
+        if (wrote !== chunk.length) {
+          throw new ServiceUnavailableException({ code: 'BACKUP_INSERT_TABLE_E047', message: `The restored row count for ${spec.model} did not match the database result. Nothing was changed.`, params: { table: spec.model } });
+        }
+        inserted += wrote;
+        continue;
+      }
+      await this.savepoint(client, 'kayan_restore_batch', 'rollback');
+      // The database refused the batch. Writing it one row at a time says which
+      // row it refused, and keeps every row it accepts: a legacy file repeats a
+      // key that a rule added since then now holds unique, and refusing the
+      // whole company over one repeated budget row would leave the person with
+      // nothing they can do. A refusal that is not a uniqueness rule is a value
+      // this program cannot store, and it is named rather than generalised. The
+      // same row twice is a corrupt file, not an old one, and it is refused.
+      for (const row of chunk) {
+        await this.savepoint(client, 'kayan_restore_row', 'start');
+        let rowFailure: unknown = null;
+        try {
+          await delegate.createMany({ data: [row], skipDuplicates: false });
+        } catch (error) {
+          rowFailure = error;
+        }
+        if (rowFailure === null) {
+          await this.savepoint(client, 'kayan_restore_row', 'release');
+          inserted += 1;
+          continue;
+        }
+        await this.savepoint(client, 'kayan_restore_row', 'rollback');
+        if (isRetryableTransactionError(rowFailure)) throw rowFailure;
+        if (isPrimaryKeyClash(rowFailure)) {
+          throw new RestoreRowRefused(spec.model, row, rowFailure, 'duplicate-row');
+        }
+        if (!isUniqueKeyClash(rowFailure)) {
+          throw new RestoreRowRefused(spec.model, row, rowFailure);
+        }
+        this.noteSkippedRow(skips, spec.model, row, rowFailure);
+      }
     }
     return inserted;
   }
@@ -1782,6 +2188,106 @@ export class BackupService {
     const scalar = info.fields.filter((field) => field.kind !== 'object');
     return new Set(scalar.map((field) => field.name));
   }
+}
+
+/// A unique-key refusal, whichever way Prisma's driver adapter wrapped it: the
+/// Prisma code for a createMany, or the raw SQLSTATE on the adapter error.
+function isUniqueKeyClash(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  if (code === 'P2002') return true;
+  if (code === '23505') return true;
+  const adapter = (error as {
+    meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; kind?: unknown } } };
+    cause?: { originalCode?: unknown; kind?: unknown };
+  } | null | undefined);
+  const cause = adapter?.meta?.driverAdapterError?.cause ?? adapter?.cause;
+  if (cause?.kind === 'UniqueConstraintViolation') return true;
+  return cause?.originalCode === '23505';
+}
+
+/// A deadlock, a serialization failure or a transaction that was already
+/// closed: the row is not the problem, and the error filter has its own
+/// readable answer (retry), so the restore must not dress it up as a bad row.
+function isRetryableTransactionError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  if (code === 'P2028' || code === 'P2024' || code === 'P2034') return true;
+  const adapter = (error as {
+    meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } };
+    cause?: { originalCode?: unknown };
+  } | null | undefined);
+  const original = adapter?.meta?.driverAdapterError?.cause?.originalCode ?? adapter?.cause?.originalCode;
+  return original === '40P01' || original === '40001';
+}
+
+/// The file repeats a row it already wrote: the same primary key twice. That is
+/// a corrupt file rather than an old one, and the restore refuses it instead of
+/// quietly keeping one of the two.
+function isPrimaryKeyClash(error: unknown): boolean {
+  const fields = driverAdapterConstraintFields(error);
+  return fields.length === 1 && fields[0] === 'id';
+}
+
+/// The columns a unique key names, as the driver adapter reports them.
+function driverAdapterConstraintFields(error: unknown): string[] {
+  const meta = (error as {
+    meta?: { driverAdapterError?: { cause?: { constraint?: { fields?: unknown } } } };
+    cause?: { constraint?: { fields?: unknown } };
+  } | null | undefined);
+  const fields =
+    meta?.meta?.driverAdapterError?.cause?.constraint?.fields ?? meta?.cause?.constraint?.fields;
+  if (!Array.isArray(fields)) return [];
+  return fields.map((field) => String(field).replace(/"/g, ''));
+}
+
+/// The database's own sentence for a refusal, dug out of whichever shape the
+/// driver adapter wrapped it in. Prisma's own message is a call trace, so the
+/// adapter's original text is preferred where it exists.
+function databaseOriginalMessage(error: unknown): string {
+  const seen = new Set<unknown>();
+  const visit = (value: unknown, depth: number): string | null => {
+    if (!value || typeof value !== 'object' || depth > 4 || seen.has(value)) return null;
+    seen.add(value);
+    const candidate = value as {
+      originalMessage?: unknown;
+      message?: unknown;
+      meta?: { driverAdapterError?: { cause?: { originalMessage?: unknown } } };
+      cause?: unknown;
+    };
+    const fromMeta = candidate.meta?.driverAdapterError?.cause?.originalMessage;
+    if (typeof fromMeta === 'string') return fromMeta;
+    const direct = candidate as { originalMessage?: unknown };
+    if (typeof direct.originalMessage === 'string') return direct.originalMessage;
+    const nested = visit(candidate.cause, depth + 1);
+    if (nested) return nested;
+    return typeof candidate.message === 'string' ? candidate.message : null;
+  };
+  return visit(error, 0) ?? '';
+}
+
+/// A value as the person would write it in the message.
+function quoteValue(value: unknown): string {
+  if (value === null || value === undefined) return 'NULL';
+  const text =
+    typeof value === 'object' ? JSON.stringify(value) : String(value);
+  const shown = text.length > 80 ? `${text.slice(0, 77)}...` : text;
+  return `"${shown}"`;
+}
+
+/// Everything the restore logs or reports, without the data itself where the
+/// data is not the point.
+function errorText(error: unknown): string {
+  const parts: string[] = [];
+  const seen = new Set<unknown>();
+  const visit = (value: unknown, depth: number) => {
+    if (!value || typeof value !== 'object' || depth > 3 || seen.has(value)) return;
+    seen.add(value);
+    const candidate = value as { message?: unknown; originalMessage?: unknown; cause?: unknown };
+    if (typeof candidate.originalMessage === 'string') parts.push(candidate.originalMessage);
+    else if (typeof candidate.message === 'string') parts.push(candidate.message);
+    visit(candidate.cause, depth + 1);
+  };
+  visit(error, 0);
+  return parts.join(' | ');
 }
 
 function isRow(value: unknown): value is Record<string, unknown> {

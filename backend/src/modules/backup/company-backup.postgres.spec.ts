@@ -103,6 +103,70 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     expect(rows[0].ratePercent).toBe('12.5000');
   });
 
+  it('restores a legacy file that repeats a unique key, keeping one row and reporting the other', async () => {
+    const duplicateId = randomUUID();
+    await prisma.customer.create({
+      data: { id: duplicateId, companyId, code: 'C-DUP', nameEn: 'Legacy twin', nameAr: 'نسخة' },
+    });
+    const snapshot = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
+    // A file written before customers were unique by code can carry one code
+    // twice. Refusing the whole company over it would leave the person with
+    // nothing; the restore keeps the first row and names the one it left out.
+    const row = snapshot.tables.customer.find((entry) => entry.code === 'C-DUP');
+    expect(row).toBeDefined();
+    snapshot.tables.customer.push({ ...row, id: randomUUID(), nameEn: 'Legacy twin 2' });
+    snapshot.counts = { ...(snapshot.counts ?? {}), customer: snapshot.tables.customer.length };
+
+    try {
+      const result = await service.restore(snapshot, companyId, { replace: true });
+
+      expect(result.written.customer).toBe(snapshot.tables.customer.length - 1);
+      expect(result.skipped).toEqual([
+        expect.objectContaining({ table: 'customer', kind: 'DUPLICATE_KEY', count: 1 }),
+      ]);
+      expect(result.skipped[0].keys[0]).toContain('C-DUP');
+      expect(result.warnings.join(' ')).toContain('C-DUP');
+      expect(await prisma.customer.findMany({ where: { companyId, code: 'C-DUP' } })).toHaveLength(1);
+    } finally {
+      // Leave the company as the rest of this file expects to find it.
+      await prisma.customer.deleteMany({ where: { companyId, code: 'C-DUP' } });
+    }
+  });
+
+  it('restores a file whose barcode appears on two items, and reports the duplicate instead of refusing it', async () => {
+    const first = randomUUID();
+    const second = randomUUID();
+    try {
+      await prisma.item.createMany({
+        data: [
+          { id: first, companyId, code: 'BR-1', nameEn: 'First', nameAr: 'أول', barcode: '62000100000' },
+          { id: second, companyId, code: 'BR-2', nameEn: 'Second', nameAr: 'ثاني' },
+        ],
+      });
+      const snapshot = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
+      // The second item carried the same code in the database this file came
+      // from. The trigger that refuses a repeated barcode today is switched off
+      // for the restore, and the duplicate is reported afterwards.
+      const row = snapshot.tables.item.find((entry) => entry.id === second);
+      expect(row).toBeDefined();
+      row!.barcode = '62000100000';
+
+      const result = await service.restore(snapshot, companyId, { replace: true });
+
+      expect(result.warnings.join(' ')).toContain('62000100000');
+      expect(await prisma.item.findMany({ where: { companyId, barcode: '62000100000' } })).toHaveLength(2);
+      // The trigger is back on: a new item cannot take the same code again.
+      await expect(
+        prisma.item.create({
+          data: { companyId, code: 'BR-3', nameEn: 'Third', nameAr: 'ثالث', barcode: '62000100000' },
+        }),
+      ).rejects.toBeDefined();
+    } finally {
+      await prisma.itemUnit.deleteMany({ where: { item: { companyId } } }).catch(() => {});
+      await prisma.item.deleteMany({ where: { companyId } });
+    }
+  });
+
   it('refuses a company restore when a previous system restore needs recovery', async () => {
     const snapshot = JSON.parse(JSON.stringify(await service.create(companyId))) as BackupFile;
     const path = join(backupDir, 'restore-journal.json');

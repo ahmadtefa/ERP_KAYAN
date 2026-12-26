@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { AUDIT_PURGE_SETTING, AuditPurgeService } from '../../common/audit/audit-purge.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
-import { BackupController } from './backup.controller';
+import { BackupController, COMPANY_FILE_LIMIT_BYTES } from './backup.controller';
 import { BackupFile, BackupService, TABLES } from './backup.service';
 
 // The seat reservation is the only licensing call these specs reach;
@@ -169,6 +169,145 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
     jest.spyOn(service as unknown as { lockBusinessTables(client: unknown): Promise<void> }, 'lockBusinessTables')
       .mockResolvedValue(undefined);
     controller = new BackupController(service, auditMock);
+  });
+
+  describe('a legacy company file that breaks a rule added since', () => {
+    const legacyFile = (): BackupFile => ({
+      format: 'kayan-backup',
+      version: 1,
+      createdAt: new Date().toISOString(),
+      companyId: COMPANY_ID,
+      companyCode: 'KAYAN',
+      companyName: 'شركة المروه',
+      counts: {},
+      tables: {},
+    });
+
+    const uniqueClash = (fields: string[]): Error => {
+      const error = new Error('Unique constraint failed') as Error & {
+        code?: string;
+        meta?: unknown;
+      };
+      error.code = 'P2002';
+      error.meta = {
+        modelName: 'Budget',
+        driverAdapterError: {
+          name: 'DriverAdapterError',
+          cause: {
+            originalCode: '23505',
+            originalMessage:
+              'duplicate key value violates unique constraint "budgets_active_definition_key"',
+            kind: 'UniqueConstraintViolation',
+            constraint: { fields },
+          },
+        },
+      };
+      return error;
+    };
+
+    test('skips a repeated unique key, keeps every other row, and says which rows were left out', async () => {
+      const backup = legacyFile();
+      backup.counts.account = 2;
+      backup.tables.account = [
+        { id: 'a1', companyId: COMPANY_ID, code: '1101', nameAr: 'الصندوق', nameEn: 'Cash', parentId: null },
+        { id: 'a2', companyId: COMPANY_ID, code: '1101', nameAr: 'الصندوق', nameEn: 'Cash', parentId: null },
+      ];
+      const clash = uniqueClash(['"companyId"', '"code"']);
+      txMock.account.createMany
+        .mockRejectedValueOnce(clash)
+        .mockResolvedValueOnce({ count: 1 })
+        .mockRejectedValueOnce(clash);
+
+      const result = await service.restore(backup, COMPANY_ID, { replace: true });
+
+      expect(result.written.account).toBe(1);
+      expect(result.skipped).toHaveLength(1);
+      expect(result.skipped[0]).toMatchObject({ table: 'account', kind: 'DUPLICATE_KEY', count: 1 });
+      expect(result.skipped[0].keys[0]).toContain('code="1101"');
+      const warning = result.warnings.join(' ');
+      expect(warning).toContain('account');
+      expect(warning).toContain('1101');
+      // The batch was retried row by row: one row went in, the other was the one
+      // the database refused, and only that one stayed out.
+      const attempts = txMock.account.createMany.mock.calls.map((call: any[]) =>
+        call[0].data.map((row: { id: string }) => row.id),
+      );
+      expect(attempts).toHaveLength(3);
+      expect(attempts[0]).toHaveLength(2);
+      expect(attempts[1]).toHaveLength(1);
+      expect(attempts[2]).toHaveLength(1);
+      expect(attempts[1][0]).not.toBe(attempts[2][0]);
+    });
+
+    test('a deadlock inside a batch is never turned into a skipped row', async () => {
+      const backup = legacyFile();
+      backup.counts.account = 1;
+      backup.tables.account = [{ id: 'a1', companyId: COMPANY_ID, code: '1101', nameAr: 'الصندوق', nameEn: 'Cash', parentId: null }];
+      const deadlock = Object.assign(new Error('raw database error 40P01'), {
+        cause: { originalCode: '40P01', originalMessage: 'deadlock detected', kind: 'postgres' },
+      });
+      txMock.account.createMany.mockRejectedValue(deadlock);
+
+      await expect(service.restore(backup, COMPANY_ID, { replace: true })).rejects.toBe(deadlock);
+    });
+
+    test('switches the two barcode triggers off around the writes and back on afterwards', async () => {
+      const backup = legacyFile();
+      backup.counts.account = 1;
+      backup.tables.account = [{ id: 'a1', companyId: COMPANY_ID, code: '1101', nameAr: 'الصندوق', nameEn: 'Cash', parentId: null }];
+
+      await service.restore(backup, COMPANY_ID, { replace: true });
+
+      const sql = txMock.$executeRawUnsafe.mock.calls.map((call: any[]) => String(call[0]));
+      const off = sql.findIndex((statement: string) => statement === 'ALTER TABLE "items" DISABLE TRIGGER "items_barcode_unique"');
+      const offUnits = sql.findIndex((statement: string) => statement === 'ALTER TABLE "item_units" DISABLE TRIGGER "item_units_barcode_unique"');
+      const on = sql.findIndex((statement: string) => statement === 'ALTER TABLE "items" ENABLE TRIGGER "items_barcode_unique"');
+      const onUnits = sql.findIndex((statement: string) => statement === 'ALTER TABLE "item_units" ENABLE TRIGGER "item_units_barcode_unique"');
+      expect([off, offUnits, on, onUnits].every((index) => index >= 0)).toBe(true);
+
+      const order = txMock.$executeRawUnsafe.mock.invocationCallOrder;
+      const firstInsert = txMock.account.createMany.mock.invocationCallOrder[0];
+      expect(order[off]).toBeLessThan(firstInsert);
+      expect(order[offUnits]).toBeLessThan(firstInsert);
+      expect(order[on]).toBeGreaterThan(firstInsert);
+      expect(order[onUnits]).toBeGreaterThan(firstInsert);
+    });
+
+    test('reports the barcodes that appear twice instead of refusing the company', async () => {
+      const backup = legacyFile();
+      backup.counts.account = 1;
+      backup.tables.account = [{ id: 'a1', companyId: COMPANY_ID, code: '1101', nameAr: 'الصندوق', nameEn: 'Cash', parentId: null }];
+      const reader = txMock.$queryRawUnsafe.getMockImplementation()!;
+      txMock.$queryRawUnsafe.mockImplementation(async (sql: unknown) =>
+        String(sql).includes('HAVING count(*) > 1')
+          ? [
+              { barcode: '62000100000', count: 2 },
+              { barcode: '62000100001', count: 3 },
+            ]
+          : reader(sql),
+      );
+
+      const result = await service.restore(backup, COMPANY_ID, { replace: true });
+
+      const warning = result.warnings.join(' ');
+      expect(warning).toContain('62000100000');
+      expect(warning).toContain('2 باركود');
+      expect(result.skipped).toHaveLength(0);
+    });
+
+    test('leaves out an add-on’s table and says which add-on to install', async () => {
+      const backup = legacyFile();
+      backup.rawTables = { 'plugin_agriculture.plantings': [{ id: 'p1' }, { id: 'p2' }] };
+
+      const result = await service.restore(backup, COMPANY_ID, { replace: true });
+
+      expect(result.skipped).toEqual([
+        { table: 'plugin_agriculture.plantings', kind: 'ADDON_MISSING', count: 2, keys: [] },
+      ]);
+      const warning = result.warnings.join(' ');
+      expect(warning).toContain('plugin_agriculture');
+      expect(warning).toContain('الإضافة');
+    });
   });
 
   describe('company backup portability', () => {
@@ -1015,11 +1154,11 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
   describe('The audit purge a restore is allowed to perform', () => {
     /// The shape the pg driver adapter reports raw database errors in: no
     /// Prisma error class, the SQLSTATE on cause.originalCode.
-    const fakeDriverAdapterError = (sqlState: string): Error => {
+    const fakeDriverAdapterError = (sqlState: string, originalMessage = 'raw'): Error => {
       const DriverAdapterError = class extends Error {};
       Object.defineProperty(DriverAdapterError, 'name', { value: 'DriverAdapterError' });
       const error = new DriverAdapterError(`raw database error ${sqlState}`);
-      (error as { cause?: unknown }).cause = { originalCode: sqlState, originalMessage: 'raw', kind: 'postgres' };
+      (error as { cause?: unknown }).cause = { originalCode: sqlState, originalMessage, kind: 'postgres' };
       return error;
     };
 
@@ -1075,21 +1214,46 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       expect(txMock.customer.deleteMany).not.toHaveBeenCalled();
     });
 
-    test('turns a raw driver-adapter clash into the readable conflict message instead of a bare 500', async () => {
-      const driverError = fakeDriverAdapterError('23503');
-      txMock.account.createMany.mockRejectedValueOnce(driverError);
+    test('names the table, the column and the value when a foreign key refuses a row', async () => {
+      // The row cannot be skipped: the file points at a parent that is not in
+      // it. "The restore could not be completed" would leave the person with
+      // nothing to look at, so the sentence names the row that was refused.
+      prismaMock.$queryRawUnsafe = jest.fn(async () => [{ columns: 'parentId' }]);
+      const foreignKey = fakeDriverAdapterError(
+        '23503',
+        'insert or update on table "accounts" violates foreign key constraint "accounts_parentId_fkey"',
+      );
+      txMock.account.createMany.mockRejectedValue(foreignKey);
 
-      await expect(service.restore(minimalBackup(), COMPANY_ID, { replace: true })).rejects.toMatchObject({
-        response: { code: 'BACKUP_RESTORE_DATA_CONFLICT' },
-      });
+      const failure = (await service
+        .restore(minimalBackup(), COMPANY_ID, { replace: true })
+        .catch((error: unknown) => error)) as { response?: { code?: string; message?: string } };
+
+      expect(failure.response?.code).toBe('BACKUP_RESTORE_ROW_REFUSED');
+      expect(failure.response?.message).toContain('accounts');
+      expect(failure.response?.message).toContain('accounts_parentId_fkey');
+      expect(failure.response?.message).toContain('parentId = NULL');
     });
 
-    test('turns any other driver-adapter failure into the readable restore-failed message', async () => {
-      txMock.account.createMany.mockRejectedValueOnce(fakeDriverAdapterError('23514'));
+    test('names the check constraint and the column when a value is not allowed', async () => {
+      prismaMock.$queryRawUnsafe = jest.fn(async () => [{ columns: 'kind' }]);
+      txMock.account.createMany.mockRejectedValue(
+        fakeDriverAdapterError(
+          '23514',
+          'new row for relation "warehouses" violates check constraint "warehouses_kind_check"',
+        ),
+      );
 
-      await expect(service.restore(minimalBackup(), COMPANY_ID, { replace: true })).rejects.toMatchObject({
-        response: { code: 'BACKUP_RESTORE_FAILED' },
-      });
+      const failure = (await service
+        .restore(minimalBackup(), COMPANY_ID, { replace: true })
+        .catch((error: unknown) => error)) as { response?: { code?: string; message?: string } };
+
+      expect(failure.response?.code).toBe('BACKUP_RESTORE_ROW_REFUSED');
+      expect(failure.response?.message).toContain('warehouses');
+      expect(failure.response?.message).toContain('warehouses_kind_check');
+      // The column comes from the catalogue, and its value from the row the
+      // restore tried to write - the rollback has taken the row away.
+      expect(failure.response?.message).toContain('kind');
     });
 
     test('leaves a deadlock or serialization failure to the filter’s own readable message', async () => {
@@ -1187,9 +1351,11 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
 
       await service.restore(minimalBackup(), COMPANY_ID, { replace: true });
 
-      const linkSql = txMock.$executeRawUnsafe.mock.calls.map((call: any[]) =>
-        String(call[0]).replace(/\s+/g, ' ').trim(),
-      );
+      // The barcode triggers are switched off and on around the writes; this
+      // test is about the trail's links, so only those three statements count.
+      const linkSql = txMock.$executeRawUnsafe.mock.calls
+        .map((call: any[]) => String(call[0]).replace(/\s+/g, ' ').trim())
+        .filter((sql: string) => !/TRIGGER|SAVEPOINT/.test(sql));
       expect(linkSql).toHaveLength(3);
       // Copy the affected rows aside, take them out under the guard, put them
       // back with the same id and createdAt and without the link. History is
@@ -1382,6 +1548,40 @@ describe('BackupService & BackupController (Company JSON Backup)', () => {
       expect(txMock.auditLog.deleteMany).toHaveBeenCalledWith({
         where: { companyId: COMPANY_ID },
       });
+    });
+  });
+
+  describe('the size a company file may be', () => {
+    const upload = (size: number) => ({
+      originalname: 'company.json',
+      mimetype: 'application/json',
+      size,
+      buffer: Buffer.alloc(1),
+    });
+
+    const restore = (size: number) =>
+      controller
+        .restore(
+          { companyId: COMPANY_ID, userId: ACTOR_ID } as never,
+          upload(size) as never,
+          {},
+          {},
+          { ip: '127.0.0.1', headers: {} } as never,
+        )
+        .then(
+          (summary) => summary as unknown as { response?: { code?: string; message?: string } },
+          (error: unknown) => error as { response?: { code?: string; message?: string } },
+        );
+
+    test('takes a file up to the same ceiling the complete backup path uses', () => {
+      expect(COMPANY_FILE_LIMIT_BYTES).toBe(2 * 1024 * 1024 * 1024);
+    });
+
+    test('refuses a file over the ceiling and says the real limit, not the old 64 MB one', async () => {
+      const failure = await restore(COMPANY_FILE_LIMIT_BYTES + 1);
+      expect(failure.response?.code).toBe('BACKUP_TOO_LARGE');
+      expect(failure.response?.message).toContain('2 GB');
+      expect(failure.response?.message).not.toContain('64');
     });
   });
 });

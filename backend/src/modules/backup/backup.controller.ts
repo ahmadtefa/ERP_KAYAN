@@ -19,6 +19,16 @@ import { AuthUser, CurrentUser } from '../../common/decorators/current-user.deco
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { BackupFile, BackupService } from './backup.service';
 
+/// The largest company file this route accepts.
+///
+/// It is the same ceiling the complete backup path uses, because the two carry
+/// the same company: a customer whose books outgrew the old 64 MB limit was told
+/// to use the complete backup, and then found that the company file route could
+/// not take the file it had just written. A limit the program's own backup
+/// cannot be restored through is not a limit, it is a trap.
+export const COMPANY_FILE_LIMIT_BYTES = 2 * 1024 * 1024 * 1024;
+export const COMPANY_FILE_LIMIT_LABEL = '2 GB';
+
 interface UploadedBackup {
   originalname: string;
   mimetype: string;
@@ -117,7 +127,7 @@ export class BackupController {
   /// is inside it and what it would replace.
   @Post('inspect')
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 64 * 1024 * 1024 } }),
+    FileInterceptor('file', { limits: { fileSize: COMPANY_FILE_LIMIT_BYTES } }),
   )
   async inspect(
     @CurrentUser() user: AuthUser,
@@ -136,7 +146,7 @@ export class BackupController {
   @Post('restore')
   @RequirePermissions('admin.backup', 'admin.backup.restore')
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 64 * 1024 * 1024 } }),
+    FileInterceptor('file', { limits: { fileSize: COMPANY_FILE_LIMIT_BYTES } }),
   )
   async restore(
     @CurrentUser() user: AuthUser,
@@ -163,9 +173,9 @@ export class BackupController {
     if (!file?.buffer?.length) {
       throw new BadRequestException({ code: 'FILE_REQUIRED', message: 'No file was uploaded.' });
     }
-    if (file.size > 64 * 1024 * 1024) {
-      throw new BadRequestException({ code: 'BACKUP_TOO_LARGE', message: 'ملف نسخة الشركة أكبر من 64 ميجابايت، وهو حد هذا المسار. استخدم النسخة الكاملة (.kayanbackup) من شاشة النسخ الاحتياطي فهي لا تخضع لهذا الحد. / ' +
-          'The company backup file is over the 64 MB limit of this route. Use the complete backup (.kayanbackup) from the backup screen instead; it is not limited this way.' });
+    if (file.size > COMPANY_FILE_LIMIT_BYTES) {
+      throw new BadRequestException({ code: 'BACKUP_TOO_LARGE', message: `ملف نسخة الشركة أكبر من ${COMPANY_FILE_LIMIT_LABEL}، وهو أقصى حجم يقبله هذا المسار وأيضًا مسار النسخة الكاملة (.kayanbackup). لو ملفك أكبر من كده، قسّم بيانات الشركة على أكتر من نسخة أو ارفع الملف من مسار النسخة الكاملة بعد ما تتأكد إن مساحة التخزين تكفي. / ` +
+          `The company backup file is over the ${COMPANY_FILE_LIMIT_LABEL} limit, which is the ceiling of this route and of the complete backup (.kayanbackup) path as well. If your file is larger, split the company's data across more than one backup, or use the complete backup path once you have checked there is room for it.` });
     }
     if (
       file.buffer.subarray(0, 5).toString('latin1') === 'PGDMP' ||
