@@ -50,6 +50,11 @@ export interface ChartAccount {
   isPostable: boolean;
 }
 
+/// A name with the Arabic article dropped, so «إيرادات الورشة» answers to the
+/// revenue role the same way «الإيرادات» does: a chart that writes the name
+/// without the article is still the same account.
+const bare = (name: string): string => name.trim().replace(/^ال/, '');
+
 /// Picks the account a role means in this company's chart, or null.
 export function resolveAccountByRole(
   role: AccountRole,
@@ -63,7 +68,8 @@ export function resolveAccountByRole(
   }
   for (const fragment of rule.names) {
     const named = postable.find(
-      (account) => account.type === rule.type && account.nameAr.includes(fragment),
+      (account) =>
+        account.type === rule.type && bare(account.nameAr).includes(bare(fragment)),
     );
     if (named) return named;
   }
