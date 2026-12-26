@@ -177,6 +177,9 @@ export function pglitePrisma(db: PgliteLike) {
     // by the parent table, because `lines` means a different child on each.
     const TO_MANY: Record<string, Record<string, { table: string; foreignKey: string }>> = {
       users: { branches: { table: 'user_branches', foreignKey: 'userId' } },
+      // The items list searches the item's own barcodes as well as the barcodes
+      // of its units, so `units: { some: { barcode } }` reaches the child table.
+      items: { units: { table: 'item_units', foreignKey: 'itemId' } },
       stock_take_sessions: { lines: { table: 'stock_take_lines', foreignKey: 'sessionId' } },
     };
     const flat: Row = {};
@@ -1134,7 +1137,11 @@ export function pglitePrisma(db: PgliteLike) {
       },
     },
 
-    $transaction: async <T>(work: (tx: unknown) => Promise<T>): Promise<T> => {
+    /// Two shapes, as Prisma has them: a callback that receives the client,
+    /// and an array of promises already built from it. The list endpoint reads
+    /// its page and its count in one call, so both shapes have to be here.
+    $transaction: async <T>(work: ((tx: unknown) => Promise<T>) | Promise<unknown>[]): Promise<T | unknown[]> => {
+      if (Array.isArray(work)) return Promise.all(work);
       await db.exec('BEGIN');
       try {
         const result = await work(client);

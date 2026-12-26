@@ -3,6 +3,7 @@ import {
   Allow,
   IsArray,
   IsBoolean,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -129,4 +130,8 @@ export class ListItemsDto {
   @IsOptional() @IsBoolean() @Type(() => Boolean) includeInactive?: boolean;
   @IsOptional() @IsNumber() @Min(1) @Type(() => Number) page?: number = 1;
   @IsOptional() @IsNumber() @Min(1) @Type(() => Number) pageSize?: number = 50;
+  /// `balance` orders the catalogue by its on-hand total over every warehouse
+  /// of the company; anything else keeps the catalogue's own order (code).
+  @IsOptional() @IsIn(['balance']) sort?: string;
+  @IsOptional() @IsIn(['asc', 'desc']) dir?: string;
 }
