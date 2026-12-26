@@ -63,7 +63,11 @@ function Db([string]$sql) {
   $env:PGCLIENTENCODING = 'UTF8'
   $o = & $psql.FullName -h $h -p $port -U $u -d erp_kayan -tA -v ON_ERROR_STOP=1 -c $sql
   if ($LASTEXITCODE -ne 0) { throw "psql failed: $sql" }
-  return (($o | Out-String).Trim())
+  # psql prints command tags (UPDATE 1) beside the result, and the masking line
+  # above goes to the same stream: neither of them is an answer.
+  $clean = @(($o | Out-String) -split "`n" | ForEach-Object { $_.Trim() } |
+    Where-Object { $_ -and ($_ -notmatch '^::') -and ($_ -notmatch '^(UPDATE|INSERT|DELETE|CREATE|DROP|ALTER|SELECT|SET|BEGIN|COMMIT) \d*$') })
+  return ($clean -join "`n")
 }
 
 function Record([string]$what, [bool]$ok, [string]$note) {
@@ -92,9 +96,10 @@ try {
 
   # 2. Put the row back to the state Ahmed's licence is in: the record keeps
   #    everything it was created from, and loses only the stored vendor proof.
-  $cleared = Db "UPDATE license_keys SET ""signedKey"" = NULL WHERE ""licenseId"" = '$LicenceId' RETURNING ""keyId"""
-  $clearedRows = @($cleared -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-  Record 'the licence row is put back to a row from before the stored proof' ($clearedRows.Count -eq 1) ("cleared the vendor proof on $($clearedRows.Count) row(s): $($clearedRows -join ', ')")
+  $null = Db "UPDATE license_keys SET ""signedKey"" = NULL WHERE ""licenseId"" = '$LicenceId'"
+  $rowCount = Db "SELECT count(*) FROM license_keys WHERE ""licenseId"" = '$LicenceId'"
+  $stillProven = Db "SELECT count(*) FROM license_keys WHERE ""licenseId"" = '$LicenceId' AND ""signedKey"" IS NOT NULL"
+  Record 'the licence row is put back to a row from before the stored proof' (($rowCount -eq '1') -and ($stillProven -eq '0')) ("$rowCount row(s) for this licence, $stillProven of them still carrying the vendor proof")
 
   # 3. That state must read as invalid and blocked - this is what Ahmed sees.
   $legacy = (Call 'Get' '/license/status' $null)
