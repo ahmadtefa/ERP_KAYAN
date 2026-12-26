@@ -772,6 +772,17 @@ try {
     $addonProof['licenceState'] = $state
     RecordAddon 'the installed program runs activated, so the add-on routes can be reached' ($licence.activated -and $state -and -not [bool]$state.blocked) ("activated $($licence.activated); state $($state.state), blocked $($state.blocked); $($licence.reason)")
 
+    # A licence row from before the stored vendor proof has to be recoverable with the key it
+    # already recorded. The 24 December build told the shop to paste the key again and then
+    # refused it as already used, which left the installation blocked with no way out; the
+    # unit spec answers for the service, not for the binary a shop installs, so it is proven
+    # here on the installed program and in the state Ahmed's licence is in.
+    if ($key -and $licence.licenceId) {
+      & ./scripts/ci-licence-reproof-proof.ps1 -Api $api -Token $token -LicenceId $licence.licenceId -Key $key
+    } else {
+      RecordAddon 'a licence row from before the stored proof can be proven again with the same key' $false 'no test key pair was handed to this job, so no licence could be activated here'
+    }
+
     $companyId = ''
     # The program has no plain company list route, and an activation is per company:
     # the company to activate on is the one the signed-in administrator belongs to.
