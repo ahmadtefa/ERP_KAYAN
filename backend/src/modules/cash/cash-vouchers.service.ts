@@ -1001,7 +1001,12 @@ export class CashVouchersService {
         userId,
         voucher.journalEntryId as string,
         reason?.trim() || `Reversal of voucher ${voucher.voucherNumber}`,
-        new Date(),
+        // The company's own calendar day, not this instant: an instant west of
+        // the company's midnight dates the mirror a day before the voucher it
+        // undoes, and the cash guard then reads the reversal as happening
+        // before the money ever arrived. Leaving it to the posting service is
+        // what puts the pair on the same day.
+        undefined,
         options.discloseBalance,
       );
     }, { maxWait: 10000, timeout: 30000 });

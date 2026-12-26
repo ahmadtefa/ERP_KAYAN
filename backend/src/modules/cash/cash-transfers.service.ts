@@ -302,7 +302,8 @@ export class CashTransfersService {
         userId,
         transfer.journalEntryId as string,
         `Reversal of transfer ${transfer.transferNumber}`,
-        new Date(),
+        // Same day as the transfer it undoes, for the same reason as a voucher.
+        undefined,
         options.discloseBalance,
       );
     });
