@@ -54,6 +54,10 @@ function build() {
     },
     stockMovement: { count: jest.fn(async () => 0) },
     stockBalance: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
+    // The list asks for the page's on-hand totals in one grouped read; no
+    // balance rows here means every item shows 0, which is what this suite
+    // is not about.
+    $queryRaw: jest.fn(async () => []),
     stockDocumentLine: { count: jest.fn(async () => 0) },
     salesInvoiceLine: { count: jest.fn(async () => 0) },
     purchaseInvoiceLine: { count: jest.fn(async () => 0) },

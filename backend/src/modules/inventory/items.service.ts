@@ -90,14 +90,18 @@ export class ItemsService {
       items = ids.map((id) => byId.get(id)).filter((row): row is NonNullable<typeof row> => !!row);
       total = await this.prisma.item.count({ where });
     } else {
-      items = await this.prisma.item.findMany({
-        where,
-        orderBy: { code: 'asc' },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        include: { units: { orderBy: [{ factor: 'asc' }, { createdAt: 'asc' }] } },
-      });
-      total = await this.prisma.item.count({ where });
+      const [rows, count] = await this.prisma.$transaction([
+        this.prisma.item.findMany({
+          where,
+          orderBy: { code: 'asc' },
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          include: { units: { orderBy: [{ factor: 'asc' }, { createdAt: 'asc' }] } },
+        }),
+        this.prisma.item.count({ where }),
+      ]);
+      items = rows;
+      total = count;
     }
 
     // The balance column: one grouped read for the page, never a query per

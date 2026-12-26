@@ -1137,7 +1137,11 @@ export function pglitePrisma(db: PgliteLike) {
       },
     },
 
-    $transaction: async <T>(work: (tx: unknown) => Promise<T>): Promise<T> => {
+    /// Two shapes, as Prisma has them: a callback that receives the client,
+    /// and an array of promises already built from it. The list endpoint reads
+    /// its page and its count in one call, so both shapes have to be here.
+    $transaction: async <T>(work: ((tx: unknown) => Promise<T>) | Promise<unknown>[]): Promise<T | unknown[]> => {
+      if (Array.isArray(work)) return Promise.all(work);
       await db.exec('BEGIN');
       try {
         const result = await work(client);
