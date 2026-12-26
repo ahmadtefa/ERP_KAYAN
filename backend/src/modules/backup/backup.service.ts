@@ -31,6 +31,7 @@ import { reconcileRestoredAccess } from './restore-access';
 import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
 import { eightDigitViolationDetail } from '../accounting/account-code-scheme';
 import { countRawRows, deleteRawRows, discoverRawPlan, insertRawRows, readRawRows, type RawPlanResult } from './backup-raw-tables';
+import { addonVersionRefusalMessage, olderInstalledAddons } from './backup-addon-version';
 import {
   LEGACY_LOGO_MIME,
   LOGO_MAX_BYTES,
@@ -81,6 +82,15 @@ export interface BackupFile {
   /// Tables made by hand-written SQL migrations (cheques, instalments, HR,
   /// payroll, contracts, serial numbers, ...). Older files do not have them.
   rawTables?: Record<string, Array<Record<string, unknown>>>;
+  /// The version of every add-on whose rows this file carries, by add-on id.
+  /// A restore refuses a computer whose add-on is older, because the newer
+  /// columns have nowhere to land and their values would be dropped silently.
+  /// Older files do not have it.
+  addons?: Record<string, string>;
+  /// Tables that could not be tied to this company and were therefore left out
+  /// of the file. Shown with the restore result instead of a buried log line:
+  /// what is not in the file is what a restore cannot bring back.
+  skippedTables?: string[];
 }
 
 /// Who asked for the restore and what they agreed to. The identity travels
@@ -101,6 +111,11 @@ export interface RestoreSummary {
   written: Record<string, number>;
   total: number;
   safetyBackup: string;
+  /// The add-on versions the file was written with.
+  addons: Record<string, string>;
+  /// Tables the file itself says it does not carry, so the screen can say what
+  /// this restore could not bring back instead of leaving it in the log.
+  notInBackup: string[];
 }
 
 /// The database client a restore writes through.
@@ -556,6 +571,23 @@ export class BackupService {
     if (rawPlan && rawPlan.skipped.length > 0) {
       this.logger.warn(`Tables not tied to a company and left out of the company backup: ${rawPlan.skipped.join(', ')}`);
     }
+    // The version of every add-on whose rows are in this file. Without it a
+    // restore cannot tell that the file was written by a newer add-on than the
+    // one on the computer, and the newer columns would be dropped in silence.
+    const addons: Record<string, string> = {};
+    const carried = new Set<string>();
+    for (const [table, rows] of Object.entries(rawTables)) {
+      if (!table.includes('.') || rows.length === 0) continue;
+      carried.add(table.split('.')[0].replace(/^plugin_/, ''));
+    }
+    if (carried.size > 0) {
+      const installed = await client.plugin.findMany({
+        where: { id: { in: [...carried] } },
+        select: { id: true, version: true },
+      });
+      const versionOf = new Map(installed.map((row) => [row.id, row.version]));
+      for (const id of carried) addons[id] = versionOf.get(id) ?? '';
+    }
 
     return {
       format: BACKUP_FORMAT,
@@ -584,6 +616,8 @@ export class BackupService {
       counts,
       tables,
       rawTables,
+      ...(Object.keys(addons).length > 0 ? { addons } : {}),
+      ...(rawPlan && rawPlan.skipped.length > 0 ? { skippedTables: rawPlan.skipped } : {}),
     };
   }
 
@@ -1056,6 +1090,29 @@ export class BackupService {
         if (hasData && !options.replace) {
           throw new BadRequestException({ code: 'BACKUP_WOULD_REPLACE', message: `This company already holds data (${describe(existing)}). Confirm that you want to replace it to restore over it.` });
         }
+        // The add-on the file was written with must not be older here: the
+        // restore writes rows with jsonb_populate_recordset, which drops every
+        // key the target table does not have, so the columns a newer add-on
+        // added would lose their values with no error at all. Refused before
+        // anything is cleared or written.
+        const fileAddonIds = Object.keys(file.addons ?? {});
+        if (fileAddonIds.length > 0) {
+          const installedAddons = await tx.plugin.findMany({
+            where: { id: { in: fileAddonIds } },
+            select: { id: true, nameAr: true, version: true },
+          });
+          const refused = olderInstalledAddons(
+            file.addons,
+            installedAddons.map((row) => ({ id: row.id, name: row.nameAr, version: row.version })),
+          );
+          if (refused.length > 0) {
+            throw new BadRequestException({
+              code: 'RESTORE_ADDON_OUTDATED',
+              message: addonVersionRefusalMessage(refused),
+              addons: refused,
+            });
+          }
+        }
         const rawPlan = await this.rawPlanFor(tx);
         const knownRaw = new Set((rawPlan?.plan ?? []).map((entry) => entry.table));
         for (const [name, rows] of Object.entries(file.rawTables ?? {})) {
@@ -1358,6 +1415,8 @@ export class BackupService {
       replaced: hasData,
       written,
       safetyBackup,
+      addons: file.addons ?? {},
+      notInBackup: file.skippedTables ?? [],
       total: Object.values(written).reduce((sum, count) => sum + count, 0),
     };
   }
@@ -1435,6 +1494,21 @@ export class BackupService {
         if (!/^(?:plugin_[a-z0-9_]+\.)?[a-z_][a-z0-9_]*$/.test(name) || !Array.isArray(rows) || rows.some((row) => !isRow(row))) {
           throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: `The backup table "${name}" must contain a list of rows; nothing was changed.` });
         }
+      }
+    }
+    if (file.addons !== undefined) {
+      if (!file.addons || typeof file.addons !== 'object' || Array.isArray(file.addons)) {
+        throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: 'The backup add-on versions are invalid; nothing was changed.' });
+      }
+      for (const [id, version] of Object.entries(file.addons)) {
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || typeof version !== 'string') {
+          throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: `The backup add-on entry "${id}" is invalid; nothing was changed.` });
+        }
+      }
+    }
+    if (file.skippedTables !== undefined) {
+      if (!Array.isArray(file.skippedTables) || file.skippedTables.some((name) => typeof name !== 'string')) {
+        throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: 'The list of tables this backup does not carry is invalid; nothing was changed.' });
       }
     }
     const supportedTables = new Set(TABLES.map((spec) => spec.model));
