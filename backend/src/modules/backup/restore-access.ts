@@ -155,3 +155,121 @@ export async function reconcileRestoredAccess(
 
   return { grantsAdded, superAdminPromoted, actorKeptSuperAdmin, actorGivenAdminRole };
 }
+
+/// The account that ran the restore always survives it.
+///
+/// A company file replaces the company's user rows wholesale, and a file can
+/// never carry installation-wide super-admin powers. Together those two rules
+/// used to delete the one account that could apply a licence key or open the
+/// reset and full-backup screens: the person who ran the restore was signed out
+/// of their own installation and could not get back in. The first install then
+/// had to be removed and rebuilt - losing everything the restore was meant to
+/// keep.
+///
+/// So the actor is kept, three ways, in this order:
+///  * its own row survived the file (same id) - nothing to do;
+///  * a file row carries its username - that row takes the actor's password and
+///    becomes the device super administrator;
+///  * neither - the actor's row is written back as it was.
+export async function keepRestoreActor(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  actor: {
+    id: string;
+    username: string;
+    email: string | null;
+    fullNameEn: string;
+    fullNameAr: string;
+    passwordHash: string;
+    isSuperAdmin: boolean;
+  } | null,
+): Promise<{ kept: 'row' | 'username' | 'recreated' | 'none'; username: string | null }> {
+  if (!actor) return { kept: 'none', username: null };
+
+  const sameRow = await tx.user.findFirst({
+    where: { id: actor.id, companyId, deletedAt: null },
+    select: { id: true },
+  });
+  if (sameRow) {
+    // The file carried the actor's own row. Its powers are the file's to keep
+    // or drop; reconcileRestoredAccess already put them back when they were the
+    // actor's before the restore.
+    return { kept: 'row', username: actor.username };
+  }
+
+  const roles = await tx.role.findMany({
+    where: { companyId, deletedAt: null },
+    select: { id: true, code: true },
+  });
+  const adminRole = roles.find((role) => role.code === 'ADMIN') ?? null;
+
+  const byUsername = await tx.user.findFirst({
+    where: { companyId, username: actor.username, deletedAt: null },
+    select: { id: true },
+  });
+  const targetId = byUsername?.id ?? actor.id;
+
+  if (byUsername) {
+    await tx.user.update({
+      where: { id: byUsername.id },
+      data: {
+        email: actor.email,
+        fullNameEn: actor.fullNameEn,
+        fullNameAr: actor.fullNameAr,
+        passwordHash: actor.passwordHash,
+        isActive: true,
+        isSuperAdmin: true,
+        failedLoginCount: 0,
+        lockedUntil: null,
+        tokenVersion: { increment: 1 },
+        updatedBy: actor.id,
+      },
+    });
+  } else {
+    await tx.user.create({
+      data: {
+        id: actor.id,
+        companyId,
+        username: actor.username,
+        email: actor.email,
+        fullNameEn: actor.fullNameEn,
+        fullNameAr: actor.fullNameAr,
+        passwordHash: actor.passwordHash,
+        isActive: true,
+        isSuperAdmin: true,
+        tokenVersion: 1,
+        createdBy: actor.id,
+      },
+    });
+  }
+
+  if (adminRole) {
+    const holds = await tx.userRole.findFirst({
+      where: { userId: targetId, companyId },
+      select: { roleId: true },
+    });
+    if (!holds) {
+      await tx.userRole.create({ data: { companyId, userId: targetId, roleId: adminRole.id } });
+    }
+  }
+  // A user with no branch sees an empty program; give the kept account the
+  // company's first branch when the file left it without one.
+  const branch = await tx.branch.findFirst({
+    where: { companyId, deletedAt: null },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+  if (branch) {
+    const link = await tx.userBranch.findFirst({
+      where: { userId: targetId, branchId: branch.id },
+      select: { userId: true },
+    });
+    if (!link) {
+      await tx.userBranch.create({
+        data: { userId: targetId, branchId: branch.id },
+      });
+    }
+  }
+
+  return { kept: byUsername ? 'username' : 'recreated', username: actor.username };
+}

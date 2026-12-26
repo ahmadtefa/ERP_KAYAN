@@ -27,7 +27,7 @@ import { LicensingService } from '../licensing/licensing.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MaintenanceService } from '../../common/maintenance/maintenance';
 import type { EditionMode } from '../../common/settings/edition-mode';
-import { reconcileRestoredAccess } from './restore-access';
+import { keepRestoreActor, reconcileRestoredAccess } from './restore-access';
 import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
 import { eightDigitViolationDetail } from '../accounting/account-code-scheme';
 import { countRawRows, deleteRawRows, discoverRawPlan, insertRawRows, readRawRows, type RawPlanResult } from './backup-raw-tables';
@@ -1196,8 +1196,20 @@ export class BackupService {
   private restoreWarnings(
     skipped: RestoreSkip[],
     duplicateBarcodes: Array<{ barcode: string; count: number }>,
+    keptActor: { kept: 'row' | 'username' | 'recreated' | 'none'; username: string | null } = {
+      kept: 'none',
+      username: null,
+    },
   ): string[] {
     const warnings: string[] = [];
+    if (keptActor.kept === 'username' || keptActor.kept === 'recreated') {
+      warnings.push(
+        `حسابك اللي عملت بيه الاستعادة (${keptActor.username}) اتحفظ ومازال المدير الأعلى للجهاز، بنفس كلمة السر اللي دخلت بيها. ` +
+          'الملف مش بيقدر ياخد صلاحية المدير الأعلى للجهاز، فالحساب اللي بيعمل الاستعادة بيفضل موجود دايمًا. / ' +
+          `Your own account (${keptActor.username}) was kept and is still the device super administrator, with the password you signed in with. ` +
+          'A company file never carries installation-wide super-admin powers, so the account that ran the restore always survives it.',
+      );
+    }
     if (duplicateBarcodes.length > 0) {
       const total = duplicateBarcodes.reduce((sum, entry) => sum + entry.count, 0);
       const shown = duplicateBarcodes
@@ -1348,7 +1360,15 @@ export class BackupService {
       typeof this.prisma.user?.findFirst === 'function'
       ? await this.prisma.user.findFirst({
           where: { id: options.actorUserId, companyId: requesterCompanyId, deletedAt: null },
-          select: { id: true, isSuperAdmin: true },
+          select: {
+            id: true,
+            username: true,
+            email: true,
+            fullNameEn: true,
+            fullNameAr: true,
+            passwordHash: true,
+            isSuperAdmin: true,
+          },
         })
       : null;
     // A file carries the permission catalogue of the build that wrote it. A
@@ -1372,6 +1392,11 @@ export class BackupService {
     let duplicateBarcodes: Array<{ barcode: string; count: number }> = [];
     /// Rows the purge removed, reported by the record written at the end.
     let removedTrailRows = 0;
+    /// The account that ran the restore, and how it was kept (see keepRestoreActor).
+    let keptActor: { kept: 'row' | 'username' | 'recreated' | 'none'; username: string | null } = {
+      kept: 'none',
+      username: null,
+    };
 
     // One transaction: a restore that stops half way would leave a company that
     // is neither the old one nor the new one.
@@ -1704,6 +1729,11 @@ export class BackupService {
           // keeps the person who ran the restore able to work afterwards.
           actorWasSuperAdmin: Boolean(actor?.isSuperAdmin),
         });
+        // The account that ran the restore must still be able to sign in after
+        // it: the file's user rows replaced this company's, and a file can never
+        // carry installation-wide super-admin powers. Without this the person
+        // who restored a company is locked out of their own installation.
+        keptActor = await keepRestoreActor(tx, requesterCompanyId, actor);
         // A file from an older version (or a demo file) may carry few roles: add the
         // ready job roles the program ships with, so the new-user screen offers them.
         await addMissingCatalogueRoles(tx, requesterCompanyId);
@@ -1773,7 +1803,7 @@ export class BackupService {
       notInBackup: file.skippedTables ?? [],
       total: Object.values(written).reduce((sum, count) => sum + count, 0),
       skipped,
-      warnings: this.restoreWarnings(skipped, duplicateBarcodes),
+      warnings: this.restoreWarnings(skipped, duplicateBarcodes, keptActor),
     };
   }
 
