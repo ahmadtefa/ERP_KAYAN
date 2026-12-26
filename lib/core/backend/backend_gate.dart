@@ -69,9 +69,14 @@ BackendGateScreen backendGateScreenFor({
 /// the program's own screens. Everything after that point is the same program
 /// as on the web - it simply talks to an address on this machine.
 class BackendGate extends StatefulWidget {
-  const BackendGate({super.key, required this.child});
+  const BackendGate({super.key, required this.child, this.initialStatus});
 
   final Widget child;
+
+  /// A status the gate starts from instead of asking the machine. It exists so
+  /// a test can put the first-run screen on the screen without starting a
+  /// server; production always asks.
+  final LocalBackendStatus? initialStatus;
 
   @override
   State<BackendGate> createState() => _BackendGateState();
@@ -96,7 +101,9 @@ class _BackendGateState extends State<BackendGate> {
       },
     );
 
-    if (ownsItsBackend) {
+    if (widget.initialStatus != null) {
+      _status = widget.initialStatus;
+    } else if (ownsItsBackend) {
       _start();
     }
     // Development and web builds: nothing to start; _status stays null and
