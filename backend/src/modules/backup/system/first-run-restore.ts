@@ -67,8 +67,11 @@ export interface FirstRunRestoreResult {
   code: FirstRunRestoreCode;
   messageAr: string;
   messageEn: string;
-  /// The company the file carries, so the screen can name it.
+  /// The company the file carries, so the screen can name it - and, for a
+  /// company file, create it under the same name.
   companyCode?: string;
+  companyNameAr?: string;
+  companyNameEn?: string;
   /// What the file says is inside, proved again after the restore.
   counts?: Record<string, number>;
   details?: string[];
@@ -199,7 +202,9 @@ async function readCompanyFileHead(path: string): Promise<FirstRunRestoreResult 
     messageAr: MESSAGES['company-file'].ar,
     messageEn: MESSAGES['company-file'].en,
     companyCode: code,
-    details: [`companyName ${typeof parsed.companyName === 'string' ? parsed.companyName : ''}`, `tables ${tables}`],
+    companyNameAr: typeof parsed.companyName === 'string' ? parsed.companyName : '',
+    companyNameEn: typeof parsed.companyName === 'string' ? parsed.companyName : '',
+    details: [`tables ${tables}`],
   };
 }
 

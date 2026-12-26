@@ -75,6 +75,8 @@ class FirstRunRestoreOutcome {
     required this.messageAr,
     required this.messageEn,
     this.companyCode,
+    this.companyNameAr,
+    this.companyNameEn,
     this.details = const [],
   });
 
@@ -85,6 +87,8 @@ class FirstRunRestoreOutcome {
       messageAr = 'الاسترجاع من شاشة أول تشغيل مش متاح في النسخة دي.',
       messageEn = 'Restoring from the first-run screen is not available in this build.',
       companyCode = null,
+      companyNameAr = null,
+      companyNameEn = null,
       details = const [];
 
   /// restored, not-a-backup, newer-version, corrupt, other-company,
@@ -96,10 +100,18 @@ class FirstRunRestoreOutcome {
   /// The company the file carries, so the screen can name it.
   final String? companyCode;
 
+  /// For a company file (JSON): the name to create the company under.
+  final String? companyNameAr;
+  final String? companyNameEn;
+
   /// What was proved afterwards, or why it stopped.
   final List<String> details;
 
   bool get restored => code == 'restored';
+
+  /// A company file (JSON): the company and its first administrator have to be
+  /// created before its rows can go back.
+  bool get needsAdministrator => code == 'company-file';
 
   /// The same company is already on this machine and the replacement has not
   /// been agreed yet.
@@ -124,6 +136,15 @@ class LocalBackend {
   static Future<FirstRunRestoreOutcome> restoreFirstRunBackup(
     String filePath, {
     bool replace = false,
+  }) async => const FirstRunRestoreOutcome.unsupported();
+
+  static Future<FirstRunRestoreOutcome> finishCompanyFileRestore(
+    String filePath, {
+    required String companyCode,
+    required String companyNameAr,
+    required String companyNameEn,
+    required String adminUsername,
+    required String adminPassword,
   }) async => const FirstRunRestoreOutcome.unsupported();
 
   /// A browser build always talks to the server that delivered the page.
