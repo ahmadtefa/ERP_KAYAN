@@ -112,6 +112,15 @@ export interface PluginCustomerLookup {
 
 /** An item as the add-on may see it: enough to price a spare part, and to know
  * before anything moves whether the program will accept the movement at all. */
+/// An account an add-on may post to, found by its code in this company's chart.
+export interface PluginAccountLookup {
+  id: string;
+  code: string;
+  nameAr: string;
+  type: string;
+  isPostable: boolean;
+}
+
 export interface PluginItemLookup {
   id: string;
   code: string;
@@ -231,6 +240,15 @@ export interface PluginCoreApi {
   postJournal: (request: PluginJournalRequest) => Promise<PluginJournalResult>;
   findCustomer: (customerId: string) => Promise<PluginCustomerLookup>;
   findItem: (itemId: string) => Promise<PluginItemLookup>;
+  /**
+   * An account by its code, within the signed-in company's chart.
+   *
+   * Add-on settings screens used to ask a person to type an account code into a
+   * box. Nobody knows their chart by heart, and a typo posted a whole cycle to
+   * nothing. A picker needs the account's name beside its code, which is what
+   * this returns.
+   */
+  findAccount: (code: string) => Promise<PluginAccountLookup>;
   /** How much of this item the company holds right now. */
   itemAvailability: (itemId: string) => Promise<PluginItemAvailability>;
   /** A warehouse by its code or its Arabic name, within the signed-in person's branch. */
@@ -304,6 +322,33 @@ export class PluginCore {
           nameEn: customer.nameEn ?? '',
         };
       },
+      findAccount: async (code) => {
+        requireCapability('masterdata.read');
+        this.requirePermission(user, 'accounting.accounts.read', 'عرض دليل الحسابات');
+        const account = await this.prisma.account.findFirst({
+          where: {
+            companyId: user.companyId,
+            code: String(code ?? ''),
+            isActive: true,
+            deletedAt: null,
+          },
+          select: { id: true, code: true, nameAr: true, type: true, isPostable: true },
+        });
+        if (!account) {
+          throw new PluginFailure(
+            400,
+            'الحساب المختار مش موجود في دليل حسابات الشركة. الإصلاح: اختر حساباً من دليل الحسابات ثم أعد المحاولة.',
+          );
+        }
+        return {
+          id: account.id,
+          code: account.code ?? '',
+          nameAr: account.nameAr ?? '',
+          type: String(account.type),
+          isPostable: Boolean(account.isPostable),
+        };
+      },
+
       findItem: async (itemId) => {
         requireCapability('masterdata.read');
         this.requirePermission(user, 'inventory.items.read', 'عرض الأصناف');
