@@ -859,13 +859,33 @@ class _StatementBand extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final strong = tone == _BandTone.strong;
-    final foreground = strong ? AppColors.onNavy : theme.colorScheme.onSurface;
+    // The pale band is the same pale blue the rest of the program uses, with
+    // ink dark enough to read on it. In the dark theme that pair would be ink
+    // on ink, so the band switches to the theme's own container colours - one
+    // line either way, and legible in both.
+    final dark = theme.brightness == Brightness.dark;
+    final fill = strong
+        ? AppColors.navy
+        : dark
+            ? theme.colorScheme.primaryContainer
+            : AppColors.primarySoft;
+    final foreground = strong
+        ? AppColors.onNavy
+        : dark
+            ? theme.colorScheme.onPrimaryContainer
+            : AppColors.textPrimary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: strong ? AppColors.navy : AppColors.primarySoft,
+        color: fill,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: strong ? AppColors.navy : AppColors.border),
+        border: Border.all(
+          color: strong
+              ? AppColors.navy
+              : dark
+                  ? theme.colorScheme.outlineVariant
+                  : AppColors.border,
+        ),
       ),
       child: Row(
         children: [
@@ -882,7 +902,11 @@ class _StatementBand extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: strong ? AppColors.navySoft : AppColors.surface,
+                color: strong
+                    ? AppColors.navySoft
+                    : dark
+                        ? theme.colorScheme.surfaceContainerHighest
+                        : AppColors.surface,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
