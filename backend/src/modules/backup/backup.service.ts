@@ -1857,7 +1857,10 @@ export class BackupService {
         throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: 'The backup add-on versions are invalid; nothing was changed.' });
       }
       for (const [id, version] of Object.entries(file.addons)) {
-        if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || typeof version !== 'string') {
+        // An add-on's own id: lower case, digits, dashes and underscores
+        // (`manufacturing_pro` is a real one). A stricter pattern here refused
+        // a valid company file on the installed-build proof.
+        if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || typeof version !== 'string') {
           throw new BadRequestException({ code: 'BACKUP_FILE_INVALID', message: `The backup add-on entry "${id}" is invalid; nothing was changed.` });
         }
       }

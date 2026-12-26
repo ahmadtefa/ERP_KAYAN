@@ -46,4 +46,17 @@ describe('an add-on version in a company backup', () => {
     expect(message).toContain('الزراعة');
     expect(message).toContain('Nothing was changed');
   });
+
+  it('accepts the ids the add-ons actually use, underscores included', () => {
+    // The validation in the restore used to refuse an id with an underscore,
+    // and `manufacturing_pro` is one: a valid company file was rejected with
+    // BACKUP_FILE_INVALID on the installed-build proof.
+    const pattern = /^[a-z0-9][a-z0-9_-]*$/;
+    for (const id of ['agriculture', 'manufacturing_pro', 'dairy', 'feed-mill', 'manufacturing-pro']) {
+      expect(pattern.test(id)).toBe(true);
+    }
+    for (const id of ['Manufacturing', 'a b', '', 'صناعة']) {
+      expect(pattern.test(id)).toBe(false);
+    }
+  });
 });
