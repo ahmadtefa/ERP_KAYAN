@@ -36,7 +36,7 @@ const String keyPrefixV2 = 'KYN2';
 String get requestPrefix => currentProduct.request;
 
 /// The tool's version, the same string the Windows tool writes into audit.log.
-const String toolVersion = '1.1.0';
+const String toolVersion = '1.2.0';
 
 final Ed25519 _ed25519 = Ed25519();
 

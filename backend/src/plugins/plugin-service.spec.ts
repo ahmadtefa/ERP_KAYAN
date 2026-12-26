@@ -150,12 +150,55 @@ class FakeRuntime {
 class FakeDatabase {
   migrations: { pluginId: string; names: string[] }[] = [];
   dropped: string[] = [];
+  /** The add-on settings rows, by company: what an activation wrote. */
+  settings = new Map<string, Record<string, unknown>>();
   async applyMigrations(pluginId: string, migrations: { name: string }[]) {
     this.migrations.push({ pluginId, names: migrations.map((migration) => migration.name) });
     return { applied: migrations.map((migration) => migration.name), skipped: [] };
   }
   async dropSchema(pluginId: string) {
     this.dropped.push(pluginId);
+  }
+  /**
+   * The add-on's own schema, as the settings seed sees it: one settings row per
+   * company, written with the columns it resolved.
+   */
+  async withSchema<T>(
+    _pluginId: string,
+    companyId: string,
+    work: (query: {
+      rows: (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+      run: (sql: string, params?: unknown[]) => Promise<unknown>;
+    }) => Promise<T>,
+  ): Promise<T> {
+    const settings = this.settings;
+    const query = {
+      rows: async (sql: string, params: unknown[] = []) => {
+        if (!sql.includes('settings_all')) return [];
+        const row = settings.get(String(params[0] ?? companyId));
+        return row ? [row] : [];
+      },
+      run: async (sql: string, params: unknown[] = []) => {
+        const row = { ...(settings.get(String(params[0])) ?? {}) };
+        if (sql.includes('INSERT INTO settings_all')) {
+          const named = sql
+            .slice(sql.indexOf('settings_all (') + 'settings_all ('.length, sql.indexOf(')'))
+            .split(',')
+            .map((name) => name.trim());
+          named.forEach((column, index) => {
+            row[column] = params[index];
+          });
+        } else {
+          const columns = [...sql.matchAll(/([a-z_]+) = \$\d+/g)].map((match) => match[1]);
+          columns.forEach((column, index) => {
+            row[column] = params[index + 1];
+          });
+        }
+        settings.set(String(params[0]), row);
+        return { rowCount: 1 };
+      },
+    };
+    return work(query);
   }
 }
 
@@ -181,6 +224,18 @@ class FakePrisma {
     'sales.invoices.create',
     'sales.invoices.post',
   ]);
+
+  /// The company's chart of accounts, as the settings seed reads it.
+  accounts: {
+    id: string;
+    code: string;
+    nameAr: string;
+    type: string;
+    isPostable: boolean;
+  }[] = [];
+  account = {
+    findMany: async () => this.accounts,
+  };
 
   /// What the add-ons wrote into the catalogue.
   permissions = new Set<string>();
@@ -799,6 +854,55 @@ describe('the add-on frame', () => {
 
     // And it was not switched on behind the refusal.
     expect((await service.screensForCompany('company-a')).map((screen) => screen.pluginId)).toEqual(['manufacturing']);
+  });
+
+  it('fills the add-on\'s posting accounts from the company\'s own chart', async () => {
+    const { service, prisma, database } = build();
+    prisma.accounts = [
+      { id: 'a1', code: '01010301', nameAr: 'المخزون', type: 'ASSET', isPostable: true },
+      { id: 'a2', code: '05020101', nameAr: 'الرواتب والأجور', type: 'EXPENSE', isPostable: true },
+      { id: 'a3', code: '05020107', nameAr: 'المياه', type: 'EXPENSE', isPostable: true },
+      { id: 'a4', code: '05020111', nameAr: 'الصيانة', type: 'EXPENSE', isPostable: true },
+      { id: 'a5', code: '05020114', nameAr: 'مصروفات متنوعة', type: 'EXPENSE', isPostable: true },
+    ];
+    await service.install(packageFor(manifestFor('agriculture')), 'owner');
+    await service.activate(
+      'agriculture',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'agriculture', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+    // Every column the add-on posts to now names the company's own account, so
+    // the first transfer after activation has somewhere to go.
+    expect(database.settings.get('company-a')).toMatchObject({
+      seeds_account: '01010301',
+      labor_account: '05020101',
+      water_account: '05020107',
+      equipment_account: '05020111',
+      other_account: '05020114',
+    });
+  });
+
+  it('switches the add-on on even when the chart lacks one of its accounts', async () => {
+    const { service, prisma, database } = build();
+    // No water account in this company's chart.
+    prisma.accounts = [
+      { id: 'a1', code: '01010301', nameAr: 'المخزون', type: 'ASSET', isPostable: true },
+      { id: 'a2', code: '05020101', nameAr: 'الرواتب والأجور', type: 'EXPENSE', isPostable: true },
+    ];
+    await service.install(packageFor(manifestFor('agriculture')), 'owner');
+    const activated = await service.activate(
+      'agriculture',
+      'company-a',
+      mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'agriculture', company: 'company-a' }, PRIVATE_PEM),
+      'owner',
+    );
+    expect(activated.id).toBe('agriculture');
+    const row = database.settings.get('company-a') ?? {};
+    // What the chart does have is filled; what it does not stays empty for the
+    // settings screen to show and for the person to pick.
+    expect(row['labor_account']).toBe('05020101');
+    expect(row['water_account']).toBeUndefined();
   });
 
   it('lets the add-on on once the one it conflicts with is switched off', async () => {

@@ -595,9 +595,11 @@ export class PluginService implements OnModuleInit {
   /**
    * Fills the add-on's posting accounts from the company's chart of accounts.
    *
-   * Returns the columns it wrote. A role with no account in this chart is
-   * reported with the account's name and code instead of being left empty: an
-   * add-on that cannot post is worse than one that refuses to switch on.
+   * Returns the columns it wrote. A role with no account in this chart is left
+   * empty and written to the log: the add-on still switches on, because a
+   * company that paid for it must not be locked out by a chart it has not
+   * finished building. The settings screen shows the empty box, and the
+   * transfer itself is what refuses, naming the account it needs.
    */
   private async seedPostingAccounts(
     id: string,
@@ -622,7 +624,12 @@ export class PluginService implements OnModuleInit {
       }
       resolved[column] = account.code;
     }
-    if (missing.length > 0) throw missingAccount(nameAr, missing as never);
+    if (missing.length > 0) {
+      // Not an exception: the add-on switches on with the accounts this chart
+      // does have, and the empty ones stay visible on its settings screen.
+      this.logger.warn(missingAccount(nameAr, missing as never).message);
+    }
+    if (Object.keys(resolved).length === 0) return [];
 
     return this.database.withSchema(id, companyId, async (query) => {
       const existing = await query.rows<Record<string, unknown>>(

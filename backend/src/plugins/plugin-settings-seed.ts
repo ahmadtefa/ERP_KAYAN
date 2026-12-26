@@ -21,7 +21,10 @@ export type AccountRole =
   | 'utilities'
   | 'maintenance'
   | 'otherExpense'
-  | 'revenue';
+  | 'revenue'
+  | 'feed'
+  | 'health'
+  | 'production';
 
 interface RoleRule {
   /// Codes tried first, in order: the program's own eight-digit chart.
@@ -40,6 +43,13 @@ const ROLES: Record<AccountRole, RoleRule> = {
   maintenance: { codes: ['05020111'], names: ['الصيانة'], type: 'EXPENSE' },
   otherExpense: { codes: ['05020114'], names: ['متنوعة', 'أخرى'], type: 'EXPENSE' },
   revenue: { codes: ['04010101'], names: ['المبيعات', 'الإيرادات'], type: 'REVENUE' },
+  // A farm's own two expenses. The program's starter chart has neither, so the
+  // role is found by name only - and a chart that has not opened them yet
+  // leaves the box empty for the settings screen to show.
+  feed: { codes: [], names: ['الأعلاف', 'العلف', 'التغذية'], type: 'EXPENSE' },
+  health: { codes: [], names: ['الأدوية', 'البيطري', 'التحصينات'], type: 'EXPENSE' },
+  // Finished goods: what a production's cost lands in before a sale moves it on.
+  production: { codes: ['01010303'], names: ['الإنتاج التام'], type: 'ASSET' },
 };
 
 export interface ChartAccount {
@@ -49,6 +59,11 @@ export interface ChartAccount {
   type: string;
   isPostable: boolean;
 }
+
+/// A name with the Arabic article dropped, so «إيرادات الورشة» answers to the
+/// revenue role the same way «الإيرادات» does: a chart that writes the name
+/// without the article is still the same account.
+const bare = (name: string): string => name.trim().replace(/^ال/, '');
 
 /// Picks the account a role means in this company's chart, or null.
 export function resolveAccountByRole(
@@ -63,7 +78,8 @@ export function resolveAccountByRole(
   }
   for (const fragment of rule.names) {
     const named = postable.find(
-      (account) => account.type === rule.type && account.nameAr.includes(fragment),
+      (account) =>
+        account.type === rule.type && bare(account.nameAr).includes(bare(fragment)),
     );
     if (named) return named;
   }
@@ -82,6 +98,20 @@ export const ADDON_ACCOUNT_FIELDS: Record<string, Record<string, AccountRole>> =
   'manufacturing-pro': {
     labor_account: 'labor',
     overhead_account: 'otherExpense',
+    cost_account: 'production',
+  },
+  // The dairy farm's ten, in the order its settings screen lists them.
+  dairy: {
+    inventory_account: 'inventory',
+    cogs_account: 'cogs',
+    labor_account: 'labor',
+    utilities_account: 'utilities',
+    feed_account: 'feed',
+    health_account: 'health',
+    maintenance_account: 'maintenance',
+    other_expense_account: 'otherExpense',
+    revenue_account: 'revenue',
+    production_account: 'production',
   },
 };
 
