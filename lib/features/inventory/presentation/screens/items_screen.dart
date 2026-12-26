@@ -96,6 +96,12 @@ class ItemsScreen extends ConsumerStatefulWidget {
 
 class _ItemsScreenState extends ConsumerState<ItemsScreen> {
   String _query = '';
+  /// The order the catalogue is asked for in. The balance is a sum over the
+  /// warehouses, so only the server can order by it: the screen sends the
+  /// choice with the search instead of sorting the page it already holds,
+  /// which would order one page of a catalogue and call it sorted.
+  String? _sort;
+  String _dir = 'asc';
   Timer? _searchTimer;
   bool _busy = false;
   final _exitRelay = DraftExitRelay();
@@ -1134,11 +1140,77 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               _searchTimer?.cancel();
               _searchTimer = Timer(const Duration(milliseconds: 300), () {
                 if (!mounted) return;
-                ref
-                    .read(itemsListProvider.notifier)
-                    .applyFilters({if (typed.isNotEmpty) 'q': typed});
+                _applyFilters();
               });
             },
+          ),
+          // Ordering by the balance: the figure is a sum over every warehouse,
+          // so the server does the ordering. Two choices only - highest first,
+          // lowest first - and the third entry goes back to the catalogue's
+          // own order by code.
+          PopupMenuButton<String>(
+            key: const ValueKey('items-sort'),
+            tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                ? 'ترتيب'
+                : 'Sort',
+            initialValue: _sort == null ? 'code' : 'balance-$_dir',
+            onSelected: (value) {
+              setState(() {
+                if (value == 'code') {
+                  _sort = null;
+                  _dir = 'asc';
+                } else {
+                  _sort = 'balance';
+                  _dir = value == 'balance-desc' ? 'desc' : 'asc';
+                }
+              });
+              _applyFilters();
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'code',
+                child: Text(
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'الكود'
+                      : 'Code',
+                ),
+              ),
+              PopupMenuItem(
+                value: 'balance-desc',
+                child: Text(
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'الرصيد: الأعلى أولًا'
+                      : 'Balance: highest first',
+                ),
+              ),
+              PopupMenuItem(
+                value: 'balance-asc',
+                child: Text(
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'الرصيد: الأقل أولًا'
+                      : 'Balance: lowest first',
+                ),
+              ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.sort_outlined, size: 18),
+                  const SizedBox(width: 6),
+                  Text(
+                    _sort == 'balance'
+                        ? (Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'الرصيد ${_dir == 'desc' ? '↓' : '↑'}'
+                              : 'Balance ${_dir == 'desc' ? '↓' : '↑'}')
+                        : (Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'ترتيب'
+                              : 'Sort'),
+                  ),
+                ],
+              ),
+            ),
           ),
           if (canManageSalePrice)
             OutlinedButton.icon(
@@ -1380,6 +1452,15 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         ),
       ],
     );
+  }
+
+  /// Reads the catalogue again with the current search AND the current order.
+  /// Both are the server's, so a sort never disagrees with what was searched.
+  void _applyFilters() {
+    ref.read(itemsListProvider.notifier).applyFilters({
+      if (_query.isNotEmpty) 'q': _query,
+      if (_sort case final sort?) ...{'sort': sort, 'dir': _dir},
+    });
   }
 
   List<Json> _filter(List<Json> rows) {

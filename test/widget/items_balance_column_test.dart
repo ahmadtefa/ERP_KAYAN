@@ -20,11 +20,18 @@ class _ItemsBalanceApi extends ApiClient {
         FakeTokenStore(),
       );
 
+  final List<Map<String, dynamic>> queries = [];
+
   @override
   Future<List<Map<String, dynamic>>> getList(
     String path, {
     Map<String, dynamic>? query,
-  }) async => [
+  }) async {
+    if (query != null) queries.add(Map<String, dynamic>.from(query));
+    return _rows;
+  }
+
+  static const _rows = [
     {
       'id': 'item-1',
       'code': 'BAL-A',
@@ -90,5 +97,58 @@ void main() {
     // An item with nothing on hand is 0, not blank.
     expect(find.text('0'), findsWidgets);
     expect(find.text('0.0000'), findsNothing);
+  });
+
+  testWidgets('the sort button asks the server for the balance order', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = _ItemsBalanceApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          appConfigProvider.overrideWithValue(
+            AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
+          ),
+          exportCapabilitiesProvider.overrideWith(
+            (ref) async => ExportCapabilities.unknown,
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: ItemsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Nothing ordered by the balance until it is asked for.
+    expect(
+      api.queries.any((q) => q['sort'] == 'balance'),
+      isFalse,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('items-sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Balance: highest first'));
+    await tester.pumpAndSettle();
+
+    final sorted = api.queries.lastWhere((q) => q['sort'] == 'balance');
+    expect(sorted['sort'], 'balance');
+    expect(sorted['dir'], 'desc');
+    // The order is the server's: the page is not re-sorted on the screen.
+    expect(find.text('Balance ↓'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('items-sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Balance: lowest first'));
+    await tester.pumpAndSettle();
+    final ascending = api.queries.lastWhere((q) => q['sort'] == 'balance');
+    expect(ascending['dir'], 'asc');
   });
 }
