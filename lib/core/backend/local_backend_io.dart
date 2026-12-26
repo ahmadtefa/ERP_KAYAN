@@ -15,6 +15,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../app/build_info.dart';
 import 'company_setup_data.dart';
 import 'startup_stage.dart';
@@ -1349,7 +1351,7 @@ class LocalBackend {
       if (errorOutput.trim().isNotEmpty) {
         log.writeln('[restore-err] ${errorOutput.trimRight()}');
       }
-      return _restoreOutcomeFrom(output, result.exitCode);
+      return restoreOutcomeFromOutput(output, result.exitCode);
     } on TimeoutException {
       return const FirstRunRestoreOutcome(
         code: 'failed',
@@ -1371,7 +1373,11 @@ class LocalBackend {
   }
 
   /// The lines the restore program prints, read back into one answer.
-  static FirstRunRestoreOutcome _restoreOutcomeFrom(String output, int exitCode) {
+  ///
+  /// The contract between the script and this shell is four lines of text; a
+  /// test pins it here so the two cannot drift apart silently.
+  @visibleForTesting
+  static FirstRunRestoreOutcome restoreOutcomeFromOutput(String output, int exitCode) {
     String? value(String key) {
       final match = RegExp('^$key=(.*)\$', multiLine: true).firstMatch(output);
       final text = match?.group(1)?.trim();
