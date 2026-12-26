@@ -137,8 +137,32 @@ Future<String?> Function({
   required List<XTypeGroup> acceptedTypeGroups,
 }) saveLocationDialog = _showSaveLocationDialog;
 
-/// A browser build cannot read a file from the machine's disk by path.
-Future<String?> pickFilePath({List<String> extensions = const []}) async => null;
+/// The path of a file the person chose, without reading it.
+///
+/// A complete backup can be gigabytes, so the restore opens the file itself and
+/// only needs where it is. This is the desktop build: the system's own dialogue
+/// answers with a real path. Cancelling returns null - the normal way to change
+/// one's mind - and a dialogue that cannot open throws, so the screen can say
+/// so instead of going quiet.
+Future<String?> pickFilePath({List<String> extensions = const []}) async {
+  final accepted = normalizeFileExtensions(extensions);
+  final XFile? file;
+  try {
+    file = await openFile(
+      acceptedTypeGroups: accepted.isEmpty
+          ? const <XTypeGroup>[]
+          : <XTypeGroup>[
+              XTypeGroup(label: 'نسخة كيان الاحتياطية / KAYAN backup', extensions: accepted),
+            ],
+    );
+  } on Object catch (error) {
+    throw StateError(
+      'The file window could not be opened on this computer: $error',
+    );
+  }
+  final path = file?.path;
+  return path == null || path.isEmpty ? null : path;
+}
 
 Future<String?> _showSaveLocationDialog({
   required String suggestedName,

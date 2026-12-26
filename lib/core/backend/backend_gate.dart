@@ -271,6 +271,21 @@ class _WaitingState extends State<_Waiting> {
   }
 }
 
+/// The two seams the first-run restore is driven through.
+///
+/// They exist so a test can prove the button is wired at all - the failure this
+/// screen shipped with was a picker that answered nothing on Windows, and a
+/// button that says nothing looks broken - without opening a real dialogue or
+/// starting a real restore.
+@visibleForTesting
+Future<String?> Function(List<String> extensions) firstRunBackupPicker =
+    (extensions) => pickFilePath(extensions: extensions);
+
+@visibleForTesting
+Future<FirstRunRestoreOutcome> Function(String path, {bool replace})
+    firstRunRestore = (path, {bool replace = false}) =>
+        LocalBackend.restoreFirstRunBackup(path, replace: replace);
+
 /// The first run on a machine whose database is empty.
 ///
 /// The program creates the company's structure and its first administrator, but
@@ -302,8 +317,24 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
   String? _restoreProblem;
 
   Future<void> _restoreBackup() async {
-    final path = await pickFilePath(extensions: const ['kayanbackup']);
-    if (path == null) return;
+    String? path;
+    try {
+      // Both kinds of file: a complete backup and the program's own company
+      // export. Filtering on one extension hid the other in the dialogue.
+      path = await firstRunBackupPicker(const ['kayanbackup', 'json']);
+    } on Object catch (error) {
+      // A dialogue that cannot open is not the person changing their mind: it
+      // has to be said, or the button looks dead.
+      if (!mounted) return;
+      setState(() {
+        _restoreProblem =
+            'مقدرتش أفتح نافذة اختيار الملف على الجهاز. جرّب تاني، ولو اتكرر '
+            'شغّل البرنامج كمسؤول. ($error)';
+      });
+      return;
+    }
+    // Nothing chosen: the person closed the dialogue. That is not a failure.
+    if (path == null || path.isEmpty) return;
     await _restoreFrom(path);
   }
 
@@ -312,7 +343,7 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
       _restoring = true;
       _restoreProblem = null;
     });
-    final outcome = await LocalBackend.restoreFirstRunBackup(path, replace: replace);
+    final outcome = await firstRunRestore(path, replace: replace);
     if (!mounted) return;
     if (outcome.restored) {
       setState(() => _restoring = false);
