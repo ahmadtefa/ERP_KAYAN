@@ -144,6 +144,20 @@ function currentMonth() {
   return new Date().toISOString().slice(0, 7);
 }
 
+/** The posting accounts this add-on keeps, by the column they live in. */
+const ACCOUNT_FIELDS = [
+  { column: 'inventory_account', key: 'inventoryAccount', labelAr: 'حساب المخزون (اللبن الخام)' },
+  { column: 'cogs_account', key: 'cogsAccount', labelAr: 'حساب تكلفة المبيعات' },
+  { column: 'labor_account', key: 'laborAccount', labelAr: 'حساب العمالة' },
+  { column: 'utilities_account', key: 'utilitiesAccount', labelAr: 'حساب المرافق (كهرباء ومياه)' },
+  { column: 'feed_account', key: 'feedAccount', labelAr: 'حساب الأعلاف' },
+  { column: 'health_account', key: 'healthAccount', labelAr: 'حساب الصحة والتحصينات' },
+  { column: 'maintenance_account', key: 'maintenanceAccount', labelAr: 'حساب الصيانة' },
+  { column: 'other_expense_account', key: 'otherExpenseAccount', labelAr: 'حساب مصروفات أخرى' },
+  { column: 'revenue_account', key: 'revenueAccount', labelAr: 'حساب الإيراد (بيع المنافذ)' },
+  { column: 'production_account', key: 'productionAccount', labelAr: 'حساب الإنتاج التام' },
+];
+
 /** A month the reports show, from the request, the settings, or this month. */
 function periodOf(query, settings) {
   const month = text(query && query.month) || text(settings && settings.report_month) || currentMonth();
@@ -181,13 +195,17 @@ module.exports = {
 
     /** The farm's settings, with the defaults the add-on works by until set. */
     async function settingsOf(db, companyId) {
+      const accountColumns = ACCOUNT_FIELDS.map((field) => field.column).join(', ');
       const rows = await db.rows(
         `SELECT raw_milk_item_id, raw_milk_item_name, plant_warehouse, cost_basis,
-                milk_price::text AS milk_price, gestation_days, report_month
+                milk_price::text AS milk_price, gestation_days, report_month,
+                ${accountColumns}
            FROM settings WHERE company_id = $1::uuid`,
         [companyId],
       );
       const row = rows[0] || {};
+      const accounts = {};
+      for (const field of ACCOUNT_FIELDS) accounts[field.column] = text(row[field.column]);
       return {
         raw_milk_item_id: row.raw_milk_item_id || null,
         raw_milk_item_name: text(row.raw_milk_item_name),
@@ -196,6 +214,7 @@ module.exports = {
         milk_price: Number(row.milk_price || 0),
         gestation_days: Number(row.gestation_days || 283),
         report_month: text(row.report_month),
+        ...accounts,
       };
     }
 
@@ -465,6 +484,38 @@ function optionalNumber(value, labelAr, fail) {
               `SELECT name_ar AS id, name_ar AS "nameAr" FROM rations
                 WHERE company_id = $1::uuid AND is_active ORDER BY name_ar`,
               [companyOf(companyId)],
+            ),
+          }),
+        },
+        {
+          method: 'GET',
+          path: 'choices/accounts',
+          permission: 'plugin.dairy.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(
+              `SELECT code AS value,
+                      "nameAr" || ' (' || code || ')' AS "nameAr",
+                      "nameAr" AS "nameOnly",
+                      code
+                 FROM public.accounts
+                WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+                  AND "isPostable" = true
+                ORDER BY code`,
+              [companyId],
+            ),
+          }),
+        },
+        {
+          method: 'GET',
+          path: 'choices/warehouses',
+          permission: 'plugin.dairy.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(
+              `SELECT w."nameAr" AS value, w."nameAr", w.code
+                 FROM public.warehouses w
+                WHERE w."companyId" = $1::uuid AND w."isActive" = true AND w."deletedAt" IS NULL
+                ORDER BY w.code`,
+              [companyId],
             ),
           }),
         },
@@ -1973,11 +2024,31 @@ function optionalNumber(value, labelAr, fail) {
             const company = companyOf(companyId);
             const settings = await settingsOf(db, company);
             const period = periodOf({}, settings);
+            const codes = ACCOUNT_FIELDS
+              .map((field) => settings[field.column])
+              .filter((code) => Boolean(code));
+            const named = codes.length === 0
+              ? []
+              : await db.rows(
+                  `SELECT code, "nameAr" FROM public.accounts
+                    WHERE "companyId" = $1::uuid AND code = ANY($2::text[])`,
+                  [company, codes],
+                );
+            const label = new Map(named.map((row) => [row.code, `${row.nameAr} (${row.code})`]));
+            const accountValues = {};
+            const accountLabels = {};
+            for (const field of ACCOUNT_FIELDS) {
+              const code = settings[field.column] || '';
+              accountValues[field.column] = code;
+              accountLabels[`${field.column}Label`] = code ? label.get(code) || code : 'غير محدد';
+            }
             return {
               items: [
                 {
                   rawMilkItemName: settings.raw_milk_item_name || 'مش متسجل',
                   plantWarehouseLabel: settings.plant_warehouse || 'مخزن الفرع الافتراضي',
+                  ...accountValues,
+                  ...accountLabels,
                   costBasisLabel: COST_BASIS[settings.cost_basis] || settings.cost_basis,
                   milkPriceLabel: settings.milk_price > 0 ? fixed(settings.milk_price, 4) : 'التكلفة الكاملة',
                   gestationDays: settings.gestation_days,
@@ -2023,10 +2094,39 @@ function optionalNumber(value, labelAr, fail) {
               plantWarehouse = warehouse.nameAr;
             }
 
+            // Posting accounts: every code typed or picked must be an account
+            // of this company that accepts postings. An empty box keeps what is
+            // there; a wrong code is refused with the code in the message.
+            const accounts = {};
+            for (const field of ACCOUNT_FIELDS) {
+              const given = text(body && body[field.key]);
+              if (!given) {
+                accounts[field.column] = current[field.column] || null;
+                continue;
+              }
+              const found = await db.rows(
+                `SELECT code, "nameAr" FROM public.accounts
+                  WHERE "companyId" = $1::uuid AND code = $2 AND "isActive" = true
+                    AND "deletedAt" IS NULL AND "isPostable" = true`,
+                [company, given],
+              );
+              if (found.length === 0) {
+                fail(
+                  `حساب ${field.labelAr}: الكود «${given}» مش حساب قابل للترحيل في دليل حسابات الشركة. ` +
+                    'الإصلاح: اختار الحساب من القائمة (بتعرض الاسم والكود).',
+                );
+              }
+              accounts[field.column] = found[0].code;
+            }
+
             await db.run(
               `INSERT INTO settings (company_id, raw_milk_item_id, raw_milk_item_name, plant_warehouse, cost_basis,
-                                     milk_price, gestation_days, report_month, updated_at, updated_by)
-                    VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::numeric, $7, $8, now(), $9::uuid)
+                                     milk_price, gestation_days, report_month, updated_at, updated_by,
+                                     inventory_account, cogs_account, labor_account, utilities_account,
+                                     feed_account, health_account, maintenance_account, other_expense_account,
+                                     revenue_account, production_account)
+                    VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::numeric, $7, $8, now(), $9::uuid,
+                            $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
                ON CONFLICT (company_id) DO UPDATE
                   SET raw_milk_item_id = EXCLUDED.raw_milk_item_id,
                       raw_milk_item_name = EXCLUDED.raw_milk_item_name,
@@ -2035,12 +2135,23 @@ function optionalNumber(value, labelAr, fail) {
                       milk_price = EXCLUDED.milk_price,
                       gestation_days = EXCLUDED.gestation_days,
                       report_month = EXCLUDED.report_month,
+                      inventory_account = EXCLUDED.inventory_account,
+                      cogs_account = EXCLUDED.cogs_account,
+                      labor_account = EXCLUDED.labor_account,
+                      utilities_account = EXCLUDED.utilities_account,
+                      feed_account = EXCLUDED.feed_account,
+                      health_account = EXCLUDED.health_account,
+                      maintenance_account = EXCLUDED.maintenance_account,
+                      other_expense_account = EXCLUDED.other_expense_account,
+                      revenue_account = EXCLUDED.revenue_account,
+                      production_account = EXCLUDED.production_account,
                       updated_at = now(),
                       updated_by = EXCLUDED.updated_by`,
               [
                 company, rawMilkItemId, rawMilkItemName, plantWarehouse, costBasis,
                 fixed(milkPrice === null ? current.milk_price : milkPrice, 4), gestationDays,
                 reportMonth || null, user?.userId ?? null,
+                ...ACCOUNT_FIELDS.map((field) => accounts[field.column]),
               ],
             );
             return {

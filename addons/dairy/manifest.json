@@ -2,7 +2,7 @@
   "id": "dairy",
   "nameAr": "مزرعة الحلاب",
   "nameEn": "Dairy Farm",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -95,7 +95,8 @@
     "sales.invoice.create"
   ],
   "migrations": [
-    "0001_init.sql"
+    "0001_init.sql",
+    "0002_settings_accounts.sql"
   ],
   "screens": [
     {
@@ -1782,6 +1783,46 @@
         {
           "key": "reportMonthLabel",
           "labelAr": "شهر التقارير"
+        },
+        {
+          "key": "inventory_accountLabel",
+          "labelAr": "حساب المخزون (اللبن الخام)"
+        },
+        {
+          "key": "cogs_accountLabel",
+          "labelAr": "حساب تكلفة المبيعات"
+        },
+        {
+          "key": "labor_accountLabel",
+          "labelAr": "حساب العمالة"
+        },
+        {
+          "key": "utilities_accountLabel",
+          "labelAr": "حساب المرافق (كهرباء ومياه)"
+        },
+        {
+          "key": "feed_accountLabel",
+          "labelAr": "حساب الأعلاف"
+        },
+        {
+          "key": "health_accountLabel",
+          "labelAr": "حساب الصحة والتحصينات"
+        },
+        {
+          "key": "maintenance_accountLabel",
+          "labelAr": "حساب الصيانة"
+        },
+        {
+          "key": "other_expense_accountLabel",
+          "labelAr": "حساب مصروفات أخرى"
+        },
+        {
+          "key": "revenue_accountLabel",
+          "labelAr": "حساب الإيراد (بيع المنافذ)"
+        },
+        {
+          "key": "production_accountLabel",
+          "labelAr": "حساب الإنتاج التام"
         }
       ],
       "actions": [
@@ -1802,8 +1843,11 @@
         },
         {
           "key": "plantWarehouse",
-          "labelAr": "مخزن المصنع (الاسم أو الكود، فاضي = المخزن الافتراضي)",
-          "type": "text"
+          "labelAr": "مخزن المصنع (من قائمة المخازن)",
+          "type": "selectRoute",
+          "route": "choices/warehouses",
+          "optionValue": "value",
+          "optionLabel": "nameAr"
         },
         {
           "key": "costBasis",
@@ -1834,6 +1878,96 @@
           "key": "reportMonth",
           "labelAr": "شهر التقارير (YYYY-MM، فاضي = الشهر الحالي)",
           "type": "text"
+        },
+        {
+          "key": "inventoryAccount",
+          "labelAr": "حساب المخزون (اللبن الخام)",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "cogsAccount",
+          "labelAr": "حساب تكلفة المبيعات",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "laborAccount",
+          "labelAr": "حساب العمالة",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "utilitiesAccount",
+          "labelAr": "حساب المرافق (كهرباء ومياه)",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "feedAccount",
+          "labelAr": "حساب الأعلاف",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "healthAccount",
+          "labelAr": "حساب الصحة والتحصينات",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "maintenanceAccount",
+          "labelAr": "حساب الصيانة",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "otherExpenseAccount",
+          "labelAr": "حساب مصروفات أخرى",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "revenueAccount",
+          "labelAr": "حساب الإيراد (بيع المنافذ)",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "productionAccount",
+          "labelAr": "حساب الإنتاج التام",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
         }
       ]
     },

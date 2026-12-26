@@ -239,6 +239,20 @@ describe('the dairy farm add-on on a real database', () => {
     await db.exec('CREATE SCHEMA plugin_dairy');
     await db.exec('SET search_path TO plugin_dairy, public');
     await db.exec(`SET kayan.company_id = '${COMPANY_A}'`);
+    // The chart of accounts the settings screen picks from lives in the
+    // program's own schema, not the add-on's.
+    await db.exec(`
+      CREATE TABLE public.accounts (
+        id uuid PRIMARY KEY,
+        "companyId" uuid NOT NULL,
+        code text NOT NULL,
+        "nameAr" text NOT NULL,
+        type text NOT NULL,
+        "isPostable" boolean NOT NULL DEFAULT true,
+        "isActive" boolean NOT NULL DEFAULT true,
+        "deletedAt" timestamptz
+      );
+    `);
     for (const migration of [...addon.manifest.migrations].sort()) {
       await db.exec(readFileSync(join(addonDir, 'migrations', migration), 'utf8'));
     }
@@ -371,6 +385,41 @@ describe('the dairy farm add-on on a real database', () => {
     });
     const row = item(computed) as { expectedCalving: string };
     expect(row.expectedCalving > '2026-01-01').toBe(true);
+  });
+
+  it('takes its posting accounts from the chart, and refuses a code the chart does not have', async () => {
+    const chart = [
+      ['01010301', 'المخزون', 'ASSET'],
+      ['05010101', 'تكلفة المبيعات', 'EXPENSE'],
+      ['05020101', 'الرواتب والأجور', 'EXPENSE'],
+    ];
+    for (const [code, nameAr, type] of chart) {
+      await db.exec(
+        `INSERT INTO public.accounts (id, "companyId", code, "nameAr", type)
+         VALUES (gen_random_uuid(), '${COMPANY_A}', '${code}', '${nameAr}', '${type}')`,
+      );
+    }
+
+    const choices = items(await call('choices/accounts', null, COMPANY_A, 'GET')) as Array<{
+      value: string;
+      nameAr: string;
+    }>;
+    expect(choices.map((choice) => choice.value)).toContain('05010101');
+    // the label carries the name and the code, so a person can tell two similar accounts apart
+    expect(choices.find((choice) => choice.value === '05010101')?.nameAr).toContain('05010101');
+
+    const saved = await call(
+      'settings',
+      { cogsAccount: '05010101', laborAccount: '05020101', inventoryAccount: '01010301' },
+      COMPANY_A,
+    );
+    expect(item(saved)).toBeTruthy();
+
+    const screen = items(await call('settings', null, COMPANY_A, 'GET')) as Array<Record<string, string>>;
+    expect(screen[0].cogs_accountLabel).toContain('05010101');
+    expect(screen[0].labor_accountLabel).toContain('05020101');
+
+    await expect(call('settings', { cogsAccount: '99999999' }, COMPANY_A)).rejects.toThrow(/99999999/);
   });
 
   it('records a milking once per animal, day and shift, and corrects it when saved again', async () => {
