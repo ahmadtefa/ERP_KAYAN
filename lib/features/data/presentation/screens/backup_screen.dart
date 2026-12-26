@@ -595,9 +595,59 @@ class _Restoring extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _Counts(map: restored!['written']),
+              if (restored!['warnings'] is List &&
+                  (restored!['warnings'] as List).isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _RestoreWarnings(
+                  warnings: [
+                    for (final warning in restored!['warnings'] as List) '$warning',
+                  ],
+                ),
+              ],
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// What the restore could not take, said on the screen and not only in a log:
+/// a barcode that appears twice, an add-on that is not installed here, a row
+/// the file repeats on a key this program keeps unique. The restore finished -
+/// these are the things the person has to look at afterwards.
+class _RestoreWarnings extends StatelessWidget {
+  const _RestoreWarnings({required this.warnings});
+
+  final List<String> warnings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final warning in warnings)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber_outlined, size: 18, color: scheme.error),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(warning, style: theme.textTheme.bodySmall)),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
