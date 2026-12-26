@@ -595,9 +595,58 @@ class _Restoring extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _Counts(map: restored!['written']),
+              // ما ليس في الملف لا يمكن أن يعود: النسخة نفسها بتقول الجداول اللي
+              // ما قدرتش تربطها بالشركة، والشاشة لازم تقولها بدل ما تفضل في اللوج.
+              if (_notInBackup(restored).isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _NotInBackup(names: _notInBackup(restored)),
+              ],
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+List<String> _notInBackup(Map<String, dynamic>? restored) {
+  final raw = restored?['notInBackup'];
+  if (raw is! List) return const [];
+  return [for (final one in raw) '$one'];
+}
+
+/// Tables the backup itself says it does not carry. A restore cannot bring
+/// them back, and saying so is the difference between a shop that knows and a
+/// shop that finds out later.
+class _NotInBackup extends StatelessWidget {
+  const _NotInBackup({required this.names});
+
+  final List<String> names;
+
+  @override
+  Widget build(BuildContext context) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.tertiaryContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 20, color: theme.colorScheme.onTertiaryContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              arabic
+                  ? 'النسخة دي مش فيها البيانات دي (جداول مش مربوطة بالشركة وقت النسخ)، فما اترجعتش: ${names.join('، ')}'
+                  : 'This backup does not carry these tables (they could not be tied to the company when it was written), so they were not restored: ${names.join(', ')}',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ],
       ),
     );
   }

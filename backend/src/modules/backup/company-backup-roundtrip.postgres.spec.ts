@@ -115,6 +115,33 @@ const run = process.env.KAYAN_COMPANY_BACKUP_PG === '1';
     ['delivered full test file 1 (gz, the large one)', async () => JSON.parse(gunzipSync(await readFile(join(__dirname, 'fixtures', 'company-full-test-1.json.gz'))).toString('utf8')) as BackupFile],
   ];
 
+  // A file written by a newer add-on must be refused on a computer with an
+  // older one, not restored with the newer columns dropped in silence.
+  it('refuses a file from a newer add-on than the one installed, and takes the same version', async () => {
+    const any = await service.create(companyId);
+    await prisma.plugin.upsert({
+      where: { id: 'agriculture' },
+      update: { version: '1.4.4' },
+      create: {
+        id: 'agriculture', nameAr: 'الزراعة', nameEn: 'Agriculture', version: '1.4.4',
+        pluginApi: 1, coreMin: '0.1.0', manifest: {} as never,
+      },
+    });
+    try {
+      const newer = { ...emptyFile(any.tables), addons: { agriculture: '1.4.5' } } as unknown as BackupFile;
+      await expect(service.restore(newer, companyId, { replace: true }))
+        .rejects.toMatchObject({ response: { code: 'RESTORE_ADDON_OUTDATED' } });
+      // The same version is accepted, and the add-on versions travel into the
+      // result so the screen can say what the file was written with.
+      const same = { ...emptyFile(any.tables), addons: { agriculture: '1.4.4' } } as unknown as BackupFile;
+      const summary = await service.restore(same, companyId, { replace: true });
+      expect(summary.addons).toEqual({ agriculture: '1.4.4' });
+      expect(summary.notInBackup).toEqual([]);
+    } finally {
+      await prisma.plugin.deleteMany({ where: { id: 'agriculture' } });
+    }
+  });
+
   for (const [label, load] of fixtures) {
     it(`${label}: restore, export, empty, restore the exported file, identical`, async () => {
       let source: BackupFile;
