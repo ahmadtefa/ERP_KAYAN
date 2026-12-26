@@ -137,6 +137,9 @@ Future<String?> Function({
   required List<XTypeGroup> acceptedTypeGroups,
 }) saveLocationDialog = _showSaveLocationDialog;
 
+/// A browser build cannot read a file from the machine's disk by path.
+Future<String?> pickFilePath({List<String> extensions = const []}) async => null;
+
 Future<String?> _showSaveLocationDialog({
   required String suggestedName,
   required List<XTypeGroup> acceptedTypeGroups,

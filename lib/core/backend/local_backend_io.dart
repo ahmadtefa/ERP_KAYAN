@@ -72,6 +72,49 @@ class LocalBackendStatus {
   bool get isReady => baseUrl != null;
 }
 
+/// The answer from putting a backup back on a machine that has nothing on it
+/// yet: the company in the file becomes this installation's company.
+///
+/// The words are the restore's own, in both languages, because this answer is
+/// shown on the first-run screen - the one screen that appears before the
+/// translation files are ready.
+class FirstRunRestoreOutcome {
+  const FirstRunRestoreOutcome({
+    required this.code,
+    required this.messageAr,
+    required this.messageEn,
+    this.companyCode,
+    this.details = const [],
+  });
+
+  /// A browser build cannot restore: the server that delivered the page is
+  /// already set up.
+  const FirstRunRestoreOutcome.unsupported()
+    : code = 'unsupported',
+      messageAr = 'الاسترجاع من شاشة أول تشغيل مش متاح في النسخة دي.',
+      messageEn = 'Restoring from the first-run screen is not available in this build.',
+      companyCode = null,
+      details = const [];
+
+  /// restored, not-a-backup, newer-version, corrupt, other-company,
+  /// needs-replace, failed, unsupported.
+  final String code;
+  final String messageAr;
+  final String messageEn;
+
+  /// The company the file carries, so the screen can name it.
+  final String? companyCode;
+
+  /// What was proved afterwards, or why it stopped.
+  final List<String> details;
+
+  bool get restored => code == 'restored';
+
+  /// The same company is already on this machine and the replacement has not
+  /// been agreed yet.
+  bool get needsReplace => code == 'needs-replace';
+}
+
 class KayanDatabaseConfig {
   const KayanDatabaseConfig._();
 
@@ -1241,6 +1284,116 @@ class LocalBackend {
       );
     }
     return ensureRunning(appDisplayName: appDisplayName);
+  }
+
+/// Puts a complete backup back before the server is started, for a machine
+  /// where the program has never been set up.
+  ///
+  /// There is no account to sign in with yet, so this cannot go through the
+  /// server's own restore route; it runs the same restore code on the machine
+  /// itself, with no port open and no data to lose. The file is verified
+  /// completely before the database is touched, so a damaged or foreign file
+  /// leaves the installation exactly as it was.
+  static Future<FirstRunRestoreOutcome> restoreFirstRunBackup(
+    String filePath, {
+    bool replace = false,
+  }) async {
+    final layout = BackendLayout.discover();
+    final missing = layout.problem;
+    if (missing != null) {
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: missing,
+        messageEn: missing,
+      );
+    }
+    final settingsProblem = missingInstalledSettings(layout);
+    if (settingsProblem != null) {
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: settingsProblem,
+        messageEn: settingsProblem,
+      );
+    }
+    final script = File(
+      '${layout.backendDirectory}${Platform.pathSeparator}scripts'
+      '${Platform.pathSeparator}first-run-restore.mjs',
+    );
+    if (!script.existsSync()) {
+      return const FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: 'برنامج الاسترجاع مش موجود في النسخة المثبتة.',
+        messageEn: 'The restore program is not in this build.',
+      );
+    }
+    final settings = await RuntimeSettings.load(layout, 3000);
+    final log = await layout.openLog();
+    log.writeln('[shell] restoring a backup before first run');
+    try {
+      final result = await Process.run(
+        layout.nodeExecutable,
+        [script.path],
+        workingDirectory: layout.backendDirectory,
+        environment: {
+          ...settings.asEnvironment(settings.port),
+          'KAYAN_RESTORE_FILE': filePath,
+          'KAYAN_UPLOAD_DIR':
+              '${layout.dataDirectory.path}${Platform.pathSeparator}uploads',
+          if (replace) 'KAYAN_RESTORE_REPLACE': '1',
+        },
+        includeParentEnvironment: true,
+      ).timeout(const Duration(minutes: 30));
+      final output = '${result.stdout}';
+      log.writeln('[restore] ${output.trimRight()}');
+      final errorOutput = '${result.stderr}';
+      if (errorOutput.trim().isNotEmpty) {
+        log.writeln('[restore-err] ${errorOutput.trimRight()}');
+      }
+      return _restoreOutcomeFrom(output, result.exitCode);
+    } on TimeoutException {
+      return const FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: 'الاسترجاع خد وقت أطول من المسموح. القاعدة زي ما كانت.',
+        messageEn: 'The restore took longer than allowed. The database is as it was.',
+      );
+    } on Object catch (error) {
+      log.writeln('[shell] restore failed: $error');
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: 'حصل خطأ وأنا بسترجع الملف. القاعدة زي ما كانت.',
+        messageEn: 'Something failed during the restore. The database is as it was.',
+        details: ['$error'],
+      );
+    } finally {
+      await log.flush();
+      await log.close();
+    }
+  }
+
+  /// The lines the restore program prints, read back into one answer.
+  static FirstRunRestoreOutcome _restoreOutcomeFrom(String output, int exitCode) {
+    String? value(String key) {
+      final match = RegExp('^$key=(.*)\$', multiLine: true).firstMatch(output);
+      final text = match?.group(1)?.trim();
+      return text == null || text.isEmpty ? null : text;
+    }
+
+    final details = RegExp('^KAYAN-RESTORE-DETAIL=(.*)\$', multiLine: true)
+        .allMatches(output)
+        .map((m) => m.group(1)!.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    final code = value('KAYAN-RESTORE-STATE') ??
+        (exitCode == 0 ? 'restored' : 'failed');
+    return FirstRunRestoreOutcome(
+      code: code,
+      messageAr: value('KAYAN-RESTORE-MESSAGE-AR') ??
+          'الاسترجاع متمّش. القاعدة زي ما كانت.',
+      messageEn: value('KAYAN-RESTORE-MESSAGE-EN') ??
+          'The restore did not finish. The database is as it was.',
+      companyCode: value('KAYAN-RESTORE-COMPANY'),
+      details: details,
+    );
   }
 
   // ─────────────────────────────────────────────────────────────── shutting down

@@ -20,6 +20,24 @@ Future<void> openInNewTab(String url) async {
   }
 }
 
+/// The path of a file the person chose, without reading it.
+///
+/// A complete backup can be gigabytes; reading one into memory to hand it to
+/// the restore would be the wrong shape entirely. The restore opens the file
+/// itself, on the machine, so all it needs is where the file is.
+Future<String?> pickFilePath({List<String> extensions = const []}) async {
+  final accepted = extensions
+      .map((value) => value.startsWith('.') ? value.substring(1) : value)
+      .where((value) => value.isNotEmpty)
+      .toList(growable: false);
+  final file = await openFile(
+    acceptedTypeGroups: accepted.isEmpty
+        ? const <XTypeGroup>[]
+        : [XTypeGroup(label: 'KAYAN backup', extensions: accepted)],
+  );
+  return file?.path;
+}
+
 /// Uses the native file picker on Windows/macOS/Linux and reads only the file
 /// the user chose into memory for the existing upload/import flow.
 Future<PickedFile?> pickFile({List<String> extensions = const []}) async {
