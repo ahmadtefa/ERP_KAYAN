@@ -327,6 +327,52 @@ describe('the dairy farm add-on on a real database', () => {
     await expect(call('animals/status', { animalTag: '999', status: 'DRY' })).rejects.toThrow(/مفيش رأس بالرقم/);
   });
 
+  it('refuses a date that would make the herd numbers impossible', async () => {
+    // A birth date after today makes the age negative in the herd screen.
+    await expect(
+      call('animals', { tag: '901', sex: 'F', birthDate: '2099-01-01', entryDate: '2023-01-01' }),
+    ).rejects.toThrow(/بعد النهاردة/);
+    // Joining the herd in the future is the same mistake from the other side.
+    await expect(call('animals', { tag: '902', sex: 'F', entryDate: '2099-01-01' })).rejects.toThrow(
+      /بعد النهاردة/,
+    );
+    // Born after it joined the herd.
+    await expect(
+      call('animals', { tag: '903', sex: 'F', birthDate: '2024-06-01', entryDate: '2023-01-01' }),
+    ).rejects.toThrow(/بعد تاريخ الدخول/);
+  });
+
+  it('refuses a calving that precedes its own service date', async () => {
+    await ensureAnimal('101');
+    // The report counted down to a date that had already passed because the
+    // form took the date as it came.
+    await expect(
+      call('breedings', {
+        animalTag: '101',
+        serviceDate: '2026-12-25',
+        method: 'AI',
+        expectedCalving: '2026-03-24',
+      }),
+    ).rejects.toThrow(/قبل تاريخ التلقيح/);
+    // A gestation outside a cow's range is the same defect with a bigger number.
+    await expect(
+      call('breedings', {
+        animalTag: '101',
+        serviceDate: '2026-01-01',
+        method: 'AI',
+        expectedCalving: '2026-02-01',
+      }),
+    ).rejects.toThrow(/خارج مدة الحمل/);
+    // Left empty, the add-on works it out from the service date and the setting.
+    const computed = await call('breedings', {
+      animalTag: '101',
+      serviceDate: '2026-01-01',
+      method: 'AI',
+    });
+    const row = item(computed) as { expectedCalving: string };
+    expect(row.expectedCalving > '2026-01-01').toBe(true);
+  });
+
   it('records a milking once per animal, day and shift, and corrects it when saved again', async () => {
     await ensureAnimal('101');
     const first = await call('milkings', {

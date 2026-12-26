@@ -131,6 +131,11 @@ function daysBetween(fromText, toText) {
   return Math.round((to.getTime() - from.getTime()) / 86400000);
 }
 
+/** Today as YYYY-MM-DD, in the same shape the forms send. */
+function todayText() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function monthStart(dateText) {
   return `${dateText.slice(0, 7)}-01`;
 }
@@ -507,6 +512,22 @@ function optionalNumber(value, labelAr, fail) {
             if (!['F', 'M'].includes(sex)) fail('النوع لازم يكون أنثى أو ذكر.');
             if (body && body.birthDate && !birthDate) fail('تاريخ الميلاد لازم يكون بالشكل YYYY-MM-DD.');
             if (!entryDate) fail('تاريخ الدخول للقطيع لازم يكون بالشكل YYYY-MM-DD.');
+            // A date after today makes the age negative and the reports wrong.
+            if (birthDate && daysBetween(birthDate, todayText()) < 0) {
+              fail(
+                `تاريخ الميلاد (${birthDate}) بعد النهاردة. الإصلاح: صحّح التاريخ أو سيب الخانة فاضية.`,
+              );
+            }
+            if (daysBetween(entryDate, todayText()) < 0) {
+              fail(
+                `تاريخ الدخول للقطيع (${entryDate}) بعد النهاردة. الإصلاح: صحّح التاريخ — تاريخ مستقبلي بيخلي عمر الرأس سالب.`,
+              );
+            }
+            if (birthDate && daysBetween(birthDate, entryDate) < 0) {
+              fail(
+                `تاريخ الميلاد (${birthDate}) بعد تاريخ الدخول للقطيع (${entryDate}). الإصلاح: راجع التاريخين.`,
+              );
+            }
 
             const existing = await db.rows(
               'SELECT 1 FROM animals WHERE company_id = $1::uuid AND lower(btrim(tag)) = lower(btrim($2))',
@@ -608,6 +629,11 @@ function optionalNumber(value, labelAr, fail) {
             }
             if (!SHIFTS[shift]) fail('الوردية لازم تكون صباح (AM) أو مساء (PM).');
             if (!milkDate) fail('تاريخ الحلب لازم يكون بالشكل YYYY-MM-DD.');
+            if (daysBetween(milkDate, todayText()) < 0) {
+              fail(
+                `تاريخ الحلب (${milkDate}) بعد النهاردة. الإصلاح: سجّل حلب النهاردة أو قبله — الحلب المستقبلي بيفتح تقارير غلط.`,
+              );
+            }
             if (quantity === null) fail('كمية الحلب لازم تكون رقم أكبر من صفر.');
             if (rejected === null) fail('الكمية المرفوضة لازم تكون رقم صفر أو أكبر.');
             if (rejected > quantity) fail('الكمية المرفوضة أكبر من الكمية المحلوبة. راجع الأرقام وأعد التسجيل.');
