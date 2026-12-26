@@ -361,8 +361,8 @@ export class ReportTablesService {
         // is read by name, so it stays in the file and off the paper.
         { key: 'code', labelEn: 'Code', labelAr: 'الكود', width: 12, printHidden: true },
         { key: 'label', labelEn: 'Statement line', labelAr: 'البيان', width: 52 },
-        { key: 'totals', labelEn: 'Totals', labelAr: 'الإجماليات', numeric: true, width: 18 },
-        { key: 'amount', labelEn: 'Amount', labelAr: 'المبلغ', numeric: true, width: 18 },
+        { key: 'totals', labelEn: 'Totals', labelAr: 'الإجماليات', numeric: true, money: true, width: 18 },
+        { key: 'amount', labelEn: 'Amount', labelAr: 'المبلغ', numeric: true, money: true, width: 18 },
       ],
       rows,
       totals: [],

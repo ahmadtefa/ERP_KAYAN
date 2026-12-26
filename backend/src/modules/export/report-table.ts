@@ -21,6 +21,10 @@ export interface TableColumn {
   /// account code helps whoever reads the data and only crowds the paper a
   /// manager signs.
   printHidden?: boolean;
+  /// A money column: written with exactly two decimals, rounded half up. A
+  /// statement is read in pounds and piastres, not in the four decimals the
+  /// ledger stores.
+  money?: boolean;
 }
 
 export interface TableTotal {

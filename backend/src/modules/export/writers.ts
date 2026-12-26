@@ -409,7 +409,13 @@ export function toPrintHtml(
         printed
           .map((column) => {
             const raw = textOf(row[column.key]);
-            const value = escapeHtml(column.numeric && !isCounterColumn(column) ? printNumber(raw) : raw);
+            const value = escapeHtml(
+              column.money
+                ? printMoney(raw)
+                : column.numeric && !isCounterColumn(column)
+                  ? printNumber(raw)
+                  : raw,
+            );
             // An empty amount stays empty: a dash in a money column reads as
             // "nothing here", which is not the same as "no figure".
             const blank = column.numeric ? '' : '—';
@@ -587,6 +593,26 @@ export function toPrintHtml(
 /// A line number counts rows; it is never shown as an amount ("1", not "1.00").
 function isCounterColumn(column: { key: string; labelEn: string }): boolean {
   return column.key === 'lineNumber' || column.labelEn === '#';
+}
+
+/// A money figure as a statement carries it: thousands separators and exactly
+/// two decimals, rounded half up on the digit string so no binary float is
+/// ever involved. A whole amount keeps its ".00" - it is a sum of money, not a
+/// count.
+export function printMoney(text: string): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(text ?? '').trim());
+  if (!m) return String(text ?? '');
+  const negative = m[1] === '-';
+  const whole = m[2];
+  const fraction = (m[3] ?? '').padEnd(3, '0');
+  const kept = fraction.slice(0, 2);
+  const roundUp = fraction.charCodeAt(2) >= 0x35; // '5'
+  let digits = BigInt(whole + kept) + (roundUp ? 1n : 0n);
+  const padded = digits.toString().padStart(3, '0');
+  const pounds = padded.slice(0, padded.length - 2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const piastres = padded.slice(padded.length - 2);
+  const isZero = /^0+$/.test(kept) && /^0+$/.test(whole) && !roundUp;
+  return `${negative && !isZero ? '-' : ''}${pounds}.${piastres}`;
 }
 
 export function printNumber(text: string): string {
