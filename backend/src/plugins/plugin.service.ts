@@ -17,6 +17,12 @@ import { LicensingService } from '../modules/licensing/licensing.service';
 import { PluginKeyError, verifyPluginKey } from './plugin-activation-key';
 import { assertPluginCompatible } from './plugin-compat';
 import { PluginDatabase } from './plugin-db.service';
+import {
+  ADDON_ACCOUNT_FIELDS,
+  ChartAccount,
+  missingAccount,
+  resolveAccountByRole,
+} from './plugin-settings-seed';
 import { PluginManifest, PluginManifestError } from './plugin-manifest';
 import { PluginPackageError, readPluginPackage } from './plugin-package';
 import { PluginSignatureError, verifyPluginSignature } from './plugin-signature';
@@ -574,10 +580,76 @@ export class PluginService implements OnModuleInit {
     // exactly as it is: the company's tuning is not the add-on's to overwrite.
     const roles = await this.seedRoles(plugin.manifest, companyId);
 
+    // The accounts the add-on posts to are filled in now, from this company's
+    // own chart, so the settings screen never opens on «غير محدد» and the first
+    // transfer has somewhere to go. A company that already chose its accounts
+    // keeps them: only empty columns are written.
+    const seeded = await this.seedPostingAccounts(id, plugin.nameAr, companyId);
+
     this.logger.log(
-      `Add-on ${id} activated for company ${companyId} by ${actor}; roles created: ${roles.length === 0 ? 'none' : roles.join(', ')}`,
+      `Add-on ${id} activated for company ${companyId} by ${actor}; roles created: ${roles.length === 0 ? 'none' : roles.join(', ')}; posting accounts set: ${seeded.length === 0 ? 'none' : seeded.join(', ')}`,
     );
     return { id, companyId, roles };
+  }
+
+  /**
+   * Fills the add-on's posting accounts from the company's chart of accounts.
+   *
+   * Returns the columns it wrote. A role with no account in this chart is
+   * reported with the account's name and code instead of being left empty: an
+   * add-on that cannot post is worse than one that refuses to switch on.
+   */
+  private async seedPostingAccounts(
+    id: string,
+    nameAr: string,
+    companyId: string,
+  ): Promise<string[]> {
+    const fields = ADDON_ACCOUNT_FIELDS[id];
+    if (!fields) return [];
+    const accounts = (await this.prisma.account.findMany({
+      where: { companyId, isActive: true, deletedAt: null },
+      select: { id: true, code: true, nameAr: true, type: true, isPostable: true },
+    })) as ChartAccount[];
+    if (accounts.length === 0) return [];
+
+    const resolved: Record<string, string> = {};
+    const missing: string[] = [];
+    for (const [column, role] of Object.entries(fields)) {
+      const account = resolveAccountByRole(role, accounts);
+      if (!account) {
+        missing.push(role);
+        continue;
+      }
+      resolved[column] = account.code;
+    }
+    if (missing.length > 0) throw missingAccount(nameAr, missing as never);
+
+    return this.database.withSchema(id, companyId, async (query) => {
+      const existing = await query.rows<Record<string, unknown>>(
+        'SELECT * FROM settings_all WHERE company_id = $1::uuid',
+        [companyId],
+      );
+      const row = existing[0];
+      const columns = Object.keys(resolved).filter(
+        (column) => !row || row[column] === null || row[column] === undefined || row[column] === '',
+      );
+      if (columns.length === 0) return [];
+      if (!row) {
+        const names = Object.keys(resolved);
+        await query.run(
+          `INSERT INTO settings_all (company_id, ${names.join(', ')}) VALUES ($1::uuid, ${names
+            .map((_, index) => `$${index + 2}`)
+            .join(', ')})`,
+          [companyId, ...names.map((column) => resolved[column])],
+        );
+        return names;
+      }
+      await query.run(
+        `UPDATE settings_all SET ${columns.map((column, index) => `${column} = $${index + 2}`).join(', ')} WHERE company_id = $1::uuid`,
+        [companyId, ...columns.map((column) => resolved[column])],
+      );
+      return columns;
+    });
   }
 
   /**
