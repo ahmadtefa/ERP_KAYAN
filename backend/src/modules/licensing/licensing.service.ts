@@ -1197,8 +1197,10 @@ export class LicensingService implements OnModuleInit {
   /**
    * Gives an existing key record back the vendor proof it was created from.
    *
-   * Only a record that is already there for this exact key id, licence, type,
-   * machine and payload text is eligible, and only while it carries no proof.
+   * Only a record that is already there for this exact key id, licence, type
+   * and payload text is eligible, and only while it carries no proof. A record
+   * that carries no machine at all (written before that column was filled) is
+   * bound to the machine its signed payload names, which is this one.
    * Nothing is granted and nothing is spent: no row is written, no term moves
    * and no seat changes. Anything else falls through to the normal refusals, so
    * this cannot be used to replay a key that already granted something.
@@ -1213,15 +1215,41 @@ export class LicensingService implements OnModuleInit {
       keyId: string; licenseId: string; type: string;
       machineId: string | null; payloadJson: string; signedKey: string | null;
     } | null;
-    if (!record) return false;
-    if (record.licenseId !== payload.licenseId) return false;
-    if (record.type !== payload.type) return false;
-    if (record.machineId !== payload.machineId) return false;
-    if (record.payloadJson !== parsed.payloadJson) return false;
-    if (record.signedKey) return false;
+    // One line per refusal, without the key or its payload: a shop that pastes
+    // its key and is refused again needs the server log to say which condition
+    // stopped the recovery, not only the screen's refusal.
+    const refuse = (why: string): boolean => {
+      this.logger.warn(
+        `The stored licence key was not given its proof: ${why}. Nothing changed.`,
+      );
+      return false;
+    };
+    if (!record) return refuse('no key record with this key id on this installation');
+    if (record.licenseId !== payload.licenseId) return refuse('the record names another licence');
+    if (record.type !== payload.type) return refuse('the record names another key type');
+    if (record.machineId !== null && record.machineId !== payload.machineId) {
+      return refuse('the record names another machine');
+    }
+    if (record.payloadJson !== parsed.payloadJson) {
+      return refuse('the recorded payload text differs from the key');
+    }
+    if (record.signedKey) return refuse('the record already carries its proof');
+    // A machine-bound key may only ever be bound to the machine it runs on. A
+    // new row is checked for that further down; this path returns before it, so
+    // the check is repeated here rather than skipped.
+    if (payload.machineId !== this.machineId()) {
+      return refuse('the key was issued for another computer');
+    }
     await this.prisma.licenseKeyRecord.update({
       where: { keyId: record.keyId },
-      data: { signedKey: `${parsed.signedText}.${parsed.signature}` },
+      data: {
+        signedKey: `${parsed.signedText}.${parsed.signature}`,
+        // A record written before the machine was stored beside it carries no
+        // machine, and the proof cannot verify against a null machine. The
+        // signed payload names this machine, and the check above proved it, so
+        // the record is bound to it as the proof is written.
+        ...(record.machineId === null ? { machineId: payload.machineId } : {}),
+      },
     });
     this.logger.log(
       'A stored licence key record was given its vendor proof again; no entitlement changed.',

@@ -52,6 +52,29 @@ describe('a row from before the stored proof can be proven again', () => {
     }
   });
 
+  it('binds a record that carries no machine to the machine its key names', async () => {
+    const h = harness();
+    try {
+      const key = h.key({});
+      await h.service.activate(key);
+      // A record written before the machine was stored beside it: the proof
+      // cannot verify against a null machine, so the recovery has to bind the
+      // record to the machine the signed payload names - this one.
+      stripProof(h);
+      for (const record of h.db.keys) (record as { machineId?: string | null }).machineId = null;
+      expect((await h.service.status({ fresh: true })).state).toBe('INVALID_STATUS');
+
+      const after = await h.service.activate(key);
+      expect(after.state).toBe('ACTIVE');
+      expect(after.blocked).toBe(false);
+      expect(h.db.keys.length).toBe(1);
+      expect((h.db.keys[0] as { machineId?: string | null }).machineId).toBe(after.machineId);
+      expect((h.db.keys[0] as { signedKey?: string | null }).signedKey).toBeTruthy();
+    } finally {
+      h.dispose();
+    }
+  });
+
   it('still refuses a key that was already proven, so nothing is replayed', async () => {
     const h = harness();
     try {
