@@ -155,6 +155,12 @@ export class FakeDb {
       this.keys.push(row);
       return row;
     },
+    update: async ({ where, data }: { where: { keyId: string }; data: Row }) => {
+      const row = this.keys.find((r) => r.keyId === where.keyId);
+      if (!row) throw new Error('licence key record not found');
+      Object.assign(row, data);
+      return row;
+    },
   };
 
   licenseSeatUsage = {

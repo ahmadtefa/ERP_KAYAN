@@ -1037,6 +1037,22 @@ export class LicensingService implements OnModuleInit {
         });
       }
     }
+    // Re-entering the activation key that is already recorded for this licence
+    // and machine is the recovery the licence screen promises to a row that
+    // predates the stored proof ("paste the key again, which stores its
+    // proof"). It has to be handled before the "already holds a licence"
+    // refusal, which otherwise makes that promised recovery impossible: the
+    // row stays unproven and blocked with no way out that does not need a new
+    // key from the supplier. It grants nothing - the record keeps its key id,
+    // licence and machine, and only the signed text it was created from is
+    // written beside it.
+    if (payload.type === 'ACTIVATION' && existing && existing.licenseId === payload.licenseId) {
+      if (await this.storeProofOnExistingRecord(payload, parsed)) {
+        this.assertLicenseIdentity(payload.licenseId);
+        this.lastStatus.clear();
+        return this.status({ fresh: true });
+      }
+    }
     // An already-installed licence takes precedence over a mismatch between
     // this activation key and the protected watermark: activation cannot
     // replace it, regardless of which licence the key names.
@@ -1168,6 +1184,41 @@ export class LicensingService implements OnModuleInit {
     });
     this.logger.log('A verified licence operation was applied.');
     return this.status({ fresh: true });
+  }
+
+  /**
+   * Gives an existing key record back the vendor proof it was created from.
+   *
+   * Only a record that is already there for this exact key id, licence, type,
+   * machine and payload text is eligible, and only while it carries no proof.
+   * Nothing is granted and nothing is spent: no row is written, no term moves
+   * and no seat changes. Anything else falls through to the normal refusals, so
+   * this cannot be used to replay a key that already granted something.
+   */
+  private async storeProofOnExistingRecord(
+    payload: LicensePayload,
+    parsed: ParsedLicenseKey,
+  ): Promise<boolean> {
+    const record = (await this.prisma.licenseKeyRecord.findUnique({
+      where: { keyId: payload.keyId },
+    })) as unknown as {
+      keyId: string; licenseId: string; type: string;
+      machineId: string | null; payloadJson: string; signedKey: string | null;
+    } | null;
+    if (!record) return false;
+    if (record.licenseId !== payload.licenseId) return false;
+    if (record.type !== payload.type) return false;
+    if (record.machineId !== payload.machineId) return false;
+    if (record.payloadJson !== parsed.payloadJson) return false;
+    if (record.signedKey) return false;
+    await this.prisma.licenseKeyRecord.update({
+      where: { keyId: record.keyId },
+      data: { signedKey: `${parsed.signedText}.${parsed.signature}` },
+    });
+    this.logger.log(
+      'A stored licence key record was given its vendor proof again; no entitlement changed.',
+    );
+    return true;
   }
 
   private verify(rawKey: string): ParsedLicenseKey {
