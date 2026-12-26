@@ -663,26 +663,40 @@ export class LicensingService implements OnModuleInit {
       return false;
     }
 
-    const publicKey = loadPublicKey(this.publicKeyPem);
+    // The same trust set that accepted the key when it was applied decides
+    // whether the recorded proof is good. Activation goes through the keyring,
+    // which carries the current AND the next vendor key during a rotation; the
+    // proof used to be checked against the current key alone, so a licence
+    // signed with the other half of the ring activated, stored its proof, and
+    // then read as unproven on every launch - and every update that moved the
+    // pinned key broke a working licence the same way, with no way out that did
+    // not need a new key from the supplier.
+    const proofKeys = [this.publicKeyPem, this.nextPublicKeyPem]
+      .filter((pem): pem is string => !!pem && pem.trim().length > 0)
+      .map((pem) => loadPublicKey(pem));
     const verified: Array<{ type: string; payload: any }> = [];
     for (const record of records) {
       if (!record.signedKey) continue;
-      try {
-        verifyRecordedLicenseProof(
-          {
-            keyId: record.keyId,
-            licenseId: record.licenseId,
-            type: record.type,
-            machineId: record.machineId,
-            payloadJson: record.payloadJson,
-            signedKey: record.signedKey,
-          },
-          publicKey,
-        );
-        verified.push({ type: record.type, payload: JSON.parse(record.payloadJson) });
-      } catch {
-        // One bad record does not condemn the others: a genuine activation may
-        // still sit beside a record somebody rewrote.
+      for (const publicKey of proofKeys) {
+        try {
+          verifyRecordedLicenseProof(
+            {
+              keyId: record.keyId,
+              licenseId: record.licenseId,
+              type: record.type,
+              machineId: record.machineId,
+              payloadJson: record.payloadJson,
+              signedKey: record.signedKey,
+            },
+            publicKey,
+          );
+          verified.push({ type: record.type, payload: JSON.parse(record.payloadJson) });
+          break;
+        } catch {
+          // One key does not condemn the record: the other half of the ring may
+          // be the one that signed it. Only when every key fails is the record
+          // not proof of anything.
+        }
       }
     }
 
@@ -996,9 +1010,6 @@ export class LicensingService implements OnModuleInit {
         code: 'LICENSE_KEY_WRONG_MACHINE',
       });
     }
-    if (existing && !mutableLicenseStatus(existing.status)) {
-      throw invalidLicenseStatus();
-    }
     // Re-entering the activation key that is already recorded for this licence
     // and machine is the recovery the licence screen promises to a row that
     // predates the stored proof ("paste the key again, which stores its
@@ -1016,12 +1027,21 @@ export class LicensingService implements OnModuleInit {
     // safe: it only ever touches a record for this exact key, licence, type,
     // machine and payload text that carries no proof yet, and it grants no
     // term, no seat and no row.
-    if (payload.type === 'ACTIVATION' && existing && existing.licenseId === payload.licenseId) {
-      if (await this.storeProofOnExistingRecord(payload, parsed)) {
+    if (payload.type === 'ACTIVATION' && existing && existing.licenseId === payload.licenseId
+      && existing.status !== 'REVOKED') {
+      // Two shapes of the same problem: the row's key record is there but
+      // carries no proof, or the row was written by a build that stored no
+      // record at all. The same signed key repairs both, and neither grants
+      // anything: the row keeps its term, its seats and its status.
+      if (await this.storeProofOnExistingRecord(payload, parsed)
+        || await this.writeProofForUnprovenRow(payload, parsed, actor)) {
         this.assertLicenseIdentity(payload.licenseId);
         this.lastStatus.clear();
         return this.status({ fresh: true });
       }
+    }
+    if (existing && !mutableLicenseStatus(existing.status)) {
+      throw invalidLicenseStatus();
     }
     const replay = await this.prisma.licenseKeyRecord.findUnique({
       where: { keyId: payload.keyId },
@@ -1253,6 +1273,58 @@ export class LicensingService implements OnModuleInit {
     });
     this.logger.log(
       'A stored licence key record was given its vendor proof again; no entitlement changed.',
+    );
+    return true;
+  }
+
+  /**
+   * Gives the proof to a licence row that has no key record at all.
+   *
+   * A row written by a build that stored no record beside it leaves the
+   * installation blocked with nothing to verify against, and re-entering the
+   * key it was activated with was refused as already used. The key pasted here
+   * is signed by the vendor and names this licence, this type and this
+   * machine, and the row is already the row it names - so the record it should
+   * have had is written now.
+   *
+   * Nothing is granted: no row is created or changed, no term moves, no seat
+   * changes, and nothing is spent. A record for this key id already being
+   * there is not this path's business (the repair above owns it), and a row
+   * that is not this machine's or not this licence's is refused before it.
+   */
+  private async writeProofForUnprovenRow(
+    payload: LicensePayload,
+    parsed: ParsedLicenseKey,
+    actor: LicenseActor,
+  ): Promise<boolean> {
+    const row = await this.licenseRow();
+    if (!row) return false;
+    if (row.licenseId !== payload.licenseId) return false;
+    if (row.machineId !== this.machineId()) return false;
+    if (payload.machineId !== this.machineId()) return false;
+    // Only a row that nothing proves needs this. A working installation is not
+    // given a second activation key's proof: that is still refused as already
+    // licensed, which is what a spent key on a healthy computer should get.
+    if (await this.recordedRowIsProven(row)) return false;
+    const already = await this.prisma.licenseKeyRecord.findUnique({
+      where: { keyId: payload.keyId },
+    });
+    if (already) return false;
+    await this.prisma.licenseKeyRecord.create({
+      data: {
+        keyId: payload.keyId,
+        licenseId: payload.licenseId,
+        type: payload.type,
+        payloadJson: parsed.payloadJson,
+        signedKey: `${parsed.signedText}.${parsed.signature}`,
+        machineId: payload.machineId,
+        appliedBy: actor.userId ?? null,
+        ipAddress: actor.ipAddress ?? null,
+        note: payload.note ?? null,
+      },
+    });
+    this.logger.log(
+      'A licence row written before the stored proof was given the proof of the key it was activated with; no entitlement changed.',
     );
     return true;
   }
