@@ -51,7 +51,7 @@ export class ItemsService {
 
   async findAll(
     companyId: string,
-    query: { q?: string; includeInactive?: boolean; page?: number; pageSize?: number },
+    query: { q?: string; includeInactive?: boolean; page?: number; pageSize?: number; sort?: string; dir?: string },
     /// False for a caller without `inventory.cost.read`: the cost column is
     /// left out of the answer rather than blanked out on screen, so a
     /// hand-written request cannot read what a list was not allowed to show.
@@ -73,18 +73,94 @@ export class ItemsService {
       ];
     }
 
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.item.findMany({
+    // Sorting by the on-hand total cannot be expressed with Prisma's orderBy
+    // (it is a sum over a relation), so that one order asks the database for
+    // the page's ids in the order the shop asked for and reads them back here.
+    const byBalance = query.sort === 'balance';
+    const order: Prisma.SortOrder = query.dir === 'desc' ? 'desc' : 'asc';
+    let items: Array<{ id: string } & Record<string, unknown>>;
+    let total: number;
+    if (byBalance) {
+      const ids = await this.pageIdsByBalance(companyId, query, order, page, pageSize);
+      const found = await this.prisma.item.findMany({
+        where: { ...where, id: { in: ids } },
+        include: { units: { orderBy: [{ factor: 'asc' }, { createdAt: 'asc' }] } },
+      });
+      const byId = new Map(found.map((row) => [row.id, row]));
+      items = ids.map((id) => byId.get(id)).filter((row): row is NonNullable<typeof row> => !!row);
+      total = await this.prisma.item.count({ where });
+    } else {
+      items = await this.prisma.item.findMany({
         where,
         orderBy: { code: 'asc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: { units: { orderBy: [{ factor: 'asc' }, { createdAt: 'asc' }] } },
-      }),
-      this.prisma.item.count({ where }),
-    ]);
+      });
+      total = await this.prisma.item.count({ where });
+    }
 
-    return { items: items.map((i) => this.toResponse(i, mayReadCost)), total, page, pageSize };
+    // The balance column: one grouped read for the page, never a query per
+    // item. It is the same figure the stock-balance report shows for an item -
+    // the sum of its quantities over every warehouse of the company - and an
+    // item with no balance rows is 0, not blank.
+    const pageIds = items.map((row) => row.id);
+    const sums = pageIds.length === 0 ? [] : await this.prisma.$queryRaw<Array<{ itemId: string; qty: Prisma.Decimal | string }>>(Prisma.sql`
+      SELECT "itemId", SUM(quantity) AS qty
+        FROM "stock_balances"
+       WHERE "companyId" = ${companyId}::uuid
+         AND "itemId" = ANY(${pageIds}::uuid[])
+       GROUP BY "itemId"`);
+    const balanceOf = new Map(sums.map((row) => [row.itemId, new Prisma.Decimal(row.qty ?? 0)]));
+
+    return {
+      items: items.map((row) => ({
+        ...this.toResponse(row as never, mayReadCost),
+        stockBalance: (balanceOf.get(row.id) ?? new Prisma.Decimal(0)).toFixed(4),
+      })),
+      total, page, pageSize,
+    };
+  }
+
+  /// The page of item ids ordered by their on-hand total over every warehouse
+  /// of the company. One statement, so a catalogue of thousands costs the same
+  /// as a page of fifty. The filters mirror `findAll`'s `where` exactly, so a
+  /// sorted list holds the same rows as an unsorted one.
+  private async pageIdsByBalance(
+    companyId: string,
+    query: { q?: string; includeInactive?: boolean; page?: number; pageSize?: number },
+    order: Prisma.SortOrder,
+    page: number,
+    pageSize: number,
+  ): Promise<string[]> {
+    const term = (query.q ?? '').trim();
+    const like = `%${term}%`;
+    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT i.id
+        FROM "items" i
+        LEFT JOIN (
+          SELECT b."itemId" AS "itemId", SUM(b.quantity) AS qty
+            FROM "stock_balances" b
+           WHERE b."companyId" = ${companyId}::uuid
+           GROUP BY b."itemId"
+        ) s ON s."itemId" = i.id
+       WHERE i."companyId" = ${companyId}::uuid
+         AND i."deletedAt" IS NULL
+         AND (${query.includeInactive === true}::boolean OR i."isActive" = TRUE)
+         AND (
+           ${term}::text = ''
+           OR i.code ILIKE ${like}::text
+           OR i."nameEn" ILIKE ${like}::text
+           OR i."nameAr" LIKE ${like}::text
+           OR i.barcode LIKE ${like}::text
+           OR EXISTS (
+             SELECT 1 FROM "item_units" u
+              WHERE u."itemId" = i.id AND u.barcode LIKE ${like}::text
+           )
+         )
+       ORDER BY COALESCE(s.qty, 0) ${order === 'desc' ? Prisma.sql`DESC` : Prisma.sql`ASC`}, i.code ASC
+       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`);
+    return rows.map((row) => row.id);
   }
 
   async findOne(companyId: string, id: string, mayReadCost = true) {

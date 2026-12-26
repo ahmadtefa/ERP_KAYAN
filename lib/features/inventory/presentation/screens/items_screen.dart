@@ -1223,6 +1223,18 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                     : text(r, 'nameEn', fallback: text(r, 'nameAr')),
               ),
               ColumnSpec(l10n.unit, value: (r) => text(r, 'unit')),
+              // The balance: the item's on-hand total over EVERY warehouse of
+              // the company, added up by the server in one grouped read for the
+              // page. It is a quantity, so it is drawn like the other quantities
+              // (42.5, not 42.5000), and an item with no stock shows 0 rather
+              // than an empty cell.
+              ColumnSpec(
+                Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'الرصيد'
+                    : 'Balance',
+                numeric: true,
+                value: (r) => formatQuantity(asString(r['stockBalance'])),
+              ),
               if (canSeeSalePrice)
                 ColumnSpec(
                   l10n.salePrice,
