@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -800,6 +802,9 @@ class _StatementSection extends StatelessWidget {
                       ),
                       Text(
                         formatAmount(asString(row['amount'])),
+                        // An amount reads left to right even on an Arabic
+                        // page, or the minus lands on the wrong end of it.
+                        textDirection: ui.TextDirection.ltr,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           // A return carries its minus from the ledger: it reads
                           // as a deduction, not as another sale.
@@ -818,7 +823,11 @@ class _StatementSection extends StatelessWidget {
                   Expanded(
                     child: Text(totalLabel, style: theme.textTheme.titleSmall),
                   ),
-                  Text(formatAmount(total), style: theme.textTheme.titleSmall),
+                  Text(
+                    formatAmount(total),
+                    textDirection: ui.TextDirection.ltr,
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ],
               ),
             ],
@@ -878,6 +887,7 @@ class _StatementBand extends StatelessWidget {
               ),
               child: Text(
                 note!,
+                textDirection: ui.TextDirection.ltr,
                 style: theme.textTheme.labelSmall?.copyWith(color: foreground),
               ),
             ),
@@ -885,6 +895,7 @@ class _StatementBand extends StatelessWidget {
           ],
           Text(
             formatAmount(value),
+            textDirection: ui.TextDirection.ltr,
             style: theme.textTheme.titleMedium?.copyWith(
               color: foreground,
               fontWeight: FontWeight.w700,

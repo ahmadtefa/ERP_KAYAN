@@ -351,20 +351,6 @@ export class ReportTablesService {
       { label: ar ? 'صافي الربح' : 'Net profit', totals: t.netProfit, __style: 'total' },
     ];
 
-    const classification = data.classification;
-    const group = classification?.group ?? null;
-    const basisNote = ar
-      ? classification?.basis === 'chart-group' && group
-        ? `تكلفة المبيعات هي كل حساب تحت مجموعة «${group.nameAr}» (${group.code}) في دليل الحسابات، ومعها حساب تكلفة البضاعة المباعة الذي تُرحَّل عليه فواتير البيع. لنقل حساب من تكلفة المبيعات إلى المصروفات التشغيلية (أو العكس) غيّر مكانه في دليل الحسابات - لا يحتاج الأمر أي تعديل في البرنامج.`
-        : classification?.basis === 'mapped-accounts'
-          ? 'لا توجد في دليل الحسابات مجموعة لتكلفة المبيعات، فاعتُبر حساب تكلفة البضاعة المباعة وفروق المخزون فقط تكلفة مبيعات، والباقي مصروفات تشغيلية. لتصنيف حسابات أخرى معها، ضعها تحت مجموعة «تكلفة المبيعات» في دليل الحسابات.'
-          : 'لم يُعثر على حساب تكلفة مبيعات في دليل الحسابات، فظهرت كل المصروفات كمصروفات تشغيلية. عيّن حساب تكلفة البضاعة المباعة في دليل الحسابات ليظهر الربح الإجمالي.'
-      : classification?.basis === 'chart-group' && group
-        ? `Cost of sales is every account under the "${group.nameEn}" group (${group.code}) of the chart of accounts, together with the account sales invoices post their cost to. Move an account in or out of that group to reclassify it - no code change.`
-        : classification?.basis === 'mapped-accounts'
-          ? 'The chart has no cost of sales group, so only the cost of goods sold and inventory difference accounts count as cost of sales; every other expense is an operating expense. Put further accounts under a "Cost of sales" group in the chart to classify them with it.'
-          : 'No cost of sales account was found in the chart, so every expense is shown as an operating expense. Map the cost of goods sold account in the chart to see a gross profit.';
-
     return this.table({
       slug: 'profit-and-loss',
       titleEn: 'Income statement',
@@ -380,13 +366,11 @@ export class ReportTablesService {
       ],
       rows,
       totals: [],
-      notes: [
-        { en: basisNote, ar: basisNote },
-        {
-          en: 'Every figure comes from the posted journal, and reversals are included. The net profit is the same figure the dashboard shows for this period.',
-          ar: 'كل رقم جاي من القيود المُرحَّلة، والقيود المعكوسة داخلة في الحساب. وصافي الربح هو نفس رقم لوحة المعلومات لنفس الفترة.',
-        },
-      ],
+      // No notes on the paper. Where the cost of sales split came from, and
+      // that the figures are the ledger's, belong on the screen: a statement
+      // printed for a customer or an auditor carries the numbers, not the
+      // program's own commentary.
+      notes: [],
     });
   }
 
