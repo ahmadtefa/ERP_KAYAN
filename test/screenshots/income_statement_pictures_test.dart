@@ -37,15 +37,6 @@ class _Api extends ApiClient {
       const <Map<String, dynamic>>[];
 }
 
-Map<String, dynamic> _row(String code, String nameAr, String nameEn, String amount) => {
-      'accountId': 'account-$code',
-      'code': code,
-      'nameAr': nameAr,
-      'nameEn': nameEn,
-      'type': amount.startsWith('-') ? 'revenue' : 'expense',
-      'amount': amount,
-    };
-
 const _statement = <String, dynamic>{
   'from': '2026-01-01',
   'to': '2026-12-31',
