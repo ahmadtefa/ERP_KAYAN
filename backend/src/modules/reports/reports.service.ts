@@ -3,6 +3,7 @@ import { AccountType, JournalStatus, Prisma } from '@prisma/client';
 import { companyToday, dayInZone } from '../../common/time/company-today';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { buildTrialBalanceGroups } from './trial-balance-groups';
+import { resolveCostOfSalesAccounts } from './cost-of-sales';
 
 const MONEY_SCALE = 4;
 
@@ -254,7 +255,14 @@ export class ReportsService {
     };
   }
 
-  /** Profit and loss for the period. Revenue less expenses. */
+  /**
+   * The income statement for the period.
+   *
+   * Revenue less the cost of the goods sold gives the gross profit; less the
+   * running expenses gives the net profit. The split between the two kinds of
+   * expense is read from the company's chart of accounts - see
+   * `cost-of-sales.ts` - never guessed from account names.
+   */
   async profitAndLoss(
     companyId: string,
     query: { from?: string; to?: string; branchId?: string },
@@ -268,17 +276,34 @@ export class ReportsService {
       .filter((r) => r.type === AccountType.REVENUE.toLowerCase())
       .map((r) => ({
         ...r,
+        // A revenue account debited more than credited is a return: it keeps
+        // its negative amount so the statement reads as the ledger does.
         amount: new Prisma.Decimal(r.credit).minus(r.debit).toFixed(MONEY_SCALE),
       }));
-    const expenses = rows
+    const expenseRows = rows
       .filter((r) => r.type === AccountType.EXPENSE.toLowerCase())
       .map((r) => ({
         ...r,
         amount: new Prisma.Decimal(r.debit).minus(r.credit).toFixed(MONEY_SCALE),
       }));
 
-    const totalRevenue = revenue.reduce((s, r) => s.plus(r.amount), new Prisma.Decimal(0));
-    const totalExpenses = expenses.reduce((s, r) => s.plus(r.amount), new Prisma.Decimal(0));
+    const classification = await resolveCostOfSalesAccounts(
+      this.prisma as unknown as Parameters<typeof resolveCostOfSalesAccounts>[0],
+      companyId,
+    );
+    const costOfSales = expenseRows.filter((r) => classification.accountIds.has(r.accountId));
+    const operatingExpenses = expenseRows.filter((r) => !classification.accountIds.has(r.accountId));
+    // Every expense, however it is classified: the net profit is the same
+    // number the dashboard and the trial balance already show for the period.
+    const expenses = expenseRows;
+
+    const sumOf = (list: Array<{ amount: string }>) =>
+      list.reduce((s, r) => s.plus(r.amount), new Prisma.Decimal(0));
+    const totalRevenue = sumOf(revenue);
+    const totalCostOfSales = sumOf(costOfSales);
+    const totalOperatingExpenses = sumOf(operatingExpenses);
+    const totalExpenses = totalCostOfSales.plus(totalOperatingExpenses);
+    const grossProfit = totalRevenue.minus(totalCostOfSales);
     const netProfit = totalRevenue.minus(totalExpenses);
     const prior = await this.priorPeriodReturns(companyId, tb.from, tb.to, query.branchId);
 
@@ -286,7 +311,16 @@ export class ReportsService {
       from: tb.from,
       to: tb.to,
       revenue,
+      costOfSales,
+      operatingExpenses,
       expenses,
+      /// How the two kinds of expense were told apart, so the screen can say
+      /// where the split came from and what to move in the chart to change it.
+      classification: {
+        basis: classification.basis,
+        group: classification.group,
+        codes: classification.codes,
+      },
       /// A return against a sale from an earlier period is not this period's
       /// trade: its revenue and its cost both belong to the period that sold
       /// the goods. It stays in the ledger figures below - the ledger is what
@@ -300,6 +334,9 @@ export class ReportsService {
       },
       totals: {
         revenue: totalRevenue.toFixed(MONEY_SCALE),
+        costOfSales: totalCostOfSales.toFixed(MONEY_SCALE),
+        grossProfit: grossProfit.toFixed(MONEY_SCALE),
+        operatingExpenses: totalOperatingExpenses.toFixed(MONEY_SCALE),
         expenses: totalExpenses.toFixed(MONEY_SCALE),
         netProfit: netProfit.toFixed(MONEY_SCALE),
         // The same profit with those returns taken out: what this period's own

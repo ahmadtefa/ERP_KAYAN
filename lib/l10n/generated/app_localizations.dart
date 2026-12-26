@@ -1256,7 +1256,7 @@ abstract class AppLocalizations {
   /// No description provided for @profitAndLoss.
   ///
   /// In en, this message translates to:
-  /// **'Profit and loss'**
+  /// **'Income statement'**
   String get profitAndLoss;
 
   /// No description provided for @customerBalances.
@@ -5716,6 +5716,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{skipped} items were left alone (rounding would not have moved them). Every change is in the audit trail under that batch number.'**
   String bulkRepriceDoneNote(int skipped);
+
+  /// No description provided for @costOfSales.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost of sales'**
+  String get costOfSales;
+
+  /// No description provided for @totalRevenue.
+  ///
+  /// In en, this message translates to:
+  /// **'Total revenue'**
+  String get totalRevenue;
+
+  /// No description provided for @totalCostOfSales.
+  ///
+  /// In en, this message translates to:
+  /// **'Total cost of sales'**
+  String get totalCostOfSales;
+
+  /// No description provided for @operatingExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Operating expenses'**
+  String get operatingExpenses;
+
+  /// No description provided for @totalOperatingExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Total operating expenses'**
+  String get totalOperatingExpenses;
+
+  /// No description provided for @classificationFromChart.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost of sales comes from the chart of accounts: every account under the group'**
+  String get classificationFromChart;
+
+  /// No description provided for @classificationMappedAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'The chart has no cost of sales group, so only the cost of goods sold and inventory difference accounts are cost of sales. Put any other account under a \"Cost of sales\" group to show it here.'**
+  String get classificationMappedAccounts;
+
+  /// No description provided for @classificationNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No cost of sales account was found in the chart, so every expense shows as operating. Map the cost of goods sold account to see a gross profit.'**
+  String get classificationNone;
 }
 
 class _AppLocalizationsDelegate

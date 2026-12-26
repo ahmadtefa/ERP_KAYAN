@@ -5,6 +5,7 @@ import { CashVoucherKind, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { roleCodeSql } from '../accounting/account-map.service';
+import { resolveCostOfSalesAccounts } from '../reports/cost-of-sales';
 import {
   dashboardSectionsFor,
   filterDashboardMonthlyPayload,
@@ -103,12 +104,23 @@ export class DashboardService {
     // earnings. The income statement excludes it so a period keeps the result
     // it earned; the dashboard must read the same way or the two screens
     // disagree for every period a close touches.
+    // The cost of the goods sold is the movement on the same accounts the
+    // income statement groups as cost of sales - the classification lives in
+    // one place, so the card and the statement cannot disagree about it.
+    const costOfSalesAccounts = (await resolveCostOfSalesAccounts(
+      this.prisma as never,
+      companyId,
+    )).codes;
+    const costOfSalesFilter = costOfSalesAccounts.length
+      ? Prisma.sql`a.code = ANY(${costOfSalesAccounts}::text[])`
+      : Prisma.sql`a.code = ${roleCodeSql('costOfGoodsSold', companyId)}`;
+
     const q0 = Promise.resolve(this.prisma.$queryRaw<
       Array<{ revenue: Prisma.Decimal; expenses: Prisma.Decimal; costOfSales: Prisma.Decimal }>
     >(Prisma.sql`
       SELECT COALESCE(SUM(CASE WHEN a.type = 'REVENUE' THEN l.credit - l.debit ELSE 0 END), 0) AS revenue,
              COALESCE(SUM(CASE WHEN a.type = 'EXPENSE' THEN l.debit - l.credit ELSE 0 END), 0) AS expenses,
-             COALESCE(SUM(CASE WHEN a.code = ${roleCodeSql('costOfGoodsSold', companyId)}
+             COALESCE(SUM(CASE WHEN ${costOfSalesFilter}
                                THEN l.debit - l.credit ELSE 0 END), 0) AS "costOfSales"
         FROM journal_lines l
         JOIN journal_entries e ON e.id = l."journalEntryId"

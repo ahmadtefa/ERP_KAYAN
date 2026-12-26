@@ -10,7 +10,7 @@ import { OperationsReportsService } from '../reports/operations-reports.service'
 import { ReportsService } from '../reports/reports.service';
 import { StagnantInventoryService } from '../reports/stagnant-inventory.service';
 import { PeriodQueryDto } from '../reports/dto/report-query.dto';
-import { ReportTable, TableMeta, TableTotal } from './report-table';
+import { ReportRow, ReportTable, TableMeta, TableTotal } from './report-table';
 
 /// The reports the exporter knows how to turn into a file.
 export type ExportableReport =
@@ -306,46 +306,85 @@ export class ReportTablesService {
     lang: 'ar' | 'en',
   ) {
     const data = await this.reports.profitAndLoss(companyId, query);
-    const revenueLabel = lang === 'ar' ? 'إيراد' : 'Revenue';
-    const expenseLabel = lang === 'ar' ? 'مصروف' : 'Expense';
-    const rows = [
-      ...data.revenue.map((r: Record<string, string>) => ({
-        ...r,
-        group: revenueLabel,
-      })),
-      ...data.expenses.map((r: Record<string, string>) => ({
-        ...r,
-        group: expenseLabel,
-      })),
+    const ar = lang === 'ar';
+    type Row = {
+      code?: string;
+      label: string;
+      totals?: string;
+      amount?: string;
+      __style?: 'section' | 'subtotal' | 'total';
+    };
+    const accountRow = (row: Record<string, string>): Row => ({
+      code: row.code,
+      label: ar ? row.nameAr : row.nameEn,
+      amount: row.amount,
+    });
+    const section = (labelAr: string, labelEn: string): Row => ({
+      label: ar ? labelAr : labelEn,
+      __style: 'section',
+    });
+    const subtotal = (labelAr: string, labelEn: string, value: string): Row => ({
+      label: ar ? labelAr : labelEn,
+      totals: value,
+      __style: 'subtotal',
+    });
+
+    const revenue = (data.revenue ?? []) as Array<Record<string, string>>;
+    const costOfSales = (data.costOfSales ?? []) as Array<Record<string, string>>;
+    const operatingExpenses = (data.operatingExpenses ?? []) as Array<Record<string, string>>;
+    const t = data.totals;
+
+    // The same order the statement is read in, section by section: what was
+    // sold, what it cost, what that earned, what running the business took, and
+    // what is left. The account code is in the file and off the printed page.
+    const rows: Row[] = [
+      section('الإيرادات', 'Revenue'),
+      ...revenue.map(accountRow),
+      subtotal('مجموع الإيرادات', 'Total revenue', t.revenue),
+      section('تكلفة المبيعات', 'Cost of sales'),
+      ...costOfSales.map(accountRow),
+      subtotal('إجمالي تكلفة المبيعات', 'Total cost of sales', t.costOfSales),
+      subtotal('الربح الإجمالي', 'Gross profit', t.grossProfit),
+      section('المصروفات التشغيلية', 'Operating expenses'),
+      ...operatingExpenses.map(accountRow),
+      subtotal('إجمالي المصروفات التشغيلية', 'Total operating expenses', t.operatingExpenses),
+      { label: ar ? 'صافي الربح' : 'Net profit', totals: t.netProfit, __style: 'total' },
     ];
+
+    const classification = data.classification;
+    const group = classification?.group ?? null;
+    const basisNote = ar
+      ? classification?.basis === 'chart-group' && group
+        ? `تكلفة المبيعات هي كل حساب تحت مجموعة «${group.nameAr}» (${group.code}) في دليل الحسابات، ومعها حساب تكلفة البضاعة المباعة الذي تُرحَّل عليه فواتير البيع. لنقل حساب من تكلفة المبيعات إلى المصروفات التشغيلية (أو العكس) غيّر مكانه في دليل الحسابات - لا يحتاج الأمر أي تعديل في البرنامج.`
+        : classification?.basis === 'mapped-accounts'
+          ? 'لا توجد في دليل الحسابات مجموعة لتكلفة المبيعات، فاعتُبر حساب تكلفة البضاعة المباعة وفروق المخزون فقط تكلفة مبيعات، والباقي مصروفات تشغيلية. لتصنيف حسابات أخرى معها، ضعها تحت مجموعة «تكلفة المبيعات» في دليل الحسابات.'
+          : 'لم يُعثر على حساب تكلفة مبيعات في دليل الحسابات، فظهرت كل المصروفات كمصروفات تشغيلية. عيّن حساب تكلفة البضاعة المباعة في دليل الحسابات ليظهر الربح الإجمالي.'
+      : classification?.basis === 'chart-group' && group
+        ? `Cost of sales is every account under the "${group.nameEn}" group (${group.code}) of the chart of accounts, together with the account sales invoices post their cost to. Move an account in or out of that group to reclassify it - no code change.`
+        : classification?.basis === 'mapped-accounts'
+          ? 'The chart has no cost of sales group, so only the cost of goods sold and inventory difference accounts count as cost of sales; every other expense is an operating expense. Put further accounts under a "Cost of sales" group in the chart to classify them with it.'
+          : 'No cost of sales account was found in the chart, so every expense is shown as an operating expense. Map the cost of goods sold account in the chart to see a gross profit.';
 
     return this.table({
       slug: 'profit-and-loss',
-      titleEn: 'Profit and loss',
-      titleAr: 'الأرباح والخسائر',
+      titleEn: 'Income statement',
+      titleAr: 'قائمة الدخل',
       meta: this.periodMeta(data.from, data.to),
       columns: [
-        { key: 'code', labelEn: 'Code', labelAr: 'الكود', width: 12 },
-        { key: 'nameEn', labelEn: 'Account', labelAr: 'الحساب', width: 34 },
-        { key: 'nameAr', labelEn: 'Account (Arabic)', labelAr: 'الحساب بالعربية', width: 34 },
-        {
-          key: 'group',
-          labelEn: 'Kind',
-          labelAr: 'النوع',
-          width: 14,
-        },
+        // The code is the accountant's handle on the line; a printed statement
+        // is read by name, so it stays in the file and off the paper.
+        { key: 'code', labelEn: 'Code', labelAr: 'الكود', width: 12, printHidden: true },
+        { key: 'label', labelEn: 'Statement line', labelAr: 'البيان', width: 52 },
+        { key: 'totals', labelEn: 'Totals', labelAr: 'الإجماليات', numeric: true, width: 18 },
         { key: 'amount', labelEn: 'Amount', labelAr: 'المبلغ', numeric: true, width: 18 },
       ],
       rows,
-      totals: [
-        { labelEn: 'Revenue', labelAr: 'الإيرادات', value: data.totals.revenue },
-        { labelEn: 'Expenses', labelAr: 'المصروفات', value: data.totals.expenses },
-        { labelEn: 'Net profit', labelAr: 'صافي الربح', value: data.totals.netProfit },
-      ],
+      totals: [],
       notes: [
+        { en: basisNote, ar: basisNote },
         {
-          en: 'Cost of goods sold is the weighted average cost frozen on each invoice line at posting time.',
-          ar: 'تكلفة المبيعات هي المتوسط المرجّح المجمّد على كل بند وقت الترحيل.',
+          en: 'Every figure comes from the posted journal, and reversals are included. The net profit is the same figure the dashboard shows for this period.',
+          ar: 'كل رقم جاي من القيود المُرحَّلة، والقيود المعكوسة داخلة في الحساب. وصافي الربح هو نفس رقم لوحة المعلومات لنفس الفترة.',
         },
       ],
     });
@@ -1172,7 +1211,7 @@ export class ReportTablesService {
     titleAr: string;
     meta: TableMeta[];
     columns: ReportTable['columns'];
-    rows: Array<Record<string, unknown>>;
+    rows: ReportRow[];
     totals: TableTotal[];
     notes: ReportTable['notes'];
   }): ReportTable {
@@ -1186,6 +1225,9 @@ export class ReportTablesService {
           const value = row[column.key];
           clean[column.key] = value === undefined || value === null ? '' : value;
         }
+        // The row's weight travels with it: the writers print a section
+        // heading and a subtotal differently from an account line.
+        if (row.__style) clean.__style = row.__style;
         return clean;
       }),
     };

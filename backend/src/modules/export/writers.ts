@@ -101,7 +101,7 @@ export async function toXlsx(
 
   // Rows
   for (const row of table.rows) {
-    sheet.addRow(
+    const line = sheet.addRow(
       table.columns.map((column) => {
         const raw = row[column.key];
 
@@ -122,6 +122,16 @@ export async function toXlsx(
         return textOf(raw);
       }),
     );
+    // A section heading, a subtotal and the bottom line read heavier than an
+    // account line in the sheet too, the way they do on paper.
+    if (row.__style) {
+      line.font = { bold: row.__style !== 'subtotal' };
+      if (row.__style !== 'subtotal') {
+        line.eachCell((cell) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF3F9' } };
+        });
+      }
+    }
   }
 
   // Totals
@@ -368,7 +378,11 @@ export function toPrintHtml(
       ? `data:${options.logo.mime};base64,${options.logo.data.toString('base64')}`
       : null;
 
-  const head = table.columns
+  // A column marked printHidden (an account code, say) is in the file and off
+  // the paper: the printed statement is read by name.
+  const printed = table.columns.filter((column) => !column.printHidden);
+
+  const head = printed
     .map(
       (column) =>
         `<th class="${column.numeric ? 'num' : ''}">${
@@ -378,25 +392,40 @@ export function toPrintHtml(
     .join('');
 
   const body = table.rows
-    .map(
-      (row) =>
-        '<tr>' +
-        table.columns
+    .map((row) => {
+      // A section heading spans the sheet, the way a paper statement rules off
+      // "Revenue" before the accounts under it.
+      if (row.__style === 'section') {
+        const label = printed
+          .filter((column) => !column.numeric)
+          .map((column) => textOf(row[column.key]))
+          .filter((text) => text.length > 0)
+          .join(' — ');
+        return `<tr class="section"><td colspan="${Math.max(printed.length, 1)}">${escapeHtml(label)}</td></tr>`;
+      }
+      const weight = row.__style === 'subtotal' ? ' class="subtotal"' : row.__style === 'total' ? ' class="total"' : '';
+      return (
+        `<tr${weight}>` +
+        printed
           .map((column) => {
             const raw = textOf(row[column.key]);
             const value = escapeHtml(column.numeric && !isCounterColumn(column) ? printNumber(raw) : raw);
-            return `<td class="${column.numeric ? 'num' : ''}"${column.numeric ? ' dir="ltr"' : ''}>${value || '—'}</td>`;
+            // An empty amount stays empty: a dash in a money column reads as
+            // "nothing here", which is not the same as "no figure".
+            const blank = column.numeric ? '' : '—';
+            return `<td class="${column.numeric ? 'num' : ''}"${column.numeric ? ' dir="ltr"' : ''}>${value || blank}</td>`;
           })
           .join('') +
-        '</tr>',
-    )
+        '</tr>'
+      );
+    })
     .join('');
 
   const totals = table.totals
     .map((total) => {
-      const at = total.column ? table.columns.findIndex((c) => c.key === total.column) : -1;
-      const index = at > 0 ? at : table.columns.length - 1;
-      const rest = table.columns.length - 1 - index;
+      const at = total.column ? printed.findIndex((c) => c.key === total.column) : -1;
+      const index = at > 0 ? at : printed.length - 1;
+      const rest = printed.length - 1 - index;
       const label = rtl ? total.labelAr : total.labelEn;
       return `<tr><th colspan="${Math.max(index, 1)}">${label}</th><td class="num" dir="ltr">${escapeHtml(printNumber(total.value))}</td>${rest > 0 ? `<td colspan="${rest}"></td>` : ''}</tr>`;
     })
@@ -487,6 +516,9 @@ export function toPrintHtml(
   th, td { border: 1px solid #d5d9e0; padding: 6px 8px; text-align: start; }
   thead th { background: #e8eef7; font-weight: 600; }
   tbody tr:nth-child(even) { background: #fafbfd; }
+  tbody tr.section td { background: #e9eef6; font-weight: 700; }
+  tbody tr.subtotal td { font-weight: 600; }
+  tbody tr.total td { background: #e3eaf5; font-weight: 700; }
   .num { text-align: ${rtl ? 'left' : 'right'}; font-variant-numeric: tabular-nums; white-space: nowrap; unicode-bidi: isolate; }
   tfoot th, tfoot td { background: #f0f3f8; font-weight: 700; }
   .section-title { font-size: 15px; margin: 20px 0 6px; }
@@ -535,7 +567,7 @@ export function toPrintHtml(
     <div class="meta">${meta}</div>
     <table>
       <thead><tr>${head}</tr></thead>
-      <tbody>${body || `<tr><td colspan="${table.columns.length}">${
+      <tbody>${body || `<tr><td colspan="${Math.max(printed.length, 1)}">${
         rtl ? 'لا توجد بيانات' : 'No data'
       }</td></tr>`}</tbody>
       ${totals ? `<tfoot>${totals}</tfoot>` : ''}

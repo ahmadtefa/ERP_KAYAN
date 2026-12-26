@@ -17,6 +17,10 @@ export interface TableColumn {
   /// A date. Written in the reader's format, and as a real date in Excel so it
   /// can be sorted and filtered rather than treated as text.
   date?: boolean;
+  /// Kept in the spreadsheet and on screen, left off the printed page: an
+  /// account code helps whoever reads the data and only crowds the paper a
+  /// manager signs.
+  printHidden?: boolean;
 }
 
 export interface TableTotal {
@@ -35,6 +39,11 @@ export interface TableMeta {
   labelAr: string;
   value: string;
 }
+
+/// How a row reads: a section heading, a subtotal, the bottom line.
+export type ReportRowStyle = 'section' | 'subtotal' | 'total';
+
+export type ReportRow = Record<string, unknown> & { __style?: ReportRowStyle };
 
 /// A second block on the same sheet: its own heading, its own columns, its
 /// own rows. Used where a document has a part that is not a difference - a
@@ -55,7 +64,9 @@ export interface ReportTable {
   columns: TableColumn[];
   /// Anything the report returned. The writer turns each value into text,
   /// and a null or missing value becomes an empty cell rather than "null".
-  rows: Array<Record<string, unknown>>;
+  /// A row may carry `__style` to say it is a section heading, a subtotal or
+  /// the bottom line; the writers give those weight and print nothing else.
+  rows: ReportRow[];
   totals: TableTotal[];
   notes: Array<{ en: string; ar: string }>;
   /// Optional extra blocks printed under the main table. Absent means none.

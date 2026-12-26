@@ -193,7 +193,7 @@
   "partyRequired": "A customer is required",
   "supplierRequired": "A supplier is required",
   "trialBalance": "Trial balance",
-  "profitAndLoss": "Profit and loss",
+  "profitAndLoss": "Income statement",
   "customerBalances": "Customer balances",
   "supplierBalances": "Supplier balances",
   "accountLedger": "Account ledger",
@@ -1004,5 +1004,13 @@
         "type": "int"
       }
     }
-  }
+  },
+  "costOfSales": "Cost of sales",
+  "totalRevenue": "Total revenue",
+  "totalCostOfSales": "Total cost of sales",
+  "operatingExpenses": "Operating expenses",
+  "totalOperatingExpenses": "Total operating expenses",
+  "classificationFromChart": "Cost of sales comes from the chart of accounts: every account under the group",
+  "classificationMappedAccounts": "The chart has no cost of sales group, so only the cost of goods sold and inventory difference accounts are cost of sales. Put any other account under a \"Cost of sales\" group to show it here.",
+  "classificationNone": "No cost of sales account was found in the chart, so every expense shows as operating. Map the cost of goods sold account to see a gross profit."
 }

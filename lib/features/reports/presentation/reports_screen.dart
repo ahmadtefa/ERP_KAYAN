@@ -332,7 +332,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                   _openOriginalTab(7);
                 },
               ),
-              1 => const _ProfitAndLossTab(),
+              1 => const _IncomeStatementTab(),
               2 => const _BalanceSheetTab(),
               3 => const _CashFlowTab(),
               4 => const _EquityChangesTab(),
@@ -597,12 +597,20 @@ class _TotalsBar extends StatelessWidget {
   }
 }
 
-class _ProfitAndLossTab extends ConsumerWidget {
-  const _ProfitAndLossTab();
+/// The income statement: what the period sold, what those sales cost, what
+/// that earned, and what running the business took out of it.
+///
+/// The split between the cost of the sales and the running expenses is read
+/// from the chart of accounts, and the statement says which section it read:
+/// an account filed under «تكلفة المبيعات» belongs to the cost of sales here
+/// without a line of code changing.
+class _IncomeStatementTab extends ConsumerWidget {
+  const _IncomeStatementTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final period = ref.watch(periodProvider);
     final async = ref.watch(
       reportProvider(
@@ -617,14 +625,16 @@ class _ProfitAndLossTab extends ConsumerWidget {
         final totals = data['totals'] is Map
             ? Map<String, dynamic>.from(data['totals'] as Map)
             : <String, dynamic>{};
-        final revenue = listOf(data['revenue']);
-        final expenses = listOf(data['expenses']);
+        final classification = data['classification'] is Map
+            ? Map<String, dynamic>.from(data['classification'] as Map)
+            : <String, dynamic>{};
         // Returns against an earlier period's sales, and the profit without them.
         final prior = data['priorPeriodReturns'] is Map
             ? Map<String, dynamic>.from(data['priorPeriodReturns'] as Map)
             : <String, dynamic>{};
         final priorCount = int.tryParse('${prior['count'] ?? 0}') ?? 0;
         final priorProfit = asString(prior['profit']) ?? '0';
+        final netProfit = asString(totals['netProfit']) ?? '0';
 
         return SingleChildScrollView(
           child: Padding(
@@ -632,70 +642,95 @@ class _ProfitAndLossTab extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _SheetSection(
+                _StatementSection(
                   title: l10n.revenue,
-                  rows: revenue,
+                  rows: listOf(data['revenue']),
+                  totalLabel: l10n.totalRevenue,
                   total: asString(totals['revenue']),
+                  arabic: arabic,
                 ),
-                const SizedBox(height: 16),
-                _SheetSection(
-                  title: l10n.expenses,
-                  rows: expenses,
-                  total: asString(totals['expenses']),
+                const SizedBox(height: 12),
+                _StatementSection(
+                  title: l10n.costOfSales,
+                  rows: listOf(data['costOfSales']),
+                  totalLabel: l10n.totalCostOfSales,
+                  total: asString(totals['costOfSales']),
+                  arabic: arabic,
                 ),
-                const Divider(height: 32),
-                Row(
-                  children: [
-                    Text(
-                      l10n.netProfit,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const Spacer(),
-                    Text(
-                      formatAmount(asString(totals['netProfit'])),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ],
+                const SizedBox(height: 12),
+                _StatementBand(
+                  label: l10n.grossProfit,
+                  value: asString(totals['grossProfit']) ?? '0',
+                  tone: _BandTone.soft,
+                ),
+                const SizedBox(height: 12),
+                _StatementSection(
+                  title: l10n.operatingExpenses,
+                  rows: listOf(data['operatingExpenses']),
+                  totalLabel: l10n.totalOperatingExpenses,
+                  total: asString(totals['operatingExpenses']),
+                  arabic: arabic,
+                ),
+                const SizedBox(height: 12),
+                _StatementBand(
+                  label: l10n.netProfit,
+                  value: netProfit,
+                  tone: _BandTone.strong,
+                  note: _marginOf(totals),
                 ),
                 // A return against a sale from an earlier period is not this
                 // period's trade. The ledger figure above still holds it; this
-                // line says what the period earned without it.
+                // says what the period earned without it.
                 if (priorCount > 0) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.priorPeriodReturns,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  l10n.priorPeriodReturns,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ),
+                              Text(
+                                formatAmount(
+                                  priorProfit.startsWith('-')
+                                      ? priorProfit.substring(1)
+                                      : '-$priorProfit',
+                                ),
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  l10n.periodNetProfit,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                              ),
+                              Text(
+                                formatAmount(
+                                  asString(totals['periodNetProfit']),
+                                ),
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      Text(
-                        formatAmount(
-                          priorProfit.startsWith('-')
-                              ? priorProfit.substring(1)
-                              : '-$priorProfit',
-                        ),
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.periodNetProfit,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                      Text(
-                        formatAmount(asString(totals['periodNetProfit'])),
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ],
+                    ),
                   ),
                 ],
+                const SizedBox(height: 12),
+                _ClassificationNote(classification: classification),
               ],
             ),
           ),
@@ -703,14 +738,34 @@ class _ProfitAndLossTab extends ConsumerWidget {
       },
     );
   }
+
+  /// The net profit as a share of what was sold, for the band's small badge.
+  ///
+  /// A ratio, never an amount: the figures themselves stay the strings the
+  /// server sent and are never turned into a binary float.
+  static String? _marginOf(Json totals) {
+    final revenue = double.tryParse(asString(totals['revenue']) ?? '');
+    final profit = double.tryParse(asString(totals['netProfit']) ?? '');
+    if (revenue == null || profit == null || revenue == 0) return null;
+    return '${(profit / revenue * 100).toStringAsFixed(1)}%';
+  }
 }
 
-class _SheetSection extends StatelessWidget {
-  const _SheetSection({required this.title, required this.rows, this.total});
+/// One block of the statement: a heading, its accounts, and the section total.
+class _StatementSection extends StatelessWidget {
+  const _StatementSection({
+    required this.title,
+    required this.rows,
+    required this.totalLabel,
+    required this.total,
+    required this.arabic,
+  });
 
   final String title;
   final List<Json> rows;
+  final String totalLabel;
   final String? total;
+  final bool arabic;
 
   @override
   Widget build(BuildContext context) {
@@ -724,23 +779,45 @@ class _SheetSection extends StatelessWidget {
             Text(title, style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             if (rows.isEmpty)
-              Text(context.l10n.noData, style: theme.textTheme.bodySmall),
-            for (final row in rows)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    SizedBox(width: 70, child: Text(text(row, 'code'))),
-                    Expanded(child: Text(localizedRecordName(row, arabic: Localizations.localeOf(context).languageCode == 'ar'))),
-                    Text(formatAmount(asString(row['amount']))),
-                  ],
+              Text(context.l10n.noData, style: theme.textTheme.bodySmall)
+            else
+              for (final row in rows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 70,
+                        child: Text(
+                          text(row, 'code'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(localizedRecordName(row, arabic: arabic)),
+                      ),
+                      Text(
+                        formatAmount(asString(row['amount'])),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          // A return carries its minus from the ledger: it reads
+                          // as a deduction, not as another sale.
+                          color: (asString(row['amount']) ?? '').startsWith('-')
+                              ? theme.colorScheme.error
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             if (total != null) ...[
-              const Divider(),
+              const Divider(height: 20),
               Row(
                 children: [
-                  const Spacer(),
+                  Expanded(
+                    child: Text(totalLabel, style: theme.textTheme.titleSmall),
+                  ),
                   Text(formatAmount(total), style: theme.textTheme.titleSmall),
                 ],
               ),
@@ -748,6 +825,123 @@ class _SheetSection extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+enum _BandTone { soft, strong }
+
+/// A line the statement turns on - the gross profit, and the net profit it
+/// ends with - set apart from the account lists around it.
+class _StatementBand extends StatelessWidget {
+  const _StatementBand({
+    required this.label,
+    required this.value,
+    required this.tone,
+    this.note,
+  });
+
+  final String label;
+  final String value;
+  final _BandTone tone;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final strong = tone == _BandTone.strong;
+    final foreground = strong ? AppColors.onNavy : theme.colorScheme.onSurface;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: strong ? AppColors.navy : AppColors.primarySoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: strong ? AppColors.navy : AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (note != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: strong ? AppColors.navySoft : AppColors.surface,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                note!,
+                style: theme.textTheme.labelSmall?.copyWith(color: foreground),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Text(
+            formatAmount(value),
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Where the cost of sales split came from.
+///
+/// It is shown rather than buried: the answer to "why is this account here?"
+/// is a place in the company's own chart of accounts, and that is the thing to
+/// change - not a line in the program.
+class _ClassificationNote extends StatelessWidget {
+  const _ClassificationNote({required this.classification});
+
+  final Json classification;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final basis = asString(classification['basis']) ?? 'none';
+    final group = classification['group'] is Map
+        ? Map<String, dynamic>.from(classification['group'] as Map)
+        : null;
+    final groupName = group == null
+        ? ''
+        : (arabic ? asString(group['nameAr']) : asString(group['nameEn'])) ?? '';
+    final groupCode = group == null ? '' : (asString(group['code']) ?? '');
+    final message = switch (basis) {
+      'chart-group' => '${l10n.classificationFromChart}: $groupName ($groupCode)',
+      'mapped-accounts' => l10n.classificationMappedAccounts,
+      _ => l10n.classificationNone,
+    };
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          Icons.info_outline,
+          size: 16,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            message,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
