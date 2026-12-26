@@ -78,7 +78,7 @@ describe('a row from before the stored proof can be proven again', () => {
     }
   });
 
-  it('gives the proof back to a row that has no key record at all', async () => {
+  it('a row whose key record was deleted is a replay, and is refused', async () => {
     const h = harness();
     try {
       const key = h.key({});
@@ -86,21 +86,19 @@ describe('a row from before the stored proof can be proven again', () => {
       expect(first.state).toBe('ACTIVE');
       const before = structuredClone(h.db.installations);
 
-      // A row written by a build that stored no key record beside it: the row
-      // is here, the key was spent, and nothing on this machine can prove it.
+      // Deleting the ledger must not become a way to re-apply a spent key: the
+      // row it leaves behind is unproven, and the same key comes back as a
+      // replay. Rebuilding the record from it would hand the ledger back to
+      // whoever deleted it.
       h.db.keys.length = 0;
       const blocked = await h.service.status({ fresh: true });
       expect(blocked.state).toBe('INVALID_STATUS');
       expect(blocked.blocked).toBe(true);
 
-      const after = await h.service.activate(key);
-      expect(after.state).toBe('ACTIVE');
-      expect(after.blocked).toBe(false);
-      expect(h.db.keys.length).toBe(1);
-      expect((h.db.keys[0] as { signedKey?: string | null }).signedKey).toBeTruthy();
+      await expectCode(h.service.activate(key), 'LICENSE_KEY_ALREADY_USED');
+      expect(h.db.keys.length).toBe(0);
       expect(h.db.installations.length).toBe(1);
       expect(h.db.installations[0].expiresAt).toEqual(before[0].expiresAt);
-      expect(h.db.installations[0].seatLimit).toBe(before[0].seatLimit);
       expect(h.db.installations[0].status).toBe(before[0].status);
     } finally {
       h.dispose();

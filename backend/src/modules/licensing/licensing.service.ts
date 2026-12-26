@@ -1029,12 +1029,12 @@ export class LicensingService implements OnModuleInit {
     // term, no seat and no row.
     if (payload.type === 'ACTIVATION' && existing && existing.licenseId === payload.licenseId
       && existing.status !== 'REVOKED') {
-      // Two shapes of the same problem: the row's key record is there but
-      // carries no proof, or the row was written by a build that stored no
-      // record at all. The same signed key repairs both, and neither grants
-      // anything: the row keeps its term, its seats and its status.
-      if (await this.storeProofOnExistingRecord(payload, parsed)
-        || await this.writeProofForUnprovenRow(payload, parsed, actor)) {
+      // A row whose key record is there but carries no proof gets the proof of
+      // the same signed key. It grants nothing: the row keeps its term, its
+      // seats and its status. A row with no key record at all is NOT repaired
+      // here: that is indistinguishable from a replay in which the ledger was
+      // deleted, and the replay refusals below must keep answering first.
+      if (await this.storeProofOnExistingRecord(payload, parsed)) {
         this.assertLicenseIdentity(payload.licenseId);
         this.lastStatus.clear();
         return this.status({ fresh: true });
@@ -1292,43 +1292,6 @@ export class LicensingService implements OnModuleInit {
    * there is not this path's business (the repair above owns it), and a row
    * that is not this machine's or not this licence's is refused before it.
    */
-  private async writeProofForUnprovenRow(
-    payload: LicensePayload,
-    parsed: ParsedLicenseKey,
-    actor: LicenseActor,
-  ): Promise<boolean> {
-    const row = await this.licenseRow();
-    if (!row) return false;
-    if (row.licenseId !== payload.licenseId) return false;
-    if (row.machineId !== this.machineId()) return false;
-    if (payload.machineId !== this.machineId()) return false;
-    // Only a row that nothing proves needs this. A working installation is not
-    // given a second activation key's proof: that is still refused as already
-    // licensed, which is what a spent key on a healthy computer should get.
-    if (await this.recordedRowIsProven(row)) return false;
-    const already = await this.prisma.licenseKeyRecord.findUnique({
-      where: { keyId: payload.keyId },
-    });
-    if (already) return false;
-    await this.prisma.licenseKeyRecord.create({
-      data: {
-        keyId: payload.keyId,
-        licenseId: payload.licenseId,
-        type: payload.type,
-        payloadJson: parsed.payloadJson,
-        signedKey: `${parsed.signedText}.${parsed.signature}`,
-        machineId: payload.machineId,
-        appliedBy: actor.userId ?? null,
-        ipAddress: actor.ipAddress ?? null,
-        note: payload.note ?? null,
-      },
-    });
-    this.logger.log(
-      'A licence row written before the stored proof was given the proof of the key it was activated with; no entitlement changed.',
-    );
-    return true;
-  }
-
   private verify(rawKey: string): ParsedLicenseKey {
     if (!this.publicKeyPem) {
       throw new ServiceUnavailableException({
