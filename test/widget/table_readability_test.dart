@@ -10,6 +10,7 @@ import 'package:erp_kayan/l10n/generated/app_localizations.dart';
 import 'package:erp_kayan/shared/widgets/item_choice_label.dart';
 import 'package:erp_kayan/shared/widgets/records_table.dart';
 import 'package:erp_kayan/shared/widgets/table_stripes.dart';
+import 'package:data_table_2/data_table_2.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,7 +135,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final table = tester.widget<DataTable>(find.byType(DataTable));
+      final table = tester.widget<DataTable2>(find.byType(DataTable2));
       final states = <WidgetState>{};
       expect(
         table.rows[0].color!.resolve(states),
@@ -176,7 +177,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final table = tester.widget<DataTable>(find.byType(DataTable));
+      final table = tester.widget<DataTable2>(find.byType(DataTable2));
       expect(
         table.rows[0].color!.resolve(<WidgetState>{}),
         AppColors.darkRowSelected,

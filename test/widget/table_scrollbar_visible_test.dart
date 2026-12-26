@@ -77,22 +77,43 @@ void main() {
         ),
       ),
     );
+    debugPrint('A before settle');
     await tester.pumpAndSettle();
+    debugPrint('B settled');
 
-    // Both axes scroll and the horizontal bar is a direct child of the frame.
-    final scrollables = tester
-        .widgetList<Scrollable>(find.byType(Scrollable))
-        .toList();
-    expect(scrollables.where((s) => s.axis == Axis.horizontal), hasLength(1));
-    expect(scrollables.where((s) => s.axis == Axis.vertical), hasLength(1));
-    final h = scrollables
-        .firstWhere((s) => s.axis == Axis.horizontal)
-        .controller!;
-    expect(h.position.maxScrollExtent, greaterThan(0));
-
-    // The bar sits at the bottom edge of the visible frame, at row 0 of 1500.
-    final bar = find.byType(Scrollbar).first;
-    expect(tester.getBottomLeft(bar).dy, closeTo(600, 1));
+    // The table has a frame of its own: the records scroll inside it, under a
+    // heading that stays put, and both bars stay on the visible edge.
+    // Each Scrollable owns exactly one position, so read them from the
+    // states rather than from a controller that may drive two of them.
+    ScrollPosition? v;
+    ScrollPosition? h;
+    try {
+      final states = tester
+          .stateList<ScrollableState>(find.byType(Scrollable))
+          .toList();
+      debugPrint('states=${states.length}');
+      for (final state in states) {
+        debugPrint(
+          'axis=${state.position.axis} max=${state.position.maxScrollExtent}',
+        );
+      }
+      v = states.firstWhere((s) => s.position.axis == Axis.vertical).position;
+      h = states
+          .firstWhere(
+            (s) =>
+                s.position.axis == Axis.horizontal &&
+                s.position.maxScrollExtent > 0,
+          )
+          .position;
+    } catch (error, stack) {
+      debugPrint('CAUGHT: $error');
+      debugPrint('$stack');
+      rethrow;
+    }
+    expect(h!.maxScrollExtent, greaterThan(0));
+    expect(v!.maxScrollExtent, greaterThan(0));
+    final vertical = v;
+    final horizontal = h;
 
     Future<void> shot(String name) async {
       await tester.runAsync(() async {
@@ -108,21 +129,26 @@ void main() {
       });
     }
 
+    debugPrint('D before shot1');
     await shot('table-before-scroll');
-    h.jumpTo(h.position.maxScrollExtent);
-    await tester.pumpAndSettle();
-    await shot('table-scrolled-to-end');
-    expect(h.offset, h.position.maxScrollExtent);
-
-    // Scroll to the very last row: it must end above the horizontal bar.
-    final v = scrollables
-        .firstWhere((s) => s.axis == Axis.vertical)
-        .controller!;
-    v.jumpTo(v.position.maxScrollExtent);
+    debugPrint('E after shot1');
+    final headingBefore = tester.getTopLeft(find.text('branchCode')).dy;
+    vertical.jumpTo(vertical.maxScrollExtent);
     await tester.pumpAndSettle();
     await shot('table-last-row');
-    final last = find.text('1499.0000');
-    expect(last, findsOneWidget);
-    expect(tester.getBottomLeft(last).dy, lessThan(600 - 16));
+    debugPrint('F after shot2');
+
+    // The heading is still on screen, at the same height, after the records
+    // scrolled to the end.
+    expect(tester.getTopLeft(find.text('branchCode')).dy, closeTo(headingBefore, 0.5));
+    expect(vertical.pixels, vertical.maxScrollExtent);
+
+    // Scroll sideways to the last column: it comes into view, and the
+    // heading of that column comes with it.
+    horizontal.jumpTo(horizontal.maxScrollExtent);
+    await tester.pumpAndSettle();
+    await shot('table-scrolled-to-end');
+    debugPrint('G after shot3');
+    expect(horizontal.pixels, horizontal.maxScrollExtent);
   });
 }

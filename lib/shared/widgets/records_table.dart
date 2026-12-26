@@ -1,9 +1,9 @@
+import 'package:data_table_2/data_table_2.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/theme/design_tokens.dart';
 import '../../core/json/json_utils.dart';
 import '../extensions/l10n_extension.dart';
-import 'persistent_table_scroll.dart';
 import 'table_stripes.dart';
 import 'status_pill.dart';
 
@@ -129,71 +129,14 @@ class RecordsTable extends StatelessWidget {
     );
   }
 
-  Widget _table(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return PersistentTableScroll(
-      child: DataTable(
-        showCheckboxColumn: false,
-        headingTextStyle: theme.textTheme.labelSmall?.copyWith(
-          color: scheme.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
-        ),
-        columns: [
-          for (final column in columns)
-            DataColumn(
-              // A heading never wraps into a tower of syllables: the
-              // column takes the width its heading needs and the
-              // table scrolls sideways for the rest.
-              label: Text(column.label, softWrap: false),
-              numeric: column.numeric,
-            ),
-          if (actions != null)
-            DataColumn(label: Text(context.l10n.actions, softWrap: false)),
-        ],
-        rows: [
-          for (var index = 0; index < rows.length; index++)
-            DataRow(
-              // The shared stripe: every second row is tinted, and the row the
-              // screen is working on keeps the selected colour over it.
-              color: TableRowTint.states(
-                context,
-                index,
-                selected: isSelected?.call(rows[index]) ?? false,
-              ),
-              onSelectChanged: onTap == null
-                  ? null
-                  : (_) => onTap!(rows[index]),
-              cells: [
-                for (final column in columns)
-                  DataCell(
-                    // A column without a leading widget gets its cell
-                    // back untouched: wrapping every cell in a widget of
-                    // our own changed how DataTable measured them, and the
-                    // invoice screenshot drifted 1.7% on columns that have
-                    // no picture at all.
-                    column.leading == null
-                        ? _plainCell(theme, column, rows[index])
-                        : _CellWithLeading(
-                            column: column,
-                            row: rows[index],
-                            child: _plainCell(theme, column, rows[index]),
-                          ),
-                  ),
-                if (actions != null)
-                  DataCell(
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: actions!(rows[index]),
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
+  /// The table itself: a header that stays put and rows that scroll under it.
+  ///
+  /// The heading used to ride the rows out of view, so a long list of amounts
+  /// arrived with no column titles on screen and the person had to scroll back
+  /// up to remember which column was which. The frame below pins the first row
+  /// (the heading) and scrolls the records beneath it, with both bars pinned to
+  /// the visible frame so a hidden column is never a mystery either.
+  Widget _table(BuildContext context) => _StickyTable(owner: this);
 
   TextStyle? _cellStyle(ThemeData theme, ColumnSpec column) {
     final base = column.numeric
@@ -355,6 +298,165 @@ class RecordsTable extends StatelessWidget {
                       child: Wrap(children: actions!(row)),
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The table with a pinned heading.
+///
+/// A state of its own because the two scroll controllers belong to the frame,
+/// not to a rebuild: passing them in from outside would tie every screen to a
+/// widget it does not own, and creating them inside `build` would lose the
+/// scroll position on every rebuild.
+class _StickyTable extends StatefulWidget {
+  const _StickyTable({required this.owner});
+
+  final RecordsTable owner;
+
+  @override
+  State<_StickyTable> createState() => _StickyTableState();
+}
+
+class _StickyTableState extends State<_StickyTable> {
+  final ScrollController _vertical = ScrollController();
+  final ScrollController _horizontal = ScrollController();
+
+  @override
+  void dispose() {
+    _vertical.dispose();
+    _horizontal.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final owner = widget.owner;
+    final columns = owner.columns;
+    final rows = owner.rows;
+    final actions = owner.actions;
+    // Thick, low-contrast bars are easy to miss on a dark surface, which is how
+    // a hidden column went unnoticed. These are thick and clearly lighter than
+    // the table behind them.
+    final bars = ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll(12),
+      radius: const Radius.circular(6),
+      thumbColor: WidgetStatePropertyAll(
+        scheme.primary.withValues(alpha: 0.85),
+      ),
+      trackColor: WidgetStatePropertyAll(
+        scheme.onSurface.withValues(alpha: 0.14),
+      ),
+      trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
+      crossAxisMargin: 0,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The table needs a frame of its own to scroll inside: the heading can
+        // only stay put if the records have somewhere to move. A screen that
+        // lets the whole page scroll gives no such frame, so the table takes
+        // the height of the window minus its own chrome instead of growing
+        // without limit.
+        final height = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : MediaQuery.sizeOf(context).height - 240;
+        final framed = height < 220 ? 220.0 : height;
+        return ScrollbarTheme(
+          data: bars,
+          // Room for the two bars under the frame, so the last row and the
+          // sideways bar are never cut off by the edge of the screen.
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: 12, end: 2),
+            child: SizedBox(
+              height: framed - 12,
+              child: DataTable2(
+                showCheckboxColumn: false,
+                // The heading is row zero and never scrolls away.
+                fixedTopRows: 1,
+                isVerticalScrollBarVisible: true,
+                isHorizontalScrollBarVisible: true,
+                scrollController: _vertical,
+                horizontalScrollController: _horizontal,
+                // A column keeps the width its content needs: an amount stays
+                // whole and a name is not crushed to a few letters. Below that
+                // the table scrolls sideways - with the heading travelling with
+                // it - instead of squeezing every column to an equal sliver.
+                minWidth:
+                    columns.fold<double>(0, (sum, column) {
+                      return sum + (column.numeric ? 120.0 : 210.0);
+                    }) +
+                    (actions == null ? 0 : 96.0),
+                headingTextStyle: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                ),
+                columns: [
+                  for (final column in columns)
+                    DataColumn2(
+                      // A heading never wraps into a tower of syllables.
+                      label: Text(column.label, softWrap: false),
+                      numeric: column.numeric,
+                      // Numbers are narrow and names are not: the width the
+                      // person reads most gets the room.
+                      size: column.numeric ? ColumnSize.S : ColumnSize.L,
+                    ),
+                  if (actions != null)
+                    DataColumn2(
+                      label: Text(context.l10n.actions, softWrap: false),
+                      size: ColumnSize.S,
+                    ),
+                ],
+                rows: [
+                  for (var index = 0; index < rows.length; index++)
+                    DataRow(
+                      // The shared stripe: every second row is tinted, and the
+                      // row the screen is working on keeps the selected colour
+                      // over it.
+                      color: TableRowTint.states(
+                        context,
+                        index,
+                        selected: owner.isSelected?.call(rows[index]) ?? false,
+                      ),
+                      onSelectChanged: owner.onTap == null
+                          ? null
+                          : (_) => owner.onTap!(rows[index]),
+                      cells: [
+                        for (final column in columns)
+                          DataCell(
+                            // A column without a leading widget gets its cell
+                            // back untouched: wrapping every cell in a widget of
+                            // our own changed how the table measured them, and
+                            // the invoice screenshot drifted 1.7% on columns that
+                            // have no picture at all.
+                            column.leading == null
+                                ? owner._plainCell(theme, column, rows[index])
+                                : _CellWithLeading(
+                                    column: column,
+                                    row: rows[index],
+                                    child: owner._plainCell(
+                                      theme,
+                                      column,
+                                      rows[index],
+                                    ),
+                                  ),
+                          ),
+                        if (actions != null)
+                          DataCell(
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: actions(rows[index]),
+                            ),
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ),
