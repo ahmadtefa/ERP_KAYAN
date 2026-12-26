@@ -123,6 +123,14 @@ function addDays(dateText, days) {
   return base.toISOString().slice(0, 10);
 }
 
+/** Whole days from one date to another; negative when the second is earlier. */
+function daysBetween(fromText, toText) {
+  const from = new Date(`${fromText}T00:00:00Z`);
+  const to = new Date(`${toText}T00:00:00Z`);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return 0;
+  return Math.round((to.getTime() - from.getTime()) / 86400000);
+}
+
 function monthStart(dateText) {
   return `${dateText.slice(0, 7)}-01`;
 }
@@ -1036,7 +1044,29 @@ function optionalNumber(value, labelAr, fail) {
             if (!['AI', 'NATURAL'].includes(method)) fail('طريقة التلقيح لازم تكون صناعي أو طبيعي.');
             if (body && body.expectedCalving && !expected) fail('الولادة المتوقعة لازم تكون بالشكل YYYY-MM-DD.');
 
-            const expectedCalving = expected || addDays(serviceDate, settings.gestation_days);
+            // A calving follows its service date; it can never precede it. A
+            // date typed into the box used to be taken as it came, so a slip
+            // produced a cow due before she was served - and a report that
+            // showed a negative countdown nobody could act on.
+            const gestation = Number(settings.gestation_days) || 283;
+            const window = { min: 200, max: 300 };
+            let expectedCalving = expected || addDays(serviceDate, gestation);
+            if (expected) {
+              const days = daysBetween(serviceDate, expected);
+              if (days <= 0) {
+                fail(
+                  `الولادة المتوقعة (${expected}) قبل تاريخ التلقيح (${serviceDate}). ` +
+                    'الإصلاح: خلي تاريخ الولادة بعد التلقيح بمدة الحمل، أو سيب الخانة فاضية والبرنامج يحسبها.',
+                );
+              }
+              if (days < window.min || days > window.max) {
+                fail(
+                  `المدة بين التلقيح (${serviceDate}) والولادة المتوقعة (${expected}) ${days} يوم، ` +
+                    `وده خارج مدة الحمل المعقولة (${window.min}–${window.max} يوم، والافتراضي ${gestation}). ` +
+                    'الإصلاح: صحّح التاريخ، أو سيب الخانة فاضية والبرنامج يحسبها بمدة الحمل.',
+                );
+              }
+            }
             const rows = await db.rows(
               `INSERT INTO breedings (company_id, animal_id, animal_tag, method, service_date, bull, technician,
                                       expected_calving, notes, created_by)
@@ -2274,13 +2304,27 @@ function optionalNumber(value, labelAr, fail) {
                       service_date::text AS "serviceDate",
                       expected_calving::text AS "expectedCalving",
                       (expected_calving - CURRENT_DATE)::int AS "daysLeft",
+                      -- A date that has passed reads as late, not as a negative
+                      -- number of days still to go.
+                      CASE
+                        WHEN (expected_calving - CURRENT_DATE) < 0
+                          THEN 'متأخرة ' || abs(expected_calving - CURRENT_DATE) || ' يوم'
+                        WHEN (expected_calving - CURRENT_DATE) = 0 THEN 'اليوم'
+                        ELSE 'فاضل ' || (expected_calving - CURRENT_DATE) || ' يوم'
+                      END AS "daysLabel",
+                      ((expected_calving - CURRENT_DATE) < 0) AS "late",
                       CASE pregnancy_status
                         WHEN 'PENDING' THEN 'في انتظار التشخيص'
                         WHEN 'PREGNANT' THEN 'عشار'
                         ELSE 'فارغة'
                       END AS "pregnancyStatusLabel"
                  FROM breedings
-                WHERE company_id = $1::uuid AND calving_date IS NULL AND expected_calving IS NOT NULL
+                WHERE company_id = $1::uuid
+                  AND calving_date IS NULL
+                  AND expected_calving IS NOT NULL
+                  -- An animal that is not in calf has no calving to wait for; a
+                  -- row for her would put a date on a cow that is not pregnant.
+                  AND pregnancy_status = 'PREGNANT'
                 ORDER BY expected_calving`,
               [companyOf(companyId)],
             ),
