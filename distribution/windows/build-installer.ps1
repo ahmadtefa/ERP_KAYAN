@@ -407,7 +407,10 @@ foreach ($relative in @('package.json','package-lock.json','nest-cli.json','tsco
 # its findings and the installer extracts it before anything stops.
 $runtimeScripts = Join-Path $app 'backend\scripts'
 [void](New-Item -ItemType Directory -Path $runtimeScripts)
-foreach ($script in @('prepare-database.mjs', 'database-state.mjs', 'migrate-deploy.mjs', 'apply-migrations.mjs', 'check-warehouse-upgrade.mjs')) {
+# first-run-restore.mjs is the first-run screen's restore: it runs before the
+# server starts, on a machine that has no company yet, so it has to travel
+# with the installer like the database preparer does.
+foreach ($script in @('prepare-database.mjs', 'database-state.mjs', 'migrate-deploy.mjs', 'apply-migrations.mjs', 'check-warehouse-upgrade.mjs', 'first-run-restore.mjs')) {
   Copy-Item -LiteralPath (Join-Path $backend "scripts\$script") -Destination $runtimeScripts
 }
 Run-Native 'npm.cmd' @('ci','--omit=dev','--no-audit','--no-fund') (Join-Path $app 'backend')

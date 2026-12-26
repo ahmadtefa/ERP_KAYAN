@@ -15,6 +15,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../app/build_info.dart';
 import 'company_setup_data.dart';
 import 'startup_stage.dart';
@@ -70,6 +72,61 @@ class LocalBackendStatus {
   final bool needsFirstAdministrator;
 
   bool get isReady => baseUrl != null;
+}
+
+/// The answer from putting a backup back on a machine that has nothing on it
+/// yet: the company in the file becomes this installation's company.
+///
+/// The words are the restore's own, in both languages, because this answer is
+/// shown on the first-run screen - the one screen that appears before the
+/// translation files are ready.
+class FirstRunRestoreOutcome {
+  const FirstRunRestoreOutcome({
+    required this.code,
+    required this.messageAr,
+    required this.messageEn,
+    this.companyCode,
+    this.companyNameAr,
+    this.companyNameEn,
+    this.details = const [],
+  });
+
+  /// A browser build cannot restore: the server that delivered the page is
+  /// already set up.
+  const FirstRunRestoreOutcome.unsupported()
+    : code = 'unsupported',
+      messageAr = 'الاسترجاع من شاشة أول تشغيل مش متاح في النسخة دي.',
+      messageEn = 'Restoring from the first-run screen is not available in this build.',
+      companyCode = null,
+      companyNameAr = null,
+      companyNameEn = null,
+      details = const [];
+
+  /// restored, not-a-backup, newer-version, corrupt, other-company,
+  /// needs-replace, failed, unsupported.
+  final String code;
+  final String messageAr;
+  final String messageEn;
+
+  /// The company the file carries, so the screen can name it.
+  final String? companyCode;
+
+  /// For a company file (JSON): the name to create the company under.
+  final String? companyNameAr;
+  final String? companyNameEn;
+
+  /// What was proved afterwards, or why it stopped.
+  final List<String> details;
+
+  bool get restored => code == 'restored';
+
+  /// A company file (JSON): the company and its first administrator have to be
+  /// created before its rows can go back.
+  bool get needsAdministrator => code == 'company-file';
+
+  /// The same company is already on this machine and the replacement has not
+  /// been agreed yet.
+  bool get needsReplace => code == 'needs-replace';
 }
 
 class KayanDatabaseConfig {
@@ -1241,6 +1298,218 @@ class LocalBackend {
       );
     }
     return ensureRunning(appDisplayName: appDisplayName);
+  }
+
+/// Puts a complete backup back before the server is started, for a machine
+  /// where the program has never been set up.
+  ///
+  /// There is no account to sign in with yet, so this cannot go through the
+  /// server's own restore route; it runs the same restore code on the machine
+  /// itself, with no port open and no data to lose. The file is verified
+  /// completely before the database is touched, so a damaged or foreign file
+  /// leaves the installation exactly as it was.
+  static Future<FirstRunRestoreOutcome> restoreFirstRunBackup(
+    String filePath, {
+    bool replace = false,
+  }) async {
+    final layout = BackendLayout.discover();
+    final missing = layout.problem;
+    if (missing != null) {
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: missing,
+        messageEn: missing,
+      );
+    }
+    final settingsProblem = missingInstalledSettings(layout);
+    if (settingsProblem != null) {
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: settingsProblem,
+        messageEn: settingsProblem,
+      );
+    }
+    final script = File(
+      '${layout.backendDirectory}${Platform.pathSeparator}scripts'
+      '${Platform.pathSeparator}first-run-restore.mjs',
+    );
+    if (!script.existsSync()) {
+      return const FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: 'برنامج الاسترجاع مش موجود في النسخة المثبتة.',
+        messageEn: 'The restore program is not in this build.',
+      );
+    }
+    final settings = await RuntimeSettings.load(layout, 3000);
+    final log = await layout.openLog();
+    log.writeln('[shell] restoring a backup before first run');
+    try {
+      final result = await Process.run(
+        layout.nodeExecutable,
+        [script.path],
+        workingDirectory: layout.backendDirectory,
+        environment: {
+          ...settings.asEnvironment(settings.port),
+          'KAYAN_RESTORE_FILE': filePath,
+          'KAYAN_UPLOAD_DIR':
+              '${layout.dataDirectory.path}${Platform.pathSeparator}uploads',
+          if (replace) 'KAYAN_RESTORE_REPLACE': '1',
+        },
+        includeParentEnvironment: true,
+      ).timeout(const Duration(minutes: 30));
+      final output = '${result.stdout}';
+      log.writeln('[restore] ${output.trimRight()}');
+      final errorOutput = '${result.stderr}';
+      if (errorOutput.trim().isNotEmpty) {
+        log.writeln('[restore-err] ${errorOutput.trimRight()}');
+      }
+      return restoreOutcomeFromOutput(output, result.exitCode);
+    } on TimeoutException {
+      return const FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: 'الاسترجاع خد وقت أطول من المسموح. القاعدة زي ما كانت.',
+        messageEn: 'The restore took longer than allowed. The database is as it was.',
+      );
+    } on Object catch (error) {
+      log.writeln('[shell] restore failed: $error');
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: 'حصل خطأ وأنا بسترجع الملف. القاعدة زي ما كانت.',
+        messageEn: 'Something failed during the restore. The database is as it was.',
+        details: ['$error'],
+      );
+    } finally {
+      await log.flush();
+      await log.close();
+    }
+  }
+
+  /// The lines the restore program prints, read back into one answer.
+  ///
+  /// The contract between the script and this shell is four lines of text; a
+  /// test pins it here so the two cannot drift apart silently.
+  @visibleForTesting
+  static FirstRunRestoreOutcome restoreOutcomeFromOutput(String output, int exitCode) {
+    String? value(String key) {
+      final match = RegExp('^$key=(.*)\$', multiLine: true).firstMatch(output);
+      final text = match?.group(1)?.trim();
+      return text == null || text.isEmpty ? null : text;
+    }
+
+    final details = RegExp('^KAYAN-RESTORE-DETAIL=(.*)\$', multiLine: true)
+        .allMatches(output)
+        .map((m) => m.group(1)!.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    final code = value('KAYAN-RESTORE-STATE') ??
+        (exitCode == 0 ? 'restored' : 'failed');
+    return FirstRunRestoreOutcome(
+      code: code,
+      messageAr: value('KAYAN-RESTORE-MESSAGE-AR') ??
+          'الاسترجاع متمّش. القاعدة زي ما كانت.',
+      messageEn: value('KAYAN-RESTORE-MESSAGE-EN') ??
+          'The restore did not finish. The database is as it was.',
+      companyCode: value('KAYAN-RESTORE-COMPANY'),
+      companyNameAr: value('KAYAN-RESTORE-NAME-AR'),
+      companyNameEn: value('KAYAN-RESTORE-NAME-EN'),
+      details: details,
+    );
+  }
+
+/// Finishes a company file (JSON) on a machine that has nothing yet.
+  ///
+  /// A company file carries a company's rows, not a login: its users only come
+  /// back once the company's activation key is on the machine. So the company
+  /// and one administrator are created here, the server is started, and the
+  /// file goes to the server's own restore route - the same one the backup
+  /// screen uses, with the same checks and the same safety copy.
+  static Future<FirstRunRestoreOutcome> finishCompanyFileRestore(
+    String filePath, {
+    required String companyCode,
+    required String companyNameAr,
+    required String companyNameEn,
+    required String adminUsername,
+    required String adminPassword,
+  }) async {
+    final layout = BackendLayout.discover();
+    final missing = layout.problem;
+    if (missing != null) {
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: missing,
+        messageEn: missing,
+      );
+    }
+    final log = await layout.openLog();
+    log.writeln('[shell] company file: creating the company and its first administrator');
+    final status = await createFirstAdministrator(
+      username: adminUsername,
+      password: adminPassword,
+      appDisplayName: 'KAYAN ERP',
+      company: CompanySetupData(
+        companyCode: companyCode,
+        companyNameAr: companyNameAr,
+        companyNameEn: companyNameEn,
+        adminUsername: adminUsername,
+        adminPassword: adminPassword,
+      ),
+    );
+    if (!status.isReady) {
+      await log.flush();
+      await log.close();
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: status.problem ??
+            'الشركة ما اتعملتش، فملف الشركة ما اترجعش.',
+        messageEn: status.problem ??
+            'The company was not created, so the company file was not imported.',
+        companyCode: companyCode,
+      );
+    }
+    final script = File(
+      '${layout.backendDirectory}${Platform.pathSeparator}scripts'
+      '${Platform.pathSeparator}first-run-restore.mjs',
+    );
+    final settings = await RuntimeSettings.load(layout, 3000);
+    log.writeln('[shell] company file: handing it to the server');
+    try {
+      final result = await Process.run(
+        layout.nodeExecutable,
+        [script.path],
+        workingDirectory: layout.backendDirectory,
+        environment: {
+          ...settings.asEnvironment(settings.port),
+          'KAYAN_RESTORE_MODE': 'import-company-file',
+          'KAYAN_RESTORE_FILE': filePath,
+          'KAYAN_API_BASE': status.baseUrl ?? '',
+          'KAYAN_ADMIN_USERNAME': adminUsername,
+          'KAYAN_ADMIN_PASSWORD': adminPassword,
+        },
+        includeParentEnvironment: true,
+      ).timeout(const Duration(minutes: 30));
+      final output = '${result.stdout}';
+      log.writeln('[restore] ${output.trimRight()}');
+      return restoreOutcomeFromOutput(output, result.exitCode);
+    } on TimeoutException {
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: 'استرجاع ملف الشركة خد وقت أطول من المسموح. البيانات زي ما هي.',
+        messageEn: 'Importing the company file took longer than allowed. The data is as it was.',
+        companyCode: companyCode,
+      );
+    } on Object catch (error) {
+      log.writeln('[shell] company file restore failed: $error');
+      return FirstRunRestoreOutcome(
+        code: 'failed',
+        messageAr: 'حصل خطأ وأنا برجّع ملف الشركة. البيانات زي ما هي.',
+        messageEn: 'Something failed while importing the company file. The data is as it was.',
+        companyCode: companyCode,
+        details: ['$error'],
+      );
+    } finally {
+      await log.flush();
+      await log.close();
+    }
   }
 
   // ─────────────────────────────────────────────────────────────── shutting down

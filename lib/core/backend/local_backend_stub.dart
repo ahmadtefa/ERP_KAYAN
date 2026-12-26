@@ -63,6 +63,61 @@ class LocalBackendStatus {
   bool get isReady => baseUrl != null;
 }
 
+/// The answer from putting a backup back on a machine that has nothing on it
+/// yet: the company in the file becomes this installation's company.
+///
+/// The words are the restore's own, in both languages, because this answer is
+/// shown on the first-run screen - the one screen that appears before the
+/// translation files are ready.
+class FirstRunRestoreOutcome {
+  const FirstRunRestoreOutcome({
+    required this.code,
+    required this.messageAr,
+    required this.messageEn,
+    this.companyCode,
+    this.companyNameAr,
+    this.companyNameEn,
+    this.details = const [],
+  });
+
+  /// A browser build cannot restore: the server that delivered the page is
+  /// already set up.
+  const FirstRunRestoreOutcome.unsupported()
+    : code = 'unsupported',
+      messageAr = 'الاسترجاع من شاشة أول تشغيل مش متاح في النسخة دي.',
+      messageEn = 'Restoring from the first-run screen is not available in this build.',
+      companyCode = null,
+      companyNameAr = null,
+      companyNameEn = null,
+      details = const [];
+
+  /// restored, not-a-backup, newer-version, corrupt, other-company,
+  /// needs-replace, failed, unsupported.
+  final String code;
+  final String messageAr;
+  final String messageEn;
+
+  /// The company the file carries, so the screen can name it.
+  final String? companyCode;
+
+  /// For a company file (JSON): the name to create the company under.
+  final String? companyNameAr;
+  final String? companyNameEn;
+
+  /// What was proved afterwards, or why it stopped.
+  final List<String> details;
+
+  bool get restored => code == 'restored';
+
+  /// A company file (JSON): the company and its first administrator have to be
+  /// created before its rows can go back.
+  bool get needsAdministrator => code == 'company-file';
+
+  /// The same company is already on this machine and the replacement has not
+  /// been agreed yet.
+  bool get needsReplace => code == 'needs-replace';
+}
+
 /// Present so the two builds share one shape. On the web there is nothing to
 /// start and nothing to stop.
 class LocalBackend {
@@ -76,6 +131,21 @@ class LocalBackend {
       const LocalBackendStatus.unsupported();
 
   static Future<void> shutdown() async {}
+
+  /// A browser build has no database of its own to put a file into.
+  static Future<FirstRunRestoreOutcome> restoreFirstRunBackup(
+    String filePath, {
+    bool replace = false,
+  }) async => const FirstRunRestoreOutcome.unsupported();
+
+  static Future<FirstRunRestoreOutcome> finishCompanyFileRestore(
+    String filePath, {
+    required String companyCode,
+    required String companyNameAr,
+    required String companyNameEn,
+    required String adminUsername,
+    required String adminPassword,
+  }) async => const FirstRunRestoreOutcome.unsupported();
 
   /// A browser build always talks to the server that delivered the page.
   static String? normalizeServerAddress(String raw) => null;

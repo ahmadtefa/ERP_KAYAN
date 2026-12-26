@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme/app_theme.dart';
 import '../../shared/widgets/company_setup_form.dart';
 import '../config/app_config.dart';
+import '../platform/browser_actions.dart';
 import '../../features/data/presentation/providers/data_providers.dart';
 import 'company_setup_data.dart';
 import 'local_backend.dart';
@@ -295,6 +296,172 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
   bool _busy = false;
   String? _error;
 
+  /// Restoring a backup instead of typing a company: the file carries the
+  /// company, its users and its data, so nothing has to be entered first.
+  bool _restoring = false;
+  String? _restoreProblem;
+
+  Future<void> _restoreBackup() async {
+    final path = await pickFilePath(extensions: const ['kayanbackup']);
+    if (path == null) return;
+    await _restoreFrom(path);
+  }
+
+  Future<void> _restoreFrom(String path, {bool replace = false}) async {
+    setState(() {
+      _restoring = true;
+      _restoreProblem = null;
+    });
+    final outcome = await LocalBackend.restoreFirstRunBackup(path, replace: replace);
+    if (!mounted) return;
+    if (outcome.restored) {
+      setState(() => _restoring = false);
+      // The company and its users are in the database now: the ordinary start
+      // brings the program up and shows the sign-in screen.
+      await widget.onCreated();
+      return;
+    }
+    // A company file (JSON) carries rows, not a login: someone has to be the
+    // first administrator of the company it creates, and its own users come
+    // back once the company's activation key is applied.
+    if (outcome.needsAdministrator) {
+      setState(() => _restoring = false);
+      final admin = await _askFirstAdministrator(outcome.companyCode ?? '');
+      if (!mounted || admin == null) return;
+      setState(() => _restoring = true);
+      final done = await LocalBackend.finishCompanyFileRestore(
+        path,
+        companyCode: outcome.companyCode ?? '',
+        companyNameAr: outcome.companyNameAr ?? '',
+        companyNameEn: outcome.companyNameEn ?? '',
+        adminUsername: admin.$1,
+        adminPassword: admin.$2,
+      );
+      if (!mounted) return;
+      if (done.restored) {
+        setState(() => _restoring = false);
+        await widget.onCreated();
+        return;
+      }
+      setState(() {
+        _restoring = false;
+        _restoreProblem = '${done.messageAr}'
+            '${done.details.isEmpty ? '' : ' (${done.details.join(' · ')})'}';
+      });
+      return;
+    }
+    if (outcome.needsReplace) {
+      setState(() {
+        _restoring = false;
+        _restoreProblem = null;
+      });
+      final agreed = await _askReplace(outcome.companyCode ?? '');
+      if (!mounted) return;
+      if (agreed) await _restoreFrom(path, replace: true);
+      return;
+    }
+    setState(() {
+      _restoring = false;
+      _restoreProblem = '${outcome.messageAr}'
+          '${outcome.details.isEmpty ? '' : ' (${outcome.details.join(' · ')})'}';
+    });
+  }
+
+/// Who signs in to the company the file creates. The file's own users only
+  /// come back once the company's activation key is on this machine, so the
+  /// first administrator is chosen here.
+  Future<(String, String)?> _askFirstAdministrator(String companyCode) async {
+    final username = TextEditingController();
+    final password = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('المدير الأول للشركة'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'الشركة «$companyCode» هتتعمل من الملف. اكتب اسم مستخدم وكلمة سر '
+                'للمدير الأول، وهتدخل بيهم بعد الاسترجاع. مستخدمو الملف هيرجعوا '
+                'بعد ما تفعّل مفتاح الشركة.',
+                style: const TextStyle(fontSize: 13, height: 1.6),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('first-run-admin-username'),
+                controller: username,
+                decoration: const InputDecoration(labelText: 'اسم المستخدم'),
+                validator: (value) => (value ?? '').trim().length < 3
+                    ? 'اسم المستخدم قصير جدًا'
+                    : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                key: const ValueKey('first-run-admin-password'),
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'كلمة السر'),
+                validator: (value) => (value ?? '').length < 8
+                    ? 'كلمة السر قصيرة جدًا (٨ حروف على الأقل)'
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.of(context).pop(true);
+              }
+            },
+            child: const Text('استرجاع الملف'),
+          ),
+        ],
+      ),
+    );
+    final result = answer == true ? (username.text.trim(), password.text) : null;
+    username.dispose();
+    password.dispose();
+    return result;
+  }
+
+  /// The one question a restore asks: the same company is already here, so its
+  /// data would be replaced by the file's. Cancelling changes nothing.
+  Future<bool> _askReplace(String companyCode) async {
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('الشركة موجودة بالفعل'),
+        content: Text(
+          'الشركة «$companyCode» موجودة على الجهاز ده بالفعل، والملف فيه بياناتها. '
+          'تحب تستبدل بيانات الشركة دي ببيانات الملف؟ '
+          'لو قلت إلغاء، مفيش أي حاجة هتتغير.',
+          style: const TextStyle(height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('استبدال بيانات الشركة'),
+          ),
+        ],
+      ),
+    );
+    return answer ?? false;
+  }
+
   Future<void> _create(CompanySetupData data) async {
     setState(() {
       _busy = true;
@@ -357,6 +524,76 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
                       onSubmit: _create,
                       busy: _busy,
                       error: _error,
+                    ),
+                    const SizedBox(height: 20),
+                    // A machine that already has a company in a backup file
+                    // does not need to be typed in again: the file creates the
+                    // company, its users and its data, and the person signs in
+                    // with the credentials they already have.
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey.shade300),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'عندك نسخة احتياطية للشركة؟',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'اختار ملف النسخة الاحتياطية والبرنامج هيسترجع الشركة وكل '
+                            'بياناتها زي ما كانت. النسخة الكاملة (.kayanbackup) بتدخلك '
+                            'بمستخدمينها، وملف الشركة (JSON) بتكتب معاه مستخدم وكلمة سر '
+                            'للدخول، ومستخدموه بيرجعوا بعد تفعيل مفتاح الشركة.',
+                            style: TextStyle(fontSize: 13, height: 1.6),
+                          ),
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('first-run-restore'),
+                              onPressed: _restoring ? null : _restoreBackup,
+                              icon: _restoring
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.settings_backup_restore, size: 18),
+                              label: Text(
+                                _restoring
+                                    ? 'جارٍ الاسترجاع…'
+                                    : 'استرجاع نسخة احتياطية',
+                              ),
+                            ),
+                          ),
+                          if (_restoring)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 8),
+                              child: Text(
+                                'الاسترجاع ممكن ياخد دقايق لو الملف كبير. سيب البرنامج مفتوح.',
+                                style: TextStyle(fontSize: 12.5, color: Colors.grey),
+                              ),
+                            ),
+                          if (_restoreProblem != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Text(
+                                _restoreProblem!,
+                                key: const ValueKey('first-run-restore-problem'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.6,
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
                     _ClientModeButton(onChanged: widget.onClientModeChanged),
