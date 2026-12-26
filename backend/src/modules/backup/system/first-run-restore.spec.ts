@@ -125,4 +125,39 @@ describe('first-run restore: what it refuses before touching the database', () =
     const result = await run(path);
     expect(result.code).not.toBe('failed');
   });
+
+  it('recognises the program\'s own company export (JSON) and names the company', async () => {
+    const path = join(dir, 'company.json');
+    await writeFile(
+      path,
+      JSON.stringify({
+        format: 'kayan-backup',
+        version: 1,
+        companyCode: 'CO-1',
+        companyName: 'شركة النور',
+        tables: { item: [{ id: 'x' }], customer: [] },
+      }),
+    );
+    const result = await run(path);
+    expect(result.code).toBe('company-file');
+    expect(result.companyCode).toBe('CO-1');
+    expect(result.messageAr).toContain('ملف شركة');
+  });
+
+  it('refuses JSON that is not a company file of this program', async () => {
+    const path = join(dir, 'other.json');
+    await writeFile(path, JSON.stringify({ hello: 'world' }));
+    const result = await run(path);
+    expect(result.code).toBe('not-a-backup');
+  });
+
+  it('refuses a company file written by a newer program', async () => {
+    const path = join(dir, 'newer.json');
+    await writeFile(
+      path,
+      JSON.stringify({ format: 'kayan-backup', version: 99, companyCode: 'CO-1', tables: { item: [] } }),
+    );
+    const result = await run(path);
+    expect(result.code).toBe('newer-version');
+  });
 });

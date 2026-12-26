@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -55,6 +55,10 @@ export type FirstRunRestoreCode =
   | 'other-company'
   /// The same company is already here and replacing it was not agreed.
   | 'needs-replace'
+  /// A company file (JSON) exported from the program. It carries a company's
+  /// rows, not a login: the caller creates the company and its first
+  /// administrator, then puts the rows back through the program's own restore.
+  | 'company-file'
   /// The file was fine and something on the machine failed.
   | 'failed';
 
@@ -78,6 +82,13 @@ export interface FirstRunRestoreInput {
   replace?: boolean;
 }
 
+/// The program's own company export, recognised by its format string.
+const COMPANY_FILE_FORMAT = 'kayan-backup';
+const COMPANY_FILE_VERSION = 1;
+/// Enough to see whether a file starts with a brace, without reading a
+/// gigabyte to find out.
+const COMPANY_FILE_HEAD_BYTES = 64;
+
 const MESSAGES = {
   'not-a-backup': {
     ar: 'الملف ده مش ملف نسخة احتياطية كاملة من البرنامج. اختار ملف بامتداد .kayanbackup اللي البرنامج نفسه عمله.',
@@ -98,6 +109,10 @@ const MESSAGES = {
   'needs-replace': {
     ar: 'الشركة اللي في الملف موجودة على الجهاز بالفعل. لو عايز تستبدل بياناتها ببيانات الملف، أكّد الاستبدال.',
     en: 'The company in the file is already on this machine. Confirm the replacement if its data should be overwritten by the file.',
+  },
+  'company-file': {
+    ar: 'الملف ده ملف شركة (JSON). هينشئ الشركة ويرجّع بياناتها، وبعدها تكتب اسم مستخدم وكلمة سر للمدير الأول. مستخدمو الملف هيرجعوا بعد ما تفعّل مفتاح الشركة.',
+    en: 'This is a company file (JSON). It creates the company and puts its data back; you then choose a username and password for the first administrator. The file’s own users return once the company’s activation key is applied.',
   },
   failed: {
     ar: 'الملف سليم، لكن حصل خطأ على الجهاز وأنا بسترجع. القاعدة زي ما كانت، والشاشة فيها التفاصيل.',
@@ -138,6 +153,56 @@ function expectedDigests(manifest: SystemBackupManifest, checksumText: string | 
   return expected;
 }
 
+/// A company file (JSON) exported from the program, or null when the file is
+/// something else.
+///
+/// The program's own export is the file a shop takes with it: the company's
+/// rows, table by table. It is not a complete backup - it carries no users who
+/// can sign in on a machine with no licence key for that company - so it is
+/// recognised here and handled by the caller, which creates the company and
+/// its first administrator and then puts the rows back through the program's
+/// own restore.
+async function readCompanyFileHead(path: string): Promise<FirstRunRestoreResult | null> {
+  let head: string;
+  try {
+    const handle = await open(path, 'r');
+    try {
+      const buffer = Buffer.alloc(COMPANY_FILE_HEAD_BYTES);
+      const read = await handle.read(buffer, 0, buffer.length, 0);
+      head = buffer.subarray(0, read.bytesRead).toString('utf8').trimStart();
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return null;
+  }
+  // A complete backup starts with its tar header, never with a brace.
+  if (!head.startsWith('{')) return null;
+
+  let parsed: { format?: unknown; version?: unknown; companyCode?: unknown; companyName?: unknown; tables?: unknown };
+  try {
+    const text = await readFile(path, 'utf8');
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    return fail('not-a-backup');
+  }
+  if (parsed?.format !== COMPANY_FILE_FORMAT) return fail('not-a-backup');
+  if (typeof parsed.version === 'number' && parsed.version > COMPANY_FILE_VERSION) {
+    return fail('newer-version');
+  }
+  const code = typeof parsed.companyCode === 'string' ? parsed.companyCode : '';
+  const tables = parsed.tables && typeof parsed.tables === 'object' ? Object.keys(parsed.tables as object).length : 0;
+  if (!code || tables === 0) return fail('not-a-backup');
+  return {
+    ok: false,
+    code: 'company-file',
+    messageAr: MESSAGES['company-file'].ar,
+    messageEn: MESSAGES['company-file'].en,
+    companyCode: code,
+    details: [`companyName ${typeof parsed.companyName === 'string' ? parsed.companyName : ''}`, `tables ${tables}`],
+  };
+}
+
 export async function restoreFirstRun(input: FirstRunRestoreInput): Promise<FirstRunRestoreResult> {
   // ── 1. the file itself ────────────────────────────────────────────────
   let size = 0;
@@ -148,7 +213,11 @@ export async function restoreFirstRun(input: FirstRunRestoreInput): Promise<Firs
   }
   if (size <= 0 || size > MAX_UPLOAD_BYTES) return fail('not-a-backup');
 
-  // ── 2. the manifest, read without touching the database ───────────────
+  // ── 2. what kind of file is this? The content decides, not the name ───
+  const companyFile = await readCompanyFileHead(input.archivePath);
+  if (companyFile) return companyFile;
+
+  // ── 3. the manifest, read without touching the database ───────────────
   let texts: Map<string, string>;
   try {
     texts = await readTarTextEntries(input.archivePath, [ARCHIVE_PATHS.manifest, ARCHIVE_PATHS.checksums]);
@@ -173,7 +242,7 @@ export async function restoreFirstRun(input: FirstRunRestoreInput): Promise<Firs
   const companyCode = manifest.database?.databaseName ?? undefined;
   const counts = manifest.counts as unknown as Record<string, number> | undefined;
 
-  // ── 3. every file against its own SHA-256, still without writing ──────
+  // ── 4. every file against its own SHA-256, still without writing ──────
   const expected = expectedDigests(manifest, texts.get(ARCHIVE_PATHS.checksums));
   try {
     await verifyTarArchive(input.archivePath, expected);
@@ -181,7 +250,7 @@ export async function restoreFirstRun(input: FirstRunRestoreInput): Promise<Firs
     return fail('corrupt', { companyCode });
   }
 
-  // ── 4. is this machine empty, or does it already hold a company? ──────
+  // ── 5. is this machine empty, or does it already hold a company? ──────
   let existing: string[] = [];
   try {
     existing = await withPgClient({}, async (client) => {
@@ -202,7 +271,7 @@ export async function restoreFirstRun(input: FirstRunRestoreInput): Promise<Firs
     if (!input.replace) return fail('needs-replace', { companyCode });
   }
 
-  // ── 5. extract into a folder of our own, then restore ─────────────────
+  // ── 6. extract into a folder of our own, then restore ─────────────────
   const workDir = await mkdtemp(join(tmpdir(), 'kayan-first-run-'));
   try {
     await extractTar(input.archivePath, workDir, {
@@ -220,7 +289,7 @@ export async function restoreFirstRun(input: FirstRunRestoreInput): Promise<Firs
     await dropSchemasBeforeRestore(schemas);
     await pgRestoreInto(databaseNameFrom(), dumpPath);
 
-    // ── 6. the uploaded files the database refers to ────────────────────
+    // ── 7. the uploaded files the database refers to ────────────────────
     const filesRoot = join(workDir, ARCHIVE_PATHS.filesRoot);
     let filesRestored = 0;
     try {
@@ -231,7 +300,7 @@ export async function restoreFirstRun(input: FirstRunRestoreInput): Promise<Firs
       filesRestored = 0;
     }
 
-    // ── 7. what the file said is inside, read back from the database ────
+    // ── 8. what the file said is inside, read back from the database ────
     const proved = await withPgClient({}, async (client) => {
       const result = await client.query<{ companies: string; users: string }>(
         'SELECT (SELECT count(*) FROM companies)::text AS companies, (SELECT count(*) FROM users)::text AS users',
