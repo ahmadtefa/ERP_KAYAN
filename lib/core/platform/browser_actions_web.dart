@@ -261,6 +261,12 @@ void _printFromHiddenFrame(String url) {
 /// Returns null when the dialogue is closed without choosing anything, which
 /// is a normal thing to do and not an error. Throws [StateError] only when a
 /// chosen file could not be read.
+/// A browser cannot hand the program a path on the machine: the file it picks
+/// lives in the page, not on a disk the program can open. The first-run
+/// restore therefore belongs to the desktop build, and this build says so by
+/// answering nothing.
+Future<String?> pickFilePath({List<String> extensions = const []}) async => null;
+
 Future<PickedFile?> pickFile({List<String> extensions = const []}) async {
   final input = html.FileUploadInputElement();
   if (extensions.isNotEmpty) {
