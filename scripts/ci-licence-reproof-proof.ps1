@@ -56,7 +56,7 @@ function Db([string]$sql) {
   $url = $line.Substring('ADMIN_DATABASE_URL='.Length).Trim().Trim('"')
   if ($url -notmatch '^postgresql://([^:]+):([^@]+)@([^:/]+):(\d+)/') { throw 'ADMIN_DATABASE_URL has an unexpected shape.' }
   $u = $Matches[1]; $p = $Matches[2]; $h = $Matches[3]; $port = $Matches[4]
-  Write-Output "::add-mask::$p"
+  Write-Host "::add-mask::$p"
   $psql = Get-ChildItem -Path $env:ProgramFiles -Recurse -Filter psql.exe -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $psql) { throw 'psql.exe was not found in the installed program.' }
   $env:PGPASSWORD = $p
@@ -99,6 +99,8 @@ try {
   $null = Db "UPDATE license_keys SET ""signedKey"" = NULL WHERE ""licenseId"" = '$LicenceId'"
   $rowCount = Db "SELECT count(*) FROM license_keys WHERE ""licenseId"" = '$LicenceId'"
   $stillProven = Db "SELECT count(*) FROM license_keys WHERE ""licenseId"" = '$LicenceId' AND ""signedKey"" IS NOT NULL"
+  $rowCount = [string]$rowCount
+  $stillProven = [string]$stillProven
   Record 'the licence row is put back to a row from before the stored proof' (($rowCount -eq '1') -and ($stillProven -eq '0')) ("$rowCount row(s) for this licence, $stillProven of them still carrying the vendor proof")
 
   # 3. That state must read as invalid and blocked - this is what Ahmed sees.
@@ -126,8 +128,9 @@ try {
   Record 'the licence did not move: same licence id, same expiry, same seats' ($sameTerm -and $sameSeats) ("licence $($a.licenseId), expires $($a.expiresAt) (was $($b.expiresAt)), seats $($a.seats.used)/$($a.seats.limit) (was $($b.seats.used)/$($b.seats.limit))")
 
   # 7. The proof is stored beside the same record, and no second record appeared.
-  $rows = Db "SELECT count(*) || ' row(s), ' || count(""signedKey"") || ' with the vendor proof' FROM license_keys WHERE ""licenseId"" = '$LicenceId'"
-  Record 'the vendor proof sits on the record that was already there' ($rows -match '^1 row\(s\), 1 with the vendor proof$') $rows
+  $rows = [string](Db "SELECT count(*) || ' row(s), ' || count(""signedKey"") || ' with the vendor proof' FROM license_keys WHERE ""licenseId"" = '$LicenceId'")
+  $oneProvenRow = ($rows.Trim() -eq '1 row(s), 1 with the vendor proof')
+  Record 'the vendor proof sits on the record that was already there' $oneProvenRow $rows
   $result.rowCount = $rows
   $result.ok = $true
 } catch {
