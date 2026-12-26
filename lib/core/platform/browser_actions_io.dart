@@ -33,7 +33,7 @@ Future<String?> pickFilePath({List<String> extensions = const []}) async {
   final file = await openFile(
     acceptedTypeGroups: accepted.isEmpty
         ? const <XTypeGroup>[]
-        : [XTypeGroup(label: 'KAYAN backup', extensions: accepted)],
+        : [XTypeGroup(label: 'نسخة كيان الاحتياطية / KAYAN backup', extensions: accepted)],
   );
   return file?.path;
 }
