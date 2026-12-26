@@ -999,6 +999,30 @@ export class LicensingService implements OnModuleInit {
     if (existing && !mutableLicenseStatus(existing.status)) {
       throw invalidLicenseStatus();
     }
+    // Re-entering the activation key that is already recorded for this licence
+    // and machine is the recovery the licence screen promises to a row that
+    // predates the stored proof ("paste the key again, which stores its
+    // proof"). It has to be handled before the "already holds a licence"
+    // refusal, which otherwise makes that promised recovery impossible: the
+    // row stays unproven and blocked with no way out that does not need a new
+    // key from the supplier. It grants nothing - the record keeps its key id,
+    // licence and machine, and only the signed text it was created from is
+    // written beside it.
+    //
+    // This sits above the replay checks on purpose. A row that predates the
+    // stored proof has its key id in license_keys and in the protected
+    // ledger, so the replay refusal would answer first and the recovery the
+    // screen promises could never run. The guard below is what keeps that
+    // safe: it only ever touches a record for this exact key, licence, type,
+    // machine and payload text that carries no proof yet, and it grants no
+    // term, no seat and no row.
+    if (payload.type === 'ACTIVATION' && existing && existing.licenseId === payload.licenseId) {
+      if (await this.storeProofOnExistingRecord(payload, parsed)) {
+        this.assertLicenseIdentity(payload.licenseId);
+        this.lastStatus.clear();
+        return this.status({ fresh: true });
+      }
+    }
     const replay = await this.prisma.licenseKeyRecord.findUnique({
       where: { keyId: payload.keyId },
     });
@@ -1035,22 +1059,6 @@ export class LicensingService implements OnModuleInit {
             'المفتاح ده بيخص ترخيصًا غير المركّب على الجهاز. راجع الترخيص الحالي واطلب المفتاح الصحيح. لم يتغير شيء. / This key belongs to a different licence from the one installed on this computer.',
           code: 'LICENSE_KEY_WRONG_LICENSE',
         });
-      }
-    }
-    // Re-entering the activation key that is already recorded for this licence
-    // and machine is the recovery the licence screen promises to a row that
-    // predates the stored proof ("paste the key again, which stores its
-    // proof"). It has to be handled before the "already holds a licence"
-    // refusal, which otherwise makes that promised recovery impossible: the
-    // row stays unproven and blocked with no way out that does not need a new
-    // key from the supplier. It grants nothing - the record keeps its key id,
-    // licence and machine, and only the signed text it was created from is
-    // written beside it.
-    if (payload.type === 'ACTIVATION' && existing && existing.licenseId === payload.licenseId) {
-      if (await this.storeProofOnExistingRecord(payload, parsed)) {
-        this.assertLicenseIdentity(payload.licenseId);
-        this.lastStatus.clear();
-        return this.status({ fresh: true });
       }
     }
     // An already-installed licence takes precedence over a mismatch between
