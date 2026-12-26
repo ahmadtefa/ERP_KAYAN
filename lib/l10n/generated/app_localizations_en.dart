@@ -608,7 +608,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trialBalance => 'Trial balance';
 
   @override
-  String get profitAndLoss => 'Profit and loss';
+  String get profitAndLoss => 'Income statement';
 
   @override
   String get customerBalances => 'Customer balances';
@@ -2993,4 +2993,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String bulkRepriceDoneNote(int skipped) {
     return '$skipped items were left alone (rounding would not have moved them). Every change is in the audit trail under that batch number.';
   }
+
+  @override
+  String get costOfSales => 'Cost of sales';
+
+  @override
+  String get totalRevenue => 'Total revenue';
+
+  @override
+  String get totalCostOfSales => 'Total cost of sales';
+
+  @override
+  String get operatingExpenses => 'Operating expenses';
+
+  @override
+  String get totalOperatingExpenses => 'Total operating expenses';
+
+  @override
+  String get classificationFromChart =>
+      'Cost of sales comes from the chart of accounts: every account under the group';
+
+  @override
+  String get classificationMappedAccounts =>
+      'The chart has no cost of sales group, so only the cost of goods sold and inventory difference accounts are cost of sales. Put any other account under a \"Cost of sales\" group to show it here.';
+
+  @override
+  String get classificationNone =>
+      'No cost of sales account was found in the chart, so every expense shows as operating. Map the cost of goods sold account to see a gross profit.';
 }

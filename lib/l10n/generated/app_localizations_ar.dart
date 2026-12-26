@@ -607,7 +607,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get trialBalance => 'ميزان المراجعة';
 
   @override
-  String get profitAndLoss => 'الأرباح والخسائر';
+  String get profitAndLoss => 'قائمة الدخل';
 
   @override
   String get customerBalances => 'أرصدة العملاء';
@@ -2972,4 +2972,31 @@ class AppLocalizationsAr extends AppLocalizations {
   String bulkRepriceDoneNote(int skipped) {
     return '$skipped صنف اتساب زي ما هو (سعره ماكانش هيتغير بعد التقريب). كل تغيير مسجل في سجل التغيير برقم الدفعة.';
   }
+
+  @override
+  String get costOfSales => 'تكلفة المبيعات';
+
+  @override
+  String get totalRevenue => 'مجموع الإيرادات';
+
+  @override
+  String get totalCostOfSales => 'إجمالي تكلفة المبيعات';
+
+  @override
+  String get operatingExpenses => 'المصروفات التشغيلية';
+
+  @override
+  String get totalOperatingExpenses => 'إجمالي المصروفات التشغيلية';
+
+  @override
+  String get classificationFromChart =>
+      'تكلفة المبيعات من دليل الحسابات: كل حساب تحت مجموعة';
+
+  @override
+  String get classificationMappedAccounts =>
+      'لا توجد مجموعة لتكلفة المبيعات في دليل الحسابات، فحساب تكلفة البضاعة المباعة وفروق المخزون فقط هما تكلفة المبيعات. ضع أي حساب آخر تحت مجموعة «تكلفة المبيعات» ليظهر معها.';
+
+  @override
+  String get classificationNone =>
+      'لم يُعثر على حساب تكلفة مبيعات في دليل الحسابات، فظهرت كل المصروفات تشغيلية. عيّن حساب تكلفة البضاعة المباعة في دليل الحسابات ليظهر الربح الإجمالي.';
 }

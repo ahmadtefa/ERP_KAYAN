@@ -1,7 +1,7 @@
 import { Workbook } from 'exceljs';
 
 import { ReportTable } from './report-table';
-import { toCsv, toPrintHtml, toXlsx } from './writers';
+import { printMoney, toCsv, toPrintHtml, toXlsx } from './writers';
 
 /// The writers are the last stop before a file leaves the building, so what
 /// they produce is checked as a file: a real workbook with typed cells, not a
@@ -179,5 +179,23 @@ describe('CSV cells that would run as formulas', () => {
     }, 'en', 'Co', []).toString('utf8');
     expect(csv).toContain(`"'=HYPERLINK(""x"")",-150.5`);
     expect(csv).toContain(`'@cmd,3`);
+  });
+});
+
+describe('money on a printed statement', () => {
+  it('rounds a figure the ledger stores in four decimals to two', () => {
+    // 7,971,372.6670 is what the ledger holds; the statement reads 7,971,372.67.
+    expect(printMoney('7971372.6670')).toBe('7,971,372.67');
+    expect(printMoney('0.0050')).toBe('0.01');
+    expect(printMoney('1234.9949')).toBe('1,234.99');
+  });
+
+  it('keeps the two decimals on a whole amount', () => {
+    expect(printMoney('4500.0000')).toBe('4,500.00');
+    expect(printMoney('0.0000')).toBe('0.00');
+  });
+
+  it('keeps the sign in front of the figure', () => {
+    expect(printMoney('-205549.2950')).toBe('-205,549.30');
   });
 });
