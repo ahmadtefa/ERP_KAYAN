@@ -48,6 +48,23 @@ describe('ProblemDetailsFilter', () => {
     expect(response.status).toHaveBeenLastCalledWith(500);
   });
 
+  it('tells the truth about a request that is too large: the real ceiling, not a logo image', () => {
+    const response = { status: jest.fn().mockReturnThis(), json: jest.fn(), setHeader: jest.fn() };
+    const host = { switchToHttp: () => ({ getResponse: () => response }) } as any;
+    new ProblemDetailsFilter().catch(
+      new HttpException('File too large', HttpStatus.PAYLOAD_TOO_LARGE),
+      host,
+    );
+    expect(response.status).toHaveBeenLastCalledWith(413);
+    const body = response.json.mock.calls[0][0];
+    expect(body.detail).toContain('2 GB');
+    expect(body.detail).toContain('.kayanbackup');
+    // The old sentence blamed a logo image, which is not what an oversized
+    // company file is about.
+    expect(body.detail).not.toContain('الشعار');
+    expect(body.detail).not.toContain('logo');
+  });
+
   it('keeps safe field and action details in the compatible error contract', () => {
     const response = { status: jest.fn().mockReturnThis(), json: jest.fn() };
     const host = { switchToHttp: () => ({ getResponse: () => response }) } as any;

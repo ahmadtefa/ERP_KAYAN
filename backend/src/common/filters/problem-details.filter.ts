@@ -98,7 +98,8 @@ export class ProblemDetailsFilter implements ExceptionFilter {
           : HttpStatus.INTERNAL_SERVER_ERROR;
 
     let detail = requestTooLarge
-      ? 'حجم الملف أو الطلب أكبر من الحد المسموح. قلّل حجم صورة الشعار وحاول مرة أخرى.'
+      ? 'حجم الملف أو الطلب أكبر من الحد المسموح للرفع. ملف نسخة الشركة مسموح به حتى ٢ جيجابايت؛ لو ملفك أكبر، استخدم مسار النسخة الكاملة (.kayanbackup) أو قسّم بيانات الشركة على أكتر من نسخة. / ' +
+        'The file or request is larger than the upload limit. A company backup file is accepted up to 2 GB; if yours is larger, use the complete backup (.kayanbackup) path or split the company data across more than one backup.'
       : 'Unexpected server error';
     let extra: Record<string, unknown> = {};
 
