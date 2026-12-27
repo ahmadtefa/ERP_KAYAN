@@ -130,17 +130,20 @@ class PageHeader extends StatelessWidget {
           // button carries one, and the same window width cannot be right for
           // both. spaceBetween keeps the toolbar at the far end of the line
           // instead of crowding the title.
-          return Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.lg,
-            runSpacing: AppSpacing.sm,
+          // One row, the title first and the toolbar at the far end. The
+          // toolbar used to be a second child of a wrapping row: when the two
+          // did not fit on one run it dropped to a line of its own and its
+          // own buttons then wrapped inside that line, so two buttons sat
+          // one above the other in the corner of a header that was mostly
+          // empty. Measured first, the toolbar keeps its line and the title
+          // takes what is left, shrinking only when the controls need the
+          // room.
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              titleBlock,
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-                child: toolbar,
-              ),
+              Flexible(child: titleBlock),
+              const SizedBox(width: AppSpacing.lg),
+              toolbar,
             ],
           );
         },
