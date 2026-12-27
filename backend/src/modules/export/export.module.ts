@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { CashModule } from '../cash/cash.module';
 import { CompanyModule } from '../company/company.module';
 import { PartiesModule } from '../parties/parties.module';
 import { FixedAssetsModule } from '../fixed-assets/fixed-assets.module';
@@ -13,7 +14,7 @@ import { ReportTablesService } from './report-tables.service';
 
 /// The same reports as the reports screen, wrapped as files.
 @Module({
-  imports: [ReportsModule, CompanyModule, PartiesModule, FixedAssetsModule],
+  imports: [ReportsModule, CompanyModule, PartiesModule, FixedAssetsModule, CashModule],
   controllers: [ExportController],
   providers: [ReportTablesService, PdfService, ListTablesService, DocumentsService, BranchReportScopeGuard],
   exports: [ReportTablesService, ListTablesService, PdfService, DocumentsService],

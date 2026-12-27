@@ -22,6 +22,7 @@ import '../../features/accounting/presentation/screens/opening_balances_screen.d
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/cash/presentation/screens/cash_screen.dart';
+import '../../features/cash/presentation/screens/cash_statement_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/data/presentation/screens/backup_screen.dart';
 import '../../features/data/presentation/screens/import_screen.dart';
@@ -243,6 +244,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: OpeningBalancesScreen(
             documentId: state.pathParameters['id'],
             navigationKey: state.pageKey,
+          ),
+        ),
+      ),
+      // One box or bank's statement. A screen rather than a dialogue: it
+      // carries a period, an opening balance and a printout, and the whole
+      // page is the report.
+      GoRoute(
+        path: '/cash/accounts/:id/statement',
+        builder: (context, state) => ErpShell(
+          currentPath: AppRoutes.cash,
+          child: CashStatementScreen(
+            cashAccountId: state.pathParameters['id'] ?? '',
           ),
         ),
       ),

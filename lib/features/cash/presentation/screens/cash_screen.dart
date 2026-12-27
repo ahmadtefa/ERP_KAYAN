@@ -557,27 +557,11 @@ class _CashScreenState extends ConsumerState<CashScreen>
     });
   }
 
+  /// The statement is a screen, not a dialogue: a period, an opening balance
+  /// and a printout do not fit in a box, and a bank statement is read at the
+  /// desk with the whole page in front of you.
   void _showStatement(Json account) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('${text(account, 'code')} — ${localizedRecordName(account, arabic: Localizations.localeOf(context).languageCode == 'ar')}'),
-        content: SizedBox(
-          width: 640,
-          height: 420,
-          child: _AccountStatement(
-            cashAccountId: text(account, 'id'),
-            locale: Localizations.localeOf(context).toString(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(context.l10n.close),
-          ),
-        ],
-      ),
-    );
+    context.push('/cash/accounts/${text(account, 'id')}/statement');
   }
 
   /// The chain behind one row: what the voucher settled and which entry it
@@ -1031,62 +1015,6 @@ class _CashScreenState extends ConsumerState<CashScreen>
 }
 
 /// Everything that moved through one box, with a running balance.
-class _AccountStatement extends ConsumerWidget {
-  const _AccountStatement({required this.cashAccountId, required this.locale});
-
-  final String cashAccountId;
-  final String locale;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final statement = ref.watch(cashStatementProvider(cashAccountId));
-
-    return statement.when(
-      loading: () => const LoadingView(),
-      error: (error, _) => ErrorView(
-        message: error,
-        onRetry: () => ref.invalidate(cashStatementProvider(cashAccountId)),
-      ),
-      data: (rows) => rows.isEmpty
-          ? EmptyView(message: l10n.noMovements)
-          : RecordsTable(
-              rows: rows,
-              columns: [
-                ColumnSpec(
-                  l10n.invoiceDate,
-                  value: (r) => text(r, 'entryDate'),
-                ),
-                ColumnSpec(
-                  l10n.description,
-                  flex: 2,
-                  value: (r) =>
-                      text(r, 'description', fallback: text(r, 'entryNumber')),
-                ),
-                ColumnSpec(
-                  l10n.debit,
-                  numeric: true,
-                  value: (r) =>
-                      formatAmount(amount(r, 'debit'), locale: locale),
-                ),
-                ColumnSpec(
-                  l10n.credit,
-                  numeric: true,
-                  value: (r) =>
-                      formatAmount(amount(r, 'credit'), locale: locale),
-                ),
-                ColumnSpec(
-                  l10n.balance,
-                  numeric: true,
-                  emphasise: true,
-                  value: (r) =>
-                      formatAmount(amount(r, 'runningBalance'), locale: locale),
-                ),
-              ],
-            ),
-    );
-  }
-}
 
 /// The chain behind one voucher: what it settled and which entry it wrote.
 ///

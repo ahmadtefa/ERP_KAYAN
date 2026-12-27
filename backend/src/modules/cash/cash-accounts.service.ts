@@ -324,6 +324,8 @@ export class CashAccountsService {
             entryDate: true,
             description: true,
             status: true,
+            sourceType: true,
+            sourceNumber: true,
           },
         },
       },
@@ -337,6 +339,10 @@ export class CashAccountsService {
         entryId: line.entry.id,
         entryNumber: line.entry.entryNumber,
         entryDate: line.entry.entryDate.toISOString().slice(0, 10),
+        // What wrote the line, so the statement can say "sales invoice 1042"
+        // instead of showing a bare journal entry number.
+        sourceType: line.entry.sourceType,
+        sourceNumber: line.entry.sourceNumber,
         description: line.description ?? line.entry.description,
         debit: line.debit.toFixed(MONEY_SCALE),
         credit: line.credit.toFixed(MONEY_SCALE),

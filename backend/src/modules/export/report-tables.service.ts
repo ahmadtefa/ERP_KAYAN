@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 
 import { accountLabel } from '../../common/localization/account-name';
+import { CashAccountsService } from '../cash/cash-accounts.service';
 import { PartiesService } from '../parties/parties.service';
 import { FixedAssetsService } from '../fixed-assets/fixed-assets.service';
 import { PartyReconciliationService } from '../reports/party-reconciliation.service';
@@ -36,6 +37,7 @@ export type ExportableReport =
   | 'cash'
   | 'outstanding-invoices'
   | 'party-statement'
+  | 'cash-statement'
   | 'general-journal'
   | 'stagnant-stock';
 
@@ -62,6 +64,7 @@ export const EXPORTABLE_REPORTS: ExportableReport[] = [
   'cash',
   'outstanding-invoices',
   'party-statement',
+  'cash-statement',
   'general-journal',
   'stagnant-stock',
 ];
@@ -83,6 +86,7 @@ export class ReportTablesService {
     private readonly reconciliation: PartyReconciliationService,
     private readonly fixedAssets: FixedAssetsService,
     private readonly stagnant: StagnantInventoryService,
+    private readonly cashAccounts: CashAccountsService,
   ) {}
 
   async build(
@@ -145,6 +149,8 @@ export class ReportTablesService {
         return this.outstandingReport(companyId, query);
       case 'party-statement':
         return this.partyStatement(companyId, query);
+      case 'cash-statement':
+        return this.cashStatementTable(companyId, query);
       case 'general-journal':
         return this.generalJournal(companyId, query);
       case 'stagnant-stock':
@@ -1099,6 +1105,78 @@ export class ReportTablesService {
         { labelEn: 'Total debit', labelAr: 'إجمالي المدين', value: data.totalDebit, column: 'debit' },
         { labelEn: 'Total credit', labelAr: 'إجمالي الدائن', value: data.totalCredit, column: 'credit' },
         { labelEn: 'Closing balance', labelAr: 'الرصيد الختامي', value: data.closingBalance, column: 'balance' },
+      ],
+      notes: [],
+    });
+  }
+
+  /// One cash box or bank account over a period, as a sheet: the same rows the
+  /// screen shows, in the same order, with the opening balance above them and
+  /// the closing balance below.
+  private async cashStatementTable(
+    companyId: string,
+    query: PeriodQueryDto & { accountId?: string },
+  ) {
+    if (!query.accountId) {
+      throw new BadRequestException({
+        code: 'EXPORT_NEEDS_CASH_ACCOUNT',
+        message: 'A cash statement needs the box it is about: pass accountId.',
+      });
+    }
+    const data = await this.cashAccounts.statement(companyId, query.accountId, {
+      from: query.from,
+      to: query.to,
+    });
+    const cashAccount = data.cashAccount as {
+      code: string;
+      nameEn: string;
+      nameAr: string;
+      kind?: string;
+    };
+    const label = accountLabel(
+      { code: cashAccount.code, nameEn: cashAccount.nameEn, nameAr: cashAccount.nameAr },
+      'en',
+    );
+    const labelAr = accountLabel(
+      { code: cashAccount.code, nameEn: cashAccount.nameEn, nameAr: cashAccount.nameAr },
+      'ar',
+    );
+    const rows = data.movements.map((row) => ({
+      date: row.entryDate,
+      documentType: row.sourceType ?? 'JOURNAL_ENTRY',
+      documentNumber: row.sourceNumber ?? row.entryNumber,
+      description: row.description ?? row.entryNumber,
+      debit: row.debit,
+      credit: row.credit,
+      balance: row.runningBalance,
+    }));
+    // Added as whole hundredths: money totals never go through a float.
+    const cents = (value: string): number => Math.round(Number(value) * 100);
+    const totalDebit = (data.movements.reduce((sum, row) => sum + cents(row.debit), 0) / 100).toFixed(2);
+    const totalCredit = (data.movements.reduce((sum, row) => sum + cents(row.credit), 0) / 100).toFixed(2);
+    return this.table({
+      slug: 'cash-statement',
+      titleEn: `Statement — ${label}`,
+      titleAr: `كشف حساب — ${labelAr}`,
+      meta: [
+        ...this.periodMeta(data.from, data.to),
+        { labelEn: 'Opening balance', labelAr: 'رصيد أول المدة', value: data.opening },
+        { labelEn: 'Closing balance', labelAr: 'رصيد آخر المدة', value: data.closing },
+      ],
+      columns: [
+        { key: 'date', labelEn: 'Date', labelAr: 'التاريخ', width: 12 },
+        { key: 'documentType', labelEn: 'Document type', labelAr: 'نوع المستند', width: 16 },
+        { key: 'documentNumber', labelEn: 'Document no.', labelAr: 'رقم المستند', width: 16 },
+        { key: 'description', labelEn: 'Description', labelAr: 'البيان', width: 30 },
+        { key: 'debit', labelEn: 'Debit', labelAr: 'مدين', numeric: true, width: 14 },
+        { key: 'credit', labelEn: 'Credit', labelAr: 'دائن', numeric: true, width: 14 },
+        { key: 'balance', labelEn: 'Balance', labelAr: 'الرصيد', numeric: true, width: 14 },
+      ],
+      rows,
+      totals: [
+        { labelEn: 'Total debit', labelAr: 'إجمالي مدين', value: totalDebit, column: 'debit' },
+        { labelEn: 'Total credit', labelAr: 'إجمالي دائن', value: totalCredit, column: 'credit' },
+        { labelEn: 'Closing balance', labelAr: 'رصيد آخر المدة', value: data.closing, column: 'balance' },
       ],
       notes: [],
     });

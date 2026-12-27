@@ -26,6 +26,9 @@ export const REPORT_READ_PERMISSION: Readonly<Record<string, string>> = {
   income: 'reports.income.read',
   payments: 'reports.payments.read',
   cash: 'reports.cash.read',
+  // One box's statement is the cash report narrowed to one account, so it
+  // answers to the same grant rather than inventing a permission nobody holds.
+  'cash-statement': 'reports.cash.read',
   'outstanding-invoices': 'reports.outstanding-invoices.read',
   'party-statement': 'reports.party-statement.read',
   'fixed-assets': 'accounting.fixedassets.read',

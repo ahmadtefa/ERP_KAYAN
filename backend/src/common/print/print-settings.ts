@@ -130,6 +130,7 @@ export const PRINT_TYPES: readonly PrintType[] = [
   report('income', 'Income report', 'تقرير الإيرادات', { sale: true }),
   report('payments', 'Payments report', 'تقرير المدفوعات'),
   report('cash', 'Cash report', 'تقرير النقدية'),
+  report('cash-statement', 'Cash statement', 'كشف حساب خزنة أو بنك'),
   report('outstanding-invoices', 'Outstanding invoices', 'الفواتير المستحقة', { sale: true }),
   report('party-statement', 'Party statement', 'كشف حساب طرف', { sale: true, cost: true, purchase: true }),
   report('trial-balance', 'Trial balance', 'ميزان المراجعة'),

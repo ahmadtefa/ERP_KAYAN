@@ -76,15 +76,21 @@ final openInvoicesProvider =
       return listOf(data['items']);
     });
 
-/// Everything that moved through one box, with a running balance.
-final cashStatementProvider = FutureProvider.family<List<Json>, String>((
+/// The whole statement of one box for a period: the rows, the opening balance
+/// it started from and the balance it closed on.
+///
+/// The period is part of the key, so changing the dates reads a new statement
+/// instead of filtering an old one on the screen - the opening balance depends
+/// on the period and can only come from the server.
+final cashStatementDetailProvider =
+    FutureProvider.family<Json, ({String id, String from, String to})>((
   ref,
-  cashAccountId,
+  key,
 ) async {
-  final data = await ref
-      .read(apiClientProvider)
-      .getObject('/cash/accounts/$cashAccountId/statement');
-  return listOf(data['movements']);
+  return ref.read(apiClientProvider).getObject(
+    '/cash/accounts/${key.id}/statement',
+    query: {'from': key.from, 'to': key.to},
+  );
 });
 
 /// Everything a saved receipt or payment changes, in one place.
@@ -102,7 +108,6 @@ void invalidateMoneyViews(WidgetRef ref) {
   ref.invalidate(cashVouchersProvider);
   ref.invalidate(cashTransfersProvider);
   ref.invalidate(cashVoucherProvider);
-  ref.invalidate(cashStatementProvider);
   // The invoices the money settled, and the picker that lists what is open.
   ref.invalidate(openInvoicesProvider);
   ref.invalidate(salesInvoicesProvider);

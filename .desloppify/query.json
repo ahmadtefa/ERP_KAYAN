@@ -2,29 +2,29 @@
   "command": "scan",
   "overall_score": 22.8,
   "objective_score": 91.1,
-  "strict_score": 22.8,
+  "strict_score": 22.7,
   "verified_strict_score": 91.1,
-  "prev_overall_score": 22.8,
-  "prev_objective_score": 91.1,
-  "prev_strict_score": 22.8,
-  "prev_verified_strict_score": 91.1,
+  "prev_overall_score": 22.7,
+  "prev_objective_score": 91.0,
+  "prev_strict_score": 22.7,
+  "prev_verified_strict_score": 91.0,
   "profile": "full",
   "noise_budget": 10,
   "noise_global_budget": 0,
   "hidden_by_detector": {
     "dupes": 57,
-    "structural": 51,
+    "structural": 52,
     "orphaned": 47,
     "test_coverage": 44,
     "signature": 31,
     "subjective_review": 10
   },
-  "hidden_total": 240,
+  "hidden_total": 241,
   "diff": {
     "new": 0,
-    "auto_resolved": 0,
-    "reopened": 0,
-    "total_current": 324,
+    "auto_resolved": 3,
+    "reopened": 1,
+    "total_current": 325,
     "suspect_detectors": [],
     "chronic_reopeners": [],
     "skipped_other_lang": 0,
@@ -35,12 +35,12 @@
     "suppressed_pct": 0.0
   },
   "stats": {
-    "total": 324,
-    "auto_resolved": 0,
+    "total": 335,
+    "auto_resolved": 10,
     "deferred": 0,
     "false_positive": 0,
     "fixed": 0,
-    "open": 324,
+    "open": 325,
     "triaged_out": 0,
     "wontfix": 0,
     "by_tier": {
@@ -54,16 +54,16 @@
         "wontfix": 0
       },
       "3": {
-        "auto_resolved": 0,
+        "auto_resolved": 9,
         "deferred": 0,
         "false_positive": 0,
         "fixed": 0,
-        "open": 288,
+        "open": 289,
         "triaged_out": 0,
         "wontfix": 0
       },
       "4": {
-        "auto_resolved": 0,
+        "auto_resolved": 1,
         "deferred": 0,
         "false_positive": 0,
         "fixed": 0,
@@ -74,23 +74,23 @@
     }
   },
   "open_scope": {
-    "in_scope": 324,
+    "in_scope": 325,
     "out_of_scope": 0,
-    "global": 324
+    "global": 325
   },
   "warnings": [],
   "dimension_scores": {
     "Code quality": {
-      "score": 91.0,
-      "strict": 91.0,
-      "verified_strict_score": 91.0,
-      "checks": 545,
+      "score": 91.1,
+      "strict": 91.1,
+      "verified_strict_score": 91.1,
+      "checks": 551,
       "failing": 70,
       "tier": 3,
       "detectors": {
         "orphaned": {
-          "potential": 279,
-          "pass_rate": 0.8569892473118279,
+          "potential": 282,
+          "pass_rate": 0.8585106382978723,
           "failing": 57,
           "weighted_failures": 39.90000000000001
         },
@@ -101,8 +101,8 @@
           "weighted_failures": 3.5
         },
         "single_use": {
-          "potential": 111,
-          "pass_rate": 0.9495495495495496,
+          "potential": 114,
+          "pass_rate": 0.9508771929824562,
           "failing": 8,
           "weighted_failures": 5.6000000000000005
         }
@@ -110,21 +110,21 @@
     },
     "Security": {
       "score": 98.9,
-      "strict": 98.9,
+      "strict": 98.8,
       "verified_strict_score": 98.9,
-      "checks": 558,
+      "checks": 564,
       "failing": 11,
       "tier": 4,
       "detectors": {
         "cycles": {
-          "potential": 279,
-          "pass_rate": 0.992831541218638,
+          "potential": 282,
+          "pass_rate": 0.9929078014184397,
           "failing": 2,
           "weighted_failures": 2.0
         },
         "security": {
-          "potential": 279,
-          "pass_rate": 0.985663082437276,
+          "potential": 282,
+          "pass_rate": 0.9858156028368794,
           "failing": 9,
           "weighted_failures": 4.0
         }
@@ -132,17 +132,17 @@
     },
     "File health": {
       "score": 85.4,
-      "strict": 85.4,
+      "strict": 85.1,
       "verified_strict_score": 85.4,
-      "checks": 279,
-      "failing": 58,
+      "checks": 282,
+      "failing": 59,
       "tier": 3,
       "detectors": {
         "structural": {
-          "potential": 279,
-          "pass_rate": 0.8544802867383512,
-          "failing": 58,
-          "weighted_failures": 40.600000000000016
+          "potential": 282,
+          "pass_rate": 0.8535460992907801,
+          "failing": 59,
+          "weighted_failures": 41.30000000000002
         }
       }
     },
@@ -150,29 +150,29 @@
       "score": 99.4,
       "strict": 99.4,
       "verified_strict_score": 99.4,
-      "checks": 3744,
+      "checks": 3785,
       "failing": 67,
       "tier": 3,
       "detectors": {
         "dupes": {
-          "potential": 3744,
-          "pass_rate": 0.9940705128205128,
+          "potential": 3785,
+          "pass_rate": 0.9941347424042273,
           "failing": 67,
           "weighted_failures": 22.20000000000003
         }
       }
     },
     "Test health": {
-      "score": 86.2,
-      "strict": 86.2,
-      "verified_strict_score": 86.2,
-      "checks": 4056,
+      "score": 86.4,
+      "strict": 84.8,
+      "verified_strict_score": 86.4,
+      "checks": 4111,
       "failing": 54,
       "tier": 4,
       "detectors": {
         "test_coverage": {
-          "potential": 4056,
-          "pass_rate": 0.8619283470714962,
+          "potential": 4111,
+          "pass_rate": 0.8637755718126948,
           "failing": 54,
           "weighted_failures": 560.0186242780115
         }
@@ -603,27 +603,27 @@
     "overall_score": 22.8,
     "mechanical_fraction": 0.25,
     "subjective_fraction": 0.75,
-    "mechanical_avg": 91.05000000000001,
+    "mechanical_avg": 91.10000000000001,
     "subjective_avg": 0.0,
     "entries": [
       {
         "name": "Code quality",
         "pool": "mechanical",
-        "score": 91.0,
-        "checks": 545.0,
+        "score": 91.1,
+        "checks": 551.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
         "pool_share": 0.16666666666666666,
         "overall_per_point": 0.041666666666666664,
-        "overall_contribution": 3.7916666666666665,
-        "overall_drag": 0.375
+        "overall_contribution": 3.795833333333333,
+        "overall_drag": 0.37083333333333357
       },
       {
         "name": "Security",
         "pool": "mechanical",
         "score": 98.9,
-        "checks": 558.0,
+        "checks": 564.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -636,7 +636,7 @@
         "name": "File health",
         "pool": "mechanical",
         "score": 85.4,
-        "checks": 279.0,
+        "checks": 282.0,
         "sample_factor": 1.0,
         "configured_weight": 2.0,
         "effective_weight": 2.0,
@@ -649,7 +649,7 @@
         "name": "Duplication",
         "pool": "mechanical",
         "score": 99.4,
-        "checks": 3744.0,
+        "checks": 3785.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -661,15 +661,15 @@
       {
         "name": "Test health",
         "pool": "mechanical",
-        "score": 86.2,
-        "checks": 4056.0,
+        "score": 86.4,
+        "checks": 4111.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
         "pool_share": 0.16666666666666666,
         "overall_per_point": 0.041666666666666664,
-        "overall_contribution": 3.591666666666667,
-        "overall_drag": 0.5749999999999998
+        "overall_contribution": 3.6,
+        "overall_drag": 0.5666666666666664
       },
       {
         "name": "Abstraction fit",
@@ -948,17 +948,17 @@
   },
   "potentials": {
     "dart": {
-      "structural": 279,
+      "structural": 282,
       "flat_dirs": 155,
-      "single_use": 111,
-      "cycles": 279,
-      "orphaned": 279,
+      "single_use": 114,
+      "cycles": 282,
+      "orphaned": 282,
       "signature": 41,
-      "test_coverage": 4056,
-      "security": 279,
+      "test_coverage": 4111,
+      "security": 282,
       "subjective_review": 20,
       "boilerplate_duplication": 0,
-      "dupes": 3744,
+      "dupes": 3785,
       "stale_wontfix": 0
     }
   },
@@ -979,16 +979,16 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T12:46:55+00:00"
+      "updated_at": "2026-12-27T21:19:57+00:00"
     }
   },
   "zone_distribution": {
-    "production": 279,
+    "production": 282,
     "generated": 3
   },
   "narrative": {
     "phase": "stagnation",
-    "headline": "\u26a0 9 security issues \u2014 review before other cleanup. Score plateaued at 22.8 for 19 scans. Abstraction fit (0.0%) is where the breakthrough is.",
+    "headline": "\u26a0 9 security issues \u2014 review before other cleanup. Score plateaued at 22.7 for 20 scans. Abstraction fit (0.0%) is where the breakthrough is.",
     "dimensions": {
       "lowest_dimensions": [
         {
@@ -1016,31 +1016,34 @@
           "impact_description": "re-review to improve"
         }
       ],
-      "biggest_gap_dimensions": [],
+      "biggest_gap_dimensions": [
+        {
+          "name": "Test health",
+          "lenient": 86.4,
+          "strict": 84.8,
+          "gap": 1.6,
+          "wontfix_count": 0
+        }
+      ],
       "stagnant_dimensions": [
         {
           "name": "Code quality",
-          "strict": 91.0,
+          "strict": 91.1,
           "stuck_scans": 5
         },
         {
           "name": "Security",
-          "strict": 98.9,
+          "strict": 98.8,
           "stuck_scans": 5
         },
         {
           "name": "File health",
-          "strict": 85.4,
+          "strict": 85.1,
           "stuck_scans": 5
         },
         {
           "name": "Duplication",
           "strict": 99.4,
-          "stuck_scans": 5
-        },
-        {
-          "name": "Test health",
-          "strict": 86.2,
           "stuck_scans": 5
         },
         {
@@ -1193,8 +1196,8 @@
       {
         "type": "refactor",
         "detector": "structural",
-        "count": 61,
-        "description": "61 structural work items \u2014 review large files \u2014 split only when responsibilities are clearly separable",
+        "count": 62,
+        "description": "62 structural work items \u2014 review large files \u2014 split only when responsibilities are clearly separable",
         "command": "desloppify show structural --status open",
         "impact": 0.0,
         "dimension": "File health",
@@ -1270,7 +1273,7 @@
     "strategy": {
       "fixer_leverage": {
         "auto_fixable_count": 0,
-        "total_count": 344,
+        "total_count": 345,
         "coverage": 0.0,
         "impact_ratio": 0.0,
         "recommendation": "none"
@@ -1342,10 +1345,10 @@
       }
     },
     "debt": {
-      "overall_gap": 0.0,
+      "overall_gap": 0.1,
       "wontfix_count": 0,
-      "worst_dimension": null,
-      "worst_gap": 0.0,
+      "worst_dimension": "Test health",
+      "worst_gap": 1.6,
       "trend": "stable"
     },
     "milestone": null,
@@ -1361,8 +1364,8 @@
     "risk_flags": [],
     "strict_target": {
       "target": 85.0,
-      "current": 22.8,
-      "gap": 62.2,
+      "current": 22.7,
+      "gap": 62.3,
       "state": "below",
       "warning": null
     },
@@ -1378,7 +1381,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 24,
+      "report_scores": 42,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
