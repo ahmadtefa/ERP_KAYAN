@@ -71,7 +71,7 @@ async function signIn() {
 }
 
 async function main() {
-  const token = await signIn();
+  let token = await signIn();
   const farm = (method, path, body) => call(method, `/plugins/agriculture${path}`, { token, body });
   const dairy = (method, path, body) => call(method, `/plugins/dairy${path}`, { token, body });
 
@@ -100,6 +100,9 @@ async function main() {
   form.append('file', new Blob([file], { type: 'application/json' }), 'demo-company.json');
   await call('POST', '/backup/restore?replace=true', { token, body: form });
   record('restore', 'accepted with replace');
+  // The restore replaced the company's user rows, so the session that asked for
+  // it is gone with them. Every read below is a fresh sign-in.
+  token = await signIn();
 
   const cyclesAfter = rows(await farm('GET', '/reports/cycles')).length;
   const harvestsAfter = rows(await farm('GET', '/cycles/harvests')).length;

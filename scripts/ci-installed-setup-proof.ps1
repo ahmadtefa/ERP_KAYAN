@@ -1245,6 +1245,14 @@ try {
         foreach ($demoEnv in @('KAYAN_DISPOSABLE_INSTALLED_PROOF', 'KAYAN_COMPANY_CODE', 'KAYAN_DEMO_FILE_OUT')) {
           Remove-Item "Env:\$demoEnv" -ErrorAction SilentlyContinue
         }
+        # The restore inside the step replaced the user rows, so the session this
+        # proof was holding is gone: sign in again before switching the add-ons
+        # off, or the switch-off answers 401 and they stay on for every check
+        # after this one.
+        try {
+          $demoOffLogin = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'admin'; password = 'Shop@12345'; companyCode = $dairyCompanyCode } | ConvertTo-Json -Compress) -TimeoutSec 60
+          if ($demoOffLogin.accessToken) { $token = $demoOffLogin.accessToken; $headers = @{ authorization = "Bearer $token" } }
+        } catch { }
         $null = AddonCall 'Post' "$api/plugins/dairy/deactivate" @{ companyId = $companyId }
         $null = AddonCall 'Post' "$api/plugins/agriculture/deactivate" @{ companyId = $companyId }
       }
