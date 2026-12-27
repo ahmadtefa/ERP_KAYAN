@@ -864,6 +864,7 @@ describe('the add-on frame', () => {
       { id: 'a3', code: '05020107', nameAr: 'المياه', type: 'EXPENSE', isPostable: true },
       { id: 'a4', code: '05020111', nameAr: 'الصيانة', type: 'EXPENSE', isPostable: true },
       { id: 'a5', code: '05020114', nameAr: 'مصروفات متنوعة', type: 'EXPENSE', isPostable: true },
+      { id: 'a6', code: '05020123', nameAr: 'تقاوي وأسمدة', type: 'EXPENSE', isPostable: true },
     ];
     await service.install(packageFor(manifestFor('agriculture')), 'owner');
     await service.activate(
@@ -875,7 +876,10 @@ describe('the add-on frame', () => {
     // Every column the add-on posts to now names the company's own account, so
     // the first transfer after activation has somewhere to go.
     expect(database.settings.get('company-a')).toMatchObject({
-      seeds_account: '01010301',
+      // Seed and fertiliser are an expense of the season, not the goods
+      // inventory: a purchase debited to stock with no document behind it would
+      // never reach the profit statement.
+      seeds_account: '05020123',
       labor_account: '05020101',
       water_account: '05020107',
       equipment_account: '05020111',

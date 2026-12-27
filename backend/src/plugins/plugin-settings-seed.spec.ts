@@ -29,6 +29,7 @@ const chart: ChartAccount[] = [
   account('01010101', 'النقدية بالصندوق', 'ASSET'),
   account('05020121', 'أعلاف المزرعة', 'EXPENSE'),
   account('05020122', 'أدوية ولقاحات', 'EXPENSE'),
+  account('05020123', 'تقاوي وأسمدة', 'EXPENSE'),
   account('02030101', 'مصروفات مستحقة', 'LIABILITY'),
   // A heading account: it appears in the chart but nothing may post to it.
   account('0101', 'الأصول المتداولة', 'ASSET', false),
@@ -78,6 +79,20 @@ describe('the accounts an add-on posts to', () => {
         expect(plugin.length).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('sends a farm\'s seed and fertiliser cost to an expense, never to the goods inventory', () => {
+    // A purchase debited to the inventory account with no stock document behind
+    // it sits in stock forever and never reaches the profit statement, so the
+    // column is an expense of the season.
+    expect(ADDON_ACCOUNT_FIELDS.agriculture.seeds_account).toBe('seeds');
+    const resolved = resolveAccountByRole('seeds', chart);
+    expect(resolved?.code).toBe('05020123');
+    expect(resolved?.type).toBe('EXPENSE');
+    // A chart with no seed account leaves the box empty rather than falling back
+    // to the inventory account.
+    const withoutSeeds = chart.filter((account) => account.code !== '05020123');
+    expect(resolveAccountByRole('seeds', withoutSeeds)).toBeNull();
   });
 
   it('fills every agriculture column from a chart shaped like the program\'s own', () => {

@@ -111,6 +111,7 @@ export const EIGHT_DIGIT_STARTER_ACCOUNTS: StarterAccount[] = [
   // refusing the first ration it issues.
   p('05020121', 'Farm feed', 'أعلاف المزرعة', X),
   p('05020122', 'Veterinary drugs and vaccines', 'أدوية ولقاحات', X),
+  p('05020123', 'Seeds and fertiliser', 'تقاوي وأسمدة', X),
 ];
 
 /**

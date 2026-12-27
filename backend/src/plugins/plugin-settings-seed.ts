@@ -21,6 +21,7 @@ export type AccountRole =
   | 'utilities'
   | 'maintenance'
   | 'otherExpense'
+  | 'seeds'
   | 'revenue'
   | 'feed'
   | 'health'
@@ -44,6 +45,11 @@ const ROLES: Record<AccountRole, RoleRule> = {
   utilities: { codes: ['05020107', '05020106'], names: ['المياه', 'الكهرباء', 'المرافق'], type: 'EXPENSE' },
   maintenance: { codes: ['05020111'], names: ['الصيانة'], type: 'EXPENSE' },
   otherExpense: { codes: ['05020114'], names: ['متنوعة', 'أخرى'], type: 'EXPENSE' },
+  // What a farm sows and spreads: seed and fertiliser are used up by the season,
+  // so they are an expense of it. They are not the goods inventory - a purchase
+  // debited there would sit in stock with no document behind it and never reach
+  // the profit statement.
+  seeds: { codes: ['05020123'], names: ['تقاوي', 'أسمدة', 'بذور'], type: 'EXPENSE' },
   revenue: { codes: ['04010101'], names: ['المبيعات', 'الإيرادات'], type: 'REVENUE' },
   // A farm's own two expenses. The program's starter chart has neither, so the
   // role is found by name only - and a chart that has not opened them yet
@@ -100,7 +106,7 @@ export const ADDON_ACCOUNT_FIELDS: Record<string, Record<string, AccountRole>> =
     labor_account: 'labor',
     water_account: 'utilities',
     equipment_account: 'maintenance',
-    seeds_account: 'inventory',
+    seeds_account: 'seeds',
     other_account: 'otherExpense',
     cash_account: 'cash',
     accrual_account: 'accrual',
