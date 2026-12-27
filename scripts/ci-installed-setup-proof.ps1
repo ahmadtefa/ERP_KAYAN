@@ -1698,6 +1698,38 @@ try {
       if ($combinedExit -ne 0) { Record 'the expanded installed proof exits successfully' $false "exit code $combinedExit" }
     }
 
+    # ── The account that ran a restore keeps its place and its powers ────────
+    # A company file replaces the company's user rows, and a file may not carry
+    # installation-wide powers. The Backend suite proves the repair against
+    # PostgreSQL; this proves it on the installed program, in the order it
+    # happens to a shop: back the company up, restore the file over itself, then
+    # apply a licence key with the same account. Without the repair that account
+    # is gone and the installation cannot be licensed at all.
+    if ($key) {
+      $keepAdminExit = 1
+      $keepAdminOutput = ''
+      try {
+        $env:KAYAN_API_BASE = $api
+        $env:KAYAN_DISPOSABLE_INSTALLED_PROOF = '1'
+        $env:KAYAN_USERNAME = 'admin'
+        $env:KAYAN_PASSWORD = 'Shop@12345'
+        $env:KAYAN_PROOF_LICENCE_KEY = $key
+        $keepAdminOutput = (& node scripts/kayan-restore-keeps-admin-proof.mjs 2>&1 | Out-String)
+        $keepAdminExit = $LASTEXITCODE
+      } catch {
+        $keepAdminOutput = $_.Exception.Message
+      } finally {
+        Remove-Item Env:\KAYAN_DISPOSABLE_INSTALLED_PROOF -ErrorAction SilentlyContinue
+        Remove-Item Env:\KAYAN_PROOF_LICENCE_KEY -ErrorAction SilentlyContinue
+      }
+      Write-Host $keepAdminOutput
+      $addonProof['restoreKeepsAdmin'] = $keepAdminOutput
+      $keepAdminSummary = (($keepAdminOutput -split "`n") | Where-Object { $_ -match 'OK  |FAIL |actor:|company file|licence after|proof passed|FAILED' } | ForEach-Object { $_.Trim() }) -join ' | '
+      RecordAddon 'the account that ran a company restore keeps its place and can apply a licence key' ($keepAdminExit -eq 0) $keepAdminSummary
+    } else {
+      RecordAddon 'the account that ran a company restore keeps its place and can apply a licence key' $false 'no test key pair was handed to this job, so no licence key could be applied'
+    }
+
   } catch {
     RecordAddon 'the four add-on behaviours ran on the installed program' $false $_.Exception.Message
   }

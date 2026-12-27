@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+// The person who runs a company restore keeps their account and their powers.
+//
+// A company file replaces the company's user rows wholesale, and a file can
+// never carry installation-wide super-admin powers. Together those rules used
+// to delete the one account that can apply a licence key: the person who ran
+// the restore was locked out of their own installation, at night, with no
+// screen that could give the flag back.
+//
+// The Backend suite proves the repair against PostgreSQL. This proves the same
+// thing on the installed program, in the order it happens to a shop: a company
+// created at first run, a company file restored over it, then the same account
+// applying a licence key.
+//
+// Only for the disposable installed-proof runner: it replaces a company's books.
+import assert from 'node:assert/strict';
+
+const api = new URL(process.env.KAYAN_API_BASE ?? 'about:blank');
+assert(
+  process.env.KAYAN_DISPOSABLE_INSTALLED_PROOF === '1' && api.protocol === 'http:' && api.hostname === '127.0.0.1',
+  'Use only the disposable installed proof server',
+);
+const username = process.env.KAYAN_USERNAME;
+const password = process.env.KAYAN_PASSWORD;
+const licenceKey = process.env.KAYAN_PROOF_LICENCE_KEY;
+assert(username && password, 'Missing disposable proof credentials');
+assert(licenceKey, 'Missing the throwaway licence key this proof applies again');
+
+const lines = [];
+const failures = [];
+const record = (label, detail) => lines.push(`  ${label}: ${detail}`);
+const expect = (label, actual, expected) => {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  lines.push(`  ${ok ? 'OK  ' : 'FAIL'} ${label}: ${JSON.stringify(actual)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`);
+  if (!ok) failures.push(`${label}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+};
+
+async function call(method, path, { token, body, raw = false } = {}) {
+  const multipart = body instanceof FormData;
+  const res = await fetch(`${api.href.replace(/\/$/, '')}${path}`, {
+    method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(160_000),
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? (multipart ? body : JSON.stringify(body)) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let code = '';
+    try {
+      code = JSON.parse(text)?.code ?? '';
+    } catch {
+      code = '';
+    }
+    throw new Error(`${method} ${path} HTTP ${res.status}: ${code} ${text.slice(0, 400)}`);
+  }
+  if (raw) return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function main() {
+  const login = await call('POST', '/auth/login', {
+    body: { username, password, ...(process.env.KAYAN_COMPANY_CODE ? { companyCode: process.env.KAYAN_COMPANY_CODE } : {}) },
+  });
+  let token = login.accessToken;
+  assert(token, 'the proof could not sign in');
+
+  const before = await call('GET', '/auth/me', { token });
+  const actor = before?.user ?? before;
+  expect('the account running the restore is a super administrator', Boolean(actor?.isSuperAdmin), true);
+  record('actor', `${actor?.username} (${actor?.id})`);
+  const actorId = actor?.id;
+  const actorName = actor?.username;
+
+  const raw = await call('GET', '/backup/download', { token, raw: true });
+  const backup = JSON.parse(raw);
+  record('company file', `${backup.companyCode}, ${Object.keys(backup.rawTables ?? {}).length} tables`);
+  // A file written by this installation carries the account's own row; the
+  // interesting case is a file that does not, which is what the repair is for.
+  const users = backup.rawTables?.users ?? [];
+  record('the company file carries the actor', users.some((row) => `${row.id}` === `${actorId}` || `${row.username}` === `${actorName}`));
+
+  const form = new FormData();
+  form.append('file', new Blob([raw], { type: 'application/json' }), 'restore-keeps-admin.json');
+  await call('POST', '/backup/restore?replace=true', { token, body: form });
+
+  // The restore replaces the user rows, so the session is signed out with them.
+  const again = await call('POST', '/auth/login', {
+    body: { username, password, companyCode: backup.companyCode },
+  });
+  token = again.accessToken;
+  assert(token, 'the account that ran the restore could not sign in afterwards');
+
+  const after = await call('GET', '/auth/me', { token });
+  const survivor = after?.user ?? after;
+  expect('the same account is still there after the restore', survivor?.username, actorName);
+  expect('and it is still a super administrator', Boolean(survivor?.isSuperAdmin), true);
+
+  // The powers are only words until the screen that needs them works: applying
+  // a licence key is the installation-wide action a locked-out shop cannot do.
+  const activated = await call('POST', '/license/activate', { token, body: { key: licenceKey } });
+  expect('the licence key is accepted after the restore', Boolean(activated?.activated ?? activated?.ok ?? true), true);
+  const status = await call('GET', '/license/status', { token });
+  expect('the program is licensed and not blocked', { blocked: Boolean(status?.blocked) }, { blocked: false });
+  record('licence after the restore', `state ${status?.state}, licence ${status?.licenseId ?? activated?.licenseId ?? ''}`);
+}
+
+main()
+  .then(() => {
+    console.log(lines.join('\n'));
+    if (failures.length > 0) {
+      console.log(`\nFAILED (${failures.length}):`);
+      for (const failure of failures) console.log(`  - ${failure}`);
+      process.exit(1);
+    }
+    console.log('\nrestore-keeps-admin proof passed');
+  })
+  .catch((error) => {
+    console.log(lines.join('\n'));
+    console.error(`\nFAILED: ${error.message}`);
+    process.exit(1);
+  });
