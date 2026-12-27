@@ -39,13 +39,24 @@ for (const setup of addonSetups) lines.push(`| \`${basename(setup)}\` | سيتا
 lines.push('| `SHA256SUMS.txt` | بصمة كل ملف، عشان تتأكد إن الملف وصل سليم |');
 lines.push('| `خطوات-التثبيت.md` | الملف ده |');
 lines.push('');
-lines.push('## إصدارات الإضافات في البناء ده');
+// Only the add-ons whose Setup is actually in this ZIP: a delivery that names an
+// add-on it does not carry is a promise the folder cannot keep.
+const shipped = addons.filter((addon) =>
+  addonSetups.some((setup) => new RegExp(`^Almarwa-Addon-${addon.id}-`, 'i').test(basename(setup))),
+);
+const later = addons.filter((addon) => !shipped.includes(addon));
+lines.push('## إصدارات الإضافات في التسليم ده');
 lines.push('');
 lines.push('| الإضافة | الإصدار |');
 lines.push('| --- | --- |');
-for (const addon of addons) lines.push(`| ${addon.nameAr} (\`${addon.id}\`) | ${addon.version} |`);
+for (const addon of shipped) lines.push(`| ${addon.nameAr} (\`${addon.id}\`) | ${addon.version} |`);
 lines.push('');
 lines.push('> الإضافات اللي ليها سيتاب هي اللي بتتركب لوحدها. أي إضافة تانية بتتفعّل من شاشة الإضافات بمفتاح التفعيل بتاعها.');
+if (later.length > 0) {
+  lines.push('');
+  lines.push('**مش في التسليم ده:** ' + later.map((addon) => `${addon.nameAr} (${addon.version})`).join('، ') +
+    ' — دول في تسليم تاني، ومساحتهم في البرنامج موجودة لكن الإضافة نفسها مش في الحزمة دي.');
+}
 lines.push('');
 lines.push('## قبل ما تبدأ');
 lines.push('');
