@@ -261,6 +261,23 @@ describe('a cash box statement and the file made from it', () => {
       },
     };
 
+    // A reversal, two months after the movement it undoes: the January
+    // statement must not change, and March must open on January's closing
+    // balance and carry the reversal as one credit.
+    await db.exec(
+      entrySql({
+        id: 'cccccccc-cccc-4ccc-8ccc-000000000006',
+        number: 'JV-0006',
+        date: '2026-03-02',
+        sourceType: 'CASH_VOUCHER',
+        sourceNumber: 'RV-1001-R',
+        description: 'عكس سند قبض RV-1001',
+        accountId: BANK_ACCOUNT,
+        credit: '12000.0000',
+        counterpart: '99999999-9999-4999-8999-000000004101',
+      }),
+    );
+
     const audit = { record: async () => undefined };
     service = new CashAccountsService(prisma as never, audit as never);
     tables = new ReportTablesService(
@@ -283,7 +300,7 @@ describe('a cash box statement and the file made from it', () => {
   it('opens from the balance carried into the period and closes on the movements', async () => {
     const statement = await service.statement(COMPANY, CASH_ACCOUNT, {
       from: '2026-01-01',
-      to: '2026-12-31',
+      to: '2026-01-31',
     });
 
     expect(statement.movements).toHaveLength(4);
@@ -320,15 +337,36 @@ describe('a cash box statement and the file made from it', () => {
     expect(box.closing).toBe('7000.0000');
   });
 
+  it('a reversal in a later period leaves the earlier one untouched', async () => {
+    const january = await service.statement(COMPANY, CASH_ACCOUNT, {
+      from: '2026-01-01',
+      to: '2026-01-31',
+    });
+    expect(january.movements).toHaveLength(4);
+    expect(january.closing).toBe('55500.0000');
+
+    const march = await service.statement(COMPANY, CASH_ACCOUNT, {
+      from: '2026-03-01',
+      to: '2026-03-31',
+    });
+    // The period opens where January closed: the reversal is a movement of
+    // March, not a rewrite of January.
+    expect(march.opening).toBe('55500.0000');
+    expect(march.movements).toHaveLength(1);
+    expect(march.movements[0].credit).toBe('12000.0000');
+    expect(march.movements[0].runningBalance).toBe('43500.0000');
+    expect(march.closing).toBe('43500.0000');
+  });
+
   it('the exported sheet carries the same rows and the same three figures', async () => {
     const statement = await service.statement(COMPANY, CASH_ACCOUNT, {
       from: '2026-01-01',
-      to: '2026-12-31',
+      to: '2026-01-31',
     });
     const table = await tables.build(
       'cash-statement',
       COMPANY,
-      { accountId: CASH_ACCOUNT, from: '2026-01-01', to: '2026-12-31' } as never,
+      { accountId: CASH_ACCOUNT, from: '2026-01-01', to: '2026-01-31' } as never,
       'ar',
       false,
     );
