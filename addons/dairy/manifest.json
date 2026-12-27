@@ -2,7 +2,7 @@
   "id": "dairy",
   "nameAr": "مزرعة الحلاب",
   "nameEn": "Dairy Farm",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -97,7 +97,8 @@
   "migrations": [
     "0001_init.sql",
     "0002_settings_accounts.sql",
-    "0003_cash_account.sql"
+    "0003_cash_account.sql",
+    "0004_overhead_accrual.sql"
   ],
   "screens": [
     {
@@ -1152,7 +1153,7 @@
               "value": "OTHER",
               "labelAr": "أخرى"
             }
-          ]
+]
         },
         {
           "key": "description",
@@ -1174,6 +1175,17 @@
           "key": "periodTo",
           "labelAr": "إلى تاريخ (YYYY-MM-DD)",
           "type": "text"
+        }
+      ,
+        {
+          "key": "settlement",
+          "labelAr": "السداد",
+          "type": "select",
+          "options": [
+            { "value": "PAID", "labelAr": "مدفوع (خرج من النقدية/البنك)" },
+            { "value": "ACCRUED", "labelAr": "مستحق (اتستهلك ومااتدفعش)" }
+          ],
+          "hintAr": "فاضي = مدفوع"
         }
       ]
     },
@@ -1964,6 +1976,15 @@
         {
           "key": "cashAccount",
           "labelAr": "حساب الدفع (النقدية أو البنك) — للمصروفات",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "accrualAccount",
+          "labelAr": "حساب المصروفات المستحقة (التزام) — للمصروف المستحق",
           "type": "selectRoute",
           "route": "choices/accounts",
           "optionValue": "value",

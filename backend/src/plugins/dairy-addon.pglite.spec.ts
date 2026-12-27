@@ -139,6 +139,7 @@ const CHART: [string, string, string][] = [
   ['04010101', 'المبيعات', 'REVENUE'],
   ['01010303', 'مخزون الإنتاج التام', 'ASSET'],
   ['01010101', 'النقدية بالصندوق', 'ASSET'],
+  ['2101', 'مصروفات مستحقة', 'LIABILITY'],
 ];
 
 describe('the dairy farm add-on on a real database', () => {
@@ -322,6 +323,7 @@ describe('the dairy farm add-on on a real database', () => {
       revenueAccount: '04010101',
       productionAccount: '01010303',
       cashAccount: '01010101',
+      accrualAccount: '2101',
     });
   });
 
@@ -566,6 +568,92 @@ describe('the dairy farm add-on on a real database', () => {
     await expect(
       call('breedings/calving', { animalTag: '201', calvingDate: '2026-12-09', calfTag: '301', calfSex: 'F' }),
     ).rejects.toThrow(/بالفعل/);
+  });
+
+  it('records an operating expense as accrued against what the farm owes, once a month per kind', async () => {
+    const balanced = (entry: JournalCall) => {
+      const debit = entry.lines.reduce((sum, line) => sum + Number(line.debit ?? 0), 0);
+      const credit = entry.lines.reduce((sum, line) => sum + Number(line.credit ?? 0), 0);
+      expect(debit).toBeGreaterThan(0);
+      expect(debit.toFixed(4)).toBe(credit.toFixed(4));
+      return entry;
+    };
+
+    // Accrued: the cost of December's labour is December's, whether or not the
+    // wages have been paid by the 31st.
+    const accrued = await call('overheads', {
+      kind: 'LABOR',
+      amount: '1200',
+      periodFrom: '2026-12-01',
+      periodTo: '2026-12-31',
+      settlement: 'ACCRUED',
+    });
+    const entry = balanced(journalCalls[journalCalls.length - 1]);
+    expect(entry.entryDate).toBe('2026-12-31');
+    expect(entry.lines).toEqual([
+      expect.objectContaining({ accountCode: '05020101', debit: '1200.0000' }),
+      expect.objectContaining({ accountCode: '2101', credit: '1200.0000' }),
+    ]);
+    expect(item(accrued)).toMatchObject({ settlement: 'ACCRUED', month: '2026-12' });
+
+    // The same month's labour again would double it, so it is refused.
+    await expect(
+      call('overheads', {
+        kind: 'LABOR',
+        amount: '1200',
+        periodFrom: '2026-12-01',
+        periodTo: '2026-12-31',
+        settlement: 'ACCRUED',
+      }),
+    ).rejects.toThrow(/اتعمل قيده بالفعل/);
+
+    // A different kind in the same month is its own cost, and posts its own entry.
+    const before = journalCalls.length;
+    await call('overheads', {
+      kind: 'UTILITIES',
+      amount: '400',
+      periodFrom: '2026-12-01',
+      periodTo: '2026-12-31',
+      settlement: 'ACCRUED',
+    });
+    expect(journalCalls).toHaveLength(before + 1);
+    expect(journalCalls[before].lines).toEqual([
+      expect.objectContaining({ accountCode: '05020107', debit: '400.0000' }),
+      expect.objectContaining({ accountCode: '2101', credit: '400.0000' }),
+    ]);
+
+    // Paid expenses are untouched: they still leave the cash box.
+    await call('overheads', {
+      kind: 'TRANSPORT',
+      amount: '150',
+      periodFrom: '2026-12-01',
+      periodTo: '2026-12-31',
+    });
+    expect(journalCalls[journalCalls.length - 1].lines).toEqual([
+      expect.objectContaining({ accountCode: '05020114', debit: '150.0000' }),
+      expect.objectContaining({ accountCode: '01010101', credit: '150.0000' }),
+    ]);
+  });
+
+  it('refuses an accrued expense with no accrual account, and writes nothing', async () => {
+    await query.run(
+      `UPDATE settings SET accrual_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
+    );
+    const before = journalCalls.length;
+    const rows = await query.rows('SELECT count(*)::int AS n FROM overhead_costs');
+    await expect(
+      call('overheads', {
+        kind: 'LABOR',
+        amount: '900',
+        periodFrom: '2027-01-01',
+        periodTo: '2027-01-31',
+        settlement: 'ACCRUED',
+      }),
+    ).rejects.toThrow(/مفيش حساب «مصروفات مستحقة»/);
+    expect(journalCalls).toHaveLength(before);
+    const after = await query.rows('SELECT count(*)::int AS n FROM overhead_costs');
+    expect(after[0].n).toBe(rows[0].n);
+    await call('settings', { accrualAccount: '2101' });
   });
 
   it('posts the farm\'s four entries, each balanced and on the farm\'s own day', async () => {

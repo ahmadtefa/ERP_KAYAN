@@ -157,6 +157,7 @@ const ACCOUNT_FIELDS = [
   { column: 'revenue_account', key: 'revenueAccount', labelAr: 'حساب الإيراد (بيع المنافذ)' },
   { column: 'production_account', key: 'productionAccount', labelAr: 'حساب الإنتاج التام' },
   { column: 'cash_account', key: 'cashAccount', labelAr: 'حساب الدفع (النقدية أو البنك)' },
+  { column: 'accrual_account', key: 'accrualAccount', labelAr: 'حساب المصروفات المستحقة' },
 ];
 
 /** A month the reports show, from the request, the settings, or this month. */
@@ -1380,6 +1381,15 @@ function optionalNumber(value, labelAr, fail) {
             if (!periodFrom) fail('تاريخ البداية لازم يكون بالشكل YYYY-MM-DD.');
             if (!periodTo) fail('تاريخ النهاية لازم يكون بالشكل YYYY-MM-DD.');
             if (periodTo < periodFrom) fail('تاريخ النهاية قبل البداية. راجع الفترة وأعد التسجيل.');
+            // Paid or accrued. Labour and electricity are costs of the month
+            // they were used in whether or not the money has left the bank; an
+            // accrued expense waits in a liability until the farm's own payment
+            // voucher closes it.
+            const settlement = (text(body && body.settlement) || 'PAID').toUpperCase();
+            if (!['PAID', 'ACCRUED'].includes(settlement)) {
+              fail('السداد لازم يكون «مدفوع» أو «مستحق».');
+            }
+            const month = settlement === 'ACCRUED' ? periodTo.slice(0, 7) : null;
             // What the money was spent on, and what paid it: a farm's labour
             // and electricity leave a cash box or a bank, and both sides are
             // named in the farm's own settings.
@@ -1392,22 +1402,78 @@ function optionalNumber(value, labelAr, fail) {
               OTHER: ['other_expense_account', 'مصروفات أخرى'],
             }[kind];
             const expenseAccount = accountFor(overheadSettings, expenseColumn[0], expenseColumn[1], fail);
-            const cashAccount = accountFor(overheadSettings, 'cash_account', 'الدفع (النقدية أو البنك)', fail);
-
-            await db.run(
-              `INSERT INTO overhead_costs (company_id, kind, description, amount, period_from, period_to, created_by)
-                    VALUES ($1::uuid, $2, $3, $4::numeric, $5::date, $6::date, $7::uuid)`,
-              [company, kind, text(body && body.description) || null, fixed(amount, 4), periodFrom, periodTo,
-               user?.userId ?? null],
+            const paidFrom = accountFor(
+              overheadSettings,
+              settlement === 'ACCRUED' ? 'accrual_account' : 'cash_account',
+              settlement === 'ACCRUED' ? 'مصروفات مستحقة' : 'الدفع (النقدية أو البنك)',
+              fail,
             );
-            await postBalanced(core, {
-              entryDate: periodTo,
-              description: `مصروف ${OVERHEAD_KINDS[kind]} — ${periodFrom} إلى ${periodTo}`,
-              debit: expenseAccount,
-              credit: cashAccount,
-              amount,
-            });
-            return { item: { kind: label(OVERHEAD_KINDS, kind), amount: fixed(amount, 4), periodFrom, periodTo } };
+            // One accrued entry per month and kind: a second one would double
+            // the month's cost, so it is refused with the entry already there.
+            if (settlement === 'ACCRUED') {
+              const already = await db.rows(
+                'SELECT journal_number FROM overhead_runs WHERE period_month = $1 AND kind = $2',
+                [month, kind],
+              );
+              if (already.length > 0) {
+                fail(
+                  `مصروف ${OVERHEAD_KINDS[kind]} لشهر ${month} اتعمل قيده بالفعل` +
+                    (already[0].journal_number ? ` (قيد ${already[0].journal_number})` : '') +
+                    '. الإصلاح: القيد المستحق بيتعمل مرة واحدة في الشهر لكل نوع؛ لو محتاج تعديل ارجع القيد من شاشة القيود وبعدها أعد التسجيل.',
+                );
+              }
+            }
+
+            const created = await db.rows(
+              `INSERT INTO overhead_costs (company_id, kind, description, amount, period_from, period_to, created_by,
+                                           settlement, overhead_month)
+                    VALUES ($1::uuid, $2, $3, $4::numeric, $5::date, $6::date, $7::uuid, $8, $9)
+                 RETURNING id`,
+              [company, kind, text(body && body.description) || null, fixed(amount, 4), periodFrom, periodTo,
+               user?.userId ?? null, settlement, month],
+            );
+            let entry;
+            try {
+              entry = await postBalanced(core, {
+                entryDate: periodTo,
+                description:
+                  settlement === 'ACCRUED'
+                    ? `مصروف ${OVERHEAD_KINDS[kind]} مستحق — شهر ${month}`
+                    : `مصروف ${OVERHEAD_KINDS[kind]} — ${periodFrom} إلى ${periodTo}`,
+                debit: expenseAccount,
+                credit: paidFrom,
+                amount,
+              });
+            } catch (error) {
+              await db.run('DELETE FROM overhead_costs WHERE company_id = $1::uuid AND id = $2::uuid', [
+                company,
+                created[0].id,
+              ]);
+              fail(
+                `البرنامج رفض ترحيل قيد المصروف: ${error.message} ` +
+                  'الإصلاح: راجع حساب المصروف وحساب الطرف الآخر في دليل الحسابات، وبعدها أعد التسجيل.',
+              );
+            }
+            if (settlement === 'ACCRUED') {
+              await db.run(
+                `INSERT INTO overhead_runs (company_id, period_month, kind, amount, journal_number)
+                      VALUES ($1::uuid, $2, $3, $4::numeric, $5)
+                 ON CONFLICT (company_id, period_month, kind)
+                      DO UPDATE SET amount = EXCLUDED.amount, journal_number = EXCLUDED.journal_number`,
+                [company, month, kind, fixed(amount, 4), entry.number],
+              );
+            }
+            return {
+              item: {
+                kind: label(OVERHEAD_KINDS, kind),
+                amount: fixed(amount, 4),
+                periodFrom,
+                periodTo,
+                settlement,
+                month: month ?? '',
+                journalNumber: entry.number,
+              },
+            };
           },
         },
 

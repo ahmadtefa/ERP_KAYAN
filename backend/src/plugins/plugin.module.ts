@@ -6,6 +6,7 @@ import { SalesModule } from '../modules/sales/sales.module';
 import { PluginController } from './plugin.controller';
 import { PluginCore } from './plugin-core';
 import { PluginDatabase } from './plugin-db.service';
+import { PluginMonthlyScheduler } from './plugin-monthly.scheduler';
 import { PluginRuntime } from './plugin-runtime';
 import { PluginService } from './plugin.service';
 import { PluginStore } from './plugin-store';
@@ -25,7 +26,7 @@ import { PluginStore } from './plugin-store';
   // written. The same holds for stock and sales: an add-on that moves goods or
   // raises an invoice asks those modules, and never writes their tables itself.
   imports: [AccountingModule, InventoryModule, SalesModule],
-  providers: [PluginStore, PluginDatabase, PluginRuntime, PluginService, PluginCore],
+  providers: [PluginStore, PluginDatabase, PluginRuntime, PluginService, PluginCore, PluginMonthlyScheduler],
   exports: [PluginService, PluginStore, PluginRuntime],
 })
 export class PluginsModule {}

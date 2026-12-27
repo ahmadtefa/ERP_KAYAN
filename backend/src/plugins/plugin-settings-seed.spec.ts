@@ -92,8 +92,9 @@ describe('the accounts an add-on posts to', () => {
 
   it('fills the dairy farm\'s eleven accounts from a chart that has them', () => {
     const fields = ADDON_ACCOUNT_FIELDS.dairy;
-    // Ten the farm posts through, and the account its expenses are paid from.
-    expect(Object.keys(fields)).toHaveLength(11);
+    // Ten the farm posts through, the account its expenses are paid from, and
+    // the liability an accrued expense waits in.
+    expect(Object.keys(fields)).toHaveLength(12);
     const empty = Object.entries(fields)
       .filter(([, role]) => resolveAccountByRole(role, chart) === null)
       .map(([column]) => column);

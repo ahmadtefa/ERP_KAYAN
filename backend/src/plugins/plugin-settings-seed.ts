@@ -123,6 +123,7 @@ export const ADDON_ACCOUNT_FIELDS: Record<string, Record<string, AccountRole>> =
     revenue_account: 'revenue',
     production_account: 'production',
     cash_account: 'cash',
+    accrual_account: 'accrual',
   },
 };
 
