@@ -110,8 +110,8 @@ void main() {
       debugPrint('$stack');
       rethrow;
     }
-    expect(h!.maxScrollExtent, greaterThan(0));
-    expect(v!.maxScrollExtent, greaterThan(0));
+    expect(h.maxScrollExtent, greaterThan(0));
+    expect(v.maxScrollExtent, greaterThan(0));
     final vertical = v;
     final horizontal = h;
 
