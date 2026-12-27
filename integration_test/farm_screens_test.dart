@@ -148,7 +148,11 @@ void main() {
         child: const ErpApp(),
       ),
     );
-    await tester.pumpAndSettle(const Duration(seconds: 1));
+    // Never pumpAndSettle: a start-up spinner that never stops would hang the
+    // whole run instead of failing one picture.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
 
     bool loginShown() =>
         find.widgetWithText(TextFormField, 'Username').evaluate().isNotEmpty ||
@@ -184,7 +188,7 @@ void main() {
       final opened = await _until(
         tester,
         () => find.byType(PluginScreenPage).evaluate().isNotEmpty,
-        seconds: 45,
+        seconds: 15,
       );
       // A screen that will not open is a finding, not a reason to stop: the
       // rest of the pictures are still worth taking, and the log names it.
@@ -193,10 +197,14 @@ void main() {
         print('SHOT-MISSING ${screen.name}: the screen did not open at ${screen.route}');
         continue;
       }
-      // The screen fetches its rows after it is built; the frame is read after
-      // the program has had the time a person gives it to fill the table.
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle(const Duration(seconds: 2));
+      // The screen fetches its rows after it is built. The frame is read after a
+      // bounded wait - eight pumps of 400ms - because pumpAndSettle waits for
+      // every animation to stop, and one screen with a spinner or a repeating
+      // indicator would hold the rest of the pictures hostage until the test
+      // timed out.
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
 
       final path = '$_shotDir/${screen.name}.png';
       final size = await _capture(tester, path);

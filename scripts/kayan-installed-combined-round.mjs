@@ -110,22 +110,41 @@ try {
   // both moves the money into the box and posts the same 1,000 to the ledger.
   // A receipt has to say where the money came from: here, the opening balance
   // equity account - the same credit side the bare journal entry used to carry.
-  const opening = await post('/cash/vouchers', {
-    kind: 'RECEIPT',
-    voucherDate: today,
-    cashAccountId: cash.id,
-    amount: '1000',
-    counterAccountId: account('3101'),
-    description: 'Installed cash proof opening',
-  });
-  const postedOpening = await post(`/cash/vouchers/${opening.id}/post`);
+  // The box may already be short: the scenarios that ran before this round
+  // spend from the same cash account, and a box at -13,250 needs 14,250 before
+  // it holds the 1,000 this proof spends from it. So the receipt tops the box up
+  // to exactly 1,000 rather than adding a flat 1,000 to whatever was there.
+  const balanceOf = async () => {
+    const balances = rows(await get('/cash/accounts/balances'));
+    return Number((balances.find((b) => (b.id ?? b.cashAccountId) === cash.id) ?? {}).balance ?? 0);
+  };
+  const balanceBefore = await balanceOf();
+  const topUp = Math.max(0, 1000 - balanceBefore);
+  let receiptNumber = '';
+  if (topUp > 0) {
+    const opening = await post('/cash/vouchers', {
+      kind: 'RECEIPT',
+      voucherDate: today,
+      cashAccountId: cash.id,
+      amount: fixed(topUp),
+      counterAccountId: account('3101'),
+      description: 'Installed cash proof opening',
+    });
+    const postedOpening = await post(`/cash/vouchers/${opening.id}/post`);
+    receiptNumber = postedOpening.voucherNumber ?? opening.voucherNumber ?? postedOpening.number ?? opening.number ?? '';
+  }
   // The box has to hold the money before anything spends from it: reading the
   // balance back is what tells a zero balance apart from a posting that only
   // looked like it worked.
-  const balances = rows(await get('/cash/accounts/balances'));
-  const boxBalance = Number((balances.find((b) => (b.id ?? b.cashAccountId) === cash.id) ?? {}).balance ?? 0);
-  log('cash_fixture', { box: cash.code ?? cash.id, receipt: postedOpening.number ?? opening.number ?? '', balance: fixed(boxBalance) });
-  assert(boxBalance >= 1000, `the cash box holds ${fixed(boxBalance)} after a 1,000 receipt`);
+  const boxBalance = await balanceOf();
+  log('cash_fixture', {
+    box: cash.code ?? cash.id,
+    before: fixed(balanceBefore),
+    receipt: receiptNumber,
+    topUp: fixed(topUp),
+    balance: fixed(boxBalance),
+  });
+  assert(boxBalance >= 1000, `the cash box holds ${fixed(boxBalance)} after topping it up from ${fixed(balanceBefore)}`);
   const customer = await party('customers', 'BUYER');
   const supplier = await party('suppliers', 'SUP');
   const raw = await newItem('RAW');

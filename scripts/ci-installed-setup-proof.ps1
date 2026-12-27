@@ -1007,6 +1007,32 @@ try {
             $addonProof['agricultureShots'] = $agriShotsOutput
             $agriShotLines = (($agriShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
             RecordAddon 'the agriculture settings screen is photographed at 1366x768' ($agriShotsExit -eq 0) $agriShotLines
+
+            # ── Every agriculture screen, photographed from the program ────────
+            # The add-on is on the company at this point, so all twenty-four
+            # screens are reachable on the program's own router. Each one is
+            # opened, given a bounded moment to fill its table, and the frame it
+            # paints is written to its own PNG.
+            $agriAllDir = Join-Path $out 'agriculture-all-shots'
+            New-Item -ItemType Directory -Force -Path $agriAllDir | Out-Null
+            $agriAllExit = 1
+            $agriAllOutput = ''
+            try {
+              $agriAllOutput = (& flutter test integration_test/farm_screens_test.dart -d windows `
+                --dart-define=KAYAN_LIVE_API=$api `
+                --dart-define=KAYAN_SHOT_DIR=$agriAllDir `
+                --dart-define=KAYAN_SHOT_ADDONS=agriculture `
+                --dart-define=KAYAN_LOGIN_USER=admin `
+                --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+              $agriAllExit = $LASTEXITCODE
+            } catch {
+              $agriAllOutput = $_.Exception.Message
+            }
+            Write-Host $agriAllOutput
+            $addonProof['agricultureScreenShots'] = $agriAllOutput
+            $agriAllLines = (($agriAllOutput -split "`n") | Where-Object { $_ -match 'SHOT |SHOTS-WRITTEN|SHOT-MISSING|All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+            $agriAllPictures = @(Get-ChildItem -LiteralPath $agriAllDir -Filter '*.png' -ErrorAction SilentlyContinue).Count
+            RecordAddon 'every agriculture screen is photographed at 1366x768' (($agriAllExit -eq 0) -and ($agriAllPictures -ge 24)) "pictures: $agriAllPictures; $agriAllLines"
           }
           $agriOff = AddonCall 'Post' "$api/plugins/agriculture/deactivate" @{ companyId = $companyId }
           RecordAddon 'the agriculture add-on is switched off again after the round, keeping its data' ([bool]$agriOff.ok) "deactivate answered $($agriOff.ok)"
@@ -1122,48 +1148,33 @@ try {
           $dairySummary = (($dairyOutput -split "`n") | Where-Object { $_ -match 'ration cost|reception|production|kilo of cheese|outlet|profit and loss|cost entry|archive|restored|FAILED|passed' } | ForEach-Object { $_.Trim() }) -join ' | '
           if ($dairyExit -eq 0) { RecordAddon 'the dairy round passes on the installed program' $true $dairySummary }
           else { RecordAddon 'the dairy round passes on the installed program' $false "the round failed: $dairySummary" }
-          # ── Every screen of the two farm add-ons, photographed ─────────────
-          # The dairy add-on is on the company at this point. The agriculture
-          # add-on is switched on for the pictures and off again afterwards, so
-          # the checks that follow still see the company they expect.
+
+          # ── Every dairy screen, photographed from the program ───────────────
+          # The dairy add-on is on the company at this point and its forty
+          # screens are reachable on the program's own router.
           try {
-            $farmShotDir = Join-Path $out 'farm-shots'
-            New-Item -ItemType Directory -Force -Path $farmShotDir | Out-Null
-            $agriWasOn = $false
+            $dairyShotDir = Join-Path $out 'dairy-shots'
+            New-Item -ItemType Directory -Force -Path $dairyShotDir | Out-Null
+            $dairyShotsExit = 1
+            $dairyShotsOutput = ''
             try {
-              $agriState = (Invoke-RestMethod "$api/plugins/screens" -Headers $headers -TimeoutSec 30).items | ForEach-Object { "$($_.pluginId)" }
-              $agriWasOn = @($agriState) -contains 'agriculture'
-            } catch { }
-            if (-not $agriWasOn) {
-              $agriShotKey = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin agriculture --company $companyId 2>&1 | Out-String)
-              $agriShotKeyValue = ([regex]::Match($agriShotKey, '(?m)^KYNP1\.[A-Za-z0-9._-]+')).Value
-              if ($agriShotKeyValue) {
-                $null = AddonCall 'Post' "$api/plugins/agriculture/activate" @{ companyId = $companyId; key = $agriShotKeyValue }
-              }
-            }
-            $farmShotsExit = 1
-            $farmShotsOutput = ''
-            try {
-              $farmShotsOutput = (& flutter test integration_test/farm_screens_test.dart -d windows `
+              $dairyShotsOutput = (& flutter test integration_test/farm_screens_test.dart -d windows `
                 --dart-define=KAYAN_LIVE_API=$api `
-                --dart-define=KAYAN_SHOT_DIR=$farmShotDir `
-                --dart-define=KAYAN_SHOT_ADDONS=agriculture,dairy `
+                --dart-define=KAYAN_SHOT_DIR=$dairyShotDir `
+                --dart-define=KAYAN_SHOT_ADDONS=dairy `
                 --dart-define=KAYAN_LOGIN_USER=admin `
                 --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
-              $farmShotsExit = $LASTEXITCODE
+              $dairyShotsExit = $LASTEXITCODE
             } catch {
-              $farmShotsOutput = $_.Exception.Message
+              $dairyShotsOutput = $_.Exception.Message
             }
-            Write-Host $farmShotsOutput
-            $addonProof['farmScreenShots'] = $farmShotsOutput
-            $farmShotLines = (($farmShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |SHOTS-WRITTEN|SHOT-MISSING|All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
-            $farmPictures = @(Get-ChildItem -LiteralPath $farmShotDir -Filter '*.png' -ErrorAction SilentlyContinue).Count
-            RecordAddon 'every screen of the farm add-ons is photographed at 1366x768' (($farmShotsExit -eq 0) -and ($farmPictures -ge 60)) "pictures: $farmPictures; $farmShotLines"
-            if (-not $agriWasOn) {
-              $null = AddonCall 'Post' "$api/plugins/agriculture/deactivate" @{ companyId = $companyId }
-            }
+            Write-Host $dairyShotsOutput
+            $addonProof['dairyScreenShots'] = $dairyShotsOutput
+            $dairyShotLines = (($dairyShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |SHOTS-WRITTEN|SHOT-MISSING|All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+            $dairyPictures = @(Get-ChildItem -LiteralPath $dairyShotDir -Filter '*.png' -ErrorAction SilentlyContinue).Count
+            RecordAddon 'every dairy screen is photographed at 1366x768' (($dairyShotsExit -eq 0) -and ($dairyPictures -ge 40)) "pictures: $dairyPictures; $dairyShotLines"
           } catch {
-            RecordAddon 'every screen of the farm add-ons is photographed at 1366x768' $false $_.Exception.Message
+            RecordAddon 'every dairy screen is photographed at 1366x768' $false $_.Exception.Message
           }
           # The round restored the company's archive over itself, so the session
           # this proof was holding is gone: sign in again before going on.
