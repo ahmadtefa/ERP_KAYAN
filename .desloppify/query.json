@@ -150,13 +150,13 @@
       "score": 99.4,
       "strict": 99.4,
       "verified_strict_score": 99.4,
-      "checks": 3788,
+      "checks": 3787,
       "failing": 67,
       "tier": 3,
       "detectors": {
         "dupes": {
-          "potential": 3788,
-          "pass_rate": 0.9941393875395987,
+          "potential": 3787,
+          "pass_rate": 0.9941378399788752,
           "failing": 67,
           "weighted_failures": 22.20000000000003
         }
@@ -649,7 +649,7 @@
         "name": "Duplication",
         "pool": "mechanical",
         "score": 99.4,
-        "checks": 3788.0,
+        "checks": 3787.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -958,7 +958,7 @@
       "security": 282,
       "subjective_review": 20,
       "boilerplate_duplication": 0,
-      "dupes": 3788,
+      "dupes": 3787,
       "stale_wontfix": 0
     }
   },
@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T21:23:33+00:00"
+      "updated_at": "2026-12-27T21:24:26+00:00"
     }
   },
   "zone_distribution": {
@@ -1386,7 +1386,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 46,
+      "report_scores": 47,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1426,7 +1426,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 0,
+    "total_ordered": 20,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }

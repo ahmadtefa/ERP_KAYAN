@@ -150,7 +150,7 @@ export class ReportTablesService {
       case 'party-statement':
         return this.partyStatement(companyId, query);
       case 'cash-statement':
-        return this.cashStatementTable(companyId, query);
+        return this.cashStatementTable(companyId, query, lang);
       case 'general-journal':
         return this.generalJournal(companyId, query);
       case 'stagnant-stock':
@@ -1116,6 +1116,7 @@ export class ReportTablesService {
   private async cashStatementTable(
     companyId: string,
     query: PeriodQueryDto & { accountId?: string },
+    lang: 'ar' | 'en',
   ) {
     if (!query.accountId) {
       throw new BadRequestException({
@@ -1141,9 +1142,42 @@ export class ReportTablesService {
       { code: cashAccount.code, nameEn: cashAccount.nameEn, nameAr: cashAccount.nameAr },
       'ar',
     );
+    // The file names the document the way the screen does, not with the code
+    // the ledger stores: a reader comparing the paper with the screen must not
+    // see CASH_VOUCHER on one and «سند قبض» on the other. A voucher's
+    // direction is the side the money moved on this account.
+    const documentLabel = (row: { sourceType: string | null; debit: string }): string => {
+      const code = (row.sourceType ?? 'JOURNAL_ENTRY').toUpperCase();
+      const moneyIn = Number(row.debit) > 0;
+      const known: Record<string, { ar: string; en: string }> = {
+        SALES_INVOICE: { ar: 'فاتورة بيع', en: 'Sales invoice' },
+        PURCHASE_INVOICE: { ar: 'فاتورة شراء', en: 'Purchase invoice' },
+        SALES_RETURN: { ar: 'مرتجع بيع', en: 'Sales return' },
+        PURCHASE_RETURN: { ar: 'مرتجع شراء', en: 'Purchase return' },
+        CASH_VOUCHER: moneyIn
+          ? { ar: 'سند قبض', en: 'Receipt voucher' }
+          : { ar: 'سند صرف', en: 'Payment voucher' },
+        RECEIPT_VOUCHER: { ar: 'سند قبض', en: 'Receipt voucher' },
+        PAYMENT_VOUCHER: { ar: 'سند صرف', en: 'Payment voucher' },
+        CASH_TRANSFER: { ar: 'تحويل نقدية', en: 'Cash transfer' },
+        OPENING_BALANCE: { ar: 'رصيد افتتاحي', en: 'Opening balance' },
+        JOURNAL_ENTRY: { ar: 'قيد يومية', en: 'Journal entry' },
+        MANUAL: { ar: 'قيد يومية', en: 'Journal entry' },
+      };
+      const hit = known[code];
+      if (!hit) return code;
+      return lang === 'ar' ? hit.ar : hit.en;
+    };
+
+    const money = (value: string): string =>
+      Number(value).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
     const rows = data.movements.map((row) => ({
       date: row.entryDate,
-      documentType: row.sourceType ?? 'JOURNAL_ENTRY',
+      documentType: documentLabel(row),
       documentNumber: row.sourceNumber ?? row.entryNumber,
       description: row.description ?? row.entryNumber,
       debit: row.debit,
@@ -1160,8 +1194,11 @@ export class ReportTablesService {
       titleAr: `كشف حساب — ${labelAr}`,
       meta: [
         ...this.periodMeta(data.from, data.to),
-        { labelEn: 'Opening balance', labelAr: 'رصيد أول المدة', value: data.opening },
-        { labelEn: 'Closing balance', labelAr: 'رصيد آخر المدة', value: data.closing },
+        // The same two decimals and the same thousands separators the rows
+        // carry: a sheet whose header says 50000.0000 while its first row says
+        // 62,000.00 reads as two different reports.
+        { labelEn: 'Opening balance', labelAr: 'رصيد أول المدة', value: money(data.opening) },
+        { labelEn: 'Closing balance', labelAr: 'رصيد آخر المدة', value: money(data.closing) },
       ],
       columns: [
         { key: 'date', labelEn: 'Date', labelAr: 'التاريخ', width: 12 },

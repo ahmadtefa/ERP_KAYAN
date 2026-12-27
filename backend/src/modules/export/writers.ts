@@ -78,9 +78,17 @@ export async function toXlsx(
   }
 
   // Metadata: period, as-at date, account.
+  //
+  // The label sits across the first two columns and the value in the third.
+  // Written into one column each, a label longer than the first column's width
+  // ("رصيد أول المدة", "إجمالي مدين") ran into the figure beside it, and the
+  // printed sheet read as one run of overlapping words.
   for (const meta of table.meta) {
-    const row = sheet.addRow([lang === 'ar' ? meta.labelAr : meta.labelEn, meta.value]);
+    const row = sheet.addRow([]);
+    row.getCell(1).value = lang === 'ar' ? meta.labelAr : meta.labelEn;
     row.getCell(1).font = { italic: true };
+    sheet.mergeCells(row.number, 1, row.number, 2);
+    row.getCell(3).value = meta.value;
   }
 
   sheet.addRow([]);
@@ -137,12 +145,17 @@ export async function toXlsx(
   // Totals
   if (table.totals.length || table.notes.length) sheet.addRow([]);
   for (const total of table.totals) {
-    const row = sheet.addRow([
-      lang === 'ar' ? total.labelAr : total.labelEn,
-      Number.isFinite(Number(total.value)) ? Number(total.value) : total.value,
-    ]);
+    // Same shape as the metadata above: the label across two columns, the
+    // figure in the third. Side by side in the two narrowest columns, a total
+    // label printed on top of its own amount.
+    const row = sheet.addRow([]);
+    row.getCell(1).value = lang === 'ar' ? total.labelAr : total.labelEn;
+    sheet.mergeCells(row.number, 1, row.number, 2);
+    row.getCell(3).value = Number.isFinite(Number(total.value))
+      ? Number(total.value)
+      : total.value;
     row.font = { bold: true };
-    row.getCell(2).numFmt = MONEY_FORMAT;
+    row.getCell(3).numFmt = MONEY_FORMAT;
   }
 
   // Notes
