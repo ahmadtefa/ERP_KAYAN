@@ -437,8 +437,8 @@ const Map<String, List<String>> moduleRefusals = {
     'A line uses an inactive cost center. Activate it in the Cost Centers screen or choose another, then try again. Nothing was saved.',
   ],
   'BACKUP_TOO_LARGE': [
-    'ملف النسخة الاحتياطية أكبر من الحد المسموح. إن كان ملف شركة أكبر من 64 ميجابايت فاستخدم النسخة الكاملة (.kayanbackup) من شاشة النسخ الاحتياطي فهي لا تخضع لهذا الحد. لم يُستعد شيء.',
-    'The backup file is larger than the allowed size. If it is a company file over 64 MB, use the complete backup (.kayanbackup) from the backup screen instead; it is not limited this way. Nothing was restored.',
+    'ملف النسخة الاحتياطية أكبر من ٢ جيجابايت، وهو أقصى حجم يقبله مسار ملف الشركة ومسار النسخة الكاملة (.kayanbackup) على السواء. لو ملفك أكبر من كده، قسّم بيانات الشركة على أكتر من نسخة، أو ارفع الملف من مسار النسخة الكاملة بعد ما تتأكد إن مساحة التخزين تكفي. لم يُستعد شيء.',
+    'The backup file is over 2 GB, which is the ceiling of the company-file route and of the complete backup (.kayanbackup) route alike. If your file is larger, split the company data across more than one backup, or use the complete backup route once you have checked there is room for it. Nothing was restored.',
   ],
 };
 
