@@ -15,7 +15,9 @@ import { BackupFile, BackupService } from './backup.service';
  * the restore was deleted by its own restore and could not sign in again. The
  * first install then had to be removed and rebuilt.
  */
-const run = process.env.KAYAN_FARM_FILE_PG === '1';
+// Its own gate: this suite builds its own company and its own file, and needs
+// nothing from the customer's 18 MB farm file that KAYAN_FARM_FILE_PG is for.
+const run = process.env.KAYAN_RESTORE_ACTOR_PG === '1';
 (run ? describe : describe.skip)('a company restore keeps the account that ran it', () => {
   jest.setTimeout(180_000);
   let prisma: PrismaService;

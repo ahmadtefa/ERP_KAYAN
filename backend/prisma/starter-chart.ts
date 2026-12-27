@@ -105,6 +105,12 @@ export const EIGHT_DIGIT_STARTER_ACCOUNTS: StarterAccount[] = [
   p('05020112', 'Bank charges', 'مصروفات بنكية', X),
   p('05020113', 'Office supplies', 'أدوات مكتبية ومطبوعات', X),
   p('05020114', 'Other expenses', 'مصروفات متنوعة', X),
+  // The two expenses a farm posts through that no trading company needs. They
+  // are here so a fresh installation's add-on activation can fill the dairy
+  // farm's own settings from the chart instead of leaving the boxes empty and
+  // refusing the first ration it issues.
+  p('05020121', 'Farm feed', 'أعلاف المزرعة', X),
+  p('05020122', 'Veterinary drugs and vaccines', 'أدوية ولقاحات', X),
 ];
 
 /**
