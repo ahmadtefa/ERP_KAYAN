@@ -22,10 +22,14 @@ const present = run && existsSync(filePath);
   let prisma: PrismaService;
   let service: BackupService;
   let companyId: string;
-  const file = JSON.parse(readFileSync(filePath, 'utf8')) as BackupFile;
+  // Read inside the suite, not while it is being declared: a suite that is
+  // skipped is still walked to collect its cases, and reading a customer's file
+  // there failed the whole run on every machine that never had it.
+  let file: BackupFile;
   let result: Awaited<ReturnType<BackupService['restore']>>;
 
   beforeAll(async () => {
+    file = JSON.parse(readFileSync(filePath, 'utf8')) as BackupFile;
     if (!process.env.DATABASE_URL?.includes('kayan_restore')) {
       throw new Error('point DATABASE_URL at the throwaway kayan_restore database');
     }
