@@ -1,9 +1,9 @@
+import 'package:data_table_2/data_table_2.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/theme/design_tokens.dart';
 import '../../core/json/json_utils.dart';
 import '../extensions/l10n_extension.dart';
-import 'persistent_table_scroll.dart';
 import 'table_stripes.dart';
 import 'status_pill.dart';
 
@@ -129,71 +129,14 @@ class RecordsTable extends StatelessWidget {
     );
   }
 
-  Widget _table(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return PersistentTableScroll(
-      child: DataTable(
-        showCheckboxColumn: false,
-        headingTextStyle: theme.textTheme.labelSmall?.copyWith(
-          color: scheme.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
-        ),
-        columns: [
-          for (final column in columns)
-            DataColumn(
-              // A heading never wraps into a tower of syllables: the
-              // column takes the width its heading needs and the
-              // table scrolls sideways for the rest.
-              label: Text(column.label, softWrap: false),
-              numeric: column.numeric,
-            ),
-          if (actions != null)
-            DataColumn(label: Text(context.l10n.actions, softWrap: false)),
-        ],
-        rows: [
-          for (var index = 0; index < rows.length; index++)
-            DataRow(
-              // The shared stripe: every second row is tinted, and the row the
-              // screen is working on keeps the selected colour over it.
-              color: TableRowTint.states(
-                context,
-                index,
-                selected: isSelected?.call(rows[index]) ?? false,
-              ),
-              onSelectChanged: onTap == null
-                  ? null
-                  : (_) => onTap!(rows[index]),
-              cells: [
-                for (final column in columns)
-                  DataCell(
-                    // A column without a leading widget gets its cell
-                    // back untouched: wrapping every cell in a widget of
-                    // our own changed how DataTable measured them, and the
-                    // invoice screenshot drifted 1.7% on columns that have
-                    // no picture at all.
-                    column.leading == null
-                        ? _plainCell(theme, column, rows[index])
-                        : _CellWithLeading(
-                            column: column,
-                            row: rows[index],
-                            child: _plainCell(theme, column, rows[index]),
-                          ),
-                  ),
-                if (actions != null)
-                  DataCell(
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: actions!(rows[index]),
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
+  /// The table itself: a header that stays put and rows that scroll under it.
+  ///
+  /// The heading used to ride the rows out of view, so a long list of amounts
+  /// arrived with no column titles on screen and the person had to scroll back
+  /// up to remember which column was which. The frame below pins the first row
+  /// (the heading) and scrolls the records beneath it, with both bars pinned to
+  /// the visible frame so a hidden column is never a mystery either.
+  Widget _table(BuildContext context) => _StickyTable(owner: this);
 
   TextStyle? _cellStyle(ThemeData theme, ColumnSpec column) {
     final base = column.numeric
@@ -205,6 +148,59 @@ class RecordsTable extends StatelessWidget {
     return base?.copyWith(fontWeight: FontWeight.w600);
   }
 
+  /// How wide a column has to be to show what it holds.
+  ///
+  /// The table used to size its columns from their content by itself; with a
+  /// pinned heading it lays them out from a width it is given, so the width is
+  /// measured here instead of guessed: the widest thing the column will draw -
+  /// its heading, a name, an amount - plus the room a cell keeps around it.
+  double _measure(
+    BuildContext context,
+    ThemeData theme,
+    ColumnSpec column,
+    List<Json> rows,
+  ) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final cellStyle = _cellStyle(theme, column);
+    final headingStyle = theme.textTheme.labelSmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.4,
+    );
+    double widthOf(String? text, TextStyle? style) {
+      if (text == null || text.isEmpty) return 0;
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: column.textDirection ?? TextDirection.ltr,
+        maxLines: 1,
+        textScaler: scaler,
+      )..layout();
+      return painter.width;
+    }
+
+    // A heading never wraps, so it is measured with room to spare: a heading
+    // that lands a pixel wider than its measurement would be drawn clipped.
+    var widest = widthOf(column.label, headingStyle) + 8;
+    // A row's text is what the column is for; a picture or a pill adds its own
+    // room beside it.
+    for (final row in rows) {
+      final value = column.value(row);
+      final measured = widthOf(value, cellStyle);
+      if (measured > widest) widest = measured;
+    }
+    if (column.leading != null) widest += 52;
+    if (column.tone != null) widest += 52;
+    // The same bounds the cell itself keeps: a name is never crushed below 110
+    // and never takes the screen at 340; an amount stays whole at 90.
+    final floor = column.numeric ? 90.0 : 110.0;
+    final ceiling = column.numeric ? 220.0 : 340.0;
+    // Room for the cell's own padding, which the table adds around the value.
+    // A line that still does not fit wraps onto a second line inside the cell,
+    // so a column measured a shade narrow never hides anything.
+    final padded = widest + 36;
+    return padded < floor ? floor : (padded > ceiling ? ceiling : padded);
+  }
+
   /// One cell's value, before any optional leading widget is drawn.
   ///
   /// Kept in one place so a column with a picture and a column without
@@ -213,10 +209,16 @@ class RecordsTable extends StatelessWidget {
     if (column.tone != null) {
       return Align(
         alignment: AlignmentDirectional.centerStart,
-        child: StatusPill(
-          label: column.value(row) ?? '—',
-          tone: column.tone!(row),
-          dense: true,
+        // A pill keeps its own size and is scaled down by the pixel or two a
+        // column can fall short, rather than drawn past the cell's edge.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: StatusPill(
+            label: column.value(row) ?? '—',
+            tone: column.tone!(row),
+            dense: true,
+          ),
         ),
       );
     }
@@ -355,6 +357,215 @@ class RecordsTable extends StatelessWidget {
                       child: Wrap(children: actions!(row)),
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The room one row button needs.
+///
+/// A button that draws only an icon is the size of its tap target; a menu that
+/// draws a labelled chip is as wide as its label. The table lays its columns out
+/// from a width it is given, so a column of buttons has to ask for the room it
+/// needs - a button drawn past the edge of its cell is a button the person
+/// cannot press.
+double _actionWidth(Widget action) {
+  if (action is IconButton) return 56;
+  if (action is SizedBox) return action.width ?? 56;
+  if (action is PopupMenuButton) return action.child is Chip ? 224 : 56;
+  if (action is TextButton ||
+      action is FilledButton ||
+      action is OutlinedButton) {
+    return 148;
+  }
+  return 56;
+}
+
+/// The table with a pinned heading.
+///
+/// A state of its own because the two scroll controllers belong to the frame,
+/// not to a rebuild: passing them in from outside would tie every screen to a
+/// widget it does not own, and creating them inside `build` would lose the
+/// scroll position on every rebuild.
+class _StickyTable extends StatefulWidget {
+  const _StickyTable({required this.owner});
+
+  final RecordsTable owner;
+
+  @override
+  State<_StickyTable> createState() => _StickyTableState();
+}
+
+class _StickyTableState extends State<_StickyTable> {
+  final ScrollController _vertical = ScrollController();
+  final ScrollController _horizontal = ScrollController();
+
+  @override
+  void dispose() {
+    _vertical.dispose();
+    _horizontal.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final owner = widget.owner;
+    final columns = owner.columns;
+    final rows = owner.rows;
+    final actions = owner.actions;
+    // The width every column needs, measured once per build: the table lays
+    // itself out from these numbers, so they are the difference between a name
+    // that reads and one that is cut off.
+    final widths = [
+      for (final column in columns)
+        owner._measure(context, theme, column, rows),
+    ];
+    // The actions column holds real buttons, which cannot shrink the way text
+    // can: its room is the widest row's buttons.
+    final actionsWidth = actions == null || rows.isEmpty
+        ? 0.0
+        : rows
+                  .take(12)
+                  .map((row) {
+                    var needed = 0.0;
+                    for (final action in actions(row)) {
+                      needed += _actionWidth(action);
+                    }
+                    return needed;
+                  })
+                  .fold<double>(
+                    0,
+                    (most, needed) => needed > most ? needed : most,
+                  ) +
+              24;
+    // Thick, low-contrast bars are easy to miss on a dark surface, which is how
+    // a hidden column went unnoticed. These are thick and clearly lighter than
+    // the table behind them.
+    final bars = ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll(12),
+      radius: const Radius.circular(6),
+      thumbColor: WidgetStatePropertyAll(
+        scheme.primary.withValues(alpha: 0.85),
+      ),
+      trackColor: WidgetStatePropertyAll(
+        scheme.onSurface.withValues(alpha: 0.14),
+      ),
+      trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
+      crossAxisMargin: 0,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The table needs a frame of its own to scroll inside: the heading can
+        // only stay put if the records have somewhere to move. A screen that
+        // lets the whole page scroll gives no such frame, so the table takes
+        // the height of the window minus its own chrome instead of growing
+        // without limit.
+        final height = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : MediaQuery.sizeOf(context).height - 240;
+        final framed = height < 220 ? 220.0 : height;
+        return ScrollbarTheme(
+          data: bars,
+          // Room for the two bars under the frame, so the last row and the
+          // sideways bar are never cut off by the edge of the screen.
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: 12, end: 2),
+            child: SizedBox(
+              height: framed - 12,
+              child: DataTable2(
+                showCheckboxColumn: false,
+                // The heading is row zero and never scrolls away.
+                fixedTopRows: 1,
+                isVerticalScrollBarVisible: true,
+                isHorizontalScrollBarVisible: true,
+                scrollController: _vertical,
+                horizontalScrollController: _horizontal,
+                // Every column is as wide as what it holds, exactly as it was
+                // before the heading was pinned; the table scrolls sideways for
+                // whatever does not fit, with the heading travelling with it.
+                minWidth:
+                    widths.fold<double>(0, (sum, width) => sum + width) +
+                    (actions == null ? 0 : actionsWidth) +
+                    96,
+                headingTextStyle: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                ),
+                columns: [
+                  for (var index = 0; index < columns.length; index++)
+                    DataColumn2(
+                      // A heading never wraps into a tower of syllables.
+                      label: Text(columns[index].label, softWrap: false),
+                      numeric: columns[index].numeric,
+                      fixedWidth: widths[index],
+                    ),
+                  if (actions != null)
+                    DataColumn2(
+                      label: Text(context.l10n.actions, softWrap: false),
+                      size: ColumnSize.S,
+                      fixedWidth: actionsWidth,
+                    ),
+                ],
+                rows: [
+                  for (var index = 0; index < rows.length; index++)
+                    DataRow(
+                      // The shared stripe: every second row is tinted, and the
+                      // row the screen is working on keeps the selected colour
+                      // over it.
+                      color: TableRowTint.states(
+                        context,
+                        index,
+                        selected: owner.isSelected?.call(rows[index]) ?? false,
+                      ),
+                      onSelectChanged: owner.onTap == null
+                          ? null
+                          : (_) => owner.onTap!(rows[index]),
+                      cells: [
+                        for (final column in columns)
+                          DataCell(
+                            // A column without a leading widget gets its cell
+                            // back untouched: wrapping every cell in a widget of
+                            // our own changed how the table measured them, and
+                            // the invoice screenshot drifted 1.7% on columns that
+                            // have no picture at all.
+                            column.leading == null
+                                ? owner._plainCell(theme, column, rows[index])
+                                : _CellWithLeading(
+                                    column: column,
+                                    row: rows[index],
+                                    child: owner._plainCell(
+                                      theme,
+                                      column,
+                                      rows[index],
+                                    ),
+                                  ),
+                          ),
+                        if (actions != null)
+                          DataCell(
+                            // A row of buttons keeps its own size and is scaled
+                            // down by the few pixels a column can fall short,
+                            // rather than drawn past the edge of its cell: a
+                            // button the person cannot press is worse than one
+                            // drawn a shade smaller.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: actions(rows[index]),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ),
