@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:erp_kayan/app/app.dart';
 import 'package:erp_kayan/core/config/app_config.dart';
+import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
 import 'package:erp_kayan/features/plugins/presentation/screens/plugin_screen_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
