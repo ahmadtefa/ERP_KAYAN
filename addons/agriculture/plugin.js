@@ -1011,6 +1011,27 @@ module.exports = {
           },
         },
         {
+          // The accounts the settings screen offers, by name and code: typing a
+          // code from memory was how a farm posted its labour to the wrong
+          // account. Only accounts a transfer may post to are offered.
+          method: 'GET',
+          path: 'choices/accounts',
+          permission: 'plugin.agriculture.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(
+              `SELECT code AS value,
+                      "nameAr" || ' (' || code || ')' AS "nameAr",
+                      "nameAr" AS "nameOnly",
+                      code
+                 FROM public.accounts
+                WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+                  AND "isPostable" = true
+                ORDER BY code`,
+              [companyOf(companyId)],
+            ),
+          }),
+        },
+        {
           // The posting accounts, apart from the settings table: five more columns
           // on the same screen would push it off a laptop.
           method: 'GET',
@@ -1102,6 +1123,11 @@ module.exports = {
                 );
               }
             }
+            // A box the person did not touch arrives empty, and an empty box
+            // keeps the account it already had: activation fills these from the
+            // chart, and saving the screen must not wipe them.
+            const existing = (await db.rows(SETTINGS_SQL, [company]))[0] ?? {};
+            const keep = (key) => codes[key] || existing[key] || null;
             await db.run(
               `INSERT INTO settings (company_id, harvest_at_cost, labor_account, water_account,
                                      equipment_account, seeds_account, other_account,
@@ -1128,11 +1154,11 @@ module.exports = {
               [
                 company,
                 harvestAtCost,
-                codes.laborAccount || null,
-                codes.waterAccount || null,
-                codes.equipmentAccount || null,
-                codes.seedsAccount || null,
-                codes.otherAccount || null,
+                keep('laborAccount'),
+                keep('waterAccount'),
+                keep('equipmentAccount'),
+                keep('seedsAccount'),
+                keep('otherAccount'),
                 areaUnit,
                 defaultWarehouse || null,
                 rentMethod,

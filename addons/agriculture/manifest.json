@@ -773,8 +773,12 @@
         },
         {
           "key": "laborAccount",
-          "labelAr": "كود حساب العمالة",
-          "type": "text"
+          "labelAr": "حساب العمالة",
+          "type": "selectRoute",
+        "route": "choices/accounts",
+        "optionValue": "value",
+        "optionLabel": "nameAr",
+        "hintAr": "فاضي = يفضل زي ما هو"
         },
         {
           "key": "areaUnit",
@@ -826,23 +830,39 @@
         },
         {
           "key": "waterAccount",
-          "labelAr": "كود حساب المياه",
-          "type": "text"
+          "labelAr": "حساب المياه",
+          "type": "selectRoute",
+        "route": "choices/accounts",
+        "optionValue": "value",
+        "optionLabel": "nameAr",
+        "hintAr": "فاضي = يفضل زي ما هو"
         },
         {
           "key": "equipmentAccount",
-          "labelAr": "كود حساب المعدات",
-          "type": "text"
+          "labelAr": "حساب المعدات",
+          "type": "selectRoute",
+        "route": "choices/accounts",
+        "optionValue": "value",
+        "optionLabel": "nameAr",
+        "hintAr": "فاضي = يفضل زي ما هو"
         },
         {
           "key": "seedsAccount",
-          "labelAr": "كود حساب التقاوي والأسمدة",
-          "type": "text"
+          "labelAr": "حساب التقاوي والأسمدة",
+          "type": "selectRoute",
+        "route": "choices/accounts",
+        "optionValue": "value",
+        "optionLabel": "nameAr",
+        "hintAr": "فاضي = يفضل زي ما هو"
         },
         {
           "key": "otherAccount",
-          "labelAr": "كود حساب مصروفات أخرى",
-          "type": "text"
+          "labelAr": "حساب مصروفات أخرى",
+          "type": "selectRoute",
+        "route": "choices/accounts",
+        "optionValue": "value",
+        "optionLabel": "nameAr",
+        "hintAr": "فاضي = يفضل زي ما هو"
         }
       ]
     }
