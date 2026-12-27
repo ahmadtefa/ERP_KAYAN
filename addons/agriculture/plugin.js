@@ -829,12 +829,56 @@ module.exports = {
               fail(`الدورة «${cycleNumber}» ملغاة، فمش ممكن يتسجل عليها حصاد.`);
             }
 
+            // The crew and the machine are paid the day they are recorded, like
+            // every other expense of the cycle. Both accounts are named before a
+            // line is written, so a farm that never picked one learns it now with
+            // nothing recorded and nothing posted.
+            const harvestSettings = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
+
+            // The same money recorded twice. A farm that already put this
+            // harvest's labour on the cycle from «مصروف على الدورة» and then types
+            // it again here would pay it twice and cost it twice, so the second
+            // way is refused and the first one is named.
+            if (harvestLabor > 0) {
+              const already = await db.rows(
+                `SELECT amount::text AS amount FROM cycle_expenses
+                  WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND harvest_id IS NULL
+                    AND kind = 'LABOR' AND labor_kind = 'حصاد'
+                    AND expense_date = $3::date AND amount = $4::numeric`,
+                [company, cycle.id, harvestDate, fixed(harvestLabor, 4)],
+              );
+              if (already.length > 0) {
+                fail(
+                  `عمالة الحصاد (${fixed(harvestLabor, 4)}) مسجلة بالفعل على الدورة ${cycleNumber} كمصروف في نفس التاريخ. ` +
+                    'الإصلاح: سيب خانة عمالة الحصاد فاضية لو سجلتها من «مصروف على الدورة»، أو امسح المصروف القديم الأول.',
+                );
+              }
+            }
+            if (harvestEquipment > 0) {
+              const already = await db.rows(
+                `SELECT amount::text AS amount FROM cycle_expenses
+                  WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND harvest_id IS NULL
+                    AND kind = 'EQUIPMENT' AND expense_date = $3::date AND amount = $4::numeric`,
+                [company, cycle.id, harvestDate, fixed(harvestEquipment, 4)],
+              );
+              if (already.length > 0) {
+                fail(
+                  `تكلفة معدة الحصاد (${fixed(harvestEquipment, 4)}) مسجلة بالفعل على الدورة ${cycleNumber} كمصروف في نفس التاريخ. ` +
+                    'الإصلاح: سيب خانة معدة الحصاد فاضية لو سجلتها من «مصروف على الدورة»، أو امسح المصروف القديم الأول.',
+                );
+              }
+            }
+
             // The same harvest saved again - the button pressed twice, or the
             // person came back and saved the same quantities - is the same
             // harvest, not a second one. Its own cost lines are removed and
             // written again in this same step, so nothing is counted twice.
             const prior = await db.rows(
-              `SELECT id FROM cycle_harvests
+              `SELECT id,
+                      labor_payment_journal_id AS "laborJournal", labor_payment_amount::text AS "laborPaid",
+                      equipment_payment_journal_id AS "equipmentJournal",
+                      equipment_payment_amount::text AS "equipmentPaid"
+                 FROM cycle_harvests
                 WHERE company_id = $1::uuid AND cycle_id = $2::uuid
                   AND harvest_date = $3::date AND quantity = $4::numeric
                 ORDER BY created_at
@@ -861,6 +905,33 @@ module.exports = {
                     ],
                   )
                 )[0].id;
+
+            // A harvest whose cost already went into stock cannot have its
+            // figures changed underneath that entry: the crop would keep the old
+            // value and the correction would be carried a second time. The same
+            // figures saved again are fine - that is the button pressed twice.
+            const carriedBefore =
+              repeated && prior.length > 0
+                ? (
+                    await db.rows(
+                      `SELECT count(*)::int AS n FROM cycle_expenses
+                        WHERE company_id = $1::uuid AND harvest_id = $2::uuid AND capitalized`,
+                      [company, harvestId],
+                    )
+                  )[0].n
+                : 0;
+            if (carriedBefore > 0) {
+              const sameAsPaid =
+                Number(prior[0].laborPaid ?? 0) === Number(fixed(harvestLabor, 4)) &&
+                Number(prior[0].equipmentPaid ?? 0) === Number(fixed(harvestEquipment, 4));
+              if (!sameAsPaid) {
+                fail(
+                  `تكلفة الحصاد ده اتحملت على المخزون بالفعل، فمش ممكن تتغير أرقامه. ` +
+                    'الإصلاح: ارجع قيد تحميل التكلفة من شاشة القيود الأول، وبعدها أعد تسجيل الحصاد، ' +
+                    'أو سجّل حصاد جديد بالفرق.',
+                );
+              }
+            }
 
             // Delete the old lines of this harvest, then write the ones just
             // typed: the two halves of the same edit, in one operation.
@@ -901,14 +972,133 @@ module.exports = {
               );
             }
 
+            // Paying for them: the labour (or the machine) account is debited and
+            // the money leaves the account the farm pays from, on the day of the
+            // harvest. The capitalisation below credits the same account, so what
+            // went into the crop's value is a cost the farm actually paid.
+            const paidBefore = repeated
+              ? {
+                  labor: { journal: prior[0].laborJournal ?? null, amount: Number(prior[0].laborPaid ?? 0) },
+                  equipment: {
+                    journal: prior[0].equipmentJournal ?? null,
+                    amount: Number(prior[0].equipmentPaid ?? 0),
+                  },
+                }
+              : { labor: { journal: null, amount: 0 }, equipment: { journal: null, amount: 0 } };
+            let paid = {
+              labor: { journal: paidBefore.labor.journal, amount: paidBefore.labor.amount },
+              equipment: { journal: paidBefore.equipment.journal, amount: paidBefore.equipment.amount },
+            };
+            // An account is needed when something is paid now, and also when an
+            // earlier save is being given back: the reversal names the same two
+            // accounts the payment did.
+            const harvestLaborAccount =
+              harvestLabor > 0 || paid.labor.journal
+                ? accountFor(harvestSettings, 'laborAccount', 'العمالة', fail)
+                : null;
+            const harvestEquipmentAccount =
+              harvestEquipment > 0 || paid.equipment.journal
+                ? accountFor(harvestSettings, 'equipmentAccount', 'المعدات', fail)
+                : null;
+            const harvestPaidFrom =
+              harvestLabor > 0 || harvestEquipment > 0 || paid.labor.journal || paid.equipment.journal
+                ? accountFor(harvestSettings, 'cashAccount', 'الدفع (النقدية أو البنك)', fail)
+                : null;
+            const postedPayments = [];
+            const payFor = async (labelAr, account, journal, amountPaid, amountNow) => {
+              // Same figure saved again is the same payment: nothing is posted.
+              if (journal && amountPaid === amountNow) return { journal, amount: amountPaid };
+              if (journal && amountPaid !== amountNow) {
+                // What the earlier save paid goes back the way it came, and the
+                // figure typed now is paid once.
+                const reversal = await postBalanced(core, {
+                  entryDate: harvestDate,
+                  description: `عكس ${labelAr} حصاد ${cycleNumber}`,
+                  debit: harvestPaidFrom,
+                  credit: account,
+                  amount: amountPaid,
+                });
+                postedPayments.push({ journalId: reversal.id ?? null, amount: amountPaid, labelAr });
+              }
+              if (!(amountNow > 0)) return { journal: null, amount: 0 };
+              const entry = await postBalanced(core, {
+                entryDate: harvestDate,
+                description: `${labelAr} حصاد ${cycleNumber}`,
+                debit: account,
+                credit: harvestPaidFrom,
+                amount: amountNow,
+              });
+              postedPayments.push({ journalId: entry.id ?? null, amount: amountNow, labelAr });
+              return { journal: entry.id ?? null, amount: amountNow };
+            };
+            try {
+              if (harvestLabor > 0 || paid.labor.journal) {
+                paid.labor = await payFor(
+                  'عمالة',
+                  harvestLaborAccount,
+                  paid.labor.journal,
+                  paid.labor.amount,
+                  harvestLabor > 0 ? Number(fixed(harvestLabor, 4)) : 0,
+                );
+              }
+              if (harvestEquipment > 0 || paid.equipment.journal) {
+                paid.equipment = await payFor(
+                  'معدة',
+                  harvestEquipmentAccount,
+                  paid.equipment.journal,
+                  paid.equipment.amount,
+                  harvestEquipment > 0 ? Number(fixed(harvestEquipment, 4)) : 0,
+                );
+              }
+            } catch (error) {
+              await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND harvest_id = $2::uuid', [
+                company,
+                harvestId,
+              ]);
+              if (!repeated) {
+                await db.run('DELETE FROM cycle_harvests WHERE company_id = $1::uuid AND id = $2::uuid', [
+                  company,
+                  harvestId,
+                ]);
+              }
+              fail(
+                `البرنامج رفض ترحيل قيد عمالة/معدة الحصاد: ${error.message} ` +
+                  'الإصلاح: راجع حساب العمالة وحساب المعدات وحساب الدفع في دليل الحسابات، وبعدها أعد تسجيل الحصاد.',
+              );
+            }
+            await db.run(
+              `UPDATE cycle_harvests
+                  SET labor_payment_journal_id = $3::uuid, labor_payment_amount = $4::numeric,
+                      equipment_payment_journal_id = $5::uuid, equipment_payment_amount = $6::numeric
+                WHERE company_id = $1::uuid AND id = $2::uuid`,
+              [
+                company,
+                harvestId,
+                paid.labor.journal,
+                paid.labor.amount > 0 ? fixed(paid.labor.amount, 4) : null,
+                paid.equipment.journal,
+                paid.equipment.amount > 0 ? fixed(paid.equipment.amount, 4) : null,
+              ],
+            );
+
+            // The lines just written carry the same figures the carried ones did,
+            // so they are marked carried again: the next harvest takes only what
+            // came after them.
+            if (carriedBefore > 0) {
+              await db.run(
+                `UPDATE cycle_expenses SET capitalized = true
+                  WHERE company_id = $1::uuid AND harvest_id = $2::uuid`,
+                [company, harvestId],
+              );
+            }
+
             // What this harvest is worth. Off by default: the program values the
             // crop item itself and the add-on writes no entry at all. When the
             // farm turned it on, the cost of the cycle that has not gone into
             // stock yet is carried in - debited to the stock difference the
             // program's own document credits, and credited to the expense
             // accounts the farm said it pays from.
-            const settingsRows = await db.rows(SETTINGS_SQL, [company]);
-            const settings = settingsRows[0] ?? null;
+            const settings = harvestSettings;
             let capitalized = 0;
             let costJournal = null;
             if (settings && settings.harvestAtCost === true) {
@@ -972,8 +1162,25 @@ module.exports = {
               });
             } catch (error) {
               // Nothing of this harvest stays behind when the store refuses it:
-              // its own cost lines go, and the harvest row itself goes unless it
-              // was already there from an earlier save.
+              // the payments it just posted are given back, its own cost lines
+              // go, and the harvest row itself goes unless it was already there
+              // from an earlier save.
+              for (const payment of postedPayments) {
+                if (!payment.journalId) continue;
+                try {
+                  const account = payment.labelAr === 'عمالة' ? harvestLaborAccount : harvestEquipmentAccount;
+                  await postBalanced(core, {
+                    entryDate: harvestDate,
+                    description: `عكس ${payment.labelAr} حصاد ${cycleNumber}`,
+                    debit: harvestPaidFrom,
+                    credit: account,
+                    amount: payment.amount,
+                  });
+                } catch {
+                  // The refusal below already tells the person to check the
+                  // entries; a second failure here must not hide it.
+                }
+              }
               await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND harvest_id = $2::uuid', [
                 company,
                 harvestId,

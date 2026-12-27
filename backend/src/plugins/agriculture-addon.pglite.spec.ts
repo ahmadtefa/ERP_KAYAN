@@ -831,6 +831,293 @@ describe('the agriculture add-on on a real database', () => {
     expect(totals[0]).toEqual({ qty: '175.0000', cost: '1600.0000', unit: '9.1429' });
   });
 
+  /** Every account's running balance across the entries posted so far. */
+  const balances = () => {
+    const totals = new Map<string, { debit: number; credit: number }>();
+    for (const entry of journalCalls) {
+      for (const line of entry.lines) {
+        const key = line.accountCode ?? line.accountRole ?? '?';
+        const row = totals.get(key) ?? { debit: 0, credit: 0 };
+        row.debit += Number(line.debit ?? 0);
+        row.credit += Number(line.credit ?? 0);
+        totals.set(key, row);
+      }
+    }
+    return totals;
+  };
+
+  /** The balance table, printed so a person can read the numbers, not a word. */
+  const printBalances = (label: string, totals: ReturnType<typeof balances>) => {
+    const rows = [...totals.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([account, row]) => `${account}: debit ${row.debit.toFixed(4)} credit ${row.credit.toFixed(4)} net ${(row.debit - row.credit).toFixed(4)}`);
+    // eslint-disable-next-line no-console
+    console.log(`[balances ${label}] ${rows.join(' | ')}`);
+  };
+
+  it('pays the cycle cost once, then moves exactly that money into the crop and leaves every cost account on zero', async () => {
+    // The ordinary flow: every cost of the season is an expense of the cycle, and
+    // the harvest screen carries no figure of its own. The switch that carries the
+    // cycle's cost into stock is on, so the trace below is expense -> stock.
+    await call('settings', {
+      harvestAtCost: true,
+      laborAccount: '5101',
+      waterAccount: '5102',
+      equipmentAccount: '5103',
+      seedsAccount: '5104',
+      otherAccount: '5105',
+      cashAccount: '01010101',
+      accrualAccount: '2101',
+    });
+    await call('lands', { nameAr: 'أرض التتبع', area: '5', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض التتبع',
+      cropItemId: WHEAT,
+      plantedOn: '2028-01-05',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+
+    // 1,000 labour, 400 machine, 200 water, 300 seed, 100 other: 2,000 spent.
+    for (const expense of [
+      { kind: 'LABOR', amount: '1000', laborKind: 'زراعة' },
+      { kind: 'EQUIPMENT', amount: '400' },
+      { kind: 'WATER', amount: '200' },
+      { kind: 'SEEDS', amount: '300' },
+      { kind: 'OTHER', amount: '100' },
+    ]) {
+      await call('cycles/expenses', {
+        cycleNumber: number,
+        description: `مصروف ${expense.kind}`,
+        expenseDate: '2028-02-01',
+        ...expense,
+      });
+    }
+    const afterExpenses = balances();
+    printBalances('after the five expenses', afterExpenses);
+    // Each expense is one entry, and the money leaves the box once per expense.
+    expect(journalCalls).toHaveLength(5);
+    expect(afterExpenses.get('01010101')).toEqual({ debit: 0, credit: 2000 });
+    expect(afterExpenses.get('5101')).toEqual({ debit: 1000, credit: 0 });
+    expect(afterExpenses.get('5103')).toEqual({ debit: 400, credit: 0 });
+    expect(afterExpenses.get('5102')).toEqual({ debit: 200, credit: 0 });
+    expect(afterExpenses.get('5104')).toEqual({ debit: 300, credit: 0 });
+    expect(afterExpenses.get('5105')).toEqual({ debit: 100, credit: 0 });
+
+    const before = journalCalls.length;
+    await call('cycles/harvests', { cycleNumber: number, quantity: '500', harvestDate: '2028-06-01' });
+    // One entry for the harvest - the capitalisation - and it pays nobody.
+    expect(journalCalls).toHaveLength(before + 1);
+    const carried = journalCalls[before];
+    expect(carried.lines.map((line) => line.accountCode ?? line.accountRole).sort()).toEqual([
+      '5101', '5102', '5103', '5104', '5105', 'inventoryDifference',
+    ].sort());
+    expect(carried.lines.some((line) => line.accountCode === '01010101')).toBe(false);
+
+    const afterHarvest = balances();
+    printBalances('after the harvest was carried into stock', afterHarvest);
+    // Every cost account closes on zero: what it was debited by the expense is
+    // exactly what the capitalisation credited, and no credit is left over.
+    for (const account of ['5101', '5102', '5103', '5104', '5105']) {
+      const row = afterHarvest.get(account)!;
+      expect(row.debit).toBeCloseTo(row.credit, 4);
+      expect(row.debit - row.credit).toBeCloseTo(0, 4);
+    }
+    // The money left the box once, and the crop carries it.
+    expect(afterHarvest.get('01010101')).toEqual({ debit: 0, credit: 2000 });
+    expect(afterHarvest.get('inventoryDifference')).toEqual({ debit: 2000, credit: 0 });
+    // The store's own document carries the unit cost of the same 2,000.
+    expect(stockCalls).toHaveLength(1);
+    expect(stockCalls[0].lines[0].unitCost).toBe('4.0000');
+    // And the entries balance, line for line.
+    const debitTotal = journalCalls.reduce((total, entry) => total + debits(entry), 0);
+    const creditTotal = journalCalls.reduce((total, entry) => total + credits(entry), 0);
+    expect(debitTotal).toBeCloseTo(creditTotal, 4);
+    expect(debitTotal).toBeCloseTo(4000, 4);
+  });
+
+  it('pays the harvest crew once when the figures are typed on the harvest screen, and gives the first payment back when they change', async () => {
+    // The switch that carries the cycle's cost into stock is off here, so a
+    // correction is allowed and the whole trace is the payment itself.
+    await call('settings', {
+      harvestAtCost: false,
+      laborAccount: '5101',
+      waterAccount: '5102',
+      equipmentAccount: '5103',
+      seedsAccount: '5104',
+      otherAccount: '5105',
+      cashAccount: '01010101',
+      accrualAccount: '2101',
+    });
+    await call('lands', { nameAr: 'أرض عمالة الحصاد', area: '3', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض عمالة الحصاد',
+      cropItemId: COTTON,
+      plantedOn: '2028-07-01',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+
+    // 600 of harvest labour and 150 of machine, typed on the harvest screen.
+    const harvest = (await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '200',
+      harvestDate: '2028-11-10',
+      harvestLabor: '600',
+      harvestEquipment: '150',
+    })) as { item: Record<string, string> };
+    printBalances('after the harvest screen paid the crew', balances());
+    // Two entries, and only two: labour paid, machine paid. With the switch off
+    // nothing is carried into stock, so the harvest posts no third entry.
+    expect(journalCalls).toHaveLength(2);
+    expect(journalCalls[0].lines).toEqual([
+      expect.objectContaining({ accountCode: '5101', debit: '600.0000' }),
+      expect.objectContaining({ accountCode: '01010101', credit: '600.0000' }),
+    ]);
+    expect(journalCalls[1].lines).toEqual([
+      expect.objectContaining({ accountCode: '5103', debit: '150.0000' }),
+      expect.objectContaining({ accountCode: '01010101', credit: '150.0000' }),
+    ]);
+    let after = balances();
+    expect(after.get('5101')).toEqual({ debit: 600, credit: 0 });
+    expect(after.get('5103')).toEqual({ debit: 150, credit: 0 });
+    expect(after.get('01010101')).toEqual({ debit: 0, credit: 750 });
+    expect(harvest.item.harvestedQty).toBe('200.0000');
+
+    // The same harvest saved again with a new labour figure: the earlier payment
+    // is given back and the new one is paid once, so the box gave 950 net.
+    await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '200',
+      harvestDate: '2028-11-10',
+      harvestLabor: '800',
+      harvestEquipment: '150',
+    });
+    printBalances('after the labour figure was corrected', balances());
+    after = balances();
+    expect(after.get('01010101')!.credit - after.get('01010101')!.debit).toBeCloseTo(950, 4);
+    // The labour account is left with exactly the 800 the crew is owed, not 1400.
+    expect(after.get('5101')).toEqual({ debit: 1400, credit: 600 });
+    expect(after.get('5103')).toEqual({ debit: 150, credit: 0 });
+    // And the same figures saved again post nothing at all.
+    const settled = journalCalls.length;
+    await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '200',
+      harvestDate: '2028-11-10',
+      harvestLabor: '800',
+      harvestEquipment: '150',
+    });
+    expect(journalCalls).toHaveLength(settled);
+  });
+
+  it('refuses to change a harvest whose cost is already in stock, so the crop keeps the value it was carried at', async () => {
+    await call('settings', {
+      harvestAtCost: true,
+      laborAccount: '5101',
+      waterAccount: '5102',
+      equipmentAccount: '5103',
+      seedsAccount: '5104',
+      otherAccount: '5105',
+      cashAccount: '01010101',
+      accrualAccount: '2101',
+    });
+    await call('lands', { nameAr: 'أرض التقييد', area: '2', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض التقييد',
+      cropItemId: WHEAT,
+      plantedOn: '2028-12-01',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+    await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '100',
+      harvestDate: '2029-03-01',
+      harvestLabor: '600',
+      harvestEquipment: '150',
+    });
+    printBalances('after a harvest whose cost went into stock', balances());
+    const carried = balances();
+    expect(carried.get('5101')).toEqual({ debit: 600, credit: 600 });
+    expect(carried.get('5103')).toEqual({ debit: 150, credit: 150 });
+    expect(carried.get('inventoryDifference')).toEqual({ debit: 750, credit: 0 });
+    expect(carried.get('01010101')).toEqual({ debit: 0, credit: 750 });
+
+    const entries = journalCalls.length;
+    await expect(
+      call('cycles/harvests', {
+        cycleNumber: number,
+        quantity: '100',
+        harvestDate: '2029-03-01',
+        harvestLabor: '900',
+        harvestEquipment: '150',
+      }),
+    ).rejects.toThrow(/اتحملت على المخزون/);
+    // Nothing was paid and nothing was carried a second time.
+    expect(journalCalls).toHaveLength(entries);
+    const after = balances();
+    expect(after.get('inventoryDifference')).toEqual({ debit: 750, credit: 0 });
+
+    // The same figures saved again are the button pressed twice: no entry, and
+    // the lines stay marked as already carried.
+    await call('cycles/harvests', {
+      cycleNumber: number,
+      quantity: '100',
+      harvestDate: '2029-03-01',
+      harvestLabor: '600',
+      harvestEquipment: '150',
+    });
+    expect(journalCalls).toHaveLength(entries);
+    const rows = await query.rows(
+      `SELECT count(*)::int AS n FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id
+        WHERE c.number = $1 AND e.capitalized`,
+      [number],
+    );
+    expect(rows[0].n).toBe(2);
+  });
+
+  it('refuses to pay the harvest crew twice when the same money is already an expense of the cycle', async () => {
+    await call('settings', {
+      harvestAtCost: false,
+      laborAccount: '5101',
+      waterAccount: '5102',
+      equipmentAccount: '5103',
+      seedsAccount: '5104',
+      otherAccount: '5105',
+      cashAccount: '01010101',
+      accrualAccount: '2101',
+    });
+    await call('lands', { nameAr: 'أرض التكرار', area: '2', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض التكرار',
+      cropItemId: WHEAT,
+      plantedOn: '2028-08-01',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+    await call('cycles/expenses', {
+      cycleNumber: number,
+      kind: 'LABOR',
+      laborKind: 'حصاد',
+      amount: '700',
+      expenseDate: '2028-10-01',
+    });
+    const before = journalCalls.length;
+    await expect(
+      call('cycles/harvests', {
+        cycleNumber: number,
+        quantity: '100',
+        harvestDate: '2028-10-01',
+        harvestLabor: '700',
+      }),
+    ).rejects.toThrow(/مسجلة بالفعل/);
+    // Nothing was paid, nothing reached the store, nothing was written.
+    expect(journalCalls).toHaveLength(before);
+    expect(stockCalls).toHaveLength(0);
+    const written = await query.rows(
+      'SELECT count(*)::int AS n FROM cycle_harvests h JOIN cycles c ON c.id = h.cycle_id WHERE c.number = $1',
+      [number],
+    );
+    expect(written[0].n).toBe(0);
+  });
+
   it('takes supplies out of the store at the store own cost, and puts back what comes back', async () => {
     await call('settings', { harvestAtCost: false });
     await call('lands', { nameAr: 'أرض المستلزمات', area: '6', areaUnit: 'فدان' });

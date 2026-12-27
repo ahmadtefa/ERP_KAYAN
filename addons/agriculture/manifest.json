@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -63,7 +63,8 @@
     "0007_land_rents.sql",
     "0008_settings.sql",
     "0009_cash_account.sql",
-    "0010_overhead_accrual.sql"
+    "0010_overhead_accrual.sql",
+    "0011_harvest_payments.sql"
   ],
   "screens": [
     {
