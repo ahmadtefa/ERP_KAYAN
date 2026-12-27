@@ -1352,6 +1352,29 @@ module.exports = {
           }),
         },
         {
+          // The warehouses the settings screen offers. The default warehouse
+          // used to be typed by hand, and a name typed where the code was
+          // expected sent a cycle's supplies looking for "MAIN-MAIN". A list
+          // of the company's own warehouses cannot be mistyped.
+          method: 'GET',
+          path: 'choices/warehouses',
+          permission: 'plugin.agriculture.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: [
+              { value: '', nameAr: 'بدون — مخزن الفرع' },
+              ...(await db.rows(
+                `SELECT code AS value,
+                        COALESCE(NULLIF("nameAr", ''), code) || ' (' || code || ')' AS "nameAr",
+                        code
+                   FROM public.warehouses
+                  WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+                  ORDER BY code`,
+                [companyOf(companyId)],
+              )),
+            ],
+          }),
+        },
+        {
           // The posting accounts, apart from the settings table: five more columns
           // on the same screen would push it off a laptop.
           method: 'GET',

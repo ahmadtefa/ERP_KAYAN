@@ -794,8 +794,12 @@
         },
         {
           "key": "defaultWarehouse",
-          "labelAr": "المخزن الافتراضي لصرف المستلزمات (كود أو اسم، اختياري)",
-          "type": "text"
+          "labelAr": "المخزن الافتراضي لصرف المستلزمات",
+          "type": "selectRoute",
+          "route": "choices/warehouses",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = مخزن الفرع الافتراضي"
         },
         {
           "key": "rentMethod",
