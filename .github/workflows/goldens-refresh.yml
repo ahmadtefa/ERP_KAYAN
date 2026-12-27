@@ -1,0 +1,59 @@
+name: Refresh the screenshot baselines
+
+# Re-renders every golden in test/screenshots on the same Linux runner the test
+# job uses, and uploads the PNGs. The screenshots are compared pixel for pixel,
+# so a deliberate layout change - a sticky table header, a measured column
+# width - has to re-render the baseline; doing it anywhere but this runner would
+# produce a baseline that differs from the one CI compares against.
+#
+# It writes nothing to the branch and publishes nothing: the run's artifact is
+# the set of PNGs, and a person decides which of them to commit.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: goldens-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Render the baselines
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev
+      - name: Set up Python for branded icons
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate platform icons from 1.png
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python scripts/generate_app_icons.py
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+      - name: Enable Linux desktop
+        run: flutter config --enable-linux-desktop
+      - name: Install Flutter dependencies
+        run: flutter pub get
+      - name: Re-render every screenshot baseline
+        run: flutter test test/screenshots --update-goldens --reporter expanded
+      - name: Upload the rendered baselines
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-${{ github.sha }}
+          path: test/screenshots/goldens/**/*.png
+          if-no-files-found: error
+          retention-days: 7
