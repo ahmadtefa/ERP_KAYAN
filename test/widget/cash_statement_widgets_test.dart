@@ -38,6 +38,7 @@ Map<String, dynamic> _row(
   int index, {
   required String balance,
   String type = 'SALES_INVOICE',
+  bool moneyIn = true,
 }) =>
     {
       'entryId': 'e-$index',
@@ -46,8 +47,8 @@ Map<String, dynamic> _row(
       'sourceType': type,
       'sourceNumber': '${2000 + index}',
       'description': 'حركة رقم $index',
-      'debit': '1500.0000',
-      'credit': '0.0000',
+      'debit': moneyIn ? '1500.0000' : '0.0000',
+      'credit': moneyIn ? '0.0000' : '1500.0000',
       'runningBalance': balance,
     };
 
@@ -57,7 +58,7 @@ void main() {
     await tester.pumpWidget(_wrap(CashStatementTable(
       rows: [
         _row(0, balance: '12000.0000'),
-        _row(1, balance: '-3500.0000', type: 'CASH_VOUCHER'),
+        _row(1, balance: '-3500.0000', type: 'CASH_VOUCHER', moneyIn: false),
       ],
       opening: '10500.0000',
       closing: '-3500.0000',
@@ -69,9 +70,10 @@ void main() {
 
     expect(find.text('رصيد أول المدة'), findsOneWidget);
     expect(find.text('رصيد آخر المدة'), findsOneWidget);
-    // The document behind a ledger line is named, not left as a raw code.
+    // The document behind a ledger line is named, not left as a raw code,
+    // and a voucher is named by the direction the money moved.
     expect(find.text('فاتورة بيع'), findsOneWidget);
-    expect(find.text('سند نقدية'), findsOneWidget);
+    expect(find.text('سند صرف'), findsOneWidget);
     expect(find.text('10,500.00'), findsWidgets);
     expect(find.text('-3,500.00'), findsWidgets);
   });

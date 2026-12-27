@@ -173,7 +173,11 @@ class _CashStatementScreenState extends ConsumerState<CashStatementScreen> {
                     text(row, 'entryNumber'),
                     text(row, 'sourceNumber'),
                     type,
-                    cashDocumentType(context, type),
+                    cashDocumentType(
+                      context,
+                      type,
+                      moneyIn: cashCents(amount(row, 'debit')) > BigInt.zero,
+                    ),
                   ].join(' ').toLowerCase();
                   return haystack.contains(needle);
                 }).toList();
@@ -272,13 +276,16 @@ class _Summary extends StatelessWidget {
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 2),
-              Text(
-                formatAmount(value, decimals: 2),
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: cashIsNegative(value) ? scheme.error : null,
-                    ),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  formatAmount(value, decimals: 2),
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: cashIsNegative(value) ? scheme.error : null,
+                      ),
+                ),
               ),
             ],
           ),

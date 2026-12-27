@@ -83,11 +83,17 @@ class CashStatementTable extends StatelessWidget {
         // the digits line up and a column of them can be scanned. In an
         // Arabic screen this is the physical left.
         alignment: AlignmentDirectional.centerEnd,
-        child: Text(
-          raw.isEmpty ? '—' : formatAmount(raw, decimals: 2),
-          style: numberStyle?.copyWith(
-            fontWeight: bold ? FontWeight.w700 : null,
-            color: toneNegative && negative ? scheme.error : null,
+        // The digits read left to right even on an Arabic page: a minus that
+        // bidi moves to the far end ("20,903.25-") reads as a different number
+        // from the one the ledger holds.
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Text(
+            raw.isEmpty ? '—' : formatAmount(raw, decimals: 2),
+            style: numberStyle?.copyWith(
+              fontWeight: bold ? FontWeight.w700 : null,
+              color: toneNegative && negative ? scheme.error : null,
+            ),
           ),
         ),
       );
@@ -153,7 +159,13 @@ class CashStatementTable extends StatelessWidget {
             DataCell(plainCell(dayLabel(text(rows[index], 'entryDate')))),
             DataCell(
               plainCell(
-                cashDocumentType(context, text(rows[index], 'sourceType')),
+                cashDocumentType(
+                  context,
+                  text(rows[index], 'sourceType'),
+                  moneyIn: !cashIsNegative(amount(rows[index], 'debit')) &&
+                      amount(rows[index], 'debit').trim() != '0' &&
+                      amount(rows[index], 'debit').trim() != '0.0000',
+                ),
               ),
             ),
             DataCell(
@@ -272,14 +284,21 @@ class CashStatementTable extends StatelessWidget {
 /// The server stores the source as a code (SALES_INVOICE, CASH_VOUCHER …); a
 /// statement that printed the code would be the database speaking, not the
 /// accountant's page.
-String cashDocumentType(BuildContext context, String code) {
+String cashDocumentType(BuildContext context, String code, {bool moneyIn = false}) {
   final arabic = Localizations.localeOf(context).languageCode == 'ar';
   final known = <String, (String ar, String en)>{
     'SALES_INVOICE': ('فاتورة بيع', 'Sales invoice'),
     'PURCHASE_INVOICE': ('فاتورة شراء', 'Purchase invoice'),
     'SALES_RETURN': ('مرتجع بيع', 'Sales return'),
     'PURCHASE_RETURN': ('مرتجع شراء', 'Purchase return'),
-    'CASH_VOUCHER': ('سند نقدية', 'Cash voucher'),
+    // The server writes one source code for both vouchers - the receipt and
+    // the payment are the same document type to the ledger. Which one it was
+    // is in the direction the money moved on this account, so the statement
+    // says "receipt" for money in and "payment" for money out rather than a
+    // word that could be either.
+    'CASH_VOUCHER': moneyIn
+        ? ('سند قبض', 'Receipt voucher')
+        : ('سند صرف', 'Payment voucher'),
     'RECEIPT_VOUCHER': ('سند قبض', 'Receipt voucher'),
     'PAYMENT_VOUCHER': ('سند صرف', 'Payment voucher'),
     'CASH_TRANSFER': ('تحويل نقدية', 'Cash transfer'),

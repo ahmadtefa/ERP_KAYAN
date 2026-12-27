@@ -31,22 +31,26 @@ const _account = {
 List<Map<String, dynamic>> _movements() {
   final rows = <Map<String, dynamic>>[];
   var balance = 48250.00;
-  final types = ['SALES_INVOICE', 'CASH_VOUCHER', 'PURCHASE_INVOICE', 'CASH_TRANSFER'];
-  final descriptions = [
-    'تحصيل دفعة من عميل — مؤسسة النور',
-    'سند صرف مصروفات نقل',
-    'سداد دفعة لمورد — شركة الأمل',
-    'تحويل إلى خزنة النقدية الرئيسية',
-    'تحصيل شيك رقم ٤٤٢١٩',
-    'مصروفات كهرباء ومياه',
+  // Each movement is the document the server actually writes for it: money in
+  // or out of the bank is a cash voucher (receipt or payment by direction), a
+  // move between boxes is a transfer, and a supplier invoice paid straight
+  // from the bank carries the invoice. Nothing here is invented to look varied.
+  final shapes = <(String, String, bool)>[
+    ('CASH_VOUCHER', 'تحصيل دفعة من عميل — مؤسسة النور', true),
+    ('CASH_VOUCHER', 'سند صرف مصروفات نقل', false),
+    ('PURCHASE_INVOICE', 'سداد فاتورة شراء — شركة الأمل', false),
+    ('CASH_TRANSFER', 'تحويل إلى خزنة النقدية الرئيسية', false),
+    ('CASH_VOUCHER', 'تحصيل شيك رقم ٤٤٢١٩', true),
+    ('CASH_VOUCHER', 'مصروفات كهرباء ومياه', false),
   ];
   for (var index = 0; index < 63; index++) {
     final day = 3 + index;
-    final debit = index % 3 == 0 ? 0.0 : 1200.0 + index * 137.45;
+    final shape = shapes[index % shapes.length];
+    final debit = shape.$3 ? 1200.0 + index * 137.45 : 0.0;
     // One heavy payment takes the account under zero for a few days: a
     // statement that never shows a negative balance never proves the balance
     // turns a different colour when it does.
-    final credit = (index % 3 == 0 ? 950.0 + index * 61.25 : 0.0) +
+    final credit = (shape.$3 ? 0.0 : 950.0 + index * 61.25) +
         (index == 4 ? 62000.0 : 0.0);
     balance += debit - credit;
     rows.add({
@@ -54,9 +58,9 @@ List<Map<String, dynamic>> _movements() {
       'entryNumber': 'JV-${(1000 + index)}',
       'entryDate':
           '2026-${(1 + index ~/ 28).toString().padLeft(2, '0')}-${(1 + day % 28).toString().padLeft(2, '0')}',
-      'sourceType': types[index % types.length],
+      'sourceType': shape.$1,
       'sourceNumber': '${2000 + index}',
-      'description': descriptions[index % descriptions.length],
+      'description': shape.$2,
       'debit': debit.toStringAsFixed(4),
       'credit': credit.toStringAsFixed(4),
       'runningBalance': balance.toStringAsFixed(4),
@@ -160,7 +164,8 @@ Future<void> _shoot(
   // pager saying where in the period the reader is.
   expect(find.text('رصيد أول المدة'), findsWidgets);
   expect(find.text('رصيد آخر المدة'), findsWidgets);
-  expect(find.text('فاتورة بيع'), findsWidgets);
+  expect(find.text('سند قبض'), findsWidgets);
+  expect(find.text('سند صرف'), findsWidgets);
   expect(find.text('1\u201350 / 63'), findsOneWidget);
 
   final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
