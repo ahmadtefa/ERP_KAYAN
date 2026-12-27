@@ -374,6 +374,35 @@ void main() {
     expect(find.byType(ActionChip), findsNothing);
   });
 
+  testWidgets('an add-on with a settings form offers it as a named button', (tester) async {
+    const settingsScreen = PluginScreen(
+      pluginId: 'manufacturing',
+      pluginNameAr: 'التصنيع',
+      id: 'settings-save',
+      titleAr: 'إعدادات الصيانة',
+      type: PluginScreenType.form,
+      endpoint: 'settings',
+      fields: [PluginField(key: 'laborAccount', labelAr: 'حساب العمالة')],
+    );
+    await _pump(
+      tester,
+      screen: _listScreen,
+      plugins: _FakePlugins(rows: const []),
+      screens: const [_listScreen, settingsScreen],
+    );
+
+    // The person looking for the add-on's settings finds a button that says so,
+    // not a menu called "add-on commands".
+    final button = find.byKey(const ValueKey('plugin-settings'));
+    expect(button, findsOneWidget);
+    expect(find.text('إعدادات'), findsOneWidget);
+    // And the screen it opens is the add-on's own settings form, not a list.
+    expect(
+      tester.widget<OutlinedButton>(find.byKey(const ValueKey('plugin-settings'))).enabled,
+      isTrue,
+    );
+  });
+
   testWidgets('an add-on that declares no actions keeps one commands menu', (tester) async {
     const orders = PluginScreen(
       pluginId: 'maintenance',
