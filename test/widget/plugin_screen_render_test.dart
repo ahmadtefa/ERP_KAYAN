@@ -434,6 +434,54 @@ void main() {
     expect(find.byKey(const ValueKey('plugin-action-new-order')), findsNothing);
   });
 
+  testWidgets('the commands menu is not repeated on every screen of the add-on', (tester) async {
+    const lands = PluginScreen(
+      pluginId: 'agriculture',
+      pluginNameAr: 'الزراعة',
+      id: 'lands',
+      titleAr: 'الأراضي',
+      type: PluginScreenType.list,
+      endpoint: 'lands',
+      columns: [PluginColumn(key: 'name', labelAr: 'اسم الأرض')],
+    );
+    const harvests = PluginScreen(
+      pluginId: 'agriculture',
+      pluginNameAr: 'الزراعة',
+      id: 'harvests',
+      titleAr: 'الحصاد',
+      type: PluginScreenType.list,
+      endpoint: 'harvests',
+      columns: [PluginColumn(key: 'date', labelAr: 'التاريخ')],
+    );
+    const form = PluginScreen(
+      pluginId: 'agriculture',
+      pluginNameAr: 'الزراعة',
+      id: 'new-land',
+      titleAr: 'أرض جديدة',
+      type: PluginScreenType.form,
+      endpoint: 'new-land',
+      fields: [PluginField(key: 'name', labelAr: 'اسم الأرض')],
+    );
+
+    // The add-on's first screen keeps the menu.
+    await _pump(
+      tester,
+      screen: lands,
+      screens: const [lands, harvests, form],
+      plugins: _FakePlugins(),
+    );
+    expect(find.byKey(const ValueKey('plugin-commands')), findsOneWidget);
+
+    // Any later screen does not: the same forms are in the menu beside it.
+    await _pump(
+      tester,
+      screen: harvests,
+      screens: const [lands, harvests, form],
+      plugins: _FakePlugins(),
+    );
+    expect(find.byKey(const ValueKey('plugin-commands')), findsNothing);
+  });
+
   testWidgets('a form opened from a row starts with the row value already filled', (tester) async {
     const orders = PluginScreen(
       pluginId: 'maintenance',

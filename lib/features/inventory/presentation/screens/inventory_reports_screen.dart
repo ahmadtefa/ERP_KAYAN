@@ -265,31 +265,98 @@ class _InventoryReportsScreenState
             (row) => text(row, 'slug') == selected,
             orElse: () => reports.first,
           );
-          return Row(
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                width: 280,
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  children: [
-                    for (final row in reports)
-                      ListTile(
-                        dense: true,
-                        selected: text(row, 'slug') == selected,
-                        title: Text(_title(row)),
-                        onTap: () => ref
-                            .read(_selectedReportProvider.notifier)
-                            .select(text(row, 'slug')),
-                      ),
-                  ],
-                ),
-              ),
-              const VerticalDivider(width: 1),
+              _reportPicker(reports, selected),
               Expanded(child: _result(report)),
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// The report menu, the filters, and the report itself on what is left.
+  ///
+  /// The menu sits above the report request rather than inside it, so it is
+  /// still there when a report fails: the way out of a report that did not
+  /// answer is another report, and a retry button alone leaves the reader
+  /// stuck on the one that failed.
+  Widget _reportPicker(List<Json> reports, String selected) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: _arabic ? 'التقرير' : 'Report',
+              isDense: true,
+              contentPadding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              border: const OutlineInputBorder(),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                key: const ValueKey('inventory-report-picker'),
+                value: selected,
+                isExpanded: true,
+                isDense: true,
+                items: [
+                  for (final row in reports)
+                    DropdownMenuItem<String>(
+                      value: text(row, 'slug'),
+                      child: Text(_title(row), overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  ref.read(_selectedReportProvider.notifier).select(value);
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The filters this report understands and the export buttons, on one line:
+  /// a report is read for its figures, and control rows above them cost more
+  /// room than the controls are worth.
+  Widget _filterLine(Json report, String slug, bool mayExport) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 10),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if ((report['requires'] as List? ?? const []).contains('itemId'))
+            _itemFilter(slug),
+          if ((report['filters'] as List? ?? const []).contains('from'))
+            _periodFilter(),
+          if ((report['filters'] as List? ?? const []).contains('warehouseId'))
+            _warehouseFilter(),
+          if (mayExport) ...[
+            FilledButton.tonalIcon(
+              onPressed: _exporting ? null : () => _export(slug),
+              icon: const Icon(Icons.download_outlined, size: 18),
+              label: Text(_arabic ? 'تصدير CSV' : 'Export CSV'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _exporting ? null : () => _export(slug, 'export.xlsx'),
+              icon: const Icon(Icons.table_view_outlined, size: 18),
+              label: const Text('Excel'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _exporting ? null : () => _exportPdf(slug),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: const Text('PDF'),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -302,124 +369,81 @@ class _InventoryReportsScreenState
     final mayExport =
         ref.watch(currentUserProvider)?.can('inventory.export') ?? false;
 
-    return AsyncStateView<Json>(
-      value: async,
-      onRetry: () => ref.invalidate(
-        _reportProvider((slug: slug, itemId: widget.initialItemId)),
-      ),
-      data: (data) {
-        final first = (data['rows'] is List)
-            ? (data['rows'] as List)
-                  .whereType<Map>()
-                  .map((row) => Map<String, dynamic>.from(row))
-                  .toList(growable: false)
-            : const <Json>[];
-        // Only pages read for these same filters are appended.
-        final rows = [
-          ...first,
-          if (_moreFor[slug] == _filterKey) ...?_more[slug],
-        ];
-        final totals = data['totals'];
-        final total = data['total'] is num ? (data['total'] as num).toInt() : rows.length;
-        final hasMore = data['hasMore'] == true && rows.length < total;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
-              child: Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _filterLine(report, slug, mayExport),
+        Expanded(
+          child: AsyncStateView<Json>(
+            value: async,
+            onRetry: () => ref.invalidate(
+              _reportProvider((slug: slug, itemId: widget.initialItemId)),
+            ),
+            data: (data) {
+              final first = (data['rows'] is List)
+                  ? (data['rows'] as List)
+                        .whereType<Map>()
+                        .map((row) => Map<String, dynamic>.from(row))
+                        .toList(growable: false)
+                  : const <Json>[];
+              // Only pages read for these same filters are appended.
+              final rows = [
+                ...first,
+                if (_moreFor[slug] == _filterKey) ...?_more[slug],
+              ];
+              final totals = data['totals'];
+              final total = data['total'] is num
+                  ? (data['total'] as num).toInt()
+                  : rows.length;
+              final hasMore = data['hasMore'] == true && rows.length < total;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        _arabic
+                            ? '${rows.length} من $total سجل'
+                            : '${rows.length} of $total rows',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ),
+                  if (totals is Map) _totals(Map<String, dynamic>.from(totals)),
+                  _openingAndClosing(data),
                   Expanded(
-                    child: Text(
-                      _title(report),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  Text(
-                    _arabic
-                        ? '${rows.length} من $total سجل'
-                        : '${rows.length} of $total rows',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  // The filters and the three export buttons share the rest of
-                  // the line and wrap onto a second one when the window is
-                  // narrow: three buttons beside three filters do not fit a
-                  // laptop screen, and an overflowing row draws over the
-                  // report's own title.
-                  Flexible(
-                    child: Wrap(
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if ((report['requires'] as List? ?? const [])
-                            .contains('itemId'))
-                          _itemFilter(slug),
-                        if ((report['filters'] as List? ?? const [])
-                            .contains('from'))
-                          _periodFilter(),
-                        if ((report['filters'] as List? ?? const [])
-                            .contains('warehouseId'))
-                          _warehouseFilter(),
-                        if (mayExport) ...[
-                          FilledButton.tonalIcon(
-                            onPressed: _exporting ? null : () => _export(slug),
-                            icon: const Icon(Icons.download_outlined, size: 18),
-                            label: Text(_arabic ? 'تصدير CSV' : 'Export CSV'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: _exporting
-                                ? null
-                                : () => _export(slug, 'export.xlsx'),
-                            icon: const Icon(Icons.table_view_outlined, size: 18),
-                            label: const Text('Excel'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: _exporting ? null : () => _exportPdf(slug),
-                            icon: const Icon(
-                              Icons.picture_as_pdf_outlined,
-                              size: 18,
+                    child: rows.isEmpty
+                        ? Center(
+                            child: Text(
+                              _arabic ? 'لا توجد بيانات.' : 'No data.',
                             ),
-                            label: const Text('PDF'),
+                          )
+                        : Column(
+                            children: [
+                              Expanded(
+                                child: RecordsTable(
+                                  rows: rows,
+                                  columns: _columnsFor(rows.first),
+                                ),
+                              ),
+                              if (hasMore)
+                                LoadMoreBar(
+                                  shown: rows.length,
+                                  total: total,
+                                  arabic: _arabic,
+                                  onLoadMore: () => _loadMore(slug),
+                                ),
+                            ],
                           ),
-                        ],
-                      ],
-                    ),
                   ),
                 ],
-              ),
-            ),
-            if (totals is Map) _totals(Map<String, dynamic>.from(totals)),
-            _openingAndClosing(data),
-            Expanded(
-              child: rows.isEmpty
-                  ? Center(
-                      child: Text(
-                        _arabic ? 'لا توجد بيانات.' : 'No data.',
-                      ),
-                    )
-                  : Column(
-                      children: [
-                        Expanded(
-                          child: RecordsTable(
-                            rows: rows,
-                            columns: _columnsFor(rows.first),
-                          ),
-                        ),
-                        if (hasMore)
-                          LoadMoreBar(
-                            shown: rows.length,
-                            total: total,
-                            arabic: _arabic,
-                            onLoadMore: () => _loadMore(slug),
-                          ),
-                      ],
-                    ),
-            ),
-          ],
-        );
-      },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

@@ -166,11 +166,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Opens the report menu and picks one by the name it is offered under.
+  ///
+  /// The names used to be a column of tiles down the side of the screen; they
+  /// are now the items of one menu, so a name is only on screen once the menu
+  /// is open.
+  Future<void> chooseReport(WidgetTester tester, String name) async {
+    await tester.tap(find.byKey(const ValueKey('inventory-report-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(name).last);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('builds its list from the server catalogue, not a local table', (
     tester,
   ) async {
     await pump(tester, _ReportsApi());
     expect(find.text('Balance by warehouse'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('inventory-report-picker')));
+    await tester.pumpAndSettle();
     expect(find.text('Expiring soon'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -202,8 +216,7 @@ void main() {
   testWidgets('choosing another report asks for that one', (tester) async {
     final api = _ReportsApi();
     await pump(tester, api);
-    await tester.tap(find.text('Expiring soon'));
-    await tester.pumpAndSettle();
+    await chooseReport(tester, 'Expiring soon');
     expect(api.reportCalls, contains('/inventory/reports/expiring'));
     expect(find.text('LOT-A'), findsOneWidget);
     expect(find.text('MAIN'), findsNothing);
@@ -247,8 +260,7 @@ void main() {
   testWidgets('refresh reloads the selected report, not only its catalogue', (tester) async {
     final api = _ReportsApi();
     await pump(tester, api);
-    await tester.tap(find.text('Expiring soon').first);
-    await tester.pumpAndSettle();
+    await chooseReport(tester, 'Expiring soon');
     final before = api.reportCalls.where((p) => p.endsWith('/expiring')).length;
     await tester.tap(find.byTooltip('Refresh'));
     await tester.pumpAndSettle();

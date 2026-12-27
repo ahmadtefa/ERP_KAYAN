@@ -208,17 +208,50 @@ class _PluginListScreen extends ConsumerWidget {
           icon: const Icon(Icons.refresh),
         ),
       ],
-      body: AsyncStateView<List<Json>>(
-        value: rows,
-        isEmpty: (data) => data.isEmpty,
-        onRetry: () => ref.invalidate(pluginRowsProvider(screen)),
-        data: (data) => RecordsTable(
-          columns: _columnsFor(screen, data),
-          rows: data,
-          actions: screen.rowActions.isEmpty
-              ? null
-              : (row) => _rowActions(context, row, can),
-        ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The commands menu that names every form is on this screen only, so
+          // the screen that carries it says where the rest of the add-on's
+          // screens are. Without the line, a person who came here for one form
+          // would look for the others in the header and not find them.
+          if (siblings.isNotEmpty && siblings.first.id == screen.id)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.menu_open_rounded,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'باقي شاشات الإضافة في القائمة الجانبية تحت «الإضافات».'
+                          : 'The rest of this add-on’s screens are in the side menu under “Add-ons”.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: AsyncStateView<List<Json>>(
+              value: rows,
+              isEmpty: (data) => data.isEmpty,
+              onRetry: () => ref.invalidate(pluginRowsProvider(screen)),
+              data: (data) => RecordsTable(
+                columns: _columnsFor(screen, data),
+                rows: data,
+                actions: screen.rowActions.isEmpty
+                    ? null
+                    : (row) => _rowActions(context, row, can),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -277,7 +310,13 @@ class _PluginListScreen extends ConsumerWidget {
         ),
       );
     }
-    if (screen.actions.isEmpty && screen.rowActions.isEmpty) {
+    // The commands menu names every form of the add-on at once. It belongs on
+    // the add-on's own first screen, where someone arriving at the add-on
+    // looks for its work; on every other screen it repeated the same list in
+    // the header, and those forms are already one entry away in the menu
+    // beside the screen. One place, not every header.
+    final isAddonHome = siblings.isNotEmpty && siblings.first.id == screen.id;
+    if (isAddonHome && screen.actions.isEmpty && screen.rowActions.isEmpty) {
       final forms = [
         for (final sibling in siblings)
           if (sibling.type == PluginScreenType.form &&
