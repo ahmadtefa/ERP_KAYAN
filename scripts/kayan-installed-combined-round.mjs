@@ -108,11 +108,14 @@ try {
   // program's balance guard reads the balance a box actually holds, and a box
   // that an earlier stage of this proof created has none. A receipt voucher
   // both moves the money into the box and posts the same 1,000 to the ledger.
+  // A receipt has to say where the money came from: here, the opening balance
+  // equity account - the same credit side the bare journal entry used to carry.
   const opening = await post('/cash/vouchers', {
     kind: 'RECEIPT',
     voucherDate: today,
     cashAccountId: cash.id,
     amount: '1000',
+    counterAccountId: account('3101'),
     description: 'Installed cash proof opening',
   });
   await post(`/cash/vouchers/${opening.id}/post`);

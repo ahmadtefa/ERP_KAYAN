@@ -105,10 +105,12 @@ export const ADDON_ACCOUNT_FIELDS: Record<string, Record<string, AccountRole>> =
     cash_account: 'cash',
     accrual_account: 'accrual',
   },
+  // Two columns, not three: `cost_account` belongs to a work centre, not to the
+  // add-on's settings row, and seeding a column the table does not have made
+  // activation answer 500 on a real installation.
   'manufacturing-pro': {
     labor_account: 'labor',
     overhead_account: 'otherExpense',
-    cost_account: 'production',
   },
   // The dairy farm's ten, in the order its settings screen lists them.
   dairy: {

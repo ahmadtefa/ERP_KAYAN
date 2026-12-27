@@ -118,10 +118,16 @@ describe('the accounts an add-on posts to', () => {
       const columns = new Set<string>();
       for (const file of files.filter((name) => name.endsWith('.sql'))) {
         const sql = readFileSync(join(migrations, file), 'utf8');
-        // Whether the column arrives with the table or with a later ALTER, the
-        // name is what the add-on posts through.
-        for (const match of sql.matchAll(/\b([a-z][a-z_]*_account)\b/g)) {
-          columns.add(match[1]);
+        // Only the add-on's own settings row counts. Reading every `*_account`
+        // in the migration let `cost_account` - a column of a work centre, not
+        // of settings - pass as a settings column, and activation then wrote to
+        // a column the table does not have and answered 500 on a real install.
+        const settingsBlocks = [
+          ...sql.matchAll(/CREATE TABLE IF NOT EXISTS settings_all\s*\(([\s\S]*?)\n\);/g),
+          ...sql.matchAll(/ALTER TABLE settings_all\s+ADD COLUMN IF NOT EXISTS ([a-z][a-z_]*_account)\b/g),
+        ];
+        for (const block of settingsBlocks) {
+          for (const match of block[1].matchAll(/\b([a-z][a-z_]*_account)\b/g)) columns.add(match[1]);
         }
       }
       if (columns.size > 0) declared[id.name] = [...columns].sort();
