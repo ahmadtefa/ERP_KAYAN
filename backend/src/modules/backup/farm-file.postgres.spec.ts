@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 import { AuditService } from '../../common/audit/audit.service';
@@ -12,14 +12,17 @@ import { BackupFile, BackupService } from './backup.service';
  * PostgreSQL, then read back to prove what landed.
  */
 const run = process.env.KAYAN_FARM_FILE_PG === '1';
-(run ? describe : describe.skip)('the farm restore file on a real PostgreSQL', () => {
+// The file is a company's own data, not something the repository carries: the
+// proof runs where the file was put, and says so plainly everywhere else
+// instead of failing a suite over a file that was never there.
+const filePath = process.env.KAYAN_FARM_FILE ?? '/downloads/kayan-farm-111-farm-v2.json';
+const present = run && existsSync(filePath);
+(present ? describe : describe.skip)('the farm restore file on a real PostgreSQL', () => {
   jest.setTimeout(300_000);
   let prisma: PrismaService;
   let service: BackupService;
   let companyId: string;
-  const file = JSON.parse(
-    readFileSync(process.env.KAYAN_FARM_FILE ?? '/downloads/kayan-farm-111-farm-v2.json', 'utf8'),
-  ) as BackupFile;
+  const file = JSON.parse(readFileSync(filePath, 'utf8')) as BackupFile;
   let result: Awaited<ReturnType<BackupService['restore']>>;
 
   beforeAll(async () => {

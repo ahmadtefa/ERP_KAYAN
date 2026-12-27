@@ -23,7 +23,12 @@ const dir = resolve(process.env.KAYAN_JEST_JSON_DIR ?? '/tmp/kayan-jest-json');
 /// installation's live seeded company, and it now creates its own company when
 /// the database is empty. A new entry is still a decision that has to be
 /// explained, never a convenience.
-const POSTGRES_ALLOWED = new Map();
+const POSTGRES_ALLOWED = new Map([
+  [
+    'farm-file.postgres.spec.ts',
+    'KAYAN_FARM_FILE_PG: restores a customer\'s own 18 MB company file, which is not in the repository; it runs where that file was put',
+  ],
+]);
 
 /// Tests that drive a real Flutter app over HTTP (KAYAN_*_UI). They need a
 /// device, a built app and a live API in one process, which this job does not
