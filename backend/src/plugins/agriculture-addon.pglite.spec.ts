@@ -104,7 +104,11 @@ describe('the agriculture add-on on a real database', () => {
     idempotencyKey?: string;
     lines: { itemId: string; quantity: string; unitCost?: string }[];
   }[];
-  let journalCalls: { description?: string; lines: { accountRole?: string; accountCode?: string; debit?: string; credit?: string }[] }[];
+  let journalCalls: {
+    description?: string;
+    entryDate?: string;
+    lines: { accountRole?: string; accountCode?: string; debit?: string; credit?: string }[];
+  }[];
   let refuseStock: boolean;
   let refuseJournal: boolean;
 
@@ -188,6 +192,14 @@ describe('the agriculture add-on on a real database', () => {
     throw new Error(message);
   };
 
+  /** The entries the harvest wrote: the only ones that name an account by role. */
+  const capitalisations = () =>
+    journalCalls.filter((entry) => entry.lines.some((line) => line.accountRole === 'inventoryDifference'));
+  const debits = (entry: (typeof journalCalls)[number]) =>
+    entry.lines.reduce((total, line) => total + Number(line.debit ?? 0), 0);
+  const credits = (entry: (typeof journalCalls)[number]) =>
+    entry.lines.reduce((total, line) => total + Number(line.credit ?? 0), 0);
+
   const call = async (
     path: string,
     body: Record<string, unknown> = {},
@@ -221,6 +233,13 @@ describe('the agriculture add-on on a real database', () => {
       await db.exec(readFileSync(join(addonDir, 'migrations', migration), 'utf8'));
     }
     query = adapter(db);
+    // Activation fills a farm's accounts from its chart; the test company starts
+    // the same way, so every case below posts through the codes it names.
+    await db.exec(
+      `INSERT INTO settings_all (company_id, labor_account, water_account, equipment_account,
+                                 seeds_account, other_account, cash_account)
+            VALUES ('${COMPANY_A}', '5101', '5102', '5103', '5104', '5105', '01010101')`,
+    );
   }, 120_000);
 
   afterAll(async () => {
@@ -343,8 +362,9 @@ describe('the agriculture add-on on a real database', () => {
     // debited work in progress for this crop: the program's own document is the
     // whole entry.
     expect(stockCalls[0].reclass).toBe('none');
-    // With the switch off (the default) the add-on posts no accounting entry.
-    expect(journalCalls).toHaveLength(0);
+    // With the switch off (the default) the harvest posts no entry of its own:
+    // the only entries here are the three expenses recorded before it.
+    expect(capitalisations()).toHaveLength(0);
     expect(harvested.item.stockDocument).toBe('ADJ-1');
     expect(harvested.item.harvestedQty).toBe('1600.0000');
     // 8000 of expenses over 1600 harvested units: the cost the farm actually paid.
@@ -420,14 +440,31 @@ describe('the agriculture add-on on a real database', () => {
   it('keeps an account the screen was not given, instead of wiping it', async () => {
     // Activation fills these from the chart; opening the screen and pressing
     // save without touching a picker must leave them as they are.
-    await call('settings', { harvestAtCost: true, laborAccount: '5101', waterAccount: '5102' });
+    await call('settings', {
+      harvestAtCost: true,
+      laborAccount: '5201',
+      waterAccount: '5202',
+      cashAccount: '01010102',
+    });
     const after = (await call('settings', { harvestAtCost: true, overheadMonthly: '10' })) as {
       item: Record<string, unknown>;
     };
-    expect(after.item).toMatchObject({ laborAccount: '5101', waterAccount: '5102' });
+    expect(after.item).toMatchObject({
+      laborAccount: '5201',
+      waterAccount: '5202',
+      cashAccount: '01010102',
+    });
+    // Back to the codes and the switch the rest of the file works with.
+    await call('settings', {
+      harvestAtCost: true,
+      laborAccount: '5101',
+      waterAccount: '5102',
+      cashAccount: '01010101',
+    });
   });
 
   it('carries the cycle cost into stock when the switch is on, once per expense', async () => {
+    await call('settings', { harvestAtCost: true });
     // A fresh cycle on its own land, so the cost of the first one is untouched.
     await call('lands', { nameAr: 'أرض الغربي', area: '8', areaUnit: 'فدان' });
     const cycle = (await call('cycles', {
@@ -446,22 +483,21 @@ describe('the agriculture add-on on a real database', () => {
     // One entry, balanced: the stock difference the program's own document
     // credits is debited, and the two expense accounts the farm named are
     // credited with their own share.
-    expect(journalCalls).toHaveLength(1);
-    expect(journalCalls[0].lines).toEqual([
+    const carried = capitalisations();
+    expect(carried).toHaveLength(1);
+    expect(carried[0].lines).toEqual([
       { accountRole: 'inventoryDifference', debit: '4000.0000', description: expect.any(String) },
       { accountCode: '5101', credit: '3000.0000', description: expect.any(String) },
       { accountCode: '5102', credit: '1000.0000', description: expect.any(String) },
     ]);
-    const debits = journalCalls[0].lines.reduce((total, line) => total + Number(line.debit ?? 0), 0);
-    const credits = journalCalls[0].lines.reduce((total, line) => total + Number(line.credit ?? 0), 0);
-    expect(debits).toBe(credits);
+    expect(debits(carried[0])).toBe(credits(carried[0]));
 
     // The crop enters the store at that cost, with no reclassification.
     expect(stockCalls).toHaveLength(1);
     expect(stockCalls[0].reclass).toBe('none');
     expect(stockCalls[0].lines).toEqual([{ itemId: COTTON, quantity: '500.0000', unitCost: '8.0000' }]);
     expect(harvested.item.capitalizedCost).toBe('4000.0000');
-    expect(harvested.item.costJournal).toBe('JV-1');
+    expect(harvested.item.costJournal).toBe(`JV-${journalCalls.indexOf(carried[0]) + 1}`);
 
     // Those expenses are carried now, so a second harvest takes only what came
     // after them - here, nothing at all.
@@ -469,8 +505,9 @@ describe('the agriculture add-on on a real database', () => {
     const second = (await call('cycles/harvests', { cycleNumber: number, quantity: '100' })) as {
       item: Record<string, string>;
     };
-    expect(journalCalls).toHaveLength(2);
-    expect(journalCalls[1].lines).toEqual([
+    const secondCarried = capitalisations();
+    expect(secondCarried).toHaveLength(2);
+    expect(secondCarried[1].lines).toEqual([
       { accountRole: 'inventoryDifference', debit: '600.0000', description: expect.any(String) },
       { accountCode: '5103', credit: '600.0000', description: expect.any(String) },
     ]);
@@ -478,12 +515,6 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('refuses the harvest before it moves anything when an account is missing', async () => {
-    // A box the screen was never given keeps its account, so the missing water
-    // account is emptied here on purpose - that is the state a company is in
-    // when its chart has no water account at all.
-    await query.run(
-      `UPDATE settings_all SET water_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
-    );
     await call('settings', { harvestAtCost: true, laborAccount: '5101' });
     const cycle = (await call('cycles', {
       landName: 'أرض الغربي',
@@ -491,13 +522,20 @@ describe('the agriculture add-on on a real database', () => {
       plantedOn: '2026-12-06',
     })) as { item: { number: string } };
     await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'WATER', amount: '700' });
+    const expenseEntry = journalCalls.length;
 
+    // The chart loses its water account after the expense was recorded - the
+    // state a company is in when the account is deleted between the two screens.
+    await query.run(
+      `UPDATE settings_all SET water_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
+    );
     await expect(
       call('cycles/harvests', { cycleNumber: cycle.item.number, quantity: '50' }),
     ).rejects.toThrow(/اكتب كود حساب المياه/);
-    // Nothing moved and nothing was marked as carried.
+    // Nothing moved, nothing was carried, and no second entry was written.
     expect(stockCalls).toHaveLength(0);
-    expect(journalCalls).toHaveLength(0);
+    expect(journalCalls).toHaveLength(expenseEntry);
+    await call('settings', { waterAccount: '5102' });
     const pending = await query.rows(
       'SELECT capitalized, amount::text AS amount FROM cycle_expenses WHERE capitalized = false',
     );
@@ -1029,8 +1067,9 @@ describe('the agriculture add-on on a real database', () => {
     const accountsScreen = addon.manifest.screens.find((entry) => entry.id === 'settings-accounts')!;
     expect(accountsScreen.columns!.map((column) => column.key)).toEqual(['account', 'code']);
     const accounts = (await call('settings/accounts', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
-    expect(accounts.items).toHaveLength(5);
+    expect(accounts.items).toHaveLength(6);
     expect(accounts.items.every((row) => row.code.length > 0)).toBe(true);
+    expect(accounts.items[5]).toEqual({ account: 'حساب الدفع (النقدية أو البنك)', code: '01010101' });
   });
 
   it('reports area and yield in hectares when the farm asks for hectares', async () => {
@@ -1215,7 +1254,128 @@ describe('the agriculture add-on on a real database', () => {
     expect(keys[1].startsWith('agri-supply-return-')).toBe(true);
   });
 
-  it('behaves exactly like 1.4.1 for a company that never opened the settings', async () => {
+  it('posts every kind of expense on the day it was spent, balanced, against what paid it', async () => {
+    await call('lands', { nameAr: 'أرض المصروفات', area: '6', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض المصروفات',
+      cropItemId: WHEAT,
+      plantedOn: '2028-01-10',
+    })) as { item: { number: string } };
+    const number = cycle.item.number;
+
+    const kinds: [string, string, string, Record<string, unknown>][] = [
+      ['LABOR', '5101', '2028-01-11', { laborKind: 'زراعة' }],
+      ['WATER', '5102', '2028-01-12', {}],
+      ['EQUIPMENT', '5103', '2028-01-13', {}],
+      ['SEEDS', '5104', '2028-01-14', {}],
+      ['FERTILIZER', '5104', '2028-01-15', {}],
+      ['OTHER', '5105', '2028-01-16', {}],
+    ];
+
+    for (const [kind, account, expenseDate, extra] of kinds) {
+      const before = journalCalls.length;
+      const recorded = (await call('cycles/expenses', {
+        cycleNumber: number,
+        kind,
+        amount: '150',
+        expenseDate,
+        ...extra,
+      })) as { item: Record<string, string> };
+      expect(journalCalls).toHaveLength(before + 1);
+      const entry = journalCalls[before];
+      // The company's own day, not the server's clock.
+      expect(entry.entryDate).toBe(expenseDate);
+      expect(entry.lines).toEqual([
+        { accountCode: account, debit: '150.0000', description: expect.any(String) },
+        { accountCode: '01010101', credit: '150.0000', description: expect.any(String) },
+      ]);
+      expect(debits(entry)).toBe(credits(entry));
+      expect(recorded.item.journalNumber).toBe(`JV-${before + 1}`);
+    }
+
+    // Six expenses of 150, each on the cycle's cost once and under its own kind.
+    const report = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    expect(report.items.find((row) => row.number === number)).toMatchObject({
+      laborCost: '150.0000',
+      waterCost: '150.0000',
+      equipmentCost: '150.0000',
+      inputsCost: '300.0000',
+      otherCost: '150.0000',
+      totalCost: '900.0000',
+    });
+  });
+
+  it('refuses an expense when the account it needs was never picked, and names it', async () => {
+    await call('lands', { nameAr: 'أرض الحساب الناقص', area: '3', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض الحساب الناقص',
+      cropItemId: WHEAT,
+      plantedOn: '2028-02-01',
+    })) as { item: { number: string } };
+
+    await query.run(
+      `UPDATE settings_all SET cash_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
+    );
+    const before = journalCalls.length;
+    await expect(
+      call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '400' }),
+    ).rejects.toThrow(/مفيش حساب «الدفع \(النقدية أو البنك\)»/);
+    // Nothing was written and nothing was posted.
+    expect(journalCalls).toHaveLength(before);
+    const written = await query.rows(
+      `SELECT count(*)::int AS n FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id WHERE c.number = $1`,
+      [cycle.item.number],
+    );
+    expect(written[0].n).toBe(0);
+
+    // And the same for the account of the kind itself.
+    await call('settings', { cashAccount: '01010101' });
+    await query.run(
+      `UPDATE settings_all SET seeds_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
+    );
+    await expect(
+      call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '400' }),
+    ).rejects.toThrow(/مفيش حساب «التقاوي والأسمدة»/);
+    expect(journalCalls).toHaveLength(before);
+    await call('settings', { seedsAccount: '5104' });
+  });
+
+  it('posts the land rent once, on the day its period starts, and spreads the same money over the cycles', async () => {
+    await call('lands', { nameAr: 'أرض إيجار اليومية', area: '4', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض إيجار اليومية',
+      cropItemId: WHEAT,
+      plantedOn: '2028-03-01',
+      expectedHarvestOn: '2028-06-30',
+    })) as { item: { number: string } };
+
+    const before = journalCalls.length;
+    const rent = (await call('lands/rents', {
+      landName: 'أرض إيجار اليومية',
+      amount: '9000',
+      periodFrom: '2028-03-01',
+      periodTo: '2028-05-31',
+    })) as { item: Record<string, unknown> };
+
+    expect(journalCalls).toHaveLength(before + 1);
+    const entry = journalCalls[before];
+    expect(entry.entryDate).toBe('2028-03-01');
+    expect(entry.lines).toEqual([
+      { accountCode: '5105', debit: '9000.0000', description: expect.any(String) },
+      { accountCode: '01010101', credit: '9000.0000', description: expect.any(String) },
+    ]);
+    expect(debits(entry)).toBe(credits(entry));
+    expect(rent.item.journalNumber).toBe(`JV-${before + 1}`);
+
+    // One payment, and the cost it leaves on the cycle that used the land.
+    const spread = await query.rows(
+      `SELECT count(*)::int AS n FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id WHERE c.number = $1`,
+      [cycle.item.number],
+    );
+    expect(spread[0].n).toBe(1);
+  });
+
+  it("keeps 1.4.1's defaults for a company that never opened the settings, and waits for its accounts", async () => {
     // Company B has no settings row at all: every setting is at its default.
     await call('lands', { nameAr: 'أرض الافتراضي', area: '8', areaUnit: 'فدان' }, COMPANY_B);
     const cycle = (await call(
@@ -1223,6 +1383,23 @@ describe('the agriculture add-on on a real database', () => {
       { landName: 'أرض الافتراضي', cropItemId: WHEAT, plantedOn: '2026-01-01', plantedArea: '4', plantedAreaUnit: 'فدان' },
       COMPANY_B,
     )) as { item: { number: string } };
+    // No account picked yet, so no expense is posted against a guess: it is
+    // refused with the name of the box that is empty.
+    await expect(
+      call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '2000' }, COMPANY_B),
+    ).rejects.toThrow(/مفيش حساب «التقاوي والأسمدة»/);
+    await call(
+      'settings',
+      {
+        laborAccount: '5101',
+        waterAccount: '5102',
+        equipmentAccount: '5103',
+        seedsAccount: '5104',
+        otherAccount: '5105',
+        cashAccount: '01010101',
+      },
+      COMPANY_B,
+    );
     await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '2000' }, COMPANY_B);
     await call('cycles/harvests', { cycleNumber: cycle.item.number, quantity: '600' }, COMPANY_B);
 

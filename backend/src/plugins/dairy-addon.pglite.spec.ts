@@ -113,6 +113,12 @@ interface StockCall {
   lines: { itemId: string; quantity: string; unitCost?: string }[];
 }
 
+interface JournalCall {
+  entryDate: string;
+  description: string;
+  lines: { accountCode?: string; accountRole?: string; debit?: string; credit?: string; description?: string }[];
+}
+
 interface InvoiceCall {
   customerId: string;
   invoiceDate: string;
@@ -120,10 +126,27 @@ interface InvoiceCall {
   lines: { description: string; amount: string }[];
 }
 
+/** The company's chart, as activation fills the farm's accounts from. */
+const CHART: [string, string, string][] = [
+  ['01010301', 'المخزون', 'ASSET'],
+  ['05010101', 'تكلفة المبيعات', 'EXPENSE'],
+  ['05020101', 'الرواتب والأجور', 'EXPENSE'],
+  ['05020107', 'المياه', 'EXPENSE'],
+  ['05020121', 'أعلاف المزرعة', 'EXPENSE'],
+  ['05020122', 'أدوية ولقاحات', 'EXPENSE'],
+  ['05020111', 'الصيانة والإصلاحات', 'EXPENSE'],
+  ['05020114', 'مصروفات متنوعة', 'EXPENSE'],
+  ['04010101', 'المبيعات', 'REVENUE'],
+  ['01010303', 'مخزون الإنتاج التام', 'ASSET'],
+  ['01010101', 'النقدية بالصندوق', 'ASSET'],
+];
+
 describe('the dairy farm add-on on a real database', () => {
   let db: PGlite;
   let query: ReturnType<typeof adapter>;
   let stockCalls: StockCall[];
+  /** The entries the add-on posted, in the order it posted them. */
+  let journalCalls: JournalCall[];
   let invoiceCalls: InvoiceCall[];
   let shelf: Record<string, { qty: number; value: number }>;
   let refuseStock: boolean;
@@ -197,8 +220,14 @@ describe('the dairy farm add-on on a real database', () => {
     postInvoice: async () => {
       throw new Error('not used by the dairy add-on');
     },
-    postJournal: async () => {
-      throw new Error('not used by the dairy add-on');
+    postJournal: async (entry: JournalCall) => {
+      journalCalls.push(entry);
+      return {
+        id: `00000000-0000-4000-8003-${String(journalCalls.length).padStart(12, '0')}`,
+        journalNumber: `JV-${journalCalls.length}`,
+        status: 'posted' as const,
+        message: '',
+      };
     },
     recordLot: async () => {
       throw new Error('not used by the dairy add-on');
@@ -263,13 +292,37 @@ describe('the dairy farm add-on on a real database', () => {
     await db.close();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     stockCalls = [];
+    journalCalls = [];
     invoiceCalls = [];
     shelf = {};
     refuseStock = false;
     documentNumber = 0;
     company = freshCompany();
+    // The accounts a farm posts through, as activation fills them from the
+    // company's chart. Each case starts with all of them set, so a case about a
+    // missing account empties the one it is about.
+    for (const [code, nameAr, type] of CHART) {
+      await query.run(
+        `INSERT INTO public.accounts (id, "companyId", code, "nameAr", type)
+         VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4)`,
+        [company, code, nameAr, type],
+      );
+    }
+    await call('settings', {
+      inventoryAccount: '01010301',
+      cogsAccount: '05010101',
+      laborAccount: '05020101',
+      utilitiesAccount: '05020107',
+      feedAccount: '05020121',
+      healthAccount: '05020122',
+      maintenanceAccount: '05020111',
+      otherExpenseAccount: '05020114',
+      revenueAccount: '04010101',
+      productionAccount: '01010303',
+      cashAccount: '01010101',
+    });
   });
 
   const ensureAnimal = async (tag: string, status = 'MILKING') => {
@@ -388,19 +441,7 @@ describe('the dairy farm add-on on a real database', () => {
   });
 
   it('takes its posting accounts from the chart, and refuses a code the chart does not have', async () => {
-    const chart = [
-      ['01010301', 'المخزون', 'ASSET'],
-      ['05010101', 'تكلفة المبيعات', 'EXPENSE'],
-      ['05020101', 'الرواتب والأجور', 'EXPENSE'],
-    ];
-    for (const [code, nameAr, type] of chart) {
-      await db.exec(
-        `INSERT INTO public.accounts (id, "companyId", code, "nameAr", type)
-         VALUES (gen_random_uuid(), '${COMPANY_A}', '${code}', '${nameAr}', '${type}')`,
-      );
-    }
-
-    const choices = items(await call('choices/accounts', null, COMPANY_A, 'GET')) as Array<{
+    const choices = items(await call('choices/accounts', null, company, 'GET')) as Array<{
       value: string;
       nameAr: string;
     }>;
@@ -411,15 +452,15 @@ describe('the dairy farm add-on on a real database', () => {
     const saved = await call(
       'settings',
       { cogsAccount: '05010101', laborAccount: '05020101', inventoryAccount: '01010301' },
-      COMPANY_A,
+      company,
     );
     expect(item(saved)).toBeTruthy();
 
-    const screen = items(await call('settings', null, COMPANY_A, 'GET')) as Array<Record<string, string>>;
+    const screen = items(await call('settings', null, company, 'GET')) as Array<Record<string, string>>;
     expect(screen[0].cogs_accountLabel).toContain('05010101');
     expect(screen[0].labor_accountLabel).toContain('05020101');
 
-    await expect(call('settings', { cogsAccount: '99999999' }, COMPANY_A)).rejects.toThrow(/99999999/);
+    await expect(call('settings', { cogsAccount: '99999999' }, company)).rejects.toThrow(/99999999/);
   });
 
   it('records a milking once per animal, day and shift, and corrects it when saved again', async () => {
@@ -525,6 +566,86 @@ describe('the dairy farm add-on on a real database', () => {
     await expect(
       call('breedings/calving', { animalTag: '201', calvingDate: '2026-12-09', calfTag: '301', calfSex: 'F' }),
     ).rejects.toThrow(/بالفعل/);
+  });
+
+  it('posts the farm\'s four entries, each balanced and on the farm\'s own day', async () => {
+    await call('settings', { rawMilkItemId: MILK, plantWarehouse: 'مخزن المصنع', costBasis: 'STOCK', reportMonth: '2026-12' });
+    await ensureAnimal('101');
+    await ensureRation('عليقة الحلّابات', [[CORN, 6]]);
+
+    const balanced = (entry: JournalCall) => {
+      const debit = entry.lines.reduce((sum, line) => sum + Number(line.debit ?? 0), 0);
+      const credit = entry.lines.reduce((sum, line) => sum + Number(line.credit ?? 0), 0);
+      expect(debit).toBeGreaterThan(0);
+      expect(debit.toFixed(4)).toBe(credit.toFixed(4));
+      return entry;
+    };
+
+    // 1. The ration leaves the shelf: feed expense against the store.
+    await call('feed-issues', { rationName: 'عليقة الحلّابات', issueDate: '2026-12-05', heads: 1 });
+    const feed = balanced(journalCalls[journalCalls.length - 1]);
+    expect(feed.entryDate).toBe('2026-12-05');
+    expect(feed.lines).toEqual([
+      expect.objectContaining({ accountCode: '05020121', debit: '54.0000' }),
+      expect.objectContaining({ accountCode: '01010301', credit: '54.0000' }),
+    ]);
+
+    // 2. The milk reaches the plant: stock against the herd's own production.
+    await call('milkings', { animalTag: '101', milkDate: '2026-12-05', shift: 'AM', quantityL: 20 });
+    await call('receptions', {
+      receptionDate: '2026-12-05',
+      quantitySentL: 20,
+      quantityReceivedL: 20,
+      differenceReason: 'FILTER',
+    });
+    const milk = balanced(journalCalls[journalCalls.length - 1]);
+    expect(milk.entryDate).toBe('2026-12-05');
+    expect(milk.lines).toEqual([
+      expect.objectContaining({ accountCode: '01010301' }),
+      expect.objectContaining({ accountCode: '01010303' }),
+    ]);
+
+    // 3. The medicine leaves the shelf: health expense against the store.
+    await call('health', {
+      animalTag: '101',
+      kind: 'TREATMENT',
+      eventDate: '2026-12-06',
+      itemId: CORN,
+      withdrawalDays: 3,
+    });
+    const health = balanced(journalCalls[journalCalls.length - 1]);
+    expect(health.entryDate).toBe('2026-12-06');
+    expect(health.lines).toEqual([
+      expect.objectContaining({ accountCode: '05020122' }),
+      expect.objectContaining({ accountCode: '01010301' }),
+    ]);
+
+    // 4. An operating expense: its own account against what paid it.
+    await call('overheads', {
+      kind: 'LABOR',
+      amount: '900',
+      periodFrom: '2026-12-01',
+      periodTo: '2026-12-31',
+    });
+    const overhead = balanced(journalCalls[journalCalls.length - 1]);
+    expect(overhead.entryDate).toBe('2026-12-31');
+    expect(overhead.lines).toEqual([
+      expect.objectContaining({ accountCode: '05020101', debit: '900.0000' }),
+      expect.objectContaining({ accountCode: '01010101', credit: '900.0000' }),
+    ]);
+  });
+
+  it('refuses a posting when the account it needs was never picked, and names it', async () => {
+    await query.run(
+      `UPDATE settings SET feed_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
+    );
+    await ensureRation('عليقة الحلّابات', [[CORN, 6]]);
+    await expect(
+      call('feed-issues', { rationName: 'عليقة الحلّابات', issueDate: '2026-12-05', heads: 1 }),
+    ).rejects.toThrow(/حساب «الأعلاف»/);
+    // Nothing left the shelf and nothing was posted.
+    expect(stockCalls).toHaveLength(0);
+    expect(journalCalls).toHaveLength(0);
   });
 
   it('takes the milk into the plant at the farm\'s cost, and refuses a loss nobody explained', async () => {
@@ -735,6 +856,35 @@ describe('the dairy farm add-on on a real database', () => {
   it('keeps two companies apart, down to the animal tag and the document number', async () => {
     const first = freshCompany();
     const second = freshCompany();
+    // Each company keeps its own chart and its own accounts: the second one is
+    // set up the same way so the case is about separation, not about a missing
+    // account.
+    for (const companyId of [first, second]) {
+      for (const [code, nameAr, type] of CHART) {
+        await query.run(
+          `INSERT INTO public.accounts (id, "companyId", code, "nameAr", type)
+           VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4)`,
+          [companyId, code, nameAr, type],
+        );
+      }
+      await call(
+        'settings',
+        {
+          inventoryAccount: '01010301',
+          cogsAccount: '05010101',
+          laborAccount: '05020101',
+          utilitiesAccount: '05020107',
+          feedAccount: '05020121',
+          healthAccount: '05020122',
+          maintenanceAccount: '05020111',
+          otherExpenseAccount: '05020114',
+          revenueAccount: '04010101',
+          productionAccount: '01010303',
+          cashAccount: '01010101',
+        },
+        companyId,
+      );
+    }
     await call('animals', { tag: '101', sex: 'F', status: 'MILKING', entryDate: '2023-01-01' }, first);
     expect(items(await call('animals', null, second, 'GET'))).toHaveLength(0);
 

@@ -24,7 +24,8 @@ export type AccountRole =
   | 'revenue'
   | 'feed'
   | 'health'
-  | 'production';
+  | 'production'
+  | 'cash';
 
 interface RoleRule {
   /// Codes tried first, in order: the program's own eight-digit chart.
@@ -50,6 +51,8 @@ const ROLES: Record<AccountRole, RoleRule> = {
   health: { codes: [], names: ['الأدوية', 'البيطري', 'التحصينات'], type: 'EXPENSE' },
   // Finished goods: what a production's cost lands in before a sale moves it on.
   production: { codes: ['01010303'], names: ['الإنتاج التام'], type: 'ASSET' },
+  // What an operating expense is paid from: the cash box or the bank.
+  cash: { codes: ['01010101', '01010102'], names: ['النقدية', 'الصندوق', 'البنك'], type: 'ASSET' },
 };
 
 export interface ChartAccount {
@@ -94,6 +97,7 @@ export const ADDON_ACCOUNT_FIELDS: Record<string, Record<string, AccountRole>> =
     equipment_account: 'maintenance',
     seeds_account: 'inventory',
     other_account: 'otherExpense',
+    cash_account: 'cash',
   },
   'manufacturing-pro': {
     labor_account: 'labor',
@@ -112,6 +116,7 @@ export const ADDON_ACCOUNT_FIELDS: Record<string, Record<string, AccountRole>> =
     other_expense_account: 'otherExpense',
     revenue_account: 'revenue',
     production_account: 'production',
+    cash_account: 'cash',
   },
 };
 

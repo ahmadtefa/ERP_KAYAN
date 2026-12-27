@@ -186,9 +186,45 @@ const SETTINGS_SQL = `
          COALESCE(water_account, '') AS "waterAccount",
          COALESCE(equipment_account, '') AS "equipmentAccount",
          COALESCE(seeds_account, '') AS "seedsAccount",
-         COALESCE(other_account, '') AS "otherAccount"
+         COALESCE(other_account, '') AS "otherAccount",
+         COALESCE(cash_account, '') AS "cashAccount"
     FROM settings
    WHERE company_id = $1::uuid`;
+
+/**
+ * The account a posting needs, or a refusal that names it.
+ *
+ * A farm that never picked the account cannot post, and saying which box is
+ * empty is the difference between a person fixing it in a minute and a person
+ * giving up on the add-on.
+ */
+function accountFor(settings, key, labelAr, fail) {
+  const code = text(settings && settings[key]);
+  if (!code) {
+    fail(
+      `مفيش حساب «${labelAr}» في إعدادات الزراعة، فمفيش ترحيل. ` +
+        `الإصلاح: افتح «إعدادات الزراعة» ← «حفظ إعدادات الزراعة» واختار حساب ${labelAr}، وبعدها أعد التسجيل.`,
+    );
+  }
+  return code;
+}
+
+/**
+ * One balanced entry: what the farm spent, and what paid for it.
+ *
+ * Two lines, equal and opposite, dated the day the farm says the money moved -
+ * the company's own day, never the server's clock.
+ */
+async function postBalanced(core, { entryDate, description, debit, credit, amount }) {
+  return core.postJournal({
+    entryDate,
+    description,
+    lines: [
+      { accountCode: debit, debit: fixed(amount, 4), description },
+      { accountCode: credit, credit: fixed(amount, 4), description },
+    ],
+  });
+}
 
 /** The accounts each kind of expense is carried to, and what to call them. */
 const KIND_ACCOUNT = {
@@ -623,7 +659,7 @@ module.exports = {
           method: 'POST',
           path: 'cycles/expenses',
           permission: 'plugin.agriculture.expenses.manage',
-          handler: async ({ db, body, fail, user, companyId }) => {
+          handler: async ({ db, core, body, fail, user, companyId }) => {
             const company = companyOf(companyId);
             const cycleNumber = text(body && body.cycleNumber);
             const kind = text(body && body.kind).toUpperCase();
@@ -665,10 +701,19 @@ module.exports = {
               laborKind = chosen;
             }
 
-            await db.run(
+            // What the money bought, and what paid for it. Both are checked
+            // before the line is written: a farm that never picked one learns
+            // it now, with nothing recorded and nothing posted.
+            const expenseSettings = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
+            const kindAccount = KIND_ACCOUNT[kind] ?? KIND_ACCOUNT.OTHER;
+            const expenseAccount = accountFor(expenseSettings, kindAccount.key, kindAccount.labelAr, fail);
+            const paidFrom = accountFor(expenseSettings, 'cashAccount', 'الدفع (النقدية أو البنك)', fail);
+
+            const inserted = await db.rows(
               `INSERT INTO cycle_expenses (company_id, cycle_id, kind, labor_kind, description, amount, expense_date,
                                            created_by)
-                    VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::numeric, $7::date, $8::uuid)`,
+                    VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::numeric, $7::date, $8::uuid)
+                 RETURNING id`,
               [
                 company,
                 cycle.id,
@@ -680,6 +725,30 @@ module.exports = {
                 user?.userId ?? null,
               ],
             );
+            // The cost is real the day it was spent, not the day the crop is
+            // sold: the expense account carries it and the cash box gives it up.
+            let entry;
+            try {
+              entry = await postBalanced(core, {
+                entryDate: expenseDate,
+                description: `مصروف ${kindAccount.labelAr} - الدورة ${cycleNumber}`,
+                debit: expenseAccount,
+                credit: paidFrom,
+                amount,
+              });
+            } catch (error) {
+              // The line goes with the entry it could not post: a cost sitting
+              // in the report with no journal behind it would be carried into
+              // the crop's value at harvest against nothing.
+              await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND id = $2::uuid', [
+                company,
+                inserted[0].id,
+              ]);
+              fail(
+                `البرنامج رفض ترحيل قيد المصروف: ${error.message} ` +
+                  'الإصلاح: راجع حساب المصروف وحساب الدفع في دليل الحسابات، وبعدها أعد تسجيل المصروف.',
+              );
+            }
             const totals = await refreshCycleCost(db, company, cycle.id);
             return {
               item: {
@@ -689,6 +758,7 @@ module.exports = {
                 amount: fixed(amount, 4),
                 totalCost: totals.totalCost,
                 unitCost: totals.unitCost,
+                journalNumber: entry.number,
               },
             };
           },
@@ -1056,6 +1126,7 @@ module.exports = {
               equipmentAccount: '',
               seedsAccount: '',
               otherAccount: '',
+              cashAccount: '',
             };
             return {
               items: [
@@ -1064,6 +1135,7 @@ module.exports = {
                 { account: 'حساب المعدات', code: settings.equipmentAccount || 'غير محدد' },
                 { account: 'حساب التقاوي والأسمدة', code: settings.seedsAccount || 'غير محدد' },
                 { account: 'حساب مصروفات أخرى', code: settings.otherAccount || 'غير محدد' },
+                { account: 'حساب الدفع (النقدية أو البنك)', code: settings.cashAccount || 'غير محدد' },
               ],
             };
           },
@@ -1081,6 +1153,7 @@ module.exports = {
               equipmentAccount: text(body && body.equipmentAccount),
               seedsAccount: text(body && body.seedsAccount),
               otherAccount: text(body && body.otherAccount),
+              cashAccount: text(body && body.cashAccount),
             };
             const labels = {
               laborAccount: 'العمالة',
@@ -1088,6 +1161,7 @@ module.exports = {
               equipmentAccount: 'المعدات',
               seedsAccount: 'التقاوي والأسمدة',
               otherAccount: 'مصروفات أخرى',
+              cashAccount: 'الدفع (النقدية أو البنك)',
             };
             const areaUnit = text(body && body.areaUnit) || 'فدان';
             if (!['فدان', 'هكتار'].includes(areaUnit)) {
@@ -1130,12 +1204,12 @@ module.exports = {
             const keep = (key) => codes[key] || existing[key] || null;
             await db.run(
               `INSERT INTO settings (company_id, harvest_at_cost, labor_account, water_account,
-                                     equipment_account, seeds_account, other_account,
+                                     equipment_account, seeds_account, other_account, cash_account,
                                      area_unit, default_warehouse, rent_method,
                                      overhead_monthly, overhead_percent, report_period, harvest_alert_days,
                                      updated_at)
-                    VALUES ($1::uuid, $2::boolean, $3, $4, $5, $6, $7,
-                            $8, $9, $10, $11::numeric, $12::numeric, $13, $14::int, now())
+                    VALUES ($1::uuid, $2::boolean, $3, $4, $5, $6, $7, $8,
+                            $9, $10, $11, $12::numeric, $13::numeric, $14, $15::int, now())
                ON CONFLICT (company_id)
                     DO UPDATE SET harvest_at_cost = EXCLUDED.harvest_at_cost,
                                   labor_account = EXCLUDED.labor_account,
@@ -1143,6 +1217,7 @@ module.exports = {
                                   equipment_account = EXCLUDED.equipment_account,
                                   seeds_account = EXCLUDED.seeds_account,
                                   other_account = EXCLUDED.other_account,
+                                  cash_account = EXCLUDED.cash_account,
                                   area_unit = EXCLUDED.area_unit,
                                   default_warehouse = EXCLUDED.default_warehouse,
                                   rent_method = EXCLUDED.rent_method,
@@ -1159,6 +1234,7 @@ module.exports = {
                 keep('equipmentAccount'),
                 keep('seedsAccount'),
                 keep('otherAccount'),
+                keep('cashAccount'),
                 areaUnit,
                 defaultWarehouse || null,
                 rentMethod,
@@ -1495,7 +1571,7 @@ module.exports = {
           path: 'lands/rents',
           method: 'POST',
           permission: 'plugin.agriculture.expenses.manage',
-          handler: async ({ db, body, fail, user, companyId }) => {
+          handler: async ({ db, core, body, fail, user, companyId }) => {
             const company = companyOf(companyId);
             const landName = text(body && body.landName);
             const amount = positive(body && body.amount);
@@ -1532,8 +1608,36 @@ module.exports = {
               )
             )[0];
 
-            const saved = (await db.rows(SETTINGS_SQL, [company]))[0];
+            const saved = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
+            // The rent is one payment for a whole period, so it posts once, on
+            // the day the period starts. The per-cycle lines below are how that
+            // same money is spread over the cycles, not a second payment.
+            const rentAccount = accountFor(saved, 'otherAccount', 'مصروفات أخرى', fail);
+            const rentPaidFrom = accountFor(saved, 'cashAccount', 'الدفع (النقدية أو البنك)', fail);
             const cycles = await distributeRent(db, company, rent, saved ? saved.rentMethod : 'AREA_DAYS');
+            let entry;
+            try {
+              entry = await postBalanced(core, {
+                entryDate: periodFrom,
+                description: `إيجار أرض ${lands[0].nameAr} — من ${periodFrom} إلى ${periodTo}`,
+                debit: rentAccount,
+                credit: rentPaidFrom,
+                amount,
+              });
+            } catch (error) {
+              await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND rent_id = $2::uuid', [
+                company,
+                rent.id,
+              ]);
+              await db.run('DELETE FROM land_rents WHERE company_id = $1::uuid AND id = $2::uuid', [
+                company,
+                rent.id,
+              ]);
+              fail(
+                `البرنامج رفض ترحيل قيد الإيجار: ${error.message} ` +
+                  'الإصلاح: راجع حساب «مصروفات أخرى» وحساب الدفع في دليل الحسابات، وبعدها أعد تسجيل الإيجار.',
+              );
+            }
             return {
               item: {
                 landName: lands[0].nameAr,
@@ -1541,6 +1645,7 @@ module.exports = {
                 periodFrom,
                 periodTo,
                 cyclesCount: cycles,
+                journalNumber: entry.number,
               },
             };
           },

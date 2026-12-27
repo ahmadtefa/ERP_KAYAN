@@ -26,6 +26,7 @@ const chart: ChartAccount[] = [
   account('05020114', 'مصروفات متنوعة', 'EXPENSE'),
   account('04010101', 'المبيعات', 'REVENUE'),
   account('01010303', 'مخزون الإنتاج التام', 'ASSET'),
+  account('01010101', 'النقدية بالصندوق', 'ASSET'),
   account('05020121', 'أعلاف المزرعة', 'EXPENSE'),
   account('05020122', 'أدوية ولقاحات', 'EXPENSE'),
   // A heading account: it appears in the chart but nothing may post to it.
@@ -88,9 +89,10 @@ describe('the accounts an add-on posts to', () => {
     expect(filled.every(([, code]) => code !== null)).toBe(true);
   });
 
-  it('fills the dairy farm\'s ten accounts from a chart that has them', () => {
+  it('fills the dairy farm\'s eleven accounts from a chart that has them', () => {
     const fields = ADDON_ACCOUNT_FIELDS.dairy;
-    expect(Object.keys(fields)).toHaveLength(10);
+    // Ten the farm posts through, and the account its expenses are paid from.
+    expect(Object.keys(fields)).toHaveLength(11);
     const empty = Object.entries(fields)
       .filter(([, role]) => resolveAccountByRole(role, chart) === null)
       .map(([column]) => column);

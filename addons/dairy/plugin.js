@@ -156,6 +156,7 @@ const ACCOUNT_FIELDS = [
   { column: 'other_expense_account', key: 'otherExpenseAccount', labelAr: 'حساب مصروفات أخرى' },
   { column: 'revenue_account', key: 'revenueAccount', labelAr: 'حساب الإيراد (بيع المنافذ)' },
   { column: 'production_account', key: 'productionAccount', labelAr: 'حساب الإنتاج التام' },
+  { column: 'cash_account', key: 'cashAccount', labelAr: 'حساب الدفع (النقدية أو البنك)' },
 ];
 
 /** A month the reports show, from the request, the settings, or this month. */
@@ -216,6 +217,36 @@ module.exports = {
         report_month: text(row.report_month),
         ...accounts,
       };
+    }
+
+    /**
+     * The account a posting needs, or a refusal that names it.
+     *
+     * A farm that never picked the account cannot post, and saying which box is
+     * empty is the difference between a person fixing it in a minute and a
+     * person giving up on the add-on.
+     */
+    function accountFor(settings, column, labelAr, fail) {
+      const code = text(settings[column]);
+      if (!code) {
+        fail(
+          `مفيش حساب «${labelAr}» في إعدادات المزرعة، فمفيش ترحيل. ` +
+            `الإصلاح: افتح «إعدادات المزرعة» ← «حفظ إعدادات المزرعة» واختار حساب ${labelAr}، وبعدها أعد التسجيل.`,
+        );
+      }
+      return code;
+    }
+
+    /** One balanced entry: what the farm spent, and where it came from. */
+    async function postBalanced(core, { entryDate, description, debit, credit, amount }) {
+      return core.postJournal({
+        entryDate,
+        description,
+        lines: [
+          { accountCode: debit, debit: fixed(amount, 4), description },
+          { accountCode: credit, credit: fixed(amount, 4), description },
+        ],
+      });
     }
 
     async function animalByTag(db, companyId, tag, fail) {
@@ -868,6 +899,12 @@ function optionalNumber(value, labelAr, fail) {
               warehouseId = warehouse.id;
             }
 
+            // Both accounts are checked before anything leaves the shelf: a
+            // farm that never picked one learns it now, with nothing half-done.
+            const feedSettings = await settingsOf(db, company);
+            const feedAccount = accountFor(feedSettings, 'feed_account', 'الأعلاف', fail);
+            const feedInventory = accountFor(feedSettings, 'inventory_account', 'المخزون', fail);
+
             const number = await nextNumber(db, company, 'feed-issue', 'FD');
             const created = await db.rows(
               `INSERT INTO feed_issues (company_id, number, ration_id, ration_name, animal_id, animal_tag, heads,
@@ -926,6 +963,18 @@ function optionalNumber(value, labelAr, fail) {
                 WHERE company_id = $1::uuid AND id = $2::uuid`,
               [company, issueId, fixed(total, 4), moved.documentId, moved.documentNumber],
             );
+            // The ration left the shelf at the program's own valuation: that
+            // cost is the farm's feed expense, and the store is where it came
+            // from.
+            if (total > 0) {
+              await postBalanced(core, {
+                entryDate: issueDate,
+                description: `صرف عليقة ${ration.name_ar} — ${number}`,
+                debit: feedAccount,
+                credit: feedInventory,
+                amount: total,
+              });
+            }
             logger.log(`feed ${ration.name_ar} issued (${number}) in company ${company}`);
             return {
               item: {
@@ -1041,6 +1090,19 @@ function optionalNumber(value, labelAr, fail) {
                   WHERE company_id = $1::uuid AND id = $2::uuid`,
                 [company, healthId, fixed(stockCost, 4), moved.documentId, moved.documentNumber],
               );
+            }
+
+            // The medicine left the shelf at the program's valuation, so the
+            // health account carries it and the store gives it up.
+            if (stockCost > 0) {
+              const healthSettings = await settingsOf(db, company);
+              await postBalanced(core, {
+                entryDate: eventDate,
+                description: `صرف دواء ${itemName || ''} — الرأس ${animal.tag}`.trim(),
+                debit: accountFor(healthSettings, 'health_account', 'الصحة والتحصينات', fail),
+                credit: accountFor(healthSettings, 'inventory_account', 'المخزون', fail),
+                amount: stockCost,
+              });
             }
 
             if (kind === 'DEATH') {
@@ -1307,7 +1369,7 @@ function optionalNumber(value, labelAr, fail) {
           method: 'POST',
           path: 'overheads',
           permission: 'plugin.dairy.settings.manage',
-          handler: async ({ db, body, fail, user, companyId }) => {
+          handler: async ({ db, body, core, fail, user, companyId }) => {
             const company = companyOf(companyId);
             const kind = text(body && body.kind);
             const amount = positive(body && body.amount);
@@ -1318,12 +1380,33 @@ function optionalNumber(value, labelAr, fail) {
             if (!periodFrom) fail('تاريخ البداية لازم يكون بالشكل YYYY-MM-DD.');
             if (!periodTo) fail('تاريخ النهاية لازم يكون بالشكل YYYY-MM-DD.');
             if (periodTo < periodFrom) fail('تاريخ النهاية قبل البداية. راجع الفترة وأعد التسجيل.');
+            // What the money was spent on, and what paid it: a farm's labour
+            // and electricity leave a cash box or a bank, and both sides are
+            // named in the farm's own settings.
+            const overheadSettings = await settingsOf(db, company);
+            const expenseColumn = {
+              LABOR: ['labor_account', 'العمالة'],
+              UTILITIES: ['utilities_account', 'المرافق'],
+              VET: ['health_account', 'الصحة والتحصينات'],
+              TRANSPORT: ['other_expense_account', 'مصروفات أخرى'],
+              OTHER: ['other_expense_account', 'مصروفات أخرى'],
+            }[kind];
+            const expenseAccount = accountFor(overheadSettings, expenseColumn[0], expenseColumn[1], fail);
+            const cashAccount = accountFor(overheadSettings, 'cash_account', 'الدفع (النقدية أو البنك)', fail);
+
             await db.run(
               `INSERT INTO overhead_costs (company_id, kind, description, amount, period_from, period_to, created_by)
                     VALUES ($1::uuid, $2, $3, $4::numeric, $5::date, $6::date, $7::uuid)`,
               [company, kind, text(body && body.description) || null, fixed(amount, 4), periodFrom, periodTo,
                user?.userId ?? null],
             );
+            await postBalanced(core, {
+              entryDate: periodTo,
+              description: `مصروف ${OVERHEAD_KINDS[kind]} — ${periodFrom} إلى ${periodTo}`,
+              debit: expenseAccount,
+              credit: cashAccount,
+              amount,
+            });
             return { item: { kind: label(OVERHEAD_KINDS, kind), amount: fixed(amount, 4), periodFrom, periodTo } };
           },
         },
@@ -1424,6 +1507,10 @@ function optionalNumber(value, labelAr, fail) {
               warehouseId = warehouse.id;
             }
 
+            // Checked before the milk moves: the entry needs both sides.
+            const milkInventory = accountFor(settings, 'inventory_account', 'المخزون (اللبن الخام)', fail);
+            const milkProduction = accountFor(settings, 'production_account', 'الإنتاج التام', fail);
+
             const number = await nextNumber(db, company, 'reception', 'MR');
             let moved;
             try {
@@ -1461,6 +1548,17 @@ function optionalNumber(value, labelAr, fail) {
                 text(body && body.notes) || null, user?.userId ?? null,
               ],
             );
+            // The milk is the herd's own production arriving in the plant, at
+            // what a litre cost the farm.
+            if (total > 0) {
+              await postBalanced(core, {
+                entryDate: receptionDate,
+                description: `استلام لبن ${number} — ${fixed(received, 3)} لتر`,
+                debit: milkInventory,
+                credit: milkProduction,
+                amount: total,
+              });
+            }
             logger.log(`milk reception ${number} of ${received} L in company ${company}`);
             return {
               item: {
@@ -2120,13 +2218,22 @@ function optionalNumber(value, labelAr, fail) {
             }
 
             await db.run(
-              `INSERT INTO settings (company_id, raw_milk_item_id, raw_milk_item_name, plant_warehouse, cost_basis,
+              // The account columns come from one list, so a new account the
+              // add-on posts through cannot be saved by a statement that does
+              // not know it.
+              (() => {
+                const accountColumns = ACCOUNT_FIELDS.map((field) => field.column);
+                const accountValues = accountColumns
+                  .map((_, index) => `$${index + 10}`)
+                  .join(', ');
+                const accountUpdates = accountColumns
+                  .map((column) => `${column} = EXCLUDED.${column}`)
+                  .join(',\n                      ');
+                return `INSERT INTO settings (company_id, raw_milk_item_id, raw_milk_item_name, plant_warehouse, cost_basis,
                                      milk_price, gestation_days, report_month, updated_at, updated_by,
-                                     inventory_account, cogs_account, labor_account, utilities_account,
-                                     feed_account, health_account, maintenance_account, other_expense_account,
-                                     revenue_account, production_account)
+                                     ${accountColumns.join(', ')})
                     VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::numeric, $7, $8, now(), $9::uuid,
-                            $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                            ${accountValues})
                ON CONFLICT (company_id) DO UPDATE
                   SET raw_milk_item_id = EXCLUDED.raw_milk_item_id,
                       raw_milk_item_name = EXCLUDED.raw_milk_item_name,
@@ -2135,18 +2242,10 @@ function optionalNumber(value, labelAr, fail) {
                       milk_price = EXCLUDED.milk_price,
                       gestation_days = EXCLUDED.gestation_days,
                       report_month = EXCLUDED.report_month,
-                      inventory_account = EXCLUDED.inventory_account,
-                      cogs_account = EXCLUDED.cogs_account,
-                      labor_account = EXCLUDED.labor_account,
-                      utilities_account = EXCLUDED.utilities_account,
-                      feed_account = EXCLUDED.feed_account,
-                      health_account = EXCLUDED.health_account,
-                      maintenance_account = EXCLUDED.maintenance_account,
-                      other_expense_account = EXCLUDED.other_expense_account,
-                      revenue_account = EXCLUDED.revenue_account,
-                      production_account = EXCLUDED.production_account,
+                      ${accountUpdates},
                       updated_at = now(),
-                      updated_by = EXCLUDED.updated_by`,
+                      updated_by = EXCLUDED.updated_by`;
+              })(),
               [
                 company, rawMilkItemId, rawMilkItemName, plantWarehouse, costBasis,
                 fixed(milkPrice === null ? current.milk_price : milkPrice, 4), gestationDays,

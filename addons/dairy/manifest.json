@@ -2,7 +2,7 @@
   "id": "dairy",
   "nameAr": "مزرعة الحلاب",
   "nameEn": "Dairy Farm",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -96,7 +96,8 @@
   ],
   "migrations": [
     "0001_init.sql",
-    "0002_settings_accounts.sql"
+    "0002_settings_accounts.sql",
+    "0003_cash_account.sql"
   ],
   "screens": [
     {
@@ -1954,6 +1955,15 @@
         {
           "key": "revenueAccount",
           "labelAr": "حساب الإيراد (بيع المنافذ)",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
+        },
+        {
+          "key": "cashAccount",
+          "labelAr": "حساب الدفع (النقدية أو البنك) — للمصروفات",
           "type": "selectRoute",
           "route": "choices/accounts",
           "optionValue": "value",

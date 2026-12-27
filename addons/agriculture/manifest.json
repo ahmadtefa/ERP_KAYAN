@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.4.4",
+  "version": "1.5.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -61,7 +61,8 @@
     "0005_harvest_costs.sql",
     "0006_supplies.sql",
     "0007_land_rents.sql",
-    "0008_settings.sql"
+    "0008_settings.sql",
+    "0009_cash_account.sql"
   ],
   "screens": [
     {
@@ -863,6 +864,16 @@
         "optionValue": "value",
         "optionLabel": "nameAr",
         "hintAr": "فاضي = يفضل زي ما هو"
+        }
+        ,
+        {
+          "key": "cashAccount",
+          "labelAr": "حساب الدفع (النقدية أو البنك) — للمصروفات والإيجار",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
         }
       ]
     }
