@@ -1216,6 +1216,48 @@ try {
       RecordAddon 'the dairy round passes on the installed program' $false $_.Exception.Message
     }
 
+    # ── The sample company file the delivery carries ─────────────────────────
+    # A shop that receives the program with a sample farm needs that file to
+    # have been through the program itself: taken out of a company that has run
+    # a full farm round, put back, and read afterwards. The three things this
+    # build fixed in a farm's own settings are checked on the restored rows.
+    try {
+      $demoFile = Join-Path $out 'kayan-farm-sample.kayanbackup.json'
+      $demoExit = 1
+      $demoOutput = ''
+      try {
+        $null = AddonCall 'Post' "$api/plugins/agriculture/activate" @{ companyId = $companyId; key = $agriKey }
+        $null = AddonCall 'Post' "$api/plugins/dairy/activate" @{ companyId = $companyId; key = $dairyKey }
+        $env:KAYAN_API_BASE = $api
+        $env:KAYAN_DISPOSABLE_INSTALLED_PROOF = '1'
+        $env:KAYAN_USERNAME = 'admin'
+        $env:KAYAN_PASSWORD = 'Shop@12345'
+        $env:KAYAN_COMPANY_CODE = "$dairyCompanyCode"
+        $env:KAYAN_DEMO_FILE_OUT = $demoFile
+        $demoOutput = (& node scripts/kayan-demo-file-proof.mjs 2>&1 | Out-String)
+        $demoExit = $LASTEXITCODE
+      } catch {
+        $demoOutput = $_.Exception.Message
+      } finally {
+        foreach ($demoEnv in @('KAYAN_DISPOSABLE_INSTALLED_PROOF', 'KAYAN_COMPANY_CODE', 'KAYAN_DEMO_FILE_OUT')) {
+          Remove-Item "Env:\$demoEnv" -ErrorAction SilentlyContinue
+        }
+        $null = AddonCall 'Post' "$api/plugins/dairy/deactivate" @{ companyId = $companyId }
+        $null = AddonCall 'Post' "$api/plugins/agriculture/deactivate" @{ companyId = $companyId }
+      }
+      Write-Host $demoOutput
+      $addonProof['demoCompanyFile'] = $demoOutput
+      $demoSummary = (($demoOutput -split "`n") | Where-Object { $_ -match 'DEMO_FILE_PASS|DEMO_FILE_FAIL|file:|harvests|restore|after the restore|seeds account|farm cash|farm box' } | ForEach-Object { $_.Trim() }) -join ' | '
+      RecordAddon 'a company file made by this build is restored and read back' ($demoExit -eq 0) $demoSummary
+      # The restore replaced the company's user rows, so this session is gone.
+      try {
+        $demoReLogin = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'admin'; password = 'Shop@12345'; companyCode = $dairyCompanyCode } | ConvertTo-Json -Compress) -TimeoutSec 60
+        if ($demoReLogin.accessToken) { $token = $demoReLogin.accessToken; $headers = @{ authorization = "Bearer $token" } }
+      } catch { }
+    } catch {
+      RecordAddon 'a company file made by this build is restored and read back' $false $_.Exception.Message
+    }
+
     # ── The advanced-manufacturing add-on ────────────────────────────────────
     # Two manufacturing add-ons on one company would take the same goods out of
     # the store twice, so the program refuses the second one at the moment it is
