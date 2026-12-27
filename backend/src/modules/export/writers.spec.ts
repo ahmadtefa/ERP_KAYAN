@@ -231,6 +231,11 @@ describe('money on a printed statement', () => {
     expect(html).not.toContain('صفحة 4');
     // Every page repeats the heading row, so a loose sheet can be read alone.
     expect(html.split('<thead>').length - 1).toBe(3);
+    // One line of A4 at 10px holds about this much; a longer footer is a
+    // footer the printer cuts in half, and the half it keeps is not the page.
+    for (const line of html.match(/class="page-foot">[^<]*/g) ?? []) {
+      expect(line.length).toBeLessThan(110);
+    }
   });
 
   it('a short sheet is one page, numbered 1 of 1', () => {

@@ -583,9 +583,17 @@ export function toPrintHtml(
   }
   if (chunks.length === 0) chunks.push([]);
 
-  const metaLine = table.meta
-    .map((item) => `${rtl ? item.labelAr : item.labelEn}: ${item.value}`)
-    .join(' · ');
+  // The footer has one line of A4 to live in. The period goes in as its two
+  // dates, not as "from date: … · to date: …", and the title loses its tail
+  // when it carries one: a footer that runs past the paper is a footer the
+  // printer cuts in half, and the half it keeps is not the page number.
+  const periodValues = table.meta
+    .filter((item) => /^(from|to)$/i.test(item.labelEn))
+    .map((item) => item.value)
+    .join(' → ');
+  const shortTitle =
+    title.length > 44 ? `${title.slice(0, 44).trimEnd()}…` : title;
+  const metaLine = periodValues;
 
   const pageHtml = chunks
     .map((rowsOfPage, pageIndex) => {
@@ -595,7 +603,7 @@ export function toPrintHtml(
       }</td></tr>`;
       const foot = [
         escapeHtml(companyName),
-        escapeHtml(title),
+        escapeHtml(shortTitle),
         metaLine ? escapeHtml(metaLine) : '',
         rtl
           ? `صفحة ${pageIndex + 1} من ${chunks.length}`
