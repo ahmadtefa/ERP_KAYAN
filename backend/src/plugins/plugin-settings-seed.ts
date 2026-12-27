@@ -25,7 +25,8 @@ export type AccountRole =
   | 'feed'
   | 'health'
   | 'production'
-  | 'cash';
+  | 'cash'
+  | 'accrual';
 
 interface RoleRule {
   /// Codes tried first, in order: the program's own eight-digit chart.
@@ -53,6 +54,10 @@ const ROLES: Record<AccountRole, RoleRule> = {
   production: { codes: ['01010303'], names: ['الإنتاج التام'], type: 'ASSET' },
   // What an operating expense is paid from: the cash box or the bank.
   cash: { codes: ['01010101', '01010102'], names: ['النقدية', 'الصندوق', 'البنك'], type: 'ASSET' },
+  // A cost the farm has used up but not yet paid: it waits here until the
+  // payment voucher closes it. The starter chart has none, so it is found by
+  // name, and a chart without one leaves the box for the settings screen.
+  accrual: { codes: [], names: ['مصروفات مستحقة', 'مستحقة الدفع', 'الدائنون'], type: 'LIABILITY' },
 };
 
 export interface ChartAccount {
@@ -98,6 +103,7 @@ export const ADDON_ACCOUNT_FIELDS: Record<string, Record<string, AccountRole>> =
     seeds_account: 'inventory',
     other_account: 'otherExpense',
     cash_account: 'cash',
+    accrual_account: 'accrual',
   },
   'manufacturing-pro': {
     labor_account: 'labor',

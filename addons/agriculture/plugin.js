@@ -187,7 +187,8 @@ const SETTINGS_SQL = `
          COALESCE(equipment_account, '') AS "equipmentAccount",
          COALESCE(seeds_account, '') AS "seedsAccount",
          COALESCE(other_account, '') AS "otherAccount",
-         COALESCE(cash_account, '') AS "cashAccount"
+         COALESCE(cash_account, '') AS "cashAccount",
+         COALESCE(accrual_account, '') AS "accrualAccount"
     FROM settings
    WHERE company_id = $1::uuid`;
 
@@ -299,6 +300,27 @@ function inReportUnit(area, unit, reportUnit) {
 /** How many days a date range covers, both ends counted. */
 function daysBetween(from, to) {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+}
+
+/** The month a monthly entry belongs to, from the request or this month. */
+function monthOf(value, fail) {
+  const raw = text(value);
+  const month = raw || new Date().toISOString().slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    fail('شهر المصاريف العامة لازم يكون بالشكل سنة-شهر، مثال 2026-12.');
+  }
+  const monthNumber = Number(month.slice(5, 7));
+  if (monthNumber < 1 || monthNumber > 12) {
+    fail('شهر المصاريف العامة لازم يكون من 01 إلى 12.');
+  }
+  return month;
+}
+
+/** The last day of that month: the day a month's own expense is dated. */
+function lastDayOf(month) {
+  const year = Number(month.slice(0, 4));
+  const monthNumber = Number(month.slice(5, 7));
+  return new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
 }
 
 function dateOrToday(value) {
@@ -1127,6 +1149,7 @@ module.exports = {
               seedsAccount: '',
               otherAccount: '',
               cashAccount: '',
+              accrualAccount: '',
             };
             return {
               items: [
@@ -1136,6 +1159,7 @@ module.exports = {
                 { account: 'حساب التقاوي والأسمدة', code: settings.seedsAccount || 'غير محدد' },
                 { account: 'حساب مصروفات أخرى', code: settings.otherAccount || 'غير محدد' },
                 { account: 'حساب الدفع (النقدية أو البنك)', code: settings.cashAccount || 'غير محدد' },
+                { account: 'حساب المصروفات المستحقة', code: settings.accrualAccount || 'غير محدد' },
               ],
             };
           },
@@ -1154,6 +1178,7 @@ module.exports = {
               seedsAccount: text(body && body.seedsAccount),
               otherAccount: text(body && body.otherAccount),
               cashAccount: text(body && body.cashAccount),
+              accrualAccount: text(body && body.accrualAccount),
             };
             const labels = {
               laborAccount: 'العمالة',
@@ -1162,6 +1187,7 @@ module.exports = {
               seedsAccount: 'التقاوي والأسمدة',
               otherAccount: 'مصروفات أخرى',
               cashAccount: 'الدفع (النقدية أو البنك)',
+              accrualAccount: 'المصروفات المستحقة',
             };
             const areaUnit = text(body && body.areaUnit) || 'فدان';
             if (!['فدان', 'هكتار'].includes(areaUnit)) {
@@ -1205,11 +1231,12 @@ module.exports = {
             await db.run(
               `INSERT INTO settings (company_id, harvest_at_cost, labor_account, water_account,
                                      equipment_account, seeds_account, other_account, cash_account,
+                                     accrual_account,
                                      area_unit, default_warehouse, rent_method,
                                      overhead_monthly, overhead_percent, report_period, harvest_alert_days,
                                      updated_at)
-                    VALUES ($1::uuid, $2::boolean, $3, $4, $5, $6, $7, $8,
-                            $9, $10, $11, $12::numeric, $13::numeric, $14, $15::int, now())
+                    VALUES ($1::uuid, $2::boolean, $3, $4, $5, $6, $7, $8, $9,
+                            $10, $11, $12, $13::numeric, $14::numeric, $15, $16::int, now())
                ON CONFLICT (company_id)
                     DO UPDATE SET harvest_at_cost = EXCLUDED.harvest_at_cost,
                                   labor_account = EXCLUDED.labor_account,
@@ -1218,6 +1245,7 @@ module.exports = {
                                   seeds_account = EXCLUDED.seeds_account,
                                   other_account = EXCLUDED.other_account,
                                   cash_account = EXCLUDED.cash_account,
+                                  accrual_account = EXCLUDED.accrual_account,
                                   area_unit = EXCLUDED.area_unit,
                                   default_warehouse = EXCLUDED.default_warehouse,
                                   rent_method = EXCLUDED.rent_method,
@@ -1235,6 +1263,7 @@ module.exports = {
                 keep('seedsAccount'),
                 keep('otherAccount'),
                 keep('cashAccount'),
+                keep('accrualAccount'),
                 areaUnit,
                 defaultWarehouse || null,
                 rentMethod,
@@ -1682,13 +1711,43 @@ module.exports = {
           path: 'overhead/apply',
           method: 'POST',
           permission: 'plugin.agriculture.expenses.manage',
-          handler: async ({ db, companyId }) => {
+          handler: async ({ db, core, body, fail, companyId }) => {
             const company = companyOf(companyId);
             const saved = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
             const monthly = saved ? Number(saved.overheadMonthly) : 0;
             const percent = saved ? Number(saved.overheadPercent) : 0;
+            if (!(monthly > 0) && !(percent > 0)) {
+              fail(
+                'مفيش مصاريف عامة محددة في الإعدادات، فمفيش قيد. ' +
+                  'الإصلاح: اكتب مبلغ شهري أو نسبة من تكلفة الدورة في «إعدادات الزراعة»، وبعدها أعد التطبيق.',
+              );
+            }
 
-            await db.run('DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND overhead', [company]);
+            // The month this entry belongs to, and its own last day: a month's
+            // general expenses accrued over the month, so they are dated at its
+            // end, and the run is recorded so the same month never posts twice.
+            const month = monthOf(body && body.periodMonth, fail);
+            const monthEnd = lastDayOf(month);
+            const already = await db.rows(
+              'SELECT period_month, journal_number FROM overhead_runs WHERE period_month = $1',
+              [month],
+            );
+            if (already.length > 0) {
+              fail(
+                `مصاريف شهر ${month} اتعمل قيدها بالفعل` +
+                  (already[0].journal_number ? ` (قيد ${already[0].journal_number})` : '') +
+                  '. الإصلاح: القيد الشهري بيتعمل مرة واحدة في الشهر؛ لو محتاج تعديل ارجع القيد من شاشة القيود وبعدها أعد التطبيق.',
+              );
+            }
+            // Both sides are named before a line is written: the expense the
+            // month used up, and the liability it waits in until it is paid.
+            const overheadAccount = accountFor(saved, KIND_ACCOUNT.OTHER.key, 'مصروفات أخرى', fail);
+            const accrualAccount = accountFor(saved, 'accrualAccount', 'مصروفات مستحقة', fail);
+
+            await db.run(
+              'DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND overhead AND overhead_month = $2',
+              [company, month],
+            );
             const cycles = await db.rows(
               `SELECT c.id, c.number, c.planted_on::text AS "plantedOn",
                       COALESCE(c.expected_harvest_on::text, c.planted_on::text) AS "endsOn",
@@ -1714,14 +1773,15 @@ module.exports = {
                 if (share > 0) {
                   await db.run(
                     `INSERT INTO cycle_expenses (company_id, cycle_id, kind, description, amount, expense_date,
-                                                 overhead)
-                          VALUES ($1::uuid, $2::uuid, 'OTHER', $3, $4::numeric, $5::date, true)`,
+                                                 overhead, overhead_month)
+                          VALUES ($1::uuid, $2::uuid, 'OTHER', $3, $4::numeric, $5::date, true, $6)`,
                     [
                       company,
                       cycle.id,
-                      `مصاريف عامة - الدورة ${cycle.number}`,
+                      `مصاريف عامة - الدورة ${cycle.number} - شهر ${month}`,
                       fixed(share, 4),
-                      new Date().toISOString().slice(0, 10),
+                      monthEnd,
+                      month,
                     ],
                   );
                   written += 1;
@@ -1730,7 +1790,41 @@ module.exports = {
               }
               await refreshCycleCost(db, company, cycle.id);
             }
-            return { item: { cycles: written, total: fixed(total, 4) } };
+            if (!(total > 0)) {
+              return { item: { month, cycles: written, total: fixed(0, 4), journalNumber: '' } };
+            }
+
+            // One balanced entry for the month: the expense it used up on the
+            // debit side, and what it still owes on the credit side. Nothing
+            // left the cash box, so nothing is credited to cash here.
+            let entry;
+            try {
+              entry = await postBalanced(core, {
+                entryDate: monthEnd,
+                description: `مصاريف عامة شهر ${month}`,
+                debit: overheadAccount,
+                credit: accrualAccount,
+                amount: total,
+              });
+            } catch (error) {
+              // The month's lines go with the entry they could not post.
+              await db.run(
+                'DELETE FROM cycle_expenses WHERE company_id = $1::uuid AND overhead AND overhead_month = $2',
+                [company, month],
+              );
+              fail(
+                `البرنامج رفض ترحيل قيد المصاريف العامة: ${error.message} ` +
+                  'الإصلاح: راجع حساب «مصروفات أخرى» وحساب «مصروفات مستحقة» في دليل الحسابات، وبعدها أعد التطبيق.',
+              );
+            }
+            await db.run(
+              `INSERT INTO overhead_runs (company_id, period_month, amount, journal_number)
+                    VALUES ($1::uuid, $2, $3::numeric, $4)
+               ON CONFLICT (company_id, period_month)
+                    DO UPDATE SET amount = EXCLUDED.amount, journal_number = EXCLUDED.journal_number`,
+              [company, month, fixed(total, 4), entry.number],
+            );
+            return { item: { month, cycles: written, total: fixed(total, 4), journalNumber: entry.number } };
           },
         },
         {

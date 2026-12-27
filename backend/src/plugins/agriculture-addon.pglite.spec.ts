@@ -237,8 +237,8 @@ describe('the agriculture add-on on a real database', () => {
     // the same way, so every case below posts through the codes it names.
     await db.exec(
       `INSERT INTO settings_all (company_id, labor_account, water_account, equipment_account,
-                                 seeds_account, other_account, cash_account)
-            VALUES ('${COMPANY_A}', '5101', '5102', '5103', '5104', '5105', '01010101')`,
+                                 seeds_account, other_account, cash_account, accrual_account)
+            VALUES ('${COMPANY_A}', '5101', '5102', '5103', '5104', '5105', '01010101', '2101')`,
     );
   }, 120_000);
 
@@ -1067,9 +1067,10 @@ describe('the agriculture add-on on a real database', () => {
     const accountsScreen = addon.manifest.screens.find((entry) => entry.id === 'settings-accounts')!;
     expect(accountsScreen.columns!.map((column) => column.key)).toEqual(['account', 'code']);
     const accounts = (await call('settings/accounts', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
-    expect(accounts.items).toHaveLength(6);
+    expect(accounts.items).toHaveLength(7);
     expect(accounts.items.every((row) => row.code.length > 0)).toBe(true);
     expect(accounts.items[5]).toEqual({ account: 'حساب الدفع (النقدية أو البنك)', code: '01010101' });
+    expect(accounts.items[6]).toEqual({ account: 'حساب المصروفات المستحقة', code: '2101' });
   });
 
   it('reports area and yield in hectares when the farm asks for hectares', async () => {
@@ -1147,7 +1148,7 @@ describe('the agriculture add-on on a real database', () => {
     ]);
   });
 
-  it('carries the general expenses onto the cycles, once, however often it is run', async () => {
+  it('posts the general expenses once a month against what the farm still owes, and refuses the same month twice', async () => {
     await call('settings', { overheadMonthly: '300', overheadPercent: '10' });
     await call('lands', { nameAr: 'أرض المصاريف العامة', area: '5', areaUnit: 'فدان' });
     const cycle = (await call('cycles', {
@@ -1158,24 +1159,64 @@ describe('the agriculture add-on on a real database', () => {
     })) as { item: { number: string } };
     await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '1000' });
 
-    const applied = (await call('overhead/apply', { confirm: true })) as { item: Record<string, string> };
+    const before = journalCalls.length;
+    const applied = (await call('overhead/apply', { periodMonth: '2026-03' })) as { item: Record<string, string> };
     expect(Number(applied.item.cycles)).toBeGreaterThan(0);
+    expect(applied.item.month).toBe('2026-03');
 
     const line = (await query.rows(
       `SELECT amount::text AS amount FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id
-        WHERE c.number = $1 AND e.overhead`,
+        WHERE c.number = $1 AND e.overhead AND e.overhead_month = '2026-03'`,
       [cycle.item.number],
     )) as { amount: string }[];
     // 90 days is three months: 300 x 3 + 10% of the 1,000 the cycle spent.
     expect(line[0].amount).toBe('1000.0000');
 
-    await call('overhead/apply', { confirm: true });
+    // One entry for the whole month, dated its last day, balanced: the expense
+    // the month used up, and what the farm still owes for it.
+    expect(journalCalls).toHaveLength(before + 1);
+    const entry = journalCalls[before];
+    expect(entry.entryDate).toBe('2026-03-31');
+    expect(entry.lines).toEqual([
+      { accountCode: '5105', debit: applied.item.total, description: expect.any(String) },
+      { accountCode: '2101', credit: applied.item.total, description: expect.any(String) },
+    ]);
+    expect(debits(entry)).toBe(credits(entry));
+    expect(applied.item.journalNumber).toBe(`JV-${before + 1}`);
+
+    // The same month again is refused: the farm's overhead is never doubled.
+    await expect(call('overhead/apply', { periodMonth: '2026-03' })).rejects.toThrow(/اتعمل قيدها بالفعل/);
+    expect(journalCalls).toHaveLength(before + 1);
     const again = (await query.rows(
       `SELECT count(*)::int AS n FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id
-        WHERE c.number = $1 AND e.overhead`,
+        WHERE c.number = $1 AND e.overhead AND e.overhead_month = '2026-03'`,
       [cycle.item.number],
     )) as { n: number }[];
     expect(again[0].n).toBe(1);
+
+    // A different month is its own entry, and leaves the first month alone.
+    const next = (await call('overhead/apply', { periodMonth: '2026-04' })) as { item: Record<string, string> };
+    expect(next.item.journalNumber).toBe(`JV-${before + 2}`);
+    expect(journalCalls[before + 1].entryDate).toBe('2026-04-30');
+    const months = await query.rows('SELECT period_month FROM overhead_runs ORDER BY period_month');
+    expect(months.map((row) => row.period_month)).toEqual(['2026-03', '2026-04']);
+  });
+
+  it('refuses a monthly entry with no accrual account, and writes nothing', async () => {
+    await call('settings', { overheadMonthly: '50' });
+    await query.run(
+      `UPDATE settings_all SET accrual_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
+    );
+    const before = journalCalls.length;
+    await expect(call('overhead/apply', { periodMonth: '2026-05' })).rejects.toThrow(
+      /مفيش حساب «مصروفات مستحقة»/,
+    );
+    expect(journalCalls).toHaveLength(before);
+    const written = await query.rows(
+      `SELECT count(*)::int AS n FROM cycle_expenses WHERE overhead AND overhead_month = '2026-05'`,
+    );
+    expect(written[0].n).toBe(0);
+    await call('settings', { accrualAccount: '2101' });
   });
 
   it('shows only the period the farm chose, and everything when it chose nothing', async () => {

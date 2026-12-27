@@ -29,6 +29,7 @@ const chart: ChartAccount[] = [
   account('01010101', 'النقدية بالصندوق', 'ASSET'),
   account('05020121', 'أعلاف المزرعة', 'EXPENSE'),
   account('05020122', 'أدوية ولقاحات', 'EXPENSE'),
+  account('02030101', 'مصروفات مستحقة', 'LIABILITY'),
   // A heading account: it appears in the chart but nothing may post to it.
   account('0101', 'الأصول المتداولة', 'ASSET', false),
 ];
