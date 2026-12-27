@@ -192,7 +192,11 @@ class PageBreadcrumb extends StatelessWidget {
         ),
       );
     }
-    return Row(mainAxisSize: MainAxisSize.min, children: children);
+    // A Row that shrinks to its children has nothing to give the Flexible
+    // texts inside it: the breadcrumb of a long screen name ran 92 pixels past
+    // the edge in Arabic, drawn as a striped band over the header. Taking the
+    // width it is offered lets the texts ellipsise instead.
+    return Row(children: children);
   }
 }
 
