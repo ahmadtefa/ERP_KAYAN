@@ -410,8 +410,15 @@ abstract final class AppTheme {
       dataTableTheme: DataTableThemeData(
         // Table heads sit in the paler step of the navy family, so a grid
         // reads as one framed object instead of rows floating on the page.
+        // A dark band with white text, chosen by the owner from seven rendered
+        // options: the pale steps read as "another row" rather than as a
+        // header, and the eye found the first row before it found the columns.
+        // Navy in the light mode, blue in the dark one - the owner kept the
+        // dark mode's blue as it was and asked for navy on white. White on
+        // #1F3A5F is about 10:1 and on #1E4F9C about 6.4:1; the header text is
+        // bold, so both clear AA.
         headingRowColor: WidgetStatePropertyAll(
-          isLight ? const Color(0xFFEDF2FA) : AppColors.darkSurfaceAlt,
+          isLight ? const Color(0xFF1F3A5F) : const Color(0xFF1E4F9C),
         ),
         dataRowColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -428,7 +435,7 @@ abstract final class AppTheme {
         // second line, which is exactly the name the reader needed to see.
         dataRowMaxHeight: _room(AppSizes.tableRowHeight + 30, textScale, 40),
         headingTextStyle: textTheme.labelSmall?.copyWith(
-          color: isLight ? AppColors.navy : AppColors.darkText,
+          color: const Color(0xFFFFFFFF),
           fontWeight: FontWeight.w700,
           letterSpacing: 0.5,
         ),
