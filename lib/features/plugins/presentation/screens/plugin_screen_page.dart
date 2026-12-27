@@ -269,9 +269,14 @@ class _PluginListScreen extends ConsumerWidget {
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final byId = {for (final sibling in siblings) sibling.id: sibling};
     final buttons = <Widget>[];
+    final drawn = <String>{};
     for (final id in screen.actions) {
       final action = byId[id];
       if (action == null || !can(action.permission)) continue;
+      // A button that opens the screen it is drawn on does nothing a person can
+      // see, and a package that declares the same action twice would draw the
+      // same button twice. Neither belongs in a header.
+      if (action.route == screen.route || !drawn.add(action.route)) continue;
       buttons.add(
         Padding(
           padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),

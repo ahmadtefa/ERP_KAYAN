@@ -66,6 +66,7 @@ const _screens = <PluginScreen>[
     titleAr: 'إعدادات الزراعة',
     type: PluginScreenType.list,
     endpoint: 'settings',
+    actions: ['settings-save'],
     columns: [PluginColumn(key: 'value', labelAr: 'القيمة')],
   ),
   PluginScreen(
@@ -110,7 +111,14 @@ class _Fake extends PluginsDataSource {
   Future<List<Json>> fetchRows(
     PluginScreen screen, {
     Map<String, dynamic>? query,
-  }) async => screen.id == 'lands' ? _rows : _harvestRows;
+  }) async => switch (screen.id) {
+    'lands' => _rows,
+    'settings' => const [
+      {'id': '1', 'value': 'المركز الرئيسي - المخزن الرئيسي'},
+      {'id': '2', 'value': '15000.0000'},
+    ],
+    _ => _harvestRows,
+  };
 }
 
 Future<void> _fonts() async {
@@ -189,5 +197,10 @@ void main() {
   testWidgets('a second screen of the same add-on', (tester) async {
     final key = await _pump(tester, 'harvests');
     await _shoot(tester, key, 'addon-header-second$suffix');
+  });
+
+  testWidgets('the settings screen carries one button, not two', (tester) async {
+    final key = await _pump(tester, 'settings');
+    await _shoot(tester, key, 'addon-header-settings$suffix');
   });
 }
