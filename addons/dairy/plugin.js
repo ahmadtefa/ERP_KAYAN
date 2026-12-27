@@ -2234,6 +2234,27 @@ function optionalNumber(value, labelAr, fail) {
             return {
               items: [
                 {
+                  // The same row also carries the editable values, under the
+                  // names the form posts back. Without them the settings screen
+                  // could show what is stored but not let anyone edit it.
+                  rawMilkItemId: settings.raw_milk_item_id || '',
+                  plantWarehouse: settings.plant_warehouse || '',
+                  costBasis: settings.cost_basis || '',
+                  milkPrice: settings.milk_price ? fixed(settings.milk_price, 4) : '',
+                  gestationDays: String(settings.gestation_days ?? ''),
+                  reportMonth: period.month || '',
+                  inventoryAccount: settings.inventory_account || '',
+                  cogsAccount: settings.cogs_account || '',
+                  laborAccount: settings.labor_account || '',
+                  utilitiesAccount: settings.utilities_account || '',
+                  feedAccount: settings.feed_account || '',
+                  healthAccount: settings.health_account || '',
+                  maintenanceAccount: settings.maintenance_account || '',
+                  otherExpenseAccount: settings.other_expense_account || '',
+                  revenueAccount: settings.revenue_account || '',
+                  cashAccount: settings.cash_account || '',
+                  accrualAccount: settings.accrual_account || '',
+                  productionAccount: settings.production_account || '',
                   rawMilkItemName: settings.raw_milk_item_name || 'مش متسجل',
                   plantWarehouseLabel: settings.plant_warehouse || 'مخزن الفرع الافتراضي',
                   ...accountValues,

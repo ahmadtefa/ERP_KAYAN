@@ -576,6 +576,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   final _routeOptions = <String, Future<List<PluginFieldOption>>>{};
   bool _saving = false;
 
+  /// What the screen was filled with, so cancel can put it back.
+  Map<String, dynamic> _loaded = {};
+
   /// Only true after the first save attempt, so a required picker does not
   /// turn red before the person has had a chance to fill it.
   bool _submitted = false;
@@ -608,6 +611,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     }
     // A form opened from a row arrives with the row's own value, so the order
     // number the person is looking at is already in the form.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadStoredValues());
     for (final field in widget.screen.fields) {
       final seed = widget.initial[field.key];
       if (seed == null || seed.isEmpty) continue;
@@ -631,6 +635,69 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
           _controllers[field.key]?.text = seed;
       }
     }
+  }
+
+  /// Fills the form with what the server already holds.
+  ///
+  /// A form that opens empty on a settings screen asks the person to retype
+  /// values the program already knows, and a save then writes those retyped
+  /// values over the stored ones. The add-on's own read answers with the same
+  /// keys the form posts back, so the form can be filled from it.
+  Future<void> _loadStoredValues() async {
+    if (widget.screen.type != PluginScreenType.form) return;
+    if (widget.screen.endpoint.isEmpty) return;
+    try {
+      final rows = await ref
+          .read(pluginsDataSourceProvider)
+          .fetchRows(widget.screen);
+      if (!mounted || rows.isEmpty) return;
+      final row = rows.first;
+      setState(() {
+        for (final field in widget.screen.fields) {
+          if (!row.containsKey(field.key)) continue;
+          final raw = row[field.key];
+          switch (field.type) {
+            case 'checkbox':
+              _values[field.key] = raw == true || raw == 'true' || raw == '1';
+            case 'select':
+            case 'selectRoute':
+            case 'item':
+            case 'customer':
+              final value = raw == null ? '' : '$raw';
+              if (value.isNotEmpty) _values[field.key] = value;
+            default:
+              final value = raw == null ? '' : '$raw';
+              if (value.isNotEmpty) _controllers[field.key]?.text = value;
+          }
+        }
+        _loaded = {
+          for (final field in widget.screen.fields)
+            field.key: _values[field.key] ?? _controllers[field.key]?.text ?? '',
+        };
+      });
+    } catch (_) {
+      // A form whose add-on answers no read keeps the values it opened with:
+      // a create form has nothing stored to load.
+    }
+  }
+
+  /// The values the screen was filled with, back again.
+  void _resetToLoaded() {
+    setState(() {
+      for (final field in widget.screen.fields) {
+        final value = _loaded[field.key];
+        if (field.type == 'checkbox') {
+          _values[field.key] = value == true;
+        } else if (field.type == 'select' ||
+            field.type == 'selectRoute' ||
+            field.type == 'item' ||
+            field.type == 'customer') {
+          _values[field.key] = value == null || '$value'.isEmpty ? null : value;
+        } else {
+          _controllers[field.key]?.text = value == null ? '' : '$value';
+        }
+      }
+    });
   }
 
   @override
@@ -714,41 +781,96 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
       key: widget.navigationKey,
       title: widget.screen.titleAr,
       eyebrow: widget.screen.pluginNameAr,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final field in widget.screen.fields)
-                    if (field.visibleWith(_values)) ...[
-                      _fieldWidget(field),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                  const SizedBox(height: AppSpacing.sm),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: FilledButton.icon(
-                      onPressed: _saving ? null : _submit,
-                      icon: _saving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.save_outlined),
-                      label: Text(context.l10n.save),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child: Form(
+                    key: _formKey,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Two fields to a line on a wide screen, one on a
+                        // narrow one: eighteen settings one under the other made
+                        // a page three screens long. Never three to a line -
+                        // the Arabic labels are long and would be cut.
+                        final twoUp = constraints.maxWidth >= 900;
+                        final visible = [
+                          for (final field in widget.screen.fields)
+                            if (field.visibleWith(_values)) field,
+                        ];
+                        final rows = <Widget>[];
+                        for (var index = 0; index < visible.length; index += 2) {
+                          final pair = visible.skip(index).take(2).toList();
+                          if (twoUp && pair.length == 2) {
+                            rows.add(
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: _fieldWidget(pair[0])),
+                                  const SizedBox(width: AppSpacing.lg),
+                                  Expanded(child: _fieldWidget(pair[1])),
+                                ],
+                              ),
+                            );
+                          } else {
+                            for (final field in pair) {
+                              rows.add(_fieldWidget(field));
+                            }
+                          }
+                          rows.add(const SizedBox(height: AppSpacing.md));
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: rows,
+                        );
+                      },
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          // The save is always on screen: a form that hides its button under
+          // eighteen fields makes the person scroll to finish.
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
+              vertical: AppSpacing.md,
+            ),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              border: Border(
+                top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: _saving ? null : _resetToLoaded,
+                  child: Text(context.l10n.cancel),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                FilledButton.icon(
+                  onPressed: _saving ? null : _submit,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: Text(context.l10n.save),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
