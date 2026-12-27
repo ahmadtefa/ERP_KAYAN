@@ -12,35 +12,35 @@
   "noise_budget": 10,
   "noise_global_budget": 0,
   "hidden_by_detector": {
-    "dupes": 55,
-    "structural": 50,
+    "dupes": 57,
+    "structural": 51,
     "orphaned": 47,
-    "test_coverage": 43,
+    "test_coverage": 44,
     "signature": 31,
     "subjective_review": 10
   },
-  "hidden_total": 236,
+  "hidden_total": 240,
   "diff": {
     "new": 0,
     "auto_resolved": 0,
     "reopened": 0,
-    "total_current": 319,
+    "total_current": 324,
     "suspect_detectors": [],
     "chronic_reopeners": [],
     "skipped_other_lang": 0,
     "resolved_out_of_scope": 0,
     "ignored": 0,
     "ignore_patterns": 0,
-    "raw_issues": 343,
+    "raw_issues": 348,
     "suppressed_pct": 0.0
   },
   "stats": {
-    "total": 319,
+    "total": 324,
     "auto_resolved": 0,
     "deferred": 0,
     "false_positive": 0,
     "fixed": 0,
-    "open": 319,
+    "open": 324,
     "triaged_out": 0,
     "wontfix": 0,
     "by_tier": {
@@ -58,7 +58,7 @@
         "deferred": 0,
         "false_positive": 0,
         "fixed": 0,
-        "open": 283,
+        "open": 288,
         "triaged_out": 0,
         "wontfix": 0
       },
@@ -74,9 +74,9 @@
     }
   },
   "open_scope": {
-    "in_scope": 319,
+    "in_scope": 324,
     "out_of_scope": 0,
-    "global": 319
+    "global": 324
   },
   "warnings": [],
   "dimension_scores": {
@@ -84,27 +84,27 @@
       "score": 91.0,
       "strict": 91.0,
       "verified_strict_score": 91.0,
-      "checks": 535,
-      "failing": 69,
+      "checks": 545,
+      "failing": 70,
       "tier": 3,
       "detectors": {
         "orphaned": {
-          "potential": 275,
-          "pass_rate": 0.8549090909090908,
+          "potential": 279,
+          "pass_rate": 0.8569892473118279,
           "failing": 57,
           "weighted_failures": 39.90000000000001
         },
         "flat_dirs": {
-          "potential": 151,
-          "pass_rate": 0.9768211920529801,
+          "potential": 155,
+          "pass_rate": 0.9774193548387097,
           "failing": 5,
           "weighted_failures": 3.5
         },
         "single_use": {
-          "potential": 109,
-          "pass_rate": 0.9550458715596329,
-          "failing": 7,
-          "weighted_failures": 4.9
+          "potential": 111,
+          "pass_rate": 0.9495495495495496,
+          "failing": 8,
+          "weighted_failures": 5.6000000000000005
         }
       }
     },
@@ -112,37 +112,37 @@
       "score": 98.9,
       "strict": 98.9,
       "verified_strict_score": 98.9,
-      "checks": 550,
+      "checks": 558,
       "failing": 11,
       "tier": 4,
       "detectors": {
         "cycles": {
-          "potential": 275,
-          "pass_rate": 0.9927272727272727,
+          "potential": 279,
+          "pass_rate": 0.992831541218638,
           "failing": 2,
           "weighted_failures": 2.0
         },
         "security": {
-          "potential": 275,
-          "pass_rate": 0.9854545454545455,
+          "potential": 279,
+          "pass_rate": 0.985663082437276,
           "failing": 9,
           "weighted_failures": 4.0
         }
       }
     },
     "File health": {
-      "score": 85.5,
-      "strict": 85.5,
-      "verified_strict_score": 85.5,
-      "checks": 275,
-      "failing": 57,
+      "score": 85.4,
+      "strict": 85.4,
+      "verified_strict_score": 85.4,
+      "checks": 279,
+      "failing": 58,
       "tier": 3,
       "detectors": {
         "structural": {
-          "potential": 275,
-          "pass_rate": 0.8549090909090908,
-          "failing": 57,
-          "weighted_failures": 39.90000000000001
+          "potential": 279,
+          "pass_rate": 0.8544802867383512,
+          "failing": 58,
+          "weighted_failures": 40.600000000000016
         }
       }
     },
@@ -150,31 +150,31 @@
       "score": 99.4,
       "strict": 99.4,
       "verified_strict_score": 99.4,
-      "checks": 3624,
-      "failing": 65,
+      "checks": 3744,
+      "failing": 67,
       "tier": 3,
       "detectors": {
         "dupes": {
-          "potential": 3624,
-          "pass_rate": 0.9940397350993377,
-          "failing": 65,
-          "weighted_failures": 21.60000000000003
+          "potential": 3744,
+          "pass_rate": 0.9940705128205128,
+          "failing": 67,
+          "weighted_failures": 22.20000000000003
         }
       }
     },
     "Test health": {
-      "score": 86.4,
-      "strict": 86.4,
-      "verified_strict_score": 86.4,
-      "checks": 3955,
-      "failing": 53,
+      "score": 86.2,
+      "strict": 86.2,
+      "verified_strict_score": 86.2,
+      "checks": 4056,
+      "failing": 54,
       "tier": 4,
       "detectors": {
         "test_coverage": {
-          "potential": 3955,
-          "pass_rate": 0.8636513078585284,
-          "failing": 53,
-          "weighted_failures": 539.2590774195199
+          "potential": 4056,
+          "pass_rate": 0.8619283470714962,
+          "failing": 54,
+          "weighted_failures": 560.0186242780115
         }
       }
     },
@@ -603,14 +603,14 @@
     "overall_score": 22.8,
     "mechanical_fraction": 0.25,
     "subjective_fraction": 0.75,
-    "mechanical_avg": 91.11666666666666,
+    "mechanical_avg": 91.05000000000001,
     "subjective_avg": 0.0,
     "entries": [
       {
         "name": "Code quality",
         "pool": "mechanical",
         "score": 91.0,
-        "checks": 535.0,
+        "checks": 545.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -623,7 +623,7 @@
         "name": "Security",
         "pool": "mechanical",
         "score": 98.9,
-        "checks": 550.0,
+        "checks": 558.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -635,21 +635,21 @@
       {
         "name": "File health",
         "pool": "mechanical",
-        "score": 85.5,
-        "checks": 275.0,
+        "score": 85.4,
+        "checks": 279.0,
         "sample_factor": 1.0,
         "configured_weight": 2.0,
         "effective_weight": 2.0,
         "pool_share": 0.3333333333333333,
         "overall_per_point": 0.08333333333333333,
-        "overall_contribution": 7.125,
-        "overall_drag": 1.2083333333333333
+        "overall_contribution": 7.116666666666667,
+        "overall_drag": 1.2166666666666661
       },
       {
         "name": "Duplication",
         "pool": "mechanical",
         "score": 99.4,
-        "checks": 3624.0,
+        "checks": 3744.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -661,15 +661,15 @@
       {
         "name": "Test health",
         "pool": "mechanical",
-        "score": 86.4,
-        "checks": 3955.0,
+        "score": 86.2,
+        "checks": 4056.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
         "pool_share": 0.16666666666666666,
         "overall_per_point": 0.041666666666666664,
-        "overall_contribution": 3.6,
-        "overall_drag": 0.5666666666666664
+        "overall_contribution": 3.591666666666667,
+        "overall_drag": 0.5749999999999998
       },
       {
         "name": "Abstraction fit",
@@ -948,17 +948,17 @@
   },
   "potentials": {
     "dart": {
-      "structural": 275,
-      "flat_dirs": 151,
-      "single_use": 109,
-      "cycles": 275,
-      "orphaned": 275,
+      "structural": 279,
+      "flat_dirs": 155,
+      "single_use": 111,
+      "cycles": 279,
+      "orphaned": 279,
       "signature": 41,
-      "test_coverage": 3955,
-      "security": 275,
+      "test_coverage": 4056,
+      "security": 279,
       "subjective_review": 20,
       "boilerplate_duplication": 0,
-      "dupes": 3624,
+      "dupes": 3744,
       "stale_wontfix": 0
     }
   },
@@ -979,16 +979,16 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-20T11:46:23+00:00"
+      "updated_at": "2026-12-27T09:53:36+00:00"
     }
   },
   "zone_distribution": {
-    "production": 275,
+    "production": 279,
     "generated": 3
   },
   "narrative": {
     "phase": "stagnation",
-    "headline": "\u26a0 9 security issues \u2014 review before other cleanup. Score plateaued at 22.8 for 3 scans. Abstraction fit (0.0%) is where the breakthrough is.",
+    "headline": "\u26a0 9 security issues \u2014 review before other cleanup. Score plateaued at 22.8 for 15 scans. Abstraction fit (0.0%) is where the breakthrough is.",
     "dimensions": {
       "lowest_dimensions": [
         {
@@ -1021,127 +1021,127 @@
         {
           "name": "Code quality",
           "strict": 91.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Security",
           "strict": 98.9,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "File health",
-          "strict": 85.5,
-          "stuck_scans": 3
+          "strict": 85.4,
+          "stuck_scans": 5
         },
         {
           "name": "Duplication",
           "strict": 99.4,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Test health",
-          "strict": 86.4,
-          "stuck_scans": 3
+          "strict": 86.2,
+          "stuck_scans": 5
         },
         {
           "name": "Abstraction fit",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "AI generated debt",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "API coherence",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Auth consistency",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Contracts",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Convention drift",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Cross-module arch",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Dep health",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Design coherence",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Error consistency",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "High elegance",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Stale migration",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Init coupling",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Logic clarity",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Low elegance",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Mid elegance",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Naming quality",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Structure nav",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Test strategy",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         },
         {
           "name": "Type safety",
           "strict": 0.0,
-          "stuck_scans": 3
+          "stuck_scans": 5
         }
       ]
     },
@@ -1171,8 +1171,8 @@
       {
         "type": "reorganize",
         "detector": "single_use",
-        "count": 7,
-        "description": "7 single_use issues \u2014 inline or relocate with `desloppify move`",
+        "count": 8,
+        "description": "8 single_use issues \u2014 inline or relocate with `desloppify move`",
         "command": "desloppify show single_use --status open",
         "impact": 0.0,
         "dimension": "Code quality",
@@ -1193,8 +1193,8 @@
       {
         "type": "refactor",
         "detector": "structural",
-        "count": 60,
-        "description": "60 structural work items \u2014 review large files \u2014 split only when responsibilities are clearly separable",
+        "count": 61,
+        "description": "61 structural work items \u2014 review large files \u2014 split only when responsibilities are clearly separable",
         "command": "desloppify show structural --status open",
         "impact": 0.0,
         "dimension": "File health",
@@ -1204,8 +1204,8 @@
       {
         "type": "refactor",
         "detector": "dupes",
-        "count": 65,
-        "description": "65 dupes work items \u2014 extract shared utility or consolidate duplicates",
+        "count": 67,
+        "description": "67 dupes work items \u2014 extract shared utility or consolidate duplicates",
         "command": "desloppify show dupes --status open",
         "impact": 0.0,
         "dimension": "Duplication",
@@ -1215,8 +1215,8 @@
       {
         "type": "refactor",
         "detector": "test_coverage",
-        "count": 53,
-        "description": "53 test_coverage issues in 2 cluster(s) \u2014 run `desloppify next`",
+        "count": 54,
+        "description": "54 test_coverage issues in 2 cluster(s) \u2014 run `desloppify next`",
         "command": "desloppify next",
         "impact": 0.0,
         "dimension": "Test health",
@@ -1270,7 +1270,7 @@
     "strategy": {
       "fixer_leverage": {
         "auto_fixable_count": 0,
-        "total_count": 339,
+        "total_count": 344,
         "coverage": 0.0,
         "impact_ratio": 0.0,
         "recommendation": "none"
@@ -1283,7 +1283,7 @@
             3,
             4
           ],
-          "file_count": 71,
+          "file_count": 72,
           "total_impact": 0.0,
           "automation": "manual",
           "run_first": false
@@ -1295,7 +1295,7 @@
             8,
             9
           ],
-          "file_count": 88,
+          "file_count": 89,
           "total_impact": 0.0,
           "automation": "manual",
           "run_first": false
@@ -1313,7 +1313,7 @@
           "actions": [
             7
           ],
-          "file_count": 53,
+          "file_count": 54,
           "total_impact": 0.0,
           "automation": "manual",
           "run_first": false
@@ -1327,7 +1327,7 @@
       "move": {
         "available": true,
         "relevant": true,
-        "reason": "57 orphaned files + 7 single-use files + 5 flat directories",
+        "reason": "57 orphaned files + 8 single-use files + 5 flat directories",
         "usage": "desloppify move <source> <dest> [--dry-run]"
       },
       "plan": {
@@ -1368,195 +1368,6 @@
     },
     "reminders": [
       {
-        "type": "stagnant_nudge",
-        "message": "Code quality has been stuck at 91.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Security has been stuck at 98.9% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "File health has been stuck at 85.5% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Duplication has been at 99.4% for 3 scans. The remaining items may be worth marking as wontfix if they're intentional.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Test health has been stuck at 86.4% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Abstraction fit has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "AI generated debt has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "API coherence has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Auth consistency has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Contracts has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Convention drift has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Cross-module arch has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Dep health has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Design coherence has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Error consistency has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "High elegance has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Stale migration has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Init coupling has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Logic clarity has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Low elegance has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Mid elegance has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Naming quality has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Structure nav has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Test strategy has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "stagnant_nudge",
-        "message": "Type safety has been stuck at 0.0% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
-        "command": null,
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "zone_classification",
-        "message": "3 of 278 files classified as non-production (3 generated). Override with `desloppify zone set <file> production` if any are misclassified.",
-        "command": "desloppify zone show",
-        "priority": 2,
-        "severity": "medium"
-      },
-      {
-        "type": "feedback_nudge",
-        "message": "Score has plateaued \u2014 if you suspect desloppify is missing patterns or not capturing something it should, file an issue at https://github.com/peteromalley/desloppify/issues describing what you expected. Gaps in detection are a common cause of stagnation.",
-        "command": null,
-        "priority": 3,
-        "severity": "low"
-      },
-      {
         "type": "report_scores",
         "message": "ALWAYS share ALL scores with the user: overall, objective, and strict, plus every dimension score (lenient + strict), including subjective dimensions. The goal is to maximize strict scores.",
         "command": null,
@@ -1567,9 +1378,10 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 3,
-      "feedback_nudge": 2,
-      "stagnant_nudge": 25
+      "report_scores": 20,
+      "feedback_nudge": 3,
+      "stagnant_nudge": 25,
+      "review_not_run": 2
     }
   },
   "config": {
@@ -1606,7 +1418,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 20,
+    "total_ordered": 0,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }

@@ -65,10 +65,36 @@ async function call(method, path, { token, body, raw = false } = {}) {
   }
 }
 
+// A sign-in names the company it is for, and the proof may hold more than one
+// candidate code for it (the company the rounds worked in, and the company the
+// installation created first). Trying them in order is what keeps a stale code
+// from turning into a false failure of the check that follows.
+async function signIn(candidates) {
+  const attempts = candidates.length ? candidates : [undefined];
+  let lastError;
+  for (const companyCode of attempts) {
+    try {
+      const login = await call('POST', '/auth/login', {
+        body: { username, password, ...(companyCode ? { companyCode } : {}) },
+      });
+      if (login?.accessToken) {
+        if (companyCode) record('signed in as company', companyCode);
+        return login;
+      }
+      lastError = new Error('the sign-in answered no token');
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error('the proof could not sign in');
+}
+
 async function main() {
-  const login = await call('POST', '/auth/login', {
-    body: { username, password, ...(process.env.KAYAN_COMPANY_CODE ? { companyCode: process.env.KAYAN_COMPANY_CODE } : {}) },
-  });
+  const candidates = `${process.env.KAYAN_COMPANY_CODE ?? ''}`
+    .split(',')
+    .map((code) => code.trim())
+    .filter(Boolean);
+  const login = await signIn(candidates);
   let token = login.accessToken;
   assert(token, 'the proof could not sign in');
 
@@ -92,9 +118,7 @@ async function main() {
   await call('POST', '/backup/restore?replace=true', { token, body: form });
 
   // The restore replaces the user rows, so the session is signed out with them.
-  const again = await call('POST', '/auth/login', {
-    body: { username, password, companyCode: backup.companyCode },
-  });
+  const again = await signIn([backup.companyCode, ...candidates]);
   token = again.accessToken;
   assert(token, 'the account that ran the restore could not sign in afterwards');
 

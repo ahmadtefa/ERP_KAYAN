@@ -1716,9 +1716,16 @@ try {
         $env:KAYAN_PROOF_LICENCE_KEY = $key
         # The installation holds more than one company by now, so a sign-in has
         # to name the company it is for.
-        $keepAdminCompany = ''
-        try { $keepAdminCompany = "$((Invoke-RestMethod "$api/company/profile" -Headers $headers -TimeoutSec 30).code)" } catch { }
+        # The company the round has been working in: the code the round signed
+        # in with, with the profile read as a fallback. Reading it from the
+        # profile alone left the sign-in with no code whenever that call was
+        # refused, and a company code the sign-in cannot name is a lockout.
+        $keepAdminCompany = (@("$dairyCompanyCode", "$companyBCode") | Where-Object { $_ }) -join ','
+        if (-not $keepAdminCompany) {
+          try { $keepAdminCompany = "$((Invoke-RestMethod "$api/company/profile" -Headers $headers -TimeoutSec 30).code)" } catch { }
+        }
         if ($keepAdminCompany) { $env:KAYAN_COMPANY_CODE = $keepAdminCompany }
+        Write-Host "restore proof signs in as company $keepAdminCompany"
         $keepAdminOutput = (& node scripts/kayan-restore-keeps-admin-proof.mjs 2>&1 | Out-String)
         $keepAdminExit = $LASTEXITCODE
       } catch {

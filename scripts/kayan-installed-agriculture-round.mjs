@@ -199,6 +199,47 @@ async function main() {
     }
   }
 
+  // A box the proof opens starts empty, and the program refuses to pay a rent
+  // out of a box that cannot cover it. So the round puts money in the box the
+  // way a shop does - a receipt voucher that posts the same money to the
+  // ledger - before it records anything that costs money. Dated at the start of
+  // the rent period so it precedes every payment this round makes.
+  {
+    const cashCode = (process.env.KAYAN_PROOF_CASH_CODE ?? '01010101');
+    const balances = rowsOf(await call('GET', '/cash/accounts/balances', { token }));
+    const box = rowsOf(await call('GET', '/cash/accounts', { token }))
+      .find((row) => `${row.code}`.startsWith('BOX-AGRI-'))
+      ?? rowsOf(await call('GET', '/cash/accounts', { token }))[0];
+    const boxBalance = Number(
+      (balances.find((b) => (b.id ?? b.cashAccountId) === box?.id) ?? {}).balance ?? 0,
+    );
+    const wanted = 20000;
+    if (!box?.id) throw new Error('the proof has no cash box to fund');
+    if (boxBalance < wanted) {
+      const chart = rowsOf(await call('GET', '/accounting/chart-of-accounts', { token }));
+      const opening = chart.find((row) => `${row.code}` === '3101' && row.isPostable);
+      if (!opening) throw new Error('the chart has no opening-balance equity account (3101)');
+      const receipt = await call('POST', '/cash/vouchers', {
+        token,
+        body: {
+          kind: 'RECEIPT',
+          voucherDate: shiftDay(today, -60),
+          cashAccountId: box.id,
+          amount: money(wanted - boxBalance),
+          counterAccountId: opening.id,
+          description: 'Installed proof opening for the agriculture round',
+        },
+      });
+      const posted = await call('POST', `/cash/vouchers/${receipt.id}/post`, { token });
+      record(
+        'cash box funded',
+        `${box.code ?? box.id} from ${money(boxBalance)} to ${money(wanted)} with ${posted.voucherNumber ?? receipt.voucherNumber ?? receipt.id}`,
+      );
+    } else {
+      record('cash box funded', `${box.code ?? box.id} already holds ${money(boxBalance)}`);
+    }
+  }
+
   // ── the land, and a cycle on part of it ──────────────────────────────────
   const landName = `أرض الإثبات ${stamp}`;
   await farm('POST', '/lands', { nameAr: landName, area: '10', areaUnit: 'فدان' });

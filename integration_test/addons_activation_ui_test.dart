@@ -364,9 +364,11 @@ void main() {
       expect(opened, isTrue, reason: 'the new-order form must open');
       await tester.pump(const Duration(seconds: 1));
 
-      // The customer is chosen from the program's own picker.
-      final customerField = find.textContaining('العميل');
-      expect(customerField, findsWidgets, reason: 'the form must offer the customer field');
+      // The customer is chosen from the program's own picker. The field is
+      // found by its key: the shell draws each field's label above the field,
+      // so the label is no longer part of the field widget to search for.
+      final customerField = find.byKey(const ValueKey('plugin-field-customerId'));
+      expect(customerField, findsOneWidget, reason: 'the form must offer the customer field');
       await _reveal(tester, customerField.first);
       await tester.tap(customerField.first);
       await tester.pump(const Duration(seconds: 2));
@@ -376,14 +378,12 @@ void main() {
       await tester.tap(firstRow.last);
       await tester.pump(const Duration(seconds: 2));
 
-      final fault = find.widgetWithText(TextFormField, 'العطل *').evaluate().isNotEmpty
-          ? find.widgetWithText(TextFormField, 'العطل *')
-          : find.widgetWithText(TextFormField, 'العطل');
-      expect(fault, findsWidgets, reason: 'the form must offer the fault field');
+      final fault = find.byKey(const ValueKey('plugin-field-fault'));
+      expect(fault, findsOneWidget, reason: 'the form must offer the fault field');
       await _reveal(tester, fault);
-      await tester.enterText(fault.first, 'عطل من الشاشة');
-      final device = find.widgetWithText(TextFormField, 'الجهاز');
-      if (device.evaluate().isNotEmpty) await tester.enterText(device.first, 'جهاز من الشاشة');
+      await tester.enterText(fault, 'عطل من الشاشة');
+      final device = find.byKey(const ValueKey('plugin-field-deviceName'));
+      if (device.evaluate().isNotEmpty) await tester.enterText(device, 'جهاز من الشاشة');
       await tester.pump(const Duration(milliseconds: 300));
 
       final save = find.widgetWithText(FilledButton, 'حفظ');
