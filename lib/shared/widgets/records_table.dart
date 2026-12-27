@@ -471,6 +471,17 @@ class _StickyTableState extends State<_StickyTable> {
             ? constraints.maxHeight
             : MediaQuery.sizeOf(context).height - 240;
         final framed = height < 220 ? 220.0 : height;
+        // A table of four short columns came out as a narrow strip floating in
+        // the middle of a 1366-wide screen. When the columns need less than the
+        // frame, they share the spare width in proportion instead of leaving
+        // the margins empty: a list fills the page it is drawn on, and the
+        // table only scrolls sideways when the columns genuinely do not fit.
+        final needed = widths.fold<double>(0, (sum, width) => sum + width) +
+            (actions == null ? 0 : actionsWidth) +
+            96;
+        final available = constraints.maxWidth.isFinite ? constraints.maxWidth : needed;
+        final scale = needed > 0 && available > needed ? available / needed : 1.0;
+        final drawn = [for (final width in widths) width * scale];
         return ScrollbarTheme(
           data: bars,
           // Room for the two bars under the frame, so the last row and the
@@ -490,10 +501,7 @@ class _StickyTableState extends State<_StickyTable> {
                 // Every column is as wide as what it holds, exactly as it was
                 // before the heading was pinned; the table scrolls sideways for
                 // whatever does not fit, with the heading travelling with it.
-                minWidth:
-                    widths.fold<double>(0, (sum, width) => sum + width) +
-                    (actions == null ? 0 : actionsWidth) +
-                    96,
+                minWidth: needed * scale,
                 // The heading colour comes from the theme with the band
                 // behind it: set here as the muted on-surface colour, it
                 // stayed dark on the dark band and the column names vanished
@@ -504,13 +512,13 @@ class _StickyTableState extends State<_StickyTable> {
                       // A heading never wraps into a tower of syllables.
                       label: Text(columns[index].label, softWrap: false),
                       numeric: columns[index].numeric,
-                      fixedWidth: widths[index],
+                      fixedWidth: drawn[index],
                     ),
                   if (actions != null)
                     DataColumn2(
                       label: Text(context.l10n.actions, softWrap: false),
                       size: ColumnSize.S,
-                      fixedWidth: actionsWidth,
+                      fixedWidth: actionsWidth * scale,
                     ),
                 ],
                 rows: [
