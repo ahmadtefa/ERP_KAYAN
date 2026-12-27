@@ -1714,6 +1714,11 @@ try {
         $env:KAYAN_USERNAME = 'admin'
         $env:KAYAN_PASSWORD = 'Shop@12345'
         $env:KAYAN_PROOF_LICENCE_KEY = $key
+        # The installation holds more than one company by now, so a sign-in has
+        # to name the company it is for.
+        $keepAdminCompany = ''
+        try { $keepAdminCompany = "$((Invoke-RestMethod "$api/company/profile" -Headers $headers -TimeoutSec 30).code)" } catch { }
+        if ($keepAdminCompany) { $env:KAYAN_COMPANY_CODE = $keepAdminCompany }
         $keepAdminOutput = (& node scripts/kayan-restore-keeps-admin-proof.mjs 2>&1 | Out-String)
         $keepAdminExit = $LASTEXITCODE
       } catch {
@@ -1721,6 +1726,7 @@ try {
       } finally {
         Remove-Item Env:\KAYAN_DISPOSABLE_INSTALLED_PROOF -ErrorAction SilentlyContinue
         Remove-Item Env:\KAYAN_PROOF_LICENCE_KEY -ErrorAction SilentlyContinue
+        Remove-Item Env:\KAYAN_COMPANY_CODE -ErrorAction SilentlyContinue
       }
       Write-Host $keepAdminOutput
       $addonProof['restoreKeepsAdmin'] = $keepAdminOutput

@@ -171,6 +171,34 @@ async function main() {
 
   await farm('POST', '/settings', { harvestAtCost: false });
 
+  // A farm pays out of a box, and the program's balance guard reads a box's own
+  // balance: an account with no box bound to it is an account nothing guards.
+  // So the proof opens one the way a shop does, on the cash account the add-on
+  // pays from, before it records anything that costs money.
+  {
+    const chart = rowsOf(await call('GET', '/accounting/chart-of-accounts', { token }));
+    const cashCode = (process.env.KAYAN_PROOF_CASH_CODE ?? '01010101');
+    const cashAccount = chart.find((row) => `${row.code}` === cashCode && row.isPostable)
+      ?? chart.find((row) => `${row.code}` === '1101' && row.isPostable);
+    if (!cashAccount) throw new Error(`the chart has no cash account to bind a box to (looked for ${cashCode})`);
+    const boxes = rowsOf(await call('GET', '/cash/accounts', { token }));
+    if (!boxes.some((box) => `${box.accountId}` === `${cashAccount.id}`)) {
+      await call('POST', '/cash/accounts', {
+        token,
+        body: {
+          code: `BOX-AGRI-${stamp}`,
+          nameEn: `Proof cash box ${stamp}`,
+          nameAr: `خزنة الإثبات ${stamp}`,
+          kind: 'CASH',
+          accountId: cashAccount.id,
+        },
+      });
+      record('cash box', `opened on account ${cashAccount.code}`);
+    } else {
+      record('cash box', `already bound to account ${cashAccount.code}`);
+    }
+  }
+
   // ── the land, and a cycle on part of it ──────────────────────────────────
   const landName = `أرض الإثبات ${stamp}`;
   await farm('POST', '/lands', { nameAr: landName, area: '10', areaUnit: 'فدان' });
