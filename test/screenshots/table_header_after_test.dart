@@ -7,6 +7,7 @@ import 'package:erp_kayan/core/config/app_config.dart';
 import 'package:erp_kayan/core/json/json_utils.dart';
 import 'package:erp_kayan/core/network/api_client.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
+import 'package:erp_kayan/features/accounting/presentation/screens/fiscal_periods_screen.dart';
 import 'package:erp_kayan/features/inventory/presentation/screens/inventory_reports_screen.dart';
 import 'package:erp_kayan/features/plugins/data/plugins_data_source.dart';
 import 'package:erp_kayan/features/plugins/domain/plugin_screen.dart';
@@ -33,7 +34,15 @@ class _Api extends ApiClient {
   Future<List<Map<String, dynamic>>> getList(
     String path, {
     Map<String, dynamic>? query,
-  }) async => const [];
+  }) async {
+    if (path == '/accounting/fiscal-periods') {
+      return const [
+        {'id': '1', 'code': 'FY2026', 'nameAr': 'السنة المالية 2026', 'startDate': '2026-01-01', 'endDate': '2026-12-31', 'status': 'OPEN'},
+        {'id': '2', 'code': 'FY2025', 'nameAr': 'السنة المالية 2025', 'startDate': '2025-01-01', 'endDate': '2025-12-31', 'status': 'OPEN'},
+      ];
+    }
+    return const [];
+  }
 
   @override
   Future<Map<String, dynamic>> get(
@@ -167,6 +176,14 @@ void main() {
           initialItemLabel: 'BED-005 - قاعدة تولايت إنجليزي',
         ),
         'header-after-11-$mode',
+        dark: dark,
+      );
+    });
+    testWidgets('fiscal periods $mode', (tester) async {
+      await _shoot(
+        tester,
+        const FiscalPeriodsScreen(),
+        'header-after-fy-$mode',
         dark: dark,
       );
     });

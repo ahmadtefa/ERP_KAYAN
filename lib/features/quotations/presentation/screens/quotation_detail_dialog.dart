@@ -586,7 +586,7 @@ class _QuotationDetailDialogState extends ConsumerState<QuotationDetailDialog> {
             const SizedBox(height: 6),
             HorizontalScrollFrame(
               child: DataTable(
-                headingTextStyle: theme.textTheme.labelSmall,
+                headingTextStyle: theme.dataTableTheme.headingTextStyle,
                 dataTextStyle: theme.textTheme.bodySmall,
                 columns: [
                   DataColumn(label: Text('#')),

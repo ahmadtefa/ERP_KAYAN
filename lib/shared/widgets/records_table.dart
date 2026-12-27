@@ -494,11 +494,10 @@ class _StickyTableState extends State<_StickyTable> {
                     widths.fold<double>(0, (sum, width) => sum + width) +
                     (actions == null ? 0 : actionsWidth) +
                     96,
-                headingTextStyle: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                ),
+                // The heading colour comes from the theme with the band
+                // behind it: set here as the muted on-surface colour, it
+                // stayed dark on the dark band and the column names vanished
+                // on every screen that draws its table through this widget.
                 columns: [
                   for (var index = 0; index < columns.length; index++)
                     DataColumn2(
