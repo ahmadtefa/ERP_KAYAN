@@ -324,7 +324,7 @@ export class PluginCore {
       },
       findAccount: async (code) => {
         requireCapability('masterdata.read');
-        this.requirePermission(user, 'accounting.accounts.read', 'عرض دليل الحسابات');
+        this.requireAccountRead(user);
         const account = await this.prisma.account.findFirst({
           where: {
             companyId: user.companyId,
@@ -442,6 +442,27 @@ export class PluginCore {
         return this.postInvoice(user, String(invoiceId ?? ''), partsCost);
       },
     };
+  }
+
+  /**
+   * Reading the chart to pick the account an add-on posts to.
+   *
+   * The person who changes an add-on's settings is the person who has to pick
+   * the accounts it posts through, and asking them for the whole
+   * chart-of-accounts permission on top of that left the boxes they own
+   * un-fillable. What is opened here is a read and nothing else: a lookup by
+   * code that returns the code, the name, the type and whether the account may
+   * be posted to. No account is created, renamed, moved or posted to through
+   * this door - those still need the accounting permissions they always did.
+   */
+  private requireAccountRead(user: AuthUser): void {
+    if (user.isSuperAdmin) return;
+    const held = user.permissions ?? [];
+    if (held.includes('accounting.accounts.read')) return;
+    // Every add-on declares `<plugin>.settings.manage` for its own settings
+    // screen, which is where the account picker lives.
+    if (held.some((code) => /^plugin\.[a-z0-9-]+\.settings\.manage$/.test(code))) return;
+    this.requirePermission(user, 'accounting.accounts.read', 'عرض دليل الحسابات');
   }
 
   private requirePermission(user: AuthUser, permission: string, labelAr: string): void {

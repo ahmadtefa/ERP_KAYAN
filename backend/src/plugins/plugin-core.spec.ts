@@ -55,7 +55,12 @@ function pluginWith(capabilities: string[]): InstalledPlugin {
   } as InstalledPlugin;
 }
 
-function build(options: { postThrows?: { response?: { code?: string } } } = {}) {
+function build(
+  options: {
+    postThrows?: { response?: { code?: string } };
+    accountRow?: { id: string; code: string; nameAr: string; type: string; isPostable: boolean };
+  } = {},
+) {
   const resolvedRoles: string[] = [];
   const created: unknown[] = [];
   const accounts = {
@@ -81,7 +86,10 @@ function build(options: { postThrows?: { response?: { code?: string } } } = {}) 
   };
   const prisma = {
     account: {
-      findFirst: async ({ where }: { where: { code: string } }) => ({ id: `account-code-${where.code}` }),
+      findFirst: async ({ where }: { where: { code: string } }) =>
+        options.accountRow
+          ? { ...options.accountRow, code: where.code }
+          : { id: `account-code-${where.code}` },
     },
   };
   const stockCreated: Record<string, unknown>[] = [];
@@ -138,6 +146,32 @@ describe('the core door an add-on comes through', () => {
 
     await expect(api.postJournal(balanced)).rejects.toBeInstanceOf(PluginFailure);
     expect(created).toHaveLength(0);
+  });
+
+  it('lets the person who owns an add-on\'s settings pick its account, and nobody else', async () => {
+    // The picker on «إعدادات الزراعة» has to list the chart, and the role that
+    // owns that screen does not hold the chart-of-accounts permission. Reading
+    // one account is what it needs; everything else stays where it was.
+    const { core } = build({
+      accountRow: {
+        id: 'account-1',
+        code: '05020123',
+        nameAr: 'تقاوي وأسمدة',
+        type: 'EXPENSE',
+        isPostable: true,
+      },
+    });
+    const settingsKeeper = core.apiFor(pluginWith(['masterdata.read']), {
+      ...user,
+      permissions: ['plugin.agriculture.settings.manage'],
+    });
+    const found = await settingsKeeper.findAccount('05020123');
+    expect(found).toMatchObject({ code: '05020123', nameAr: 'تقاوي وأسمدة', isPostable: true });
+
+    // A person with neither the chart permission nor an add-on's settings is
+    // still refused, and the sentence names the permission to ask for.
+    const outsider = core.apiFor(pluginWith(['masterdata.read']), { ...user, permissions: ['sales.invoices.create'] });
+    await expect(outsider.findAccount('05020123')).rejects.toThrow(/دليل الحسابات/);
   });
 
   it('refuses a posting from a person without the accounting permission', async () => {
