@@ -229,6 +229,26 @@ describe('the advanced manufacturing add-on on a real database', () => {
          enabled boolean NOT NULL DEFAULT true,
          PRIMARY KEY ("pluginId", "companyId"))`,
     );
+    // The chart the settings screen picks its accounts from.
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS public.accounts (
+        id uuid PRIMARY KEY,
+        "companyId" uuid NOT NULL,
+        code text NOT NULL,
+        "nameAr" text NOT NULL,
+        type text NOT NULL,
+        "isPostable" boolean NOT NULL DEFAULT true,
+        "isActive" boolean NOT NULL DEFAULT true,
+        "deletedAt" timestamptz
+      );
+    `);
+    await db.exec(`
+      INSERT INTO public.accounts (id, "companyId", code, "nameAr", type, "isPostable", "isActive")
+      VALUES
+        ('00000000-0000-4000-8000-0000000000a1', '${COMPANY_A}', '05020101', 'الرواتب والأجور', 'EXPENSE', true, true),
+        ('00000000-0000-4000-8000-0000000000a2', '${COMPANY_A}', '05020114', 'مصروفات متنوعة', 'EXPENSE', true, true),
+        ('00000000-0000-4000-8000-0000000000a3', '${COMPANY_A}', '0502', 'مصروفات تشغيل', 'EXPENSE', false, true)
+    `);
     await db.exec(`INSERT INTO public.companies (id, code) VALUES ('${COMPANY_A}', 'A'), ('${COMPANY_B}', 'B')`);
     await db.exec(`INSERT INTO public.plugins (id) VALUES ('manufacturing'), ('manufacturing-pro')`);
     await db.exec('SET search_path TO plugin_manufacturing_pro, public');
@@ -388,10 +408,33 @@ describe('the advanced manufacturing add-on on a real database', () => {
     expect(scrap.items[0]).toMatchObject({ number: 'MP-000001', scrapQty: '2.0000', scrapPercent: '2.00' });
   });
 
+  it('offers the company\'s own chart, and only what a transfer may post to', async () => {
+    const answer = (await call('choices/accounts', {}, COMPANY_A, 'GET')) as {
+      items: Record<string, string>[];
+    };
+    // The heading account («0502») is in the chart but nothing posts to it, so
+    // it is not offered.
+    expect(answer.items.map((row) => row.value)).toEqual(['05020101', '05020114']);
+    expect(answer.items[0].nameAr).toBe('الرواتب والأجور (05020101)');
+  });
+
+  it('keeps an account the settings screen was not given, instead of wiping it', async () => {
+    await call('settings', { laborAccount: '5101', overheadAccount: '5102' });
+    const after = (await call('settings', { laborAccount: '', overheadAccount: '' })) as {
+      item: Record<string, string>;
+    };
+    expect(after.item).toMatchObject({ laborAccount: '5101', overheadAccount: '5102' });
+  });
+
   it('needs an account before it posts labour, and says which one is missing', async () => {
     await call('orders', { bomCode: 'FG-BREAD', plannedQty: '10' });
     await call('orders/start', { number: 'MP-000002' });
-    await call('settings', { laborAccount: '', overheadAccount: '' });
+    // An empty box keeps its account now, so the missing account is emptied on
+    // purpose - that is the state a company is in when its chart has no account
+    // for labour at all.
+    await query.run(
+      `UPDATE settings SET labor_account = NULL, overhead_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
+    );
     await expect(
       call('orders/cost', { number: 'MP-000002', hours: '2', laborRate: '10', overheadRate: '0' }),
     ).rejects.toThrow(/حساب للأجرة/);

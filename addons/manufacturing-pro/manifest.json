@@ -2,7 +2,7 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -695,13 +695,21 @@
       "fields": [
         {
           "key": "laborAccount",
-          "labelAr": "كود حساب الأجرة",
-          "type": "text"
+          "labelAr": "حساب الأجرة",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
         },
         {
           "key": "overheadAccount",
-          "labelAr": "كود حساب التحميل غير المباشر",
-          "type": "text"
+          "labelAr": "حساب التحميل غير المباشر",
+          "type": "selectRoute",
+          "route": "choices/accounts",
+          "optionValue": "value",
+          "optionLabel": "nameAr",
+          "hintAr": "فاضي = يفضل زي ما هو"
         }
       ]
     },

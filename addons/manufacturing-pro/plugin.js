@@ -1466,6 +1466,27 @@ module.exports = {
         // Settings: where labour and overhead are carried
         // ------------------------------------------------------------------
         {
+          // The accounts the settings screen offers, by name and code: a code
+          // typed from memory is how a shift's labour was posted to the wrong
+          // account. Only accounts a transfer may post to are offered.
+          method: 'GET',
+          path: 'choices/accounts',
+          permission: 'plugin.manufacturing-pro.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(
+              `SELECT code AS value,
+                      "nameAr" || ' (' || code || ')' AS "nameAr",
+                      "nameAr" AS "nameOnly",
+                      code
+                 FROM public.accounts
+                WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+                  AND "isPostable" = true
+                ORDER BY code`,
+              [companyOf(companyId)],
+            ),
+          }),
+        },
+        {
           method: 'GET',
           path: 'settings',
           permission: 'plugin.manufacturing-pro.reports.read',
@@ -1487,6 +1508,12 @@ module.exports = {
                 fail(`كود حساب ${label} لازم يكون أرقام دليل الحسابات (من ٢ إلى ٨ أرقام). الإصلاح: انسخ الكود من دليل الحسابات.`);
               }
             }
+            // A box the person did not touch arrives empty, and an empty box
+            // keeps the account it already had: activation fills these from the
+            // chart, and saving the screen must not wipe them.
+            const existing = (await db.rows(SETTINGS_SQL, [company]))[0] ?? {};
+            const keepLabor = laborAccount || existing.laborAccount || null;
+            const keepOverhead = overheadAccount || existing.overheadAccount || null;
             await db.run(
               `INSERT INTO settings (company_id, labor_account, overhead_account, updated_at)
                     VALUES ($1::uuid, $2, $3, now())
@@ -1494,7 +1521,7 @@ module.exports = {
                     DO UPDATE SET labor_account = EXCLUDED.labor_account,
                                   overhead_account = EXCLUDED.overhead_account,
                                   updated_at = now()`,
-              [company, laborAccount || null, overheadAccount || null],
+              [company, keepLabor, keepOverhead],
             );
             const rows = await db.rows(SETTINGS_SQL, [company]);
             return { item: rows[0] };
