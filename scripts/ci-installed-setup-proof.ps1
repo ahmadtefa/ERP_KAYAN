@@ -1758,7 +1758,24 @@ try {
         $env:KAYAN_DISPOSABLE_INSTALLED_PROOF = '1'
         $env:KAYAN_USERNAME = 'admin'
         $env:KAYAN_PASSWORD = 'Shop@12345'
-        $env:KAYAN_PROOF_LICENCE_KEY = $proofProgramKey
+        # The key this installation was activated with is spent: a key is
+        # applied once. The proof needs a key that has not been used yet, so it
+        # mints a second one for the same machine before the restore.
+        $proofSecondKey = ''
+        if ($LicenceKeysDir) {
+          try {
+            $secondRequest = Invoke-RestMethod "$api/license/request-code" -Headers $headers -TimeoutSec 30
+            if ($secondRequest.code) {
+              $secondCreated = (& node tools/license-generator/kayan-license.mjs licence create --home $LicenceKeysDir --ref 'CI restore proof' --seats 5 --term 1y 2>&1 | Out-String)
+              $secondLicenceId = ([regex]::Match($secondCreated, 'lic_[A-Za-z0-9]+')).Value
+              if ($secondLicenceId) {
+                $secondIssued = (& node tools/license-generator/kayan-license.mjs issue activation --home $LicenceKeysDir --licence $secondLicenceId --request "$($secondRequest.code)" 2>&1 | Out-String)
+                $proofSecondKey = ([regex]::Match($secondIssued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+              }
+            }
+          } catch { }
+        }
+        $env:KAYAN_PROOF_LICENCE_KEY = $(if ($proofSecondKey) { $proofSecondKey } else { $proofProgramKey })
         # The installation holds more than one company by now, so a sign-in has
         # to name the company it is for.
         # The company the round has been working in: the code the round signed

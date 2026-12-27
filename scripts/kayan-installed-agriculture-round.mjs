@@ -222,12 +222,20 @@ async function main() {
       // then retained earnings, then opening balance, then any equity account
       // the chart offers.
       const postable = (row) => row.isPostable !== false;
+      const code = (row) => `${row.code}`;
       const opening =
-        chart.find((row) => `${row.code}` === '3101' && postable(row)) ??
-        chart.find((row) => `${row.code}` === '3102' && postable(row)) ??
-        chart.find((row) => `${row.code}` === '3103' && postable(row)) ??
-        chart.find((row) => `${row.type}` === 'EQUITY' && postable(row));
-      if (!opening) throw new Error('the chart has no equity account to receive the opening money from');
+        chart.find((row) => code(row) === '03010101' && postable(row)) ??   // capital, this chart's own code
+        chart.find((row) => code(row) === '3101' && postable(row)) ??       // capital, the older numbering
+        chart.find((row) => code(row) === '03010201' && postable(row)) ??   // retained earnings
+        chart.find((row) => code(row) === '0301' && postable(row)) ??
+        chart.find((row) => `${row.type}` === 'EQUITY' && postable(row)) ??
+        chart.find((row) => code(row).startsWith('03') && postable(row));
+      if (!opening) {
+        const equityCodes = chart.filter((row) => `${row.type}` === 'EQUITY').map(code).slice(0, 12);
+        throw new Error(
+          `the chart has no equity account to receive the opening money from (equity accounts offered: ${equityCodes.join(', ') || 'none'}; ${chart.length} accounts in the chart)`,
+        );
+      }
       const receipt = await call('POST', '/cash/vouchers', {
         token,
         body: {
