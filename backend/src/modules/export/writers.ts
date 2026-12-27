@@ -471,7 +471,7 @@ export function toPrintHtml(
     )
     .join('');
 
-  const body = table.rows
+  const bodyRows = table.rows
     .map((row) => {
       // A section heading spans the sheet, the way a paper statement rules off
       // "Revenue" before the accounts under it.
@@ -504,8 +504,7 @@ export function toPrintHtml(
           .join('') +
         '</tr>'
       );
-    })
-    .join('');
+    });
 
   const totals = table.totals
     .map((total) => {
@@ -570,6 +569,51 @@ export function toPrintHtml(
 
   const stamp = cairoStamp(generatedAt);
 
+  // ── the pages ──
+  //
+  // The sheet is cut into pages here rather than left to the browser. A print
+  // footer drawn by the browser is a setting the person printing can turn off,
+  // and a statement that arrives as three loose sheets with no "page 2 of 3" on
+  // them reads as a draft. Every page therefore carries its own heading row and
+  // its own footer with the company, the report, the period and its number.
+  const ROWS_PER_PAGE = 35;
+  const chunks: string[][] = [];
+  for (let index = 0; index < bodyRows.length; index += ROWS_PER_PAGE) {
+    chunks.push(bodyRows.slice(index, index + ROWS_PER_PAGE));
+  }
+  if (chunks.length === 0) chunks.push([]);
+
+  const metaLine = table.meta
+    .map((item) => `${rtl ? item.labelAr : item.labelEn}: ${item.value}`)
+    .join(' · ');
+
+  const pageHtml = chunks
+    .map((rowsOfPage, pageIndex) => {
+      const isLast = pageIndex === chunks.length - 1;
+      const emptyRow = `<tr><td colspan="${Math.max(printed.length, 1)}">${
+        rtl ? 'لا توجد بيانات' : 'No data'
+      }</td></tr>`;
+      const foot = [
+        escapeHtml(companyName),
+        escapeHtml(title),
+        metaLine ? escapeHtml(metaLine) : '',
+        rtl
+          ? `صفحة ${pageIndex + 1} من ${chunks.length}`
+          : `Page ${pageIndex + 1} of ${chunks.length}`,
+      ]
+        .filter((part) => part.length > 0)
+        .join(' — ');
+      return `<div class="page">
+    <table>
+      <thead><tr>${head}</tr></thead>
+      <tbody>${rowsOfPage.length > 0 ? rowsOfPage.join('') : emptyRow}</tbody>
+      ${totals && isLast ? `<tfoot>${totals}</tfoot>` : ''}
+    </table>
+    <div class="page-foot">${foot}</div>
+  </div>`;
+    })
+    .join('\n');
+
   return `<!doctype html>
 <html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}">
 <head>
@@ -632,6 +676,11 @@ export function toPrintHtml(
     .print-foot { display: block; position: fixed; bottom: 0; inset-inline: 0; }
   }
   .print-foot { display: none; font-size: 10px; color: #888; margin-top: 10px; }
+  /* A page is a sheet: it breaks after itself, and its footer belongs to it. */
+  .page { break-after: page; page-break-after: always; }
+  .page:last-of-type { break-after: auto; page-break-after: auto; }
+  .page-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid #d5d9e0;
+               font-size: 10px; color: #666; display: flex; justify-content: space-between; }
 </style>
 </head>
 <body>
@@ -651,13 +700,7 @@ export function toPrintHtml(
       </div>
     </div>
     <div class="meta">${meta}</div>
-    <table>
-      <thead><tr>${head}</tr></thead>
-      <tbody>${body || `<tr><td colspan="${Math.max(printed.length, 1)}">${
-        rtl ? 'لا توجد بيانات' : 'No data'
-      }</td></tr>`}</tbody>
-      ${totals ? `<tfoot>${totals}</tfoot>` : ''}
-    </table>
+    ${pageHtml}
     ${sectionsHtml}
     ${notes ? `<div class="notes"><ul>${notes}</ul></div>` : ''}
     <div class="stamp">${rtl ? 'أُنشئ في' : 'Generated'} ${stamp}</div>

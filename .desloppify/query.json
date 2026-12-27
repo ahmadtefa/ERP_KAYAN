@@ -21,9 +21,9 @@
   },
   "hidden_total": 240,
   "diff": {
-    "new": 1,
+    "new": 0,
     "auto_resolved": 1,
-    "reopened": 0,
+    "reopened": 1,
     "total_current": 324,
     "suspect_detectors": [],
     "chronic_reopeners": [],
@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T22:02:45+00:00"
+      "updated_at": "2026-12-27T22:10:21+00:00"
     }
   },
   "zone_distribution": {
@@ -1386,7 +1386,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 60,
+      "report_scores": 61,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1426,7 +1426,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 0,
+    "total_ordered": 20,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }

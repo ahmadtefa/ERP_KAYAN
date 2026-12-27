@@ -198,4 +198,44 @@ describe('money on a printed statement', () => {
   it('keeps the sign in front of the figure', () => {
     expect(printMoney('-205549.2950')).toBe('-205,549.30');
   });
+
+  const sheet: ReportTable = {
+    slug: 'trial-balance',
+    titleEn: 'Trial balance',
+    titleAr: 'ميزان المراجعة',
+    meta: [{ labelEn: 'From', labelAr: 'من تاريخ', value: '2026-01-01' }],
+    columns: [
+      { key: 'account', labelEn: 'Account', labelAr: 'الحساب' },
+      { key: 'debit', labelEn: 'Debit', labelAr: 'مدين', numeric: true },
+    ],
+    rows: [],
+    totals: [],
+    notes: [],
+  };
+
+  it('cuts a long sheet into pages, each with its own footer and number', () => {
+    const many: ReportTable = {
+      ...sheet,
+      rows: Array.from({ length: 100 }, (_, index) => ({
+        account: `حساب ${index + 1}`,
+        debit: `${1000 + index}.0000`,
+      })),
+    };
+    const html = toPrintHtml(many, 'ar', 'شركة المروه');
+    // 35 + 35 + 30: the last page carries what is left, however little.
+    const pages = html.split('class="page"').length - 1;
+    expect(pages).toBe(3);
+    expect(html).toContain('صفحة 1 من 3');
+    expect(html).toContain('صفحة 2 من 3');
+    expect(html).toContain('صفحة 3 من 3');
+    expect(html).not.toContain('صفحة 4');
+    // Every page repeats the heading row, so a loose sheet can be read alone.
+    expect(html.split('<thead>').length - 1).toBe(3);
+  });
+
+  it('a short sheet is one page, numbered 1 of 1', () => {
+    const html = toPrintHtml(sheet, 'ar', 'شركة المروه');
+    expect(html.split('class="page"').length - 1).toBe(1);
+    expect(html).toContain('صفحة 1 من 1');
+  });
 });
