@@ -417,6 +417,16 @@ describe('the agriculture add-on on a real database', () => {
     expect(saved.item).toMatchObject({ harvestAtCost: true, harvestAtCostLabel: 'مفعّل', laborAccount: '5101' });
   });
 
+  it('keeps an account the screen was not given, instead of wiping it', async () => {
+    // Activation fills these from the chart; opening the screen and pressing
+    // save without touching a picker must leave them as they are.
+    await call('settings', { harvestAtCost: true, laborAccount: '5101', waterAccount: '5102' });
+    const after = (await call('settings', { harvestAtCost: true, overheadMonthly: '10' })) as {
+      item: Record<string, unknown>;
+    };
+    expect(after.item).toMatchObject({ laborAccount: '5101', waterAccount: '5102' });
+  });
+
   it('carries the cycle cost into stock when the switch is on, once per expense', async () => {
     // A fresh cycle on its own land, so the cost of the first one is untouched.
     await call('lands', { nameAr: 'أرض الغربي', area: '8', areaUnit: 'فدان' });
@@ -468,6 +478,12 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('refuses the harvest before it moves anything when an account is missing', async () => {
+    // A box the screen was never given keeps its account, so the missing water
+    // account is emptied here on purpose - that is the state a company is in
+    // when its chart has no water account at all.
+    await query.run(
+      `UPDATE settings_all SET water_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
+    );
     await call('settings', { harvestAtCost: true, laborAccount: '5101' });
     const cycle = (await call('cycles', {
       landName: 'أرض الغربي',
