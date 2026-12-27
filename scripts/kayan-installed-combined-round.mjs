@@ -118,7 +118,14 @@ try {
     counterAccountId: account('3101'),
     description: 'Installed cash proof opening',
   });
-  await post(`/cash/vouchers/${opening.id}/post`);
+  const postedOpening = await post(`/cash/vouchers/${opening.id}/post`);
+  // The box has to hold the money before anything spends from it: reading the
+  // balance back is what tells a zero balance apart from a posting that only
+  // looked like it worked.
+  const balances = rows(await get('/cash/accounts/balances'));
+  const boxBalance = Number((balances.find((b) => (b.id ?? b.cashAccountId) === cash.id) ?? {}).balance ?? 0);
+  log('cash_fixture', { box: cash.code ?? cash.id, receipt: postedOpening.number ?? opening.number ?? '', balance: fixed(boxBalance) });
+  assert(boxBalance >= 1000, `the cash box holds ${fixed(boxBalance)} after a 1,000 receipt`);
   const customer = await party('customers', 'BUYER');
   const supplier = await party('suppliers', 'SUP');
   const raw = await newItem('RAW');

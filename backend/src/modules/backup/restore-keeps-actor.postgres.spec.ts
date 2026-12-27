@@ -27,8 +27,11 @@ const run = process.env.KAYAN_RESTORE_ACTOR_PG === '1';
   const adminPassword = 'Restore@2026';
 
   beforeAll(async () => {
-    if (!process.env.DATABASE_URL?.includes('kayan_restore')) {
-      throw new Error('point DATABASE_URL at the throwaway kayan_restore database');
+    // The same guard the other restore suites use: a throwaway database and a
+    // test run, whichever name the job gave it.
+    const database = new URL(process.env.DATABASE_URL ?? '').pathname.slice(1);
+    if (!['kayan_restore', 'erp_kayan_acceptance', 'erp_kayan'].includes(database) || process.env.NODE_ENV !== 'test') {
+      throw new Error(`refusing to restore into "${database}": this suite needs a throwaway test database`);
     }
     prisma = new PrismaService();
     await prisma.$connect();
