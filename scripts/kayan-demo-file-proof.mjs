@@ -120,13 +120,17 @@ async function main() {
   const byCode = new Map(chart.map((row) => [`${row.code}`, row]));
   const resolve = (value) => byId.get(`${value}`) ?? byCode.get(`${value}`) ?? null;
 
-  const settings = item(await farm('GET', '/settings')) ?? {};
-  const seedsValue = settings.seedsAccount ?? settings.seeds_account ?? settings.seeds;
-  const seeds = resolve(seedsValue);
-  const cashValue = settings.cashAccount ?? settings.cash_account ?? settings.cash;
-  const cash = resolve(cashValue);
-  record('seeds account', `${seeds?.code ?? seedsValue} ${seeds?.nameAr ?? ''} (${seeds?.type ?? 'not in the chart'})`);
-  record('farm cash account', `${cash?.code ?? cashValue} ${cash?.nameAr ?? ''}`);
+  // The farm's own settings screen lists the accounts it posts to, each with
+  // its code. Reading that list is what tells a restored farm whose seeds
+  // account is an expense account from one that still posts seeds to stock.
+  const posted = rows(await farm('GET', '/settings/accounts'));
+  const lineFor = (word) => posted.find((row) => `${row.account ?? ''}`.includes(word));
+  const seedsLine = lineFor('التقاوي') ?? lineFor('تقاوي');
+  const cashLine = lineFor('الدفع') ?? lineFor('النقدية');
+  const seeds = resolve(seedsLine?.code);
+  const cash = resolve(cashLine?.code);
+  record('seeds account', `${seedsLine?.code ?? 'none'} ${seeds?.nameAr ?? ''} (${seeds?.type ?? 'not in the chart'})`);
+  record('farm cash account', `${cashLine?.code ?? 'none'} ${cash?.nameAr ?? ''}`);
   assert.ok(seeds, 'the restored farm settings name a seeds account that is not in the chart');
   assert.equal(`${seeds.type}`, 'EXPENSE', 'the restored farm pays for seeds out of a non-expense account');
   assert.ok(cash, 'the restored farm settings name no cash account');
