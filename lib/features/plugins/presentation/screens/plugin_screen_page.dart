@@ -755,8 +755,29 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     return null;
   }
 
+  /// One field, with its label drawn once above it.
+  ///
+  /// Material's floating label is what this replaces. On a dense, filled field
+  /// the label floats up to the border and the outline is not cut for it, so a
+  /// field carrying a value read as a caption sitting on the line, while an
+  /// empty one read as a placeholder inside it - two different spacings for the
+  /// same field. Drawing the label ourselves makes an empty field, a filled one
+  /// and a focused one sit at exactly the same distance from their label.
   Widget _fieldWidget(PluginField field) {
     final label = field.required ? '${field.labelAr} *' : field.labelAr;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
+          child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ),
+        _fieldInput(field),
+      ],
+    );
+  }
+
+  Widget _fieldInput(PluginField field) {
     String? validate(String? value) {
       if (!field.required) return null;
       final filled =
@@ -802,7 +823,6 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         child: InputDecorator(
           isEmpty: chosenId == null,
           decoration: InputDecoration(
-            labelText: label,
             errorText: field.required && _submitted && chosenId == null
                 ? context.l10n.requiredField
                 : null,
@@ -832,7 +852,6 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         child: InputDecorator(
           isEmpty: chosenId == null,
           decoration: InputDecoration(
-            labelText: label,
             errorText: field.required && _submitted && chosenId == null
                 ? context.l10n.requiredField
                 : null,
@@ -905,7 +924,6 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
                 ? chosen
                 : null,
             decoration: InputDecoration(
-              labelText: label,
               helperText: loading
                   ? 'بنجيب الخيارات…'
                   : snapshot.hasError
@@ -938,7 +956,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
       return DropdownButtonFormField<String>(
         key: ValueKey('plugin-field-${field.key}'),
         initialValue: _values[field.key] as String?,
-        decoration: InputDecoration(labelText: label),
+        decoration: const InputDecoration(),
         items: [
           for (final option in field.options)
             DropdownMenuItem(value: option.value, child: Text(option.labelAr)),
@@ -956,7 +974,6 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         controller: _controllers[field.key],
         readOnly: true,
         decoration: InputDecoration(
-          labelText: label,
           hintText: 'YYYY-MM-DD',
           suffixIcon: const Icon(Icons.event_outlined, size: 18),
         ),
@@ -985,7 +1002,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     return TextFormField(
       key: ValueKey('plugin-field-${field.key}'),
       controller: _controllers[field.key],
-      decoration: InputDecoration(labelText: label),
+      decoration: const InputDecoration(),
       keyboardType: field.type == 'number' || field.type == 'money'
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
