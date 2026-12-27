@@ -238,6 +238,27 @@ module.exports = {
       return code;
     }
 
+    /**
+     * The account the farm pays from, and the box that holds it.
+     *
+     * The program's balance guard reads a box's own balance, not an account's.
+     * An account with no box bound to it is an account nothing guards, so a
+     * payment needs both: the account in the settings, and a box on that
+     * account.
+     */
+    async function payingAccountFor(core, settings, column, labelAr, fail) {
+      const code = accountFor(settings, column, labelAr, fail);
+      const box = core && typeof core.findCashBox === 'function' ? await core.findCashBox(code) : null;
+      if (!box) {
+        fail(
+          `حساب «${labelAr}» (${code}) مش مربوط بأي خزنة ولا بنك في البرنامج، ` +
+            'والبرنامج بيحرس رصيد الخزنة مش رصيد الحساب، فمفيش حاجة تمنع الصرف من غير رصيد. ' +
+            'الإصلاح: افتح «الخزائن» واعمل خزنة أو بنك على الحساب ده، وبعدها أعد التسجيل.',
+        );
+      }
+      return code;
+    }
+
     /** One balanced entry: what the farm spent, and where it came from. */
     async function postBalanced(core, { entryDate, description, debit, credit, amount }) {
       return core.postJournal({
@@ -1402,12 +1423,16 @@ function optionalNumber(value, labelAr, fail) {
               OTHER: ['other_expense_account', 'مصروفات أخرى'],
             }[kind];
             const expenseAccount = accountFor(overheadSettings, expenseColumn[0], expenseColumn[1], fail);
-            const paidFrom = accountFor(
-              overheadSettings,
-              settlement === 'ACCRUED' ? 'accrual_account' : 'cash_account',
-              settlement === 'ACCRUED' ? 'مصروفات مستحقة' : 'الدفع (النقدية أو البنك)',
-              fail,
-            );
+            const paidFrom =
+              settlement === 'ACCRUED'
+                ? accountFor(overheadSettings, 'accrual_account', 'مصروفات مستحقة', fail)
+                : await payingAccountFor(
+                    core,
+                    overheadSettings,
+                    'cash_account',
+                    'الدفع (النقدية أو البنك)',
+                    fail,
+                  );
             // One accrued entry per month and kind: a second one would double
             // the month's cost, so it is refused with the entry already there.
             if (settlement === 'ACCRUED') {

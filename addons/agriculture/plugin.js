@@ -267,6 +267,27 @@ const SQUARE_METRES_PER_FEDDAN = 4200.83;
 const LABOR_KIND_CHOICES = ['زراعة', 'عزيق', 'حصاد', 'أخرى'];
 const DEFAULT_LABOR_KINDS = LABOR_KIND_CHOICES;
 
+/**
+ * The account the farm pays from, and the box that holds it.
+ *
+ * The program's balance guard reads a box's own balance. An account with no box
+ * bound to it is an account nothing guards: the farm can pay out of it until it
+ * is deep in the red, and the books will say the money was there. So a payment
+ * needs both - the account in the settings, and a box on that account.
+ */
+async function payingAccountFor(core, settings, labelAr, fail) {
+  const code = accountFor(settings, 'cashAccount', labelAr, fail);
+  const box = core && typeof core.findCashBox === 'function' ? await core.findCashBox(code) : null;
+  if (!box) {
+    fail(
+      `حساب «${labelAr}» (${code}) مش مربوط بأي خزنة ولا بنك في البرنامج، ` +
+        'والبرنامج بيحرس رصيد الخزنة مش رصيد الحساب، فمفيش حاجة تمنع الصرف من غير رصيد. ' +
+        'الإصلاح: افتح «الخزائن» واعمل خزنة أو بنك على الحساب ده، وبعدها أعد التسجيل.',
+    );
+  }
+  return code;
+}
+
 function text(value) {
   return value === null || value === undefined ? '' : String(value).trim();
 }
@@ -729,7 +750,7 @@ module.exports = {
             const expenseSettings = (await db.rows(SETTINGS_SQL, [company]))[0] ?? null;
             const kindAccount = KIND_ACCOUNT[kind] ?? KIND_ACCOUNT.OTHER;
             const expenseAccount = accountFor(expenseSettings, kindAccount.key, kindAccount.labelAr, fail);
-            const paidFrom = accountFor(expenseSettings, 'cashAccount', 'الدفع (النقدية أو البنك)', fail);
+            const paidFrom = await payingAccountFor(core, expenseSettings, 'الدفع (النقدية أو البنك)', fail);
 
             const inserted = await db.rows(
               `INSERT INTO cycle_expenses (company_id, cycle_id, kind, labor_kind, description, amount, expense_date,
@@ -1002,7 +1023,7 @@ module.exports = {
                 : null;
             const harvestPaidFrom =
               harvestLabor > 0 || harvestEquipment > 0 || paid.labor.journal || paid.equipment.journal
-                ? accountFor(harvestSettings, 'cashAccount', 'الدفع (النقدية أو البنك)', fail)
+                ? await payingAccountFor(core, harvestSettings, 'الدفع (النقدية أو البنك)', fail)
                 : null;
             const postedPayments = [];
             const payFor = async (labelAr, account, journal, amountPaid, amountNow) => {
@@ -1849,7 +1870,7 @@ module.exports = {
             // the day the period starts. The per-cycle lines below are how that
             // same money is spread over the cycles, not a second payment.
             const rentAccount = accountFor(saved, 'otherAccount', 'مصروفات أخرى', fail);
-            const rentPaidFrom = accountFor(saved, 'cashAccount', 'الدفع (النقدية أو البنك)', fail);
+            const rentPaidFrom = await payingAccountFor(core, saved, 'الدفع (النقدية أو البنك)', fail);
             const cycles = await distributeRent(db, company, rent, saved ? saved.rentMethod : 'AREA_DAYS');
             let entry;
             try {

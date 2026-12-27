@@ -145,6 +145,16 @@ try {
     balance: fixed(boxBalance),
   });
   assert(boxBalance >= 1000, `the cash box holds ${fixed(boxBalance)} after topping it up from ${fixed(balanceBefore)}`);
+  // No box may be negative at any point in this round: a negative box means
+  // money was paid out of an account nothing was guarding, which is the whole
+  // reason the add-ons now require a box before they pay from one.
+  const allBoxes = rows(await get('/cash/accounts/balances'));
+  const negative = allBoxes.filter((b) => Number(b.balance ?? 0) < 0);
+  if (negative.length > 0) {
+    throw new Error(
+      `a cash box is negative: ${negative.map((b) => `${b.code ?? b.id} ${fixed(b.balance)}`).join(', ')}`,
+    );
+  }
   const customer = await party('customers', 'BUYER');
   const supplier = await party('suppliers', 'SUP');
   const raw = await newItem('RAW');

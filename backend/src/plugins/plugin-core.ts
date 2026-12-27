@@ -249,6 +249,15 @@ export interface PluginCoreApi {
    * this returns.
    */
   findAccount: (code: string) => Promise<PluginAccountLookup>;
+  /**
+   * The cash box or bank bound to an account code, or null when nothing is.
+   *
+   * A box is what the program's own balance guard reads. An account that no box
+   * is bound to is an account nothing stops from going negative, so an add-on
+   * that pays out of one is paying money the farm does not have and the books
+   * say it does.
+   */
+  findCashBox: (code: string) => Promise<{ id: string; code: string; nameAr: string } | null>;
   /** How much of this item the company holds right now. */
   itemAvailability: (itemId: string) => Promise<PluginItemAvailability>;
   /** A warehouse by its code or its Arabic name, within the signed-in person's branch. */
@@ -347,6 +356,22 @@ export class PluginCore {
           type: String(account.type),
           isPostable: Boolean(account.isPostable),
         };
+      },
+
+      findCashBox: async (code) => {
+        requireCapability('masterdata.read');
+        this.requireAccountRead(user);
+        const account = await this.prisma.account.findFirst({
+          where: { companyId: user.companyId, code: String(code ?? ''), deletedAt: null },
+          select: { id: true },
+        });
+        if (!account) return null;
+        const box = await this.prisma.cashAccount.findFirst({
+          where: { companyId: user.companyId, accountId: account.id, deletedAt: null },
+          select: { id: true, code: true, nameAr: true },
+          orderBy: { createdAt: 'asc' },
+        });
+        return box ? { id: box.id, code: box.code, nameAr: box.nameAr } : null;
       },
 
       findItem: async (itemId) => {

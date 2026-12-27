@@ -110,9 +110,13 @@ describe('the agriculture add-on on a real database', () => {
     lines: { accountRole?: string; accountCode?: string; debit?: string; credit?: string }[];
   }[];
   let refuseStock: boolean;
+  let refuseCashBox: boolean;
   let refuseJournal: boolean;
 
   const core = {
+    // The farm pays from a box: every case below starts with one bound to the
+    // account its settings name, exactly as a real company would.
+    findCashBox: async (code: string) => (refuseCashBox ? null : { id: 'box-1', code: `BOX-${code}`, nameAr: 'خزنة' }),
     findItem: async (id: string) => {
       const item = ITEMS[id];
       if (!item) throw new Error('الصنف المختار مش موجود في شركة الجلسة الحالية.');
@@ -250,6 +254,7 @@ describe('the agriculture add-on on a real database', () => {
     stockCalls = [];
     journalCalls = [];
     refuseStock = false;
+    refuseCashBox = false;
     refuseJournal = false;
   });
 
@@ -1116,6 +1121,51 @@ describe('the agriculture add-on on a real database', () => {
       [number],
     );
     expect(written[0].n).toBe(0);
+  });
+
+  it('refuses to pay out of an account no box is bound to, because nothing would guard its balance', async () => {
+    // The program's balance guard reads a box's own balance. An account with no
+    // box bound to it is an account the farm can pay out of until it is deep in
+    // the red - which is exactly what a proof company did, reaching -13,250.
+    await call('settings', {
+      harvestAtCost: false,
+      laborAccount: '5101',
+      waterAccount: '5102',
+      equipmentAccount: '5103',
+      seedsAccount: '5104',
+      otherAccount: '5105',
+      cashAccount: '01010101',
+      accrualAccount: '2101',
+    });
+    await call('lands', { nameAr: 'أرض بلا خزنة', area: '1', areaUnit: 'فدان' });
+    const cycle = (await call('cycles', {
+      landName: 'أرض بلا خزنة',
+      cropItemId: COTTON,
+      plantedOn: '2031-05-01',
+    })) as { item: { number: string } };
+
+    refuseCashBox = true;
+    const before = journalCalls.length;
+    await expect(
+      call('cycles/expenses', {
+        cycleNumber: cycle.item.number,
+        kind: 'LABOR',
+        laborKind: 'زراعة',
+        amount: '500',
+        expenseDate: '2029-06-01',
+      }),
+    ).rejects.toThrow(/مش مربوط بأي خزنة/);
+    // Nothing was written and nothing was posted.
+    expect(journalCalls).toHaveLength(before);
+    const written = await query.rows(
+      'SELECT count(*)::int AS n FROM cycle_expenses e JOIN cycles c ON c.id = e.cycle_id WHERE c.number = $1',
+      [cycle.item.number],
+    );
+    expect(written[0].n).toBe(0);
+    // The land and the cycle this case opened are removed: the seasons report
+    // reads every cycle a company has, and a leftover would change its answer.
+    await query.run('DELETE FROM cycles WHERE number = $1', [cycle.item.number]);
+    await query.run("DELETE FROM lands WHERE name_ar = 'أرض بلا خزنة'");
   });
 
   it('takes supplies out of the store at the store own cost, and puts back what comes back', async () => {

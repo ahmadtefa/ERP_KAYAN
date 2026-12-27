@@ -151,11 +151,15 @@ describe('the dairy farm add-on on a real database', () => {
   let invoiceCalls: InvoiceCall[];
   let shelf: Record<string, { qty: number; value: number }>;
   let refuseStock: boolean;
+  let refuseCashBox: boolean;
   let documentNumber: number;
   /** The company this case works in. */
   let company: string;
 
   const core = {
+    // The farm pays from a box: every case below starts with one bound to the
+    // account its settings name, exactly as a real company would.
+    findCashBox: async (code: string) => (refuseCashBox ? null : { id: 'box-1', code: `BOX-${code}`, nameAr: 'خزنة' }),
     findItem: async (id: string) => {
       const item = ITEMS[id];
       if (!item) throw new Error('الصنف المختار مش موجود في شركة الجلسة الحالية.');
@@ -299,6 +303,7 @@ describe('the dairy farm add-on on a real database', () => {
     invoiceCalls = [];
     shelf = {};
     refuseStock = false;
+    refuseCashBox = false;
     documentNumber = 0;
     company = freshCompany();
     // The accounts a farm posts through, as activation fills them from the
@@ -817,6 +822,38 @@ describe('the dairy farm add-on on a real database', () => {
     await expect(
       call('productions', { productItemId: CHEESE, productionDate: '2026-12-06', quantity: 10, milkL: 10000 }),
     ).rejects.toThrow(/رصيد/);
+  });
+
+  it('refuses to pay an expense out of an account no box is bound to', async () => {
+    // A box is what the program's balance guard reads. Paying from an account
+    // with no box bound to it is spending money nothing guards, so the add-on
+    // asks for the box before it posts anything.
+    await call('settings', {
+      inventoryAccount: '01010301',
+      cogsAccount: '05010101',
+      laborAccount: '05020101',
+      utilitiesAccount: '05020107',
+      feedAccount: '05020121',
+      healthAccount: '05020122',
+      maintenanceAccount: '05020111',
+      otherExpenseAccount: '05020114',
+      revenueAccount: '04010101',
+      productionAccount: '01010303',
+      cashAccount: '01010101',
+      accrualAccount: '2101',
+    });
+    refuseCashBox = true;
+    const before = journalCalls.length;
+    await expect(
+      call('overheads', {
+        kind: 'LABOR',
+        amount: '300',
+        periodFrom: '2027-02-01',
+        periodTo: '2027-02-28',
+        settlement: 'PAID',
+      }),
+    ).rejects.toThrow(/مش مربوط بأي خزنة/);
+    expect(journalCalls).toHaveLength(before);
   });
 
   it('moves the product to an outlet and sells it through a real sales invoice', async () => {
