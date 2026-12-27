@@ -320,12 +320,11 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
 
     return ModuleScaffold(
       title: title,
-      actions: [
-        ListExportActions(
-          list: _isCustomer ? 'customers' : 'suppliers',
-          filters: {if (_query.isNotEmpty) 'q': _query},
-        ),
-      ],
+      // The controls keep one order across the lists: search, sort, export,
+      // new, more. The export sat in the header's far corner here and beside
+      // the new button on the items list, so the same three controls landed in
+      // different places on two screens of the same program.
+      actions: const [],
       trailing: Wrap(
         spacing: 12,
         runSpacing: 8,
@@ -346,6 +345,10 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                     .applyFilters({if (typed.isNotEmpty) 'q': typed});
               });
             },
+          ),
+          ListExportActions(
+            list: _isCustomer ? 'customers' : 'suppliers',
+            filters: {if (_query.isNotEmpty) 'q': _query},
           ),
           if (_canCreate)
             FilledButton.icon(
