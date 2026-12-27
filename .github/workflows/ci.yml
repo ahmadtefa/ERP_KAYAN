@@ -41,6 +41,10 @@ on:
         description: 'Optional with upgrade_proof: the full sha of the older build'
         type: string
         default: ''
+      refresh_goldens:
+        description: 'Only re-render the screenshot baselines on this runner and upload them (no tests, no build, nothing published)'
+        type: boolean
+        default: false
       k6_workers:
         description: 'API worker processes during the load jobs: 1 (default), or auto = one per core minus one. Used to measure whether the single Node worker is the ceiling.'
         type: string
@@ -60,6 +64,7 @@ concurrency:
 
 jobs:
   backend:
+    if: ${{ ! inputs.refresh_goldens }}
     name: Backend (real Prisma and PostgreSQL smoke test)
     runs-on: ubuntu-latest
     services:
@@ -620,6 +625,7 @@ jobs:
           fi
 
   k6-smoke:
+    if: ${{ ! inputs.refresh_goldens }}
     name: Load, stress and spike scripts against the real API (small synthetic run)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -891,6 +897,7 @@ jobs:
           if-no-files-found: ignore
 
   regressions:
+    if: ${{ ! inputs.refresh_goldens }}
     name: Regression scenario (reported issues 1-9)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1107,6 +1114,7 @@ jobs:
           echo "::notice title=Regression scenario checks::${summary:-summary not captured}"
 
   backup-restore-17:
+    if: ${{ ! inputs.refresh_goldens }}
     name: Complete backup and restore on PostgreSQL 17
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1150,6 +1158,7 @@ jobs:
         run: python ../scripts/ci-diagnose.py npx ts-node --transpile-only scripts/verify-system-backup.ts --pgbin /usr/lib/postgresql/17/bin
 
   flutter:
+    if: ${{ ! inputs.refresh_goldens }}
     name: Flutter Web (analyze, test, build)
     runs-on: ubuntu-latest
     steps:
@@ -1256,6 +1265,7 @@ jobs:
           retention-days: 14
 
   desktop:
+    if: ${{ ! inputs.refresh_goldens }}
     name: Linux Desktop (analyze, test, build)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1304,6 +1314,7 @@ jobs:
   # synthetic: the signing seed is fixed test data written by
   # tool/make_goldens.mjs, no real key exists in CI, and nothing is published.
   android-key-generator:
+    if: ${{ ! inputs.refresh_goldens }}
     name: Android key generator (analyze, test against the Node generator)
     runs-on: ubuntu-latest
     steps:
@@ -1350,6 +1361,7 @@ jobs:
   # lives in ci.yml because a new standalone workflow file cannot be dispatched
   # from a branch until it exists on the default branch.
   windows-key-generator-build:
+    if: ${{ ! inputs.refresh_goldens }}
     name: Windows key generator build check (no signing)
     runs-on: windows-latest
     timeout-minutes: 30
@@ -2133,4 +2145,49 @@ jobs:
           name: kayan-installed-setup-proof-${{ inputs.proof_sha || github.sha }}
           path: build/native-proof/
           if-no-files-found: warn
+          retention-days: 7
+
+
+  # Re-renders every screenshot baseline on the same runner the test job uses and
+  # uploads the PNGs. A deliberate layout change - a sticky table header, a
+  # measured column width - changes the pixels, and the baselines have to be
+  # rendered where they are compared. It commits nothing and publishes nothing.
+  goldens:
+    name: Re-render the screenshot baselines
+    if: ${{ inputs.refresh_goldens }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev
+      - name: Set up Python for branded icons
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate platform icons from 1.png
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python scripts/generate_app_icons.py
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+      - name: Enable Linux desktop
+        run: flutter config --enable-linux-desktop
+      - name: Install Flutter dependencies
+        run: flutter pub get
+      - name: Re-render every screenshot baseline
+        run: flutter test test/screenshots --update-goldens --reporter expanded
+      - name: Upload the rendered baselines
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-${{ github.sha }}
+          path: test/screenshots/goldens/**/*.png
+          if-no-files-found: error
           retention-days: 7
