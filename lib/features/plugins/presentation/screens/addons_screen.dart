@@ -46,7 +46,9 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
     final companies = plugin['companies'];
     if (companies is! List) return false;
     for (final row in companies) {
-      if (row is Map && '${row['companyId']}' == companyId) return row['enabled'] == true;
+      if (row is Map && '${row['companyId']}' == companyId) {
+        return row['enabled'] == true;
+      }
     }
     return false;
   }
@@ -66,9 +68,12 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
   Future<void> _activate(List<Map<String, dynamic>> installed) async {
     final l10n = context.l10n;
     final key = _keyController.text.trim();
-    final plugin = _selected ?? (installed.isEmpty ? null : '${installed.first['id']}');
+    final plugin =
+        _selected ?? (installed.isEmpty ? null : '${installed.first['id']}');
     if (plugin == null) {
-      setState(() => _notice = _Notice(l10n.addonsNothingInstalled, isError: true));
+      setState(
+        () => _notice = _Notice(l10n.addonsNothingInstalled, isError: true),
+      );
       return;
     }
     if (key.isEmpty) {
@@ -76,7 +81,9 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
       return;
     }
     if (_companyId.isEmpty) {
-      setState(() => _notice = _Notice(l10n.addonsCompanyMissing, isError: true));
+      setState(
+        () => _notice = _Notice(l10n.addonsCompanyMissing, isError: true),
+      );
       return;
     }
     setState(() {
@@ -84,7 +91,9 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
       _notice = null;
     });
     try {
-      await ref.read(pluginsDataSourceProvider).activate(plugin, _companyId, key);
+      await ref
+          .read(pluginsDataSourceProvider)
+          .activate(plugin, _companyId, key);
       if (!mounted) return;
       // The menu and the shell read the screens provider: refreshing it here is
       // what makes the add-on's screens appear without a restart.
@@ -165,7 +174,8 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
     final l10n = context.l10n;
     await Clipboard.setData(ClipboardData(text: _companyId));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.addonsCopied)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l10n.addonsCopied)));
   }
 
   /// A reason carried by the address, from a screen that could not open.
@@ -213,7 +223,9 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
                 child: LinearProgressIndicator(),
               ),
             ],
-            error: (error, _) => [_MessageCard(text: _messageOf(error), isError: true)],
+            error: (error, _) => [
+              _MessageCard(text: _messageOf(error), isError: true),
+            ],
             data: (installed) {
               return <Widget>[
                 if ((refusedAsync.value ?? const []).isNotEmpty) ...[
@@ -243,13 +255,16 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
                   onSelect: (value) => setState(() => _selected = value),
                   onActivate: () => _activate(installed),
                 ),
-              if (_notice != null) ...[
-                const SizedBox(height: AppSpacing.lg),
-                _MessageCard(text: _notice!.text, isError: _notice!.isError),
-              ] else if (cameBack) ...[
-                const SizedBox(height: AppSpacing.lg),
-                _MessageCard(text: l10n.addonsScreenUnavailable, isError: true),
-              ],
+                if (_notice != null) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  _MessageCard(text: _notice!.text, isError: _notice!.isError),
+                ] else if (cameBack) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  _MessageCard(
+                    text: l10n.addonsScreenUnavailable,
+                    isError: true,
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xxl),
               ];
             },
@@ -389,12 +404,12 @@ class _CompanyCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: SelectableText(
-                    companyId.isEmpty ? (isArabic ? 'غير معروف' : 'Unknown') : companyId,
+                    companyId.isEmpty
+                        ? (isArabic ? 'غير معروف' : 'Unknown')
+                        : companyId,
                     textDirection: TextDirection.ltr,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontFamily: 'monospace',
-                      letterSpacing: 0.6,
-                    ),
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(fontFamily: 'monospace', letterSpacing: 0.6),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -448,16 +463,26 @@ class _InstalledCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10n.addonsInstalled, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              l10n.addonsInstalled,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: AppSpacing.sm),
             if (installed.isEmpty)
-              Text(l10n.addonsNothingInstalled, style: TextStyle(color: scheme.outline))
+              Text(
+                l10n.addonsNothingInstalled,
+                style: TextStyle(color: scheme.outline),
+              )
             else
               ...installed.map((plugin) {
                 final id = '${plugin['id']}';
                 final name = isArabic
-                    ? ('${plugin['nameAr'] ?? ''}'.isEmpty ? id : '${plugin['nameAr']}')
-                    : ('${plugin['nameEn'] ?? ''}'.isEmpty ? id : '${plugin['nameEn']}');
+                    ? ('${plugin['nameAr'] ?? ''}'.isEmpty
+                          ? id
+                          : '${plugin['nameAr']}')
+                    : ('${plugin['nameEn'] ?? ''}'.isEmpty
+                          ? id
+                          : '${plugin['nameEn']}');
                 final enabled = isEnabled(plugin, companyId);
                 final expiry = expiryOf(plugin, companyId);
                 return Padding(
@@ -466,7 +491,9 @@ class _InstalledCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        enabled ? Icons.check_circle_outline : Icons.lock_outline,
+                        enabled
+                            ? Icons.check_circle_outline
+                            : Icons.lock_outline,
                         color: enabled ? scheme.primary : scheme.outline,
                       ),
                       const SizedBox(width: AppSpacing.md),
@@ -482,11 +509,16 @@ class _InstalledCard extends StatelessWidget {
                             Text(
                               [
                                 '${l10n.addonsVersion}: ${plugin['version'] ?? '-'}',
-                                enabled ? l10n.addonsEnabled : l10n.addonsDisabled,
+                                enabled
+                                    ? l10n.addonsEnabled
+                                    : l10n.addonsDisabled,
                                 if (enabled && expiry != null)
                                   '${l10n.addonsExpires}: ${expiry.toIso8601String().split('T').first}',
                               ].join('  ·  '),
-                              style: TextStyle(color: scheme.outline, fontSize: 12),
+                              style: TextStyle(
+                                color: scheme.outline,
+                                fontSize: 12,
+                              ),
                             ),
                             // An add-on that came from a package with no vendor signature says so
                             // here, where the owner looks, not only in the program's log.
@@ -495,14 +527,21 @@ class _InstalledCard extends StatelessWidget {
                                 padding: const EdgeInsets.only(top: 2),
                                 child: Row(
                                   children: [
-                                    Icon(Icons.gpp_maybe, size: 16, color: scheme.error),
+                                    Icon(
+                                      Icons.gpp_maybe,
+                                      size: 16,
+                                      color: scheme.error,
+                                    ),
                                     const SizedBox(width: AppSpacing.xs),
                                     Expanded(
                                       child: Text(
                                         isArabic
                                             ? 'متثبتة من حزمة مش موقّعة من المورّد'
                                             : 'Installed from a package with no vendor signature',
-                                        style: TextStyle(color: scheme.error, fontSize: 12),
+                                        style: TextStyle(
+                                          color: scheme.error,
+                                          fontSize: 12,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -518,7 +557,10 @@ class _InstalledCard extends StatelessWidget {
                                   isArabic
                                       ? 'شاشات الإضافة في القائمة الجانبية تحت «$name»'
                                       : 'The add-on’s screens are in the sidebar under “$name”',
-                                  style: TextStyle(color: scheme.primary, fontSize: 12),
+                                  style: TextStyle(
+                                    color: scheme.primary,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
                           ],
@@ -563,14 +605,18 @@ class _ActivateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final value = selected ?? (installed.isEmpty ? null : '${installed.first['id']}');
+    final value =
+        selected ?? (installed.isEmpty ? null : '${installed.first['id']}');
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10n.addonsActivate, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              l10n.addonsActivate,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<String>(
               initialValue: value,
@@ -638,7 +684,10 @@ class _MessageCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(isError ? Icons.error_outline : Icons.check_circle_outline, color: color),
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              color: color,
+            ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: SelectableText(

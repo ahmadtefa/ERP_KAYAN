@@ -16,7 +16,8 @@ class PluginsDataSource {
     final rows = await _client.getList('/plugins/screens');
     return [
       for (final row in rows)
-        if ('${row['pluginId'] ?? ''}'.isNotEmpty && '${row['id'] ?? ''}'.isNotEmpty)
+        if ('${row['pluginId'] ?? ''}'.isNotEmpty &&
+            '${row['id'] ?? ''}'.isNotEmpty)
           PluginScreen.fromJson(row),
     ];
   }
@@ -27,6 +28,18 @@ class PluginsDataSource {
   }) => _client.getList(
     '/plugins/${screen.pluginId}/${screen.endpoint}',
     query: query,
+  );
+
+  /// One record of a detail screen, and the arrays beside it.
+  ///
+  /// The path carries the record's own value, put there by the row that opened
+  /// the screen - the order number, the animal's tag - so the person never
+  /// retypes a value they can already see.
+  Future<Map<String, dynamic>> fetchDetail(
+    PluginScreen screen,
+    Map<String, String> values,
+  ) => _client.getObject(
+    '/plugins/${screen.pluginId}/${screen.endpointFor(values)}',
   );
 
   /// The choices a `selectRoute` field offers, read from the add-on's own
@@ -50,14 +63,17 @@ class PluginsDataSource {
       final value = '${row[field.optionValue] ?? ''}';
       if (value.isEmpty) continue;
       final label = '${row[field.optionLabel] ?? row['name'] ?? value}';
-      options.add(PluginFieldOption(value: value, labelAr: label.isEmpty ? value : label));
+      options.add(
+        PluginFieldOption(value: value, labelAr: label.isEmpty ? value : label),
+      );
     }
     return options;
   }
 
   /// The add-ons installed on this program. Owner only; the server refuses
   /// everyone else with the words the screen shows.
-  Future<List<Map<String, dynamic>>> fetchInstalled() => _client.getList('/plugins');
+  Future<List<Map<String, dynamic>>> fetchInstalled() =>
+      _client.getList('/plugins');
 
   /// Reads a package without installing it, so the administrator sees what it
   /// is and whether it fits this version before anything is written.
@@ -72,10 +88,13 @@ class PluginsDataSource {
   Future<Map<String, dynamic>> install(
     String packageBase64, {
     bool confirmedUnsigned = false,
-  }) => _client.post('/plugins/install', body: {
-    'packageBase64': packageBase64,
-    if (confirmedUnsigned) 'confirmedUnsigned': true,
-  });
+  }) => _client.post(
+    '/plugins/install',
+    body: {
+      'packageBase64': packageBase64,
+      if (confirmedUnsigned) 'confirmedUnsigned': true,
+    },
+  );
 
   /// The packages the add-on inbox refused, with the reason and whether the owner may accept
   /// one (a missing vendor signature can be accepted; a wrong one never).
@@ -98,7 +117,8 @@ class PluginsDataSource {
   /// The program does this itself when it starts; asking again as this screen
   /// opens means an add-on installed while the program was running appears
   /// without closing and reopening it.
-  Future<Map<String, dynamic>> reconcile() => _client.post('/plugins/reconcile');
+  Future<Map<String, dynamic>> reconcile() =>
+      _client.post('/plugins/reconcile');
 
   Future<Map<String, dynamic>> activate(
     String pluginId,
@@ -118,8 +138,10 @@ class PluginsDataSource {
   /// Removes the add-on from the program. [dropData] also drops the schema that
   /// holds its own data; without it the data stays and comes back if the same
   /// add-on is installed again.
-  Future<Map<String, dynamic>> remove(String pluginId, {bool dropData = false}) =>
-      _client.delete('/plugins/$pluginId?dropData=$dropData');
+  Future<Map<String, dynamic>> remove(
+    String pluginId, {
+    bool dropData = false,
+  }) => _client.delete('/plugins/$pluginId?dropData=$dropData');
 
   Future<Map<String, dynamic>> submit(
     PluginScreen screen,

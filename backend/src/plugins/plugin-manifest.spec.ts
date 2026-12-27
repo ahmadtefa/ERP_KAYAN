@@ -249,6 +249,102 @@ describe('plugin manifest', () => {
     expect(error.code).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
   });
 
+  it('accepts a detail screen that shows one record and the tables beside it', () => {
+    const manifest = parseManifest({
+      ...base,
+      screens: [
+        { id: 'orders', titleAr: 'الأوامر', type: 'list', endpoint: 'orders' },
+        {
+          id: 'order-detail',
+          titleAr: 'تفاصيل الأمر',
+          type: 'detail',
+          endpoint: 'orders/{orderId}',
+          fields: [{ key: 'number', labelAr: 'رقم الأمر', type: 'text' }],
+          sections: [
+            {
+              key: 'parts',
+              titleAr: 'القطع',
+              columns: [{ key: 'itemName', labelAr: 'الصنف', type: 'text' }],
+            },
+          ],
+        },
+      ],
+    });
+    const detail = manifest.screens.find((screen) => screen.id === 'order-detail');
+    expect(detail?.type).toBe('detail');
+    expect(detail?.endpoint).toBe('orders/{orderId}');
+    expect(detail?.sections?.[0].key).toBe('parts');
+  });
+
+  it('opens a detail screen from a row, filling the placeholder its path carries', () => {
+    const manifest = parseManifest({
+      ...base,
+      screens: [
+        {
+          id: 'orders',
+          titleAr: 'الأوامر',
+          type: 'list',
+          endpoint: 'orders',
+          columns: [{ key: 'id', labelAr: 'المعرّف', type: 'text' }],
+          rowActions: [{ screen: 'order-detail', field: 'orderId', from: 'id' }],
+        },
+        {
+          id: 'order-detail',
+          titleAr: 'تفاصيل الأمر',
+          type: 'detail',
+          endpoint: 'orders/{orderId}',
+          fields: [{ key: 'number', labelAr: 'رقم الأمر', type: 'text' }],
+        },
+      ],
+    });
+    expect(manifest.screens[0].rowActions?.[0].screen).toBe('order-detail');
+  });
+
+  it('refuses a row action that fills a name the detail path does not carry', () => {
+    const error = refuse({
+      screens: [
+        {
+          id: 'orders',
+          titleAr: 'الأوامر',
+          type: 'list',
+          endpoint: 'orders',
+          columns: [{ key: 'id', labelAr: 'المعرّف', type: 'text' }],
+          rowActions: [{ screen: 'order-detail', field: 'orderNumber', from: 'id' }],
+        },
+        {
+          id: 'order-detail',
+          titleAr: 'تفاصيل الأمر',
+          type: 'detail',
+          endpoint: 'orders/{orderId}',
+          fields: [{ key: 'number', labelAr: 'رقم الأمر', type: 'text' }],
+        },
+      ],
+    });
+    expect(error.code).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
+    expect(error.message).toContain('orderNumber');
+  });
+
+  it('refuses a detail screen with no fields, and sections on any other kind', () => {
+    expect(
+      refuse({
+        screens: [{ id: 'order-detail', titleAr: 'تفاصيل', type: 'detail', endpoint: 'orders/{id}' }],
+      }).code,
+    ).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
+    expect(
+      refuse({
+        screens: [
+          {
+            id: 'boms',
+            titleAr: 'قوايم',
+            type: 'list',
+            endpoint: 'boms',
+            sections: [{ key: 'lines', titleAr: 'سطور' }],
+          },
+        ],
+      }).code,
+    ).toBe('PLUGIN_MANIFEST_BAD_SCREEN');
+  });
+
   it('refuses a screen endpoint that tries to leave the add-on', () => {
     const error = refuse({
       screens: [{ id: 'boms', titleAr: 'أ', type: 'list', endpoint: '../core' }],

@@ -232,7 +232,10 @@ describe('the maintenance add-on on a real database', () => {
       if (!screen.permission) continue;
       expect(declared.has(screen.permission)).toBe(true);
       const method = screen.type === 'form' ? 'POST' : 'GET';
-      expect(addon.routes.some((entry) => entry.path === screen.endpoint && entry.method === method)).toBe(true);
+      // A detail screen's path carries the record's own value in braces; the
+      // route it calls names that same place with a colon.
+      const path = screen.endpoint.replace(/\{[^}]+\}/g, ':id');
+      expect(addon.routes.some((entry) => entry.path === path && entry.method === method)).toBe(true);
     }
     expect(addon.manifest.screens.map((screen) => screen.id)).toContain('report-orders');
   });

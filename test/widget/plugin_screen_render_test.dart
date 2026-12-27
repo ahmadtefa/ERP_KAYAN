@@ -82,6 +82,16 @@ class _FakePlugins implements PluginsDataSource {
   @override
   Future<Json> remove(String pluginId, {bool dropData = false}) async => const {};
 
+  /// What a detail screen's route answers, and which path was asked for.
+  Json detail = const {};
+  String? askedDetail;
+
+  @override
+  Future<Json> fetchDetail(PluginScreen screen, Map<String, String> values) async {
+    askedDetail = '/plugins/${screen.pluginId}/${screen.endpointFor(values)}';
+    return detail;
+  }
+
   @override
   Future<Json> submit(PluginScreen screen, Map<String, dynamic> body) async {
     submittedEndpoint = '/plugins/${screen.pluginId}/${screen.endpoint}';
@@ -176,7 +186,61 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+const _detailScreen = PluginScreen(
+  pluginId: 'maintenance',
+  pluginNameAr: 'الصيانة',
+  id: 'order-detail',
+  titleAr: 'تفاصيل أمر الصيانة',
+  type: PluginScreenType.detail,
+  endpoint: 'orders/{id}',
+  fields: [
+    PluginField(key: 'number', labelAr: 'رقم الأمر'),
+    PluginField(key: 'status', labelAr: 'الحالة', type: 'status'),
+    PluginField(key: 'invoiceTotal', labelAr: 'الفاتورة', type: 'money'),
+  ],
+  sections: [
+    PluginDetailSection(
+      key: 'parts',
+      titleAr: 'القطع المستخدمة',
+      columns: [
+        PluginColumn(key: 'itemName', labelAr: 'الصنف'),
+        PluginColumn(key: 'quantity', labelAr: 'الكمية', type: 'number'),
+      ],
+    ),
+  ],
+);
+
 void main() {
+  testWidgets('a detail screen draws one record, its values and its tables', (tester) async {
+    final plugins = _FakePlugins()
+      ..detail = {
+        'item': {
+          'number': 'MO-12',
+          'status': 'DELIVERED',
+          'invoiceTotal': '1250.5',
+        },
+        'parts': [
+          {'itemName': 'Compressor', 'quantity': 2},
+        ],
+      };
+    await _pump(
+      tester,
+      screen: _detailScreen,
+      plugins: plugins,
+      screens: const [_detailScreen],
+      // The row that opened the screen carried the order's own number.
+      initial: const {'id': 'MO-12'},
+    );
+
+    // The path the route was asked for names that record, not a generic list.
+    expect(plugins.askedDetail, '/plugins/maintenance/orders/MO-12');
+    expect(find.text('MO-12'), findsOneWidget);
+    expect(find.text('القطع المستخدمة'), findsOneWidget);
+    expect(find.text('Compressor'), findsOneWidget);
+    // Money is formatted the program's way, never parsed.
+    expect(find.text(formatAmount('1250.5')), findsOneWidget);
+  });
+
   testWidgets('a list screen draws the add-on columns, its title and its name', (tester) async {
     await _pump(
       tester,

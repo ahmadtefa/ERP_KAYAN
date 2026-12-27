@@ -29,16 +29,32 @@ final pluginRowsProvider =
       return ref.watch(pluginsDataSourceProvider).fetchRows(screen);
     });
 
+/// One record of a detail screen, and the tables the add-on returns beside it.
+///
+/// Keyed by the screen and the values the row carried into its path, so two
+/// orders opened one after the other are two answers, not one stale one.
+final pluginDetailProvider =
+    FutureProvider.family<
+      Map<String, dynamic>,
+      ({PluginScreen screen, Map<String, String> values})
+    >((ref, request) {
+      ref.watch(pluginRowsRevisionProvider);
+      return ref
+          .watch(pluginsDataSourceProvider)
+          .fetchDetail(request.screen, request.values);
+    });
+
 /// The packages the add-on inbox refused, with the reason and whether the owner may accept one.
 ///
 /// A package built before signing existed carries no vendor signature; the program refuses it
 /// until the owner says, on this screen, that the file came from him.
-final pluginRefusedInboxProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
-      final user = ref.watch(currentUserProvider);
-      if (user == null) return const [];
-      return ref.watch(pluginsDataSourceProvider).refusedInbox();
-    });
+final pluginRefusedInboxProvider = FutureProvider<List<Map<String, dynamic>>>((
+  ref,
+) async {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return const [];
+  return ref.watch(pluginsDataSourceProvider).refusedInbox();
+});
 
 /// The add-ons installed on this program, for the administration screen.
 final pluginAdminListProvider = FutureProvider<List<Map<String, dynamic>>>((
@@ -69,8 +85,9 @@ class PluginRowsRevision extends Notifier<int> {
   void bump() => state = state + 1;
 }
 
-final pluginRowsRevisionProvider =
-    NotifierProvider<PluginRowsRevision, int>(PluginRowsRevision.new);
+final pluginRowsRevisionProvider = NotifierProvider<PluginRowsRevision, int>(
+  PluginRowsRevision.new,
+);
 
 /// Re-reads the add-on screens after the administrator installs, enables or
 /// removes one. Called from the add-ons screen.

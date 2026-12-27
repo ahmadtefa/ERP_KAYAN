@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../shared/utils/today.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -112,10 +113,29 @@ class PluginScreenPage extends ConsumerWidget {
             .where((s) => s.pluginId == pluginId)
             .toList(growable: false);
         final screen = siblings.where((s) => s.id == screenId).firstOrNull;
-        if (screen == null) return _MissingScreen(pluginId: pluginId, navigationKey: navigationKey);
-        return screen.type == PluginScreenType.form
-            ? _PluginFormScreen(screen: screen, navigationKey: navigationKey, initial: initial)
-            : _PluginListScreen(screen: screen, siblings: siblings, navigationKey: navigationKey);
+        if (screen == null) {
+          return _MissingScreen(
+            pluginId: pluginId,
+            navigationKey: navigationKey,
+          );
+        }
+        return switch (screen.type) {
+          PluginScreenType.form => _PluginFormScreen(
+            screen: screen,
+            navigationKey: navigationKey,
+            initial: initial,
+          ),
+          PluginScreenType.detail => _PluginDetailScreen(
+            screen: screen,
+            navigationKey: navigationKey,
+            initial: initial,
+          ),
+          PluginScreenType.list => _PluginListScreen(
+            screen: screen,
+            siblings: siblings,
+            navigationKey: navigationKey,
+          ),
+        };
       },
     );
   }
@@ -153,7 +173,11 @@ class _MissingScreen extends ConsumerWidget {
 
 /// A list screen: the columns the add-on declared, drawn with the core table.
 class _PluginListScreen extends ConsumerWidget {
-  const _PluginListScreen({required this.screen, required this.siblings, this.navigationKey});
+  const _PluginListScreen({
+    required this.screen,
+    required this.siblings,
+    this.navigationKey,
+  });
 
   final PluginScreen screen;
 
@@ -169,7 +193,9 @@ class _PluginListScreen extends ConsumerWidget {
     // rather than offering a form the server will refuse. The owner keeps
     // every action: the server lets the owner through the same way.
     bool can(String? permission) =>
-        permission == null || (user?.isSuperAdmin ?? false) || (user?.can(permission) ?? false);
+        permission == null ||
+        (user?.isSuperAdmin ?? false) ||
+        (user?.can(permission) ?? false);
     return ModuleScaffold(
       key: navigationKey,
       title: screen.titleAr,
@@ -189,7 +215,9 @@ class _PluginListScreen extends ConsumerWidget {
         data: (data) => RecordsTable(
           columns: _columnsFor(screen, data),
           rows: data,
-          actions: screen.rowActions.isEmpty ? null : (row) => _rowActions(context, row, can),
+          actions: screen.rowActions.isEmpty
+              ? null
+              : (row) => _rowActions(context, row, can),
         ),
       ),
     );
@@ -201,7 +229,10 @@ class _PluginListScreen extends ConsumerWidget {
   /// the orders screen, not a menu entry of its own. An add-on that declares
   /// no actions keeps one commands menu instead, so a package written before
   /// this existed still reaches its forms.
-  List<Widget> _actionButtons(BuildContext context, bool Function(String?) can) {
+  List<Widget> _actionButtons(
+    BuildContext context,
+    bool Function(String?) can,
+  ) {
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final byId = {for (final sibling in siblings) sibling.id: sibling};
     final buttons = <Widget>[];
@@ -223,7 +254,8 @@ class _PluginListScreen extends ConsumerWidget {
     if (screen.actions.isEmpty && screen.rowActions.isEmpty) {
       final forms = [
         for (final sibling in siblings)
-          if (sibling.type == PluginScreenType.form && can(sibling.permission)) sibling,
+          if (sibling.type == PluginScreenType.form && can(sibling.permission))
+            sibling,
       ];
       if (forms.isNotEmpty) {
         buttons.add(
@@ -251,7 +283,11 @@ class _PluginListScreen extends ConsumerWidget {
 
   /// One menu per row: the actions that belong to that record, with its own
   /// value carried into the form.
-  List<Widget> _rowActions(BuildContext context, Json row, bool Function(String?) can) {
+  List<Widget> _rowActions(
+    BuildContext context,
+    Json row,
+    bool Function(String?) can,
+  ) {
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final byId = {for (final sibling in siblings) sibling.id: sibling};
     final entries = <PopupMenuEntry<String>>[];
@@ -268,7 +304,9 @@ class _PluginListScreen extends ConsumerWidget {
     if (entries.isEmpty) return const [];
     return [
       PopupMenuButton<String>(
-        key: ValueKey('plugin-row-actions-${row[actionKeyOf(screen)] ?? entries.length}'),
+        key: ValueKey(
+          'plugin-row-actions-${row[actionKeyOf(screen)] ?? entries.length}',
+        ),
         tooltip: arabic ? 'إجراءات' : 'Actions',
         icon: const Icon(Icons.more_horiz, size: 18),
         onSelected: (route) => context.go(route),
@@ -291,7 +329,8 @@ class _PluginListScreen extends ConsumerWidget {
         for (final column in screen.columns)
           ColumnSpec(
             column.labelAr,
-            value: (row) => _cellValue(row[column.key], column.type, column.labels),
+            value: (row) =>
+                _cellValue(row[column.key], column.type, column.labels),
             numeric: column.type == 'money' || column.type == 'number',
           ),
       ];
@@ -304,9 +343,167 @@ class _PluginListScreen extends ConsumerWidget {
   }
 }
 
+/// A detail screen: one record, its own values, and the tables beside it.
+///
+/// A workshop order is more than its row in the list: the parts it consumed,
+/// the service lines it charged for, the movements it caused. The add-on's route
+/// returns them together, and this screen draws the record's values as a list of
+/// labels and then each block as its own table - the same table the lists use,
+/// so nothing about it looks like a different program.
+class _PluginDetailScreen extends ConsumerWidget {
+  const _PluginDetailScreen({
+    required this.screen,
+    this.navigationKey,
+    this.initial = const {},
+  });
+
+  final PluginScreen screen;
+  final Key? navigationKey;
+
+  /// The values the row carried into the path, e.g. the order's id.
+  final Map<String, String> initial;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final detail = ref.watch(
+      pluginDetailProvider((screen: screen, values: initial)),
+    );
+    return ModuleScaffold(
+      key: navigationKey,
+      title: screen.titleAr,
+      eyebrow: screen.pluginNameAr,
+      actions: [
+        IconButton(
+          tooltip: context.l10n.refresh,
+          onPressed: () => ref.invalidate(
+            pluginDetailProvider((screen: screen, values: initial)),
+          ),
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+      body: AsyncStateView<Json>(
+        value: detail,
+        onRetry: () => ref.invalidate(
+          pluginDetailProvider((screen: screen, values: initial)),
+        ),
+        data: (body) {
+          // The record itself, when the add-on wraps it in `item`; otherwise the
+          // answer is the record.
+          final record = body['item'] is Map
+              ? Json.from(body['item'] as Map)
+              : body;
+          return ListView(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            children: [
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final field in screen.fields)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 200,
+                                child: Text(
+                                  field.labelAr,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  _cellValue(record[field.key], field.type) ??
+                                      '—',
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              for (final section in screen.sections) ...[
+                const SizedBox(height: AppSpacing.lg),
+                Text(section.titleAr, style: theme.textTheme.titleSmall),
+                const SizedBox(height: AppSpacing.sm),
+                Builder(
+                  builder: (context) {
+                    final rows = _sectionRows(body[section.key]);
+                    if (rows.isEmpty) {
+                      return Text(
+                        '—',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      );
+                    }
+                    return SizedBox(
+                      height: 320,
+                      child: RecordsTable(
+                        rows: rows,
+                        columns: section.columns.isEmpty
+                            ? [
+                                for (final key in rows.first.keys)
+                                  ColumnSpec(
+                                    key,
+                                    value: (row) =>
+                                        _cellValue(row[key], 'text'),
+                                  ),
+                              ]
+                            : [
+                                for (final column in section.columns)
+                                  ColumnSpec(
+                                    column.labelAr,
+                                    value: (row) => _cellValue(
+                                      row[column.key],
+                                      column.type,
+                                      column.labels,
+                                    ),
+                                    numeric:
+                                        column.type == 'money' ||
+                                        column.type == 'number',
+                                  ),
+                              ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// The rows of one block: an array of records, or nothing when the add-on's
+  /// answer carries no such key.
+  List<Json> _sectionRows(Object? raw) => raw is List
+      ? [
+          for (final row in raw)
+            if (row is Map) Json.from(row),
+        ]
+      : const [];
+}
+
 /// A form screen: the fields the add-on declared, sent to its endpoint.
 class _PluginFormScreen extends ConsumerStatefulWidget {
-  const _PluginFormScreen({required this.screen, this.navigationKey, this.initial = const {}});
+  const _PluginFormScreen({
+    required this.screen,
+    this.navigationKey,
+    this.initial = const {},
+  });
 
   final PluginScreen screen;
   final Key? navigationKey;
@@ -323,11 +520,13 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   final _controllers = <String, TextEditingController>{};
   final _values = <String, Object?>{};
   final _itemLabels = <String, String>{};
+
   /// The choices a `selectRoute` field is still reading from its add-on, and
   /// the answer once it arrives. Kept per field so a form with two route
   /// selects does not ask twice for the same list.
   final _routeOptions = <String, Future<List<PluginFieldOption>>>{};
   bool _saving = false;
+
   /// Only true after the first save attempt, so a required picker does not
   /// turn red before the person has had a chance to fill it.
   bool _submitted = false;
@@ -336,7 +535,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   void initState() {
     super.initState();
     for (final field in widget.screen.fields) {
-      if (field.type == 'checkbox' || field.type == 'select' || field.type == 'selectRoute') {
+      if (field.type == 'checkbox' ||
+          field.type == 'select' ||
+          field.type == 'selectRoute') {
         _values[field.key] = field.type == 'checkbox' ? false : null;
       } else {
         // A date field records when something happened, so a new form opens on
@@ -367,7 +568,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         case 'select':
           // Only a value the add-on declared may seed a dropdown: anything
           // else would be a choice the form cannot draw.
-          if (field.options.any((option) => option.value == seed)) _values[field.key] = seed;
+          if (field.options.any((option) => option.value == seed)) {
+            _values[field.key] = seed;
+          }
         case 'selectRoute':
           // The stored value is kept even before its list has arrived: a form
           // saved without touching this field must not lose it.
@@ -425,7 +628,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     final savedText = context.l10n.saved;
     final failure = await () async {
       try {
-        await ref.read(pluginsDataSourceProvider).submit(widget.screen, _body());
+        await ref
+            .read(pluginsDataSourceProvider)
+            .submit(widget.screen, _body());
         return null;
       } on Object catch (error) {
         return error;
@@ -434,7 +639,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (failure != null) {
-      messenger.showSnackBar(SnackBar(content: Text(presentErrorText(context, failure))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(presentErrorText(context, failure))),
+      );
       return;
     }
     for (final controller in _controllers.values) {
@@ -442,7 +649,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     }
     for (final field in widget.screen.fields) {
       if (field.type == 'checkbox') _values[field.key] = false;
-      if (field.type == 'select' || field.type == 'selectRoute') _values[field.key] = null;
+      if (field.type == 'select' || field.type == 'selectRoute') {
+        _values[field.key] = null;
+      }
     }
     messenger.showSnackBar(SnackBar(content: Text(savedText)));
     // A sibling list screen of the same add-on shows the new row without a
@@ -509,7 +718,8 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   /// send the person to the screen that fills it.
   PluginScreen? _screenForRoute(String? route) {
     if (route == null || route.isEmpty) return null;
-    for (final screen in ref.read(pluginScreensProvider).value ?? const <PluginScreen>[]) {
+    for (final screen
+        in ref.read(pluginScreensProvider).value ?? const <PluginScreen>[]) {
       if (screen.pluginId != widget.screen.pluginId) continue;
       if (screen.type != PluginScreenType.list) continue;
       if (screen.endpoint == route) return screen;
@@ -521,15 +731,17 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     final label = field.required ? '${field.labelAr} *' : field.labelAr;
     String? validate(String? value) {
       if (!field.required) return null;
-      final filled = field.type == 'checkbox' ||
-          field.type == 'select' ||
-          field.type == 'selectRoute' ||
-          field.type == 'item' ||
-          field.type == 'customer'
+      final filled =
+          field.type == 'checkbox' ||
+              field.type == 'select' ||
+              field.type == 'selectRoute' ||
+              field.type == 'item' ||
+              field.type == 'customer'
           ? _values[field.key] != null && _values[field.key] != false
           : (value ?? '').trim().isNotEmpty;
       return filled ? null : context.l10n.requiredField;
     }
+
     if (field.type == 'checkbox') {
       return CheckboxListTile(
         key: ValueKey('plugin-field-${field.key}'),
@@ -537,7 +749,8 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         controlAffinity: ListTileControlAffinity.leading,
         title: Text(field.labelAr),
         value: _values[field.key] == true,
-        onChanged: (checked) => setState(() => _values[field.key] = checked ?? false),
+        onChanged: (checked) =>
+            setState(() => _values[field.key] = checked ?? false),
       );
     }
     if (field.type == 'item') {
@@ -567,9 +780,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
                 : null,
             suffixIcon: const Icon(Icons.inventory_2_outlined),
           ),
-          child: Text(
-            _itemLabels[field.key] ?? chosenId ?? '',
-          ),
+          child: Text(_itemLabels[field.key] ?? chosenId ?? ''),
         ),
       );
     }
@@ -578,7 +789,10 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
       return InkWell(
         key: ValueKey('plugin-field-${field.key}'),
         onTap: () async {
-          final customer = await showCustomerPicker(context, title: field.labelAr);
+          final customer = await showCustomerPicker(
+            context,
+            title: field.labelAr,
+          );
           if (customer == null || !mounted) return;
           setState(() {
             _values[field.key] = '${customer['id']}';
@@ -596,9 +810,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
                 : null,
             suffixIcon: const Icon(Icons.people_outline),
           ),
-          child: Text(
-            _itemLabels[field.key] ?? chosenId ?? '',
-          ),
+          child: Text(_itemLabels[field.key] ?? chosenId ?? ''),
         ),
       );
     }
@@ -612,13 +824,19 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
           // A required choice from a list that is empty cannot be typed around:
           // the add-on would refuse the name anyway, and a person staring at an
           // empty dropdown needs to be told what to do first, with the way there.
-          if (!loading && options.isEmpty && !snapshot.hasError && field.required) {
+          if (!loading &&
+              options.isEmpty &&
+              !snapshot.hasError &&
+              field.required) {
             final target = _screenForRoute(field.route);
             return Container(
               key: ValueKey('plugin-field-${field.key}-empty'),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                border: Border.all(color: Theme.of(context).colorScheme.error.withValues(alpha: 0.5)),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.error
+                      .withValues(alpha: 0.5),
+                ),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Column(
@@ -634,7 +852,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton.icon(
                         key: ValueKey('plugin-field-${field.key}-go'),
-                        onPressed: () => context.go('/addons/${widget.screen.pluginId}/${target.id}'),
+                        onPressed: () => context.go(
+                          '/addons/${widget.screen.pluginId}/${target.id}',
+                        ),
                         icon: const Icon(Icons.open_in_new, size: 16),
                         label: Text('افتح «${target.titleAr}»'),
                       ),
@@ -647,12 +867,15 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
           // dropping it would silently rewrite the row on the next save.
           final items = [
             ...options,
-            if (chosen != null && !options.any((option) => option.value == chosen))
+            if (chosen != null &&
+                !options.any((option) => option.value == chosen))
               PluginFieldOption(value: chosen, labelAr: chosen),
           ];
           return DropdownButtonFormField<String>(
             key: ValueKey('plugin-field-${field.key}'),
-            initialValue: items.any((option) => option.value == chosen) ? chosen : null,
+            initialValue: items.any((option) => option.value == chosen)
+                ? chosen
+                : null,
             decoration: InputDecoration(
               labelText: label,
               helperText: loading
@@ -670,7 +893,10 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
             ),
             items: [
               for (final option in items)
-                DropdownMenuItem(value: option.value, child: Text(option.labelAr)),
+                DropdownMenuItem(
+                  value: option.value,
+                  child: Text(option.labelAr),
+                ),
             ],
             validator: validate,
             onChanged: loading || snapshot.hasError
@@ -708,7 +934,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
         ),
         validator: validate,
         onTap: () async {
-          final current = DateTime.tryParse(_controllers[field.key]!.text.trim());
+          final current = DateTime.tryParse(
+            _controllers[field.key]!.text.trim(),
+          );
           final now = DateTime.now();
           final picked = await showDatePicker(
             context: context,
@@ -740,7 +968,11 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
 
 /// One cell, formatted by the column type the add-on declared. Money arrives
 /// as a string from the server and is only ever formatted, never parsed.
-String? _cellValue(Object? raw, String type, [Map<String, String> labels = const {}]) {
+String? _cellValue(
+  Object? raw,
+  String type, [
+  Map<String, String> labels = const {},
+]) {
   final value = asString(raw);
   if (value == null) return null;
   if (labels.containsKey(value)) return labels[value];
@@ -752,7 +984,9 @@ String? _cellValue(Object? raw, String type, [Map<String, String> labels = const
       // while a real fraction keeps its digits.
       if (!value.contains('.')) return value;
       final trimmed = value.replaceFirst(RegExp(r'0+$'), '');
-      return trimmed.endsWith('.') ? trimmed.substring(0, trimmed.length - 1) : trimmed;
+      return trimmed.endsWith('.')
+          ? trimmed.substring(0, trimmed.length - 1)
+          : trimmed;
     case 'date':
       // The server sends ISO-8601; the date part is what a list shows.
       return value.length >= 10 ? value.substring(0, 10) : value;

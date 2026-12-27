@@ -57,6 +57,40 @@ void main() {
     expect(screen.fields[2].required, isFalse);
   });
 
+  test('reads a detail screen, its sections, and the path its row fills', () {
+    final screen = PluginScreen.fromJson(const {
+      'pluginId': 'maintenance',
+      'pluginNameAr': 'الصيانة',
+      'id': 'order-detail',
+      'titleAr': 'تفاصيل أمر الصيانة',
+      'type': 'detail',
+      'endpoint': 'orders/{id}',
+      'fields': [
+        {'key': 'number', 'labelAr': 'رقم الأمر'},
+        {'key': 'status', 'labelAr': 'الحالة', 'type': 'status'},
+      ],
+      'sections': [
+        {
+          'key': 'parts',
+          'titleAr': 'القطع المستخدمة',
+          'columns': [
+            {'key': 'itemName', 'labelAr': 'الصنف'},
+            {'key': 'quantity', 'labelAr': 'الكمية', 'type': 'number'},
+          ],
+        },
+      ],
+    });
+
+    expect(screen.type, PluginScreenType.detail);
+    expect(screen.sections.single.titleAr, 'القطع المستخدمة');
+    expect(screen.sections.single.columns.last.type, 'number');
+    // The row's own value is written into the path, not typed by the person.
+    expect(screen.endpointFor({'id': 'MO-12'}), 'orders/MO-12');
+    // A placeholder the row did not fill stays as it is, so the server's own
+    // refusal names the value that is missing.
+    expect(screen.endpointFor(const {}), 'orders/{id}');
+  });
+
   test('a screen with no declared permission is gated by the add-on alone', () {
     final screen = PluginScreen.fromJson(const {
       'pluginId': 'packs',

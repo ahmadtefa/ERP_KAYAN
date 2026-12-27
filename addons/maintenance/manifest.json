@@ -2,7 +2,7 @@
   "id": "maintenance",
   "nameAr": "الصيانة",
   "nameEn": "Maintenance",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -170,6 +170,7 @@
       ],
       "actions": ["new-order"],
       "rowActions": [
+        { "screen": "order-detail", "field": "id", "from": "number" },
         { "screen": "order-status", "field": "number", "from": "number" },
         { "screen": "add-part", "field": "number", "from": "number" },
         { "screen": "add-service", "field": "number", "from": "number" },
@@ -233,6 +234,71 @@
           "key": "notes",
           "labelAr": "ملاحظات",
           "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "order-detail",
+      "titleAr": "تفاصيل أمر الصيانة",
+      "type": "detail",
+      "endpoint": "orders/{id}",
+      "permission": "plugin.maintenance.orders.read",
+      "fields": [
+        { "key": "number", "labelAr": "رقم الأمر" },
+        { "key": "orderDate", "labelAr": "التاريخ", "type": "date" },
+        { "key": "customerName", "labelAr": "العميل" },
+        { "key": "deviceName", "labelAr": "الجهاز" },
+        { "key": "serial", "labelAr": "الرقم التسلسلي" },
+        { "key": "fault", "labelAr": "العطل" },
+        { "key": "technicianName", "labelAr": "الفني" },
+        {
+          "key": "status",
+          "labelAr": "الحالة",
+          "type": "status",
+          "labels": {
+            "DRAFT": "مسودة",
+            "WAITING_PART": "بانتظار قطعة",
+            "IN_PROGRESS": "تحت التنفيذ",
+            "DELIVERED": "مسلَّم",
+            "CANCELLED": "ملغي"
+          }
+        },
+        { "key": "invoiceTotal", "labelAr": "الفاتورة", "type": "money" },
+        { "key": "partsCost", "labelAr": "تكلفة القطع", "type": "money" },
+        { "key": "profit", "labelAr": "الربح", "type": "money" },
+        { "key": "notes", "labelAr": "ملاحظات" }
+      ],
+      "sections": [
+        {
+          "key": "parts",
+          "titleAr": "القطع المستخدمة",
+          "columns": [
+            { "key": "itemCode", "labelAr": "كود الصنف" },
+            { "key": "itemName", "labelAr": "الصنف" },
+            { "key": "quantity", "labelAr": "الكمية", "type": "number" },
+            { "key": "unitPrice", "labelAr": "سعر البيع", "type": "money" },
+            { "key": "issuedQty", "labelAr": "المصروف", "type": "number" },
+            { "key": "returnedQty", "labelAr": "الراجع", "type": "number" }
+          ]
+        },
+        {
+          "key": "serviceLines",
+          "titleAr": "بنود الخدمة",
+          "columns": [
+            { "key": "kind", "labelAr": "النوع" },
+            { "key": "description", "labelAr": "البيان" },
+            { "key": "amount", "labelAr": "المبلغ", "type": "money" }
+          ]
+        },
+        {
+          "key": "moves",
+          "titleAr": "حركة المخزن",
+          "columns": [
+            { "key": "kind", "labelAr": "الحركة" },
+            { "key": "itemName", "labelAr": "الصنف" },
+            { "key": "quantity", "labelAr": "الكمية", "type": "number" },
+            { "key": "createdAt", "labelAr": "التاريخ", "type": "date" }
+          ]
         }
       ]
     },

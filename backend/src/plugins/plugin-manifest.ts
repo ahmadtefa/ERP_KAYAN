@@ -9,7 +9,7 @@
  * an add-on and an unreadable half-install.
  */
 
-export type PluginScreenType = 'list' | 'form';
+export type PluginScreenType = 'list' | 'form' | 'detail';
 
 /**
  * The core operations an add-on may declare. Kept here, next to the manifest
@@ -60,6 +60,17 @@ export interface PluginField {
   options?: { value: string; labelAr: string }[];
 }
 
+/**
+ * One block of a detail screen: an array the add-on's route returns beside the
+ * record itself - the parts an order consumed, the movements it caused.
+ */
+export interface PluginDetailSection {
+  /** The key the array arrives under, e.g. `parts`. */
+  key: string;
+  titleAr: string;
+  columns?: PluginColumn[];
+}
+
 export interface PluginScreen {
   id: string;
   titleAr: string;
@@ -75,6 +86,13 @@ export interface PluginScreen {
   permission?: string;
   columns?: PluginColumn[];
   fields?: PluginField[];
+  /**
+   * The arrays a detail screen shows under the record, each as its own table.
+   * A screen of type `detail` reads one record from its endpoint (whose path
+   * may carry `{placeholders}` filled from the row that opened it) and draws the
+   * record's own values as a list of labels and values.
+   */
+  sections?: PluginDetailSection[];
   /**
    * The form screens this list screen opens as buttons above its table, by id.
    * A form is an action, not a destination: it belongs to the screen that
@@ -184,7 +202,10 @@ const ID_PATTERN = /^[a-z][a-z0-9_-]{2,31}$/;
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 const MIGRATION_PATTERN = /^\d{4}_[a-z0-9_]+\.sql$/;
 const SCREEN_ID_PATTERN = /^[a-z][a-z0-9_-]{1,31}$/;
-const ENDPOINT_PATTERN = /^[a-z0-9][a-z0-9/_:.-]*$/;
+const ENDPOINT_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9/_:.{}-]*$/;
+/// The placeholders a detail screen's endpoint fills from the row that opened
+/// it: `orders/{orderId}` becomes `orders/<the row's id>`.
+const ENDPOINT_PLACEHOLDER = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
 const PERMISSION_PATTERN = /^plugin\.[a-z][a-z0-9_-]*\.[a-z][a-z0-9_.]*$/;
 
 function text(value: unknown, field: string, label: string): string {
@@ -391,10 +412,10 @@ export function parseManifest(raw: unknown): PluginManifest {
     }
     seenScreens.add(screenId);
     const type = String(row.type ?? '');
-    if (type !== 'list' && type !== 'form') {
+    if (type !== 'list' && type !== 'form' && type !== 'detail') {
       throw new PluginManifestError(
         'PLUGIN_MANIFEST_BAD_SCREEN',
-        `نوع الشاشة «${screenId}» لازم يكون list أو form. صحّحه وأعد التركيب.`,
+        `نوع الشاشة «${screenId}» لازم يكون list أو form أو detail. صحّحه وأعد التركيب.`,
       );
     }
     const endpoint = text(row.endpoint, `screens[${index}].endpoint`, 'مسار بيانات الشاشة');
@@ -419,10 +440,30 @@ export function parseManifest(raw: unknown): PluginManifest {
       permission: screenPermission,
       columns: Array.isArray(row.columns) ? (row.columns as PluginColumn[]) : undefined,
       fields: Array.isArray(row.fields) ? (row.fields as PluginField[]) : undefined,
+      sections: readSections(row.sections, `screens[${index}].sections`),
       actions: readActions(row.actions, `screens[${index}].actions`),
       rowActions: readRowActions(row.rowActions, `screens[${index}].rowActions`),
     };
   });
+  for (const screen of screens) {
+    if (screen.type !== 'detail') {
+      if (screen.sections !== undefined) {
+        throw new PluginManifestError(
+          'PLUGIN_MANIFEST_BAD_SCREEN',
+          `الشاشة «${screen.id}» فيها أقسام (sections) وهي مش شاشة تفاصيل. صحّحها وأعد التركيب.`,
+        );
+      }
+      continue;
+    }
+    // A detail screen draws one record: without the labels of its own values it
+    // would have nothing to show but its tables.
+    if ((screen.fields ?? []).length === 0) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_SCREEN',
+        `شاشة التفاصيل «${screen.id}» محتاجة حقول (fields) تعرض بيها بيانات السجل. صحّحها وأعد التركيب.`,
+      );
+    }
+  }
   assertActionsResolve(screens);
 
   const capabilitiesRaw = source.coreCapabilities ?? [];
@@ -521,6 +562,38 @@ function readRowActions(raw: unknown, field: string): PluginRowAction[] | undefi
 }
 
 /**
+ * The blocks a detail screen shows under its record.
+ *
+ * Each one names the array the add-on's route returns and the columns to draw
+ * it with; a block with no columns is drawn from the keys of its first row, the
+ * same way a list screen with no columns is.
+ */
+function readSections(raw: unknown, field: string): PluginDetailSection[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new PluginManifestError(
+      'PLUGIN_MANIFEST_BAD_SCREEN',
+      `أقسام الشاشة (${field}) لازم تكون قائمة. صحّحه وأعد التركيب.`,
+    );
+  }
+  const sections = raw.map((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_SCREEN',
+        `القسم رقم ${index + 1} في ${field} غير صالح. صحّحه وأعد التركيب.`,
+      );
+    }
+    const row = entry as Record<string, unknown>;
+    return {
+      key: text(row.key, `${field}[${index}].key`, 'مفتاح القسم'),
+      titleAr: text(row.titleAr, `${field}[${index}].titleAr`, 'عنوان القسم'),
+      columns: Array.isArray(row.columns) ? (row.columns as PluginColumn[]) : undefined,
+    };
+  });
+  return sections.length === 0 ? undefined : sections;
+}
+
+/**
  * Every action points at a form screen that exists in this manifest, fills a
  * field that screen declares, and reads a column this screen shows.
  *
@@ -554,17 +627,28 @@ function assertActionsResolve(screens: PluginScreen[]): void {
           `الشاشة «${screen.id}» تفتح إجراء صف «${action.screen}» غير موجود في ملف تعريف الإضافة. صحّحه وأعد التركيب.`,
         );
       }
-      if (target.type !== 'form') {
+      if (target.type === 'detail') {
+        // A detail screen is opened with the record's own value in its path, so
+        // the field has to name a placeholder the path actually carries.
+        const placeholders = [...target.endpoint.matchAll(ENDPOINT_PLACEHOLDER)].map((match) => match[1]);
+        if (!placeholders.includes(action.field)) {
+          throw new PluginManifestError(
+            'PLUGIN_MANIFEST_BAD_SCREEN',
+            `إجراء الصف «${action.screen}» بيملأ «${action.field}»، والمسار «${target.endpoint}» مش فيه المكان ده. صحّحه وأعد التركيب.`,
+          );
+        }
+      } else if (target.type === 'form') {
+        const fields = target.fields ?? [];
+        if (fields.length > 0 && !fields.some((field) => field.key === action.field)) {
+          throw new PluginManifestError(
+            'PLUGIN_MANIFEST_BAD_SCREEN',
+            `إجراء الصف «${action.screen}» بيملأ حقلاً «${action.field}» مش موجود في الشاشة. صحّحه وأعد التركيب.`,
+          );
+        }
+      } else {
         throw new PluginManifestError(
           'PLUGIN_MANIFEST_BAD_SCREEN',
-          `إجراء الصف «${action.screen}» في الشاشة «${screen.id}» لازم يكون نموذج إدخال. صحّحه وأعد التركيب.`,
-        );
-      }
-      const fields = target.fields ?? [];
-      if (fields.length > 0 && !fields.some((field) => field.key === action.field)) {
-        throw new PluginManifestError(
-          'PLUGIN_MANIFEST_BAD_SCREEN',
-          `إجراء الصف «${action.screen}» بيملأ حقلاً «${action.field}» مش موجود في الشاشة. صحّحه وأعد التركيب.`,
+          `إجراء الصف «${action.screen}» في الشاشة «${screen.id}» لازم يكون نموذج إدخال أو شاشة تفاصيل. صحّحه وأعد التركيب.`,
         );
       }
       const columns = screen.columns ?? [];

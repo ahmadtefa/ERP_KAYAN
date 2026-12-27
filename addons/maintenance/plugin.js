@@ -450,7 +450,14 @@ module.exports = {
           path: 'orders/:id',
           permission: 'plugin.maintenance.orders.read',
           handler: async ({ db, params, fail }) => {
-            const rows = await db.rows('SELECT * FROM orders WHERE id = $1::uuid', [params.id]);
+            // The id the shell has, or the number the person reads on the
+            // order: both name the same order, and the detail screen is opened
+            // from a row that carries the number.
+            const rows = await db.rows(
+              `SELECT * FROM orders
+                WHERE number = $1 OR (CASE WHEN $1 ~ '^[0-9a-fA-F-]{36}$' THEN id = $1::uuid ELSE false END)`,
+              [params.id],
+            );
             const order = rows[0];
             if (!order) fail('أمر الصيانة مش موجود.');
             return {

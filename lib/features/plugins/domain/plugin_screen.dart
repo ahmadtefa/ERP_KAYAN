@@ -12,7 +12,7 @@
 /// single row is returned.
 library;
 
-enum PluginScreenType { list, form }
+enum PluginScreenType { list, form, detail }
 
 /// A column of a list screen.
 class PluginColumn {
@@ -58,10 +58,11 @@ class PluginFieldOption {
   final String value;
   final String labelAr;
 
-  factory PluginFieldOption.fromJson(Map<String, dynamic> json) => PluginFieldOption(
-    value: '${json['value'] ?? ''}',
-    labelAr: '${json['labelAr'] ?? json['value'] ?? ''}',
-  );
+  factory PluginFieldOption.fromJson(Map<String, dynamic> json) =>
+      PluginFieldOption(
+        value: '${json['value'] ?? ''}',
+        labelAr: '${json['labelAr'] ?? json['value'] ?? ''}',
+      );
 }
 
 /// A field of a form screen.
@@ -136,14 +137,17 @@ class PluginField {
       optionValue: '${json['optionValue'] ?? 'id'}',
       optionLabel: '${json['optionLabel'] ?? 'nameAr'}',
       defaultToday: json['defaultToday'] != false,
-      showWhenField: json['showWhenField'] == null ? null : '${json['showWhenField']}',
+      showWhenField: json['showWhenField'] == null
+          ? null
+          : '${json['showWhenField']}',
       showWhenValues: json['showWhenValues'] is List
           ? {for (final value in json['showWhenValues'] as List) '$value'}
           : const {},
       options: rawOptions is List
           ? [
               for (final option in rawOptions)
-                if (option is Map) PluginFieldOption.fromJson(Map<String, dynamic>.from(option)),
+                if (option is Map)
+                  PluginFieldOption.fromJson(Map<String, dynamic>.from(option)),
             ]
           : const [],
     );
@@ -168,11 +172,42 @@ class PluginRowAction {
   /// The column of the list screen the value is read from.
   final String from;
 
-  factory PluginRowAction.fromJson(Map<String, dynamic> json) => PluginRowAction(
-    screenId: '${json['screen'] ?? ''}',
-    field: '${json['field'] ?? ''}',
-    from: '${json['from'] ?? ''}',
-  );
+  factory PluginRowAction.fromJson(Map<String, dynamic> json) =>
+      PluginRowAction(
+        screenId: '${json['screen'] ?? ''}',
+        field: '${json['field'] ?? ''}',
+        from: '${json['from'] ?? ''}',
+      );
+}
+
+/// One block of a detail screen: the array the add-on's route returns beside
+/// the record itself - the parts an order consumed, the movements it caused.
+class PluginDetailSection {
+  const PluginDetailSection({
+    required this.key,
+    required this.titleAr,
+    this.columns = const [],
+  });
+
+  /// The key the array arrives under, e.g. `parts`.
+  final String key;
+  final String titleAr;
+  final List<PluginColumn> columns;
+
+  factory PluginDetailSection.fromJson(Map<String, dynamic> json) {
+    final rawColumns = json['columns'];
+    return PluginDetailSection(
+      key: '${json['key'] ?? ''}',
+      titleAr: '${json['titleAr'] ?? json['key'] ?? ''}',
+      columns: rawColumns is List
+          ? [
+              for (final column in rawColumns)
+                if (column is Map)
+                  PluginColumn.fromJson(Map<String, dynamic>.from(column)),
+            ]
+          : const [],
+    );
+  }
 }
 
 class PluginScreen {
@@ -188,6 +223,7 @@ class PluginScreen {
     this.fields = const [],
     this.actions = const [],
     this.rowActions = const [],
+    this.sections = const [],
   });
 
   final String pluginId;
@@ -215,6 +251,24 @@ class PluginScreen {
   /// The form screens this list screen opens from a single row.
   final List<PluginRowAction> rowActions;
 
+  /// The tables a detail screen draws under the record, in the order declared.
+  final List<PluginDetailSection> sections;
+
+  /// The endpoint with the row's own values put into its `{placeholders}`.
+  ///
+  /// A detail screen shows one record, so its path says which one: the value
+  /// the row already carries is written into the path instead of being typed.
+  String endpointFor(Map<String, String> values) {
+    var path = endpoint;
+    for (final entry in values.entries) {
+      path = path.replaceAll(
+        '{${entry.key}}',
+        Uri.encodeComponent(entry.value),
+      );
+    }
+    return path;
+  }
+
   /// Where the shell opens this screen. Both parts are manifest identifiers,
   /// validated by the server as `[a-z0-9_-]` only, so the route is safe to
   /// build as a path.
@@ -230,21 +284,29 @@ class PluginScreen {
       pluginNameAr: '${json['pluginNameAr'] ?? json['pluginId'] ?? ''}',
       id: '${json['id'] ?? ''}',
       titleAr: '${json['titleAr'] ?? json['id'] ?? ''}',
-      type: '${json['type']}' == 'form' ? PluginScreenType.form : PluginScreenType.list,
+      type: switch ('${json['type']}') {
+        'form' => PluginScreenType.form,
+        'detail' => PluginScreenType.detail,
+        _ => PluginScreenType.list,
+      },
       endpoint: '${json['endpoint'] ?? ''}',
-      permission: (json['permission'] is String && (json['permission'] as String).isNotEmpty)
+      permission:
+          (json['permission'] is String &&
+              (json['permission'] as String).isNotEmpty)
           ? json['permission'] as String
           : null,
       columns: rawColumns is List
           ? [
               for (final column in rawColumns)
-                if (column is Map) PluginColumn.fromJson(Map<String, dynamic>.from(column)),
+                if (column is Map)
+                  PluginColumn.fromJson(Map<String, dynamic>.from(column)),
             ]
           : const [],
       fields: rawFields is List
           ? [
               for (final field in rawFields)
-                if (field is Map) PluginField.fromJson(Map<String, dynamic>.from(field)),
+                if (field is Map)
+                  PluginField.fromJson(Map<String, dynamic>.from(field)),
             ]
           : const [],
       actions: rawActions is List
@@ -253,10 +315,20 @@ class PluginScreen {
                 if (action is String && action.isNotEmpty) action,
             ]
           : const [],
+      sections: json['sections'] is List
+          ? [
+              for (final section in json['sections'] as List)
+                if (section is Map)
+                  PluginDetailSection.fromJson(
+                    Map<String, dynamic>.from(section),
+                  ),
+            ]
+          : const [],
       rowActions: rawRowActions is List
           ? [
               for (final action in rawRowActions)
-                if (action is Map) PluginRowAction.fromJson(Map<String, dynamic>.from(action)),
+                if (action is Map)
+                  PluginRowAction.fromJson(Map<String, dynamic>.from(action)),
             ]
           : const [],
     );
@@ -265,7 +337,8 @@ class PluginScreen {
   /// Two add-ons may both call a screen `main`; the pair is what identifies it,
   /// and it is what the provider family caches by.
   @override
-  bool operator ==(Object other) => other is PluginScreen && other.route == route;
+  bool operator ==(Object other) =>
+      other is PluginScreen && other.route == route;
 
   @override
   int get hashCode => route.hashCode;
