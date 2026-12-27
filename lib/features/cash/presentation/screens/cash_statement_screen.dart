@@ -46,6 +46,9 @@ class _CashStatementScreenState extends ConsumerState<CashStatementScreen> {
   final _search = TextEditingController();
   String _query = '';
   int _page = 0;
+  /// The rows the last build drew, in period order. A jump to a date looks
+  /// here rather than re-reading the statement.
+  List<Json> _rows = const [];
   final _vertical = ScrollController();
   final _horizontal = ScrollController();
 
@@ -115,6 +118,20 @@ class _CashStatementScreenState extends ConsumerState<CashStatementScreen> {
       _to = end;
       _page = 0;
     });
+  }
+
+  /// The page holding the first movement on or after [date]. The period and
+  /// the balances stay exactly as they were: the reader asked to be taken to a
+  /// day, not to be given a different statement.
+  void _jumpToDate(DateTime date) {
+    final wanted = _fmt(date);
+    final index = _rows.indexWhere(
+      (row) => text(row, 'entryDate').compareTo(wanted) >= 0,
+    );
+    final target = index < 0 ? _rows.length - 1 : index;
+    if (target < 0) return;
+    setState(() => _page = target ~/ _pageSize);
+    if (_vertical.hasClients) _vertical.jumpTo(0);
   }
 
   void _clearFilters() {
@@ -195,6 +212,7 @@ class _CashStatementScreenState extends ConsumerState<CashStatementScreen> {
           final start = page * _pageSize;
           final end = (start + _pageSize).clamp(0, rows.length);
           final pageRows = rows.sublist(start, end);
+          _rows = rows;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -212,6 +230,7 @@ class _CashStatementScreenState extends ConsumerState<CashStatementScreen> {
                 onPickPeriod: _pickPeriod,
                 onPreset: _usePreset,
                 onClear: _clearFilters,
+                onJumpToDate: _jumpToDate,
               ),
               _Summary(
                 opening: opening,

@@ -30,6 +30,7 @@ class CashStatementToolbar extends ConsumerWidget {
     required this.onPickPeriod,
     required this.onPreset,
     required this.onClear,
+    required this.onJumpToDate,
   });
 
   final String from;
@@ -41,6 +42,22 @@ class CashStatementToolbar extends ConsumerWidget {
   final VoidCallback onPickPeriod;
   final ValueChanged<StatementPeriod> onPreset;
   final VoidCallback onClear;
+
+  /// Move the page to the movements of one day without touching the period:
+  /// a reader hunting a movement should not have to scroll for it, and should
+  /// not lose the balances of the period they were reading.
+  final ValueChanged<DateTime> onJumpToDate;
+
+  Future<void> _pickJumpDate(BuildContext context) async {
+    final picked = await showDatePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(DateTime.now().year + 5),
+      initialDate: DateTime.now(),
+    );
+    if (picked == null) return;
+    onJumpToDate(picked);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -195,6 +212,18 @@ class CashStatementToolbar extends ConsumerWidget {
             ),
           );
 
+          final jump = roomy
+              ? OutlinedButton.icon(
+                  onPressed: () => _pickJumpDate(context),
+                  icon: const Icon(Icons.my_location_outlined, size: 18),
+                  label: Text(_t(context, 'روح لتاريخ', 'Go to date')),
+                )
+              : IconButton.outlined(
+                  tooltip: _t(context, 'روح لتاريخ', 'Go to date'),
+                  onPressed: () => _pickJumpDate(context),
+                  icon: const Icon(Icons.my_location_outlined, size: 18),
+                );
+
           final clear = IconButton.outlined(
             tooltip: _t(context, 'تصفير الفلتر', 'Clear filters'),
             onPressed: onClear,
@@ -261,6 +290,8 @@ class CashStatementToolbar extends ConsumerWidget {
               presets,
               const SizedBox(width: AppSpacing.sm),
               Expanded(child: field),
+              const SizedBox(width: AppSpacing.sm),
+              jump,
               const SizedBox(width: AppSpacing.sm),
               clear,
               if (exports.isNotEmpty) ...[

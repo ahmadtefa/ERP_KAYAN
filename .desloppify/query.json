@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T21:21:44+00:00"
+      "updated_at": "2026-12-27T21:21:59+00:00"
     }
   },
   "zone_distribution": {
@@ -1044,6 +1044,11 @@
         {
           "name": "Duplication",
           "strict": 99.4,
+          "stuck_scans": 5
+        },
+        {
+          "name": "Test health",
+          "strict": 84.8,
           "stuck_scans": 5
         },
         {
@@ -1381,7 +1386,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 44,
+      "report_scores": 45,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1421,7 +1426,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 0,
+    "total_ordered": 20,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }

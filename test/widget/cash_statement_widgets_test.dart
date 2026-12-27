@@ -109,6 +109,7 @@ void main() {
       onPickPeriod: () {},
       onPreset: (_) {},
       onClear: () {},
+      onJumpToDate: (_) {},
     )));
     await tester.pumpAndSettle();
 

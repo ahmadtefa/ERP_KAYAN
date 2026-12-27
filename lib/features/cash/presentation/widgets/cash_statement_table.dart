@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
-import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/table_stripes.dart';
 
 /// A short label in the reader's language.
@@ -66,7 +65,6 @@ class CashStatementTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final l10n = context.l10n;
 
     final numberStyle = theme.textTheme.bodyMedium?.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -204,7 +202,15 @@ class CashStatementTable extends StatelessWidget {
             blank(),
             blank(),
             blank(),
-            DataCell(plainCell(l10n.noMovements)),
+            DataCell(
+              plainCell(
+                _t(
+                  context,
+                  'مفيش حركات في الفترة المختارة — الرصيدين فوق وتحت زي ما هما',
+                  'No movements in this period — the two balances above and below still stand',
+                ),
+              ),
+            ),
             blank(),
             blank(),
             blank(),
