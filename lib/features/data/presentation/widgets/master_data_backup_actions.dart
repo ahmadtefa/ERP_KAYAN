@@ -13,15 +13,40 @@ import '../providers/data_providers.dart';
 /// Explicit, independent backup and restore buttons for one master-data list.
 /// Restoring one kind never sends the other master-data types, transactions,
 /// balances, warehouse settings or historical relations to the API.
+/// One entry of the list's "more" menu that belongs to the screen, not to the
+/// backup pair - a bulk reprice, for instance.
+class ListMenuExtra {
+  const ListMenuExtra({
+    required this.label,
+    required this.icon,
+    required this.onSelected,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onSelected;
+}
+
 class MasterDataBackupActions extends ConsumerStatefulWidget {
   const MasterDataBackupActions({
     super.key,
     required this.kind,
     this.onRestored,
+    this.compact = false,
+    this.extras = const [],
   });
 
   final String kind;
   final VoidCallback? onRestored;
+
+  /// Draw one "more" button instead of two buttons. Backup and restore are not
+  /// daily work: on a list that is opened every day they belong behind one
+  /// click, beside whatever else the screen puts there.
+  final bool compact;
+
+  /// Screen actions that share that same menu, so a header never carries two
+  /// overflow buttons.
+  final List<ListMenuExtra> extras;
 
   @override
   ConsumerState<MasterDataBackupActions> createState() =>
@@ -63,6 +88,66 @@ class _MasterDataBackupActionsState
     final mayRestore = (user?.can(_createPermission) ?? false) &&
         (user?.can(_updatePermission) ?? false);
     if (!mayBackup && !mayRestore) return const SizedBox.shrink();
+
+    if (widget.compact) {
+      if (!mayBackup && !mayRestore && widget.extras.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      return PopupMenuButton<String>(
+        tooltip: _text('المزيد', 'More'),
+        enabled: !_busy,
+        onSelected: (choice) {
+          if (choice == 'backup') {
+            _backup();
+          } else if (choice == 'restore') {
+            _restore();
+          } else {
+            for (final extra in widget.extras) {
+              if (extra.label == choice) extra.onSelected();
+            }
+          }
+        },
+        itemBuilder: (context) => [
+          if (mayBackup)
+            PopupMenuItem(
+              value: 'backup',
+              child: Row(
+                children: [
+                  const Icon(Icons.backup_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Text(_text('نسخ احتياطي', 'Back up')),
+                ],
+              ),
+            ),
+          if (mayRestore)
+            PopupMenuItem(
+              value: 'restore',
+              child: Row(
+                children: [
+                  const Icon(Icons.restore_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Text(_text('استعادة', 'Restore')),
+                ],
+              ),
+            ),
+          for (final extra in widget.extras)
+            PopupMenuItem(
+              value: extra.label,
+              child: Row(
+                children: [
+                  Icon(extra.icon, size: 18),
+                  const SizedBox(width: 8),
+                  Text(extra.label),
+                ],
+              ),
+            ),
+        ],
+        child: const Padding(
+          padding: EdgeInsets.all(10),
+          child: Icon(Icons.more_horiz),
+        ),
+      );
+    }
 
     // One row: the toolbar already draws every control at the compact size,
     // so backup and restore sit beside the search box and the "new" button

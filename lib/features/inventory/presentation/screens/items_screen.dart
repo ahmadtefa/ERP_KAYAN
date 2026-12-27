@@ -1115,12 +1115,10 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
 
     return ModuleScaffold(
       title: l10n.items,
-      actions: [
-        ListExportActions(
-          list: 'items',
-          filters: {if (_query.isNotEmpty) 'q': _query},
-        ),
-      ],
+      // The export control sits with the other controls rather than in the
+      // header's far corner, so the row reads search, sort, export, new, more -
+      // the same order on every list that carries the group.
+      actions: const [],
       // The header actions live in an AppBar, which measures them with an
       // unbounded width. A Row there reported "RenderFlex overflowed" on a
       // narrow window instead of moving the button below the search box; a
@@ -1212,12 +1210,27 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               ),
             ),
           ),
-          if (canManageSalePrice)
-            OutlinedButton.icon(
-              key: const ValueKey('bulk-reprice'),
-              onPressed: _busy
-                  ? null
-                  : () async {
+          ListExportActions(
+            list: 'items',
+            filters: {if (_query.isNotEmpty) 'q': _query},
+          ),
+          FilledButton.icon(
+            onPressed: _busy ? null : () => _save(),
+            icon: const Icon(Icons.add),
+            label: Text(l10n.newItem),
+          ),
+          // Backup, restore and the bulk reprice behind one button: six
+          // controls in a daily header read as clutter, and none of these
+          // three is daily work. Nothing was removed - one click each.
+          MasterDataBackupActions(
+            kind: 'items',
+            compact: true,
+            extras: [
+              if (canManageSalePrice)
+                ListMenuExtra(
+                  label: l10n.bulkRepriceButton,
+                  icon: Icons.price_change_outlined,
+                  onSelected: () async {
                       final changed = await showBulkRepriceDialog(
                         context,
                         canSeeCost: canSeeSalePrice,
@@ -1226,16 +1239,8 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                         await ref.read(itemsListProvider.notifier).reload();
                       }
                     },
-              icon: const Icon(Icons.price_change_outlined, size: 18),
-              label: Text(l10n.bulkRepriceButton),
-            ),
-          FilledButton.icon(
-            onPressed: _busy ? null : () => _save(),
-            icon: const Icon(Icons.add),
-            label: Text(l10n.newItem),
-          ),
-          MasterDataBackupActions(
-            kind: 'items',
+                ),
+            ],
             onRestored: () {
               ref.invalidate(itemsListProvider);
               ref.invalidate(itemsProvider);

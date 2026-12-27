@@ -355,6 +355,9 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
             ),
           MasterDataBackupActions(
             kind: _isCustomer ? 'customers' : 'suppliers',
+            // Backup and restore behind one button, as on the items list: the
+            // same arrangement everywhere the pair appears.
+            compact: true,
             onRestored: () {
               ref.invalidate(_provider);
               ref.invalidate(customersProvider);

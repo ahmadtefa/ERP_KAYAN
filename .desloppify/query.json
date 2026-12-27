@@ -5,9 +5,9 @@
   "strict_score": 22.7,
   "verified_strict_score": 91.2,
   "prev_overall_score": 22.8,
-  "prev_objective_score": 91.1,
+  "prev_objective_score": 91.2,
   "prev_strict_score": 22.7,
-  "prev_verified_strict_score": 91.1,
+  "prev_verified_strict_score": 91.2,
   "profile": "full",
   "noise_budget": 10,
   "noise_global_budget": 0,
@@ -22,7 +22,7 @@
   "hidden_total": 240,
   "diff": {
     "new": 0,
-    "auto_resolved": 1,
+    "auto_resolved": 0,
     "reopened": 0,
     "total_current": 324,
     "suspect_detectors": [],
@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T21:58:49+00:00"
+      "updated_at": "2026-12-27T21:59:39+00:00"
     }
   },
   "zone_distribution": {
@@ -1386,7 +1386,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 57,
+      "report_scores": 58,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1426,7 +1426,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 20,
+    "total_ordered": 0,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }
