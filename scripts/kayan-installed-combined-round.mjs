@@ -104,11 +104,18 @@ try {
   const cash = rows(await get('/cash/accounts')).find((r) => r.accountId === account('1101')) ?? await post('/cash/accounts', {
     code: `BOX-${stamp}`, nameEn: 'Installed proof cash box', nameAr: 'خزنة الاختبار', kind: 'CASH', accountId: account('1101'),
   });
-  const opening = await post('/accounting/journal-entries', {
-    entryDate: today, description: 'Installed cash proof opening',
-    lines: [{ accountId: account('1101'), debit: '1000' }, { accountId: account('3101'), credit: '1000' }],
+  // The box is funded through its own door, not with a bare ledger entry: the
+  // program's balance guard reads the balance a box actually holds, and a box
+  // that an earlier stage of this proof created has none. A receipt voucher
+  // both moves the money into the box and posts the same 1,000 to the ledger.
+  const opening = await post('/cash/vouchers', {
+    kind: 'RECEIPT',
+    voucherDate: today,
+    cashAccountId: cash.id,
+    amount: '1000',
+    description: 'Installed cash proof opening',
   });
-  await post(`/accounting/journal-entries/${opening.id}/post`);
+  await post(`/cash/vouchers/${opening.id}/post`);
   const customer = await party('customers', 'BUYER');
   const supplier = await party('suppliers', 'SUP');
   const raw = await newItem('RAW');

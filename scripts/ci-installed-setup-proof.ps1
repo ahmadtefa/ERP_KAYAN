@@ -1230,7 +1230,8 @@ try {
         $mfgOff = AddonCall 'Post' "$api/plugins/manufacturing/deactivate" @{ companyId = $companyId }
         RecordAddon 'the plain add-on is switched off again, keeping its data' ([bool]$mfgOff.ok) "deactivate answered $($mfgOff.ok)"
         $proOn = AddonCall 'Post' "$api/plugins/manufacturing-pro/activate" @{ companyId = $companyId; key = $proKey }
-        RecordAddon 'the advanced add-on is activated once the plain one is off' ([bool]$proOn.ok) "activate answered $($proOn.ok)"
+        $proRefusal = Read-Refusal $proOn
+        RecordAddon 'the advanced add-on is activated once the plain one is off' ([bool]$proOn.ok) ("activate answered $($proOn.ok)" + $(if ($proOn.ok) { '' } else { "; status $($proOn.status); code $($proRefusal.code); $($proRefusal.short)" }))
         $refusedMfg = AddonCall 'Post' "$api/plugins/manufacturing/activate" @{ companyId = $companyId; key = $mfgKey }
         $mfgAnswer = Read-Refusal $refusedMfg
         $addonProof['manufacturingRefusal'] = [ordered]@{ status = $refusedMfg.status; code = $mfgAnswer.code; detail = $mfgAnswer.short }
