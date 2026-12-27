@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T10:44:03+00:00"
+      "updated_at": "2026-12-27T11:14:54+00:00"
     }
   },
   "zone_distribution": {
@@ -988,7 +988,7 @@
   },
   "narrative": {
     "phase": "stagnation",
-    "headline": "\u26a0 9 security issues \u2014 review before other cleanup. Score plateaued at 22.8 for 16 scans. Abstraction fit (0.0%) is where the breakthrough is.",
+    "headline": "\u26a0 9 security issues \u2014 review before other cleanup. Score plateaued at 22.8 for 17 scans. Abstraction fit (0.0%) is where the breakthrough is.",
     "dimensions": {
       "lowest_dimensions": [
         {
@@ -1378,7 +1378,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 21,
+      "report_scores": 22,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1418,7 +1418,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 20,
+    "total_ordered": 0,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }

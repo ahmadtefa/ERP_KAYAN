@@ -217,8 +217,17 @@ async function main() {
     if (!box?.id) throw new Error('the proof has no cash box to fund');
     if (boxBalance < wanted) {
       const chart = rowsOf(await call('GET', '/accounting/chart-of-accounts', { token }));
-      const opening = chart.find((row) => `${row.code}` === '3101' && row.isPostable);
-      if (!opening) throw new Error('the chart has no opening-balance equity account (3101)');
+      // The money has to come in from the owners' side, never from an expense:
+      // a receipt against a cost account would invent a profit. Capital first,
+      // then retained earnings, then opening balance, then any equity account
+      // the chart offers.
+      const postable = (row) => row.isPostable !== false;
+      const opening =
+        chart.find((row) => `${row.code}` === '3101' && postable(row)) ??
+        chart.find((row) => `${row.code}` === '3102' && postable(row)) ??
+        chart.find((row) => `${row.code}` === '3103' && postable(row)) ??
+        chart.find((row) => `${row.type}` === 'EQUITY' && postable(row));
+      if (!opening) throw new Error('the chart has no equity account to receive the opening money from');
       const receipt = await call('POST', '/cash/vouchers', {
         token,
         body: {

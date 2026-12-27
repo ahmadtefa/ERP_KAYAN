@@ -757,6 +757,9 @@ try {
         } else {
           $issued = (& node $generator issue activation --home $LicenceKeysDir --licence $licenceId --request $requestCode 2>&1 | Out-String)
           $key = ([regex]::Match($issued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+          # Held separately: a later loop variable called $key once overwrote it,
+          # and the proof after the restore was handed a variable name as a key.
+          $proofProgramKey = $key
           if (-not $key) {
             $licence.reason = "the generator did not issue a key: $($issued.Trim())"
           } else {
@@ -802,7 +805,7 @@ try {
     $scenarioExit = 1
     $scenarioOutput = ''
     $saved = @{}
-    foreach ($key in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
+    foreach ($envName in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $saved[$envName] = [Environment]::GetEnvironmentVariable($envName) }
     try {
       $env:KAYAN_API_BASE = $api
       $env:KAYAN_USERNAME = 'admin'
@@ -810,7 +813,7 @@ try {
       $scenarioOutput = (& node scripts/kayan-accounting-scenario-http.mjs 2>&1 | Out-String)
       $scenarioExit = $LASTEXITCODE
     } finally {
-      foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
+      foreach ($envName in $saved.Keys) { [Environment]::SetEnvironmentVariable($envName, $saved[$envName]) }
     }
     Write-Host $scenarioOutput
     $scenarioSummary = (($scenarioOutput -split "`n") | Where-Object { $_ -match 'trial balance difference|profit and loss: net|balance sheet: difference|stock on hand|reconciliation |every check|FAIL' } | ForEach-Object { $_.Trim() }) -join ' | '
@@ -1747,7 +1750,7 @@ try {
     # happens to a shop: back the company up, restore the file over itself, then
     # apply a licence key with the same account. Without the repair that account
     # is gone and the installation cannot be licensed at all.
-    if ($key) {
+    if ($proofProgramKey) {
       $keepAdminExit = 1
       $keepAdminOutput = ''
       try {
@@ -1755,7 +1758,7 @@ try {
         $env:KAYAN_DISPOSABLE_INSTALLED_PROOF = '1'
         $env:KAYAN_USERNAME = 'admin'
         $env:KAYAN_PASSWORD = 'Shop@12345'
-        $env:KAYAN_PROOF_LICENCE_KEY = $key
+        $env:KAYAN_PROOF_LICENCE_KEY = $proofProgramKey
         # The installation holds more than one company by now, so a sign-in has
         # to name the company it is for.
         # The company the round has been working in: the code the round signed
