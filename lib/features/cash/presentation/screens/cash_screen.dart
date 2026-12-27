@@ -1028,13 +1028,19 @@ void showVoucherDetail(
   required String title,
   void Function(String path)? onOpen,
 }) {
+  // A voucher is a document: its allocations are a table, and a table needs
+  // the page. The box is as large as the window allows instead of a fixed
+  // 820x520, which left the allocations scrolling inside a small frame.
+  final size = MediaQuery.sizeOf(context);
+  final width = size.width - 96 < 820 ? 820.0 : (size.width - 96 > 1180 ? 1180.0 : size.width - 96);
+  final height = size.height - 96 < 520 ? 520.0 : (size.height - 96 > 820 ? 820.0 : size.height - 96);
   showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(title),
       content: SizedBox(
-        width: 820,
-        height: 520,
+        width: width,
+        height: height,
         child: _VoucherDetails(
           id: id,
           onOpen: (path) {
