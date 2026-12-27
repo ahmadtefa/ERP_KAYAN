@@ -345,10 +345,11 @@ describe('the dairy farm add-on on a real database', () => {
       'stock.adjust',
       'stock.balance.read',
       'sales.invoice.create',
+      // Every movement the farm records posts its own balanced entry, so the
+      // journal door is declared - the frame refuses a call to an undeclared
+      // capability, and a farm that never declared it could not post at all.
+      'journal.post',
     ]);
-    // The add-on writes no entry of its own: every figure reaches the books
-    // through the program's own stock document or its own sales invoice.
-    expect(addon.manifest.coreCapabilities).not.toContain('journal.post');
     const declared = new Set((addon.manifest.permissions ?? []).map((permission) => permission.code));
     for (const entry of addon.routes) {
       expect(declared.has(entry.permission)).toBe(true);

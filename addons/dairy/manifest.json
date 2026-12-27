@@ -92,7 +92,8 @@
     "masterdata.read",
     "stock.adjust",
     "stock.balance.read",
-    "sales.invoice.create"
+    "sales.invoice.create",
+    "journal.post"
   ],
   "migrations": [
     "0001_init.sql",
