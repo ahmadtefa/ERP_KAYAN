@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// The steps file that travels inside the delivery ZIP.
+//
+// It is generated from the packages that are actually in the ZIP, never typed:
+// a steps file that names a version the ZIP does not carry is worse than none.
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+const [zipDir, commit, runId, outPath] = process.argv.slice(2);
+if (!zipDir || !commit || !runId || !outPath) {
+  console.error('usage: make-delivery-steps.mjs <zip-dir> <commit> <run-id> <out-file>');
+  process.exit(1);
+}
+
+const addonDir = join(import.meta.dirname, '..', '..', 'addons');
+const addons = readdirSync(addonDir)
+  .filter((name) => existsSync(join(addonDir, name, 'manifest.json')))
+  .map((name) => JSON.parse(readFileSync(join(addonDir, name, 'manifest.json'), 'utf8')))
+  .map((manifest) => ({ id: manifest.id, nameAr: manifest.nameAr, version: manifest.version }))
+  .sort((a, b) => a.nameAr.localeCompare(b.nameAr, 'ar'));
+
+const setups = readdirSync(zipDir).filter((name) => name.toLowerCase().endsWith('.exe')).sort();
+const programSetup = setups.find((name) => /^Almarwa-Setup-/i.test(name)) ?? setups.find((name) => !/Addon/i.test(name)) ?? '';
+const addonSetups = setups.filter((name) => /Almarwa-Addon-/i.test(name));
+
+const lines = [];
+lines.push('# خطوات التثبيت — نسخة المروه / كيان');
+lines.push('');
+lines.push(`- الكوميت: \`${commit}\``);
+lines.push(`- تشغيل البناء والإثبات: https://github.com/ahmadtefa/ERP_KAYAN/actions/runs/${runId}`);
+lines.push(`- عدد الملفات في الحزمة: ${setups.length} سيتاب`);
+lines.push('');
+lines.push('## اللي جوه الحزمة');
+lines.push('');
+lines.push('| الملف | إيه ده |');
+lines.push('| --- | --- |');
+if (programSetup) lines.push(`| \`${basename(programSetup)}\` | سيتاب البرنامج الكامل (السيرفر + قاعدة البيانات + واجهة سطح المكتب) |`);
+for (const setup of addonSetups) lines.push(`| \`${basename(setup)}\` | سيتاب إضافة |`);
+lines.push('| `SHA256SUMS.txt` | بصمة كل ملف، عشان تتأكد إن الملف وصل سليم |');
+lines.push('| `خطوات-التثبيت.md` | الملف ده |');
+lines.push('');
+lines.push('## إصدارات الإضافات في البناء ده');
+lines.push('');
+lines.push('| الإضافة | الإصدار |');
+lines.push('| --- | --- |');
+for (const addon of addons) lines.push(`| ${addon.nameAr} (\`${addon.id}\`) | ${addon.version} |`);
+lines.push('');
+lines.push('> الإضافات اللي ليها سيتاب هي اللي بتتركب لوحدها. أي إضافة تانية بتتفعّل من شاشة الإضافات بمفتاح التفعيل بتاعها.');
+lines.push('');
+lines.push('## قبل ما تبدأ');
+lines.push('');
+lines.push('1. اتأكد إن الملفات سليمة: من فولدر الحزمة شغّل');
+lines.push('   `Get-FileHash .\\* -Algorithm SHA256` وقارن بـ`SHA256SUMS.txt`.');
+lines.push('2. الحزمة دي **مافيهاش مولّد مفاتيح**. مفاتيح التفعيل بتيجي من المالك، مش من هنا.');
+lines.push('3. التثبيت محتاج صلاحية مدير (بيركّب خدمة PostgreSQL على الويندوز).');
+lines.push('');
+lines.push('## خطوات التثبيت');
+lines.push('');
+lines.push('1. شغّل سيتاب البرنامج بالدبل كليك، ووافق على طلب صلاحية المدير.');
+lines.push('2. كمّل شاشات السيتاب زي ما هي. في آخر شاشة سيب علامة «تشغيل البرنامج» وخلّيها، أو افتحه من سطح المكتب بعد كده.');
+lines.push('3. أول تشغيل بيسألك على بيانات الشركة وحساب المدير. املأهم واحفظهم في مكان آمن.');
+lines.push('4. بعد ما تدخل على البرنامج، من «الإضافات»: ركّب سيتاب الإضافة اللي عايزها (كل إضافة ليها سيتاب في الحزمة)، وبعدها فعّلها للشركة بمفتاح التفعيل بتاعها.');
+lines.push('5. من «إعدادات الإضافة» اختار حسابات الترحيل اللي الإضافة هترحّل عليها. التفعيل بيملا اللي بيلاقيه من دليل حسابات الشركة، والناقص بيظهر «غير محدد» لحد ما تختاره.');
+lines.push('');
+lines.push('## قبل ما تسلّم الشغل لعملاء حقيقيين');
+lines.push('');
+lines.push('1. اعمل نسخة احتياطية كاملة من «النسخ الاحتياطي» وجرّب استرجاعها على شركة تجريبية.');
+lines.push('2. راجع «دليل الحسابات» واتأكد إن الحسابات اللي الإضافات بترحّل عليها موجودة (مصروفات، مخزون، إنتاج تام، نقدية، مصروفات مستحقة).');
+lines.push('3. جرّب دورة كاملة على شركة تجريبية: شراء نقدي، بيعة نقدية، صرف مخزون، وتقرير أرباح — قبل أي بيانات حقيقية.');
+lines.push('');
+writeFileSync(outPath, `${lines.join('\n')}\n`, 'utf8');
+console.log(`steps written: ${outPath} (${setups.length} setups, ${addons.length} add-ons)`);
