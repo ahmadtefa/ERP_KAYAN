@@ -1203,11 +1203,11 @@ export class ReportTablesService {
       columns: [
         { key: 'date', labelEn: 'Date', labelAr: 'التاريخ', width: 12 },
         { key: 'documentType', labelEn: 'Document type', labelAr: 'نوع المستند', width: 16 },
-        { key: 'documentNumber', labelEn: 'Document no.', labelAr: 'رقم المستند', width: 16 },
-        { key: 'description', labelEn: 'Description', labelAr: 'البيان', width: 30 },
+        { key: 'documentNumber', labelEn: 'Document no.', labelAr: 'رقم المستند', width: 14 },
+        { key: 'description', labelEn: 'Description', labelAr: 'البيان', width: 36 },
         { key: 'debit', labelEn: 'Debit', labelAr: 'مدين', numeric: true, width: 14 },
         { key: 'credit', labelEn: 'Credit', labelAr: 'دائن', numeric: true, width: 14 },
-        { key: 'balance', labelEn: 'Balance', labelAr: 'الرصيد', numeric: true, width: 14 },
+        { key: 'balance', labelEn: 'Balance', labelAr: 'الرصيد', numeric: true, width: 15 },
       ],
       rows,
       totals: [

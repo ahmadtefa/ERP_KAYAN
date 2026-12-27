@@ -1,29 +1,8 @@
 {
   "version": 8,
   "created": "2026-12-20T11:44:18+00:00",
-  "updated": "2026-12-27T21:24:26+00:00",
-  "queue_order": [
-    "subjective::abstraction_fitness",
-    "subjective::ai_generated_debt",
-    "subjective::api_surface_coherence",
-    "subjective::authorization_consistency",
-    "subjective::contract_coherence",
-    "subjective::convention_outlier",
-    "subjective::cross_module_architecture",
-    "subjective::dependency_health",
-    "subjective::design_coherence",
-    "subjective::error_consistency",
-    "subjective::high_level_elegance",
-    "subjective::incomplete_migration",
-    "subjective::initialization_coupling",
-    "subjective::logic_clarity",
-    "subjective::low_level_elegance",
-    "subjective::mid_level_elegance",
-    "subjective::naming_quality",
-    "subjective::package_organization",
-    "subjective::test_strategy",
-    "subjective::type_safety"
-  ],
+  "updated": "2026-12-27T21:29:11+00:00",
+  "queue_order": [],
   "deferred": [],
   "skipped": {},
   "active_cluster": null,
@@ -722,16 +701,11 @@
     }
   },
   "promoted_ids": [],
-  "plan_start_scores": {
-    "strict": 22.7,
-    "overall": 22.8,
-    "objective": 91.1,
-    "verified": 91.1
-  },
+  "plan_start_scores": {},
   "refresh_state": {
     "_subjective_migration_pruned": true,
     "lifecycle_phase": "plan",
-    "postflight_scan_completed_at_scan_count": 46
+    "postflight_scan_completed_at_scan_count": 48
   },
   "execution_log": [
     {
@@ -1947,6 +1921,37 @@
       "actor": "system",
       "note": null,
       "detail": {}
+    },
+    {
+      "timestamp": "2026-12-27T21:29:11+00:00",
+      "action": "sync_subjective",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-27T21:29:11+00:00",
+      "action": "clear_start_scores",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-27T21:29:11+00:00",
+      "action": "complete_postflight_scan",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "scan_count": 48
+      }
     }
   ],
   "epic_triage_meta": {},

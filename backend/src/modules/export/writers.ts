@@ -83,12 +83,16 @@ export async function toXlsx(
   // Written into one column each, a label longer than the first column's width
   // ("رصيد أول المدة", "إجمالي مدين") ran into the figure beside it, and the
   // printed sheet read as one run of overlapping words.
+  const metaRows: number[] = [];
   for (const meta of table.meta) {
     const row = sheet.addRow([]);
     row.getCell(1).value = lang === 'ar' ? meta.labelAr : meta.labelEn;
-    row.getCell(1).font = { italic: true };
+    row.getCell(1).font = { italic: true, color: { argb: 'FF526174' } };
     sheet.mergeCells(row.number, 1, row.number, 2);
     row.getCell(3).value = meta.value;
+    sheet.mergeCells(row.number, 3, row.number, 4);
+    row.getCell(3).alignment = { horizontal: 'left' };
+    metaRows.push(row.number);
   }
 
   sheet.addRow([]);
@@ -144,18 +148,23 @@ export async function toXlsx(
 
   // Totals
   if (table.totals.length || table.notes.length) sheet.addRow([]);
+  const totalRows: number[] = [];
   for (const total of table.totals) {
-    // Same shape as the metadata above: the label across two columns, the
-    // figure in the third. Side by side in the two narrowest columns, a total
-    // label printed on top of its own amount.
     const row = sheet.addRow([]);
     row.getCell(1).value = lang === 'ar' ? total.labelAr : total.labelEn;
     sheet.mergeCells(row.number, 1, row.number, 2);
-    row.getCell(3).value = Number.isFinite(Number(total.value))
+    // The figure goes under the column it totals, the way it does on paper: a
+    // debit total above the debit column, a balance under the balance column.
+    const columnIndex = total.column
+      ? table.columns.findIndex((column) => column.key === total.column) + 1
+      : 0;
+    const cell = row.getCell(columnIndex > 0 ? columnIndex : 3);
+    cell.value = Number.isFinite(Number(total.value))
       ? Number(total.value)
       : total.value;
+    cell.numFmt = MONEY_FORMAT;
     row.font = { bold: true };
-    row.getCell(3).numFmt = MONEY_FORMAT;
+    totalRows.push(row.number);
   }
 
   // Notes
@@ -205,6 +214,61 @@ export async function toXlsx(
   for (const entry of dateColumns) {
     sheet.getColumn(entry.index).numFmt = 'yyyy-mm-dd';
   }
+
+  // ── the sheet as a document ──
+  //
+  // What leaves the program and reaches a customer is a sheet of paper, not a
+  // list of numbers floating on white. So: a hairline grid from the heading
+  // down, a pale wash on every second data row (the same stripe the screen
+  // uses), a box around the header block, the heading repeated on every
+  // printed page, and a footer that says whose paper this is and which page.
+  const hairline = { style: 'thin' as const, color: { argb: 'FFBFC9D6' } };
+  const gridCell = (rowNumber: number, col: number) => {
+    const cell = sheet.getRow(rowNumber).getCell(col);
+    cell.border = {
+      top: hairline,
+      left: hairline,
+      bottom: hairline,
+      right: hairline,
+    };
+  };
+
+  for (const rowNumber of metaRows) {
+    for (let col = 1; col <= 4; col += 1) gridCell(rowNumber, col);
+  }
+  // The totals are part of the sheet, not a note under it.
+  for (const rowNumber of totalRows) {
+    for (let col = 1; col <= columnCount; col += 1) gridCell(rowNumber, col);
+  }
+
+  const firstData = header.number + 1;
+  const lastData = header.number + table.rows.length;
+  for (let rowNumber = header.number; rowNumber <= lastData; rowNumber += 1) {
+    for (let col = 1; col <= columnCount; col += 1) gridCell(rowNumber, col);
+  }
+  for (let rowNumber = firstData; rowNumber <= lastData; rowNumber += 1) {
+    const row = sheet.getRow(rowNumber);
+    const styled = Boolean(table.rows[rowNumber - firstData]?.__style);
+    if (!styled && (rowNumber - firstData) % 2 === 1) {
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7FB' } };
+      });
+    }
+  }
+
+  // The heading again at the top of every printed page.
+  sheet.pageSetup.printTitlesRow = `${header.number}:${header.number}`;
+
+  const printed = new Date();
+  const stamp = `${String(printed.getDate()).padStart(2, '0')}/${String(printed.getMonth() + 1).padStart(2, '0')}/${printed.getFullYear()}`;
+  // The page numbers stay in Latin order: "صفحة &P من &N" came out as
+  // "1صفحه من 1" once the sheet's right-to-left direction reached it.
+  const pageWord = '&P / &N';
+  const printedWord = lang === 'ar' ? 'طُبع في' : 'Printed';
+  sheet.headerFooter = {
+    oddFooter: `&L${companyName}&C${printedWord} ${stamp}&R${pageWord}`,
+    evenFooter: `&L${companyName}&C${printedWord} ${stamp}&R${pageWord}`,
+  };
 
   // Column widths, and the number format on every numeric column.
   table.columns.forEach((column, index) => {
