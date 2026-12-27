@@ -341,6 +341,23 @@ class _SidebarCollapseNotifier extends Notifier<bool> {
 }
 
 final _collapsedNavProvider = NotifierProvider<_CollapsedNav, _NavOpenSection>(_CollapsedNav.new);
+
+/// Where the side menu was left.
+///
+/// The menu is long - one add-on adds forty entries - and it is drawn again
+/// whenever the route changes. A scroll offset kept in the shell's own state
+/// dies with the shell, so choosing an entry at the bottom of the list sent the
+/// reader back to the top and made them scroll down again to pick the next one.
+/// The offset lives here instead, beside the open sections, so the menu stays
+/// where the person put it until they move it themselves.
+///
+/// A plain object rather than a provider state: scrolling must not rebuild the
+/// shell on every frame, and nothing on screen depends on the number.
+class _NavScrollMemory {
+  double offset = 0;
+}
+
+final _navScrollProvider = Provider<_NavScrollMemory>((ref) => _NavScrollMemory());
 final _sidebarManuallyCollapsedProvider = NotifierProvider<_SidebarCollapseNotifier, bool>(_SidebarCollapseNotifier.new);
 
 /// Each section owns one colour (see [SectionAccents]): the selected entry
@@ -433,6 +450,10 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     _permissiveExit = () async => true;
     _guard = ref.read(draftExitGuardProvider);
     _claimGuardFloor();
+    // Keeps the menu where the person left it, across the route changes that
+    // redraw the shell.
+    _navScrollController.addListener(_rememberNavOffset);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restoreNavOffset());
   }
 
   /// Registers the permissive guard for the route's key. A parent's
@@ -489,8 +510,26 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     });
   }
 
+  void _rememberNavOffset() {
+    if (!_navScrollController.hasClients) return;
+    ref.read(_navScrollProvider).offset = _navScrollController.offset;
+  }
+
+  /// Puts the menu back where it was once it has been laid out: the offset
+  /// cannot be applied before the list knows how tall it is, and a shorter list
+  /// (a section closed on another screen) clamps to its own end rather than
+  /// jumping past it.
+  void _restoreNavOffset() {
+    if (!mounted || !_navScrollController.hasClients) return;
+    final remembered = ref.read(_navScrollProvider).offset;
+    if (remembered <= 0) return;
+    final limit = _navScrollController.position.maxScrollExtent;
+    _navScrollController.jumpTo(remembered > limit ? limit : remembered);
+  }
+
   @override
   void dispose() {
+    _navScrollController.removeListener(_rememberNavOffset);
     _releaseGuardFloor();
     _navScrollController.dispose();
     super.dispose();
@@ -1081,26 +1120,43 @@ class _ErpShellState extends ConsumerState<ErpShell> {
   List<_NavItem> _addonItems({required bool Function(String) can, required bool isOwner}) {
     final screens = ref.watch(pluginScreensProvider).asData?.value ?? const <PluginScreen>[];
     if (screens.isEmpty) return const [];
-    final items = <_NavItem>[];
+    final work = <_NavItem>[];
+    final settings = <_NavItem>[];
     for (final screen in screens) {
       if (screen.type != PluginScreenType.list) continue;
       final permission = screen.permission;
       final allowed = permission == null || isOwner || can(permission);
       if (!allowed) continue;
-      items.add(
-        _NavItem(
-          screen.route,
-          _addonIcons[screen.pluginId] ?? Icons.extension_rounded,
-          screen.titleAr,
-          // The enum slot is only the bucket the entry is drawn from; the
-          // section it is shown in is the add-on's own, below.
-          group: _NavGroup.addons,
-          addon: _AddonNavGroup(pluginId: screen.pluginId, label: screen.pluginNameAr),
-        ),
+      final item = _NavItem(
+        screen.route,
+        _addonIcons[screen.pluginId] ?? Icons.extension_rounded,
+        screen.titleAr,
+        // The enum slot is only the bucket the entry is drawn from; the
+        // section it is shown in is the add-on's own, below.
+        group: _NavGroup.addons,
+        addon: _AddonNavGroup(pluginId: screen.pluginId, label: screen.pluginNameAr),
       );
+      // The add-on's settings are the last entry of its own list, wherever the
+      // package declared them. A person looks for the settings after the work,
+      // not in the middle of it, and the packages declare them in the order
+      // they were written rather than the order they are read in.
+      if (_isAddonSettings(screen)) {
+        settings.add(item);
+      } else {
+        work.add(item);
+      }
     }
-    return items;
+    return [...work, ...settings];
   }
+
+  /// Whether a screen is the add-on's settings, wherever the package put it.
+  ///
+  /// Packages name it `settings`, `settings-accounts` or by its Arabic title;
+  /// the entry is drawn last in the add-on's list either way.
+  static bool _isAddonSettings(PluginScreen screen) =>
+      screen.id == 'settings' ||
+      screen.id.startsWith('settings') ||
+      screen.titleAr.contains('إعدادات');
 
   /// The menu entry for an add-on screen the menu does not list: a form opened
   /// from a row or from a button. Without it the top bar would fall back to the

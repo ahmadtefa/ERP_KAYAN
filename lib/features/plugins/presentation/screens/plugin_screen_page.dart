@@ -284,32 +284,6 @@ class _PluginListScreen extends ConsumerWidget {
         ),
       );
     }
-    // The add-on's own settings are a destination people look for, not one
-    // command among many: when the add-on has a settings form, it is a button
-    // named for what it is.
-    final settings = siblings
-        .where(
-          (sibling) =>
-              sibling.type == PluginScreenType.form &&
-              can(sibling.permission) &&
-              (sibling.id == 'settings-save' ||
-                  sibling.id == 'settings' ||
-                  sibling.titleAr.contains('إعدادات')),
-        )
-        .firstOrNull;
-    if (settings != null) {
-      buttons.add(
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
-          child: OutlinedButton.icon(
-            key: const ValueKey('plugin-settings'),
-            onPressed: () => context.go(settings.route),
-            icon: const Icon(Icons.tune_rounded, size: 18),
-            label: Text(arabic ? 'إعدادات' : 'Settings'),
-          ),
-        ),
-      );
-    }
     // The commands menu names every form of the add-on at once. It belongs on
     // the add-on's own first screen, where someone arriving at the add-on
     // looks for its work; on every other screen it repeated the same list in
@@ -321,7 +295,10 @@ class _PluginListScreen extends ConsumerWidget {
         for (final sibling in siblings)
           if (sibling.type == PluginScreenType.form &&
               can(sibling.permission) &&
-              sibling.id != settings?.id)
+              // The settings form is not a command: it is an entry in the side
+              // menu, and it stays there.
+              sibling.id != 'settings-save' &&
+              !sibling.titleAr.contains('إعدادات'))
             sibling,
       ];
       if (forms.isNotEmpty) {

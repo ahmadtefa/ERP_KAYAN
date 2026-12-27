@@ -374,7 +374,7 @@ void main() {
     expect(find.byType(ActionChip), findsNothing);
   });
 
-  testWidgets('an add-on with a settings form offers it as a named button', (tester) async {
+  testWidgets('the add-on settings are not repeated as a header button', (tester) async {
     const settingsScreen = PluginScreen(
       pluginId: 'manufacturing',
       pluginNameAr: 'التصنيع',
@@ -391,16 +391,12 @@ void main() {
       screens: const [_listScreen, settingsScreen],
     );
 
-    // The person looking for the add-on's settings finds a button that says so,
-    // not a menu called "add-on commands".
-    final button = find.byKey(const ValueKey('plugin-settings'));
-    expect(button, findsOneWidget);
-    expect(find.text('إعدادات'), findsOneWidget);
-    // And the screen it opens is the add-on's own settings form, not a list.
-    expect(
-      tester.widget<OutlinedButton>(find.byKey(const ValueKey('plugin-settings'))).enabled,
-      isTrue,
-    );
+    // Settings are an entry in the side menu, the same as every other screen
+    // of the add-on. A button in the header of every screen opened the same
+    // form the menu already offers, which the owner read as clutter.
+    expect(find.byKey(const ValueKey('plugin-settings')), findsNothing);
+    // The form itself is still a screen of the add-on, which is what the side
+    // menu draws; this page never removes a screen from the list.
   });
 
   testWidgets('an add-on that declares no actions keeps one commands menu', (tester) async {
