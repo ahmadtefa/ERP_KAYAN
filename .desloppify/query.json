@@ -150,13 +150,13 @@
       "score": 99.4,
       "strict": 99.4,
       "verified_strict_score": 99.4,
-      "checks": 3785,
+      "checks": 3788,
       "failing": 67,
       "tier": 3,
       "detectors": {
         "dupes": {
-          "potential": 3785,
-          "pass_rate": 0.9941347424042273,
+          "potential": 3788,
+          "pass_rate": 0.9941393875395987,
           "failing": 67,
           "weighted_failures": 22.20000000000003
         }
@@ -166,13 +166,13 @@
       "score": 86.4,
       "strict": 84.8,
       "verified_strict_score": 86.4,
-      "checks": 4112,
+      "checks": 4113,
       "failing": 54,
       "tier": 4,
       "detectors": {
         "test_coverage": {
-          "potential": 4112,
-          "pass_rate": 0.8638087003214953,
+          "potential": 4113,
+          "pass_rate": 0.8638418127211254,
           "failing": 54,
           "weighted_failures": 560.0186242780115
         }
@@ -649,7 +649,7 @@
         "name": "Duplication",
         "pool": "mechanical",
         "score": 99.4,
-        "checks": 3785.0,
+        "checks": 3788.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -662,7 +662,7 @@
         "name": "Test health",
         "pool": "mechanical",
         "score": 86.4,
-        "checks": 4112.0,
+        "checks": 4113.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -954,11 +954,11 @@
       "cycles": 282,
       "orphaned": 282,
       "signature": 41,
-      "test_coverage": 4112,
+      "test_coverage": 4113,
       "security": 282,
       "subjective_review": 20,
       "boilerplate_duplication": 0,
-      "dupes": 3785,
+      "dupes": 3788,
       "stale_wontfix": 0
     }
   },
@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T21:21:59+00:00"
+      "updated_at": "2026-12-27T21:23:33+00:00"
     }
   },
   "zone_distribution": {
@@ -1386,7 +1386,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 45,
+      "report_scores": 46,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1426,7 +1426,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 20,
+    "total_ordered": 0,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }

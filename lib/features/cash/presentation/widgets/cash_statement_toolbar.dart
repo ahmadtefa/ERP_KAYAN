@@ -107,13 +107,6 @@ class CashStatementToolbar extends ConsumerWidget {
           ),
         );
 
-    Future<void> runExportAction(String choice) => switch (choice) {
-          'print' => printStatement(),
-          'pdf' => saveAsPdf(),
-          'excel' => saveAs('xlsx'),
-          _ => Future<void>.value(),
-        };
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -123,7 +116,6 @@ class CashStatementToolbar extends ConsumerWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 1080;
           final roomy = constraints.maxWidth >= 860;
 
           final period = roomy
@@ -230,6 +222,9 @@ class CashStatementToolbar extends ConsumerWidget {
             icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
           );
 
+          // Printing is not a secondary action: it sits beside the file
+          // exports at every width, and the row keeps its one line by
+          // shrinking the controls, never by folding print away.
           final exports = <Widget>[
             if (canExport && pdfReady)
               roomy
@@ -256,30 +251,19 @@ class CashStatementToolbar extends ConsumerWidget {
                       icon: const Icon(Icons.grid_on_outlined, size: 18),
                     ),
             if (canExport)
-              wide
+              roomy
                   ? FilledButton.tonalIcon(
                       onPressed: printStatement,
                       icon: const Icon(Icons.print_outlined, size: 18),
                       label: Text(arabic ? 'طباعة' : 'Print'),
                     )
-                  : PopupMenuButton<String>(
-                      tooltip: _t(context, 'المزيد', 'More'),
-                      onSelected: runExportAction,
-                      icon: const Icon(Icons.more_horiz),
-                      itemBuilder: (context) => [
-                        PopupMenuItem(
-                          value: 'print',
-                          child: Text(_t(context, 'طباعة', 'Print')),
-                        ),
-                        PopupMenuItem(
-                          value: 'pdf',
-                          child: const Text('PDF'),
-                        ),
-                        PopupMenuItem(
-                          value: 'excel',
-                          child: const Text('Excel'),
-                        ),
-                      ],
+                  : FilledButton.tonal(
+                      onPressed: printStatement,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(40, 40),
+                      ),
+                      child: const Icon(Icons.print_outlined, size: 18),
                     ),
           ];
 

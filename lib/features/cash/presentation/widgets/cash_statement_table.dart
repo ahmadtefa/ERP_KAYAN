@@ -125,8 +125,14 @@ class CashStatementTable extends StatelessWidget {
     // Every column has its width except the description, which takes whatever
     // is left: the statement fills the page instead of floating in the middle
     // of it with empty margins either side.
-    const fixed = <double>[110, 150, 130, 0, 130, 130, 140];
-    const descriptionFloor = 300.0;
+    // The balance is the column the reader is following, so at a narrow window
+    // every column gives up a little width rather than the last one falling off
+    // the edge: seven columns fit inside 1024 without any sideways scroll.
+    final compact = MediaQuery.sizeOf(context).width < 1200;
+    final fixed = compact
+        ? const <double>[92, 116, 104, 0, 104, 104, 118]
+        : const <double>[110, 150, 130, 0, 130, 130, 140];
+    final descriptionFloor = compact ? 190.0 : 300.0;
     final fixedTotal = fixed.fold<double>(0, (sum, width) => sum + width);
 
     DataCell blank() => const DataCell(SizedBox.shrink());
@@ -235,7 +241,8 @@ class CashStatementTable extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final floor = fixedTotal + descriptionFloor + 140;
+          final floor =
+              fixedTotal + descriptionFloor + (compact ? 60 : 140);
           final width =
               constraints.maxWidth > floor ? constraints.maxWidth : floor;
           return ScrollbarTheme(
@@ -248,8 +255,8 @@ class CashStatementTable extends StatelessWidget {
               isHorizontalScrollBarVisible: true,
               scrollController: vertical,
               horizontalScrollController: horizontal,
-              columnSpacing: AppSpacing.md,
-              horizontalMargin: AppSpacing.md,
+              columnSpacing: compact ? 8 : AppSpacing.md,
+              horizontalMargin: compact ? 8 : AppSpacing.md,
               dividerThickness: 0.4,
               minWidth: width,
               headingRowColor: WidgetStatePropertyAll(headerBand),
