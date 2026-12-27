@@ -166,13 +166,13 @@
       "score": 86.4,
       "strict": 84.8,
       "verified_strict_score": 86.4,
-      "checks": 4113,
+      "checks": 4114,
       "failing": 54,
       "tier": 4,
       "detectors": {
         "test_coverage": {
-          "potential": 4113,
-          "pass_rate": 0.8638418127211254,
+          "potential": 4114,
+          "pass_rate": 0.8638749090233322,
           "failing": 54,
           "weighted_failures": 560.0186242780115
         }
@@ -662,7 +662,7 @@
         "name": "Test health",
         "pool": "mechanical",
         "score": 86.4,
-        "checks": 4113.0,
+        "checks": 4114.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -954,7 +954,7 @@
       "cycles": 282,
       "orphaned": 282,
       "signature": 41,
-      "test_coverage": 4113,
+      "test_coverage": 4114,
       "security": 282,
       "subjective_review": 20,
       "boilerplate_duplication": 0,
@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T21:40:03+00:00"
+      "updated_at": "2026-12-27T21:41:22+00:00"
     }
   },
   "zone_distribution": {
@@ -1386,7 +1386,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 54,
+      "report_scores": 55,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1426,7 +1426,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 0,
+    "total_ordered": 20,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }
