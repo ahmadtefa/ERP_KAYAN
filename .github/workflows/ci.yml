@@ -1194,7 +1194,7 @@ jobs:
           dart pub get
           dart run bin/find_english_ui.dart ../../lib
       - name: Analyze
-        run: python scripts/ci-diagnose.py flutter analyze
+        run: python scripts/ci-diagnose.py flutter analyze --fatal-warnings
       # Renders real screens (shell + dashboard, customers, sales) to PNG so
       # a design change can be inspected visually from the run's artifacts.
       # These are screenshot generators: baselines are regenerated here, so
@@ -1299,7 +1299,7 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
       - name: Analyze
-        run: python scripts/ci-diagnose.py flutter analyze
+        run: python scripts/ci-diagnose.py flutter analyze --fatal-warnings
       # Same screenshot generation as the web job: baselines are produced in
       # this job's own workspace so the test run below has something to
       # compare against (the PNGs themselves are uploaded by the web job).

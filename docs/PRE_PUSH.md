@@ -33,6 +33,33 @@ key names (`auth.access_token`), domain-separation suffixes, the ESM
 `innerHTML` writes whose values are escaped. None was a leak. A finding is a
 question, and the answer is written down before anything is changed.
 
+## Where the two gates actually run
+
+Both are gates, not advice, and neither can be skipped by a push:
+
+* **The English-text check** runs in CI, in the Flutter Web and Linux desktop
+  jobs (`dart run bin/find_english_ui.dart ../../lib`), and a non-zero exit
+  fails the job. It does not run locally on a machine with no Dart SDK, and the
+  hook prints that it was skipped rather than pretending it passed. CI is the
+  substitute on purpose: installing a whole Flutter SDK on a repair box to run
+  one finder costs far more than the check is worth, and the same finder runs
+  on the runner with every dispatched run.
+* **desloppify's floor** runs in the hook, and in this environment the hook has
+  to be reached past the harness's own `core.hooksPath=/dev/null`:
+
+      PATH="$HOME/.local/bin:$PATH" env -u GIT_CONFIG_PARAMETERS git push ...
+
+  The package needs Python 3.11+; `~/.local/bin/desloppify` points at the 3.12
+  interpreter that has it, so the gate runs the same command everywhere.
+* **`flutter analyze` is fatal for warnings and errors** in both jobs
+  (`--fatal-warnings`), so a new warning fails the run rather than sitting in
+  the log.
+
+The full CI suite is `workflow_dispatch` only - it builds the API, migrates
+real PostgreSQL databases and builds the Windows Setup - so a push does not
+start it by itself. Every push is followed by a dispatch, and a run is the gate
+when it is dispatched: only green counts.
+
 ## What is not here
 
 The scan takes about fifteen seconds, so it runs on every push. Anything slower
