@@ -91,7 +91,10 @@ export async function toXlsx(
     sheet.mergeCells(row.number, 1, row.number, 2);
     row.getCell(3).value = meta.value;
     sheet.mergeCells(row.number, 3, row.number, 4);
-    row.getCell(3).alignment = { horizontal: 'left' };
+    // The value sits against its label, on the side the language starts
+    // from: left in English, right in Arabic. Left in both put the figure a
+    // column away from the words that name it.
+    row.getCell(3).alignment = { horizontal: lang === 'ar' ? 'right' : 'left' };
     metaRows.push(row.number);
   }
 
