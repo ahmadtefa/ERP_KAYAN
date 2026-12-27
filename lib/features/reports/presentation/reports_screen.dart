@@ -458,7 +458,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
 /// per group says what is inside it before anything is opened, and the report
 /// that is open is written above them, so the screen always answers "where am
 /// I" without a sideways scroll.
-class _ReportMenus extends StatelessWidget {
+class _ReportMenus extends StatefulWidget {
   const _ReportMenus({
     required this.labels,
     required this.slugs,
@@ -472,6 +472,19 @@ class _ReportMenus extends StatelessWidget {
   final List<int> visible;
   final int selected;
   final ValueChanged<int> onPick;
+
+  @override
+  State<_ReportMenus> createState() => _ReportMenusState();
+}
+
+class _ReportMenusState extends State<_ReportMenus> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   /// The groups a person looks for, not the order the reports were written in.
   static const _groups = <(String, String, List<String>)>[
@@ -525,21 +538,27 @@ class _ReportMenus extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // One line of menus, scrolled sideways only when the window is too
-          // narrow for all of them. A wrapped grid of menus cost a phone four
-          // rows of height before the report itself began.
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
+          // One line of menus, scrolled sideways when the window is narrower
+          // than the row, with the bar drawn rather than hidden: at 1366 the
+          // last menu was cut at the edge and nothing on screen said the row
+          // could be dragged, so the reports behind it were never opened.
+          Scrollbar(
+            controller: _controller,
+            thumbVisibility: true,
+            scrollbarOrientation: ScrollbarOrientation.bottom,
+            child: SingleChildScrollView(
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
                 for (final group in _groups)
                   if (_offered(group.$3).isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: PopupMenuButton<int>(
+                    Builder(
+                      builder: (context) => PopupMenuButton<int>(
                         key: ValueKey('report-menu-${group.$3.first}'),
                         tooltip: arabic ? group.$1 : group.$2,
-                        onSelected: onPick,
+                        onSelected: widget.onPick,
                         itemBuilder: (context) => [
                           for (final entry in _offered(group.$3))
                             PopupMenuItem<int>(
@@ -570,7 +589,8 @@ class _ReportMenus extends StatelessWidget {
                         ),
                       ),
                     ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -582,9 +602,9 @@ class _ReportMenus extends StatelessWidget {
   List<(int, String)> _offered(List<String> group) {
     final offered = <(int, String)>[];
     for (final slug in group) {
-      final original = slugs.indexOf(slug);
-      if (original < 0 || !visible.contains(original)) continue;
-      offered.add((original, labels[slug] ?? slug));
+      final original = widget.slugs.indexOf(slug);
+      if (original < 0 || !widget.visible.contains(original)) continue;
+      offered.add((original, widget.labels[slug] ?? slug));
     }
     return offered;
   }

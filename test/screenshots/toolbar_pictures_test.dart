@@ -354,6 +354,17 @@ void main() {
   // The complaint was that the report names ran sideways and were cut at both
   // edges. This is the same screen with one of the new group menus open, so the
   // picture shows what a person actually chooses from.
+  for (final width in [1366.0, 1024.0]) {
+    testWidgets('reports menus at ${width.toInt()}', (tester) async {
+      await _shoot(
+        tester,
+        child: const ReportsScreen(),
+        name: 'reports-menus-${width.toInt()}',
+        size: Size(width, 768),
+      );
+    });
+  }
+
   testWidgets('reports toolbar with a group menu open', (tester) async {
     await _shoot(
       tester,
