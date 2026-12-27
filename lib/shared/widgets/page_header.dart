@@ -143,7 +143,12 @@ class PageHeader extends StatelessWidget {
           // so the row ran 92 pixels past the edge in Arabic and drew the
           // overflow band across the header. On a narrow window the toolbar
           // takes its own line under the title instead.
-          if (constraints.maxWidth < 720) {
+          // A toolbar of seven controls needs most of a 1366 line: sharing the
+          // row half and half wrapped it into three rows with the left half of
+          // the header empty. Below the width where the whole set fits beside
+          // the title, the controls take a line of their own - with the whole
+          // width to spread across, not half of it.
+          if (constraints.maxWidth < 1120) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -161,7 +166,7 @@ class PageHeader extends StatelessWidget {
             children: [
               Flexible(child: titleBlock),
               const SizedBox(width: AppSpacing.lg),
-              Flexible(child: toolbar),
+              toolbar,
             ],
           );
         },
