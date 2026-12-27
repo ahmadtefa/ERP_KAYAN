@@ -253,22 +253,7 @@ Future<_FakeApiClient> _pump(
 }
 
 /// The tab bar holds 21 reports; walk it sideways until the tab shows.
-Future<void> _openTab(WidgetTester tester, String label) async {
-  // Tab labels are the Tab widgets' own texts. The report strip texts
-  // could collide, so look inside the TabBar only.
-  final tab = find.descendant(of: find.byType(TabBar), matching: find.text(label));
-  await tester.scrollUntilVisible(
-    tab,
-    200,
-    scrollable: find.descendant(
-      of: find.byType(TabBar),
-      matching: find.byType(Scrollable),
-    ),
-  );
-  await tester.pumpAndSettle();
-  await tester.tap(tab);
-  await tester.pumpAndSettle();
-}
+Future<void> _openTab(WidgetTester tester, String label) => openReport(tester, label);
 
 final _boundary = GlobalKey();
 

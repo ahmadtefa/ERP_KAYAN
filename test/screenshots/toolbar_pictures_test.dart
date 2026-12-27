@@ -260,8 +260,10 @@ Future<void> _shoot(
   required Widget child,
   required String name,
   Size size = const Size(1440, 900),
+  bool openFirstMenu = false,
 }) async {
   final key = GlobalKey();
+  final appKey = GlobalKey();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -280,6 +282,14 @@ Future<void> _shoot(
     ],
   );
 
+  final app = MaterialApp.router(
+    debugShowCheckedModeBanner: false,
+    locale: const Locale('ar'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    theme: AppTheme.light(),
+    routerConfig: router,
+  );
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -293,20 +303,20 @@ Future<void> _shoot(
         companyProfileProvider.overrideWith(FakeCompanyProfileController.new),
         branchesProvider.overrideWith(FakeBranchesController.new),
       ],
-      child: MaterialApp.router(
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('ar'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        theme: AppTheme.light(),
-        routerConfig: router,
-      ),
+      // A menu opens in the app's overlay, outside the page's own boundary.
+      // Photographing the app itself is what puts the open menu in the picture.
+      child: openFirstMenu ? RepaintBoundary(key: appKey, child: app) : app,
     ),
   );
   await tester.pumpAndSettle();
+  if (openFirstMenu) {
+    final menu = find.byType(PopupMenuButton<int>).first;
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+  }
   await tester.runAsync(() async {
-    final boundary =
-        key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final boundary = (openFirstMenu ? appKey.currentContext! : key.currentContext!)
+        .findRenderObject() as RenderRepaintBoundary;
     final image = await boundary.toImage();
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     await screenshotFile('$name.png').writeAsBytes(bytes!.buffer.asUint8List());
@@ -339,6 +349,18 @@ void main() {
 
   testWidgets('reports toolbar', (tester) async {
     await _shoot(tester, child: const ReportsScreen(), name: 'reports-toolbar');
+  });
+
+  // The complaint was that the report names ran sideways and were cut at both
+  // edges. This is the same screen with one of the new group menus open, so the
+  // picture shows what a person actually chooses from.
+  testWidgets('reports toolbar with a group menu open', (tester) async {
+    await _shoot(
+      tester,
+      child: const ReportsScreen(),
+      name: 'reports-menu-open',
+      openFirstMenu: true,
+    );
   });
 
   testWidgets('customers toolbar in a narrow window', (tester) async {

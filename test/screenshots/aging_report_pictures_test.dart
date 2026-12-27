@@ -202,15 +202,7 @@ void main() {
 
     // Walk the tab strip to the aging report, then open the first customer so
     // the picture shows the invoices behind a balance, not just the balance.
-    final tab = find.descendant(of: find.byType(TabBar), matching: find.text('تقرير الأعمار'));
-    await tester.scrollUntilVisible(
-      tab,
-      200,
-      scrollable: find.descendant(of: find.byType(TabBar), matching: find.byType(Scrollable)),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(tab);
-    await tester.pumpAndSettle();
+    await openReport(tester, 'تقرير الأعمار');
 
     await tester.tap(find.textContaining('مؤسسة الأمل').first);
     await tester.pumpAndSettle();

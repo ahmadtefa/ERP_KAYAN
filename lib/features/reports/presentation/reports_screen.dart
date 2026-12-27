@@ -201,56 +201,50 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
       ),
       body: Column(
         children: [
-          if (_visibleTabs.isNotEmpty) TabBar(
-            controller: _tabs,
-            isScrollable: true,
-            tabs: [
-              Tab(text: l10n.trialBalance),
-              Tab(text: l10n.profitAndLoss),
-              Tab(text: _t(context, 'الميزانية العمومية', 'Balance sheet')),
-              Tab(text: _t(context, 'التدفقات النقدية', 'Cash flow')),
-              Tab(
-                text: _t(
-                  context,
-                  'التغيرات في حقوق الملكية',
-                  'Changes in equity',
-                ),
-              ),
-              Tab(text: l10n.customerBalances),
-              Tab(text: l10n.supplierBalances),
-              Tab(text: l10n.accountLedger),
-              Tab(text: _t(context, 'اليومية العامة', 'General journal')),
-              Tab(text: l10n.sales),
-              Tab(text: l10n.purchases),
-              Tab(text: _t(context, 'المقبوضات والمدفوعات', 'Payments')),
-              Tab(text: _t(context, 'النقدية', 'Cash')),
-              Tab(
-                text: _t(
-                  context,
-                  'الفواتير غير المسددة',
-                  'Outstanding invoices',
-                ),
-              ),
-              Tab(text: l10n.expenses),
-              Tab(text: _t(context, 'الإيرادات', 'Income')),
-              Tab(text: _t(context, 'تسوية العملاء', 'Receivables reconciliation')),
-              Tab(text: _t(context, 'تسوية الموردين', 'Payables reconciliation')),
-              Tab(text: l10n.fixedAssets),
-              Tab(text: l10n.costCenterReport),
-              Tab(text: l10n.budgetReport),
-              Tab(text: _t(context, 'مركز التسويات', 'Reconciliation center')),
-              Tab(text: _t(context, 'إقرار القيمة المضافة', 'VAT return')),
-              Tab(text: _t(context, 'المخزون الراكد', 'Stagnant inventory')),
-              Tab(text: _t(context, 'تقرير الأعمار', 'Aging report')),
-              Tab(text: _t(context, 'ربح الأصناف', 'Item profit')),
-              Tab(text: _t(context, 'اقتراحات إعادة الطلب', 'Reorder suggestions')),
-              Tab(text: _t(context, 'ملخص اليوم', 'Daily summary')),
-              Tab(text: _t(context, 'تقييم المخزون', 'Stock valuation')),
-            ].asMap().entries
-                .where((entry) => _visibleTabs.contains(entry.key))
-                .map((entry) => entry.value)
-                .toList(growable: false),
-          ),
+          if (_visibleTabs.isNotEmpty)
+            _ReportMenus(
+              labels: {
+                'trial-balance': l10n.trialBalance,
+                'profit-and-loss': l10n.profitAndLoss,
+                'balance-sheet': _t(context, 'الميزانية العمومية', 'Balance sheet'),
+                'cash-flow': _t(context, 'التدفقات النقدية', 'Cash flow'),
+                'equity-changes':
+                    _t(context, 'التغيرات في حقوق الملكية', 'Changes in equity'),
+                'customer-balances': l10n.customerBalances,
+                'supplier-balances': l10n.supplierBalances,
+                'account-ledger': l10n.accountLedger,
+                'general-journal': _t(context, 'اليومية العامة', 'General journal'),
+                'sales': l10n.sales,
+                'purchases': l10n.purchases,
+                'payments': _t(context, 'المقبوضات والمدفوعات', 'Payments'),
+                'cash': _t(context, 'النقدية', 'Cash'),
+                'outstanding-invoices':
+                    _t(context, 'الفواتير غير المسددة', 'Outstanding invoices'),
+                'expenses': l10n.expenses,
+                'income': _t(context, 'الإيرادات', 'Income'),
+                'receivables-reconciliation':
+                    _t(context, 'تسوية العملاء', 'Receivables reconciliation'),
+                'payables-reconciliation':
+                    _t(context, 'تسوية الموردين', 'Payables reconciliation'),
+                'fixed-assets': l10n.fixedAssets,
+                'cost-centers': l10n.costCenterReport,
+                'budgets': l10n.budgetReport,
+                'reconciliation-center':
+                    _t(context, 'مركز التسويات', 'Reconciliation center'),
+                'vat-return': _t(context, 'إقرار القيمة المضافة', 'VAT return'),
+                'stagnant-stock': _t(context, 'المخزون الراكد', 'Stagnant inventory'),
+                'receivables-aging': _t(context, 'تقرير الأعمار', 'Aging report'),
+                'item-profit': _t(context, 'ربح الأصناف', 'Item profit'),
+                'reorder-suggestions':
+                    _t(context, 'اقتراحات إعادة الطلب', 'Reorder suggestions'),
+                'daily-summary': _t(context, 'ملخص اليوم', 'Daily summary'),
+                'stock-valuation': _t(context, 'تقييم المخزون', 'Stock valuation'),
+              },
+              slugs: _tabSlugs,
+              visible: _visibleTabs,
+              selected: _originalIndex,
+              onPick: (original) => _openOriginalTab(original),
+            ),
           // The branch filter and the export buttons share one line: the
           // reports screen is read for its figures, and two separate control
           // rows above them cost more room than either control is worth.
@@ -453,6 +447,146 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     ref
         .read(periodProvider.notifier)
         .set(Period(format(picked.start), format(picked.end)));
+  }
+}
+
+/// The reports, as menus instead of one strip.
+///
+/// The strip held every report the user may read, sideways: at a shop's window
+/// the first name was cut at one edge and the last at the other, and the only
+/// way to find a report was to drag the strip and read as it went by. A menu
+/// per group says what is inside it before anything is opened, and the report
+/// that is open is written above them, so the screen always answers "where am
+/// I" without a sideways scroll.
+class _ReportMenus extends StatelessWidget {
+  const _ReportMenus({
+    required this.labels,
+    required this.slugs,
+    required this.visible,
+    required this.selected,
+    required this.onPick,
+  });
+
+  final Map<String, String> labels;
+  final List<String> slugs;
+  final List<int> visible;
+  final int selected;
+  final ValueChanged<int> onPick;
+
+  /// The groups a person looks for, not the order the reports were written in.
+  static const _groups = <(String, String, List<String>)>[
+    (
+      'القوائم المالية',
+      'Financial statements',
+      ['trial-balance', 'profit-and-loss', 'balance-sheet', 'cash-flow', 'equity-changes'],
+    ),
+    ('الدفاتر', 'Books', ['account-ledger', 'general-journal']),
+    (
+      'المبيعات',
+      'Sales',
+      ['sales', 'item-profit', 'outstanding-invoices', 'receivables-aging'],
+    ),
+    ('المشتريات', 'Purchases', ['purchases']),
+    (
+      'العملاء والموردون',
+      'Parties',
+      [
+        'customer-balances',
+        'supplier-balances',
+        'receivables-reconciliation',
+        'payables-reconciliation',
+      ],
+    ),
+    (
+      'المخزون',
+      'Inventory',
+      ['stagnant-stock', 'reorder-suggestions', 'stock-valuation'],
+    ),
+    (
+      'النقدية',
+      'Cash',
+      ['cash', 'payments', 'reconciliation-center', 'daily-summary'],
+    ),
+    ('الضرائب', 'Tax', ['vat-return']),
+    ('المصروفات', 'Expenses', ['expenses', 'income']),
+    (
+      'الأصول',
+      'Assets',
+      ['fixed-assets', 'cost-centers', 'budgets'],
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // One line of menus, scrolled sideways only when the window is too
+          // narrow for all of them. A wrapped grid of menus cost a phone four
+          // rows of height before the report itself began.
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final group in _groups)
+                  if (_offered(group.$3).isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: PopupMenuButton<int>(
+                        key: ValueKey('report-menu-${group.$3.first}'),
+                        tooltip: arabic ? group.$1 : group.$2,
+                        onSelected: onPick,
+                        itemBuilder: (context) => [
+                          for (final entry in _offered(group.$3))
+                            PopupMenuItem<int>(
+                              value: entry.$1,
+                              child: Text(entry.$2),
+                            ),
+                        ],
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: theme.dividerColor),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                arabic ? group.$1 : group.$2,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.expand_more, size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The reports of one group that this user may open, as (original index, label).
+  List<(int, String)> _offered(List<String> group) {
+    final offered = <(int, String)>[];
+    for (final slug in group) {
+      final original = slugs.indexOf(slug);
+      if (original < 0 || !visible.contains(original)) continue;
+      offered.add((original, labels[slug] ?? slug));
+    }
+    return offered;
   }
 }
 

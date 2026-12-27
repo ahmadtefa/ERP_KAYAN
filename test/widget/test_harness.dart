@@ -5,6 +5,8 @@ import 'package:erp_kayan/core/storage/token_store.dart';
 import 'package:erp_kayan/features/auth/domain/entities/app_user.dart';
 import 'package:erp_kayan/features/auth/domain/repositories/auth_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:erp_kayan/l10n/generated/app_localizations.dart';
 
@@ -122,4 +124,28 @@ File screenshotFile(String name) {
   );
   root.createSync(recursive: true);
   return File('${root.path}/$name');
+}
+
+/// Opens a report from the group menus on the reports screen.
+///
+/// The reports used to be one sideways strip of tabs; they are now menus, one
+/// per group. A test that wants a particular report opens each menu in turn
+/// until the name it wants is offered, then chooses it.
+Future<void> openReport(WidgetTester tester, String label) async {
+  final menus = find.byType(PopupMenuButton<int>);
+  final count = menus.evaluate().length;
+  for (var i = 0; i < count; i++) {
+    await tester.ensureVisible(menus.at(i));
+    await tester.pumpAndSettle();
+    await tester.tap(menus.at(i));
+    await tester.pumpAndSettle();
+    if (find.text(label).evaluate().isNotEmpty) {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      return;
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  }
+  fail('no report menu offers "$label"');
 }

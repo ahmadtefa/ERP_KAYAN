@@ -144,15 +144,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final tab = find.descendant(of: find.byType(TabBar), matching: find.text('قائمة الدخل'));
-    await tester.scrollUntilVisible(
-      tab,
-      200,
-      scrollable: find.descendant(of: find.byType(TabBar), matching: find.byType(Scrollable)),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(tab);
-    await tester.pumpAndSettle();
+    await openReport(tester, 'قائمة الدخل');
 
     await _shoot(tester, key, 'income_statement_ar');
   });

@@ -9,6 +9,7 @@ import 'package:erp_kayan/features/reports/presentation/reports_screen.dart';
 import 'package:erp_kayan/l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -250,22 +251,47 @@ Future<_FakeApiClient> _pump(
   return api;
 }
 
-/// The tab bar holds 21 reports; walk it sideways until the tab shows.
+/// Every report the menus offer: open each menu in turn, read the names it
+/// holds, and close it. The names live inside the menus now, not on a strip.
+Future<Set<String>> _offered(WidgetTester tester) async {
+  final names = <String>{};
+  final menus = find.byType(PopupMenuButton<int>);
+  final count = menus.evaluate().length;
+  for (var i = 0; i < count; i++) {
+    await tester.ensureVisible(menus.at(i));
+    await tester.pumpAndSettle();
+    await tester.tap(menus.at(i));
+    await tester.pumpAndSettle();
+    for (final element in find.byType(PopupMenuItem<int>).evaluate()) {
+      final item = element.widget as PopupMenuItem<int>;
+      final child = item.child;
+      if (child is Text && child.data != null) names.add(child.data!);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  }
+  return names;
+}
+
+/// The reports are grouped in menus now: open each group in turn until the one
+/// holding this report shows it, then choose it.
 Future<void> _openTab(WidgetTester tester, String label) async {
-  // Tab labels are the Tab widgets' own texts. The report strip texts
-  // could collide, so look inside the TabBar only.
-  final tab = find.descendant(of: find.byType(TabBar), matching: find.text(label));
-  await tester.scrollUntilVisible(
-    tab,
-    200,
-    scrollable: find.descendant(
-      of: find.byType(TabBar),
-      matching: find.byType(Scrollable),
-    ),
-  );
-  await tester.pumpAndSettle();
-  await tester.tap(tab);
-  await tester.pumpAndSettle();
+  final menus = find.byType(PopupMenuButton<int>);
+  final count = menus.evaluate().length;
+  for (var i = 0; i < count; i++) {
+    await tester.ensureVisible(menus.at(i));
+    await tester.pumpAndSettle();
+    await tester.tap(menus.at(i));
+    await tester.pumpAndSettle();
+    if (find.text(label).evaluate().isNotEmpty) {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      return;
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  }
+  fail('no report menu offers "$label"');
 }
 
 void main() {
@@ -277,9 +303,10 @@ void main() {
       companyId: 'company-1', permissions: ['reports.cash-flow.read'],
     );
     final api = await _pump(tester, user: restricted);
-    expect(find.text('Cash flow'), findsWidgets);
-    expect(find.text('Trial balance'), findsNothing);
-    expect(find.text('Reconciliation center'), findsNothing);
+    final offered = await _offered(tester);
+    expect(offered, contains('Cash flow'));
+    expect(offered, isNot(contains('Trial balance')));
+    expect(offered, isNot(contains('Reconciliation center')));
     expect(api.requested.any((path) => path.startsWith('/reports/cash-flow')), isTrue);
     expect(api.requested.any((path) => path.startsWith('/reports/trial-balance')), isFalse);
   });
