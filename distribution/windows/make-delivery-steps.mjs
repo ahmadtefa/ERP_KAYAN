@@ -36,6 +36,18 @@ lines.push('| الملف | إيه ده |');
 lines.push('| --- | --- |');
 if (programSetup) lines.push(`| \`${basename(programSetup)}\` | سيتاب البرنامج الكامل (السيرفر + قاعدة البيانات + واجهة سطح المكتب) |`);
 for (const setup of addonSetups) lines.push(`| \`${basename(setup)}\` | سيتاب إضافة |`);
+// Anything else that travels with the package is named too: a data file nobody
+// mentions is a file nobody restores.
+const others = readdirSync(zipDir)
+  .filter((name) => !name.toLowerCase().endsWith('.exe'))
+  .filter((name) => !['SHA256SUMS.txt', 'خطوات-التثبيت.md'].includes(name))
+  .sort();
+for (const other of others) {
+  const label = /\.json$/i.test(other)
+    ? 'ملف شركة جاهز (بيانات تجريبية: دورة زراعة وألبان) — يستورد من شاشة النسخ الاحتياطي'
+    : 'ملف مع الحزمة';
+  lines.push(`| \`${other}\` | ${label} |`);
+}
 lines.push('| `SHA256SUMS.txt` | بصمة كل ملف، عشان تتأكد إن الملف وصل سليم |');
 lines.push('| `خطوات-التثبيت.md` | الملف ده |');
 lines.push('');
@@ -82,6 +94,14 @@ lines.push('## حاجات معروفة ولسه متصلحتش');
 lines.push('');
 lines.push('1. في شاشات البرنامج الأساسية (كيان) — مش إضافات المزرعة — عنوان خانة التاريخ بيلامس حد الخانة بدل ما يقعد فوقها بمسافة. متفقين إنه يتصلح بعد التسليم ده، عشان الإصلاح بيمسّ ستايل كل الفورمات في البرنامج ومحتاج مراجعة بصرية لوحده.');
 lines.push('');
+if (others.length > 0) {
+  lines.push('## ملف البيانات التجريبي');
+  lines.push('');
+  lines.push('1. اعمل **شركة جديدة** من شاشة الشركات — الملف بيترفض على شركة فيها شغل حقيقي، وده مقصود.');
+  lines.push('2. ادخل الشركة الجديدة، وروح «النسخ الاحتياطي» → استرجاع، واختار الملف، وأكّد الاستبدال.');
+  lines.push('3. بعد الاسترجاع هتلاقي دورة زراعة كاملة (أرض، دورة، إيجار، مستلزمات، حصاد بقيود دفعه) ورأس ألبان وحلبات ومنافذ بيع.');
+  lines.push('');
+}
 lines.push('## قبل ما تسلّم الشغل لعملاء حقيقيين');
 lines.push('');
 lines.push('1. اعمل نسخة احتياطية كاملة من «النسخ الاحتياطي» وجرّب استرجاعها على شركة تجريبية.');
