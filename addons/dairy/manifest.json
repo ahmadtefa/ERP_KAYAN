@@ -1154,7 +1154,7 @@
               "value": "OTHER",
               "labelAr": "أخرى"
             }
-]
+          ]
         },
         {
           "key": "description",
@@ -1176,15 +1176,20 @@
           "key": "periodTo",
           "labelAr": "إلى تاريخ (YYYY-MM-DD)",
           "type": "text"
-        }
-      ,
+        },
         {
           "key": "settlement",
           "labelAr": "السداد",
           "type": "select",
           "options": [
-            { "value": "PAID", "labelAr": "مدفوع (خرج من النقدية/البنك)" },
-            { "value": "ACCRUED", "labelAr": "مستحق (اتستهلك ومااتدفعش)" }
+            {
+              "value": "PAID",
+              "labelAr": "مدفوع (خرج من النقدية/البنك)"
+            },
+            {
+              "value": "ACCRUED",
+              "labelAr": "مستحق (اتستهلك ومااتدفعش)"
+            }
           ],
           "hintAr": "فاضي = مدفوع"
         }
@@ -1769,83 +1774,6 @@
     {
       "id": "settings",
       "titleAr": "إعدادات المزرعة",
-      "type": "list",
-      "endpoint": "settings",
-      "permission": "plugin.dairy.reports.read",
-      "columns": [
-        {
-          "key": "rawMilkItemName",
-          "labelAr": "صنف اللبن الخام"
-        },
-        {
-          "key": "plantWarehouseLabel",
-          "labelAr": "مخزن المصنع"
-        },
-        {
-          "key": "costBasisLabel",
-          "labelAr": "أساس تكلفة اللتر"
-        },
-        {
-          "key": "milkPriceLabel",
-          "labelAr": "سعر تقييم اللتر"
-        },
-        {
-          "key": "gestationDays",
-          "labelAr": "مدة الحمل (يوم)",
-          "type": "number"
-        },
-        {
-          "key": "reportMonthLabel",
-          "labelAr": "شهر التقارير"
-        },
-        {
-          "key": "inventory_accountLabel",
-          "labelAr": "حساب المخزون (اللبن الخام)"
-        },
-        {
-          "key": "cogs_accountLabel",
-          "labelAr": "حساب تكلفة المبيعات"
-        },
-        {
-          "key": "labor_accountLabel",
-          "labelAr": "حساب العمالة"
-        },
-        {
-          "key": "utilities_accountLabel",
-          "labelAr": "حساب المرافق (كهرباء ومياه)"
-        },
-        {
-          "key": "feed_accountLabel",
-          "labelAr": "حساب الأعلاف"
-        },
-        {
-          "key": "health_accountLabel",
-          "labelAr": "حساب الصحة والتحصينات"
-        },
-        {
-          "key": "maintenance_accountLabel",
-          "labelAr": "حساب الصيانة"
-        },
-        {
-          "key": "other_expense_accountLabel",
-          "labelAr": "حساب مصروفات أخرى"
-        },
-        {
-          "key": "revenue_accountLabel",
-          "labelAr": "حساب الإيراد (بيع المنافذ)"
-        },
-        {
-          "key": "production_accountLabel",
-          "labelAr": "حساب الإنتاج التام"
-        }
-      ],
-      "actions": [
-        "settings-save"
-      ]
-    },
-    {
-      "id": "settings-save",
-      "titleAr": "حفظ إعدادات المزرعة",
       "type": "form",
       "endpoint": "settings",
       "permission": "plugin.dairy.settings.manage",
