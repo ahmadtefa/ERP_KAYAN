@@ -467,6 +467,21 @@ describe('the dairy farm add-on on a real database', () => {
     const screen = items(await call('settings', null, company, 'GET')) as Array<Record<string, string>>;
     expect(screen[0].cogs_accountLabel).toContain('05010101');
     expect(screen[0].labor_accountLabel).toContain('05020101');
+    // The read answers with the editable values too, under the names the form
+    // posts back: a settings screen filled from labels alone would open empty
+    // and a save would write that emptiness over what is stored.
+    expect(screen[0].cogsAccount).toBe('05010101');
+    expect(screen[0].laborAccount).toBe('05020101');
+    expect(screen[0].inventoryAccount).toBe('01010301');
+
+    // One field changed, saved, read back: the new value is there and nothing
+    // else was wiped by the save.
+    await call('settings', { gestationDays: '285' }, company);
+    const after = items(await call('settings', null, company, 'GET')) as Array<Record<string, string>>;
+    expect(String(after[0].gestationDays)).toBe('285');
+    expect(after[0].cogsAccount).toBe('05010101');
+    expect(after[0].laborAccount).toBe('05020101');
+    expect(after[0].inventoryAccount).toBe('01010301');
 
     await expect(call('settings', { cogsAccount: '99999999' }, company)).rejects.toThrow(/99999999/);
   });

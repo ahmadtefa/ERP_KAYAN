@@ -12,35 +12,35 @@
   "noise_budget": 10,
   "noise_global_budget": 0,
   "hidden_by_detector": {
-    "dupes": 57,
+    "dupes": 58,
     "structural": 52,
     "orphaned": 47,
     "test_coverage": 43,
     "signature": 31,
     "subjective_review": 10
   },
-  "hidden_total": 240,
+  "hidden_total": 241,
   "diff": {
-    "new": 0,
+    "new": 1,
     "auto_resolved": 0,
     "reopened": 0,
-    "total_current": 324,
+    "total_current": 325,
     "suspect_detectors": [],
     "chronic_reopeners": [],
     "skipped_other_lang": 0,
     "resolved_out_of_scope": 0,
     "ignored": 0,
     "ignore_patterns": 0,
-    "raw_issues": 347,
+    "raw_issues": 348,
     "suppressed_pct": 0.0
   },
   "stats": {
-    "total": 336,
+    "total": 337,
     "auto_resolved": 12,
     "deferred": 0,
     "false_positive": 0,
     "fixed": 0,
-    "open": 324,
+    "open": 325,
     "triaged_out": 0,
     "wontfix": 0,
     "by_tier": {
@@ -58,7 +58,7 @@
         "deferred": 0,
         "false_positive": 0,
         "fixed": 0,
-        "open": 288,
+        "open": 289,
         "triaged_out": 0,
         "wontfix": 0
       },
@@ -74,9 +74,9 @@
     }
   },
   "open_scope": {
-    "in_scope": 324,
+    "in_scope": 325,
     "out_of_scope": 0,
-    "global": 324
+    "global": 325
   },
   "warnings": [],
   "dimension_scores": {
@@ -150,15 +150,15 @@
       "score": 99.4,
       "strict": 99.4,
       "verified_strict_score": 99.4,
-      "checks": 3787,
-      "failing": 67,
+      "checks": 3791,
+      "failing": 68,
       "tier": 3,
       "detectors": {
         "dupes": {
-          "potential": 3787,
-          "pass_rate": 0.9941378399788752,
-          "failing": 67,
-          "weighted_failures": 22.20000000000003
+          "potential": 3791,
+          "pass_rate": 0.9940648905302031,
+          "failing": 68,
+          "weighted_failures": 22.500000000000032
         }
       }
     },
@@ -166,13 +166,13 @@
       "score": 86.7,
       "strict": 84.8,
       "verified_strict_score": 86.7,
-      "checks": 4117,
+      "checks": 4119,
       "failing": 53,
       "tier": 4,
       "detectors": {
         "test_coverage": {
-          "potential": 4117,
-          "pass_rate": 0.8667164768011599,
+          "potential": 4119,
+          "pass_rate": 0.8667811932484524,
           "failing": 53,
           "weighted_failures": 548.7282650096245
         }
@@ -649,7 +649,7 @@
         "name": "Duplication",
         "pool": "mechanical",
         "score": 99.4,
-        "checks": 3787.0,
+        "checks": 3791.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -662,7 +662,7 @@
         "name": "Test health",
         "pool": "mechanical",
         "score": 86.7,
-        "checks": 4117.0,
+        "checks": 4119.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -954,11 +954,11 @@
       "cycles": 282,
       "orphaned": 282,
       "signature": 41,
-      "test_coverage": 4117,
+      "test_coverage": 4119,
       "security": 282,
       "subjective_review": 20,
       "boilerplate_duplication": 0,
-      "dupes": 3787,
+      "dupes": 3791,
       "stale_wontfix": 0
     }
   },
@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-27T22:14:36+00:00"
+      "updated_at": "2026-12-27T22:15:54+00:00"
     }
   },
   "zone_distribution": {
@@ -1212,8 +1212,8 @@
       {
         "type": "refactor",
         "detector": "dupes",
-        "count": 67,
-        "description": "67 dupes work items \u2014 extract shared utility or consolidate duplicates",
+        "count": 68,
+        "description": "68 dupes work items \u2014 extract shared utility or consolidate duplicates",
         "command": "desloppify show dupes --status open",
         "impact": 0.0,
         "dimension": "Duplication",
@@ -1278,7 +1278,7 @@
     "strategy": {
       "fixer_leverage": {
         "auto_fixable_count": 0,
-        "total_count": 344,
+        "total_count": 345,
         "coverage": 0.0,
         "impact_ratio": 0.0,
         "recommendation": "none"
@@ -1386,7 +1386,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 64,
+      "report_scores": 65,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1426,7 +1426,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 0,
+    "total_ordered": 20,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }
