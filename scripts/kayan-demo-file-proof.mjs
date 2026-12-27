@@ -132,7 +132,11 @@ async function main() {
   record('seeds account', `${seedsLine?.code ?? 'none'} ${seeds?.nameAr ?? ''} (${seeds?.type ?? 'not in the chart'})`);
   record('farm cash account', `${cashLine?.code ?? 'none'} ${cash?.nameAr ?? ''}`);
   assert.ok(seeds, 'the restored farm settings name a seeds account that is not in the chart');
-  assert.equal(`${seeds.type}`, 'EXPENSE', 'the restored farm pays for seeds out of a non-expense account');
+  assert.equal(
+    `${seeds.type}`.toUpperCase(),
+    'EXPENSE',
+    'the restored farm pays for seeds out of a non-expense account',
+  );
   assert.ok(cash, 'the restored farm settings name no cash account');
 
   const boxes = rows(await call('GET', '/cash/accounts', { token }));

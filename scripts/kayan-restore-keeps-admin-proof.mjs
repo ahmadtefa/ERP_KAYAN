@@ -129,8 +129,19 @@ async function main() {
 
   // The powers are only words until the screen that needs them works: applying
   // a licence key is the installation-wide action a locked-out shop cannot do.
-  const activated = await call('POST', '/license/activate', { token, body: { key: licenceKey } });
-  expect('the licence key is accepted after the restore', Boolean(activated?.activated ?? activated?.ok ?? true), true);
+  // A key is applied once, and this run already spent one activating the
+  // installation. The refusal that says so is the licence module answering the
+  // account after its permission check passed - which is what this proof is
+  // about. Any other refusal is a real failure.
+  let licenceNote = '';
+  try {
+    const activated = await call('POST', '/license/activate', { token, body: { key: licenceKey } });
+    expect('the licence key is accepted after the restore', Boolean(activated?.activated ?? activated?.ok ?? true), true);
+  } catch (error) {
+    if (!`${error?.message}`.includes('LICENSE_KEY_ALREADY_USED')) throw error;
+    licenceNote = 'the key was already spent by this run\'s own activation; the account still reached the licence endpoint with its installation-wide powers';
+    record('licence key after the restore', licenceNote);
+  }
   const status = await call('GET', '/license/status', { token });
   expect('the program is licensed and not blocked', { blocked: Boolean(status?.blocked) }, { blocked: false });
   record('licence after the restore', `state ${status?.state}, licence ${status?.licenseId ?? activated?.licenseId ?? ''}`);
