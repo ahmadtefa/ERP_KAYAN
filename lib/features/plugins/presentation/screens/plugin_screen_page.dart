@@ -764,6 +764,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   /// same field. Drawing the label ourselves makes an empty field, a filled one
   /// and a focused one sit at exactly the same distance from their label.
   Widget _fieldWidget(PluginField field) {
+    // A checkbox carries its own label in its tile; drawing one above it as
+    // well would print the same words twice.
+    if (field.type == 'checkbox') return _fieldInput(field);
     final label = field.required ? '${field.labelAr} *' : field.labelAr;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
