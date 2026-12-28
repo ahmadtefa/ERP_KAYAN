@@ -295,6 +295,11 @@ async function main() {
   check('creating the transfer moved no stock', (await onHand(sourceWarehouse)) === 10 && (await onHand(destinationWarehouse)) === 0);
 
   // ---- 3. Nobody may review or approve their own transfer.
+  // The rule is the company's to ask for: with segregation of duties off the
+  // requester runs their own transfer through, which is what a one-person
+  // store needs. Turning it on is what makes the separation real, so the
+  // scenario turns it on before it asks for it and puts it back afterwards.
+  await db.query(`update company_settings set "segregationOfDuties" = true where "companyId" = $1`, [companyId]);
   const selfReview = await manager.post(`/inventory/stock-transfers/${transfer.id}/review`, {}, key('reviews'));
   check('the creator cannot review their own transfer', selfReview.status === 400, `status ${selfReview.status}`);
 
@@ -303,6 +308,7 @@ async function main() {
   const approved = await approver.post(`/inventory/stock-transfers/${transfer.id}/approve`, {}, key('approve'));
   check('the transfer is approved', approved.status === 200 || approved.status === 201, `status ${approved.status}`);
   check('review and approval moved no stock', (await onHand(sourceWarehouse)) === 10, `source ${await onHand(sourceWarehouse)}`);
+  await db.query(`update company_settings set "segregationOfDuties" = false where "companyId" = $1`, [companyId]);
 
   // ---- 4. Dispatch lowers the source and holds the goods in transit.
   const lineId = (approved.body?.lines ?? transfer.lines ?? [])[0]?.id;
