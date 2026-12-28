@@ -71,6 +71,10 @@ async function runFlutterBridge({id, testFile, cwd, timeoutMs = 90000, env = pro
     fs.writeFileSync(path.join(dir, `${id}.flutter.jsonl`), result.stdout);
     fs.writeFileSync(path.join(dir, `${id}.flutter.stderr`), result.stderr + (stray.length ? `\n[bridge helper: ${stray.length} non-JSON stdout line(s); run refused]\n` : ''));
     fs.writeFileSync(path.join(dir, `${id}.flutter.status`), String(code) + '\n');
+    // The reporter's JSON says "see exception logs above" and puts the actual
+    // exception in the plain text of the same stream. Keeping the raw stream is
+    // the difference between a readable failure and an empty evidence folder.
+    fs.writeFileSync(path.join(dir, `${id}.flutter.raw.txt`), result.stdout + result.stderr);
   }
   if (stray.length > 0 && result.code === 0) {
     console.log(result.stdout, result.stderr);
