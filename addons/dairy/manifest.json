@@ -2,7 +2,7 @@
   "id": "dairy",
   "nameAr": "مزرعة الحلاب",
   "nameEn": "Dairy Farm",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -206,8 +206,11 @@
         },
         {
           "key": "damTag",
-          "labelAr": "رقم الأم (اختياري)",
-          "type": "text"
+          "labelAr": "رقم الأم (من القطيع)",
+          "type": "selectRoute",
+          "route": "choices/animals",
+          "optionValue": "id",
+          "optionLabel": "nameAr"
         },
         {
           "key": "sire",
@@ -723,12 +726,18 @@
         {
           "key": "animalTag",
           "labelAr": "رقم الرأس (فاضي = عليقة القطيع كلها)",
-          "type": "text"
+          "type": "selectRoute",
+          "route": "choices/animals",
+          "optionValue": "id",
+          "optionLabel": "nameAr"
         },
         {
           "key": "warehouse",
-          "labelAr": "المخزن (فاضي = مخزن الفرع الافتراضي)",
-          "type": "text"
+          "labelAr": "المخزن (من قائمة المخازن — فاضي = مخزن الفرع)",
+          "type": "selectRoute",
+          "route": "choices/warehouses",
+          "optionValue": "value",
+          "optionLabel": "nameAr"
         },
         {
           "key": "notes",
@@ -1583,9 +1592,12 @@
         },
         {
           "key": "warehouse",
-          "labelAr": "مخزن المنفذ",
-          "type": "text",
-          "required": true
+          "labelAr": "المخزن (من قائمة المخازن — فاضي = مخزن الفرع)",
+          "type": "selectRoute",
+          "required": true,
+          "route": "choices/warehouses",
+          "optionValue": "value",
+          "optionLabel": "nameAr"
         },
         {
           "key": "notes",

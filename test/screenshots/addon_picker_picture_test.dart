@@ -33,13 +33,14 @@ class _Api extends ApiClient {
 }
 
 class _Plugins extends PluginsDataSource {
-  _Plugins(this.screen)
+  _Plugins(this.screen, this.options)
       : super(ApiClient(
           AppConfig.forLocalServer('http://pickers.invalid/api/v1'),
           FakeTokenStore(),
         ));
 
   final PluginScreen screen;
+  final List<PluginFieldOption> options;
 
   @override
   Future<List<PluginScreen>> fetchScreens() async => [screen];
@@ -48,15 +49,8 @@ class _Plugins extends PluginsDataSource {
   Future<List<PluginFieldOption>> fetchFieldOptions(
     PluginScreen screen,
     PluginField field,
-  ) async {
-    if ((field.route ?? '').contains('cycles')) {
-      return const [
-        PluginFieldOption(value: 'C-104', labelAr: 'C-104 — قمح (أرض المروة الشرقية)'),
-        PluginFieldOption(value: 'C-103', labelAr: 'C-103 — برسيم (أرض المروة الغربية)'),
-      ];
-    }
-    return const [];
-  }
+  ) async =>
+      options;
 
   @override
   Future<List<Json>> fetchRows(
@@ -101,51 +95,85 @@ Future<void> _fonts() async {
   }
 }
 
-void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  testWidgets('the cycle field is a list of the farm cycles', (tester) async {
-    await _fonts();
-    final screen = _fromManifest('agriculture', 'add-expense');
-    tester.view.physicalSize = const Size(1366, 768);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final key = GlobalKey();
-    await tester.pumpWidget(
-      RepaintBoundary(
-        key: key,
-        child: ProviderScope(
-          overrides: [
-            apiClientProvider.overrideWithValue(_Api()),
-            pluginsDataSourceProvider.overrideWithValue(_Plugins(screen)),
-            pluginScreensProvider.overrideWith((ref) async => [screen]),
-            currentUserProvider.overrideWithValue(screenshotAdmin),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.light(),
-            locale: const Locale('ar'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(
-              body: PluginScreenPage(pluginId: 'agriculture', screenId: 'add-expense'),
-            ),
+/// Opens one add-on form, opens one picker, and photographs the open list.
+Future<void> _shoot(
+  WidgetTester tester, {
+  required String addon,
+  required String screenId,
+  required String fieldKey,
+  required String name,
+  required List<PluginFieldOption> options,
+}) async {
+  await _fonts();
+  final screen = _fromManifest(addon, screenId);
+  tester.view.physicalSize = const Size(1366, 768);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final key = GlobalKey();
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: key,
+      child: ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(_Api()),
+          pluginsDataSourceProvider.overrideWithValue(_Plugins(screen, options)),
+          pluginScreensProvider.overrideWith((ref) async => [screen]),
+          currentUserProvider.overrideWithValue(screenshotAdmin),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: const Locale('ar'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: PluginScreenPage(pluginId: addon, screenId: screenId),
           ),
         ),
       ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(ValueKey('plugin-field-$fieldKey')));
+  await tester.pumpAndSettle();
+
+  final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    await screenshotFile('$name.png').writeAsBytes(bytes!.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('the animal field is a list of the herd', (tester) async {
+    await _shoot(
+      tester,
+      addon: 'dairy',
+      screenId: 'issue-feed',
+      fieldKey: 'animalTag',
+      name: 'dairy__animal-picker-open',
+      options: const [
+        PluginFieldOption(value: 'A-101', labelAr: 'A-101 — نجمة'),
+        PluginFieldOption(value: 'A-102', labelAr: 'A-102 — شمس'),
+      ],
     );
-    await tester.pumpAndSettle();
+  });
 
-    await tester.tap(find.byKey(const ValueKey('plugin-field-cycleNumber')));
-    await tester.pumpAndSettle();
-
-    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    await tester.runAsync(() async {
-      final image = await boundary.toImage();
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      await screenshotFile('agriculture__cycle-picker-open.png')
-          .writeAsBytes(bytes!.buffer.asUint8List());
-      image.dispose();
-    });
+  testWidgets('the cycle field is a list of the farm cycles', (tester) async {
+    await _shoot(
+      tester,
+      addon: 'agriculture',
+      screenId: 'add-expense',
+      fieldKey: 'cycleNumber',
+      name: 'agriculture__cycle-picker-open',
+      options: const [
+        PluginFieldOption(value: 'C-104', labelAr: 'C-104 — قمح (أرض المروة الشرقية)'),
+        PluginFieldOption(value: 'C-103', labelAr: 'C-103 — برسيم (أرض المروة الغربية)'),
+      ],
+    );
   });
 }
