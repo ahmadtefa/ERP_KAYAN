@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -1043,7 +1043,8 @@
         {
           "key": "harvestAtCost",
           "labelAr": "تقييد تكلفة الدورة في قيمة المخزون عند الحصاد",
-          "type": "checkbox"
+          "type": "checkbox",
+          "section": "إعدادات التشغيل"
         },
         {
           "key": "laborAccount",
@@ -1052,7 +1053,8 @@
           "route": "choices/accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
-          "hintAr": "فاضي = يفضل زي ما هو"
+          "hintAr": "فاضي = يفضل زي ما هو",
+          "section": "حسابات الترحيل"
         },
         {
           "key": "areaUnit",
@@ -1067,7 +1069,8 @@
               "value": "هكتار",
               "labelAr": "هكتار"
             }
-          ]
+          ],
+          "section": "إعدادات التشغيل"
         },
         {
           "key": "defaultWarehouse",
@@ -1076,7 +1079,8 @@
           "route": "choices/warehouses",
           "optionValue": "value",
           "optionLabel": "nameAr",
-          "hintAr": "فاضي = مخزن الفرع الافتراضي"
+          "hintAr": "فاضي = مخزن الفرع الافتراضي",
+          "section": "إعدادات التشغيل"
         },
         {
           "key": "rentMethod",
@@ -1091,17 +1095,20 @@
               "value": "EQUAL",
               "labelAr": "بالتساوي على الدورات"
             }
-          ]
+          ],
+          "section": "إعدادات التشغيل"
         },
         {
           "key": "overheadMonthly",
           "labelAr": "مصاريف عامة شهرية (صفر = مفيش)",
-          "type": "money"
+          "type": "money",
+          "section": "إعدادات التشغيل"
         },
         {
           "key": "overheadPercent",
           "labelAr": "نسبة مصاريف عامة من تكلفة الدورة (صفر = مفيش)",
-          "type": "number"
+          "type": "number",
+          "section": "إعدادات التشغيل"
         },
         {
           "key": "reportPeriod",
@@ -1120,12 +1127,14 @@
               "value": "SEASON",
               "labelAr": "الموسم الحالي"
             }
-          ]
+          ],
+          "section": "إعدادات التشغيل"
         },
         {
           "key": "harvestAlertDays",
           "labelAr": "تنبيه قبل الحصاد المتوقع بكام يوم (صفر = يوم الحصاد وبعده)",
-          "type": "number"
+          "type": "number",
+          "section": "إعدادات التشغيل"
         },
         {
           "key": "waterAccount",
@@ -1134,7 +1143,8 @@
           "route": "choices/accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
-          "hintAr": "فاضي = يفضل زي ما هو"
+          "hintAr": "فاضي = يفضل زي ما هو",
+          "section": "حسابات الترحيل"
         },
         {
           "key": "equipmentAccount",
@@ -1143,7 +1153,8 @@
           "route": "choices/accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
-          "hintAr": "فاضي = يفضل زي ما هو"
+          "hintAr": "فاضي = يفضل زي ما هو",
+          "section": "حسابات الترحيل"
         },
         {
           "key": "seedsAccount",
@@ -1152,7 +1163,8 @@
           "route": "choices/accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
-          "hintAr": "فاضي = يفضل زي ما هو"
+          "hintAr": "فاضي = يفضل زي ما هو",
+          "section": "حسابات الترحيل"
         },
         {
           "key": "otherAccount",
@@ -1161,7 +1173,8 @@
           "route": "choices/accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
-          "hintAr": "فاضي = يفضل زي ما هو"
+          "hintAr": "فاضي = يفضل زي ما هو",
+          "section": "حسابات الترحيل"
         },
         {
           "key": "cashAccount",
@@ -1170,7 +1183,8 @@
           "route": "choices/accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
-          "hintAr": "فاضي = يفضل زي ما هو"
+          "hintAr": "فاضي = يفضل زي ما هو",
+          "section": "حسابات الترحيل"
         },
         {
           "key": "accrualAccount",
@@ -1179,7 +1193,8 @@
           "route": "choices/accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
-          "hintAr": "فاضي = يفضل زي ما هو"
+          "hintAr": "فاضي = يفضل زي ما هو",
+          "section": "حسابات الترحيل"
         }
       ],
       "loadStored": true

@@ -970,25 +970,57 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
                             if (field.visibleWith(_values)) field,
                         ];
                         final rows = <Widget>[];
-                        for (var index = 0; index < visible.length; index += 2) {
-                          final pair = visible.skip(index).take(2).toList();
-                          if (twoUp && pair.length == 2) {
+                        // Grouped by the heading the add-on declared, in the
+                        // order it declared them: the farm's own choices first,
+                        // then the accounts they post to. A form with no
+                        // headings is one group and reads as a flat list.
+                        final groups = <String, List<PluginField>>{};
+                        for (final field in visible) {
+                          (groups[field.section ?? ''] ??= []).add(field);
+                        }
+                        for (final entry in groups.entries) {
+                          if (entry.key.isNotEmpty) {
                             rows.add(
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(child: _fieldWidget(pair[0])),
-                                  const SizedBox(width: AppSpacing.lg),
-                                  Expanded(child: _fieldWidget(pair[1])),
-                                ],
+                              Padding(
+                                key: ValueKey('plugin-section-${entry.key}'),
+                                padding: const EdgeInsetsDirectional.only(
+                                  top: AppSpacing.md,
+                                  bottom: AppSpacing.sm,
+                                ),
+                                child: Text(
+                                  entry.key,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                        color: Theme.of(context).colorScheme.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
                               ),
                             );
-                          } else {
-                            for (final field in pair) {
-                              rows.add(_fieldWidget(field));
-                            }
                           }
-                          rows.add(const SizedBox(height: AppSpacing.md));
+                          final fields = entry.value;
+                          for (var index = 0; index < fields.length; index += 2) {
+                            final pair = fields.skip(index).take(2).toList();
+                            if (twoUp && pair.length == 2) {
+                              rows.add(
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: _fieldWidget(pair[0])),
+                                    const SizedBox(width: AppSpacing.lg),
+                                    Expanded(child: _fieldWidget(pair[1])),
+                                  ],
+                                ),
+                              );
+                            } else {
+                              for (final field in pair) {
+                                rows.add(_fieldWidget(field));
+                              }
+                            }
+                            rows.add(const SizedBox(height: AppSpacing.md));
+                          }
                         }
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

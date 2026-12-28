@@ -79,6 +79,7 @@ class PluginField {
     this.defaultToday = true,
     this.showWhenField,
     this.showWhenValues = const {},
+    this.section,
   });
 
   final String key;
@@ -119,6 +120,14 @@ class PluginField {
   final String? showWhenField;
   final Set<String> showWhenValues;
 
+  /// The heading this field sits under on a long form.
+  ///
+  /// Eighteen settings in one run of boxes is a wall: the farm's own choices
+  /// and the accounts they post to are two different questions, and a heading
+  /// over each is what makes the screen readable without tabs to hunt through.
+  /// A form whose add-on declares no headings stays one flat list.
+  final String? section;
+
   /// Whether this field belongs on the form, given what has been chosen.
   bool visibleWith(Map<String, dynamic> values) {
     final gate = showWhenField;
@@ -140,6 +149,7 @@ class PluginField {
       showWhenField: json['showWhenField'] == null
           ? null
           : '${json['showWhenField']}',
+      section: json['section'] == null ? null : '${json['section']}',
       showWhenValues: json['showWhenValues'] is List
           ? {for (final value in json['showWhenValues'] as List) '$value'}
           : const {},
