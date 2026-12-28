@@ -73,11 +73,17 @@ void main() {
         ),
       );
       Future<void> settle() async {
-        for (var i = 0; i < 8; i++) {
+        // A busy indicator animates forever, so pumpAndSettle can never settle
+        // while one is on screen - it spins fake time to its limit and throws
+        // "pumpAndSettle timed out". The transfer is a real request against a
+        // real database, so the wait has to be real time: pump until the
+        // spinner is gone (ten seconds at most), then settle.
+        for (var i = 0; i < 200; i++) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 50)),
           );
           await tester.pump(const Duration(milliseconds: 100));
+          if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
         }
         await tester.pumpAndSettle();
       }
