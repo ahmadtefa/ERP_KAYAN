@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Prisma } from '@prisma/client';
@@ -19,7 +20,9 @@ import { renderSql } from '../../testing/pglite-adapter';
 /// closing balance, and a debit and credit total that add up to the movement
 /// between them.
 ///
-/// The file it writes is the evidence: /downloads/cash-export-proof.xlsx.
+/// The file it writes is the evidence. Where it lands is the caller's choice: `KAYAN_CASH_PROOF`
+/// names it, and without that it goes to the temp folder, because a runner has no /downloads and a
+/// test that writes to a path only one machine has fails everywhere else.
 
 const COMPANY = '11111111-1111-4111-8111-111111111111';
 const BRANCH = '22222222-2222-4222-8222-222222222222';
@@ -396,7 +399,9 @@ describe('a cash box statement and the file made from it', () => {
     expect(totals.get('رصيد آخر المدة')).toBe(statement.closing);
 
     const buffer = await toXlsx(table, 'ar', 'شركة المروه');
-    writeFileSync('/downloads/cash-export-proof.xlsx', buffer);
+    const proof = process.env.KAYAN_CASH_PROOF ?? join(tmpdir(), 'cash-export-proof.xlsx');
+    mkdirSync(join(proof, '..'), { recursive: true });
+    writeFileSync(proof, buffer);
     expect(buffer.length).toBeGreaterThan(1000);
   }, 60000);
 });
