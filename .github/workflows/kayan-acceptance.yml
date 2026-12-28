@@ -435,7 +435,9 @@ jobs:
         if: matrix.suite == 'backend'
         shell: bash
         env:
-          NODE_OPTIONS: --experimental-vm-modules --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
+          # The whole suite in one process needs more than Node's default heap:
+          # with the signing specs excluded it now gets far enough to run out.
+          NODE_OPTIONS: --experimental-vm-modules --max-old-space-size=6144 --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
           KAYAN_REAL_PG_TESTS: '1'
           DATABASE_URL_KAYAN_ROUNDTRIP: postgresql://ci:ci@127.0.0.1:5432/postgres
         run: |

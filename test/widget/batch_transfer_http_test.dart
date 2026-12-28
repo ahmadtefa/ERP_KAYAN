@@ -91,7 +91,7 @@ void main() {
       // The options come from the API, so they arrive after the field is on
       // screen: waiting for the text to appear is the only honest wait. A fixed
       // delay passes on a fast machine and fails on a slow one.
-      Future<void> waitFor(Finder finder) async {
+      Future<void> waitFor(Finder finder, String what) async {
         for (var i = 0; i < 200; i++) {
           if (finder.evaluate().isNotEmpty) return;
           await tester.runAsync(
@@ -99,6 +99,15 @@ void main() {
           );
           await tester.pump(const Duration(milliseconds: 100));
         }
+        // The evidence has to say what was on screen when the wait failed, or
+        // the next run costs another hour to learn the same nothing.
+        final seen = [
+          for (final element in find.byType(Text).evaluate())
+            if ((element.widget as Text).data != null)
+              (element.widget as Text).data!,
+        ];
+        // ignore: avoid_print
+        print('BRIDGE-DEBUG "$what" never appeared; texts on screen: $seen');
       }
 
       Future<void> choose(String label, String option) async {
@@ -106,7 +115,7 @@ void main() {
           find.widgetWithText(DropdownButtonFormField<String>, label),
         );
         await tester.pumpAndSettle();
-        await waitFor(find.text(option));
+        await waitFor(find.text(option), '$label -> $option');
         await tester.tap(find.text(option).last);
         await settle();
       }
