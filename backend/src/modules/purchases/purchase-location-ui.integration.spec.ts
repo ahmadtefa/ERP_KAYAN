@@ -166,7 +166,10 @@ const vmReady =
    expect(read.lines[0]).toMatchObject({batchNumber:'UI-PURCHASE-LOT',batchProductionDate:'2026-11-01',batchExpiryDate:'2027-04-01'});
    await service.post(COMPANY,USER,draft.id);
    const lot=(await db.query<{id:string;q:string}>(`SELECT id,"remainingQuantity"::text q FROM item_batches WHERE "batchNumber"='UI-PURCHASE-LOT'`)).rows[0];expect(lot.q).toBe('5.0000');
-   const batches=new BatchesService(pglitePrisma(db) as never,{} as never,{} as never,{} as never,{} as never,{record:async()=>{},recordRequired:async()=>{}} as never,new StockLedgerService());
+   // The accounts dependency is not optional: posting an issue asks it to resolve
+    // the account map, and an empty stub fails at that call rather than in the
+    // behaviour under test.
+    const batches=new BatchesService(pglitePrisma(db) as never,{} as never,{} as never,new AccountMapService() as never,{} as never,{record:async()=>{},recordRequired:async()=>{}} as never,new StockLedgerService());
    await batches.issue(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchId:lot.id,storageLocationId:shelfB,quantity:1});
    expect((await db.query(`SELECT "remainingQuantity"::text q FROM item_batches WHERE id=$1`,[lot.id])).rows).toEqual([{q:'4.0000'}]);
    expect((await db.query(`SELECT "storageLocationId" loc,quantity::text q FROM stock_movements WHERE "referenceType"='PURCHASE_INVOICE'`)).rows).toEqual([{loc:shelfB,q:'5.0000'}]);
