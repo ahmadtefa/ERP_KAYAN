@@ -88,11 +88,25 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      // The options come from the API, so they arrive after the field is on
+      // screen: waiting for the text to appear is the only honest wait. A fixed
+      // delay passes on a fast machine and fails on a slow one.
+      Future<void> waitFor(Finder finder) async {
+        for (var i = 0; i < 200; i++) {
+          if (finder.evaluate().isNotEmpty) return;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
       Future<void> choose(String label, String option) async {
         await tester.tap(
           find.widgetWithText(DropdownButtonFormField<String>, label),
         );
         await tester.pumpAndSettle();
+        await waitFor(find.text(option));
         await tester.tap(find.text(option).last);
         await settle();
       }
