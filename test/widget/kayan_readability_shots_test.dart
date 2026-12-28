@@ -249,6 +249,9 @@ void main() {
           final bytes = (await image.toByteData(
             format: ui.ImageByteFormat.png,
           ))!;
+          // A picture test writes its own folder: on a clean machine the
+          // directory it was pointed at does not exist yet.
+          Directory(dir!).createSync(recursive: true);
           File('$dir/$name.png').writeAsBytesSync(bytes.buffer.asUint8List());
         });
       }
