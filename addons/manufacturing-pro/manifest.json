@@ -691,7 +691,8 @@
           "optionLabel": "nameAr",
           "hintAr": "فاضي = يفضل زي ما هو"
         }
-      ]
+      ],
+      "loadStored": true
     },
     {
       "id": "report-period",

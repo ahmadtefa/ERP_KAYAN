@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../shared/utils/today.dart';
@@ -6,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/design_tokens.dart';
+import '../../../../core/error/failure.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../app/router/app_router.dart';
@@ -546,6 +549,11 @@ class _PluginDetailScreen extends ConsumerWidget {
       : const [];
 }
 
+/// How a save ended, as three different things a person has to be able to tell
+/// apart: the server said no, we never heard back, or it saved and we could not
+/// read it again.
+enum _SaveEnding { none, refused, unknown, savedButUnread, saved }
+
 /// A form screen: the fields the add-on declared, sent to its endpoint.
 class _PluginFormScreen extends ConsumerStatefulWidget {
   const _PluginFormScreen({
@@ -579,6 +587,14 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   /// What the screen was filled with, so cancel can put it back.
   Map<String, dynamic> _loaded = {};
 
+  /// How the last save ended. The three failures are not the same failure: a
+  /// refusal is final and the values are still here, an answer that never came
+  /// leaves the save unknown until it is checked, and a save that landed but
+  /// could not be read back is done - telling someone "try again" then writes a
+  /// second one.
+  _SaveEnding _ending = _SaveEnding.none;
+  String _endingText = '';
+
   /// Only true after the first save attempt, so a required picker does not
   /// turn red before the person has had a chance to fill it.
   bool _submitted = false;
@@ -611,7 +627,11 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     }
     // A form opened from a row arrives with the row's own value, so the order
     // number the person is looking at is already in the form.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadStoredValues());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Opening a screen is not a save: a read that fails here leaves the form
+      // as it opened rather than putting an error on a screen nobody touched.
+      unawaited(_loadStoredValues().catchError((Object _) => false));
+    });
     for (final field in widget.screen.fields) {
       final seed = widget.initial[field.key];
       if (seed == null || seed.isEmpty) continue;
@@ -643,42 +663,45 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   /// values the program already knows, and a save then writes those retyped
   /// values over the stored ones. The add-on's own read answers with the same
   /// keys the form posts back, so the form can be filled from it.
-  Future<void> _loadStoredValues() async {
-    if (widget.screen.type != PluginScreenType.form) return;
-    if (widget.screen.endpoint.isEmpty) return;
-    try {
-      final rows = await ref
-          .read(pluginsDataSourceProvider)
-          .fetchRows(widget.screen);
-      if (!mounted || rows.isEmpty) return;
-      final row = rows.first;
-      setState(() {
-        for (final field in widget.screen.fields) {
-          if (!row.containsKey(field.key)) continue;
-          final raw = row[field.key];
-          switch (field.type) {
-            case 'checkbox':
-              _values[field.key] = raw == true || raw == 'true' || raw == '1';
-            case 'select':
-            case 'selectRoute':
-            case 'item':
-            case 'customer':
-              final value = raw == null ? '' : '$raw';
-              if (value.isNotEmpty) _values[field.key] = value;
-            default:
-              final value = raw == null ? '' : '$raw';
-              if (value.isNotEmpty) _controllers[field.key]?.text = value;
-          }
+  Future<bool> _loadStoredValues() async {
+    if (widget.screen.type != PluginScreenType.form) return false;
+    // A create form reads its endpoint too, and that endpoint is the list it
+    // adds to: filling it from there would put the first existing record into a
+    // new one. Only a form the add-on marks as a stored one opens filled.
+    if (!widget.screen.loadStored) return false;
+    if (widget.screen.endpoint.isEmpty) return false;
+    // A read that fails is left to the caller: on open it means the form keeps
+    // the values it started with, and after a save it means the save landed but
+    // could not be confirmed.
+    final rows = await ref
+        .read(pluginsDataSourceProvider)
+        .fetchRows(widget.screen);
+    if (!mounted || rows.isEmpty) return false;
+    final row = rows.first;
+    setState(() {
+      for (final field in widget.screen.fields) {
+        if (!row.containsKey(field.key)) continue;
+        final raw = row[field.key];
+        switch (field.type) {
+          case 'checkbox':
+            _values[field.key] = raw == true || raw == 'true' || raw == '1';
+          case 'select':
+          case 'selectRoute':
+          case 'item':
+          case 'customer':
+            final value = raw == null ? '' : '$raw';
+            if (value.isNotEmpty) _values[field.key] = value;
+          default:
+            final value = raw == null ? '' : '$raw';
+            if (value.isNotEmpty) _controllers[field.key]?.text = value;
         }
-        _loaded = {
-          for (final field in widget.screen.fields)
-            field.key: _values[field.key] ?? _controllers[field.key]?.text ?? '',
-        };
-      });
-    } catch (_) {
-      // A form whose add-on answers no read keeps the values it opened with:
-      // a create form has nothing stored to load.
-    }
+      }
+      _loaded = {
+        for (final field in widget.screen.fields)
+          field.key: _values[field.key] ?? _controllers[field.key]?.text ?? '',
+      };
+    });
+    return true;
   }
 
   /// The values the screen was filled with, back again.
@@ -736,43 +759,186 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
     setState(() => _submitted = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.of(context);
-    final savedText = context.l10n.saved;
-    final failure = await () async {
-      try {
-        await ref
-            .read(pluginsDataSourceProvider)
-            .submit(widget.screen, _body());
-        return null;
-      } on Object catch (error) {
-        return error;
-      }
-    }();
+    setState(() {
+      _saving = true;
+      _ending = _SaveEnding.none;
+      _endingText = '';
+    });
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final sent = _body();
+    Object? failure;
+    try {
+      await ref.read(pluginsDataSourceProvider).submit(widget.screen, sent);
+    } on Object catch (error) {
+      failure = error;
+    }
     if (!mounted) return;
     setState(() => _saving = false);
+
     if (failure != null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(presentErrorText(context, failure))),
-      );
+      final status = failure is ApiFailure ? failure.statusCode : null;
+      final refused = status != null && status >= 400 && status < 500;
+      setState(() {
+        if (refused) {
+          // The server read the request and said no. The values stay in the
+          // form so the person can fix the one thing it named.
+          _ending = _SaveEnding.refused;
+          // The add-on's own sentence says which box is wrong and what it
+          // expects; a generic line sends the person hunting.
+          final own = failure is ApiFailure ? failure.message.trim() : '';
+          _endingText = own.isNotEmpty
+              ? own
+              : presentErrorText(context, failure, statusCode: status);
+        } else {
+          // No answer came back: the save may or may not have landed, and
+          // pressing save again could write a second one.
+          _ending = _SaveEnding.unknown;
+          _endingText = arabic
+              ? 'الشبكة قطعت قبل ما نعرف الحفظ تم ولا لأ. متدوسش «حفظ» تاني قبل ما تتأكد — دوس «اتأكد من الحفظ».'
+              : 'The connection dropped before we knew whether the save landed. Do not save again before checking.';
+        }
+      });
       return;
     }
-    for (final controller in _controllers.values) {
-      controller.clear();
+
+    // The server accepted the save. Reading the stored values back is the other
+    // half: a save nobody can read is a save nobody can trust.
+    final readBack = await _readStored();
+    if (!mounted) return;
+    if (!readBack) {
+      setState(() {
+        _ending = _SaveEnding.savedButUnread;
+        _endingText = arabic
+            ? 'الإعدادات اتحفظت على السيرفر، بس مش قادرين نقراها تاني دلوقتي. دوس «حاول تقرا تاني».'
+            : 'The settings were saved, but they could not be read back just now.';
+      });
+      return;
     }
-    for (final field in widget.screen.fields) {
-      if (field.type == 'checkbox') _values[field.key] = false;
-      if (field.type == 'select' || field.type == 'selectRoute') {
-        _values[field.key] = null;
+    if (!widget.screen.loadStored) {
+      // A create form starts clean for the next record; a stored form keeps
+      // what it just saved, which is what the person is looking at.
+      for (final controller in _controllers.values) {
+        controller.clear();
+      }
+      for (final field in widget.screen.fields) {
+        if (field.type == 'checkbox') _values[field.key] = false;
+        if (field.type == 'select' || field.type == 'selectRoute') {
+          _values[field.key] = null;
+        }
       }
     }
-    messenger.showSnackBar(SnackBar(content: Text(savedText)));
+    setState(() => _ending = _SaveEnding.saved);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.saved)),
+    );
     // A sibling list screen of the same add-on shows the new row without a
     // restart.
     ref.read(pluginRowsRevisionProvider.notifier).bump();
+  }
+
+  /// Asks the add-on for the values it holds, and says whether the answer
+  /// arrived. A read that fails is a different thing from a read that is empty.
+  Future<bool> _readStored() async {
+    try {
+      await _loadStoredValues();
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// The save that may or may not have landed: read the stored values and see
+  /// whether the server now holds what was sent.
+  Future<void> _checkUnknownSave() async {
+    final sent = _body();
+    final before = Map<String, dynamic>.from(_loaded);
+    final readBack = await _readStored();
+    if (!mounted) return;
+    if (!readBack) {
+      setState(() {
+        _ending = _SaveEnding.unknown;
+        _endingText = 'لسه مش قادرين نقرا من السيرفر. جرّب «اتأكد من الحفظ» تاني بعد شوية.';
+      });
+      return;
+    }
+    var landed = false;
+    for (final field in widget.screen.fields) {
+      final wasSent = sent[field.key];
+      if (wasSent == null) continue;
+      final now = _values[field.key] ?? _controllers[field.key]?.text ?? '';
+      if ('$now' == '$wasSent') landed = true;
+    }
+    setState(() {
+      if (landed) {
+        _ending = _SaveEnding.saved;
+        _endingText = 'اتأكدنا: القيم اللي بعتها محفوظة على السيرفر.';
+        _loaded = Map<String, dynamic>.from(before);
+      } else {
+        _ending = _SaveEnding.refused;
+        _endingText = 'القيم اللي بعتها مش محفوظة على السيرفر — الحفظ متمش. القيم لسه في الفورم، دوس «حفظ» تاني.';
+      }
+    });
+  }
+
+  /// The line under the form that says what happened, with the one action that
+  /// makes sense for it: none for a refusal (the form keeps the values), a
+  /// check for an answer that never came, and a re-read for a save that landed.
+  Widget _saveEndingBanner() {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final scheme = Theme.of(context).colorScheme;
+    final (Color colour, IconData icon, String? action, VoidCallback? onAction) =
+        switch (_ending) {
+      _SaveEnding.refused => (scheme.error, Icons.error_outline, null, null),
+      _SaveEnding.unknown => (
+        const Color(0xFF9A6700),
+        Icons.help_outline,
+        arabic ? 'اتأكد من الحفظ' : 'Check the save',
+        _checkUnknownSave,
+      ),
+      _SaveEnding.savedButUnread => (
+        const Color(0xFF1F6F43),
+        Icons.check_circle_outline,
+        arabic ? 'حاول تقرا تاني' : 'Read again',
+        () async {
+          final ok = await _readStored();
+          if (!mounted) return;
+          setState(() {
+            _ending = ok ? _SaveEnding.saved : _SaveEnding.savedButUnread;
+            if (ok) _endingText = '';
+          });
+        },
+      ),
+      _ => (scheme.primary, Icons.info_outline, null, null),
+    };
+    return Container(
+      key: const ValueKey('plugin-save-ending'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: AppSpacing.sm,
+      ),
+      color: colour.withValues(alpha: 0.08),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: colour),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              _endingText,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colour),
+            ),
+          ),
+          if (action != null)
+            TextButton(
+              key: const ValueKey('plugin-save-ending-action'),
+              onPressed: onAction,
+              child: Text(action),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -835,6 +1001,10 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
               ),
             ),
           ),
+          // What the last save did, when it did not simply succeed: a refusal
+          // to fix, an unknown result to check, or a save to read back again.
+          if (_ending != _SaveEnding.none && _ending != _SaveEnding.saved)
+            _saveEndingBanner(),
           // The save is always on screen: a form that hides its button under
           // eighteen fields makes the person scroll to finish.
           Container(

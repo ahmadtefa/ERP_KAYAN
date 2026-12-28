@@ -224,6 +224,7 @@ class PluginScreen {
     this.actions = const [],
     this.rowActions = const [],
     this.sections = const [],
+    this.loadStored = false,
   });
 
   final String pluginId;
@@ -253,6 +254,14 @@ class PluginScreen {
 
   /// The tables a detail screen draws under the record, in the order declared.
   final List<PluginDetailSection> sections;
+
+  /// Whether the form opens on what the add-on already holds.
+  ///
+  /// Only a settings form does. A create form's endpoint is the list it creates
+  /// into, so reading it before the form is drawn fills a new record with
+  /// somebody else's - the first animal's tag, the first land's name - and the
+  /// save then writes those over it. The add-on says which form is which.
+  final bool loadStored;
 
   /// The endpoint with the row's own values put into its `{placeholders}`.
   ///
@@ -324,6 +333,7 @@ class PluginScreen {
                   ),
             ]
           : const [],
+      loadStored: json['loadStored'] == true,
       rowActions: rawRowActions is List
           ? [
               for (final action in rawRowActions)
