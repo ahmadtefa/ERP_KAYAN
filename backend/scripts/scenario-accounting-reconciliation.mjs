@@ -831,9 +831,20 @@ async function main() {
   };
   const cellText = (v) => (v === null || v === undefined ? '' : String(v));
   const rowStarting = (rows, first) => rows.find((r) => cellText(r[0]) === first);
+  // A total's figure does not sit in a fixed column: the label spans the first
+  // two columns and the number goes under the column it totals, which is where a
+  // reader of the printed sheet expects it. So the figure is the first number in
+  // the row after the label, wherever the writer put it.
   const totalOf = (rows, label) => {
     const row = rowStarting(rows, label);
-    return row ? Number(row[1]) : Number.NaN;
+    if (!row) return Number.NaN;
+    for (const cell of row.slice(1)) {
+      if (typeof cell === 'number' && Number.isFinite(cell)) return cell;
+      if (typeof cell === 'string' && cell.trim() !== '' && Number.isFinite(Number(cell))) {
+        return Number(cell);
+      }
+    }
+    return Number.NaN;
   };
 
   const tbBook = await readWorkbook(
