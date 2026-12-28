@@ -110,7 +110,19 @@ void main() {
         print('BRIDGE-DEBUG "$what" never appeared; texts on screen: $seen');
         // What the API itself answers for each warehouse settles whether the
         // list is missing at the server or dropped by the screen.
-        for (final warehouse in (setup['warehouses'] as List)) {
+        // ignore: avoid_print
+        print('BRIDGE-DEBUG setup keys: ${setup.keys.toList()}');
+        // ignore: avoid_print
+        print('BRIDGE-DEBUG warehouses: ${setup['warehouses']}');
+        try {
+          final all = await api.getList('/inventory/locations');
+          // ignore: avoid_print
+          print('BRIDGE-DEBUG locations (unfiltered): $all');
+        } catch (error) {
+          // ignore: avoid_print
+          print('BRIDGE-DEBUG locations (unfiltered) failed: $error');
+        }
+        for (final warehouse in (setup['warehouses'] as List? ?? const [])) {
           final id = (warehouse as Map)['id'];
           try {
             final rows = await api.getList(

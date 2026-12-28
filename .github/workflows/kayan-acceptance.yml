@@ -206,7 +206,11 @@ jobs:
       matrix:
         suite: [backend, warehouses-orders, warehouse-cycle, accounting, accounting-reconciliation, system-backup, eight-digit-chart]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The whole backend suite in one process takes longer than 45 minutes now
+    # that the signing specs are excluded and it actually reaches the end: the
+    # old limit cancelled the step mid-run, which reads as a failure without
+    # being one.
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:16-alpine
