@@ -445,7 +445,7 @@ jobs:
           # hosted runner by policy: they belong to the approved isolated VM.
           # Six of them were missing from this list, so the suite ran them and
           # every one failed on the policy rather than on the product.
-          isolated='/modules/licensing/(installed-corrupt-state-safety|license-corruption-recovery|license-generator|license-key|license-proof|license-store|licensing-http-guard|licensing-key-replacement|licensing-keyring-integration|licensing-upgrade-model|licensing\.enforcement|licensing\.service|licensing-seats[^/]*|license-state-v2\.prototype|license-v2-gate\.golden|licence-reproof)\.spec\.ts$|/plugins/plugin-(service|signature)\.spec\.ts$'
+          isolated='/(installed-corrupt-state-safety|license-corruption-recovery|license-generator|license-key|license-proof|license-store|licensing-http-guard|licensing-key-replacement|licensing-keyring-integration|licensing-upgrade-model|licensing\.enforcement|licensing\.service|licensing-seats[^/]*|license-state-v2\.prototype|license-v2-gate\.golden|licence-reproof)\.spec\.ts$|/plugins/plugin-(service|signature)\.spec\.ts$'
           node ../scripts/ci-workflow-safety.test.cjs
           set +e
           npm test -- --runInBand --testPathIgnorePatterns="/modules/licensing$isolated" --json --outputFile="$RUNNER_TEMP/jest.json"
