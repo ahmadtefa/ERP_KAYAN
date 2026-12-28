@@ -14,7 +14,12 @@ const run = process.env.KAYAN_RATE_LIMIT_PG === '1';
 (run ? describe : describe.skip)('rate quotas through real JWT session guard and PostgreSQL over HTTP', () => {
   jest.setTimeout(60000);
   let app: INestApplication; let prisma: PrismaService; let jwt: JwtService; let base: string;
-  const companyId = randomUUID();
+  /// The installation holds one active company: the company_switch_guard trigger refuses a
+  /// second one until the multi-company switch is licensed on, with the same 23505 the old
+  /// partial index raised. An earlier step in the same database may already have left that
+  /// company behind, so the fixture takes it instead of insisting on its own.
+  let companyId = '';
+  let ownsCompany = false;
   const users: Array<{id:string; hash:string; token:string}> = [];
   const oldSecret = process.env.JWT_ACCESS_SECRET;
   @Controller()
@@ -38,7 +43,14 @@ const run = process.env.KAYAN_RATE_LIMIT_PG === '1';
     // The company must be open: JwtAuthGuard closes sign-in for a suspended or retired
     // company, so an inactive fixture would turn every expected 200 into a 401 and make
     // the 401 cases below pass for the wrong reason.
-    await prisma.company.create({data:{id:companyId,isActive:true,deletedAt:null,code:`QUOTA-${companyId}`,nameEn:'Synthetic quota fixture',nameAr:'اختبار الصلاحيات'}});
+    const existing = await prisma.company.findFirst({where:{deletedAt:null},orderBy:{isActive:'desc'},select:{id:true,isActive:true}});
+    companyId = existing?.id ?? randomUUID();
+    // An open company is the premise of the 200 cases below; a restored one may be suspended.
+    if(existing && !existing.isActive) await prisma.company.update({where:{id:companyId},data:{isActive:true}});
+    if(!existing) {
+      await prisma.company.create({data:{id:companyId,isActive:true,deletedAt:null,code:`QUOTA-${companyId}`,nameEn:'Synthetic quota fixture',nameAr:'اختبار الصلاحيات'}});
+      ownsCompany = true;
+    }
     for(let index=0;index<5;index++) {
       const id=randomUUID(),hash=randomUUID().replace(/-/g,'').repeat(2);
       await prisma.user.create({data:{id,companyId,username:`quota-${id}`,fullNameEn:'Synthetic',fullNameAr:'تجريبي',passwordHash:'unused'}});
@@ -49,11 +61,17 @@ const run = process.env.KAYAN_RATE_LIMIT_PG === '1';
   });
   beforeEach(async()=>{
     (app.get(RateLimitGuard) as any).counters.clear();
-    await prisma.user.updateMany({where:{companyId},data:{isActive:true,tokenVersion:0}});
+    await prisma.user.updateMany({where:{id:{in:users.map((user)=>user.id)}},data:{isActive:true,tokenVersion:0}});
     await prisma.refreshToken.updateMany({where:{userId:{in:users.map(u=>u.id)}},data:{revokedAt:null,expiresAt:new Date(Date.now()+600000)}});
   });
   afterAll(async()=>{
-    try { if(prisma){await prisma.user.deleteMany({where:{companyId}});await prisma.company.deleteMany({where:{id:companyId}});} }
+    try {
+      if(prisma){
+        // Only what this suite made: a company it borrowed belongs to whoever seeded the database.
+        await prisma.user.deleteMany({where:{id:{in:users.map((user)=>user.id)}}});
+        if(ownsCompany) await prisma.company.deleteMany({where:{id:companyId}});
+      }
+    }
     finally { await app?.close(); if(oldSecret===undefined)delete process.env.JWT_ACCESS_SECRET;else process.env.JWT_ACCESS_SECRET=oldSecret; }
   });
   const call=(path:string,token?:string,extra:Record<string,string>={})=>fetch(`${base}/api/v1/${path}`,{headers:{...(token?{authorization:`Bearer ${token}`} : {}),...extra}});
