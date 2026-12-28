@@ -53,6 +53,18 @@ const reviewed = [
   // environment, no signing, install, release or deploy. It builds the cashier
   // program as a plain folder artifact only.
   'pos-windows.yml',
+  // Reviewed 2026-12-28: manual dispatch only. contents:read, no secrets, no
+  // environment, no signing, install, release or deploy. It re-renders the
+  // screenshot baselines on the same Linux runner the test job compares them on
+  // and uploads the PNGs as an artifact; a person decides what to commit, and
+  // the workflow writes nothing to the branch.
+  'goldens-refresh.yml',
+  // Reviewed 2026-12-28: manual dispatch plus a push trigger narrowed to one
+  // working branch and the download sources and proofs. contents:read, no
+  // secrets, no environment, no signing, install, release or deploy. It runs
+  // the Windows download-and-save proof on a hosted Windows runner and uploads
+  // its evidence as an artifact.
+  'windows-download-proof.yml',
 ].sort();
 assert.deepEqual(fs.readdirSync(workflows).filter(name => /\.ya?ml$/.test(name)).sort(), reviewed, 'New or removed workflow needs a fresh safety review');
 for (const name of reviewed) {
