@@ -140,3 +140,12 @@ windows-installer-test due to environment protection rules.
 ## 9. الحماية
 
 لم يُدمج شيء، ولا force push، ولا `reset --hard`. لم يُمسّ `main` ولا فروع Work/Cloud/Windows. لم يُنشر إصدار عام. لم تُعدَّل عروض الأسعار. لا ترحيل تدميري: ترحيلا هذه الجولة إضافيان، وإصلاح الأعمدة **إعادة تسمية في مكانها** تحافظ على الصفوف ومحمية بـ `IF EXISTS`.
+
+## 10. بند مفتوح: توقيع حزم الإضافات
+
+حزم `.kplugin` اللي بيبنيها `tools/plugin-build/kayan-plugin.mjs` **مش موقّعة**: الملف بيكتب `{format, manifest, files}` وبس، مفيش حقل `signature`. والتحقق في الخلفية مفعّل (`plugin.service.ts` → `assertPackageSignature`)، فالحزمة الناقصة توقيع بترمي `PLUGIN_SIGNATURE_MISSING`.
+
+- **مسار سيتاب الإضافة** (`addon-setup.iss` بينسخ الحزمة في `%appdata%\KAYAN-ERP\addons-inbox`، ثم `onModuleInit → reconcileInbox`) بيركّبها بـ `allowUnsigned: true` ويكتب تحذير في اللوج بس — يعني المستخدم مش بيشوف رسالة، والإضافة بتركب.
+- **مسار الرفع اليدوي** من شاشة الإضافات بيرفض لحد ما المالك يدوس «تأكيد التركيب» (`confirmedUnsigned` في `plugin.controller.ts`).
+
+يعني التحقق المفعّل بيبقى شكلي في مسار السيتاب. المطلوب قبل أي تسليم لعميل حقيقي: **توقيع حزم الإضافات بمفتاح المالك** (زوج مفاتيح المورّد مش في الريبو ولا على أي runner، وده مقصود)، وبعدها `allowUnsigned` في مسار الإنبوكس يتراجع لـ `false`.
