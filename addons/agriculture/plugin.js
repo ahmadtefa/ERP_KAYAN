@@ -1335,6 +1335,23 @@ module.exports = {
           }),
         },
         {
+          // The cycles a document can belong to, by number: a number typed from
+          // memory put a harvest on a cycle that was already closed.
+          method: 'GET',
+          path: 'choices/cycles',
+          permission: 'plugin.agriculture.lands.read',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(
+              `SELECT c.number AS value,
+                      c.number || ' — ' || c.crop_name || ' (' || c.land_name || ')' AS "nameAr"
+                 FROM cycles c
+                WHERE c.company_id = $1::uuid
+                ORDER BY c.planted_on DESC, c.number DESC`,
+              [companyOf(companyId)],
+            ),
+          }),
+        },
+        {
           // The warehouses the settings screen offers. The default warehouse
           // used to be typed by hand, and a name typed where the code was
           // expected sent a cycle's supplies looking for "MAIN-MAIN". A list

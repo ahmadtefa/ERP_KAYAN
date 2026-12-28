@@ -94,6 +94,18 @@ List<PluginFieldOption> _optionsFor(PluginField field) {
       PluginFieldOption(value: 'WH-2', labelAr: 'المخزن الثاني'),
     ];
   }
+  if (route.contains('cycles')) {
+    return const [
+      PluginFieldOption(value: 'C-104', labelAr: 'C-104 — قمح (أرض المروة الشرقية)'),
+      PluginFieldOption(value: 'C-103', labelAr: 'C-103 — برسيم (أرض المروة الغربية)'),
+    ];
+  }
+  if (route.contains('animals')) {
+    return const [
+      PluginFieldOption(value: 'A-101', labelAr: 'A-101 — نجمة'),
+      PluginFieldOption(value: 'A-102', labelAr: 'A-102 — شمس'),
+    ];
+  }
   if (route.contains('item')) {
     return const [
       PluginFieldOption(value: 'I-1', labelAr: 'صنف أول'),

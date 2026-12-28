@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.4",
+  "version": "1.7.5",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -308,8 +308,11 @@
         {
           "key": "cycleNumber",
           "labelAr": "رقم الدورة",
-          "type": "text",
-          "required": true
+          "type": "selectRoute",
+          "required": true,
+          "route": "choices/cycles",
+          "optionValue": "value",
+          "optionLabel": "nameAr"
         },
         {
           "key": "kind",
@@ -481,8 +484,11 @@
         {
           "key": "cycleNumber",
           "labelAr": "رقم الدورة",
-          "type": "text",
-          "required": true
+          "type": "selectRoute",
+          "required": true,
+          "route": "choices/cycles",
+          "optionValue": "value",
+          "optionLabel": "nameAr"
         },
         {
           "key": "quantity",
@@ -620,8 +626,11 @@
         {
           "key": "cycleNumber",
           "labelAr": "رقم الدورة",
-          "type": "text",
-          "required": true
+          "type": "selectRoute",
+          "required": true,
+          "route": "choices/cycles",
+          "optionValue": "value",
+          "optionLabel": "nameAr"
         },
         {
           "key": "itemId",
@@ -637,8 +646,11 @@
         },
         {
           "key": "warehouseCode",
-          "labelAr": "كود المخزن أو اسمه (اختياري)",
-          "type": "text"
+          "labelAr": "المخزن (من قائمة المخازن)",
+          "type": "selectRoute",
+          "route": "choices/warehouses",
+          "optionValue": "value",
+          "optionLabel": "nameAr"
         },
         {
           "key": "movedOn",
@@ -657,8 +669,11 @@
         {
           "key": "cycleNumber",
           "labelAr": "رقم الدورة",
-          "type": "text",
-          "required": true
+          "type": "selectRoute",
+          "required": true,
+          "route": "choices/cycles",
+          "optionValue": "value",
+          "optionLabel": "nameAr"
         },
         {
           "key": "itemId",
