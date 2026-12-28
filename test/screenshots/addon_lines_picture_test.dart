@@ -30,6 +30,45 @@ class _Api extends ApiClient {
           AppConfig.forLocalServer('http://lines.invalid/api/v1'),
           FakeTokenStore(),
         );
+
+  /// The stock lists the picker asks for beside the catalogue: empty here, so
+  /// no request leaves the test.
+  @override
+  Future<List<Map<String, dynamic>>> getList(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async =>
+      const [];
+
+  /// The item catalogue the picker reads. A picture of an item box with nothing
+  /// in it proves nothing: the box has to show the name a person picks.
+  @override
+  Future<List<Map<String, dynamic>>> getListAll(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    if (path == '/inventory/items') {
+      return [
+        {
+          'id': 'item-corn',
+          'code': 'I-1',
+          'nameAr': 'ذرة صفراء',
+          'nameEn': 'Yellow corn',
+          'unit': 'كجم',
+          'isActive': true,
+        },
+        {
+          'id': 'item-soy',
+          'code': 'I-2',
+          'nameAr': 'كسب صويا',
+          'nameEn': 'Soy meal',
+          'unit': 'كجم',
+          'isActive': true,
+        },
+      ];
+    }
+    return const [];
+  }
 }
 
 class _Plugins extends PluginsDataSource {
@@ -139,11 +178,20 @@ void main() {
 
     await tester.enterText(
         find.byKey(const ValueKey('plugin-field-nameAr')), 'عليقة الصباح');
+    // Pick the item from the program's own picker: the box then says its name.
+    await tester.tap(find.byKey(const ValueKey('plugin-line-components-0-itemId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ذرة صفراء').last);
+    await tester.pumpAndSettle();
     await tester.enterText(
         find.byKey(const ValueKey('plugin-line-components-0-qtyPerHead')), '2.5');
     await tester.enterText(
         find.byKey(const ValueKey('plugin-line-components-0-unit')), 'كجم');
     await tester.tap(find.byKey(const ValueKey('plugin-line-add-components')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('plugin-line-components-1-itemId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كسب صويا').last);
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byKey(const ValueKey('plugin-line-components-1-qtyPerHead')), '1');

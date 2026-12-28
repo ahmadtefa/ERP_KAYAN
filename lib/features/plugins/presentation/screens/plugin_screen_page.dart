@@ -19,6 +19,7 @@ import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/records_table.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../domain/plugin_screen.dart';
 import '../providers/plugins_providers.dart';
@@ -758,7 +759,40 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
           field.key: _values[field.key] ?? _controllers[field.key]?.text ?? '',
       };
     });
+    // A stored id is a code, and a form that shows a code asks the person to
+    // trust it. The name is read from the same catalogue the picker offers, so
+    // the box says which item it is before anybody touches it.
+    await _labelStoredChoices();
     return true;
+  }
+
+  /// Puts the name of a stored item or customer in its box.
+  Future<void> _labelStoredChoices() async {
+    for (final field in widget.screen.fields) {
+      if (field.type != 'item' && field.type != 'customer') continue;
+      final id = _values[field.key];
+      if (id is! String || id.isEmpty) continue;
+      if ((_itemLabels[field.key] ?? '').isNotEmpty) continue;
+      try {
+        final rows = await (field.type == 'item'
+                ? ref.read(activeItemsProvider.future)
+                : ref.read(activeCustomersProvider.future))
+            .timeout(const Duration(seconds: 8));
+        for (final row in rows) {
+          if ('${row['id']}' != id) continue;
+          final name = text(row, 'nameAr').isNotEmpty
+              ? text(row, 'nameAr')
+              : text(row, 'nameEn');
+          if (name.isNotEmpty && mounted) {
+            setState(() => _itemLabels[field.key] = name);
+          }
+          break;
+        }
+      } on Object {
+        // A catalogue that will not answer leaves the code in the box, which is
+        // what it showed before: no reason to fail the screen for it.
+      }
+    }
   }
 
   /// The values the screen was filled with, back again.
