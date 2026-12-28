@@ -2,7 +2,7 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -669,26 +669,6 @@
     {
       "id": "settings",
       "titleAr": "إعدادات التصنيع المتقدم",
-      "type": "list",
-      "endpoint": "settings",
-      "permission": "plugin.manufacturing-pro.reports.read",
-      "columns": [
-        {
-          "key": "laborAccount",
-          "labelAr": "حساب الأجرة"
-        },
-        {
-          "key": "overheadAccount",
-          "labelAr": "حساب التحميل غير المباشر"
-        }
-      ],
-      "actions": [
-        "settings-save"
-      ]
-    },
-    {
-      "id": "settings-save",
-      "titleAr": "حفظ إعدادات التصنيع المتقدم",
       "type": "form",
       "endpoint": "settings",
       "permission": "plugin.manufacturing-pro.settings.manage",

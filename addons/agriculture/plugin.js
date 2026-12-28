@@ -1284,47 +1284,30 @@ module.exports = {
             const rows = await db.rows(SETTINGS_SQL, [companyOf(companyId)]);
             const current = rows[0] ?? null;
             const value = (key, fallback) => (current ? current[key] : fallback);
+            // The settings screen is one form, so this read answers with the
+            // values the form posts back - the keys are the field keys - and
+            // keeps the labels beside them for anyone reading the same answer.
             return {
               items: [
                 {
-                  setting: 'وحدة المساحة في التقارير',
-                  value: value('areaUnit', 'فدان'),
-                  note: 'المساحة والإنتاجية وتكلفة الوحدة المساحية بتتعرض بالوحدة دي.',
-                },
-                {
-                  setting: 'المخزن الافتراضي لصرف المستلزمات',
-                  value: value('defaultWarehouse', '') || 'بدون - مخزن الفرع',
-                  note: 'المخزن اللي المستلزمات بتصرف منه لما الفورم ما يحددش مخزن.',
-                },
-                {
-                  setting: 'تقييد تكلفة الدورة في اليومية',
-                  value: value('harvestAtCostLabel', 'مقفول'),
-                  note: 'لما يتفعّل، تكلفة الدورة بتتحمل على قيمة المخزون بقيد يومية وقت الحصاد.',
-                },
-                {
-                  setting: 'توزيع إيجار الأرض',
-                  value: value('rentMethodLabel', 'بالأيام والمساحة'),
-                  note: 'إيجار الأرض بيتوزع على دورات فترته بالأيام والمساحة، أو بالتساوي.',
-                },
-                {
-                  setting: 'مصاريف عامة شهرية',
-                  value: value('overheadMonthly', '0.0000'),
-                  note: 'مبلغ شهري بيتوزع على الدورات بعدد شهور كل دورة. صفر = مفيش.',
-                },
-                {
-                  setting: 'نسبة مصاريف عامة من تكلفة الدورة',
-                  value: `${value('overheadPercent', '0.0000')}%`,
-                  note: 'نسبة من تكلفة الدورة نفسها بتتضاف عليها. صفر = مفيش.',
-                },
-                {
-                  setting: 'فترة التقارير الافتراضية',
-                  value: value('reportPeriodLabel', 'كل الفترات'),
-                  note: 'الفترة اللي تقارير الدورات والمواسم بتفتح عليها.',
-                },
-                {
-                  setting: 'تنبيه قبل الحصاد',
-                  value: Number(value('harvestAlertDays', 0)) > 0 ? `${value('harvestAlertDays', 0)} يوم` : 'مقفول',
-                  note: 'الدورات اللي موعد حصادها المتوقع جاي في المدة دي بتظهر في «حصاد مستحق قريب».',
+                  harvestAtCost: current ? current.harvestAtCost === true : false,
+                  harvestAtCostLabel: value('harvestAtCostLabel', 'مقفول'),
+                  areaUnit: value('areaUnit', 'فدان'),
+                  defaultWarehouse: value('defaultWarehouse', ''),
+                  rentMethod: value('rentMethod', 'AREA_DAYS'),
+                  rentMethodLabel: value('rentMethodLabel', 'بالأيام والمساحة'),
+                  overheadMonthly: value('overheadMonthly', '0.0000'),
+                  overheadPercent: value('overheadPercent', '0.0000'),
+                  reportPeriod: value('reportPeriod', 'ALL'),
+                  reportPeriodLabel: value('reportPeriodLabel', 'كل الفترات'),
+                  harvestAlertDays: String(value('harvestAlertDays', 0)),
+                  laborAccount: value('laborAccount', ''),
+                  waterAccount: value('waterAccount', ''),
+                  equipmentAccount: value('equipmentAccount', ''),
+                  seedsAccount: value('seedsAccount', ''),
+                  otherAccount: value('otherAccount', ''),
+                  cashAccount: value('cashAccount', ''),
+                  accrualAccount: value('accrualAccount', ''),
                 },
               ],
             };

@@ -72,10 +72,98 @@ Object _valueFor(PluginColumn column, int index) {
   return '${column.labelAr} ${index + 1}';
 }
 
-Map<String, dynamic> _rowFor(PluginScreen screen, int index) => {
-      'id': '${screen.pluginId}-${screen.id}-$index',
-      for (final column in screen.columns) column.key: _valueFor(column, index),
+/// The choices a route select is offered, typed by the route it reads: an
+/// account picker that answers with nothing draws empty boxes and the picture
+/// then says nothing about what a person actually sees.
+List<PluginFieldOption> _optionsFor(PluginField field) {
+  final route = (field.route ?? "").toLowerCase();
+  if (route.contains('account')) {
+    return const [
+      PluginFieldOption(value: '5101', labelAr: 'العمالة (5101)'),
+      PluginFieldOption(value: '5102', labelAr: 'المياه (5102)'),
+      PluginFieldOption(value: '5103', labelAr: 'المعدات (5103)'),
+      PluginFieldOption(value: '5104', labelAr: 'التقاوي والأسمدة (5104)'),
+      PluginFieldOption(value: '5105', labelAr: 'مصروفات أخرى (5105)'),
+      PluginFieldOption(value: '01010101', labelAr: 'النقدية بالصندوق (01010101)'),
+      PluginFieldOption(value: '2101', labelAr: 'المصروفات المستحقة (2101)'),
+    ];
+  }
+  if (route.contains('warehouse')) {
+    return const [
+      PluginFieldOption(value: 'WH-1', labelAr: 'المخزن الرئيسي'),
+      PluginFieldOption(value: 'WH-2', labelAr: 'المخزن الثاني'),
+    ];
+  }
+  if (route.contains('item')) {
+    return const [
+      PluginFieldOption(value: 'I-1', labelAr: 'صنف أول'),
+      PluginFieldOption(value: 'I-2', labelAr: 'صنف ثانٍ'),
+    ];
+  }
+  return const [];
+}
+
+/// The value a stored settings form holds for one field: the picture of a
+/// settings screen is worth nothing if every box on it is empty.
+Object? _storedValueFor(PluginField field, int position) {
+  final key = field.key.toLowerCase();
+  switch (field.type) {
+    case 'checkbox':
+      return true;
+    case 'select':
+      return field.options.isEmpty ? null : field.options.first.value;
+    case 'selectRoute':
+      final options = _optionsFor(field);
+      if (options.isEmpty) return null;
+      // The account each box would really hold: a labour box holding the water
+      // account reads as a screen that mixed its values up.
+      const byKey = {
+        'laboraccount': '5101',
+        'wateraccount': '5102',
+        'equipmentaccount': '5103',
+        'seedsaccount': '5104',
+        'otheraccount': '5105',
+        'otherexpenseaccount': '5105',
+        'cashaccount': '01010101',
+        'accrualaccount': '2101',
+        'laboraccountid': '5101',
+        'overheadaccount': '5105',
+        'inventoryaccount': '5104',
+        'cogsaccount': '5105',
+        'utilitiesaccount': '5102',
+        'feedaccount': '5104',
+        'healthaccount': '5103',
+        'maintenanceaccount': '5103',
+        'revenueaccount': '01010101',
+        'productionaccount': '5104',
+      };
+      final wanted = byKey[key];
+      if (wanted != null && options.any((option) => option.value == wanted)) return wanted;
+      return options[position % options.length].value;
+    case 'money':
+      return key.contains('price') ? '18.5000' : '2500.0000';
+    case 'number':
+      return key.contains('percent') ? '5.0000' : '14';
+    case 'date':
+      return '2026-01-05';
+    default:
+      return key.contains('month') ? '2026-01' : 'ملاحظة قصيرة';
+  }
+}
+
+Map<String, dynamic> _rowFor(PluginScreen screen, int index) {
+  if (screen.type == PluginScreenType.form && screen.fields.isNotEmpty) {
+    return {
+      'id': '${screen.pluginId}-${screen.id}-stored',
+      for (final field in screen.fields)
+        field.key: _storedValueFor(field, screen.fields.indexOf(field)),
     };
+  }
+  return {
+    'id': '${screen.pluginId}-${screen.id}-$index',
+    for (final column in screen.columns) column.key: _valueFor(column, index),
+  };
+}
 
 class _Plugins extends PluginsDataSource {
   _Plugins(this.screens)
@@ -94,14 +182,16 @@ class _Plugins extends PluginsDataSource {
     PluginScreen screen,
     PluginField field,
   ) async =>
-      const [];
+      _optionsFor(field);
 
   @override
   Future<List<Json>> fetchRows(
     PluginScreen screen, {
     Map<String, dynamic>? query,
   }) async =>
-      [for (var index = 0; index < 6; index += 1) _rowFor(screen, index)];
+      screen.type == PluginScreenType.form
+          ? [_rowFor(screen, 0)]
+          : [for (var index = 0; index < 6; index += 1) _rowFor(screen, index)];
 }
 
 /// Every screen the add-ons ship, read from their manifests.
@@ -208,6 +298,22 @@ void main() {
             .writeAsBytes(bytes!.buffer.asUint8List());
         image.dispose();
       });
+
+      // A settings form is longer than the window, and a picture of its top
+      // says nothing about the fields below the fold or about the save button
+      // that is supposed to stay on screen. So the settings screen is also
+      // photographed scrolled to its end.
+      if (screen.type == PluginScreenType.form && screen.id == 'settings') {
+        await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -2000));
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await screenshotFile('${screen.pluginId}__${screen.id}-bottom.png')
+              .writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
     });
   }
 }
