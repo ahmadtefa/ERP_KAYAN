@@ -1,3 +1,10 @@
+/// These drive the real screen against a live API on a real database, so they
+/// need the bridge runners (scripts/run-location-*bridge.mjs) rather than a
+/// plain `flutter test` run. The acceptance job excludes this tag and runs the
+/// bridges in their own steps: excluded is honest, a silent skip is not.
+@Tags(['location-bridge'])
+library;
+
 import 'dart:io';
 
 import 'package:erp_kayan/core/config/app_config.dart';

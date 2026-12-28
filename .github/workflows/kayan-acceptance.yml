@@ -87,7 +87,10 @@ jobs:
           set +e
           npm --prefix backend test -- --runInBand src/common/filters/problem-details.filter.spec.ts > build/acceptance/backend.log 2>&1
           backend_status=$?
-          flutter test test --reporter json > build/acceptance/flutter.jsonl 2> build/acceptance/flutter.stderr
+          # The location bridges are excluded here and run in their own steps
+          # below, against a live API and a real database. Excluding them is
+          # stated; letting them record as skipped is what the gate refused.
+          flutter test test --exclude-tags location-bridge --reporter json > build/acceptance/flutter.jsonl 2> build/acceptance/flutter.stderr
           flutter_status=$?
           BACKEND_STATUS="$backend_status" FLUTTER_STATUS="$flutter_status" node scripts/kayan-acceptance-results.mjs build/acceptance/flutter.jsonl build/acceptance/results.json
           node - build/acceptance/results.json <<'NODE'
@@ -106,6 +109,36 @@ jobs:
             exit 1
           fi
           node scripts/kayan-acceptance-gate.mjs build/acceptance/report.json
+      - name: Compile the backend for the bridge runs
+        working-directory: backend
+        env:
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
+        run: npx tsc -p tsconfig.json
+
+      - name: Run the six PGlite location bridges
+        env:
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
+          KAYAN_BRIDGE_EVIDENCE_DIR: build/bridge-evidence
+        run: |
+          export FLUTTER_BIN="$(command -v flutter)"
+          mkdir -p "$KAYAN_BRIDGE_EVIDENCE_DIR"
+          for bridge in receipt transfer purchase sales stockdoc count; do
+            node scripts/run-location-pglite-bridge.mjs "$bridge" "$KAYAN_BRIDGE_EVIDENCE_DIR"
+          done
+
+      - name: Run the three native location bridges
+        env:
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
+          KAYAN_BRIDGE_EVIDENCE_DIR: build/bridge-evidence
+        run: |
+          export FLUTTER_BIN="$(command -v flutter)"
+          node scripts/run-location-native-bridges.mjs "$KAYAN_BRIDGE_EVIDENCE_DIR"
+
+      - name: Verify all nine bridge outcomes
+        env:
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
+        run: node scripts/verify-location-bridge-evidence.mjs build/bridge-evidence build/bridge-evidence/report.json
+
       - name: Render updated dashboard golden for RTL review
         if: always()
         run: |
