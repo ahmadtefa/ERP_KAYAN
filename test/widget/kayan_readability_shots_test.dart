@@ -180,9 +180,9 @@ void main() {
           .load();
       await (FontLoader('MaterialIcons')..addFont(
             Future.value(
-              font(
-                '/tmp/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-              ),
+              // The SDK's own icon font, found from the running toolchain:
+              // a path written for one machine is a test that only runs there.
+              font(materialIconsFontPath),
             ),
           ))
           .load();
