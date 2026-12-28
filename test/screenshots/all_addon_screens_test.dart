@@ -146,6 +146,12 @@ Object? _storedValueFor(PluginField field, int position) {
       return key.contains('percent') ? '5.0000' : '14';
     case 'date':
       return '2026-01-05';
+    case 'item':
+      // An item field holds an id and shows the item's name; a placeholder word
+      // there reads as a defect in the picker rather than in the picture.
+      return 'I-1';
+    case 'customer':
+      return 'CUS-001';
     default:
       return key.contains('month') ? '2026-01' : 'ملاحظة قصيرة';
   }
