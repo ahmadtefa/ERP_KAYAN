@@ -134,6 +134,15 @@ jobs:
           export FLUTTER_BIN="$(command -v flutter)"
           node scripts/run-location-native-bridges.mjs "$KAYAN_BRIDGE_EVIDENCE_DIR"
 
+      - name: Keep the bridge evidence even when one fails
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kayan-bridge-evidence-${{ github.sha }}
+          path: build/bridge-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Verify all nine bridge outcomes
         env:
           NODE_OPTIONS: --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
@@ -432,7 +441,11 @@ jobs:
         run: |
           # Exact suite names only. These unchanged tests exercise a private key,
           # generator or HMAC-backed licence store; they belong on the approved VM.
-          isolated='/(installed-corrupt-state-safety|license-corruption-recovery|license-generator|license-key|license-proof|license-store|licensing-http-guard|licensing-key-replacement|licensing-keyring-integration|licensing-upgrade-model|licensing\.enforcement|licensing\.service)\.spec\.ts$'
+          # Signing specs generate keys, and ci-no-signing.cjs forbids that on a
+          # hosted runner by policy: they belong to the approved isolated VM.
+          # Six of them were missing from this list, so the suite ran them and
+          # every one failed on the policy rather than on the product.
+          isolated='/(installed-corrupt-state-safety|license-corruption-recovery|license-generator|license-key|license-proof|license-store|licensing-http-guard|licensing-key-replacement|licensing-keyring-integration|licensing-upgrade-model|licensing\.enforcement|licensing\.service|licensing-seats|license-state-v2\.prototype|license-v2-gate\.golden|licence-reproof|plugin-service)\.spec\.ts$'
           node ../scripts/ci-workflow-safety.test.cjs
           set +e
           npm test -- --runInBand --testPathIgnorePatterns="/modules/licensing$isolated" --json --outputFile="$RUNNER_TEMP/jest.json"
