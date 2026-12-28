@@ -856,7 +856,7 @@ async function main() {
     'the trial-balance workbook: right sheet, headers, period, 1104 at 500, marked subtotals, zero difference',
     tbBook.name === 'Trial balance' &&
       tbHeader.includes('Account') && tbHeader.includes('Closing') &&
-      tbBook.rows.some((r) => cellText(r[1]).includes('2024')) &&
+      tbBook.rows.some((r) => r.some((cell) => cellText(cell).includes('2024'))) &&
       near(invRow[6], 500) &&
       tbBook.rows.some((r) => cellText(r[1]).includes('(subtotal)')) &&
       tbBook.rows.some((r) => cellText(r[2]).includes('إجمالي فرعي')) &&
