@@ -456,8 +456,32 @@ jobs:
           echo "Ignore pattern: $signing"
           node ../scripts/ci-workflow-safety.test.cjs
           set +e
-          npm test -- --runInBand --testPathIgnorePatterns="$signing" --json --outputFile="$RUNNER_TEMP/jest.json"
-          status=$?
+          # One process for the whole suite runs out of memory on a hosted
+          # runner even with six gigabytes: jest holds every suite it has run.
+          # Four shards, each its own process, then the counts are added up.
+          status=0
+          for shard in 1 2 3 4; do
+            npm test -- --runInBand --shard=$shard/4 --testPathIgnorePatterns="$signing" --json --outputFile="$RUNNER_TEMP/jest-$shard.json"
+            shard_status=$?
+            echo "shard $shard exited $shard_status"
+            if [ "$shard_status" -ne 0 ]; then status=$shard_status; fi
+          done
+          node - "$RUNNER_TEMP" <<'MERGE'
+          const fs = require('node:fs');
+          const dir = process.argv[2];
+          const total = { numPassedTests: 0, numFailedTests: 0, numPendingTests: 0, numTodoTests: 0, testResults: [] };
+          for (let shard = 1; shard <= 4; shard += 1) {
+            const file = `${dir}/jest-${shard}.json`;
+            if (!fs.existsSync(file)) continue;
+            const part = JSON.parse(fs.readFileSync(file, 'utf8'));
+            for (const key of ['numPassedTests', 'numFailedTests', 'numPendingTests', 'numTodoTests']) total[key] += part[key] ?? 0;
+            total.testResults.push(...(part.testResults ?? []));
+          }
+          fs.writeFileSync(`${dir}/jest.json`, JSON.stringify(total));
+          console.log(`merged: ${total.numPassedTests} passed, ${total.numFailedTests} failed, ${total.numPendingTests} pending`);
+          MERGE
+          merge_status=$?
+          if [ "$merge_status" -ne 0 ]; then status=$merge_status; fi
           mkdir -p ../build/acceptance-postgres
           if [ -s "$RUNNER_TEMP/jest.json" ]; then
             cp "$RUNNER_TEMP/jest.json" ../build/acceptance-postgres/jest-raw.json

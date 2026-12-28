@@ -44,6 +44,9 @@ const ACCOUNTS: Array<[string, string, string]> = [
   ['2101', 'Accounts payable', 'ap'],
   ['1104', 'Inventory', 'inventory'],
   ['1105', 'VAT receivable', 'vat'],
+  // Issuing stock to the form books the difference here; without it the post
+  // fails on a missing account rather than on the behaviour under test.
+  ['5107', 'Inventory difference', 'difference'],
 ];
 
 async function freshDatabase(): Promise<PGlite> {
