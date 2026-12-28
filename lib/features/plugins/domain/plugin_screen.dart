@@ -80,6 +80,7 @@ class PluginField {
     this.showWhenField,
     this.showWhenValues = const {},
     this.section,
+    this.lineFields = const [],
   });
 
   final String key;
@@ -128,6 +129,14 @@ class PluginField {
   /// A form whose add-on declares no headings stays one flat list.
   final String? section;
 
+  /// For a `lines` field: the columns of the repeating row.
+  ///
+  /// A document with components - a ration's feed, a recipe's parts - is one
+  /// record with many lines. Entered one line per screen it is a screen per
+  /// component and a save per component; a `lines` field holds them all in the
+  /// one form and sends them as one body.
+  final List<PluginField> lineFields;
+
   /// Whether this field belongs on the form, given what has been chosen.
   bool visibleWith(Map<String, dynamic> values) {
     final gate = showWhenField;
@@ -150,6 +159,13 @@ class PluginField {
           ? null
           : '${json['showWhenField']}',
       section: json['section'] == null ? null : '${json['section']}',
+      lineFields: json['lineFields'] is List
+          ? [
+              for (final line in json['lineFields'] as List)
+                if (line is Map)
+                  PluginField.fromJson(Map<String, dynamic>.from(line)),
+            ]
+          : const [],
       showWhenValues: json['showWhenValues'] is List
           ? {for (final value in json['showWhenValues'] as List) '$value'}
           : const {},

@@ -549,6 +549,53 @@ class _PluginDetailScreen extends ConsumerWidget {
       : const [];
 }
 
+/// One row of a `lines` field: a cell per column, typed by the column.
+///
+/// The row owns its own controllers so two rows of the same table never share a
+/// cell, and so a row can be removed without renumbering the rest.
+class _LineRow {
+  _LineRow(this.fields) {
+    for (final field in fields) {
+      if (field.type == 'item' || field.type == 'customer' ||
+          field.type == 'select' || field.type == 'selectRoute') {
+        values[field.key] = null;
+        labels[field.key] = '';
+      } else {
+        cells[field.key] = TextEditingController();
+      }
+    }
+  }
+
+  final List<PluginField> fields;
+  final cells = <String, TextEditingController>{};
+  final values = <String, String?>{};
+  final labels = <String, String>{};
+
+  void dispose() {
+    for (final controller in cells.values) {
+      controller.dispose();
+    }
+  }
+
+  /// The row as the add-on receives it: a number stays a number, everything else
+  /// is what it reads, and an untouched cell travels as an empty string.
+  Map<String, dynamic> toJson() {
+    final row = <String, dynamic>{};
+    for (final field in fields) {
+      if (field.type == 'number') {
+        final raw = (cells[field.key]?.text ?? '').trim();
+        row[field.key] = raw.isEmpty ? null : (num.tryParse(raw) ?? raw);
+      } else if (field.type == 'item' || field.type == 'customer' ||
+          field.type == 'select' || field.type == 'selectRoute') {
+        row[field.key] = values[field.key] ?? '';
+      } else {
+        row[field.key] = (cells[field.key]?.text ?? '').trim();
+      }
+    }
+    return row;
+  }
+}
+
 /// How a save ended, as three different things a person has to be able to tell
 /// apart: the server said no, we never heard back, or it saved and we could not
 /// read it again.
@@ -577,6 +624,9 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
   final _controllers = <String, TextEditingController>{};
   final _values = <String, Object?>{};
   final _itemLabels = <String, String>{};
+
+  /// The rows of every `lines` field, one list per field.
+  final _lines = <String, List<_LineRow>>{};
 
   /// The choices a `selectRoute` field is still reading from its add-on, and
   /// the answer once it arrives. Kept per field so a form with two route
@@ -618,6 +668,13 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     }
     // The choices of a route select are read once, when the form opens: the
     // add-on's own list, drawn as the form's dropdown.
+    for (final field in widget.screen.fields) {
+      if (field.type == 'lines') {
+        // One empty row to start from: a table with no row and no obvious way
+        // to add one is a field nobody fills.
+        _lines[field.key] = [_LineRow(field.lineFields)];
+      }
+    }
     for (final field in widget.screen.fields) {
       if (field.type == 'selectRoute') {
         _routeOptions[field.key] = ref
@@ -739,6 +796,12 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
       // must not travel with an equipment expense.
       if (!field.visibleWith(_values)) continue;
       switch (field.type) {
+        case 'lines':
+          final rows = (_lines[field.key] ?? const <_LineRow>[])
+              .map((row) => row.toJson())
+              .where((row) => row.values.any((value) => '$value'.trim().isNotEmpty))
+              .toList();
+          body[field.key] = rows;
         case 'checkbox':
           body[field.key] = _values[field.key] == true;
         case 'select':
@@ -1125,7 +1188,138 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
     );
   }
 
+  /// A `lines` field: a small table of rows, added and removed inside the form.
+  ///
+  /// The document is saved once, with its lines in the same body, instead of one
+  /// screen and one save per component.
+  Widget _linesInput(PluginField field) {
+    final rows = _lines[field.key] ??= [_LineRow(field.lineFields)];
+    final columns = field.lineFields;
+    return Column(
+      key: ValueKey('plugin-field-${field.key}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            children: [
+              Container(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  children: [
+                    for (final column in columns)
+                      Expanded(
+                        child: Text(
+                          column.labelAr,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ),
+                    const SizedBox(width: 40),
+                  ],
+                ),
+              ),
+              for (var index = 0; index < rows.length; index += 1)
+                Padding(
+                  key: ValueKey('plugin-line-${field.key}-$index'),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final column in columns)
+                        Expanded(child: _lineCell(field, rows[index], column, index)),
+                      SizedBox(
+                        width: 40,
+                        child: IconButton(
+                          tooltip: 'حذف السطر',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: rows.length == 1
+                              ? null
+                              : () => setState(() {
+                                    rows.removeAt(index).dispose();
+                                  }),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: ValueKey('plugin-line-add-${field.key}'),
+            onPressed: () => setState(() {
+              rows.add(_LineRow(columns));
+            }),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('سطر جديد'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// One cell of a line: a plain box, the program's item picker, or a choice.
+  Widget _lineCell(PluginField field, _LineRow row, PluginField column, int index) {
+    final cellKey = ValueKey('plugin-line-${field.key}-$index-${column.key}');
+    if (column.type == 'item') {
+      return InkWell(
+        key: cellKey,
+        onTap: () async {
+          final item = await showItemPicker(
+            context,
+            title: column.labelAr,
+            branchId: ref.read(currentUserProvider)?.branchId,
+          );
+          if (item == null || !mounted) return;
+          setState(() {
+            row.values[column.key] = '${item['id']}';
+            row.labels[column.key] = text(item, 'nameAr').isNotEmpty
+                ? text(item, 'nameAr')
+                : text(item, 'nameEn');
+          });
+        },
+        child: InputDecorator(
+          decoration: const InputDecoration(
+            isDense: true,
+            suffixIcon: Icon(Icons.inventory_2_outlined, size: 16),
+          ),
+          child: Text(row.labels[column.key] ?? row.values[column.key] ?? ''),
+        ),
+      );
+    }
+    if (column.type == 'select' || column.type == 'selectRoute') {
+      return DropdownButtonFormField<String>(
+        key: cellKey,
+        initialValue: row.values[column.key],
+        isDense: true,
+        decoration: const InputDecoration(isDense: true),
+        items: [
+          for (final option in column.options)
+            DropdownMenuItem(value: option.value, child: Text(option.labelAr)),
+        ],
+        onChanged: (value) => setState(() => row.values[column.key] = value),
+      );
+    }
+    return TextFormField(
+      key: cellKey,
+      controller: row.cells[column.key],
+      keyboardType: column.type == 'number' || column.type == 'money'
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.text,
+      decoration: const InputDecoration(isDense: true),
+    );
+  }
+
   Widget _fieldInput(PluginField field) {
+    if (field.type == 'lines') return _linesInput(field);
     String? validate(String? value) {
       if (!field.required) return null;
       final filled =

@@ -210,6 +210,28 @@ const _detailScreen = PluginScreen(
   ],
 );
 
+const _linesScreen = PluginScreen(
+  pluginId: 'dairy',
+  pluginNameAr: 'مزرعة الحلاب',
+  id: 'new-ration',
+  titleAr: 'عليقة جديدة',
+  type: PluginScreenType.form,
+  endpoint: 'rations',
+  fields: [
+    PluginField(key: 'nameAr', labelAr: 'اسم العليقة'),
+    PluginField(
+      key: 'components',
+      labelAr: 'المكوّنات',
+      type: 'lines',
+      lineFields: [
+        PluginField(key: 'itemName', labelAr: 'المكوّن'),
+        PluginField(key: 'qty', labelAr: 'الكمية', type: 'number'),
+        PluginField(key: 'unit', labelAr: 'الوحدة'),
+      ],
+    ),
+  ],
+);
+
 void main() {
   testWidgets('a detail screen draws one record, its values and its tables', (tester) async {
     final plugins = _FakePlugins()
@@ -302,6 +324,34 @@ void main() {
       'urgent': true,
     });
     expect(find.text('تم الحفظ'), findsOneWidget);
+  });
+
+  testWidgets('a lines field sends every row it holds, as one body', (tester) async {
+    final plugins = _FakePlugins();
+    await _pump(tester, screen: _linesScreen, plugins: plugins);
+
+    // The form opens with one empty row, and a second one is added in place.
+    await tester.enterText(find.byKey(const ValueKey('plugin-field-nameAr')), 'عليقة الصباح');
+    await tester.enterText(find.byKey(const ValueKey('plugin-line-components-0-itemName')), 'ذرة');
+    await tester.enterText(find.byKey(const ValueKey('plugin-line-components-0-qty')), '2.5');
+    await tester.tap(find.byKey(const ValueKey('plugin-line-add-components')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('plugin-line-components-1-itemName')), 'صويا');
+    await tester.enterText(find.byKey(const ValueKey('plugin-line-components-1-qty')), '1');
+
+    await tester.tap(find.text('حفظ'));
+    await tester.pumpAndSettle();
+
+    // Two rows in one save, each its own object, the number kept a number, and
+    // the untouched header field travelling beside them.
+    expect(plugins.submittedEndpoint, '/plugins/dairy/rations');
+    expect(plugins.submitted, {
+      'nameAr': 'عليقة الصباح',
+      'components': [
+        {'itemName': 'ذرة', 'qty': 2.5, 'unit': ''},
+        {'itemName': 'صويا', 'qty': 1, 'unit': ''},
+      ],
+    });
   });
 
   testWidgets('a required field is refused before the add-on is called', (tester) async {
