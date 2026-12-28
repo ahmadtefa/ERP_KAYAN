@@ -102,46 +102,34 @@ void main() {
         // The evidence has to say what was on screen when the wait failed, or
         // the next run costs another hour to learn the same nothing.
         final seen = [
-          for (final element in find.byType(Text).evaluate())
+          for (final element in find.byType(Text, skipOffstage: false).evaluate())
             if ((element.widget as Text).data != null)
               (element.widget as Text).data!,
         ];
         // ignore: avoid_print
         print('BRIDGE-DEBUG "$what" never appeared; texts on screen: $seen');
-        // What the API itself answers for each warehouse settles whether the
-        // list is missing at the server or dropped by the screen.
-        // ignore: avoid_print
-        print('BRIDGE-DEBUG setup keys: ${setup.keys.toList()}');
-        // ignore: avoid_print
-        print('BRIDGE-DEBUG warehouses: ${setup['warehouses']}');
-        try {
-          final all = await api.getList('/inventory/locations');
-          // ignore: avoid_print
-          print('BRIDGE-DEBUG locations (unfiltered): $all');
-        } catch (error) {
-          // ignore: avoid_print
-          print('BRIDGE-DEBUG locations (unfiltered) failed: $error');
-        }
-        for (final warehouse in (setup['warehouses'] as List? ?? const [])) {
-          final id = (warehouse as Map)['id'];
-          try {
-            final rows = await api.getList(
-              '/inventory/locations',
-              query: {'warehouseId': '$id'},
-            );
-            // ignore: avoid_print
-            print('BRIDGE-DEBUG warehouse $id -> $rows');
-          } catch (error) {
-            // ignore: avoid_print
-            print('BRIDGE-DEBUG warehouse $id -> $error');
-          }
-        }
       }
 
       Future<void> choose(String label, String option) async {
-        await tester.tap(
-          find.widgetWithText(DropdownButtonFormField<String>, label),
+        final field = find.widgetWithText(DropdownButtonFormField<String>, label);
+        final button = find.descendant(
+          of: field,
+          matching: find.byType(DropdownButton<String>),
         );
+        // A dropdown with no items opens nothing at all: the tap is swallowed
+        // and the next finder sees an empty screen. Wait for the options the
+        // API sends before opening it.
+        for (var i = 0; i < 200; i++) {
+          final ready = button.evaluate().isNotEmpty &&
+              (tester.widget<DropdownButton<String>>(button.first).items ?? [])
+                  .isNotEmpty;
+          if (ready) break;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.tap(button);
         await tester.pumpAndSettle();
         await waitFor(find.text(option), '$label -> $option');
         await tester.tap(find.text(option).last);
