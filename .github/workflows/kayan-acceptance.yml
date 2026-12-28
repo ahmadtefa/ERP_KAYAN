@@ -445,16 +445,18 @@ jobs:
           KAYAN_REAL_PG_TESTS: '1'
           DATABASE_URL_KAYAN_ROUNDTRIP: postgresql://ci:ci@127.0.0.1:5432/postgres
         run: |
-          # Exact suite names only. These unchanged tests exercise a private key,
-          # generator or HMAC-backed licence store; they belong on the approved VM.
-          # Signing specs generate keys, and ci-no-signing.cjs forbids that on a
-          # hosted runner by policy: they belong to the approved isolated VM.
-          # Six of them were missing from this list, so the suite ran them and
-          # every one failed on the policy rather than on the product.
-          isolated='/(installed-corrupt-state-safety|license-corruption-recovery|license-generator|license-key|license-key-v2|license-proof|license-row-proof|license-state-write-lock|license-store|license-v2-gate\.(golden|on)|licensing-http-guard|licensing-key-replacement|licensing-keyring-integration|licensing-upgrade-model|licensing\.enforcement|licensing\.service|licensing-seats[^/]*|license-state-v2\.prototype|licence-reproof|per-company-licence)\.spec\.ts$|/plugins/plugin-(service|signature|activation-key)\.spec\.ts$'
+          # Signing specs are found in the source, not listed by hand: a hosted
+          # runner refuses key generation by policy, so any spec that generates a
+          # key belongs on the approved isolated machine. A hand list went stale
+          # three times in one evening - every new signing spec turned this job
+          # red and cost a thirty-minute run to discover.
+          echo 'Signing specs excluded from this job (they run on the approved VM):'
+          node ../scripts/signing-specs.mjs --list
+          signing=$(node ../scripts/signing-specs.mjs)
+          echo "Ignore pattern: $signing"
           node ../scripts/ci-workflow-safety.test.cjs
           set +e
-          npm test -- --runInBand --testPathIgnorePatterns="/modules/licensing$isolated" --json --outputFile="$RUNNER_TEMP/jest.json"
+          npm test -- --runInBand --testPathIgnorePatterns="$signing" --json --outputFile="$RUNNER_TEMP/jest.json"
           status=$?
           mkdir -p ../build/acceptance-postgres
           if [ -s "$RUNNER_TEMP/jest.json" ]; then
