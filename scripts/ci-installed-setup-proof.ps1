@@ -1012,10 +1012,10 @@ try {
             RecordAddon 'the agriculture settings screen is photographed at 1366x768' ($agriShotsExit -eq 0) $agriShotLines
 
             # ── Every agriculture screen, photographed from the program ────────
-            # The add-on is on the company at this point, so all twenty-four
-            # screens are reachable on the program's own router. Each one is
-            # opened, given a bounded moment to fill its table, and the frame it
-            # paints is written to its own PNG.
+            # The add-on is on the company at this point, so every screen the
+            # manifest declares is reachable on the program's own router. Each
+            # one is opened, given a bounded moment to fill its table, and the
+            # frame it paints is written to its own PNG.
             $agriAllDir = Join-Path $out 'agriculture-all-shots'
             New-Item -ItemType Directory -Force -Path $agriAllDir | Out-Null
             $agriAllExit = 1
@@ -1035,7 +1035,7 @@ try {
             $addonProof['agricultureScreenShots'] = $agriAllOutput
             $agriAllLines = (($agriAllOutput -split "`n") | Where-Object { $_ -match 'SHOT |SHOTS-WRITTEN|SHOT-MISSING|All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
             $agriAllPictures = @(Get-ChildItem -LiteralPath $agriAllDir -Filter '*.png' -ErrorAction SilentlyContinue).Count
-            RecordAddon 'every agriculture screen is photographed at 1366x768' (($agriAllExit -eq 0) -and ($agriAllPictures -ge 24)) "pictures: $agriAllPictures; $agriAllLines"
+            RecordAddon 'every agriculture screen is photographed at 1366x768' (($agriAllExit -eq 0) -and ($agriAllPictures -ge 22)) "pictures: $agriAllPictures; $agriAllLines"
           }
           $agriOff = AddonCall 'Post' "$api/plugins/agriculture/deactivate" @{ companyId = $companyId }
           RecordAddon 'the agriculture add-on is switched off again after the round, keeping its data' ([bool]$agriOff.ok) "deactivate answered $($agriOff.ok)"
@@ -1175,7 +1175,7 @@ try {
             $addonProof['dairyScreenShots'] = $dairyShotsOutput
             $dairyShotLines = (($dairyShotsOutput -split "`n") | Where-Object { $_ -match 'SHOT |SHOTS-WRITTEN|SHOT-MISSING|All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
             $dairyPictures = @(Get-ChildItem -LiteralPath $dairyShotDir -Filter '*.png' -ErrorAction SilentlyContinue).Count
-            RecordAddon 'every dairy screen is photographed at 1366x768' (($dairyShotsExit -eq 0) -and ($dairyPictures -ge 40)) "pictures: $dairyPictures; $dairyShotLines"
+            RecordAddon 'every dairy screen is photographed at 1366x768' (($dairyShotsExit -eq 0) -and ($dairyPictures -ge 39)) "pictures: $dairyPictures; $dairyShotLines"
           } catch {
             RecordAddon 'every dairy screen is photographed at 1366x768' $false $_.Exception.Message
           }

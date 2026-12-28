@@ -62,9 +62,10 @@ const _screens = <({String name, String route, String addon})>[
   (name: 'agriculture-apply-overhead', route: '/addons/agriculture/apply-overhead', addon: 'agriculture'),
   (name: 'agriculture-harvest-alerts', route: '/addons/agriculture/harvest-alerts', addon: 'agriculture'),
   (name: 'agriculture-report-seasons', route: '/addons/agriculture/report-seasons', addon: 'agriculture'),
+  // One settings screen per add-on: the read-only table, the accounts table and
+  // the separate save form are gone, and a route that no longer exists would
+  // photograph nothing.
   (name: 'agriculture-settings', route: '/addons/agriculture/settings', addon: 'agriculture'),
-  (name: 'agriculture-settings-accounts', route: '/addons/agriculture/settings-accounts', addon: 'agriculture'),
-  (name: 'agriculture-settings-save', route: '/addons/agriculture/settings-save', addon: 'agriculture'),
   (name: 'dairy-animals', route: '/addons/dairy/animals', addon: 'dairy'),
   (name: 'dairy-new-animal', route: '/addons/dairy/new-animal', addon: 'dairy'),
   (name: 'dairy-move-status', route: '/addons/dairy/move-status', addon: 'dairy'),
@@ -97,7 +98,6 @@ const _screens = <({String name, String route, String addon})>[
   (name: 'dairy-outlet-sales', route: '/addons/dairy/outlet-sales', addon: 'dairy'),
   (name: 'dairy-record-sale', route: '/addons/dairy/record-sale', addon: 'dairy'),
   (name: 'dairy-settings', route: '/addons/dairy/settings', addon: 'dairy'),
-  (name: 'dairy-settings-save', route: '/addons/dairy/settings-save', addon: 'dairy'),
   (name: 'dairy-report-milk', route: '/addons/dairy/report-milk', addon: 'dairy'),
   (name: 'dairy-report-cost', route: '/addons/dairy/report-cost', addon: 'dairy'),
   (name: 'dairy-report-animal', route: '/addons/dairy/report-animal', addon: 'dairy'),
