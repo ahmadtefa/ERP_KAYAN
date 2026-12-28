@@ -565,6 +565,26 @@ describe('the dairy farm add-on on a real database', () => {
     const remaining = await query.rows('SELECT count(*)::int AS n FROM feed_issues');
     expect(remaining[0].n).toBe(1);
 
+    // A ration arrives with its feed in one body: one screen, one save.
+    const withFeed = (await call('rations', {
+      nameAr: 'عليقة المساء',
+      components: [
+        { itemId: CORN, qtyPerHead: 2.5, unit: 'كجم' },
+        { itemId: CLOVER, qtyPerHead: 1 },
+      ],
+    })) as { item: { components: number } };
+    expect(withFeed.item.components).toBe(2);
+    const rationLines = (await query.rows(
+      `SELECT item_name, qty_per_head::text AS qty FROM ration_lines
+        WHERE ration_id = (SELECT id FROM rations WHERE name_ar = 'عليقة المساء') ORDER BY item_name`,
+    )) as { item_name: string; qty: string }[];
+    expect(rationLines).toHaveLength(2);
+    expect(rationLines.map((row) => row.qty).sort()).toEqual(['1.0000', '2.5000']);
+    // A line without an item is refused before the ration is written.
+    await expect(
+      call('rations', { nameAr: 'عليقة ناقصة', components: [{ qtyPerHead: 1 }] }),
+    ).rejects.toThrow(/لازم يكون فيه صنف/);
+
     await expect(call('rations', { nameAr: 'عليقة الحلّابات' })).rejects.toThrow(/بالفعل/);
     await expect(call('rations/lines', { rationName: 'عليقة مش موجودة', itemId: CORN, qtyPerHead: 1 })).rejects.toThrow(
       /مفيش عليقة/,

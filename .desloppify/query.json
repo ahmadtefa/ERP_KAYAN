@@ -16,31 +16,31 @@
     "structural": 52,
     "orphaned": 47,
     "test_coverage": 43,
-    "signature": 31,
+    "signature": 32,
     "subjective_review": 10
   },
-  "hidden_total": 241,
+  "hidden_total": 242,
   "diff": {
-    "new": 0,
+    "new": 1,
     "auto_resolved": 0,
     "reopened": 0,
-    "total_current": 325,
+    "total_current": 326,
     "suspect_detectors": [],
     "chronic_reopeners": [],
     "skipped_other_lang": 0,
     "resolved_out_of_scope": 0,
     "ignored": 0,
     "ignore_patterns": 0,
-    "raw_issues": 348,
+    "raw_issues": 349,
     "suppressed_pct": 0.0
   },
   "stats": {
-    "total": 337,
+    "total": 338,
     "auto_resolved": 12,
     "deferred": 0,
     "false_positive": 0,
     "fixed": 0,
-    "open": 325,
+    "open": 326,
     "triaged_out": 0,
     "wontfix": 0,
     "by_tier": {
@@ -58,7 +58,7 @@
         "deferred": 0,
         "false_positive": 0,
         "fixed": 0,
-        "open": 289,
+        "open": 290,
         "triaged_out": 0,
         "wontfix": 0
       },
@@ -74,9 +74,9 @@
     }
   },
   "open_scope": {
-    "in_scope": 325,
+    "in_scope": 326,
     "out_of_scope": 0,
-    "global": 325
+    "global": 326
   },
   "warnings": [],
   "dimension_scores": {
@@ -150,13 +150,13 @@
       "score": 99.4,
       "strict": 99.4,
       "verified_strict_score": 99.4,
-      "checks": 3800,
+      "checks": 3807,
       "failing": 68,
       "tier": 3,
       "detectors": {
         "dupes": {
-          "potential": 3800,
-          "pass_rate": 0.9940789473684211,
+          "potential": 3807,
+          "pass_rate": 0.9940898345153665,
           "failing": 68,
           "weighted_failures": 22.500000000000032
         }
@@ -166,13 +166,13 @@
       "score": 86.7,
       "strict": 84.8,
       "verified_strict_score": 86.7,
-      "checks": 4122,
+      "checks": 4125,
       "failing": 53,
       "tier": 4,
       "detectors": {
         "test_coverage": {
-          "potential": 4122,
-          "pass_rate": 0.8668781501674856,
+          "potential": 4125,
+          "pass_rate": 0.8669749660582728,
           "failing": 53,
           "weighted_failures": 548.7282650096245
         }
@@ -649,7 +649,7 @@
         "name": "Duplication",
         "pool": "mechanical",
         "score": 99.4,
-        "checks": 3800.0,
+        "checks": 3807.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -662,7 +662,7 @@
         "name": "Test health",
         "pool": "mechanical",
         "score": 86.7,
-        "checks": 4122.0,
+        "checks": 4125.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -953,12 +953,12 @@
       "single_use": 114,
       "cycles": 282,
       "orphaned": 282,
-      "signature": 41,
-      "test_coverage": 4122,
+      "signature": 42,
+      "test_coverage": 4125,
       "security": 282,
       "subjective_review": 20,
       "boilerplate_duplication": 0,
-      "dupes": 3800,
+      "dupes": 3807,
       "stale_wontfix": 0
     }
   },
@@ -979,7 +979,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-28T09:17:41+00:00"
+      "updated_at": "2026-12-28T09:31:37+00:00"
     }
   },
   "zone_distribution": {
@@ -1239,8 +1239,8 @@
       {
         "type": "refactor",
         "detector": "signature",
-        "count": 41,
-        "description": "41 signature work items \u2014 consolidate inconsistent function signatures",
+        "count": 42,
+        "description": "42 signature work items \u2014 consolidate inconsistent function signatures",
         "command": "desloppify show signature --status open",
         "impact": 0.0,
         "dimension": "Unknown",
@@ -1278,7 +1278,7 @@
     "strategy": {
       "fixer_leverage": {
         "auto_fixable_count": 0,
-        "total_count": 345,
+        "total_count": 346,
         "coverage": 0.0,
         "impact_ratio": 0.0,
         "recommendation": "none"
@@ -1386,7 +1386,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 81,
+      "report_scores": 82,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1426,7 +1426,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 20,
+    "total_ordered": 0,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }

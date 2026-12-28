@@ -814,7 +814,7 @@ function optionalNumber(value, labelAr, fail) {
           method: 'POST',
           path: 'rations',
           permission: 'plugin.dairy.feed.manage',
-          handler: async ({ db, body, fail, user, companyId }) => {
+          handler: async ({ db, body, core, fail, user, companyId }) => {
             const company = companyOf(companyId);
             const nameAr = text(body && body.nameAr);
             if (!nameAr) fail('اسم العليقة مطلوب.');
@@ -823,12 +823,35 @@ function optionalNumber(value, labelAr, fail) {
               [company, nameAr],
             );
             if (existing.length > 0) fail(`فيه عليقة بالاسم «${nameAr}» بالفعل. الإصلاح: افتحها من «مكونات العليقة» وأضف لها المكونات.`);
+            // The components can come with the ration, from one screen and one
+            // save: a ration entered without its feed is a name and nothing to
+            // issue, and adding it later is a screen per component.
+            const components = Array.isArray(body && body.components) ? body.components : [];
+            const prepared = [];
+            for (const line of components) {
+              const itemId = text(line && line.itemId);
+              const qty = positive(line && line.qtyPerHead);
+              if (!itemId) fail('كل سطر في مكوّنات العليقة لازم يكون فيه صنف.');
+              if (qty === null) fail('كمية كل مكوّن للرأس في اليوم لازم تكون رقم أكبر من صفر.');
+              const item = await core.findItem(itemId);
+              prepared.push({ item, qty, unit: text(line && line.unit) || item.unit || null });
+            }
             const rows = await db.rows(
               `INSERT INTO rations (company_id, name_ar, notes, created_by)
                     VALUES ($1::uuid, $2, $3, $4::uuid) RETURNING id, name_ar AS "nameAr"`,
               [company, nameAr, text(body && body.notes) || null, user?.userId ?? null],
             );
-            return { item: rows[0] };
+            for (const line of prepared) {
+              await db.run(
+                `INSERT INTO ration_lines (company_id, ration_id, item_id, item_code, item_name, qty_per_head, unit, created_by)
+                      VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::numeric, $7, $8::uuid)
+                 ON CONFLICT (company_id, ration_id, item_id)
+                 DO UPDATE SET qty_per_head = EXCLUDED.qty_per_head, unit = EXCLUDED.unit`,
+                [company, rows[0].id, line.item.id, line.item.code, line.item.nameAr,
+                 fixed(line.qty, 4), line.unit, user?.userId ?? null],
+              );
+            }
+            return { item: { ...rows[0], components: prepared.length } };
           },
         },
         {
