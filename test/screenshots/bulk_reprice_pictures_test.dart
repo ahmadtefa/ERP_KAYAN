@@ -179,7 +179,11 @@ Future<void> _shoot(
   await tester.pumpAndSettle();
 
   if (openDialog) {
-    await tester.tap(find.byKey(const ValueKey('bulk-reprice')));
+    // The reprice lives in the list's more menu, so the menu is opened first:
+    // tapping a control that is not on the screen only proves the test can fail.
+    await tester.tap(find.byIcon(Icons.more_horiz).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إعادة تسعير جماعي').last);
     await tester.pumpAndSettle();
     expect(find.text('إعادة تسعير جماعي'), findsWidgets, reason: 'the dialog has to be on screen before the picture');
   }
