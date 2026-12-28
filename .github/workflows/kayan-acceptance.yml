@@ -76,6 +76,12 @@ jobs:
         run: flutter test --no-pub --platform chrome test/widget/full_backup_section_test.dart --plain-name 'web preserves explicit server archive'
       - name: Run acceptance tests and capture real exit codes
         shell: bash
+        env:
+          # The picture tests are part of the suite, not an optional extra: a
+          # screen that renders wrong is the defect the pictures exist to catch.
+          # Without this they are skipped, and a skipped test proves nothing.
+          KAYAN_VISUAL_OUTPUT: build/acceptance/visual
+          SHOT_DIR: build/acceptance/shots
         run: |
           mkdir -p build/acceptance
           set +e

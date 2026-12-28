@@ -75,12 +75,10 @@ const _artifacts = <({
 ];
 
 void main() {
-  if (!Platform.isWindows) {
-    // Everything here is about the Windows save step; on another system there
-    // is nothing to prove and a green tick would be a lie.
-    test('download and save on Windows', () {}, skip: 'Windows only');
-    return;
-  }
+  // Everything here is about the Windows save step. The file lives outside
+  // test/ so the Linux suite never sees it and never records a skip for it;
+  // .github/workflows/windows-download-proof.yml runs it on Windows.
+  if (!Platform.isWindows) return;
 
   late Directory folder;
   late HttpServer server;

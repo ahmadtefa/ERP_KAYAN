@@ -252,7 +252,12 @@ void main() {
     await _shoot(tester, key, 'contracting-invoice-print-lump-ar');
   });
 
-  testWidgets('the contracting shell carries no add-ons entry', skip: !enabled, (tester) async {
+  // The contracting shell used to hide the add-ons entry, and this test said so.
+  // It is the company's own choice now: edition_provider.dart keeps '/addons' in
+  // the contracting allow-list because the contracting program runs the
+  // agriculture add-on, and a narrow edition must not hide what the owner
+  // installed and turned on. The assertion follows the program.
+  testWidgets('the contracting shell keeps the add-ons entry', skip: !enabled, (tester) async {
     tester.view.physicalSize = const Size(1440, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -284,7 +289,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('الإضافات', skipOffstage: false), findsNothing);
-    await _shoot(tester, key, 'contracting-shell-no-addons-ar');
+    expect(find.text('الإضافات', skipOffstage: false), findsWidgets);
+    await _shoot(tester, key, 'contracting-shell-addons-ar');
   });
 }
