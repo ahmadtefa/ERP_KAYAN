@@ -108,6 +108,22 @@ void main() {
         ];
         // ignore: avoid_print
         print('BRIDGE-DEBUG "$what" never appeared; texts on screen: $seen');
+        // What the API itself answers for each warehouse settles whether the
+        // list is missing at the server or dropped by the screen.
+        for (final warehouse in (setup['warehouses'] as List)) {
+          final id = (warehouse as Map)['id'];
+          try {
+            final rows = await api.getList(
+              '/inventory/locations',
+              query: {'warehouseId': '$id'},
+            );
+            // ignore: avoid_print
+            print('BRIDGE-DEBUG warehouse $id -> $rows');
+          } catch (error) {
+            // ignore: avoid_print
+            print('BRIDGE-DEBUG warehouse $id -> $error');
+          }
+        }
       }
 
       Future<void> choose(String label, String option) async {
