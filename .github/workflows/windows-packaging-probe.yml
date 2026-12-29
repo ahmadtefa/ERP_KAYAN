@@ -61,6 +61,26 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           [ordered]@{ sourceCommit = (git rev-parse HEAD).Trim(); mode = 'product-build-unreleased'; name = $setup.Name; bytes = $setup.Length; sha256 = $hash; createdUtc = $setup.CreationTimeUtc.ToString('o') } |
             ConvertTo-Json | Set-Content -LiteralPath 'build\windows-evaluation-setup\identity.json' -Encoding utf8
+      # The delivery build proves itself, not only its tests: the Setup this job
+      # just built is installed on the disposable runner, run for the first
+      # time, given a licence, restored over, and uninstalled. That is the same
+      # proof the reviewed setup build runs, and it now runs on the commit that
+      # would be delivered.
+      - name: Prove the installed program from the Setup this run built
+        if: always() && hashFiles('build/windows-evaluation-setup/Almarwa-Setup.exe') != ''
+        shell: pwsh
+        timeout-minutes: 50
+        run: |
+          $parameters = @{ CandidateDir = 'build/windows-evaluation-setup'; ExpectedSourceCommit = '${{ github.sha }}' }
+          ./scripts/ci-installed-setup-proof.ps1 @parameters
+      - name: Upload the installed proof and its screens
+        if: always() && hashFiles('build/native-proof/**') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kayan-installed-proof-${{ github.sha }}
+          path: build/native-proof/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload unreleased Setup and build evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
