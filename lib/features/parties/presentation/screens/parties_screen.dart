@@ -317,6 +317,13 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     final classification = mayReadClassification && _classificationRequested
         ? ref.watch(customerClassificationProvider).asData?.value
         : null;
+    // The two sides and the balance beside every name, in one read for the
+    // whole list. A company with a thousand customers must not cost a thousand
+    // queries, and a partner the server did not send has no movement at all.
+    final balances = ref
+        .watch(partyBalancesProvider(_isCustomer ? 'customer' : 'supplier'))
+        .asData
+        ?.value;
 
     return ModuleScaffold(
       title: title,
@@ -377,8 +384,9 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         data: (rows) => _body(
           rows,
           classification,
+          balances?.totals,
           _withMore(rows, RecordsTable(
-          rows: _filter(rows),
+          rows: _byLargestDebit(_filter(rows), balances),
           columns: [
             ColumnSpec(
               l10n.accountCode,
@@ -391,6 +399,21 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               l10n.phone,
               value: (r) => text(r, 'phone'),
               textDirection: TextDirection.ltr,
+            ),
+            ColumnSpec(
+              isArabic ? 'مدين' : 'Debit',
+              numeric: true,
+              value: (r) => _balanceAmount(balances, r, 'debit'),
+            ),
+            ColumnSpec(
+              isArabic ? 'دائن' : 'Credit',
+              numeric: true,
+              value: (r) => _balanceAmount(balances, r, 'credit'),
+            ),
+            ColumnSpec(
+              isArabic ? 'الرصيد' : 'Balance',
+              numeric: true,
+              value: (r) => _balanceAmount(balances, r, 'balance'),
             ),
             if (_isCustomer)
               ColumnSpec(
@@ -471,10 +494,19 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   Widget _body(
     List<Json> rows,
     CustomerClassification? classification,
+    Json? totals,
     Widget table,
   ) {
-    if (classification == null || classification.isEmpty) return table;
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final strip = _TotalsStrip(totals: totals, arabic: arabic);
+    final hasClassification = classification != null && !classification.isEmpty;
+    if (!hasClassification) {
+      if (totals == null) return table;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [strip, Expanded(child: table)],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -484,9 +516,37 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
           arabic: arabic,
           onPick: (value) => setState(() => _classFilter = value),
         ),
+        if (totals != null) strip,
         Expanded(child: table),
       ],
     );
+  }
+
+  /// What the server sent for one partner, formatted the way the rest of the
+  /// screen writes money. A partner with no row shows nothing, not a zero that
+  /// looks like a settled account.
+  String _balanceAmount(PartyBalances? balances, Json row, String key) {
+    final entry = balances?.of(text(row, 'id'));
+    if (entry == null) return '';
+    return formatAmount(asString(entry[key]));
+  }
+
+  /// Largest debit first: the partner the company is owed the most by is the
+  /// one the list is opened to find. Partners with no figures keep their own
+  /// order underneath.
+  List<Json> _byLargestDebit(List<Json> rows, PartyBalances? balances) {
+    if (balances == null) return rows;
+    double amount(Json row) {
+      final entry = balances.of(text(row, 'id'));
+      if (entry == null) return double.negativeInfinity;
+      return double.tryParse(asString(entry['debit']) ?? '') ?? 0;
+    }
+    final sorted = [...rows]..sort((a, b) {
+        final byAmount = amount(b).compareTo(amount(a));
+        if (byAmount != 0) return byAmount;
+        return text(a, 'code').compareTo(text(b, 'code'));
+      });
+    return sorted;
   }
 
   /// The table, with the "show more" line under it when the server holds more
@@ -638,6 +698,63 @@ class _ClassificationCard extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The three figures the new columns add up to, under the list.
+///
+/// A totals row inside the table would scroll away with the rows; this sits
+/// under the list so the person always sees what the whole page comes to.
+class _TotalsStrip extends StatelessWidget {
+  const _TotalsStrip({required this.totals, required this.arabic});
+
+  final Json? totals;
+  final bool arabic;
+
+  @override
+  Widget build(BuildContext context) {
+    final figures = totals;
+    if (figures == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    String money(String key) => formatAmount(asString(figures[key]));
+    Widget cell(String label, String value) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.dividerColor),
+        ),
+      ),
+      child: Row(
+        children: [
+          cell(arabic ? 'إجمالي مدين' : 'Total debit', money('debit')),
+          cell(arabic ? 'إجمالي دائن' : 'Total credit', money('credit')),
+          cell(arabic ? 'إجمالي الرصيد' : 'Total balance', money('balance')),
         ],
       ),
     );

@@ -32,7 +32,26 @@ class _Api extends ApiClient {
   }
 
   @override
-  Future<Map<String, dynamic>> getObject(String path, {Map<String, dynamic>? query}) async => {};
+  Future<Map<String, dynamic>> getObject(String path, {Map<String, dynamic>? query}) async {
+    // The two sides and the balance the list draws beside every name, as the
+    // server sends them in one read.
+    if (path.contains('/parties/balances/customers')) {
+      return {
+        'asOf': '2026-12-29',
+        'items': [
+          {'id': 'c1', 'debit': '12400.0000', 'credit': '0.0000', 'balance': '12400.0000'},
+          {'id': 'c2', 'debit': '3000.0000', 'credit': '3000.0000', 'balance': '0.0000'},
+          {'id': 'c3', 'debit': '9800.0000', 'credit': '2500.0000', 'balance': '7300.0000'},
+        ],
+        'totals': {
+          'debit': '25200.0000',
+          'credit': '5500.0000',
+          'balance': '19700.0000',
+        },
+      };
+    }
+    return {};
+  }
 }
 
 Future<void> _shoot(WidgetTester tester, GlobalKey key, String name) async {

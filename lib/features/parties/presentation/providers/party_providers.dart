@@ -71,3 +71,36 @@ final suppliersListProvider =
     AsyncNotifierProvider<JsonListController, List<Json>>(
       SuppliersController.new,
     );
+
+/// Every partner's two sides and closing balance, in one read.
+///
+/// The server groups the same documents the statement reads, so the number
+/// beside a name is the number the statement opens with. One request serves
+/// the whole list; a partner the server did not send has no movement and shows
+/// nothing rather than a made-up zero.
+class PartyBalances {
+  const PartyBalances({required this.byId, required this.totals});
+
+  final Map<String, Json> byId;
+  final Json totals;
+
+  Json? of(String id) => byId[id];
+}
+
+final partyBalancesProvider = FutureProvider.family<PartyBalances, String>((
+  ref,
+  kind,
+) async {
+  final path = kind == 'supplier'
+      ? '/parties/balances/suppliers'
+      : '/parties/balances/customers';
+  final data = await ref.read(apiClientProvider).getObject(path);
+  final items = (data['items'] as List?) ?? const [];
+  return PartyBalances(
+    byId: {
+      for (final item in items)
+        if (item is Map) '${item['id']}': item.cast<String, dynamic>(),
+    },
+    totals: (data['totals'] as Map?)?.cast<String, dynamic>() ?? const {},
+  );
+});
