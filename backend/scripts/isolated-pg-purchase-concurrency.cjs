@@ -22,6 +22,10 @@ if (!root || !path.isAbsolute(root) || !Number.isInteger(port) || port < 1024 ||
 const cfg = {host:path.join(root,'socket'),port,user:'kayan_test'};
 const database = 'source_lock_' + randomUUID().replaceAll('-','');
 const C=randomUUID(), B=randomUUID(), U=randomUUID(), W=randomUUID(), L=randomUUID(), L2=randomUUID();
+// The stand-in API must serialize like the product does. Prisma returns BigInt
+// for counter columns, and JSON.stringify throws on BigInt; the real endpoints
+// map their rows first, so the bridge server converts the same values here.
+const jsonSafe=value=>JSON.stringify(value,(key,item)=>typeof item==='bigint'?(Number.isSafeInteger(Number(item))?Number(item):item.toString()):item);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const admin=new Client({...cfg,database:'postgres'});await admin.connect();
@@ -347,7 +351,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    else if(route.endsWith('/locations'))data=await locations.list(C,{warehouseId:url.searchParams.get('warehouseId')});
    else if(req.method==='PUT'){let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);calls.push({route,body});if(splitMode&&!refusedSplit){refusedSplit=true;res.statusCode=400;res.setHeader('Content-Type','application/json');res.end(JSON.stringify({message:'Synthetic refusal: choose available lot quantities. Your input is kept.'}));return;}data=await da.updateDraftLocations(C,U,saved,body);}
    else if(req.method==='POST'){let raw='';for await(const chunk of req)raw+=chunk;const body=raw?JSON.parse(raw):{};calls.push({route,body});if(route.endsWith('/post'))data=await da.post(C,U,saved);else if(route.endsWith('/reverse'))data=await da.reverse(C,U,saved);else{data=await da.create(C,B,U,body);saved=data.id;}}
-   else if(route.endsWith('/stock-documents'))data={items:saved?[await da.findOne(C,saved)]:[]};else data=await da.findOne(C,saved);res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));
+   else if(route.endsWith('/stock-documents'))data={items:saved?[await da.findOne(C,saved)]:[]};else data=await da.findOne(C,saved);res.setHeader('Content-Type','application/json');res.end(jsonSafe(data));
   }catch(e){console.log('LOT_UI_ERROR',e);res.statusCode=400;res.end(JSON.stringify({message:e.message,...(typeof e.response==='object'?e.response:{})}));}});await new Promise(r=>server.listen(3227,'127.0.0.1',r));
   try{const out=await bridge.runFlutterBridge({id:splitMode?'stockdoc-split':'stockdoc-lot',testFile:splitMode?'test/widget/stock_document_lot_split_http_test.dart':'test/widget/stock_document_lot_create_http_test.dart',cwd:path.join(__dirname,'../..')});receipts.push(splitMode?'stockdoc-split':'stockdoc-lot');console.log(out.stdout);assert.equal(calls.length,splitMode?4:3);if(splitMode){assert.equal(calls[0].body.lines[0].splits.length,2);assert.equal(calls[0].body.lines[0].splits[0].batchId,original.batchId);assert.equal(await p.stockDocumentLine.count({where:{documentId:saved}}),2);}else{assert.equal(calls[0].body.lines[0].batchId,original.batchId);assert.equal(calls[0].body.lines[0].quantity,'3');}assert.equal((await p.stockDocument.findUnique({where:{id:saved}})).status,'REVERSED');assert.equal(Number((await p.itemBatch.findUnique({where:{id:original.batchId}})).remainingQuantity),10);const destination=await p.itemBatch.findFirst({where:{itemId:item,warehouseId:targetW}});assert.equal(Number(destination.remainingQuantity),0);reports.push({mode:splitMode?'actual existing transfer Flutter draft split retained refusal save post reverse native SQL':(process.env.KAYAN_DIRECT_ITEM==='1'?'actual generic direct item picker Flutter explicit lot create post reverse native SQL':'actual generic barcode Flutter explicit lot create post reverse native SQL'),sourceLot:10,targetLot:0});}finally{await new Promise(r=>server.close(r));}
  }
@@ -365,7 +369,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    else if(path.includes('/cash/accounts')||path.includes('/parties/'))data={items:[]};
    else if(req.method==='POST'){let raw='';for await(const chunk of req)raw+=chunk;const body=raw?JSON.parse(raw):{};calls.push(path);data=path.endsWith('/post')?await ctl.post(user,path.split('/').at(-2)):await ctl.create(user,body);}
    else if(path.endsWith('/opening-balances')){data=await ctl.findAll(user);const only=await p.openingBalance.findFirst({where:{branchId:ub}});data.items=data.items.filter(x=>x.id===only?.id);}
-   else data=await ctl.findOne(user,path.split('/').at(-1));res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));
+   else data=await ctl.findOne(user,path.split('/').at(-1));res.setHeader('Content-Type','application/json');res.end(jsonSafe(data));
   }catch(e){console.log('OB_UI_ERROR',e);res.statusCode=400;res.end(JSON.stringify({message:String(e)}));}});await new Promise(r=>server.listen(3225,'127.0.0.1',r));
   try{const out=await bridge.runFlutterBridge({id:'opening',testFile:'test/widget/opening_locations_http_test.dart',cwd:path.join(__dirname,'../..')});receipts.push('opening');console.log(out.stdout);assert.equal(calls.length,2);const doc=await p.openingBalance.findFirst({where:{branchId:ub}});assert.equal(doc.status,'POSTED');const balance=await p.warehouseStockBalance.findFirst({where:{itemId:ui}});assert.equal(Number(balance.quantity),5);assert.equal(Number(balance.value),10);const m=await p.stockMovement.findFirst({where:{referenceId:doc.id}});assert.equal(m.storageLocationId,ul);reports.push({mode:'actual Flutter opening draft read post controller service SQL',quantity:5,value:10});}
   finally{await new Promise(r=>server.close(r));}
