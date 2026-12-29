@@ -49,7 +49,13 @@ void main() {
     });
 
     await pumpFirstRun(tester);
-    await tester.tap(find.byKey(const ValueKey('first-run-restore')));
+    // The first-run form scrolls once the core fields are tall enough to
+    // push the backup box below the fold, so bring the button into view
+    // before pressing it instead of tapping at coordinates off screen.
+    final restoreButton = find.byKey(const ValueKey('first-run-restore'));
+    await tester.ensureVisible(restoreButton);
+    await tester.pumpAndSettle();
+    await tester.tap(restoreButton);
     await tester.pumpAndSettle();
 
     // Both kinds of file are offered in the dialogue, not only one.
@@ -78,7 +84,13 @@ void main() {
     });
 
     await pumpFirstRun(tester);
-    await tester.tap(find.byKey(const ValueKey('first-run-restore')));
+    // The first-run form scrolls once the core fields are tall enough to
+    // push the backup box below the fold, so bring the button into view
+    // before pressing it instead of tapping at coordinates off screen.
+    final restoreButton = find.byKey(const ValueKey('first-run-restore'));
+    await tester.ensureVisible(restoreButton);
+    await tester.pumpAndSettle();
+    await tester.tap(restoreButton);
     await tester.pumpAndSettle();
 
     expect(find.textContaining('مقدرتش أفتح نافذة اختيار الملف'), findsOneWidget);
@@ -99,7 +111,13 @@ void main() {
     });
 
     await pumpFirstRun(tester);
-    await tester.tap(find.byKey(const ValueKey('first-run-restore')));
+    // The first-run form scrolls once the core fields are tall enough to
+    // push the backup box below the fold, so bring the button into view
+    // before pressing it instead of tapping at coordinates off screen.
+    final restoreButton = find.byKey(const ValueKey('first-run-restore'));
+    await tester.ensureVisible(restoreButton);
+    await tester.pumpAndSettle();
+    await tester.tap(restoreButton);
     await tester.pumpAndSettle();
 
     expect(restoredCalls, 0);
