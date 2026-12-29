@@ -133,11 +133,12 @@ Future<void> _screen(WidgetTester tester, _OffsetsApi api) async {
 }
 
 Future<void> _choosePair(WidgetTester tester) async {
-  await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+  // Both parties are chosen in the search windows the fields open.
+  await tester.tap(find.byKey(const ValueKey('offset-customer')));
   await tester.pumpAndSettle();
   await tester.tap(find.textContaining('C-100').last);
   await tester.pumpAndSettle();
-  await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+  await tester.tap(find.byKey(const ValueKey('offset-supplier')));
   await tester.pumpAndSettle();
   await tester.tap(find.textContaining('S-100').last);
   await tester.pumpAndSettle();

@@ -89,14 +89,16 @@ void main() {
       supportedLocales:AppLocalizations.supportedLocales,home:const Scaffold(body:JournalEntriesScreen()))));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New journal entry')); await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first); await tester.pumpAndSettle();
+    // The account is chosen in the search window the field opens.
+    await tester.tap(find.byKey(const ValueKey('line-account-0-null'))); await tester.pumpAndSettle();
     await tester.tap(find.text('1 — Old').last); await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first,'draft description');
     api.accounts[0]['isActive']=false;
     container.invalidate(chartOfAccountsProvider); await tester.pumpAndSettle();
     expect(find.text('Selected account unavailable'),findsOneWidget);
     expect(find.text('draft description'),findsOneWidget);
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first); await tester.pumpAndSettle();
+    final firstAccountId = '${api.accounts[0]['id']}';
+    await tester.tap(find.byKey(ValueKey('line-account-0-$firstAccountId'))); await tester.pumpAndSettle();
     await tester.tap(find.text('2 — New').last); await tester.pumpAndSettle();
     expect(find.text('Selected account unavailable'),findsNothing);
     expect(tester.takeException(),isNull);

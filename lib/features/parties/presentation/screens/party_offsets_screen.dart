@@ -445,6 +445,7 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                           // The whole customer file is long, so the field opens
                           // a search window ready to type in.
                           data: (rows) => SearchPickerFormField(
+                            key: const ValueKey('offset-customer'),
                             initialValue: _customerId,
                             label: _arabic ? 'العميل' : 'Customer',
                             hint: _arabic ? 'ابحث بالكود أو الاسم' : 'Search by code or name',
@@ -468,6 +469,7 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                           // The whole customer file is long, so the field opens
                           // a search window ready to type in.
                           data: (rows) => SearchPickerFormField(
+                            key: const ValueKey('offset-supplier'),
                             initialValue: _supplierId,
                             label: _arabic ? 'المورد' : 'Supplier',
                             hint: _arabic ? 'ابحث بالكود أو الاسم' : 'Search by code or name',
