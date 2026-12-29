@@ -185,6 +185,24 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
+      // An opening balance is double entry and the server refuses fewer than
+      // two lines, so the second line is filled here as well.
+      await tester.tap(find.text('Add line'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(
+          DropdownButtonFormField<String>,
+          'Ledger account',
+        ).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Cash ledger').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Credit').last,
+        '10',
+      );
+      await tester.pumpAndSettle();
       final boundary =
           key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       await tester.runAsync(() async {

@@ -139,7 +139,7 @@ void main() {
       find.widgetWithText(DropdownButtonFormField<String>, 'Ledger account').last,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Opening equity').last);
+    await tester.tap(find.textContaining('Opening equity').last);
     await tester.pumpAndSettle();
     final credit = find.widgetWithText(TextField, 'Credit').last;
     await tester.ensureVisible(credit);
