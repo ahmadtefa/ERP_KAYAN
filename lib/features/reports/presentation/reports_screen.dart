@@ -502,7 +502,13 @@ class _ReportMenusState extends State<_ReportMenus> {
     (
       'المبيعات',
       'Sales',
-      ['sales', 'item-profit', 'outstanding-invoices', 'receivables-aging'],
+      [
+        'sales',
+        'item-profit',
+        'customer-profit',
+        'outstanding-invoices',
+        'receivables-aging',
+      ],
     ),
     ('المشتريات', 'Purchases', ['purchases']),
     (
