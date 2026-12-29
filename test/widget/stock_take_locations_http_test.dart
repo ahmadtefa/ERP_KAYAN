@@ -97,15 +97,11 @@ void main() {
     await settle();
     await tester.tap(find.text('Add count location'));
     await settle();
-    await tester.tap(
-      find.widgetWithText(DropdownButtonFormField<String>, 'Item and batch'),
-    );
+    await tester.tap(find.byKey(const ValueKey('stock-take-item-batch')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('IT-1 | L1').last);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(DropdownButtonFormField<String>, 'Location'),
-    );
+    await tester.tap(find.byKey(const ValueKey('stock-take-location')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('C-01 - C1').last);
     await tester.pumpAndSettle();
