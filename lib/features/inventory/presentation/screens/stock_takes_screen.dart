@@ -1601,6 +1601,9 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
               child: lines.isEmpty
                   ? Center(child: Text(_t('لا توجد بنود.', 'No lines.')))
                   : ListView.builder(
+                      // Named so a test can scroll this list to a row that is
+                      // below the built area instead of guessing at scrollables.
+                      key: const ValueKey('stock-take-count-rows'),
                       itemCount: lines.length,
                       itemBuilder: (context, index) {
                         final line = lines[index];

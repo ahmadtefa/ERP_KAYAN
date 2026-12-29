@@ -144,12 +144,16 @@ void main() {
         // order of the lines comes from the server, so which row falls outside
         // changes between runs; scroll the row list until the row is built.
         final rowList = find
-            .ancestor(
-              of: find.text('Counted qty').first,
+            .descendant(
+              of: find.byKey(const ValueKey('stock-take-count-rows')),
               matching: find.byType(Scrollable),
             )
             .first;
-        await tester.scrollUntilVisible(card, 200, scrollable: rowList);
+        // scrollUntilVisible only searches forward, and the rows are counted
+        // out of order, so start from the top of the list every time.
+        await tester.drag(rowList, const Offset(0, 4000));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(card, 150, scrollable: rowList);
       }
       await waitFor(card, 'the count row for "$label"');
       final field = find.descendant(
