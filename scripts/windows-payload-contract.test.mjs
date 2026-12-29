@@ -146,6 +146,7 @@ test('the staged-payload gate lists Node, PostgreSQL, VC++, RepairTool and migra
     'backend\\prisma\\migrations\\migration_lock.toml',
     'prerequisites\\vc_redist.x64.exe',
     'RepairTool.exe',
+    'LicenseTool.exe',
     'repair-runtime.ps1',
     'install-runtime.ps1',
   ]) {
@@ -164,6 +165,7 @@ test('the extracted-payload verifier still requires the full runtime', async () 
     'backend/prisma/migrations/migration_lock.toml',
     'prerequisites/vc_redist.x64.exe',
     'RepairTool.exe',
+    'LicenseTool.exe',
   ]) {
     assert.ok(verifier.includes(required), `payload verifier must require ${required}`);
   }

@@ -125,6 +125,9 @@ Name: "{group}\المروه"; Filename: "{app}\erp_kayan.exe"; WorkingDir: "{app
 Name: "{group}\إزالة المروه (مع الاحتفاظ ببيانات الشركة)"; Filename: "{uninstallexe}"
 Name: "{group}\إزالة كل شيء (حذف كل البيانات)"; Filename: "{uninstallexe}"; Parameters: "/REMOVEEVERYTHING"
 Name: "{group}\إصلاح المروه"; Filename: "{app}\RepairTool.exe"; WorkingDir: "{app}"
+; Reads the licence state and prints it. It changes nothing: a licence is
+; only changed with a maintenance key signed by the issuer.
+Name: "{group}\تقرير الترخيص"; Filename: "{app}\LicenseTool.exe"; WorkingDir: "{app}"
 Name: "{group}\إصلاح المروه (سطر الأوامر)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\repair-runtime.ps1"""; WorkingDir: "{app}"
 Name: "{group}\تشغيل قاعدة البيانات"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\database-control.ps1"" -Action start"; WorkingDir: "{app}"
 Name: "{group}\إيقاف قاعدة البيانات"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\database-control.ps1"" -Action stop"; WorkingDir: "{app}"

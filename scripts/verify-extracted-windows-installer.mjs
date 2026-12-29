@@ -54,6 +54,7 @@ export const REQUIRED_SUFFIXES = [
   'database-control.ps1',
   'UnelevatedProcess.cs',
   'RepairTool.exe',
+  'LicenseTool.exe',
   'licenses/LICENSE',
   'licenses/PostgreSQL-LICENSE',
 ];
