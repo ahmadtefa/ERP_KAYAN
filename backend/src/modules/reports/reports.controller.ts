@@ -23,6 +23,7 @@ import { redactPriceFields } from '../../common/auth/price-redaction';
 import { BudgetsService } from '../accounting/budgets.service';
 import { AgingService } from './aging.service';
 import { StagnantInventoryService } from './stagnant-inventory.service';
+import { CustomerProfitService } from './customer-profit.service';
 import { ItemProfitService } from './item-profit.service';
 import { DailySummaryService } from './daily-summary.service';
 import { CustomerClassificationService } from './customer-classification.service';
@@ -68,6 +69,7 @@ export class ReportsController {
     private readonly reconciliationCenter: ReconciliationCenterService,
     private readonly stagnant: StagnantInventoryService,
     private readonly itemProfit: ItemProfitService,
+    private readonly customerProfit: CustomerProfitService,
     private readonly dailySummary: DailySummaryService,
     private readonly customerClassification: CustomerClassificationService,
   ) {}
@@ -285,6 +287,32 @@ export class ReportsController {
         warehouseId: query.warehouseId,
         customerId: query.customerId,
         includeStopped: query.includeStopped === 'true',
+      },
+      { canSeeCost: canReadCost(user) },
+    );
+  }
+
+  @Get('customer-profit')
+  @RequirePermissions('reports.customer-profit.read')
+  customerProfitReport(
+    @CurrentUser() user: AuthUser,
+    @Query()
+    query: {
+      from?: string;
+      to?: string;
+      branchId?: string;
+      warehouseId?: string;
+      customerId?: string;
+    },
+  ) {
+    return this.customerProfit.report(
+      user.companyId,
+      {
+        from: query.from,
+        to: query.to,
+        branchId: query.branchId,
+        warehouseId: query.warehouseId,
+        customerId: query.customerId,
       },
       { canSeeCost: canReadCost(user) },
     );

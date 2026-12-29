@@ -12,6 +12,7 @@ import { FinancialStatementsService } from './financial-statements.service';
 import { OperationsReportsService } from './operations-reports.service';
 import { DailySummaryService } from './daily-summary.service';
 import { CustomerClassificationService } from './customer-classification.service';
+import { CustomerProfitService } from './customer-profit.service';
 import { VatReturnService } from './vat-return.service';
 import { PartyReconciliationService } from './party-reconciliation.service';
 import { ReconciliationCenterService } from './reconciliation-center.service';
@@ -31,6 +32,7 @@ import { StagnantInventoryService } from './stagnant-inventory.service';
     OperationsReportsService,
     DailySummaryService,
     CustomerClassificationService,
+    CustomerProfitService,
     VatReturnService,
     PartyReconciliationService,
     ReconciliationCenterService,
