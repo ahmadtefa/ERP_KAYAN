@@ -113,6 +113,39 @@ describe('a maintenance key authorises a repair and nothing else', () => {
     );
   });
 
+  it('carries the licence facts only when it authorises the in-place upgrade', () => {
+    const attestation = {
+      licenseId: 'lic_synthetic-1',
+      machineId: MACHINE,
+      expiresAt: '2027-12-01T00:00:00.000Z',
+      perpetual: false,
+      seatLimit: 5,
+    };
+    const upgrade = { ...payload, actions: ['UPGRADE_LEGACY_ROW'], licence: attestation };
+    const verified = verifyMaintenanceKey(makeKey(upgrade), pair.publicKey, {
+      machineId: MACHINE,
+      now,
+    });
+    expect(verified.licence).toEqual(attestation);
+
+    // A repair that is not the upgrade may not carry licence facts.
+    expect(() => readMaintenancePayload({ ...payload, licence: attestation })).toThrow(
+      expect.objectContaining({ code: 'BAD_FIELD' }),
+    );
+    // And the upgrade may not be authorised without them.
+    expect(() =>
+      readMaintenancePayload({ ...payload, actions: ['UPGRADE_LEGACY_ROW'] }),
+    ).toThrow(expect.objectContaining({ code: 'BAD_FIELD' }));
+    // The attested licence must belong to the machine the key names.
+    expect(() =>
+      readMaintenancePayload({
+        ...payload,
+        actions: ['UPGRADE_LEGACY_ROW'],
+        licence: { ...attestation, machineId: 'KM-ZZZZ-YYYY-XXXX' },
+      }),
+    ).toThrow(expect.objectContaining({ code: 'BAD_FIELD' }));
+  });
+
   it('names what is wrong rather than saying the key did not work', () => {
     try {
       verifyMaintenanceKey(makeKey(payload), pair.publicKey, {

@@ -20,6 +20,14 @@ export type MaintenanceAction =
   /// Re-establish the stored vendor proof for the key the row already carries,
   /// which is what a row written before the proof existed needs.
   | 'REPROVE'
+  /// Bring a row written before proofs existed up to the signed form, in place.
+  /// This is the repair the shop actually lived through: an installed build
+  /// stopped accepting a licence that worked on the build before it, pasting
+  /// the same activation key again was refused as already used, and the only
+  /// way out was a new key from the supplier. The issuer's register never
+  /// stores key text, so the maintenance key carries the licence facts the
+  /// issuer attests instead, and the row is proven by that attestation.
+  | 'UPGRADE_LEGACY_ROW'
   /// Take back an activation key the state records as spent, for the same
   /// machine, after the database was restored from an older backup.
   | 'REAPPLY_ACTIVATION'
@@ -28,6 +36,7 @@ export type MaintenanceAction =
 
 export const MAINTENANCE_ACTIONS: readonly MaintenanceAction[] = [
   'REPROVE',
+  'UPGRADE_LEGACY_ROW',
   'REAPPLY_ACTIVATION',
   'REBIND_MACHINE',
 ];
@@ -51,6 +60,19 @@ export class MaintenanceKeyError extends Error {
   }
 }
 
+/// The licence the issuer attests when a legacy row is brought up to the signed
+/// form. It is the same set of facts an activation key carries for one licence,
+/// written by the same operator key, so the row ends up proven by the issuer
+/// rather than by a key text the register deliberately never kept.
+export interface MaintenanceLicenceAttestation {
+  licenseId: string;
+  machineId: string;
+  /// Null on a perpetual licence.
+  expiresAt: string | null;
+  perpetual: boolean;
+  seatLimit: number | null;
+}
+
 export interface MaintenancePayload {
   v: 1;
   kind: 'MAINTENANCE';
@@ -60,6 +82,9 @@ export interface MaintenancePayload {
   issuedAt: string;
   expiresAt: string;
   actions: MaintenanceAction[];
+  /// Present exactly when the key authorises an in-place upgrade of a legacy
+  /// row, because that repair needs the facts to write.
+  licence: MaintenanceLicenceAttestation | null;
   note: string | null;
 }
 
@@ -123,6 +148,60 @@ export function readMaintenancePayload(raw: unknown): MaintenancePayload {
       actions.push(action as MaintenanceAction);
     }
   }
+  let licence: MaintenanceLicenceAttestation | null = null;
+  if (payload.licence !== null && payload.licence !== undefined) {
+    if (typeof payload.licence !== 'object' || Array.isArray(payload.licence)) {
+      throw new MaintenanceKeyError('licence is malformed', 'BAD_FIELD');
+    }
+    const raw = payload.licence as Record<string, unknown>;
+    const licenceId = raw.licenseId;
+    if (typeof licenceId !== 'string' || !KEY_ID.test(licenceId)) {
+      throw new MaintenanceKeyError('licence.licenseId is malformed', 'BAD_FIELD');
+    }
+    const licenceMachine = raw.machineId;
+    if (typeof licenceMachine !== 'string' || !MACHINE_ID.test(licenceMachine)) {
+      throw new MaintenanceKeyError('licence.machineId is malformed', 'BAD_FIELD');
+    }
+    if (licenceMachine !== machineId) {
+      // A repair key that attests a licence for another machine could be used
+      // to move a licence onto this one, which is what REBIND_MACHINE is for.
+      throw new MaintenanceKeyError(
+        'The attested licence belongs to another machine than the key names',
+        'BAD_FIELD',
+      );
+    }
+    const perpetual = raw.perpetual === true;
+    const expiresRaw = raw.expiresAt;
+    let expiresAt: string | null = null;
+    if (!perpetual) {
+      const date = dateField(expiresRaw, 'licence.expiresAt');
+      expiresAt = date.toISOString();
+    }
+    let seatLimit: number | null = null;
+    if (raw.seatLimit !== null && raw.seatLimit !== undefined) {
+      const value = Number(raw.seatLimit);
+      if (!Number.isInteger(value) || value < 0) {
+        throw new MaintenanceKeyError('licence.seatLimit is malformed', 'BAD_FIELD');
+      }
+      seatLimit = value;
+    }
+    licence = { licenseId: licenceId, machineId: licenceMachine, expiresAt, perpetual, seatLimit };
+  }
+  const upgrades = actions.includes('UPGRADE_LEGACY_ROW');
+  if (upgrades && !licence) {
+    throw new MaintenanceKeyError(
+      'An in-place licence upgrade needs the licence facts the issuer attests',
+      'BAD_FIELD',
+    );
+  }
+  if (!upgrades && licence) {
+    // The attestation is the repair. Carrying it on a key that does not
+    // authorise the repair would be a licence fact looking for a way in.
+    throw new MaintenanceKeyError(
+      'Only an in-place licence upgrade may carry licence facts',
+      'BAD_FIELD',
+    );
+  }
   let note: string | null = null;
   if (payload.note !== null && payload.note !== undefined) {
     if (typeof payload.note !== 'string' || payload.note.length > MAX_NOTE) {
@@ -138,6 +217,7 @@ export function readMaintenancePayload(raw: unknown): MaintenancePayload {
     issuedAt: issuedAt.toISOString(),
     expiresAt: expiresAt.toISOString(),
     actions,
+    licence,
     note,
   };
 }
