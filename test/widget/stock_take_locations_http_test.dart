@@ -111,11 +111,34 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add location'));
     await settle();
+    // A count row is added by a server round-trip, so it is not built the
+    // moment the dialog closes. Wait for the row itself instead of assuming
+    // it is already on screen; if it never arrives, print what the screen
+    // does show so the failure names the product state, not a bare finder.
+    Future<void> waitFor(Finder finder, String what) async {
+      for (var i = 0; i < 60 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      if (finder.evaluate().isEmpty) {
+        final shown = find
+            .byType(Text)
+            .evaluate()
+            .map((element) => (element.widget as Text).data)
+            .whereType<String>()
+            .toList();
+        fail('$what never appeared. On screen: $shown');
+      }
+    }
+
     Future<void> count(String label, String value) async {
       final card = find.ancestor(
         of: find.text(label),
         matching: find.byType(Card),
       );
+      await waitFor(card, 'the count row for "$label"');
       final field = find.descendant(
         of: card,
         matching: find.byType(TextFormField),
