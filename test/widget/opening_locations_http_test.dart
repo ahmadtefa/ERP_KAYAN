@@ -124,7 +124,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Apply'));
     await settle();
-    await tester.tap(find.text('Save draft for review'));
+    // The draft dialogue scrolls: with the core field style the save button can
+    // sit below the fold, and a tap at off-screen coordinates presses nothing.
+    // Bring it into view first, the way a person reaches it.
+    final saveDraft = find.text('Save draft for review');
+    await tester.ensureVisible(saveDraft);
+    await tester.pumpAndSettle();
+    await tester.tap(saveDraft);
     await settle();
     final rows = await tester.runAsync(
       () => api.getObject('/accounting/opening-balances'),
