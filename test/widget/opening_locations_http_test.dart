@@ -124,6 +124,27 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Apply'));
     await settle();
+    // An opening balance is double entry and the server refuses fewer than two
+    // lines, so the counter fills the second line too: the equity account with
+    // the matching credit.
+    Future<void> tapInDialog(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+    }
+
+    await tapInDialog(find.text('Add line'));
+    await settle();
+    await tapInDialog(
+      find.widgetWithText(DropdownButtonFormField<String>, 'Ledger account').last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Opening equity').last);
+    await tester.pumpAndSettle();
+    final credit = find.widgetWithText(TextField, 'Credit').last;
+    await tester.ensureVisible(credit);
+    await tester.pumpAndSettle();
+    await tester.enterText(credit, '10');
     // The draft dialogue scrolls: with the core field style the save button can
     // sit below the fold, and a tap at off-screen coordinates presses nothing.
     // Bring it into view first, the way a person reaches it.

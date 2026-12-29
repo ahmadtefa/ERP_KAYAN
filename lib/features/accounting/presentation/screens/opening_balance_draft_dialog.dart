@@ -388,6 +388,20 @@ class _DraftDialogState extends State<_DraftDialog> {
       });
       return;
     }
+    // The server refuses a document with fewer than two lines, because an
+    // opening balance is double entry. Say it here, in the program's language,
+    // instead of letting the person press save and read an English refusal.
+    if (_lines.length < 2) {
+      showMessage(
+        context,
+        _label(
+          'الرصيد الافتتاحي محتاج سطرين على الأقل: سطر مدين وسطر دائن.',
+          'An opening balance needs at least two lines: one debit and one credit.',
+        ),
+        error: true,
+      );
+      return;
+    }
     setState(_errors.clear);
     final body = {
       'branchId': branch,
