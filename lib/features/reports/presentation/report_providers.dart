@@ -24,9 +24,20 @@ final reportBranchProvider = NotifierProvider<ReportBranchController, String?>(
 /// Held apart from the report itself so the sales tab can be opened directly
 /// with nothing chosen.
 class ReportCustomerFilter {
-  const ReportCustomerFilter({this.id, this.name});
+  const ReportCustomerFilter({
+    this.id,
+    this.name,
+    this.documents,
+    this.revenue,
+  });
   final String? id;
   final String? name;
+  /// What the profit report said about this customer: how many documents it
+  /// counted and the revenue it reached after discounts and returns. The
+  /// sales list shows invoices with their own totals, which include tax, so
+  /// the two figures can only be read together if both are on the screen.
+  final int? documents;
+  final String? revenue;
 }
 
 class ReportCustomerController extends Notifier<ReportCustomerFilter> {
@@ -37,8 +48,17 @@ class ReportCustomerController extends Notifier<ReportCustomerFilter> {
     return const ReportCustomerFilter();
   }
 
-  void choose(String id, String name) =>
-      state = ReportCustomerFilter(id: id, name: name);
+  void choose(
+    String id,
+    String name, {
+    int? documents,
+    String? revenue,
+  }) => state = ReportCustomerFilter(
+    id: id,
+    name: name,
+    documents: documents,
+    revenue: revenue,
+  );
   void clear() => state = const ReportCustomerFilter();
 }
 

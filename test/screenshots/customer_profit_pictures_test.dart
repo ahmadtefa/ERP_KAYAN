@@ -41,13 +41,13 @@ class _Api extends ApiClient {
             'code': 'C-001',
             'nameAr': 'مؤسسة النور للتجارة',
             'nameEn': 'Al Nour Trading',
-            'documents': 14,
-            'quantity': '860.000',
-            'revenue': '125000.00',
-            'tax': '17500.00',
-            'cost': '96000.00',
-            'margin': '29000.00',
-            'marginPercent': '23.20',
+            'documents': 8,
+            'quantity': '500.000',
+            'revenue': '71000.00',
+            'tax': '9940.00',
+            'cost': '54000.00',
+            'margin': '17000.00',
+            'marginPercent': '23.94',
             'alert': null,
             'costKnown': true,
           },
@@ -98,49 +98,41 @@ class _Api extends ApiClient {
           },
         ],
         'totals': {
-          'revenue': '236600.00',
-          'tax': '33124.00',
-          'cost': '195600.00',
-          'margin': '41000.00',
-          'marginPercent': '17.33',
+          'revenue': '182600.00',
+          'tax': '25564.00',
+          'cost': '153600.00',
+          'margin': '29000.00',
+          'marginPercent': '15.88',
           'customers': 4,
         },
         'excluded': {'customers': 2, 'revenue': '8200.00', 'quantity': '31.000'},
       };
     }
     if (path.startsWith('/reports/sales')) {
+      // The same eight documents the profit row counts for this customer, each
+      // with the tax it carried: 71,000.00 net and 9,940.00 of VAT.
+      final rows = <Map<String, dynamic>>[
+        for (var i = 0; i < 8; i++)
+          {
+            'invoiceNumber': 'INV-00${142 + i}',
+            'invoiceDate':
+                '2026-12-${(2 + i).toString().padLeft(2, '0')}',
+            'customer': {
+              'nameAr': 'مؤسسة النور للتجارة',
+              'nameEn': 'Al Nour Trading',
+            },
+            'totalAmount': i < 6 ? '10260.00' : '9690.00',
+            'paidAmount': i < 6 ? '10260.00' : '0.00',
+            'outstanding': i < 6 ? '0.00' : '9690.00',
+          },
+      ];
       return {
-        'rows': [
-          {
-            'invoiceNumber': 'INV-00142',
-            'invoiceDate': '2026-12-03',
-            'customer': {'nameAr': 'مؤسسة النور للتجارة', 'nameEn': 'Al Nour Trading'},
-            'totalAmount': '18400.00',
-            'paidAmount': '18400.00',
-            'outstanding': '0.00',
-          },
-          {
-            'invoiceNumber': 'INV-00148',
-            'invoiceDate': '2026-12-09',
-            'customer': {'nameAr': 'مؤسسة النور للتجارة', 'nameEn': 'Al Nour Trading'},
-            'totalAmount': '9600.00',
-            'paidAmount': '4000.00',
-            'outstanding': '5600.00',
-          },
-          {
-            'invoiceNumber': 'INV-00155',
-            'invoiceDate': '2026-12-17',
-            'customer': {'nameAr': 'مؤسسة النور للتجارة', 'nameEn': 'Al Nour Trading'},
-            'totalAmount': '22750.00',
-            'paidAmount': '0.00',
-            'outstanding': '22750.00',
-          },
-        ],
+        'rows': rows,
         'totals': {
-          'total': '50750.00',
-          'paid': '22400.00',
-          'outstanding': '28350.00',
-          'documents': 3,
+          'total': '80940.00',
+          'paid': '61560.00',
+          'outstanding': '19380.00',
+          'documents': 8,
         },
       };
     }

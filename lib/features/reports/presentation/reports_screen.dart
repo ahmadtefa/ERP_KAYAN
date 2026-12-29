@@ -2431,9 +2431,36 @@ class _SalesReportTab extends ConsumerWidget {
     final narrowed = customer.id == null
         ? ''
         : '&customerId=${Uri.encodeQueryComponent(customer.id!)}';
+    // A dive comes from a figure the person has just read. The list under it
+    // is made of invoice totals, which carry tax, so the two numbers are only
+    // honest together when the screen says what each one is.
+    final diveNote = customer.id == null
+        ? null
+        : (Json data) {
+            final documents = customer.documents;
+            final revenue = customer.revenue;
+            if (documents == null || revenue == null) return null;
+            final totals = data['totals'] is Map
+                ? Map<String, dynamic>.from(data['totals'] as Map)
+                : const <String, dynamic>{};
+            final listed = formatAmount(asString(totals['total']));
+            return _t(
+              context,
+              'من جدول ربحية العملاء: $documents مستند بإيراد صافي قبل الضريبة '
+                  '${formatAmount(revenue)} بعد الخصومات والمرتجعات. الفواتير تحت '
+                  'إجماليها $listed شامل الضريبة، فالفرق بين الرقمين ضريبة '
+                  'وخصومات ومرتجعات، مش فواتير ناقصة.',
+              'From the customer profit report: $documents documents with net '
+                  'revenue before tax of ${formatAmount(revenue)} after '
+                  'discounts and returns. The invoices below total $listed '
+                  'including tax, so the difference is tax, discounts and '
+                  'returns, not missing invoices.',
+            );
+          };
     return _RowsTab(
       path:
           '/reports/sales?from=${period.from}&to=${period.to}$filter$narrowed',
+      note: diveNote,
       summary: {
         'total': _t(context, 'الإجمالي', 'Total'),
         'paid': _t(context, 'المسدَّد', 'Paid'),
@@ -3768,7 +3795,15 @@ class _CustomerProfitTab extends ConsumerWidget {
         if (id.isEmpty) return;
         ref
             .read(reportCustomerProvider.notifier)
-            .choose(id, arabic ? text(row, 'nameAr') : text(row, 'nameEn'));
+            .choose(
+              id,
+              arabic ? text(row, 'nameAr') : text(row, 'nameEn'),
+              documents: int.tryParse('${row['documents']}'),
+              revenue: asString(row['revenue']),
+            );
+        // The figures above count posted documents only, so the list behind
+        // them must not mix drafts in and contradict the number just read.
+        ref.read(salesStatusProvider.notifier).choose('POSTED');
         onOpenTab(9);
       },
       columns: [
