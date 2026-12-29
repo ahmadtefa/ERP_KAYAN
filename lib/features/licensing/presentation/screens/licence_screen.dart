@@ -7,6 +7,7 @@ import '../../../../app/router/app_router.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
+import '../../../../core/error/app_error_text.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
@@ -27,15 +28,61 @@ class LicenceScreen extends ConsumerStatefulWidget {
 
 class _LicenceScreenState extends ConsumerState<LicenceScreen> {
   final _keyController = TextEditingController();
+  final _maintenanceController = TextEditingController();
   String _operation = 'activation';
   bool _busy = false;
   String? _notice;
   List<Map<String, dynamic>>? _events;
+  bool _maintenanceBusy = false;
+  List<String> _maintenanceResult = const [];
 
   @override
   void dispose() {
     _keyController.dispose();
+    _maintenanceController.dispose();
     super.dispose();
+  }
+
+  /// Applies a maintenance key to the one repair the issuer signed it for. The
+  /// answer says what changed, and it is shown as it came: a repair that
+  /// silently moved something would be worse than no repair.
+  Future<void> _maintain() async {
+    final key = _maintenanceController.text.trim();
+    if (key.isEmpty) return;
+    final ok = await confirmAction(
+      context,
+      title: 'إصلاح الترخيص',
+      message:
+          'الإصلاح ده هيعدّل بيانات الترخيص على الجهاز ده بمفتاح صيانة موقّع. '
+          'هيتسجل في سجل الترخيص. تكمل؟',
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _maintenanceBusy = true;
+      _maintenanceResult = const [];
+    });
+    final result = await ref
+        .read(licenceActionsProvider)
+        .maintain('UPGRADE_LEGACY_ROW', key);
+    if (!mounted) return;
+    setState(() {
+      _maintenanceBusy = false;
+      if (result == null) {
+        final error = ref.read(licenceActionsProvider).lastMaintenanceError;
+        _maintenanceResult = [
+          AppErrorMessageResolver(
+            isArabic: Localizations.localeOf(context).languageCode == 'ar',
+          ).resolve(error).businessMessage ??
+              'مفتاح الصيانة غير صالح أو لا يسمح بهذا الإصلاح. / The maintenance key is not valid for this repair.',
+        ];
+      } else {
+        final changes = result['changes'];
+        _maintenanceResult = changes is List
+            ? changes.map((line) => '$line').toList(growable: false)
+            : const ['تم الإصلاح. / The repair was applied.'];
+        _maintenanceController.clear();
+      }
+    });
   }
 
   Future<void> _apply() async {
@@ -183,6 +230,15 @@ class _LicenceScreenState extends ConsumerState<LicenceScreen> {
               onOperation: (value) => setState(() => _operation = value),
               onApply: _apply,
             ),
+            if (ref.watch(currentUserProvider)?.isSuperAdmin == true) ...[
+              const SizedBox(height: AppSpacing.lg),
+              _MaintenanceCard(
+                controller: _maintenanceController,
+                busy: _maintenanceBusy,
+                result: _maintenanceResult,
+                onRepair: _maintain,
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             _EventsCard(events: _events, busy: _busy, onLoad: _loadEvents),
             const SizedBox(height: AppSpacing.lg),
@@ -570,6 +626,98 @@ class _ApplyCard extends StatelessWidget {
                   color: theme.colorScheme.error,
                 ),
               ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A repair, not a key entry: the issuer signs a maintenance key for one
+/// machine, for a few days, for a named repair. The shop pastes it here and the
+/// product does the repair and says what it changed.
+///
+/// Only a super administrator sees this, because it changes the installation's
+/// licence, and only the repairs the product knows how to do are offered.
+class _MaintenanceCard extends StatelessWidget {
+  const _MaintenanceCard({
+    required this.controller,
+    required this.busy,
+    required this.result,
+    required this.onRepair,
+  });
+
+  final TextEditingController controller;
+  final bool busy;
+  final List<String> result;
+  final VoidCallback onRepair;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              arabic ? 'إصلاح الترخيص' : 'Repair the licence',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              arabic
+                  ? 'لو الترخيص بقى «غير صالح» بعد تحديث، أو رفض نفس مفتاح التفعيل '
+                      'لأنه مستخدم، الصق مفتاح الصيانة اللي وصلك من المورّد. '
+                      'الإصلاح بيرجّع إثبات الترخيص الموجود في مكانه، ومش بيغيّر '
+                      'رقم الترخيص ولا الجهاز ولا تاريخ الانتهاء.'
+                  : 'If the licence became invalid after an update, or the same '
+                      'activation key was refused as already used, paste the '
+                      'maintenance key the supplier sent. The repair restores the '
+                      'proof of the licence already on this computer; it does not '
+                      'change its id, its machine or its end date.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: controller,
+              minLines: 2,
+              maxLines: 4,
+              enabled: !busy,
+              decoration: InputDecoration(
+                labelText: arabic ? 'مفتاح الصيانة' : 'Maintenance key',
+                hintText: 'KYNM1.…',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                FilledButton.icon(
+                  onPressed: busy ? null : onRepair,
+                  icon: const Icon(Icons.build_outlined, size: 18),
+                  label: Text(
+                    arabic
+                        ? 'ترقية الترخيص القديم في مكانه'
+                        : 'Upgrade the old licence in place',
+                  ),
+                ),
+                if (busy) ...[
+                  const SizedBox(width: AppSpacing.md),
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ],
+              ],
+            ),
+            for (final line in result) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(line, style: theme.textTheme.bodySmall),
             ],
           ],
         ),

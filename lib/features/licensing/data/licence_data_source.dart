@@ -149,4 +149,10 @@ class LicenceDataSource {
 
   Future<Map<String, dynamic>> confirmClock() =>
       _client.post('$_path/confirm-clock');
+
+  /// A repair the issuer signed a maintenance key for. The repair is named, so
+  /// the server can refuse one the key does not authorise before it changes
+  /// anything.
+  Future<Map<String, dynamic>> maintain(String action, String key) =>
+      _client.post('$_path/maintain', body: {'key': key, 'action': action});
 }

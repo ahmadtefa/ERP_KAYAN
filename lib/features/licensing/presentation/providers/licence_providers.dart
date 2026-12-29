@@ -41,6 +41,25 @@ class LicenceActions {
     }
   }
 
+  /// Applies a maintenance key to the repair it names. Returns the server's
+  /// answer - which says what changed - or the error to show.
+  Future<Map<String, dynamic>?> maintain(String action, String key) async {
+    final trimmed = key.trim();
+    if (trimmed.isEmpty) return null;
+    try {
+      final result = await _ref.read(licenceDataSourceProvider).maintain(action, trimmed);
+      _ref.invalidate(licenceStatusProvider);
+      return result;
+    } catch (error) {
+      _lastMaintenanceError = error;
+      return null;
+    }
+  }
+
+  /// The refusal from the last repair attempt, so the screen can show why.
+  Object? _lastMaintenanceError;
+  Object? get lastMaintenanceError => _lastMaintenanceError;
+
   Future<Object?> confirmClock() async {
     try {
       await _ref.read(licenceDataSourceProvider).confirmClock();
