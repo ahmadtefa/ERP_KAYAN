@@ -132,7 +132,9 @@ void main() {
     await settle();
     await tester.tap(find.text('Finish & review'));
     await settle();
-    expect(find.text('Status: REVIEW'), findsOneWidget);
+    // The screen names the status in words now (stockTakeStatusLabel), not in
+    // the raw enum value: REVIEW reads "In review".
+    expect(find.text('Status: In review'), findsOneWidget);
     expect(find.textContaining('Assigned, no added stock: 3'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 6));
