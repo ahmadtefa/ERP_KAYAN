@@ -9,6 +9,7 @@ import {
 import { Request } from 'express';
 
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { LicenseKeyDto } from './dto/license-key.dto';
 import { MaintenanceKeyDto } from './dto/maintenance-key.dto';
@@ -39,6 +40,9 @@ export class LicensingController {
   /// The repair history, read by the licence report tool on this machine.
   /// It carries no keys and no account details, and it is what turns "the
   /// licence is invalid" into "it was refused on this date, for this reason".
+  /// The tool runs before anyone signs in, which is the whole point: a licence
+  /// that refuses to start the program is exactly when the history is needed.
+  @Public()
   @Get('history')
   history() {
     return this.licensing.history(50);

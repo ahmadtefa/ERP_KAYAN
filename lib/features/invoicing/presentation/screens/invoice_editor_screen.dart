@@ -1583,6 +1583,13 @@ class _Header extends StatelessWidget {
                         ? (arabic ? 'ابحث بكود العميل أو اسمه' : 'Search the customer by code or name')
                         : (arabic ? 'ابحث بكود المورد أو اسمه' : 'Search the supplier by code or name'),
                     errorText: errors['party'],
+                    helperText: kind.isSales
+                        ? (arabic
+                              ? 'العميل الذي تُسجَّل عليه الفاتورة'
+                              : 'The customer this invoice is for')
+                        : (arabic
+                              ? 'المورد الذي تُسجَّل عليه الفاتورة'
+                              : 'The supplier this invoice is from'),
                     options: [
                       // Preserve an existing draft selection if a source refresh
                       // deactivates/removes it. It remains visible but cannot be
