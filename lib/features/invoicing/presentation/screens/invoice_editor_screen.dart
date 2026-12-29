@@ -1,6 +1,7 @@
 import 'receipt_location_picker.dart';
 import 'line_location_picker.dart';
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
@@ -608,18 +609,23 @@ class _InvoiceEditorScreenState extends ConsumerState<InvoiceEditorScreen> {
     if (key == _itemPicturesKey) return;
     _itemPicturesKey = key;
     if (ids.isEmpty) return;
-    ItemImageDataSource(ref.read(apiClientProvider))
-        .thumbnails(ids)
-        .then<void>(
+    // Started after the frame is built: a fetch that begins inside build keeps
+    // the request's own timer alive past the frame that asked for it.
+    scheduleMicrotask(() {
+      if (!mounted || _itemPicturesKey != key) return;
+      ItemImageDataSource(ref.read(apiClientProvider))
+          .thumbnails(ids)
+          .then<void>(
           (pictures) {
             if (!mounted || _itemPicturesKey != key) return;
             setState(() => _itemPictures = pictures);
           },
-          onError: (Object _) {
-            // A thumbnail that cannot be fetched is not worth a dialog: the
-            // picker still lists every item, just without pictures.
-          },
-        );
+            onError: (Object _) {
+              // A thumbnail that cannot be fetched is not worth a dialog: the
+              // picker still lists every item, just without pictures.
+            },
+          );
+    });
   }
 
   /// Adds what a scanned label stands for to the invoice.

@@ -69,7 +69,7 @@ void main() {
           routerConfig: router,
         )));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byKey(const ValueKey('return-original-invoice')));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('INV-1').last);
     await tester.pumpAndSettle();

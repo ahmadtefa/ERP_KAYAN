@@ -61,7 +61,7 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(container:container,child:MaterialApp.router(locale:const Locale('en'),
       localizationsDelegates:AppLocalizations.localizationsDelegates,supportedLocales:AppLocalizations.supportedLocales,routerConfig:router)));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>)); await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('return-original-invoice'))); await tester.pumpAndSettle();
     await tester.tap(find.textContaining('INV-1').last); await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first,'keep this reason');
     await tester.tap(find.byTooltip('Sign Out')); await tester.pumpAndSettle();
@@ -101,7 +101,7 @@ void main() {
       locale:const Locale('en'),localizationsDelegates:AppLocalizations.localizationsDelegates,
       supportedLocales:AppLocalizations.supportedLocales,routerConfig:router)));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>)); await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('return-original-invoice'))); await tester.pumpAndSettle();
     await tester.tap(find.textContaining('INV-1').last); await tester.pumpAndSettle();
     expect(find.text('OK'),findsOneWidget);
     expect(find.textContaining('internal source diagnostic'),findsNothing);
@@ -128,7 +128,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('erp-home-shortcut'))); await tester.pumpAndSettle();
     expect(find.text('Dashboard destination'),findsOneWidget);
     router.go(AppRoutes.salesReturnNew); await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>)); await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('return-original-invoice'))); await tester.pumpAndSettle();
     await tester.tap(find.textContaining('INV-1').last); await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first,'keep this reason');
     await tester.tap(find.byKey(const ValueKey('erp-home-shortcut'))); await tester.pumpAndSettle();
@@ -178,7 +178,7 @@ void main() {
       await tester.tap(find.byKey(const Key('return-editor-back'))); await tester.pumpAndSettle();
       expect(find.text('Open return'),findsOneWidget);
       await tester.tap(find.text('Open return')); await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>)); await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('return-original-invoice'))); await tester.pumpAndSettle();
       await tester.tap(find.textContaining('INV-1').last); await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first,'keep this reason');
       await tester.tap(find.byKey(const Key('navigate-home'))); await tester.pumpAndSettle();

@@ -38,6 +38,14 @@ class _FakeApi extends ApiClient {
         FakeTokenStore(),
       );
 
+  // The editor asks for the items' thumbnails once; an answer of "no pictures"
+  // keeps the request from reaching a real connection and outliving the frame.
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async => {'pictures': const <Object>[]};
+
   @override
   Future<List<Map<String, dynamic>>> getList(
     String path, {

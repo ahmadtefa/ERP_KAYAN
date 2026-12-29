@@ -295,6 +295,7 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
                   IgnorePointer(
                     ignoring: sending || blocked,
                     child: SearchPickerFormField(
+                      key: const ValueKey('stock-take-warehouse'),
                       initialValue: warehouseId,
                       enabled: !(sending || blocked),
                       label: _arabic ? 'المخزن' : 'Warehouse',
@@ -1051,6 +1052,7 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                   // The count can hold hundreds of item and batch rows, so the
                   // row is typed into a search window.
                   SearchPickerFormField(
+                    key: const ValueKey('stock-take-item-batch'),
                     label: _t('الصنف والدفعة', 'Item and batch'),
                     hint: _t('ابحث بالكود أو رقم الدفعة', 'Search by code or lot'),
                     enabled: !saving,
@@ -1067,18 +1069,17 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                         : (value) => setDialog(() => selected = value),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: _t('الموقع', 'Location'),
-                    ),
-                    items: [
+                  SearchPickerFormField(
+                    key: const ValueKey('stock-take-location'),
+                    label: _t('الموقع', 'Location'),
+                    hint: _t('ابحث بالكود أو الاسم', 'Search by code or name'),
+                    enabled: !saving,
+                    options: [
                       for (final row in locations)
-                        DropdownMenuItem(
+                        SearchPickerOption(
                           value: text(row, 'id'),
-                          child: Text(
-                            '${text(row, 'code')} - ${_ar ? text(row, 'nameAr', fallback: text(row, 'nameEn')) : text(row, 'nameEn', fallback: text(row, 'nameAr'))}',
-                          ),
+                          label:
+                              '${text(row, 'code')} - ${_ar ? text(row, 'nameAr', fallback: text(row, 'nameEn')) : text(row, 'nameEn', fallback: text(row, 'nameAr'))}',
                         ),
                     ],
                     onChanged: saving

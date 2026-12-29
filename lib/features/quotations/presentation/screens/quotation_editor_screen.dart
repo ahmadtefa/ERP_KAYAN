@@ -1232,6 +1232,7 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                       // so this is a search window ready to
                                       // type in, not a dropdown to scroll.
                                       child: SearchPickerFormField(
+                                        key: const ValueKey('quotation-customer'),
                                         initialValue: _choice(
                                           customers,
                                           _customerId,

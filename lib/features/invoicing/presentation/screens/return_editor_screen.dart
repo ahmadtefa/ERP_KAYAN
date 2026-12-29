@@ -361,6 +361,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
               // is a long list, not a handful: it opens a search window that is
               // ready to type in rather than a dropdown to scroll.
               _InvoiceChoiceField(
+                key: const ValueKey('return-original-invoice'),
                 label: l10n.originalInvoice,
                 chosen: _chosenInvoice,
                 enabled: canCreate && !_saving,
@@ -565,6 +566,7 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
 /// window when pressed. It replaces a dropdown that could only be scrolled.
 class _InvoiceChoiceField extends StatelessWidget {
   const _InvoiceChoiceField({
+    super.key,
     required this.label,
     required this.chosen,
     required this.enabled,

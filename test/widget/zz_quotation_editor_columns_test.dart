@@ -186,7 +186,7 @@ void main() {
         find.byKey(const ValueKey('quotation-subject'), skipOffstage: false),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.tap(find.byKey(const ValueKey('quotation-customer')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('CUS-1 — Test customer').last);
       await tester.pumpAndSettle();

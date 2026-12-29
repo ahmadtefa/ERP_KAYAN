@@ -446,13 +446,13 @@ void main() {
       await tester.tap(find.text('Add count location'));
       await tester.pumpAndSettle();
       await tester.tap(
-        find.widgetWithText(DropdownButtonFormField<String>, 'Item and batch'),
+        find.byKey(const ValueKey('stock-take-item-batch')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('ITEM-1 | No lot').last);
       await tester.pumpAndSettle();
       await tester.tap(
-        find.widgetWithText(DropdownButtonFormField<String>, 'Location'),
+        find.byKey(const ValueKey('stock-take-location')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('C-01 - Shelf C').last);
@@ -744,7 +744,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('stock-take-new')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byKey(const ValueKey('stock-take-warehouse')));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('SECOND').last);
       await tester.pumpAndSettle();
@@ -801,7 +801,7 @@ void main() {
       }
 
       await open();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byKey(const ValueKey('stock-take-warehouse')));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('SECOND').last);
       await tester.pumpAndSettle();
@@ -919,7 +919,7 @@ void main() {
       }
 
       await open();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byKey(const ValueKey('stock-take-warehouse')));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('SECOND').last);
       await tester.pumpAndSettle();
