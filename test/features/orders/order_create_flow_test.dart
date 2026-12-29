@@ -51,11 +51,12 @@ void main() {
         ))))));
       await tester.tap(find.text('Open order'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      // The party is chosen in the search window the field opens.
+      await tester.tap(find.byKey(ValueKey('party-null-true')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('P — Synthetic party').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+      await tester.tap(find.byKey(const ValueKey('item-null-true')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('I — Synthetic item').last);
       await tester.pumpAndSettle();

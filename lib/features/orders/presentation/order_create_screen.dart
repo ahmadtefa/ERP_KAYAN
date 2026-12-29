@@ -259,12 +259,15 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
                 ),
               ),
             ),
-            DropdownButtonFormField<String>(
+            // The customer file is long, so the order's party is typed into a
+            // search window instead of scrolled in a dropdown.
+            SearchPickerFormField(
               key: ValueKey('party-$_party-${parties.hasValue}'),
-              initialValue: (parties.value ?? <Json>[]).any((row) => text(row, 'id') == _party) ? _party : null, isExpanded: true,
-              decoration: InputDecoration(labelText: widget.kind.isSales ? tr('العميل', 'Customer') : tr('المورد', 'Supplier')),
-              items: [for (final party in parties.value ?? <Json>[])
-                DropdownMenuItem(value: text(party, 'id'), child: Text('${text(party, 'code')} — ${text(party, _ar ? 'nameAr' : 'nameEn')}', overflow: TextOverflow.ellipsis))],
+              initialValue: (parties.value ?? <Json>[]).any((row) => text(row, 'id') == _party) ? _party : null,
+              label: widget.kind.isSales ? tr('العميل', 'Customer') : tr('المورد', 'Supplier'),
+              hint: tr('ابحث بالكود أو الاسم', 'Search by code or name'),
+              options: [for (final party in parties.value ?? <Json>[])
+                SearchPickerOption(value: text(party, 'id'), label: '${text(party, 'code')} — ${text(party, _ar ? 'nameAr' : 'nameEn')}')],
               onChanged: (value) { setState(() => _party = value); _edited(widget.kind.isSales ? 'customerId' : 'supplierId'); },
               validator: (value) => value == null ? tr('مطلوب', 'Required') : _srv(widget.kind.isSales ? 'customerId' : 'supplierId'),
             ),
