@@ -38,7 +38,7 @@ import {
   LicenseStore,
 } from './license-store';
 import { PublicLicenseKeyring } from './license-keyring';
-import { verifyRecordedLicenseProof } from './license-proof';
+import { verifyRecordedLicenseProof, verifyRecordedMaintenanceProof } from './license-proof';
 import { LICENSE_V2_BUILD } from './license-v2-gate';
 
 /**
@@ -677,6 +677,31 @@ export class LicensingService implements OnModuleInit {
     const verified: Array<{ type: string; payload: any }> = [];
     for (const record of records) {
       if (!record.signedKey) continue;
+      if (record.type === 'MAINTENANCE') {
+        // A row the issuer upgraded in place carries the maintenance key that
+        // authorised the upgrade, not an activation key: the register never
+        // kept the original key text, so there was nothing to restore.
+        for (const publicKey of proofKeys) {
+          try {
+            verifyRecordedMaintenanceProof(
+              {
+                keyId: record.keyId,
+                licenseId: record.licenseId,
+                type: record.type,
+                machineId: record.machineId,
+                payloadJson: record.payloadJson,
+                signedKey: record.signedKey,
+              },
+              publicKey,
+            );
+            verified.push({ type: record.type, payload: JSON.parse(record.payloadJson) });
+            break;
+          } catch {
+            // The other half of the ring may be the one that signed it.
+          }
+        }
+        continue;
+      }
       for (const publicKey of proofKeys) {
         try {
           verifyRecordedLicenseProof(
@@ -2165,6 +2190,15 @@ const PROOF_GRACE_MS = 40 * 24 * 60 * 60 * 1000;
  *    bounds nothing here and the protected watermark covers it instead.
  */
 function signedTermBound(payload: any): number | null {
+  // An in-place upgrade states the licence it attests rather than a term: the
+  // issuer wrote the end date itself, so that date is the bound.
+  if (payload?.kind === 'MAINTENANCE') {
+    const licence = payload?.licence;
+    if (!licence) return null;
+    if (licence.perpetual) return Infinity;
+    const at = Date.parse(String(licence.expiresAt));
+    return Number.isFinite(at) ? at : null;
+  }
   const state = payload?.state;
   if (state && Object.prototype.hasOwnProperty.call(state, 'expiresAt')) {
     if (state.expiresAt === null) return Infinity;
