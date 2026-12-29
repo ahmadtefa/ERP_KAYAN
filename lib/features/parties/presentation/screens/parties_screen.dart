@@ -637,21 +637,32 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   }
 
   Future<void> _loadColumns() async {
-    final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getStringList(_columnsKey);
+    var visible = {..._defaultColumns};
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getStringList(_columnsKey);
+      if (stored != null) visible = stored.toSet();
+    } catch (_) {
+      // A machine with no preference store (a test harness, a locked profile)
+      // still gets the list: it opens on the essential columns instead of
+      // failing to open at all.
+    }
     if (!mounted) return;
-    setState(() {
-      _visibleColumns = stored == null ? {..._defaultColumns} : stored.toSet();
-    });
+    setState(() => _visibleColumns = visible);
   }
 
   Future<void> _storeColumns(Set<String> visible) async {
     setState(() => _visibleColumns = {...visible});
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
-      _columnsKey,
-      [for (final id in _columnOrder) if (visible.contains(id)) id],
-    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _columnsKey,
+        [for (final id in _columnOrder) if (visible.contains(id)) id],
+      );
+    } catch (_) {
+      // The choice still applies to this session; it just will not be
+      // remembered on this machine.
+    }
   }
 
   /// The columns button: every column, with the ones on the screen ticked.
@@ -927,7 +938,9 @@ class _TotalsStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final figures = totals;
-    if (figures == null) return const SizedBox.shrink();
+    // Nothing to add up: the server answered without figures, so the strip
+    // stays away instead of drawing three empty labels.
+    if (figures == null || figures.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     String money(String key) => formatAmount(asString(figures[key]));
     Widget cell(String label, String value) => Expanded(

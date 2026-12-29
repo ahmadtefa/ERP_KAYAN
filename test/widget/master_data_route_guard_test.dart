@@ -11,6 +11,7 @@ import 'package:erp_kayan/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:go_router/go_router.dart';
 
 import 'test_harness.dart';
@@ -19,9 +20,21 @@ class _MasterDataApi extends ApiClient {
   _MasterDataApi() : super(AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),FakeTokenStore());
   @override
   Future<List<Map<String,dynamic>>> getList(String path,{Map<String,dynamic>? query}) async => [];
+
+  /// The list asks for every partner's two sides and balance in one read; a
+  /// fake that stays silent leaves the request pending after the tree is gone.
+  @override
+  Future<Map<String,dynamic>> getObject(String path,{Map<String,dynamic>? query}) async =>
+      {'items': const [], 'totals': const {}};
 }
 
 void main() {
+  setUp(() {
+    // The customer and supplier lists remember which columns their person
+    // chose; without a store they would leave a pending read behind.
+    SharedPreferences.setMockInitialValues({});
+  });
+
   for (final kind in ['item','customer','supplier','warehouse']) {
     testWidgets('$kind form preserves a draft on routed navigation', (tester) async {
       tester.view.physicalSize=const Size(1700,1200); tester.view.devicePixelRatio=1;
