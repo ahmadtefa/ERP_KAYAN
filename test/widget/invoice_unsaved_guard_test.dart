@@ -60,7 +60,7 @@ void main() {
         locale:const Locale('en'),localizationsDelegates:AppLocalizations.localizationsDelegates,
         supportedLocales:AppLocalizations.supportedLocales,home:InvoiceEditorScreen(kind:kind))));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first); await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('invoice-party'))); await tester.pumpAndSettle();
       await tester.tap(find.text('P-1 — Old party').last); await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('line-quantity-0')),'2');
       api.parties=[{'id':'old','code':'P-1','nameEn':'Old party','isActive':false},
@@ -69,7 +69,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Selected party unavailable'),findsOneWidget);
       expect(tester.widget<TextFormField>(find.byKey(const ValueKey('line-quantity-0'))).controller!.text,'2');
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first); await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('invoice-party'))); await tester.pumpAndSettle();
       expect(find.text('P-2 — New party'),findsOneWidget);
       expect(tester.takeException(),isNull);
     });
@@ -87,7 +87,7 @@ void main() {
         child:MaterialApp(locale:const Locale('en'),localizationsDelegates:AppLocalizations.localizationsDelegates,
           supportedLocales:AppLocalizations.supportedLocales,home:InvoiceEditorScreen(kind:kind))));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first); await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('invoice-party'))); await tester.pumpAndSettle();
       await tester.tap(find.text('P-1 — Synthetic party').last); await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('line-quantity-0')),'2');
       await tester.enterText(find.byKey(const ValueKey('line-price-0')),'5');

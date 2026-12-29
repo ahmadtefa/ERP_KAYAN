@@ -157,7 +157,7 @@ void main() {
     await _open(tester,source);
     await tester.tap(find.text('New account')); await tester.pumpAndSettle();
     expect(tester.takeException(),isNull);
-    await tester.tap(find.byType(DropdownButtonFormField<String?>).first); await tester.pumpAndSettle();
+    await tester.tap(find.byWidgetPredicate((w) => w.key.toString().contains('parent-account'))); await tester.pumpAndSettle();
     await tester.tap(find.textContaining(longName).last); await tester.pumpAndSettle();
     expect(tester.takeException(),isNull);
     await tester.enterText(find.widgetWithText(TextField,'Name in Arabic'),'حساب تجريبي');
@@ -185,7 +185,7 @@ void main() {
     final row = find.byKey(const ValueKey('leaf'));
     await tester.tap(find.descendant(of: row, matching: find.byTooltip('Edit account')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String?>).first);
+    await tester.tap(find.byWidgetPredicate((w) => w.key.toString().contains('parent-account')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('No parent (top-level)').last);
     await tester.pumpAndSettle();

@@ -129,7 +129,7 @@ void main() {
     await tester.tap(find.text('Open editor'));
     await tester.pumpAndSettle();
 
-    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    final dropdowns = find.byKey(const ValueKey('invoice-party'));
     await tester.tap(dropdowns.at(0));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CUS-1 — Test customer').last);

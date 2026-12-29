@@ -124,7 +124,7 @@ void main() {
     await tester.tap(find.text('Open editor'));
     await tester.pumpAndSettle();
 
-    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    final dropdowns = find.byKey(const ValueKey('invoice-party'));
     await tester.tap(dropdowns.at(0));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CUS-1 — Test customer').last);
@@ -135,7 +135,7 @@ void main() {
     // the tree, so counting dropdowns is not a reliable way to find it.
     await tester.tap(find.byKey(const ValueKey('item-choice-null')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ITEM-1 — Tracked item').last);
+    await tester.tap(find.text('ITEM-1').last);
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextFormField>(find.byKey(const ValueKey('line-tax-rate-0'))).controller!.text,
@@ -145,7 +145,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('line-tax-rate-0')), '7');
     await tester.tap(find.byKey(const ValueKey('item-choice-item-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ITEM-2 — Other item').last);
+    await tester.tap(find.text('ITEM-2').last);
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextFormField>(find.byKey(const ValueKey('line-tax-rate-0'))).controller!.text,
@@ -155,7 +155,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('line-tax-rate-0')), '');
     await tester.tap(find.byKey(const ValueKey('item-choice-item-2')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ITEM-1 — Tracked item').last);
+    await tester.tap(find.text('ITEM-1').last);
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextFormField>(find.byKey(const ValueKey('line-tax-rate-0'))).controller!.text,

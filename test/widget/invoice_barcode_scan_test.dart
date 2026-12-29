@@ -328,7 +328,7 @@ void main() {
     );
     await scan(tester, 'CARTON');
 
-    final supplier = find.byType(DropdownButtonFormField<String>).first;
+    final supplier = find.byKey(const ValueKey('invoice-party'));
     await tester.tap(supplier);
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Depot').last);
@@ -551,7 +551,7 @@ void main() {
 
     // Choose the customer and save: the payload must carry 2 cartons, so the
     // server multiplies by 24 exactly once.
-    final customer = find.byType(DropdownButtonFormField<String>).first;
+    final customer = find.byKey(const ValueKey('invoice-party'));
     await tester.tap(customer);
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Shop').last);

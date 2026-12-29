@@ -92,11 +92,12 @@ void main() {
       await expectLater(find.byType(AlertDialog), matchesGoldenFile('goldens/chart_eight_digit_dialog.png'));
     }
     // the parent picker does not offer the 8-digit account
-    await tester.tap(find.byType(DropdownButtonFormField<String?>).first);
+    await tester.tap(find.byWidgetPredicate((w) => w.key.toString().contains('parent-account')));
     await tester.pumpAndSettle();
-    final items = find.byType(DropdownMenuItem<String?>);
-    expect(find.descendant(of: items, matching: find.textContaining('01010101')), findsNothing);
-    expect(find.descendant(of: items, matching: find.textContaining('010101')), findsWidgets);
+    // The parent list is the search window, so its rows are the window's rows.
+    final rows = find.descendant(of: find.byType(Dialog).last, matching: find.byType(ListTile));
+    expect(find.descendant(of: rows, matching: find.textContaining('01010101')), findsNothing);
+    expect(find.descendant(of: rows, matching: find.textContaining('010101')), findsWidgets);
   });
 
   testWidgets('Arabic (RTL): 8-digit leaf is postable-on and locked, 2-digit parent is off and locked', (tester) async {
