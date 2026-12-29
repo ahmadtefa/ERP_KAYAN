@@ -315,6 +315,7 @@ class _FirstAdministrator extends StatefulWidget {
 }
 
 class _FirstAdministratorState extends State<_FirstAdministrator> {
+  final _setupFormKey = GlobalKey<CompanySetupFormState>();
   bool _busy = false;
   String? _error;
 
@@ -535,11 +536,14 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
           body: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+              child: Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(32, 32, 32, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                     const Text(
                       'أول تشغيل على الجهاز ده',
                       style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
@@ -559,8 +563,10 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
                     ),
                     const SizedBox(height: 24),
                     CompanySetupForm(
+                      key: _setupFormKey,
                       onSubmit: _create,
                       busy: _busy,
+                      showSubmit: false,
                       error: _error,
                     ),
                     const SizedBox(height: 20),
@@ -589,26 +595,6 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
                             'للدخول، ومستخدموه بيرجعوا بعد تفعيل مفتاح الشركة.',
                             style: TextStyle(fontSize: 13, height: 1.6),
                           ),
-                          const SizedBox(height: 12),
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: OutlinedButton.icon(
-                              key: const ValueKey('first-run-restore'),
-                              onPressed: _restoring ? null : _restoreBackup,
-                              icon: _restoring
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.settings_backup_restore, size: 18),
-                              label: Text(
-                                _restoring
-                                    ? 'جارٍ الاسترجاع…'
-                                    : 'استرجاع نسخة احتياطية',
-                              ),
-                            ),
-                          ),
                           if (_restoring)
                             const Padding(
                               padding: EdgeInsets.only(top: 8),
@@ -635,12 +621,70 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
                     ),
                     const SizedBox(height: 16),
                     _ClientModeButton(onChanged: widget.onClientModeChanged),
-                  ],
-                ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _firstRunActionBar(context),
+                ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// The first-run actions stay on screen while the form above them scrolls.
+  /// A person opening the program on a 1366x768 laptop has to see "create and
+  /// start" without hunting for it, and the backup restore belongs beside it.
+  Widget _firstRunActionBar(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(top: BorderSide(color: theme.dividerColor)),
+      ),
+      padding: const EdgeInsets.fromLTRB(32, 12, 32, 12),
+      child: Row(
+        children: [
+          Flexible(
+            child: OutlinedButton.icon(
+              key: const ValueKey('first-run-restore'),
+              onPressed: _restoring ? null : _restoreBackup,
+              icon: _restoring
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.settings_backup_restore, size: 18),
+              label: Text(
+                _restoring ? 'جارٍ الاسترجاع…' : 'استرجاع نسخة احتياطية',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FilledButton.icon(
+              key: const ValueKey('first-run-create'),
+              onPressed:
+                  _busy ? null : () => _setupFormKey.currentState?.submit(),
+              icon: _busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check),
+              label: const Text(
+                'إنشاء الحساب والبدء / Create and start',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

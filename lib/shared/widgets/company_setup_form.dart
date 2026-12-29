@@ -26,6 +26,7 @@ class CompanySetupForm extends StatefulWidget {
     super.key,
     required this.onSubmit,
     this.submitLabel = 'إنشاء الحساب والبدء / Create and start',
+    this.showSubmit = true,
     this.busy = false,
     this.error,
     this.fieldErrors = const {},
@@ -35,6 +36,12 @@ class CompanySetupForm extends StatefulWidget {
   final Future<void> Function(CompanySetupData data) onSubmit;
 
   final String submitLabel;
+
+  /// False when the screen keeps the primary button in a fixed action bar
+  /// below the scrolling form: the form still validates and submits, the
+  /// button just lives outside it.
+  final bool showSubmit;
+
   final bool busy;
 
   /// After a reset the installation keeps its administrator. Setup then asks
@@ -43,10 +50,10 @@ class CompanySetupForm extends StatefulWidget {
   final Map<String, String> fieldErrors;
 
   @override
-  State<CompanySetupForm> createState() => _CompanySetupFormState();
+  State<CompanySetupForm> createState() => CompanySetupFormState();
 }
 
-class _CompanySetupFormState extends State<CompanySetupForm> {
+class CompanySetupFormState extends State<CompanySetupForm> {
   static const _draftKey = 'firstRunSetup.draft.v1';
 
   final _companyCode = TextEditingController();
@@ -209,6 +216,13 @@ class _CompanySetupFormState extends State<CompanySetupForm> {
             : 'اختر صورة PNG أو JPEG أو WebP صالحة، وبأبعاد لا تقل عن ٣٢ × ٣٢ بكسل / Choose a valid PNG, JPEG or WebP image at least 32 × 32 pixels';
       });
     }
+  }
+
+  /// Runs the same validation the form's own button runs. The first-run
+  /// screen calls this from its fixed action bar.
+  void submit() {
+    if (widget.busy) return;
+    _submit();
   }
 
   void _submit() {
@@ -571,18 +585,20 @@ class _CompanySetupFormState extends State<CompanySetupForm> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          onPressed: busy ? null : _submit,
-          icon: busy
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.check),
-          label: Text(widget.submitLabel),
-        ),
+        if (widget.showSubmit) ...[
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: busy ? null : _submit,
+            icon: busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.check),
+            label: Text(widget.submitLabel),
+          ),
+        ],
       ],
     );
   }
