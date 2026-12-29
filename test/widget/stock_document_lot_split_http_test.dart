@@ -152,7 +152,19 @@ void main() {
     });
     await tester.tap(find.text(tr('Save locations', 'حفظ المواقع')));
     await settle();
-    expect(find.textContaining('Synthetic refusal'), findsOneWidget);
+    // The server refuses the save (a synthetic refusal, not a product path),
+    // so the dialog must show the reviewed sentence for that refusal code and
+    // keep the split the person just entered. The code is the real one the
+    // draft-locations endpoint sends for an unusable lot.
+    expect(
+      find.textContaining(
+        tr(
+          'The chosen lot cannot be used for this item in the source warehouse',
+          'الدفعة المختارة لا تصلح لهذا الصنف',
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('2 × LOT-UI [A] + 1 × LOT-UI [A]'),
       findsOneWidget,
