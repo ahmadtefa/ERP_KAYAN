@@ -159,3 +159,64 @@ class _SearchPickerDialogState extends State<_SearchPickerDialog> {
     );
   }
 }
+
+/// The same search window as a form field: it looks like the text fields
+/// around it, keeps the form's validator and error text, and opens the search
+/// window when pressed.
+///
+/// A screen that already validates a dropdown does not have to give that up to
+/// gain a search box - which is why this exists rather than each screen
+/// growing its own answer.
+class SearchPickerFormField extends FormField<String> {
+  SearchPickerFormField({
+    super.key,
+    required String label,
+    required List<SearchPickerOption> options,
+    super.initialValue,
+    ValueChanged<String?>? onChanged,
+    super.validator,
+    String? errorText,
+    bool enabled = true,
+    String hint = '',
+    super.autovalidateMode,
+  }) : super(
+         builder: (state) {
+           final chosen = options
+               .where((option) => option.value == state.value)
+               .map((option) => option.label)
+               .firstOrNull;
+           return InkWell(
+             onTap: enabled
+                 ? () async {
+                     final picked = await showSearchPicker(
+                       state.context,
+                       title: label,
+                       hint: hint.isEmpty ? label : hint,
+                       options: options,
+                       selected: state.value,
+                     );
+                     if (picked == null) return;
+                     state.didChange(picked);
+                     onChanged?.call(picked);
+                   }
+                 : null,
+             borderRadius: BorderRadius.circular(6),
+             child: InputDecorator(
+               decoration: InputDecoration(
+                 labelText: label,
+                 border: const OutlineInputBorder(),
+                 isDense: true,
+                 suffixIcon: const Icon(Icons.search),
+                 enabled: enabled,
+                 errorText: errorText ?? state.errorText,
+               ),
+               child: Text(
+                 chosen ?? '',
+                 overflow: TextOverflow.ellipsis,
+                 style: Theme.of(state.context).textTheme.bodyMedium,
+               ),
+             ),
+           );
+         },
+       );
+}

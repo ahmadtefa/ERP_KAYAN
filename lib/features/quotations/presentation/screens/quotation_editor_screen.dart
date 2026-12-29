@@ -21,6 +21,7 @@ import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/page_header.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -1227,28 +1228,29 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                                     SizedBox(
                                       key: _errorFieldKeys['customerId'],
                                       width: 300,
-                                      child: DropdownButtonFormField<String>(
+                                      // A shop can have hundreds of customers,
+                                      // so this is a search window ready to
+                                      // type in, not a dropdown to scroll.
+                                      child: SearchPickerFormField(
                                         initialValue: _choice(
                                           customers,
                                           _customerId,
                                         ),
-                                        isExpanded: true,
-                                        decoration: InputDecoration(
-                                          errorText:
-                                              _serverErrors['customerId'],
-                                          labelText: l10n.customer,
-                                          border: const OutlineInputBorder(),
-                                          isDense: true,
-                                        ),
-                                        items: [
+                                        label: l10n.customer,
+                                        hint: 'ابحث بالكود أو الاسم / search by code or name',
+                                        errorText: _serverErrors['customerId'],
+                                        options: [
                                           for (final customer in customers)
-                                            DropdownMenuItem(
+                                            SearchPickerOption(
                                               value: text(customer, 'id'),
-                                              child: Text(
-                                                '${text(customer, 'code')} — '
-                                                '${text(customer, 'nameEn')}',
-                                                overflow: TextOverflow.ellipsis,
+                                              label:
+                                                  '${text(customer, 'code')} — '
+                                                  '${text(customer, 'nameEn')}',
+                                              subtitle: text(
+                                                customer,
+                                                'nameAr',
                                               ),
+                                              searchText: text(customer, 'phone'),
                                             ),
                                         ],
                                         onChanged: (value) {
