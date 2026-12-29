@@ -12,11 +12,11 @@
   "noise_budget": 10,
   "noise_global_budget": 0,
   "hidden_by_detector": {
-    "dupes": 58,
+    "dupes": 57,
     "structural": 52,
     "orphaned": 47,
     "test_coverage": 43,
-    "signature": 32,
+    "signature": 33,
     "subjective_review": 10
   },
   "hidden_total": 242,
@@ -26,17 +26,77 @@
     "reopened": 0,
     "total_current": 326,
     "suspect_detectors": [],
-    "chronic_reopeners": [],
+    "chronic_reopeners": [
+      {
+        "id": "dupes::lib/features/accounting/presentation/screens/journal_entries_screen.dart::_withMore::lib/features/inventory/presentation/screens/items_screen.dart::_withMore",
+        "detector": "dupes",
+        "file": "lib/features/accounting/presentation/screens/journal_entries_screen.dart",
+        "tier": 3,
+        "confidence": "low",
+        "summary": "Near dupe cluster (3 functions, 93% similar): _withMore (lib/features/accounting/presentation/screens/journal_entries_screen.dart:341), _withMore (lib/features/inventory/presentation/screens/items_screen.dart:1446), ...",
+        "detail": {
+          "fn_a": {
+            "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
+            "name": "_withMore",
+            "line": 341,
+            "loc": 15
+          },
+          "fn_b": {
+            "file": "/tmp/k2/lib/features/inventory/presentation/screens/items_screen.dart",
+            "name": "_withMore",
+            "line": 1446,
+            "loc": 15
+          },
+          "similarity": 0.933,
+          "kind": "near-duplicate",
+          "cluster_size": 3,
+          "cluster": [
+            {
+              "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
+              "name": "_withMore",
+              "line": 341,
+              "loc": 15
+            },
+            {
+              "file": "/tmp/k2/lib/features/inventory/presentation/screens/items_screen.dart",
+              "name": "_withMore",
+              "line": 1446,
+              "loc": 15
+            },
+            {
+              "file": "/tmp/k2/lib/features/parties/presentation/screens/parties_screen.dart",
+              "name": "_withMore",
+              "line": 775,
+              "loc": 15
+            }
+          ]
+        },
+        "status": "open",
+        "note": "Reopened (\u00d73) \u2014 reappeared in scan (was auto_resolved)",
+        "first_seen": "2026-12-20T11:44:18+00:00",
+        "last_seen": "2026-12-29T15:59:43+00:00",
+        "resolved_at": null,
+        "reopen_count": 3,
+        "work_item_kind": "mechanical_defect",
+        "issue_kind": "mechanical_defect",
+        "origin": "scan",
+        "lang": "dart",
+        "zone": "production",
+        "suppressed": false,
+        "suppressed_at": null,
+        "suppression_pattern": null
+      }
+    ],
     "skipped_other_lang": 0,
     "resolved_out_of_scope": 0,
     "ignored": 0,
     "ignore_patterns": 0,
-    "raw_issues": 349,
+    "raw_issues": 348,
     "suppressed_pct": 0.0
   },
   "stats": {
-    "total": 338,
-    "auto_resolved": 12,
+    "total": 339,
+    "auto_resolved": 13,
     "deferred": 0,
     "false_positive": 0,
     "fixed": 0,
@@ -54,7 +114,7 @@
         "wontfix": 0
       },
       "3": {
-        "auto_resolved": 11,
+        "auto_resolved": 12,
         "deferred": 0,
         "false_positive": 0,
         "fixed": 0,
@@ -78,19 +138,21 @@
     "out_of_scope": 0,
     "global": 326
   },
-  "warnings": [],
+  "warnings": [
+    "\u27f3 1 chronic reopener \u2014 run `desloppify show --chronic` to see them."
+  ],
   "dimension_scores": {
     "Code quality": {
       "score": 91.1,
       "strict": 91.1,
       "verified_strict_score": 91.1,
-      "checks": 551,
+      "checks": 552,
       "failing": 70,
       "tier": 3,
       "detectors": {
         "orphaned": {
-          "potential": 282,
-          "pass_rate": 0.8585106382978723,
+          "potential": 283,
+          "pass_rate": 0.8590106007067138,
           "failing": 57,
           "weighted_failures": 39.90000000000001
         },
@@ -112,19 +174,19 @@
       "score": 98.9,
       "strict": 98.8,
       "verified_strict_score": 98.9,
-      "checks": 564,
+      "checks": 566,
       "failing": 11,
       "tier": 4,
       "detectors": {
         "cycles": {
-          "potential": 282,
-          "pass_rate": 0.9929078014184397,
+          "potential": 283,
+          "pass_rate": 0.9929328621908127,
           "failing": 2,
           "weighted_failures": 2.0
         },
         "security": {
-          "potential": 282,
-          "pass_rate": 0.9858156028368794,
+          "potential": 283,
+          "pass_rate": 0.9858657243816255,
           "failing": 9,
           "weighted_failures": 4.0
         }
@@ -132,15 +194,15 @@
     },
     "File health": {
       "score": 85.4,
-      "strict": 85.1,
+      "strict": 85.2,
       "verified_strict_score": 85.4,
-      "checks": 282,
+      "checks": 283,
       "failing": 59,
       "tier": 3,
       "detectors": {
         "structural": {
-          "potential": 282,
-          "pass_rate": 0.8535460992907801,
+          "potential": 283,
+          "pass_rate": 0.8540636042402826,
           "failing": 59,
           "weighted_failures": 41.30000000000002
         }
@@ -150,29 +212,29 @@
       "score": 99.4,
       "strict": 99.4,
       "verified_strict_score": 99.4,
-      "checks": 3809,
-      "failing": 68,
+      "checks": 3849,
+      "failing": 67,
       "tier": 3,
       "detectors": {
         "dupes": {
-          "potential": 3809,
-          "pass_rate": 0.9940929377789446,
-          "failing": 68,
-          "weighted_failures": 22.500000000000032
+          "potential": 3849,
+          "pass_rate": 0.99423226812159,
+          "failing": 67,
+          "weighted_failures": 22.20000000000003
         }
       }
     },
     "Test health": {
-      "score": 86.7,
-      "strict": 84.8,
-      "verified_strict_score": 86.7,
-      "checks": 4126,
+      "score": 86.8,
+      "strict": 84.9,
+      "verified_strict_score": 86.8,
+      "checks": 4160,
       "failing": 53,
       "tier": 4,
       "detectors": {
         "test_coverage": {
-          "potential": 4126,
-          "pass_rate": 0.8670072067354279,
+          "potential": 4160,
+          "pass_rate": 0.8680941670649941,
           "failing": 53,
           "weighted_failures": 548.7282650096245
         }
@@ -603,14 +665,14 @@
     "overall_score": 22.8,
     "mechanical_fraction": 0.25,
     "subjective_fraction": 0.75,
-    "mechanical_avg": 91.15000000000002,
+    "mechanical_avg": 91.16666666666667,
     "subjective_avg": 0.0,
     "entries": [
       {
         "name": "Code quality",
         "pool": "mechanical",
         "score": 91.1,
-        "checks": 551.0,
+        "checks": 552.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -623,7 +685,7 @@
         "name": "Security",
         "pool": "mechanical",
         "score": 98.9,
-        "checks": 564.0,
+        "checks": 566.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -636,7 +698,7 @@
         "name": "File health",
         "pool": "mechanical",
         "score": 85.4,
-        "checks": 282.0,
+        "checks": 283.0,
         "sample_factor": 1.0,
         "configured_weight": 2.0,
         "effective_weight": 2.0,
@@ -649,7 +711,7 @@
         "name": "Duplication",
         "pool": "mechanical",
         "score": 99.4,
-        "checks": 3809.0,
+        "checks": 3849.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
@@ -661,15 +723,15 @@
       {
         "name": "Test health",
         "pool": "mechanical",
-        "score": 86.7,
-        "checks": 4126.0,
+        "score": 86.8,
+        "checks": 4160.0,
         "sample_factor": 1.0,
         "configured_weight": 1.0,
         "effective_weight": 1.0,
         "pool_share": 0.16666666666666666,
         "overall_per_point": 0.041666666666666664,
-        "overall_contribution": 3.6125,
-        "overall_drag": 0.5541666666666665
+        "overall_contribution": 3.6166666666666663,
+        "overall_drag": 0.55
       },
       {
         "name": "Abstraction fit",
@@ -948,17 +1010,17 @@
   },
   "potentials": {
     "dart": {
-      "structural": 282,
+      "structural": 283,
       "flat_dirs": 155,
       "single_use": 114,
-      "cycles": 282,
-      "orphaned": 282,
-      "signature": 42,
-      "test_coverage": 4126,
-      "security": 282,
+      "cycles": 283,
+      "orphaned": 283,
+      "signature": 43,
+      "test_coverage": 4160,
+      "security": 283,
       "subjective_review": 20,
       "boilerplate_duplication": 0,
-      "dupes": 3809,
+      "dupes": 3849,
       "stale_wontfix": 0
     }
   },
@@ -979,11 +1041,11 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-29T01:42:51+00:00"
+      "updated_at": "2026-12-29T15:59:43+00:00"
     }
   },
   "zone_distribution": {
-    "production": 282,
+    "production": 283,
     "generated": 3
   },
   "narrative": {
@@ -1019,8 +1081,8 @@
       "biggest_gap_dimensions": [
         {
           "name": "Test health",
-          "lenient": 86.7,
-          "strict": 84.8,
+          "lenient": 86.8,
+          "strict": 84.9,
           "gap": 1.9,
           "wontfix_count": 0
         }
@@ -1038,7 +1100,7 @@
         },
         {
           "name": "File health",
-          "strict": 85.1,
+          "strict": 85.2,
           "stuck_scans": 5
         },
         {
@@ -1048,7 +1110,7 @@
         },
         {
           "name": "Test health",
-          "strict": 84.8,
+          "strict": 84.9,
           "stuck_scans": 5
         },
         {
@@ -1212,8 +1274,8 @@
       {
         "type": "refactor",
         "detector": "dupes",
-        "count": 68,
-        "description": "68 dupes work items \u2014 extract shared utility or consolidate duplicates",
+        "count": 67,
+        "description": "67 dupes work items \u2014 extract shared utility or consolidate duplicates",
         "command": "desloppify show dupes --status open",
         "impact": 0.0,
         "dimension": "Duplication",
@@ -1239,8 +1301,8 @@
       {
         "type": "refactor",
         "detector": "signature",
-        "count": 42,
-        "description": "42 signature work items \u2014 consolidate inconsistent function signatures",
+        "count": 43,
+        "description": "43 signature work items \u2014 consolidate inconsistent function signatures",
         "command": "desloppify show signature --status open",
         "impact": 0.0,
         "dimension": "Unknown",
@@ -1386,7 +1448,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 108,
+      "report_scores": 156,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2

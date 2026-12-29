@@ -180,14 +180,19 @@ void main() {
 
     await _shoot(tester, key, 'invoice-line-before');
 
-    // The line's own "select an item" button opens the window in question.
-    final select = find.byTooltip('اختر صنف');
-    expect(select, findsWidgets);
-    await tester.ensureVisible(select.first);
+    // Pressing the item cell itself - the way a person chooses an item - opens
+    // the window with the search box.
+    final field = find.byKey(const ValueKey('item-choice-null'));
+    expect(field, findsOneWidget);
+    await tester.ensureVisible(field);
     await tester.pumpAndSettle();
-    await tester.tap(select.first);
+    await tester.tap(field);
     await tester.pumpAndSettle();
 
-    await _shoot(tester, key, 'item-picker-before');
+    await _shoot(tester, key, 'item-picker-after');
+    // Typing filters the list while the window is open.
+    await tester.enterText(find.byType(TextField).last, 'حديد');
+    await tester.pumpAndSettle();
+    await _shoot(tester, key, 'item-picker-after-search');
   });
 }

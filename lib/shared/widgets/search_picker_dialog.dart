@@ -176,6 +176,7 @@ class SearchPickerFormField extends FormField<String> {
     ValueChanged<String?>? onChanged,
     super.validator,
     String? errorText,
+    String? helperText,
     bool enabled = true,
     String hint = '',
     super.autovalidateMode,
@@ -204,6 +205,8 @@ class SearchPickerFormField extends FormField<String> {
              child: InputDecorator(
                decoration: InputDecoration(
                  labelText: label,
+                 helperText: helperText,
+                 helperMaxLines: 2,
                  border: const OutlineInputBorder(),
                  isDense: true,
                  suffixIcon: const Icon(Icons.search),

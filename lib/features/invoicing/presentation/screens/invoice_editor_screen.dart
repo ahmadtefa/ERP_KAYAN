@@ -25,6 +25,7 @@ import '../../../../shared/extensions/l10n_extension.dart';
 import '../../../../shared/widgets/discount_kind_label.dart';
 import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/item_choice_label.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 import '../../../../shared/widgets/table_stripes.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../inventory/data/item_image_data_source.dart';
@@ -1572,43 +1573,32 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  // The customer list is the whole file, so the field opens a
+                  // search window ready to type in rather than a long dropdown.
+                  child: SearchPickerFormField(
                     key: const ValueKey('invoice-party'),
                     initialValue: partyId,
-                    decoration: InputDecoration(
-                      errorText: errors['party'],
-                      labelText: kind.isSales ? l10n.selectCustomer : l10n.selectSupplier,
-                      helperText: kind.isSales
-                          ? (arabic
-                                ? 'العميل الذي تُسجَّل عليه الفاتورة'
-                                : 'The customer this invoice is for')
-                          : (arabic
-                                ? 'المورد الذي تُسجَّل عليه الفاتورة'
-                                : 'The supplier this invoice is from'),
-                      helperMaxLines: 1,
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
+                    label: kind.isSales ? l10n.selectCustomer : l10n.selectSupplier,
+                    hint: kind.isSales
+                        ? (arabic ? 'ابحث بكود العميل أو اسمه' : 'Search the customer by code or name')
+                        : (arabic ? 'ابحث بكود المورد أو اسمه' : 'Search the supplier by code or name'),
+                    errorText: errors['party'],
+                    options: [
                       // Preserve an existing draft selection if a source refresh
                       // deactivates/removes it. It remains visible but cannot be
                       // newly selected; the server still validates on save/post.
                       if (partyId != null && !parties.any((party) => text(party, 'id') == partyId))
-                        DropdownMenuItem(
-                          value: partyId,
-                          enabled: false,
-                          child: Text(
-                            Localizations.localeOf(context).languageCode == 'ar'
-                                ? 'الطرف المحدد غير متاح'
-                                : 'Selected party unavailable',
-                          ),
+                        SearchPickerOption(
+                          value: partyId!,
+                          label: Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'الطرف المحدد غير متاح'
+                              : 'Selected party unavailable',
                         ),
                       for (final party in parties)
-                        DropdownMenuItem(
+                        SearchPickerOption(
                           value: text(party, 'id'),
-                          child: Text(
-                            '${text(party, 'code')} — ${localizedRecordName(party, arabic: arabic)}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          label:
+                              '${text(party, 'code')} — ${localizedRecordName(party, arabic: arabic)}',
                         ),
                     ],
                     onChanged: onPartyChanged,
@@ -1713,26 +1703,21 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: SearchPickerFormField(
                     key: const ValueKey('invoice-cash-account'),
                     initialValue: cashAccountId,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: arabic ? 'الخزينة أو البنك' : 'Cash box or bank',
-                      helperText: arabic
-                          ? 'سيبه فاضي والبرنامج هيستخدم الخزينة الافتراضية من الإعدادات'
-                          : 'Leave it empty to use the default cash account from the settings',
-                      helperMaxLines: 2,
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
+                    enabled: isCash,
+                    label: arabic ? 'الخزينة أو البنك' : 'Cash box or bank',
+                    hint: arabic ? 'ابحث بالكود أو الاسم' : 'Search by code or name',
+                    helperText: arabic
+                        ? 'سيبه فاضي والبرنامج هيستخدم الخزينة الافتراضية من الإعدادات'
+                        : 'Leave it empty to use the default cash account from the settings',
+                    options: [
                       for (final box in cashAccounts)
-                        DropdownMenuItem(
+                        SearchPickerOption(
                           value: text(box, 'id'),
-                          child: Text(
-                            '${text(box, 'code')} — ${localizedRecordName(box, arabic: arabic)}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          label:
+                              '${text(box, 'code')} — ${localizedRecordName(box, arabic: arabic)}',
                         ),
                     ],
                     onChanged: isCash ? onCashAccountChanged : null,
