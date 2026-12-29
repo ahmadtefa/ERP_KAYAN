@@ -172,7 +172,9 @@ const vmReady =
    // The accounts dependency is not optional: posting an issue asks it to resolve
     // the account map, and an empty stub fails at that call rather than in the
     // behaviour under test.
-    const batches=new BatchesService(pglitePrisma(db) as never,{} as never,{} as never,new AccountMapService() as never,{} as never,{record:async()=>{},recordRequired:async()=>{}} as never,new StockLedgerService());
+    // The journal needs the account map and the document numbers: an empty stub
+    // fails at the first of those calls rather than in the behaviour under test.
+    const batches=new BatchesService(pglitePrisma(db) as never,{} as never,{} as never,new AccountMapService() as never,new DocumentNumberService() as never,{record:async()=>{},recordRequired:async()=>{}} as never,new StockLedgerService());
    await batches.issue(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchId:lot.id,storageLocationId:shelfB,quantity:1});
    expect((await db.query(`SELECT "remainingQuantity"::text q FROM item_batches WHERE id=$1`,[lot.id])).rows).toEqual([{q:'4.0000'}]);
    expect((await db.query(`SELECT "storageLocationId" loc,quantity::text q FROM stock_movements WHERE "referenceType"='PURCHASE_INVOICE'`)).rows).toEqual([{loc:shelfB,q:'5.0000'}]);
