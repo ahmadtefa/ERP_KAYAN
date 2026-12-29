@@ -14,6 +14,7 @@ import '../../common/presentation/providers/resource_providers.dart';
 import '../../common/presentation/screens/module_scaffold.dart';
 import '../../invoicing/presentation/providers/invoice_providers.dart';
 import '../../../shared/barcode/barcode_scan.dart' show lineUnitsOf;
+import '../../../shared/widgets/search_picker_dialog.dart';
 import 'order_retry_store.dart';
 import '../../../core/text/western_digits.dart';
 
@@ -321,12 +322,21 @@ class _OrderCreateScreenState extends ConsumerState<OrderCreateScreen> {
     final units = lineUnitsOf(item);
     final at = 'lines.${_lines.indexOf(line)}';
     return Card(key: ObjectKey(line), child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
-      DropdownButtonFormField<String>(
+      // An order picks from the whole catalogue, so the item is chosen in a
+      // search window ready to type in, not from a dropdown to scroll.
+      SearchPickerFormField(
         key: ValueKey('item-${line.itemId}-${items.isNotEmpty}'),
-        initialValue: items.any((row) => text(row, 'id') == line.itemId) ? line.itemId : null, isExpanded: true,
-        decoration: InputDecoration(labelText: tr('الصنف', 'Item')),
-        items: [for (final row in items) DropdownMenuItem(value: text(row, 'id'),
-          child: Text('${text(row, 'code')} — ${text(row, _ar ? 'nameAr' : 'nameEn')}', overflow: TextOverflow.ellipsis))],
+        initialValue: items.any((row) => text(row, 'id') == line.itemId) ? line.itemId : null,
+        label: tr('الصنف', 'Item'),
+        hint: tr('ابحث بالكود أو الاسم أو الباركود', 'Search by code, name or barcode'),
+        options: [
+          for (final row in items)
+            SearchPickerOption(
+              value: text(row, 'id'),
+              label: '${text(row, 'code')} — ${text(row, _ar ? 'nameAr' : 'nameEn')}',
+              searchText: text(row, 'barcode'),
+            ),
+        ],
         onChanged: (value) { setState(() { line.itemId = value; line.unitName = null; }); _edited('$at.itemId'); },
         validator: (value) => value == null ? tr('مطلوب', 'Required') : _srv('$at.itemId')),
       if (item != null) DropdownButtonFormField<String>(
