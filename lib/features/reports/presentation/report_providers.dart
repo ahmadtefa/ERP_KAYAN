@@ -19,6 +19,34 @@ final reportBranchProvider = NotifierProvider<ReportBranchController, String?>(
   ReportBranchController.new,
 );
 
+/// The customer a report dive is narrowed to: pressing a customer on the
+/// customer-profit report opens that customer's invoices on the sales report.
+/// Held apart from the report itself so the sales tab can be opened directly
+/// with nothing chosen.
+class ReportCustomerFilter {
+  const ReportCustomerFilter({this.id, this.name});
+  final String? id;
+  final String? name;
+}
+
+class ReportCustomerController extends Notifier<ReportCustomerFilter> {
+  @override
+  ReportCustomerFilter build() {
+    // A different person signing in starts again with no customer chosen.
+    ref.watch(currentUserProvider.select((u) => u?.id));
+    return const ReportCustomerFilter();
+  }
+
+  void choose(String id, String name) =>
+      state = ReportCustomerFilter(id: id, name: name);
+  void clear() => state = const ReportCustomerFilter();
+}
+
+final reportCustomerProvider =
+    NotifierProvider<ReportCustomerController, ReportCustomerFilter>(
+      ReportCustomerController.new,
+    );
+
 /// Cached by endpoint and filters. Financial mutations invalidate the whole
 /// family, including previously visited reports that are not currently visible.
 final reportProvider = FutureProvider.family<Json, String>((ref, path) async {

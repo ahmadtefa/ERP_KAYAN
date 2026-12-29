@@ -129,6 +129,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     'cost-centers', 'budgets', 'reconciliation-center', 'vat-return',
     'stagnant-stock', 'receivables-aging', 'item-profit',
     'reorder-suggestions', 'daily-summary', 'stock-valuation',
+    'customer-profit',
   ];
 
   @override
@@ -239,6 +240,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                     _t(context, 'اقتراحات إعادة الطلب', 'Reorder suggestions'),
                 'daily-summary': _t(context, 'ملخص اليوم', 'Daily summary'),
                 'stock-valuation': _t(context, 'تقييم المخزون', 'Stock valuation'),
+                'customer-profit':
+                    _t(context, 'ربحية العملاء', 'Customer profit'),
               },
               slugs: _tabSlugs,
               visible: _visibleTabs,
@@ -361,6 +364,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               26 => const _ReorderTab(),
               27 => const _DailySummaryTab(),
               28 => const _StockValuationTab(),
+              29 => _CustomerProfitTab(onOpenTab: _openOriginalTab),
               _ => _ReconciliationCenterTab(
                 onOpenTab: _openOriginalTab,
               ),
@@ -401,6 +405,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     26 => 'reorder-suggestions',
     27 => 'daily-summary',
     28 => 'stock-valuation',
+    29 => 'customer-profit',
     _ => 'reconciliation-center',
   };
 
@@ -1520,6 +1525,7 @@ class _RowsTab extends ConsumerWidget {
     this.summary = const {},
     this.filters = const [],
     this.note,
+    this.onTap,
   });
 
   final String path;
@@ -1529,6 +1535,9 @@ class _RowsTab extends ConsumerWidget {
   /// A sentence the report owes the reader under the table - what a total
   /// leaves out, for instance - or null when there is nothing to say.
   final String? Function(Json data)? note;
+
+  /// Pressing a row. Only the reports whose rows lead somewhere set it.
+  final void Function(Json row)? onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1561,6 +1570,7 @@ class _RowsTab extends ConsumerWidget {
                         entry.value,
                         (entry.key == 'count' ||
                                 entry.key == 'documents' ||
+                                entry.key == 'customers' ||
                                 entry.key == 'negativeRows')
                             ? '${totals[entry.key] ?? ''}'
                             : formatAmount(asString(totals[entry.key])),
@@ -1568,7 +1578,11 @@ class _RowsTab extends ConsumerWidget {
                 ],
               ),
             Expanded(
-              child: RecordsTable(rows: rows, columns: columns),
+              child: RecordsTable(
+                rows: rows,
+                columns: columns,
+                onTap: onTap,
+              ),
             ),
             if (note != null && (note!(data) ?? '').isNotEmpty)
               Padding(
@@ -2406,10 +2420,14 @@ class _SalesReportTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final period = ref.watch(periodProvider);
     final status = ref.watch(salesStatusProvider);
+    final customer = ref.watch(reportCustomerProvider);
     final filter = status == 'ALL' ? '' : '&status=$status';
+    final narrowed = customer.id == null
+        ? ''
+        : '&customerId=${Uri.encodeQueryComponent(customer.id!)}';
     return _RowsTab(
       path:
-          '/reports/sales?from=${period.from}&to=${period.to}$filter',
+          '/reports/sales?from=${period.from}&to=${period.to}$filter$narrowed',
       summary: {
         'total': _t(context, 'الإجمالي', 'Total'),
         'paid': _t(context, 'المسدَّد', 'Paid'),
@@ -2418,6 +2436,18 @@ class _SalesReportTab extends ConsumerWidget {
         'documents': _t(context, 'الفواتير', 'Invoices'),
       },
       filters: [
+        // The dive from the customer-profit report lands here, so the customer
+        // the list is narrowed to is named and can be dropped in one press.
+        if (customer.id != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: InputChip(
+              label: Text(
+                '${_t(context, 'العميل', 'Customer')}: ${customer.name ?? ''}',
+              ),
+              onDeleted: () => ref.read(reportCustomerProvider.notifier).clear(),
+            ),
+          ),
         _FilterChoice(
           provider: salesStatusProvider,
           label: _t(context, 'الحالة', 'Status'),
@@ -3681,6 +3711,142 @@ class _AgingInvoices extends ConsumerWidget {
 /// it by what sold. Either way the items whose cost the books never recorded
 /// sit at the bottom, out of the totals, and the line under the table says how
 /// much revenue the totals are leaving out.
+/// What each customer earned the company in the period: net revenue after
+/// returns and discounts, less what the goods sold to them actually cost when
+/// the stock moved. Ordered by margin, largest first, because the question
+/// this report answers is who earns the most, not who buys the most.
+///
+/// A customer whose goods never moved has no cost behind them, so they are
+/// kept out of every total and named under the table instead of being counted
+/// at a margin of the full price. Pressing a customer opens their invoices on
+/// the sales report, narrowed to them.
+class _CustomerProfitTab extends ConsumerWidget {
+  const _CustomerProfitTab({required this.onOpenTab});
+
+  final void Function(int index) onOpenTab;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final period = ref.watch(periodProvider);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final path =
+        '/reports/customer-profit?from=${period.from}&to=${period.to}';
+    // The same cached answer decides whether the margin belongs on the strip:
+    // a reader without cost access is sent rows with the cost redacted, and a
+    // margin chip reading zero would be a lie.
+    final loaded = ref.watch(reportProvider(path)).asData?.value;
+    final showCost = loaded == null || loaded['canSeeCost'] != false;
+    return _RowsTab(
+      path: path,
+      summary: {
+        'revenue': _t(context, 'الإيراد قبل الضريبة', 'Revenue before tax'),
+        if (showCost) 'cost': _t(context, 'التكلفة', 'Cost'),
+        if (showCost) 'margin': _t(context, 'الهامش', 'Margin'),
+        if (showCost)
+          'marginPercent': _t(context, 'نسبة الهامش', 'Margin %'),
+        'customers': _t(context, 'عدد العملاء', 'Customers'),
+      },
+      onTap: (row) {
+        final id = text(row, 'customerId');
+        if (id.isEmpty) return;
+        ref
+            .read(reportCustomerProvider.notifier)
+            .choose(id, arabic ? text(row, 'nameAr') : text(row, 'nameEn'));
+        onOpenTab(9);
+      },
+      columns: [
+        ColumnSpec(
+          _t(context, 'كود العميل', 'Customer code'),
+          value: (r) => text(r, 'code'),
+          emphasise: true,
+        ),
+        ColumnSpec(
+          _t(context, 'اسم العميل', 'Customer'),
+          value: (r) => arabic ? text(r, 'nameAr') : text(r, 'nameEn'),
+        ),
+        ColumnSpec(
+          _t(context, 'الفواتير', 'Invoices'),
+          numeric: true,
+          value: (r) => r['documents']?.toString() ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'الكمية', 'Quantity'),
+          numeric: true,
+          value: (r) => asString(r['quantity']) ?? '',
+        ),
+        ColumnSpec(
+          _t(context, 'الإيراد قبل الضريبة', 'Revenue before tax'),
+          numeric: true,
+          value: (r) => formatAmount(asString(r['revenue'])),
+        ),
+        ColumnSpec(
+          _t(context, 'التكلفة', 'Cost'),
+          numeric: true,
+          value: (r) =>
+              r['cost'] == null ? '—' : formatAmount(asString(r['cost'])),
+        ),
+        ColumnSpec(
+          _t(context, 'الهامش', 'Margin'),
+          numeric: true,
+          value: (r) =>
+              r['margin'] == null ? '—' : formatAmount(asString(r['margin'])),
+        ),
+        ColumnSpec(
+          _t(context, 'نسبة الهامش', 'Margin %'),
+          numeric: true,
+          value: (r) => r['marginPercent'] == null
+              ? _t(context, 'مش محسوبة', 'Not computed')
+              : '${formatAmount(asString(r['marginPercent']))}%',
+        ),
+        ColumnSpec(
+          _t(context, 'تنبيه', 'Alert'),
+          value: (r) => _alertLabel(context, r),
+        ),
+      ],
+      note: (data) {
+        final parts = <String>[];
+        final excluded = data['excluded'] is Map
+            ? Map<String, dynamic>.from(data['excluded'] as Map)
+            : const <String, dynamic>{};
+        final count = asString(excluded['customers']) ?? '0';
+        if (count != '0') {
+          final revenue = formatAmount(asString(excluded['revenue']));
+          final quantity = asString(excluded['quantity']) ?? '';
+          parts.add(
+            arabic
+                ? 'عملاء برّه الإجماليات: $count، وإيرادهم $revenue، ومجموع كمياتهم '
+                    '$quantity. البضاعة اللي اتقالعت لهم ما اتحركتش من المخزن في الفترة، '
+                    'فمفيش تكلفة مسجلة ورا السطور دي.'
+                : 'Customers left out of the totals: $count, their revenue $revenue, '
+                    'their quantity $quantity. The goods sold to them never moved '
+                    'out of stock in the period, so no cost is recorded behind '
+                    'those lines.',
+          );
+        }
+        if (!showCost) {
+          parts.add(
+            _t(
+              context,
+              'الهامش والتكلفة مش معروضين لأن صلاحية رؤية التكلفة مش معاك.',
+              'Cost and margin are hidden because you cannot see cost.',
+            ),
+          );
+        }
+        return parts.isEmpty ? null : parts.join(' ');
+      },
+    );
+  }
+
+  String _alertLabel(BuildContext context, Json row) {
+    return switch (asString(row['alert'])) {
+      'BELOW_COST' => _t(context, 'الهامش سالب', 'Margin is negative'),
+      'ZERO_REVENUE' => _t(context, 'إيراد صفر', 'No revenue'),
+      'COST_UNKNOWN' => _t(context, 'تكلفة مش مسجلة', 'Cost not recorded'),
+      _ => '',
+    };
+  }
+}
+
 class _ItemProfitTab extends ConsumerWidget {
   const _ItemProfitTab();
 
