@@ -172,9 +172,18 @@ const vmReady =
    // The accounts dependency is not optional: posting an issue asks it to resolve
     // the account map, and an empty stub fails at that call rather than in the
     // behaviour under test.
-    // The journal needs the account map and the document numbers: an empty stub
-    // fails at the first of those calls rather than in the behaviour under test.
-    const batches=new BatchesService(pglitePrisma(db) as never,{} as never,{} as never,new AccountMapService() as never,new DocumentNumberService() as never,{record:async()=>{},recordRequired:async()=>{}} as never,new StockLedgerService());
+    // Posting an issue asks for the account map, the document numbers and the
+    // posting service; an empty stub fails at whichever of them it reaches first,
+    // which says nothing about the behaviour under test. Same construction as
+    // serviceWith above, which the invoice path already relies on.
+    const issuePrisma = pglitePrisma(db) as never;
+    const issueAudit = new AuditService(issuePrisma);
+    const issuePosting = new PostingService(
+      new DocumentNumberService(),
+      new FiscalPeriodsService(issuePrisma, issueAudit as never),
+      new CostCentersService(issuePrisma, issueAudit as never),
+    );
+    const batches=new BatchesService(issuePrisma,{} as never,issuePosting as never,new AccountMapService() as never,new DocumentNumberService() as never,issueAudit as never,new StockLedgerService());
    await batches.issue(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchId:lot.id,storageLocationId:shelfB,quantity:1});
    expect((await db.query(`SELECT "remainingQuantity"::text q FROM item_batches WHERE id=$1`,[lot.id])).rows).toEqual([{q:'4.0000'}]);
    expect((await db.query(`SELECT "storageLocationId" loc,quantity::text q FROM stock_movements WHERE "referenceType"='PURCHASE_INVOICE'`)).rows).toEqual([{loc:shelfB,q:'5.0000'}]);
