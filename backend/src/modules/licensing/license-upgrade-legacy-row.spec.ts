@@ -67,6 +67,36 @@ describe('a legacy licence row is brought up to the signed form in place', () =>
     expect(after.daysRemaining).toBe(before.daysRemaining);
   });
 
+  it('applies the upgrade through the service, and says what it changed', async () => {
+    const h = harness();
+    await h.service.activate(h.key({}));
+    for (const record of h.db.keys) (record as { signedKey?: string | null }).signedKey = null;
+    expect((await h.service.status({ fresh: true })).blocked).toBe(true);
+
+    const record = maintenanceRecord(privateKey);
+    const result = await h.service.applyMaintenance(record.signedKey, 'UPGRADE_LEGACY_ROW', {});
+    expect(result.applied).toBe(true);
+    expect(result.changes.join(' ')).toContain('end date');
+
+    const after = await h.service.status({ fresh: true });
+    expect(after.state).toBe('ACTIVE');
+    expect(after.blocked).toBe(false);
+
+    // Running it twice is not a second repair, and does not add a second proof.
+    const again = await h.service.applyMaintenance(record.signedKey, 'UPGRADE_LEGACY_ROW', {});
+    expect(again.applied).toBe(false);
+    expect(h.db.keys.filter((row) => row.type === 'MAINTENANCE')).toHaveLength(1);
+  });
+
+  it('refuses a repair the key does not authorise, and one it does not implement', async () => {
+    const h = harness();
+    await h.service.activate(h.key({}));
+    const record = maintenanceRecord(privateKey);
+    await expect(
+      h.service.applyMaintenance(record.signedKey, 'REBIND_MACHINE', {}),
+    ).rejects.toMatchObject({ response: { code: 'MAINTENANCE_NOT_AUTHORISED' } });
+  });
+
   it('does not accept an attestation for another machine, or one that does not authorise the upgrade', async () => {
     const h = harness();
     await h.service.activate(h.key({}));

@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
   OnModuleInit,
   Optional,
   ServiceUnavailableException,
@@ -39,6 +40,12 @@ import {
 } from './license-store';
 import { PublicLicenseKeyring } from './license-keyring';
 import { verifyRecordedLicenseProof, verifyRecordedMaintenanceProof } from './license-proof';
+import {
+  MaintenanceAction,
+  MaintenancePayload,
+  authorises,
+  verifyMaintenanceKey,
+} from './license-maintenance';
 import { LICENSE_V2_BUILD } from './license-v2-gate';
 
 /**
@@ -930,6 +937,137 @@ export class LicensingService implements OnModuleInit {
       configured: this.installedDirectory ? this.installedKeyAvailable : Boolean(this.publicKeyPrint),
       ...(this.installedStateError ? { stateError: this.installedStateError } : {}),
     };
+  }
+
+  /// Repairs an installation with a key the issuer signed, and nothing else.
+  ///
+  /// The key is the permission: it names one machine, it carries a window, and
+  /// it lists the repairs it authorises. What a repair may change is fixed
+  /// here rather than described by the key, so a key can never ask for
+  /// something the product does not already know how to do.
+  ///
+  /// Every repair reports what it changed, in the operator's words, so the
+  /// person at the machine can read it back and the supplier can see it.
+  async applyMaintenance(
+    key: string,
+    action: MaintenanceAction,
+    actor: LicenseActor,
+  ): Promise<{ action: MaintenanceAction; applied: boolean; changes: string[] }> {
+    await this.ensureReady();
+    const proofKeys = [this.publicKeyPem, this.nextPublicKeyPem]
+      .filter((pem): pem is string => !!pem && pem.trim().length > 0)
+      .map((pem) => loadPublicKey(pem));
+    let verified: MaintenancePayload | null = null;
+    let refusal: unknown = null;
+    for (const publicKey of proofKeys) {
+      try {
+        verified = verifyMaintenanceKey(key, publicKey, { machineId: this.machineId() });
+        break;
+      } catch (error) {
+        refusal = error;
+      }
+    }
+    if (!verified) {
+      const code = (refusal as { code?: string } | null)?.code ?? 'INVALID_PROOF';
+      throw new ForbiddenException({
+        code: `MAINTENANCE_${code}`,
+        detail:
+          'مفتاح الصيانة غير صالح لهذا الجهاز أو خارج مدته. / The maintenance key is not valid for this machine, or it is outside its window.',
+      });
+    }
+    if (!authorises(verified, action)) {
+      throw new ForbiddenException({
+        code: 'MAINTENANCE_NOT_AUTHORISED',
+        detail:
+          'مفتاح الصيانة ده مش بيسمح بالإصلاح المطلوب. / This maintenance key does not authorise that repair.',
+      });
+    }
+
+    switch (action) {
+      case 'UPGRADE_LEGACY_ROW':
+        return this.upgradeLegacyRow(verified, key, actor);
+      default:
+        throw new ForbiddenException({
+          code: 'MAINTENANCE_ACTION_UNSUPPORTED',
+          detail:
+            'الإصلاح ده مش متاح في النسخة دي. / This repair is not available in this version.',
+        });
+    }
+  }
+
+  /// Brings a row written before proofs existed up to the signed form, in
+  /// place. The row keeps its identity, its machine and its end date: what is
+  /// added is the issuer's attestation that proves it, and an event that says
+  /// who asked and which key did it.
+  private async upgradeLegacyRow(
+    verified: MaintenancePayload,
+    keyText: string,
+    actor: LicenseActor,
+  ): Promise<{ action: MaintenanceAction; applied: boolean; changes: string[] }> {
+    const attestation = verified.licence;
+    if (!attestation) {
+      throw new ForbiddenException({
+        code: 'MAINTENANCE_KEY_INCOMPLETE',
+        detail:
+          'مفتاح الصيانة لا يحمل بيانات الترخيص. / The maintenance key carries no licence facts.',
+      });
+    }
+    const row = await this.prisma.licenseInstallation.findFirst({
+      where: { licenseId: attestation.licenseId },
+    });
+    if (!row) {
+      throw new NotFoundException({
+        code: 'LICENSE_NOT_INSTALLED',
+        detail:
+          'مفيش ترخيص بالرقم ده على الجهاز. / No licence with that id is installed on this computer.',
+      });
+    }
+    if (row.machineId !== this.machineId()) {
+      throw new ForbiddenException({
+        code: 'MAINTENANCE_WRONG_MACHINE',
+        detail:
+          'الترخيص مربوط بجهاز تاني. / The licence is bound to another machine.',
+      });
+    }
+    const changes: string[] = [];
+    // The unique keyId is what makes a second run a no-op rather than a second
+    // proof; reading it first turns the refusal into a plain answer.
+    const already = await this.prisma.licenseKeyRecord.findUnique({
+      where: { keyId: verified.keyId },
+    });
+    if (already) {
+      changes.push(
+        'هذا الإصلاح مطبَّق بالفعل على هذا الجهاز. / This repair is already applied on this computer.',
+      );
+      return { action: 'UPGRADE_LEGACY_ROW', applied: false, changes };
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.licenseKeyRecord.create({
+        data: {
+          keyId: verified.keyId,
+          licenseId: attestation.licenseId,
+          type: 'MAINTENANCE',
+          payloadJson: JSON.stringify(verified),
+          signedKey: keyText.replace(/\s+/g, '').trim(),
+          machineId: verified.machineId,
+          appliedBy: actor.userId ?? null,
+          ipAddress: actor.ipAddress ?? null,
+          note: verified.note ?? null,
+        },
+      });
+      await tx.licenseEvent.create({
+        data: {
+          licenseId: attestation.licenseId,
+          type: 'MAINTENANCE_UPGRADE',
+          detail: 'licence row brought up to the signed form in place; identity, machine and end date unchanged',
+        },
+      });
+    });
+    changes.push(
+      'تم إثبات الترخيص الموجود في مكانه. لم يتغيّر رقم الترخيص ولا الجهاز ولا تاريخ الانتهاء. / The existing licence is proven in place; its id, machine and end date are unchanged.',
+    );
+    this.lastStatus.clear();
+    return { action: 'UPGRADE_LEGACY_ROW', applied: true, changes };
   }
 
   async isBlocked(): Promise<boolean> {

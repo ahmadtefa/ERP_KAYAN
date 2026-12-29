@@ -11,6 +11,7 @@ import { Request } from 'express';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { LicenseKeyDto } from './dto/license-key.dto';
+import { MaintenanceKeyDto } from './dto/maintenance-key.dto';
 import { LicensingService } from './licensing.service';
 
 /**
@@ -99,6 +100,24 @@ export class LicensingController {
   ) {
     this.superAdmin(user);
     return this.licensing.transfer(dto.key, this.actor(user, request));
+  }
+
+  /**
+   * Repairs this installation with a key the issuer signed: the way a licence
+   * row written before proofs existed is brought up to the signed form without
+   * the shop pasting a key it may no longer have. The key is the permission and
+   * the repair is a closed list, so this cannot be used to change anything the
+   * product does not already know how to repair.
+   */
+  @Post('maintain')
+  @RequirePermissions('admin.license.manage')
+  async maintain(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: MaintenanceKeyDto,
+    @Req() request: Request,
+  ) {
+    this.superAdmin(user);
+    return this.licensing.applyMaintenance(dto.key, dto.action, this.actor(user, request));
   }
 
   /**
