@@ -410,6 +410,11 @@ function newLicenceId() {
   return `lic_${randomBytes(8).toString('hex')}`;
 }
 
+/// The maintenance key family. A separate prefix means the product reads one
+/// family or the other, never both.
+const MAINTENANCE_PREFIX = 'KYNM1';
+const MAINTENANCE_ACTIONS = ['REPROVE', 'REAPPLY_ACTIVATION', 'REBIND_MACHINE'];
+
 function newKeyId() {
   return `key_${randomBytes(8).toString('hex')}`;
 }
@@ -1164,6 +1169,58 @@ function requireMachine(value) {
   return machineId;
 }
 
+/// A maintenance key: permission to repair one machine, for a few days, for the
+/// repairs it names. Signed with the same operator key as an activation key,
+/// but written with its own prefix so the product can never read one as the
+/// other. Nothing here touches a licence: the key is the permission, and the
+/// product decides what the permitted repair does.
+function commandMaintenance(args) {
+  const machine = String(args.machine ?? '').trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/.test(machine)) {
+    refuse('maintenance needs --machine with the machine id shown on the licence screen.');
+  }
+  const days = Number(args.days ?? 7);
+  if (!Number.isFinite(days) || days <= 0 || days > 30) {
+    refuse('--days must be between 1 and 30: a maintenance key is a short, deliberate permission.');
+  }
+  const actions = String(args.actions ?? 'REPROVE')
+    .split(',')
+    .map((action) => action.trim().toUpperCase())
+    .filter(Boolean);
+  if (actions.length === 0) refuse('maintenance needs at least one action.');
+  for (const action of actions) {
+    if (!MAINTENANCE_ACTIONS.includes(action)) {
+      refuse(`Unknown maintenance action "${action}". Choose from ${MAINTENANCE_ACTIONS.join(', ')}.`);
+    }
+  }
+  const { privateKey } = requireKeys();
+  const issuedAt = new Date();
+  const expiresAt = new Date(issuedAt.getTime() + days * 24 * 60 * 60 * 1000);
+  const payload = {
+    v: 1,
+    kind: 'MAINTENANCE',
+    keyId: `mnt_${randomBytes(8).toString('hex')}`,
+    machineId: machine,
+    issuedAt: issuedAt.toISOString(),
+    expiresAt: expiresAt.toISOString(),
+    actions,
+    note: args.note ? String(args.note).slice(0, 200) : null,
+  };
+  const signedText = `${MAINTENANCE_PREFIX}.${b64url(JSON.stringify(payload))}`;
+  const signature = sign(null, Buffer.from(signedText, 'utf8'), privateKey);
+  const key = `${signedText}.${signature.toString('base64url')}`;
+  console.log(`تم إصدار مفتاح صيانة. / Maintenance key issued.
+  machine : ${machine}
+  actions : ${actions.join(', ')}
+  expires : ${payload.expiresAt}
+  key id  : ${payload.keyId}
+
+Send this whole line to the customer (it is one key, do not split it):
+
+${key}
+`);
+}
+
 function commandShowRequest(args) {
   const code = args._[1] ?? args.code;
   if (!code) refuse('show-request needs the code the customer sent.');
@@ -1513,6 +1570,8 @@ function commandHelp() {
                    the key that turns one add-on on for one company; no machine, no seats
                    --licence only records which licence it belongs to (optional)
   issue ... --dry-run                 show the payload without signing it
+  maintenance --machine ID [--actions REPROVE,REBIND_MACHINE] [--days 7] [--note TEXT]
+                                      issue a short permission to repair one machine
   show-request KYNREQ1...             read the code the customer sent
   list [--licence L]                  the register of issued keys
   mark-used --key ID [--at ISO]       record that a customer applied a key
@@ -1770,6 +1829,7 @@ async function main() {
     'public-key': commandPublicKey,
     issue: commandIssue,
     'show-request': commandShowRequest,
+    maintenance: commandMaintenance,
     list: commandList,
     'mark-used': commandMarkUsed,
     revoke: commandRevoke,

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { addCalendarMonths } from './license-duration';
 import { loadPublicKey, publicKeyFingerprint, verifyKey } from './license-key';
+import { verifyMaintenanceKey } from './license-maintenance';
 import {
   MACHINE,
   OTHER_MACHINE,
@@ -84,6 +85,44 @@ const licenceIdFrom = (output: string): string => {
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'kayan-gen-'));
   run('init');
+});
+
+describe('the maintenance key the operator issues', () => {
+  const maintenanceKey = (output: string): string => {
+    const match = /KYNM1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.exec(output);
+    if (!match) throw new Error(`no maintenance key in the output:\n${output}`);
+    return match[0];
+  };
+
+  it('is signed by the operator and read by the product for the machine it names', () => {
+    const output = run('maintenance', '--machine', MACHINE, '--days', '3', '--actions', 'REPROVE');
+    const payload = verifyMaintenanceKey(maintenanceKey(output), publicKeyOf(home), {
+      machineId: MACHINE,
+    });
+    expect(payload.actions).toEqual(['REPROVE']);
+    expect(payload.machineId).toBe(MACHINE);
+    const days =
+      (new Date(payload.expiresAt).getTime() - new Date(payload.issuedAt).getTime()) / 86400000;
+    expect(Math.round(days)).toBe(3);
+  });
+
+  it('is refused by the product on any other machine', () => {
+    const output = run('maintenance', '--machine', MACHINE, '--days', '3');
+    expect(() =>
+      verifyMaintenanceKey(maintenanceKey(output), publicKeyOf(home), {
+        machineId: OTHER_MACHINE,
+      }),
+    ).toThrow(expect.objectContaining({ code: 'WRONG_MACHINE' }));
+  });
+
+  it('refuses an unknown repair and a window longer than a month', () => {
+    expect(runFails('maintenance', '--machine', MACHINE, '--actions', 'WIPE_EVERYTHING')).toMatch(
+      /Unknown maintenance action/,
+    );
+    expect(runFails('maintenance', '--machine', MACHINE, '--days', '90')).toMatch(
+      /between 1 and 30/,
+    );
+  });
 });
 
 describe('the packaged generator layout', () => {
