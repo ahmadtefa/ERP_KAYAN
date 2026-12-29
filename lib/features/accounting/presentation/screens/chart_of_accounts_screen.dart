@@ -18,6 +18,7 @@ import '../../data/datasources/chart_of_accounts_data_source.dart';
 import '../../domain/entities/account.dart';
 import '../../domain/entities/account_type.dart';
 import '../providers/chart_of_accounts_providers.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 
 /// The chart of accounts as a tree: every depth, expandable, searchable, and
 /// editable — with every rule still enforced on the server, never here.
@@ -561,31 +562,26 @@ Future<void> _editAccount(
                         : null,
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String?>(
+                  // The parent catalogue is the whole chart, so it is typed
+                  // into a search window instead of scrolled in a dropdown.
+                  SearchPickerFormField(
+                    key: ValueKey('parent-account-${selectedParent ?? 'none'}'),
                     initialValue: selectedParent,
-                    // The parent catalogue can contain long codes and names.
-                    // Constrain its selected display to the dialog width.
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: dialogL10n.parentAccount,
-                      helperText: dialogL10n.parentAccountHelper,
-                    ),
-                    items: [
-                      DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text(dialogL10n.noParent),
-                      ),
+                    label: dialogL10n.parentAccount,
+                    helperText: dialogL10n.parentAccountHelper,
+                    hint: dialogL10n.localeName == 'ar'
+                        ? 'ابحث بكود الحساب أو اسمه'
+                        : 'Search the account by code or name',
+                    options: [
+                      SearchPickerOption(value: '', label: dialogL10n.noParent),
                       for (final parent in parents)
-                        DropdownMenuItem<String?>(
+                        SearchPickerOption(
                           value: parent.id,
-                          child: Text(
-                            accountLabel(parent, dialogL10n.localeName),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          label: accountLabel(parent, dialogL10n.localeName),
                         ),
                     ],
-                    onChanged: (value) async {
+                    onChanged: (chosen) async {
+                      final value = (chosen == null || chosen.isEmpty) ? null : chosen;
                       setDialogState(() {
                         selectedParent = value;
                         if (value != null) {

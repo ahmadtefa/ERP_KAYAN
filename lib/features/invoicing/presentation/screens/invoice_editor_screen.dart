@@ -1991,33 +1991,30 @@ class _LinesTable extends StatelessWidget {
                           const SizedBox(width: 8),
                           Expanded(
                             flex: 3,
-                            child: DropdownButtonFormField<String>(
+                            // A company can keep hundreds of cost centres, so the
+                            // line's centre is typed into a search window.
+                            child: SearchPickerFormField(
                               key: ValueKey('line-cost-center-$index'),
                               initialValue: _costCenterChoice(
                                 costCenters,
                                 lines[index].costCenterId,
                               ),
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                labelText: l10n.costCenter,
-                                isDense: true,
-                                border: const OutlineInputBorder(),
-                              ),
-                              items: [
-                                DropdownMenuItem(
+                              label: l10n.costCenter,
+                              hint: language == 'ar'
+                                  ? 'ابحث بكود المركز أو اسمه'
+                                  : 'Search the centre by code or name',
+                              options: [
+                                SearchPickerOption(
                                   value: '',
-                                  child: Text(l10n.noAllocation, overflow: TextOverflow.ellipsis),
+                                  label: l10n.noAllocation,
                                 ),
                                 for (final center in costCenters)
-                                  DropdownMenuItem(
+                                  SearchPickerOption(
                                     value: text(center, 'id'),
-                                    child: Text(
-                                      flag(center, 'isActive', fallback: true)
-                                          ? costCenterLabel(center, language)
-                                          : '${costCenterLabel(center, language)} '
-                                                '(${l10n.inactive})',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                                    label:
+                                        flag(center, 'isActive', fallback: true)
+                                        ? costCenterLabel(center, language)
+                                        : '${costCenterLabel(center, language)} (${l10n.inactive})',
                                   ),
                               ],
                               onChanged: (value) {
