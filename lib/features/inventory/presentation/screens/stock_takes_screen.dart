@@ -26,6 +26,7 @@ import '../../../common/presentation/providers/resource_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../../../../core/text/search_text.dart';
 import '../../../../core/text/western_digits.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 
 /// Counting a warehouse, and the approval that turns a difference into a loss.
 ///
@@ -293,30 +294,26 @@ class _StockTakesScreenState extends ConsumerState<StockTakesScreen> {
                     ),
                   IgnorePointer(
                     ignoring: sending || blocked,
-                    child: DropdownButtonFormField<String>(
+                    child: SearchPickerFormField(
                       initialValue: warehouseId,
-                      decoration: InputDecoration(
-                        labelText: _arabic ? 'المخزن' : 'Warehouse',
-                      ),
-                      items: [
+                      enabled: !(sending || blocked),
+                      label: _arabic ? 'المخزن' : 'Warehouse',
+                      hint: _arabic ? 'ابحث بالكود أو الاسم' : 'Search by code or name',
+                      options: [
                         if (!warehouses.any(
                           (w) => text(w, 'id') == warehouseId,
                         ))
-                          DropdownMenuItem(
+                          SearchPickerOption(
                             value: warehouseId,
-                            child: Text(
-                              _arabic
-                                  ? 'المخزن المحفوظ غير متاح'
-                                  : 'Saved warehouse unavailable',
-                            ),
+                            label: _arabic
+                                ? 'المخزن المحفوظ غير متاح'
+                                : 'Saved warehouse unavailable',
                           ),
-
                         for (final warehouse in warehouses)
-                          DropdownMenuItem(
+                          SearchPickerOption(
                             value: text(warehouse, 'id'),
-                            child: Text(
-                              '${text(warehouse, 'code')} — ${_arabic ? text(warehouse, 'nameAr', fallback: text(warehouse, 'nameEn')) : text(warehouse, 'nameEn', fallback: text(warehouse, 'nameAr'))}',
-                            ),
+                            label:
+                                '${text(warehouse, 'code')} — ${_arabic ? text(warehouse, 'nameAr', fallback: text(warehouse, 'nameEn')) : text(warehouse, 'nameEn', fallback: text(warehouse, 'nameAr'))}',
                           ),
                       ],
                       onChanged: (value) => setDialogState(
@@ -1051,18 +1048,18 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: _t('الصنف والدفعة', 'Item and batch'),
-                    ),
-                    items: [
+                  // The count can hold hundreds of item and batch rows, so the
+                  // row is typed into a search window.
+                  SearchPickerFormField(
+                    label: _t('الصنف والدفعة', 'Item and batch'),
+                    hint: _t('ابحث بالكود أو رقم الدفعة', 'Search by code or lot'),
+                    enabled: !saving,
+                    options: [
                       for (final entry in choices.entries)
-                        DropdownMenuItem(
+                        SearchPickerOption(
                           value: entry.key,
-                          child: Text(
-                            '${text(entry.value, 'itemCode')} | ${text(entry.value, 'batchNumber', fallback: 'No lot')}',
-                          ),
+                          label:
+                              '${text(entry.value, 'itemCode')} | ${text(entry.value, 'batchNumber', fallback: 'No lot')}',
                         ),
                     ],
                     onChanged: saving
