@@ -124,12 +124,12 @@ void main() {
     await tester.tap(find.text('CUS-1 — Test customer').last);
     await tester.pumpAndSettle();
 
-    // The item picker carries the blank-state key, because the line has no
-    // item until this moment. The document-discount picker comes before it in
-    // the tree, so counting dropdowns is not a reliable way to find it.
+    // The item field carries the blank-state key, because the line has no item
+    // until this moment. Pressing it opens the item window, whose rows are a
+    // table: the code is its own cell, so the row is found by the code.
     await tester.tap(find.byKey(const ValueKey('item-choice-null')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ITEM-1 — Tracked item').last);
+    await tester.tap(find.text('ITEM-1').last);
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextFormField>(find.byKey(const ValueKey('line-tax-rate-0'))).controller!.text,
@@ -139,7 +139,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('line-tax-rate-0')), '7');
     await tester.tap(find.byKey(const ValueKey('item-choice-item-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ITEM-2 — Other item').last);
+    await tester.tap(find.text('ITEM-2').last);
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextFormField>(find.byKey(const ValueKey('line-tax-rate-0'))).controller!.text,
@@ -149,7 +149,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('line-tax-rate-0')), '');
     await tester.tap(find.byKey(const ValueKey('item-choice-item-2')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ITEM-1 — Tracked item').last);
+    await tester.tap(find.text('ITEM-1').last);
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextFormField>(find.byKey(const ValueKey('line-tax-rate-0'))).controller!.text,
@@ -277,7 +277,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('item-choice-null')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ITEM-1 — Tracked item').last);
+    await tester.tap(find.text('ITEM-1').last);
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextFormField>(find.byKey(const ValueKey('line-tax-rate-0'))).controller!.text,

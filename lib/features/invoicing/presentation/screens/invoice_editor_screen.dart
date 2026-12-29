@@ -1893,32 +1893,19 @@ class _LinesTable extends StatelessWidget {
     );
   }
 
-  /// The item list, opened under the field the operator touched. Its rows are
-  /// the same two-line labels the closed field draws.
+  /// The item list for the line the operator touched.
+  ///
+  /// It used to be a popup menu under the field: every item in the catalogue,
+  /// with no way to search it, so a shop with hundreds of items scrolled until
+  /// it found the one it could have typed. The search icon beside the field
+  /// opened a window that did have a search box, which meant the natural tap on
+  /// the field gave the worse answer. Both now open the same window: the search
+  /// box is ready to type in, it matches the code, the name in either language
+  /// and the barcode, and the rows keep their pictures.
   Future<void> _openItemMenu(BuildContext fieldContext, int index) async {
-    final box = fieldContext.findRenderObject() as RenderBox?;
-    final overlay = Overlay.of(fieldContext).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay);
-    final picked = await showMenu<Json>(
-      context: fieldContext,
-      position: RelativeRect.fromRect(
-        Rect.fromPoints(topLeft, bottomRight),
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        for (final item in items)
-          PopupMenuItem<Json>(
-            value: item,
-            height: 64,
-            child: ItemChoiceLabel(
-              code: text(item, 'code'),
-              name: localizedRecordName(item, arabic: language == 'ar'),
-              picture: pictures[text(item, 'id')],
-            ),
-          ),
-      ],
+    final picked = await showItemPicker(
+      fieldContext,
+      title: fieldContext.l10n.selectItem,
     );
     if (picked == null) return;
     _applyItem(index, picked);
