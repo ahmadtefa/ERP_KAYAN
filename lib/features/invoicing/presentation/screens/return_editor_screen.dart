@@ -10,6 +10,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/json/amount_format.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/extensions/l10n_extension.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
@@ -124,6 +125,23 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
       '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
+
+  /// The invoice the screen is working on, said the way the list said it, so
+  /// the field shows the same words the person chose.
+  String? get _chosenInvoice {
+    final invoice = _invoice;
+    if (invoice == null) return null;
+    return '${text(invoice, 'invoiceNumber')} · '
+        '${_dateLabel(context, text(invoice, 'invoiceDate'))}';
+  }
+
+  String _customerOf(Json invoice) {
+    final party = invoice['customer'] ?? invoice['supplier'];
+    if (party is! Map) return '';
+    final map = Map<String, dynamic>.from(party);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return arabic ? text(map, 'nameAr', fallback: text(map, 'nameEn')) : text(map, 'nameEn');
+  }
 
   Future<void> _loadInvoice(String id) async {
     setState(() {
@@ -339,25 +357,33 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              DropdownButtonFormField<String>(
-                initialValue: _invoiceId,
-                decoration: InputDecoration(labelText: l10n.originalInvoice),
-                items: [
-                  for (final invoice in eligible)
-                    DropdownMenuItem(
-                      value: text(invoice, 'id'),
-                      child: Text(
-                        '${text(invoice, 'invoiceNumber')} · '
-                        '${_dateLabel(context, text(invoice, 'invoiceDate'))}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: !canCreate || _saving
-                    ? null
-                    : (value) {
-                        if (value != null) _loadInvoice(value);
-                      },
+              // The eligible invoices are every invoice of the period, so this
+              // is a long list, not a handful: it opens a search window that is
+              // ready to type in rather than a dropdown to scroll.
+              _InvoiceChoiceField(
+                label: l10n.originalInvoice,
+                chosen: _chosenInvoice,
+                enabled: canCreate && !_saving,
+                onChoose: () async {
+                  final picked = await showSearchPicker(
+                    context,
+                    title: l10n.originalInvoice,
+                    hint: 'ابحث برقم الفاتورة أو العميل / search by invoice number or party',
+                    selected: _invoiceId,
+                    options: [
+                      for (final invoice in eligible)
+                        SearchPickerOption(
+                          value: text(invoice, 'id'),
+                          label: text(invoice, 'invoiceNumber'),
+                          subtitle:
+                              '${_dateLabel(context, text(invoice, 'invoiceDate'))}'
+                              '${_customerOf(invoice).isEmpty ? '' : ' · ${_customerOf(invoice)}'}',
+                          searchText: text(invoice, 'invoiceNumber'),
+                        ),
+                    ],
+                  );
+                  if (picked != null) _loadInvoice(picked);
+                },
               ),
               if (_invoice != null) ...[
                 const SizedBox(height: 14),
@@ -528,6 +554,50 @@ class _ReturnEditorScreenState extends ConsumerState<ReturnEditorScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// A labelled field that shows the invoice chosen so far and opens the search
+/// window when pressed. It replaces a dropdown that could only be scrolled.
+class _InvoiceChoiceField extends StatelessWidget {
+  const _InvoiceChoiceField({
+    required this.label,
+    required this.chosen,
+    required this.enabled,
+    required this.onChoose,
+  });
+
+  final String label;
+  final String? chosen;
+  final bool enabled;
+  final VoidCallback onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: enabled ? onChoose : null,
+      borderRadius: BorderRadius.circular(6),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          isDense: true,
+          suffixIcon: const Icon(Icons.search),
+          enabled: enabled,
+        ),
+        child: Text(
+          chosen ?? '',
+          overflow: TextOverflow.ellipsis,
+          style: chosen == null
+              ? theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                )
+              : theme.textTheme.bodyMedium,
         ),
       ),
     );
