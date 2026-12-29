@@ -48,8 +48,6 @@ $arguments = @(
   '/optimize+',
   ('/out:' + $outputFull),
   '/r:System.dll',
-  '',
-  '',
   $source
 )
 if ($IconPath -and (Test-Path -LiteralPath $IconPath)) {
