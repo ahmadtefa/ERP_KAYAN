@@ -173,6 +173,18 @@ test('the extracted-payload verifier still requires the full runtime', async () 
   assert.ok(verifier.includes('migration\\.sql'), 'the verifier must require a migration.sql file');
 });
 
+test('the payload verifier refuses to let the licence generator ship', async () => {
+  const verifier = await read('scripts/verify-extracted-windows-installer.mjs');
+  assert.ok(
+    verifier.includes('tools\\/license-generator'),
+    'the verifier must refuse the issuer key generator inside a package',
+  );
+  assert.ok(
+    verifier.includes('kayan-license'),
+    'the verifier must refuse the generator script by name',
+  );
+});
+
 test('Setup declares Windows 10/11 as the supported floor', async () => {
   const iss = await read('distribution/windows/installer.iss');
   assert.match(iss, /^MinVersion=10\.0$/m, 'Setup must refuse Windows versions below 10');

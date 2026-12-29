@@ -62,6 +62,15 @@ const FORBIDDEN_NODE_PACKAGE_PATHS = [
   /(^|\/)backend\/node\/node_modules\/(?:npm|corepack)(?:\/|$)/i,
   /(^|\/)backend\/node\/(?:npm|npx|corepack)(?:\.cmd)?$/i,
 ];
+// The key generator signs licences with the operator's private key. It belongs
+// on the operator's machine and never inside a package that reaches a shop: a
+// delivered build that carried it would hand every customer the ability to
+// mint their own licences.
+const FORBIDDEN_ISSUER_PATHS = [
+  /(^|\/)tools\/license-generator(?:\/|$)/i,
+  /(^|\/)kayan-license\.mjs$/i,
+];
+
 const REQUIRED_NATIVE_BINDINGS = [
   { description: 'Argon2 Windows native binding', pattern: /(^|\/)backend\/node_modules\/argon2\/.*\.node$/i },
   { description: 'Sharp Windows x64 native binding', pattern: /(^|\/)backend\/node_modules\/@img\/sharp-win32-x64\/.*\.node$/i },
@@ -165,6 +174,9 @@ export async function verifyExtractedPayload({ artifactPath, root, expectedSourc
   for (const path of relativePaths) {
     if (FORBIDDEN_NODE_PACKAGE_PATHS.some((pattern) => pattern.test(path))) {
       throw new Error(`Build-only npm/Corepack files must not be bundled into the runtime: ${path}.`);
+    }
+    if (FORBIDDEN_ISSUER_PATHS.some((pattern) => pattern.test(path))) {
+      throw new Error(`The licence issuer's key generator must never ship in a delivered package: ${path}.`);
     }
   }
 
