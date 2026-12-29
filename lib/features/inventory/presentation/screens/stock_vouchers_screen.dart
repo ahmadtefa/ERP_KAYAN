@@ -8,6 +8,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/json/json_utils.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../dashboard/presentation/providers/dashboard_providers.dart';
@@ -1903,7 +1904,10 @@ class _StockVoucherCreateScreenState
                                               snapshot.data![0],
                                             ),
                                       ),
-                                      DropdownButtonFormField<String>(
+                                      // The catalogue is long, so the item is
+                                      // chosen in a search window ready to type
+                                      // in rather than scrolled in a dropdown.
+                                      SearchPickerFormField(
                                         initialValue:
                                             items.any(
                                               (x) =>
@@ -1911,20 +1915,19 @@ class _StockVoucherCreateScreenState
                                             )
                                             ? line.itemId
                                             : null,
-                                        decoration: InputDecoration(
-                                          labelText: _label(
-                                            context,
-                                            'الصنف',
-                                            'Item',
-                                          ),
+                                        label: _label(context, 'الصنف', 'Item'),
+                                        hint: _label(
+                                          context,
+                                          'ابحث بالكود أو الاسم أو الباركود',
+                                          'Search by code, name or barcode',
                                         ),
-                                        items: [
+                                        options: [
                                           for (final row in items)
-                                            DropdownMenuItem(
+                                            SearchPickerOption(
                                               value: text(row, 'id'),
-                                              child: Text(
-                                                '${text(row, 'code')} • ${_localizedName(context, row)}',
-                                              ),
+                                              label:
+                                                  '${text(row, 'code')} • ${_localizedName(context, row)}',
+                                              searchText: text(row, 'barcode'),
                                             ),
                                         ],
                                         onChanged: (v) {
