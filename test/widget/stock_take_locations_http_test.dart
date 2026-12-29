@@ -138,6 +138,19 @@ void main() {
         of: find.text(label),
         matching: find.byType(Card),
       );
+      if (card.evaluate().isEmpty) {
+        // The rows are a ListView.builder, so a row past the built area does
+        // not exist in the tree at all and ensureVisible cannot reach it. The
+        // order of the lines comes from the server, so which row falls outside
+        // changes between runs; scroll the row list until the row is built.
+        final rowList = find
+            .ancestor(
+              of: find.text('Counted qty').first,
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(card, 200, scrollable: rowList);
+      }
       await waitFor(card, 'the count row for "$label"');
       final field = find.descendant(
         of: card,
