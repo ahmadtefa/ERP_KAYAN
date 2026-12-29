@@ -2477,8 +2477,19 @@ class _SalesReportTab extends ConsumerWidget {
         ),
         ColumnSpec(
           _t(context, 'العميل', 'Customer'),
+          // The report is read in the language of the screen; a customer named
+          // in Arabic on every other list is not renamed here.
           value: (r) => r['customer'] is Map
-              ? text(r['customer'] as Map<String, dynamic>, 'nameEn')
+              ? (Localizations.localeOf(context).languageCode == 'ar'
+                    ? text(
+                        r['customer'] as Map<String, dynamic>,
+                        'nameAr',
+                        fallback: text(
+                          r['customer'] as Map<String, dynamic>,
+                          'nameEn',
+                        ),
+                      )
+                    : text(r['customer'] as Map<String, dynamic>, 'nameEn'))
               : '',
         ),
         ColumnSpec(
