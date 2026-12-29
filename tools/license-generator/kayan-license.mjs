@@ -413,7 +413,7 @@ function newLicenceId() {
 /// The maintenance key family. A separate prefix means the product reads one
 /// family or the other, never both.
 const MAINTENANCE_PREFIX = 'KYNM1';
-const MAINTENANCE_ACTIONS = ['REPROVE', 'REAPPLY_ACTIVATION', 'REBIND_MACHINE'];
+const MAINTENANCE_ACTIONS = ['REPROVE', 'UPGRADE_LEGACY_ROW', 'REAPPLY_ACTIVATION', 'REBIND_MACHINE'];
 
 function newKeyId() {
   return `key_${randomBytes(8).toString('hex')}`;
@@ -1193,6 +1193,43 @@ function commandMaintenance(args) {
       refuse(`Unknown maintenance action "${action}". Choose from ${MAINTENANCE_ACTIONS.join(', ')}.`);
     }
   }
+  // An in-place upgrade has to state the licence it attests, because the
+  // register deliberately never kept the key text the row was activated with.
+  let licence = null;
+  if (actions.includes('UPGRADE_LEGACY_ROW')) {
+    if (!args.licence) {
+      refuse('UPGRADE_LEGACY_ROW needs --licence <id>: the key has to attest the licence it upgrades.');
+    }
+    const register = loadRegister(requireKeys().privateKey);
+    const record = requireLicence(register, String(args.licence));
+    if (record.machineId && record.machineId !== machine) {
+      refuse(
+        `licence ${record.licenseId} is bound to machine ${record.machineId}, not ${machine}. ` +
+          'Issue the upgrade for the machine the licence is on.',
+      );
+    }
+    const perpetual = Boolean(args.perpetual);
+    const stated = args.expires ? new Date(String(args.expires)) : null;
+    if (!perpetual && !stated && !record.expiresAt) {
+      refuse(
+        'The register does not know when this licence ends. Pass --expires YYYY-MM-DD ' +
+          '(the end date shown on the licence screen) or --perpetual.',
+      );
+    }
+    if (!perpetual && stated && Number.isNaN(stated.getTime())) {
+      refuse('--expires is not a date.');
+    }
+    licence = {
+      licenseId: record.licenseId,
+      machineId: machine,
+      expiresAt: perpetual ? null : new Date(stated ?? record.expiresAt).toISOString(),
+      perpetual,
+      seatLimit: Number.isFinite(Number(record.seats)) ? Number(record.seats) : null,
+    };
+  } else if (args.licence) {
+    refuse('--licence belongs to the in-place upgrade only; the other repairs change nothing about a licence.');
+  }
+
   const { privateKey } = requireKeys();
   const issuedAt = new Date();
   const expiresAt = new Date(issuedAt.getTime() + days * 24 * 60 * 60 * 1000);
@@ -1204,6 +1241,7 @@ function commandMaintenance(args) {
     issuedAt: issuedAt.toISOString(),
     expiresAt: expiresAt.toISOString(),
     actions,
+    ...(licence ? { licence } : {}),
     note: args.note ? String(args.note).slice(0, 200) : null,
   };
   const signedText = `${MAINTENANCE_PREFIX}.${b64url(JSON.stringify(payload))}`;
@@ -1212,6 +1250,7 @@ function commandMaintenance(args) {
   console.log(`تم إصدار مفتاح صيانة. / Maintenance key issued.
   machine : ${machine}
   actions : ${actions.join(', ')}
+  licence : ${licence ? licence.licenseId + (licence.perpetual ? ' (perpetual)' : ' to ' + licence.expiresAt) : '-'}
   expires : ${payload.expiresAt}
   key id  : ${payload.keyId}
 

@@ -115,6 +115,28 @@ describe('the maintenance key the operator issues', () => {
     ).toThrow(expect.objectContaining({ code: 'WRONG_MACHINE' }));
   });
 
+  it('attests the licence it upgrades, and refuses to guess its end date', () => {
+    // A licence the register knows, activated on this machine.
+    const licenceId = licenceIdFrom(
+      run('licence', 'create', '--ref', 'shop with an old row', '--seats', '3', '--term', '2y'),
+    );
+    const issued = run('issue', 'activation', '--licence', licenceId, '--machine', MACHINE);
+    expect(lastKey(issued)).toContain('KYN1.');
+    const output = run(
+      'maintenance', '--machine', MACHINE, '--actions', 'UPGRADE_LEGACY_ROW',
+      '--licence', licenceId, '--expires', '2027-12-31',
+    );
+    const payload = verifyMaintenanceKey(maintenanceKey(output), publicKeyOf(home), {
+      machineId: MACHINE,
+    });
+    expect(payload.licence).toMatchObject({
+      licenseId: licenceId,
+      machineId: MACHINE,
+      perpetual: false,
+      expiresAt: new Date('2027-12-31').toISOString(),
+    });
+  });
+
   it('refuses an unknown repair and a window longer than a month', () => {
     expect(runFails('maintenance', '--machine', MACHINE, '--actions', 'WIPE_EVERYTHING')).toMatch(
       /Unknown maintenance action/,
