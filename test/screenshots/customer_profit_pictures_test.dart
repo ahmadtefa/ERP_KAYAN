@@ -212,6 +212,13 @@ void main() {
 
     await openReport(tester, 'ربحية العملاء');
     await _shoot(tester, key, 'customer-profit-ar');
+    // The same pixels as a baseline: a change in the table, the totals strip
+    // or the excluded-customers sentence shows up as a diff, not as a surprise
+    // in the owner's screenshot.
+    await expectLater(
+      find.byKey(key),
+      matchesGoldenFile('goldens/customer_profit_ar.png'),
+    );
 
     await tester.tap(find.text('مؤسسة النور للتجارة').first);
     await tester.pumpAndSettle();
