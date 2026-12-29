@@ -12,6 +12,8 @@ class ColumnSpec {
   const ColumnSpec(
     this.label, {
     required this.value,
+    this.id,
+    this.sortValue,
     this.numeric = false,
     this.flex = 1,
     this.emphasise = false,
@@ -21,6 +23,14 @@ class ColumnSpec {
   });
 
   final String label;
+
+  /// What this column is called when the screen remembers a sort or a column
+  /// choice. A column without one cannot be sorted.
+  final String? id;
+
+  /// The number this column sorts by. A text column leaves it null and is
+  /// never sorted: sorting "1,200.00" as text puts 900 above it.
+  final num Function(Json row)? sortValue;
 
   /// Pulls the cell text out of a record. Returning null renders a dash.
   final String? Function(Json row) value;
@@ -89,10 +99,22 @@ class RecordsTable extends StatelessWidget {
     this.actions,
     this.onTap,
     this.isSelected,
+    this.sortColumn,
+    this.sortAscending = false,
+    this.onSort,
   });
 
   final List<ColumnSpec> columns;
   final List<Json> rows;
+
+  /// Which column the rows are sorted by, if any, and which way. The screen
+  /// owns the order; the table only says which heading carries the arrow.
+  final String? sortColumn;
+  final bool sortAscending;
+
+  /// Called with the column id when a heading is pressed. Null leaves every
+  /// heading as plain text, which is what every other list keeps.
+  final void Function(String id)? onSort;
 
   /// Extra buttons shown at the end of every record.
   final List<Widget> Function(Json row)? actions;
@@ -405,6 +427,34 @@ class _StickyTableState extends State<_StickyTable> {
   final ScrollController _vertical = ScrollController();
   final ScrollController _horizontal = ScrollController();
 
+  /// A heading that can be pressed to sort, with an arrow when it is the one
+  /// the rows are sorted by. A column without an id stays plain text.
+  Widget _heading(ColumnSpec column) {
+    final id = column.id;
+    final onSort = widget.owner.onSort;
+    if (id == null || onSort == null) {
+      return Text(column.label, softWrap: false);
+    }
+    final active = widget.owner.sortColumn == id;
+    return InkWell(
+      onTap: () => onSort(id),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(column.label, softWrap: false),
+          if (active) ...[
+            const SizedBox(width: 4),
+            Icon(
+              widget.owner.sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
+              size: 14,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+
   @override
   void dispose() {
     _vertical.dispose();
@@ -510,7 +560,7 @@ class _StickyTableState extends State<_StickyTable> {
                   for (var index = 0; index < columns.length; index++)
                     DataColumn2(
                       // A heading never wraps into a tower of syllables.
-                      label: Text(columns[index].label, softWrap: false),
+                      label: _heading(columns[index]),
                       numeric: columns[index].numeric,
                       fixedWidth: drawn[index],
                     ),

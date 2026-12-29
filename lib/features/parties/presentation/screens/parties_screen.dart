@@ -422,13 +422,18 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         onRetry: () => ref.read(_provider.notifier).reload(),
         isEmpty: (rows) => _filter(rows).isEmpty,
         emptyMessage: _isCustomer ? l10n.noCustomers : l10n.noSuppliers,
-        data: (rows) => _body(
+        data: (rows) {
+          final specs = _allColumns(l10n, isArabic, classification, balances);
+          return _body(
           rows,
           classification,
           balances?.totals,
           _withMore(rows, RecordsTable(
-          rows: _byLargestDebit(_filter(rows), balances),
-          columns: _columns(l10n, isArabic, classification, balances),
+          rows: _sortedRows(_filter(rows), balances, specs),
+          columns: _visibleColumnsFrom(specs),
+          sortColumn: _sortColumn ?? 'debit',
+          sortAscending: _sortAscending,
+          onSort: _sortBy,
           actions: (row) => [
             IconButton(
               tooltip: l10n.statement,
@@ -461,7 +466,8 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               onPressed: _busy ? null : () => _toggleActive(row),
             ),
           ],
-        ))),
+        )));
+        },
       ),
     );
   }
@@ -470,18 +476,67 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   /// report answered. The card is the count of each state, and tapping one
   /// narrows the list to it - the same filter the picker offers.
   /// The columns this person chose, in the order the screen draws them.
-  List<ColumnSpec> _columns(
-    AppLocalizations l10n,
-    bool isArabic,
-    CustomerClassification? classification,
-    PartyBalances? balances,
-  ) {
-    final all = _allColumns(l10n, isArabic, classification, balances);
+  List<ColumnSpec> _visibleColumnsFrom(Map<String, ColumnSpec> all) {
     final visible = _visibleColumns ?? _defaultColumns;
     return [
       for (final id in _columnOrder)
         if (visible.contains(id) && all[id] != null) all[id]!,
     ];
+  }
+
+  /// Which column the list is sorted by, and which way. The screen owns the
+  /// order; pressing a heading again turns it around.
+  String? _sortColumn;
+  bool _sortAscending = false;
+
+  void _sortBy(String id) {
+    setState(() {
+      if (_sortColumn == id) {
+        _sortAscending = !_sortAscending;
+      } else {
+        _sortColumn = id;
+        _sortAscending = false;
+      }
+    });
+  }
+
+  int _compareBy(
+    Json a,
+    Json b,
+    String id,
+    ColumnSpec? spec,
+    PartyBalances? balances,
+  ) {
+    if (id == 'debit' || id == 'credit' || id == 'balance') {
+      double amount(Json row) {
+        final entry = balances?.of(text(row, 'id'));
+        if (entry == null) return double.negativeInfinity;
+        return double.tryParse(asString(entry[id]) ?? '') ?? 0;
+      }
+      return amount(a).compareTo(amount(b));
+    }
+    final left = spec?.sortValue?.call(a);
+    final right = spec?.sortValue?.call(b);
+    if (left != null && right != null) return left.compareTo(right);
+    return (spec?.value(a) ?? '').compareTo(spec?.value(b) ?? '');
+  }
+
+  /// Largest debit first until somebody chooses otherwise: the partner the
+  /// company is owed the most by is the one the list is opened to find.
+  /// Partners with no figures keep their own order underneath.
+  List<Json> _sortedRows(
+    List<Json> rows,
+    PartyBalances? balances,
+    Map<String, ColumnSpec> specs,
+  ) {
+    final id = _sortColumn ?? 'debit';
+    final spec = specs[id];
+    final sorted = [...rows]
+      ..sort((a, b) {
+        final byValue = _compareBy(a, b, id, spec, balances);
+        return _sortAscending ? byValue : -byValue;
+      });
+    return sorted;
   }
 
   Map<String, ColumnSpec> _allColumns(
@@ -493,35 +548,50 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     return {
       'code': ColumnSpec(
         l10n.accountCode,
+        id: 'code',
         value: (r) => text(r, 'code'),
         emphasise: true,
       ),
-      'nameAr': ColumnSpec(l10n.nameArabic, value: (r) => text(r, 'nameAr')),
+      'nameAr': ColumnSpec(
+        l10n.nameArabic,
+        id: 'nameAr',
+        value: (r) => text(r, 'nameAr'),
+      ),
       'debit': ColumnSpec(
         isArabic ? 'مدين' : 'Debit',
+        id: 'debit',
         numeric: true,
         value: (r) => _balanceAmount(balances, r, 'debit'),
       ),
       'credit': ColumnSpec(
         isArabic ? 'دائن' : 'Credit',
+        id: 'credit',
         numeric: true,
         value: (r) => _balanceAmount(balances, r, 'credit'),
       ),
       'balance': ColumnSpec(
         isArabic ? 'الرصيد' : 'Balance',
+        id: 'balance',
         numeric: true,
         value: (r) => _balanceAmount(balances, r, 'balance'),
       ),
-      'nameEn': ColumnSpec(l10n.nameEnglish, value: (r) => text(r, 'nameEn')),
+      'nameEn': ColumnSpec(
+        l10n.nameEnglish,
+        id: 'nameEn',
+        value: (r) => text(r, 'nameEn'),
+      ),
       'phone': ColumnSpec(
         l10n.phone,
+        id: 'phone',
         value: (r) => text(r, 'phone'),
         textDirection: TextDirection.ltr,
       ),
       if (_isCustomer)
         'creditLimit': ColumnSpec(
           l10n.creditLimit,
+          id: 'creditLimit',
           numeric: true,
+          sortValue: (r) => double.tryParse(asString(r['creditLimit']) ?? '') ?? 0,
           value: (r) => formatAmount(asString(r['creditLimit'])),
         ),
       if (classification != null && !classification.isEmpty) ...{
@@ -540,12 +610,15 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         ),
         'daysOverdue': ColumnSpec(
           isArabic ? 'أيام التأخر' : 'Days overdue',
+          id: 'daysOverdue',
           numeric: true,
+          sortValue: (r) => classification.daysOverdueOf(text(r, 'id')),
           value: (r) => '${classification.daysOverdueOf(text(r, 'id'))}',
         ),
       },
       'status': ColumnSpec(
         l10n.status,
+        id: 'status',
         value: (r) =>
             flag(r, 'isActive', fallback: true) ? l10n.active : l10n.inactive,
         tone: (r) => flag(r, 'isActive', fallback: true)
@@ -684,24 +757,6 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     final entry = balances?.of(text(row, 'id'));
     if (entry == null) return '';
     return formatAmount(asString(entry[key]));
-  }
-
-  /// Largest debit first: the partner the company is owed the most by is the
-  /// one the list is opened to find. Partners with no figures keep their own
-  /// order underneath.
-  List<Json> _byLargestDebit(List<Json> rows, PartyBalances? balances) {
-    if (balances == null) return rows;
-    double amount(Json row) {
-      final entry = balances.of(text(row, 'id'));
-      if (entry == null) return double.negativeInfinity;
-      return double.tryParse(asString(entry['debit']) ?? '') ?? 0;
-    }
-    final sorted = [...rows]..sort((a, b) {
-        final byAmount = amount(b).compareTo(amount(a));
-        if (byAmount != 0) return byAmount;
-        return text(a, 'code').compareTo(text(b, 'code'));
-      });
-    return sorted;
   }
 
   /// The table, with the "show more" line under it when the server holds more
