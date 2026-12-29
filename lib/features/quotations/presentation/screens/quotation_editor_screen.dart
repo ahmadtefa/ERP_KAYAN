@@ -3180,26 +3180,24 @@ class _QuotationEditorScreenState extends ConsumerState<QuotationEditorScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: DropdownButtonFormField<String>(
+                      // The catalogue is long, so the line's item is chosen in
+                      // a search window ready to type in.
+                      child: SearchPickerFormField(
                         key: ValueKey(
                           'quotation-item-${line.itemId ?? 'null'}',
                         ),
                         initialValue: line.itemId,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: l10n.item,
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: [
+                        label: l10n.item,
+                        hint: 'ابحث بالكود أو الاسم / search by code or name',
+                        options: [
                           for (final item in items)
-                            DropdownMenuItem(
+                            SearchPickerOption(
                               value: text(item, 'id'),
-                              child: Text(
-                                '${text(item, 'code')} — '
-                                '${text(item, 'nameEn')}',
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              label:
+                                  '${text(item, 'code')} — '
+                                  '${text(item, 'nameEn')}',
+                              subtitle: text(item, 'nameAr'),
+                              searchText: text(item, 'barcode'),
                             ),
                         ],
                         onChanged: (value) {
