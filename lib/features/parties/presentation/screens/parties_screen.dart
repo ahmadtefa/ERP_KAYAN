@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../l10n/generated/app_localizations.dart';
+
 import '../../../operations/ops_auto_create.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../app/router/draft_exit_guard.dart';
 import '../../../../app/theme/design_tokens.dart';
@@ -55,6 +58,37 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   bool _classificationRequested = false;
   Timer? _searchTimer;
   bool _busy = false;
+
+  /// Which columns this person chose to see on this list. Null until the
+  /// stored choice has been read, so the first paint does not flash a wrong
+  /// set of columns.
+  Set<String>? _visibleColumns;
+
+  /// Every column the list can show, in the order it draws them. The first
+  /// five are what the screen opens with: the code, the Arabic name, the two
+  /// sides and the balance - the financial position of the partner, which is
+  /// what this screen is opened to read.
+  static const _columnOrder = <String>[
+    'code',
+    'nameAr',
+    'debit',
+    'credit',
+    'balance',
+    'nameEn',
+    'phone',
+    'creditLimit',
+    'classification',
+    'daysOverdue',
+    'status',
+  ];
+
+  static const _defaultColumns = <String>{
+    'code',
+    'nameAr',
+    'debit',
+    'credit',
+    'balance',
+  };
   final _exitRelay = DraftExitRelay();
   late final DraftExitGuard _exitGuard;
 
@@ -62,6 +96,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   void initState() {
     super.initState();
     opsRunAutoCreate(this, _save);
+    _loadColumns();
     // After the first paint, not before it: the card and the picker appear a
     // moment later instead of holding up the list the screen exists for.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -337,6 +372,12 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
+          OutlinedButton.icon(
+            key: const ValueKey('parties-columns'),
+            onPressed: _busy ? null : _pickColumns,
+            icon: const Icon(Icons.view_column_outlined, size: 18),
+            label: Text(isArabic ? 'الأعمدة' : 'Columns'),
+          ),
           SearchField(
             hint: l10n.searchParties,
             onChanged: (value) {
@@ -387,70 +428,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
           balances?.totals,
           _withMore(rows, RecordsTable(
           rows: _byLargestDebit(_filter(rows), balances),
-          columns: [
-            ColumnSpec(
-              l10n.accountCode,
-              value: (r) => text(r, 'code'),
-              emphasise: true,
-            ),
-            ColumnSpec(l10n.nameEnglish, value: (r) => text(r, 'nameEn')),
-            ColumnSpec(l10n.nameArabic, value: (r) => text(r, 'nameAr')),
-            ColumnSpec(
-              l10n.phone,
-              value: (r) => text(r, 'phone'),
-              textDirection: TextDirection.ltr,
-            ),
-            ColumnSpec(
-              isArabic ? 'مدين' : 'Debit',
-              numeric: true,
-              value: (r) => _balanceAmount(balances, r, 'debit'),
-            ),
-            ColumnSpec(
-              isArabic ? 'دائن' : 'Credit',
-              numeric: true,
-              value: (r) => _balanceAmount(balances, r, 'credit'),
-            ),
-            ColumnSpec(
-              isArabic ? 'الرصيد' : 'Balance',
-              numeric: true,
-              value: (r) => _balanceAmount(balances, r, 'balance'),
-            ),
-            if (_isCustomer)
-              ColumnSpec(
-                l10n.creditLimit,
-                numeric: true,
-                value: (r) => formatAmount(asString(r['creditLimit'])),
-              ),
-            if (classification != null && !classification.isEmpty) ...[
-              ColumnSpec(
-                isArabic ? 'التصنيف' : 'Classification',
-                value: (r) => customerClassLabel(
-                  classification.classOf(text(r, 'id')),
-                  isArabic,
-                ),
-                tone: (r) => switch (classification.classOf(text(r, 'id'))) {
-                  'OVERDUE' => AppTone.danger,
-                  'DORMANT' => AppTone.warning,
-                  'REGULAR' => AppTone.success,
-                  _ => AppTone.neutral,
-                },
-              ),
-              ColumnSpec(
-                isArabic ? 'أيام التأخر' : 'Days overdue',
-                numeric: true,
-                value: (r) => '${classification.daysOverdueOf(text(r, 'id'))}',
-              ),
-            ],
-            ColumnSpec(
-              l10n.status,
-              value: (r) => flag(r, 'isActive', fallback: true)
-                  ? l10n.active
-                  : l10n.inactive,
-              tone: (r) => flag(r, 'isActive', fallback: true)
-                  ? AppTone.success
-                  : AppTone.neutral,
-            ),
-          ],
+          columns: _columns(l10n, isArabic, classification, balances),
           actions: (row) => [
             IconButton(
               tooltip: l10n.statement,
@@ -491,6 +469,183 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   /// The customer list, with the classification card above it when the
   /// report answered. The card is the count of each state, and tapping one
   /// narrows the list to it - the same filter the picker offers.
+  /// The columns this person chose, in the order the screen draws them.
+  List<ColumnSpec> _columns(
+    AppLocalizations l10n,
+    bool isArabic,
+    CustomerClassification? classification,
+    PartyBalances? balances,
+  ) {
+    final all = _allColumns(l10n, isArabic, classification, balances);
+    final visible = _visibleColumns ?? _defaultColumns;
+    return [
+      for (final id in _columnOrder)
+        if (visible.contains(id) && all[id] != null) all[id]!,
+    ];
+  }
+
+  Map<String, ColumnSpec> _allColumns(
+    AppLocalizations l10n,
+    bool isArabic,
+    CustomerClassification? classification,
+    PartyBalances? balances,
+  ) {
+    return {
+      'code': ColumnSpec(
+        l10n.accountCode,
+        value: (r) => text(r, 'code'),
+        emphasise: true,
+      ),
+      'nameAr': ColumnSpec(l10n.nameArabic, value: (r) => text(r, 'nameAr')),
+      'debit': ColumnSpec(
+        isArabic ? 'مدين' : 'Debit',
+        numeric: true,
+        value: (r) => _balanceAmount(balances, r, 'debit'),
+      ),
+      'credit': ColumnSpec(
+        isArabic ? 'دائن' : 'Credit',
+        numeric: true,
+        value: (r) => _balanceAmount(balances, r, 'credit'),
+      ),
+      'balance': ColumnSpec(
+        isArabic ? 'الرصيد' : 'Balance',
+        numeric: true,
+        value: (r) => _balanceAmount(balances, r, 'balance'),
+      ),
+      'nameEn': ColumnSpec(l10n.nameEnglish, value: (r) => text(r, 'nameEn')),
+      'phone': ColumnSpec(
+        l10n.phone,
+        value: (r) => text(r, 'phone'),
+        textDirection: TextDirection.ltr,
+      ),
+      if (_isCustomer)
+        'creditLimit': ColumnSpec(
+          l10n.creditLimit,
+          numeric: true,
+          value: (r) => formatAmount(asString(r['creditLimit'])),
+        ),
+      if (classification != null && !classification.isEmpty) ...{
+        'classification': ColumnSpec(
+          isArabic ? 'التصنيف' : 'Classification',
+          value: (r) => customerClassLabel(
+            classification.classOf(text(r, 'id')),
+            isArabic,
+          ),
+          tone: (r) => switch (classification.classOf(text(r, 'id'))) {
+            'OVERDUE' => AppTone.danger,
+            'DORMANT' => AppTone.warning,
+            'REGULAR' => AppTone.success,
+            _ => AppTone.neutral,
+          },
+        ),
+        'daysOverdue': ColumnSpec(
+          isArabic ? 'أيام التأخر' : 'Days overdue',
+          numeric: true,
+          value: (r) => '${classification.daysOverdueOf(text(r, 'id'))}',
+        ),
+      },
+      'status': ColumnSpec(
+        l10n.status,
+        value: (r) =>
+            flag(r, 'isActive', fallback: true) ? l10n.active : l10n.inactive,
+        tone: (r) => flag(r, 'isActive', fallback: true)
+            ? AppTone.success
+            : AppTone.neutral,
+      ),
+    };
+  }
+
+  /// The stored choice belongs to one person on one list of one company: two
+  /// people sharing a machine, or one person on both lists, each keep their own.
+  String get _columnsKey {
+    final user = ref.read(currentUserProvider);
+    final who = user == null ? 'guest' : '${user.companyId}.${user.id}';
+    return 'parties.columns.v1.$who.${_isCustomer ? 'customer' : 'supplier'}';
+  }
+
+  Future<void> _loadColumns() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getStringList(_columnsKey);
+    if (!mounted) return;
+    setState(() {
+      _visibleColumns = stored == null ? {..._defaultColumns} : stored.toSet();
+    });
+  }
+
+  Future<void> _storeColumns(Set<String> visible) async {
+    setState(() => _visibleColumns = {...visible});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _columnsKey,
+      [for (final id in _columnOrder) if (visible.contains(id)) id],
+    );
+  }
+
+  /// The columns button: every column, with the ones on the screen ticked.
+  Future<void> _pickColumns() async {
+    final l10n = context.l10n;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final classification = _isCustomer &&
+            (ref.read(currentUserProvider)?.can('reports.customer-balances.read') ??
+                false)
+        ? ref.read(customerClassificationProvider).asData?.value
+        : null;
+    final balances = ref
+        .read(partyBalancesProvider(_isCustomer ? 'customer' : 'supplier'))
+        .asData
+        ?.value;
+    final all = _allColumns(l10n, isArabic, classification, balances);
+    final visible = {...(_visibleColumns ?? _defaultColumns)};
+    final chosen = await showDialog<Set<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: Text(isArabic ? 'الأعمدة' : 'Columns'),
+          content: SizedBox(
+            width: 320,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final id in _columnOrder)
+                    if (all[id] != null)
+                      CheckboxListTile(
+                        key: ValueKey('column-toggle-$id'),
+                        dense: true,
+                        value: visible.contains(id),
+                        title: Text(all[id]!.label),
+                        onChanged: (on) => setDialog(() {
+                          if (on == true) {
+                            visible.add(id);
+                          } else {
+                            visible.remove(id);
+                          }
+                        }),
+                      ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop({..._defaultColumns}),
+              child: Text(isArabic ? 'الأعمدة الأساسية' : 'Essential columns'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(visible),
+              child: Text(isArabic ? 'تم' : 'Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null) await _storeColumns(chosen);
+  }
+
   Widget _body(
     List<Json> rows,
     CustomerClassification? classification,
