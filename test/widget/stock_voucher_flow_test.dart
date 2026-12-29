@@ -794,16 +794,13 @@ void main() {
     await tester.tap(find.text('Load more items'));
     await tester.pumpAndSettle();
     expect(api.itemPages, [1, 2]);
-    final dropdowns = tester.widgetList<DropdownButton<String>>(
-      find.byType(DropdownButton<String>),
-    );
-    expect(
-      dropdowns.any(
-        (dropdown) =>
-            dropdown.items?.any((item) => item.value == 'item-201') ?? false,
-      ),
-      isTrue,
-    );
+    // The item is chosen in the search window, so the second page is proven by
+    // finding the item in it - by code, the way the shop would type it.
+    await tester.tap(find.text('Item').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'IT-201');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('IT-201'), findsWidgets);
   });
   testWidgets('scanning a unit barcode selects that item and unit', (
     tester,

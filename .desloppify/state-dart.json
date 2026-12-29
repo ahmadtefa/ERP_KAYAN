@@ -1,8 +1,8 @@
 {
   "version": 3,
   "created": "2026-12-20T11:44:08+00:00",
-  "last_scan": "2026-12-29T15:59:43+00:00",
-  "scan_count": 156,
+  "last_scan": "2026-12-29T16:07:15+00:00",
+  "scan_count": 157,
   "overall_score": 22.8,
   "objective_score": 91.2,
   "strict_score": 22.7,
@@ -64,7 +64,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -95,7 +95,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -126,7 +126,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -151,7 +151,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -176,7 +176,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -194,20 +194,20 @@
       "file": "lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
       "tier": 3,
       "confidence": "medium",
-      "summary": "Large file: large (2752 LOC) / complexity score 210",
+      "summary": "Large file: large (2737 LOC) / complexity score 210",
       "detail": {
-        "loc": 2752,
+        "loc": 2737,
         "complexity_score": 210,
         "complexity_signals": [
-          "30 imports",
-          "209 control flow",
+          "31 imports",
+          "208 control flow",
           "13 classes"
         ]
       },
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -238,7 +238,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -269,7 +269,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -299,7 +299,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -328,7 +328,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -358,7 +358,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -389,7 +389,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -419,7 +419,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -449,7 +449,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -479,7 +479,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -508,7 +508,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -538,7 +538,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -567,7 +567,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -596,7 +596,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -626,7 +626,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -644,12 +644,12 @@
       "file": "lib/features/accounting/presentation/screens/journal_entries_screen.dart",
       "tier": 3,
       "confidence": "medium",
-      "summary": "Large file: large (1142 LOC) / complexity score 68",
+      "summary": "Large file: large (1140 LOC) / complexity score 69",
       "detail": {
-        "loc": 1142,
-        "complexity_score": 68,
+        "loc": 1140,
+        "complexity_score": 69,
         "complexity_signals": [
-          "26 imports",
+          "27 imports",
           "83 control flow",
           "7 classes"
         ]
@@ -657,7 +657,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -687,7 +687,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -716,7 +716,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -746,7 +746,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -776,7 +776,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -801,7 +801,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -831,7 +831,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -860,7 +860,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -890,7 +890,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -919,7 +919,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -949,7 +949,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -978,7 +978,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1008,7 +1008,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1037,7 +1037,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1066,7 +1066,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1096,7 +1096,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1126,7 +1126,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1151,7 +1151,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1176,7 +1176,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1194,14 +1194,14 @@
       "file": "lib/features/parties/presentation/screens/party_offsets_screen.dart",
       "tier": 3,
       "confidence": "medium",
-      "summary": "Large file: large (689 LOC)",
+      "summary": "Large file: large (686 LOC)",
       "detail": {
-        "loc": 689
+        "loc": 686
       },
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1230,7 +1230,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1259,7 +1259,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1289,7 +1289,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1314,7 +1314,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1344,7 +1344,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1369,7 +1369,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1394,7 +1394,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1419,7 +1419,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1448,7 +1448,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1479,7 +1479,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1504,7 +1504,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1533,7 +1533,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1563,7 +1563,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1592,7 +1592,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1617,7 +1617,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1646,7 +1646,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1671,7 +1671,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1701,7 +1701,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1730,7 +1730,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1759,7 +1759,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1792,7 +1792,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1825,7 +1825,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1858,7 +1858,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1891,7 +1891,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1924,7 +1924,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1950,7 +1950,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -1976,7 +1976,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2002,7 +2002,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2028,7 +2028,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2054,7 +2054,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2080,7 +2080,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2106,7 +2106,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2233,7 +2233,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2251,14 +2251,14 @@
       "file": "lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
       "tier": 3,
       "confidence": "medium",
-      "summary": "Orphaned file (2752 LOC): zero importers, not an entry point",
+      "summary": "Orphaned file (2737 LOC): zero importers, not an entry point",
       "detail": {
-        "loc": 2752
+        "loc": 2737
       },
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2283,7 +2283,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2308,7 +2308,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2333,7 +2333,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2358,7 +2358,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2383,7 +2383,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2408,7 +2408,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2433,7 +2433,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2458,7 +2458,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2483,7 +2483,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2508,7 +2508,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2533,7 +2533,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2558,7 +2558,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2583,7 +2583,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2608,7 +2608,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2633,7 +2633,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2658,7 +2658,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2683,7 +2683,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2708,7 +2708,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2733,7 +2733,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2758,7 +2758,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2783,7 +2783,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2808,7 +2808,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2833,7 +2833,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2858,7 +2858,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2883,7 +2883,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2908,7 +2908,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2933,7 +2933,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2958,7 +2958,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -2983,7 +2983,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3008,7 +3008,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3033,7 +3033,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3058,7 +3058,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3083,7 +3083,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3108,7 +3108,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3133,7 +3133,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3158,7 +3158,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3183,7 +3183,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3208,7 +3208,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3233,7 +3233,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3258,7 +3258,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3283,7 +3283,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3308,7 +3308,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3333,7 +3333,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3358,7 +3358,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3383,7 +3383,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3408,7 +3408,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3433,7 +3433,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3458,7 +3458,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3483,7 +3483,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3508,7 +3508,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3533,7 +3533,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3558,7 +3558,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3583,7 +3583,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3608,7 +3608,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3633,7 +3633,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3658,7 +3658,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:09+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3676,12 +3676,12 @@
       "file": "lib/features/accounting/presentation/screens/chart_of_accounts_screen.dart",
       "tier": 3,
       "confidence": "medium",
-      "summary": "'Expanded' has 20 different signatures across 28 files",
+      "summary": "'Expanded' has 21 different signatures across 28 files",
       "detail": {},
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3704,7 +3704,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3727,7 +3727,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3750,7 +3750,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3773,7 +3773,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3796,7 +3796,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3819,7 +3819,7 @@
       "status": "open",
       "note": "Reopened (\u00d71) \u2014 reappeared in scan (was auto_resolved)",
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 1,
       "work_item_kind": "mechanical_defect",
@@ -3842,7 +3842,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3888,7 +3888,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3906,12 +3906,12 @@
       "file": "lib/core/backend/backend_gate.dart",
       "tier": 3,
       "confidence": "medium",
-      "summary": "'Row' has 4 different signatures across 10 files",
+      "summary": "'Row' has 5 different signatures across 10 files",
       "detail": {},
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3934,7 +3934,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3957,7 +3957,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -3980,7 +3980,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4003,7 +4003,7 @@
       "status": "open",
       "note": "Reopened (\u00d71) \u2014 reappeared in scan (was auto_resolved)",
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 1,
       "work_item_kind": "mechanical_defect",
@@ -4026,7 +4026,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4049,7 +4049,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4072,7 +4072,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4095,7 +4095,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4118,7 +4118,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4141,7 +4141,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4164,7 +4164,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4187,7 +4187,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4210,7 +4210,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4233,7 +4233,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4256,7 +4256,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4279,7 +4279,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4302,7 +4302,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4325,7 +4325,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4348,7 +4348,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4371,7 +4371,7 @@
       "status": "open",
       "note": "Reopened (\u00d71) \u2014 reappeared in scan (was auto_resolved)",
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 1,
       "work_item_kind": "mechanical_defect",
@@ -4394,7 +4394,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4417,7 +4417,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4440,7 +4440,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4463,7 +4463,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4486,7 +4486,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4509,7 +4509,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4532,7 +4532,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4555,7 +4555,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4578,7 +4578,7 @@
       "status": "open",
       "note": "Reopened (\u00d71) \u2014 reappeared in scan (was auto_resolved)",
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 1,
       "work_item_kind": "mechanical_defect",
@@ -4601,7 +4601,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:10+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4629,7 +4629,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4657,7 +4657,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4685,7 +4685,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4713,7 +4713,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4741,7 +4741,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4769,7 +4769,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4797,7 +4797,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4825,7 +4825,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4853,7 +4853,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4881,7 +4881,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4909,7 +4909,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4937,7 +4937,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4965,7 +4965,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -4993,7 +4993,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5021,7 +5021,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5049,7 +5049,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5077,7 +5077,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5105,7 +5105,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5133,7 +5133,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5161,7 +5161,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5189,7 +5189,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5217,7 +5217,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5245,7 +5245,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5273,7 +5273,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5301,7 +5301,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5329,7 +5329,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5357,7 +5357,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5385,7 +5385,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5413,7 +5413,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5441,7 +5441,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5469,7 +5469,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5497,7 +5497,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5525,7 +5525,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5553,7 +5553,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5581,7 +5581,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5637,7 +5637,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5665,7 +5665,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5693,7 +5693,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5721,7 +5721,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5749,7 +5749,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5777,7 +5777,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5805,7 +5805,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5833,7 +5833,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5861,7 +5861,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5889,7 +5889,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5917,7 +5917,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5945,7 +5945,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -5973,7 +5973,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6001,7 +6001,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6029,7 +6029,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6057,7 +6057,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6085,7 +6085,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:15+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6114,7 +6114,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6143,7 +6143,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6172,7 +6172,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6201,7 +6201,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6230,7 +6230,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6259,7 +6259,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6288,7 +6288,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6317,7 +6317,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6346,7 +6346,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6372,7 +6372,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6398,7 +6398,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6424,7 +6424,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6450,7 +6450,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6476,7 +6476,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6502,7 +6502,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6528,7 +6528,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6554,7 +6554,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6580,7 +6580,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6606,7 +6606,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6632,7 +6632,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6658,7 +6658,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6684,7 +6684,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6710,7 +6710,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6736,7 +6736,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6762,7 +6762,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6788,7 +6788,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6814,7 +6814,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6840,7 +6840,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6866,7 +6866,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:16+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "assessment_request",
@@ -6943,7 +6943,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -6996,7 +6996,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7049,7 +7049,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7102,7 +7102,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7220,7 +7220,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7297,7 +7297,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7350,7 +7350,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7439,7 +7439,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7504,7 +7504,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7575,7 +7575,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7646,7 +7646,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7664,18 +7664,18 @@
       "file": "lib/features/accounting/presentation/screens/journal_entries_screen.dart",
       "tier": 3,
       "confidence": "low",
-      "summary": "Near dupe cluster (4 functions, 98% similar): ColumnSpec (lib/features/accounting/presentation/screens/journal_entries_screen.dart:244), ColumnSpec (lib/features/accounting/presentation/screens/journal_entries_screen.dart:245), ...",
+      "summary": "Near dupe cluster (4 functions, 98% similar): ColumnSpec (lib/features/accounting/presentation/screens/journal_entries_screen.dart:245), ColumnSpec (lib/features/accounting/presentation/screens/journal_entries_screen.dart:246), ...",
       "detail": {
         "fn_a": {
           "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
           "name": "ColumnSpec",
-          "line": 244,
+          "line": 245,
           "loc": 30
         },
         "fn_b": {
           "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
           "name": "ColumnSpec",
-          "line": 245,
+          "line": 246,
           "loc": 29
         },
         "similarity": 0.983,
@@ -7685,25 +7685,25 @@
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "ColumnSpec",
-            "line": 240,
+            "line": 241,
             "loc": 34
           },
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "ColumnSpec",
-            "line": 244,
+            "line": 245,
             "loc": 30
           },
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "ColumnSpec",
-            "line": 245,
+            "line": 246,
             "loc": 29
           },
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "ColumnSpec",
-            "line": 250,
+            "line": 251,
             "loc": 24
           }
         ]
@@ -7711,7 +7711,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7788,7 +7788,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7841,7 +7841,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7894,7 +7894,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -7971,7 +7971,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8036,7 +8036,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8089,7 +8089,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8184,7 +8184,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8237,7 +8237,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8296,7 +8296,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8361,7 +8361,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8414,7 +8414,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8467,7 +8467,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8538,7 +8538,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8591,7 +8591,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8650,7 +8650,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8733,7 +8733,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8786,7 +8786,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8881,7 +8881,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -8934,7 +8934,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9011,7 +9011,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9064,7 +9064,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9082,18 +9082,18 @@
       "file": "lib/features/accounting/presentation/screens/journal_entries_screen.dart",
       "tier": 3,
       "confidence": "low",
-      "summary": "Near dupe: Align (lib/features/accounting/presentation/screens/journal_entries_screen.dart:972) <-> setState (lib/features/accounting/presentation/screens/journal_entries_screen.dart:976) [96%]",
+      "summary": "Near dupe: Align (lib/features/accounting/presentation/screens/journal_entries_screen.dart:970) <-> setState (lib/features/accounting/presentation/screens/journal_entries_screen.dart:974) [96%]",
       "detail": {
         "fn_a": {
           "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
           "name": "Align",
-          "line": 972,
+          "line": 970,
           "loc": 46
         },
         "fn_b": {
           "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
           "name": "setState",
-          "line": 976,
+          "line": 974,
           "loc": 42
         },
         "similarity": 0.955,
@@ -9103,13 +9103,13 @@
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "Align",
-            "line": 972,
+            "line": 970,
             "loc": 46
           },
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "setState",
-            "line": 976,
+            "line": 974,
             "loc": 42
           }
         ]
@@ -9117,7 +9117,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9194,7 +9194,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9212,18 +9212,18 @@
       "file": "lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
       "tier": 3,
       "confidence": "low",
-      "summary": "Near dupe: setState (lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:1280) <-> setState (lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:1284) [95%]",
+      "summary": "Near dupe: setState (lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:1281) <-> setState (lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:1285) [95%]",
       "detail": {
         "fn_a": {
           "file": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
           "name": "setState",
-          "line": 1280,
+          "line": 1281,
           "loc": 44
         },
         "fn_b": {
           "file": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
           "name": "setState",
-          "line": 1284,
+          "line": 1285,
           "loc": 40
         },
         "similarity": 0.952,
@@ -9233,13 +9233,13 @@
           {
             "file": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
             "name": "setState",
-            "line": 1280,
+            "line": 1281,
             "loc": 44
           },
           {
             "file": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
             "name": "setState",
-            "line": 1284,
+            "line": 1285,
             "loc": 40
           }
         ]
@@ -9247,7 +9247,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9265,18 +9265,18 @@
       "file": "lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
       "tier": 3,
       "confidence": "low",
-      "summary": "Near dupe: IconButton (lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:1391) <-> setState (lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:1394) [95%]",
+      "summary": "Near dupe: IconButton (lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:1392) <-> setState (lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:1395) [95%]",
       "detail": {
         "fn_a": {
           "file": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
           "name": "IconButton",
-          "line": 1391,
+          "line": 1392,
           "loc": 35
         },
         "fn_b": {
           "file": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
           "name": "setState",
-          "line": 1394,
+          "line": 1395,
           "loc": 32
         },
         "similarity": 0.952,
@@ -9286,13 +9286,13 @@
           {
             "file": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
             "name": "IconButton",
-            "line": 1391,
+            "line": 1392,
             "loc": 35
           },
           {
             "file": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart",
             "name": "setState",
-            "line": 1394,
+            "line": 1395,
             "loc": 32
           }
         ]
@@ -9300,7 +9300,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9353,7 +9353,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9406,7 +9406,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9459,7 +9459,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9518,7 +9518,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9571,7 +9571,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9624,7 +9624,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9677,7 +9677,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9742,7 +9742,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9795,7 +9795,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9854,7 +9854,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9907,7 +9907,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -9925,12 +9925,12 @@
       "file": "lib/features/accounting/presentation/screens/journal_entries_screen.dart",
       "tier": 3,
       "confidence": "low",
-      "summary": "Near dupe cluster (3 functions, 93% similar): _withMore (lib/features/accounting/presentation/screens/journal_entries_screen.dart:341), _withMore (lib/features/inventory/presentation/screens/items_screen.dart:1446), ...",
+      "summary": "Near dupe cluster (3 functions, 93% similar): _withMore (lib/features/accounting/presentation/screens/journal_entries_screen.dart:342), _withMore (lib/features/inventory/presentation/screens/items_screen.dart:1446), ...",
       "detail": {
         "fn_a": {
           "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
           "name": "_withMore",
-          "line": 341,
+          "line": 342,
           "loc": 15
         },
         "fn_b": {
@@ -9946,7 +9946,7 @@
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "_withMore",
-            "line": 341,
+            "line": 342,
             "loc": 15
           },
           {
@@ -9966,7 +9966,7 @@
       "status": "open",
       "note": "Reopened (\u00d73) \u2014 reappeared in scan (was auto_resolved)",
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 3,
       "work_item_kind": "mechanical_defect",
@@ -10019,7 +10019,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10037,18 +10037,18 @@
       "file": "lib/features/accounting/presentation/screens/journal_entries_screen.dart",
       "tier": 3,
       "confidence": "low",
-      "summary": "Near dupe: Row (lib/features/accounting/presentation/screens/journal_entries_screen.dart:1107) <-> setState (lib/features/accounting/presentation/screens/journal_entries_screen.dart:1111) [93%]",
+      "summary": "Near dupe: Row (lib/features/accounting/presentation/screens/journal_entries_screen.dart:1105) <-> setState (lib/features/accounting/presentation/screens/journal_entries_screen.dart:1109) [93%]",
       "detail": {
         "fn_a": {
           "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
           "name": "Row",
-          "line": 1107,
+          "line": 1105,
           "loc": 29
         },
         "fn_b": {
           "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
           "name": "setState",
-          "line": 1111,
+          "line": 1109,
           "loc": 25
         },
         "similarity": 0.926,
@@ -10058,13 +10058,13 @@
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "Row",
-            "line": 1107,
+            "line": 1105,
             "loc": 29
           },
           {
             "file": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart",
             "name": "setState",
-            "line": 1111,
+            "line": 1109,
             "loc": 25
           }
         ]
@@ -10072,7 +10072,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10131,7 +10131,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10184,7 +10184,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10243,7 +10243,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10296,7 +10296,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10349,7 +10349,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10408,7 +10408,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10461,7 +10461,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10514,7 +10514,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10567,7 +10567,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10585,18 +10585,18 @@
       "file": "lib/features/parties/presentation/screens/party_offsets_screen.dart",
       "tier": 3,
       "confidence": "low",
-      "summary": "Near dupe: TextButton (lib/features/parties/presentation/screens/party_offsets_screen.dart:659) <-> TextButton (lib/features/parties/presentation/screens/party_offsets_screen.dart:664) [91%]",
+      "summary": "Near dupe: TextButton (lib/features/parties/presentation/screens/party_offsets_screen.dart:656) <-> TextButton (lib/features/parties/presentation/screens/party_offsets_screen.dart:661) [91%]",
       "detail": {
         "fn_a": {
           "file": "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart",
           "name": "TextButton",
-          "line": 659,
+          "line": 656,
           "loc": 29
         },
         "fn_b": {
           "file": "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart",
           "name": "TextButton",
-          "line": 664,
+          "line": 661,
           "loc": 24
         },
         "similarity": 0.906,
@@ -10606,13 +10606,13 @@
           {
             "file": "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart",
             "name": "TextButton",
-            "line": 659,
+            "line": 656,
             "loc": 29
           },
           {
             "file": "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart",
             "name": "TextButton",
-            "line": 664,
+            "line": 661,
             "loc": 24
           }
         ]
@@ -10620,7 +10620,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10673,7 +10673,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10726,7 +10726,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10779,7 +10779,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-20T11:44:18+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10809,7 +10809,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T06:17:43+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10835,7 +10835,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T06:17:43+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10863,7 +10863,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T06:17:50+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10928,7 +10928,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T06:17:52+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -10981,7 +10981,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T06:17:52+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -11035,7 +11035,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T21:17:40+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -11134,7 +11134,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T21:17:41+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -11180,7 +11180,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T21:17:42+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -11445,7 +11445,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-27T22:15:54+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -11468,7 +11468,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-28T09:31:27+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -11491,7 +11491,7 @@
       "status": "open",
       "note": null,
       "first_seen": "2026-12-29T09:03:49+00:00",
-      "last_seen": "2026-12-29T15:59:43+00:00",
+      "last_seen": "2026-12-29T16:07:15+00:00",
       "resolved_at": null,
       "reopen_count": 0,
       "work_item_kind": "mechanical_defect",
@@ -11521,7 +11521,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-29T15:59:43+00:00"
+      "updated_at": "2026-12-29T16:07:15+00:00"
     }
   },
   "score_confidence": {
@@ -11542,135 +11542,6 @@
   },
   "subjective_assessments": {},
   "scan_history": [
-    {
-      "timestamp": "2026-12-29T15:31:20+00:00",
-      "lang": "dart",
-      "strict_score": 22.7,
-      "verified_strict_score": 91.2,
-      "objective_score": 91.2,
-      "overall_score": 22.8,
-      "open": 326,
-      "diff_new": 0,
-      "diff_resolved": 0,
-      "ignored": 0,
-      "raw_issues": 348,
-      "suppressed_pct": 0.0,
-      "ignore_patterns": 0,
-      "subjective_integrity": {
-        "status": "pass",
-        "matched_count": 0,
-        "reset_count": 0,
-        "target_score": 85.0
-      },
-      "score_confidence": {
-        "status": "full",
-        "confidence": 1.0,
-        "detector_count": 0,
-        "dimension_count": 0
-      },
-      "dimension_scores": {
-        "Code quality": {
-          "score": 91.1,
-          "strict": 91.1
-        },
-        "Security": {
-          "score": 98.9,
-          "strict": 98.8
-        },
-        "File health": {
-          "score": 85.4,
-          "strict": 85.1
-        },
-        "Duplication": {
-          "score": 99.4,
-          "strict": 99.4
-        },
-        "Test health": {
-          "score": 86.7,
-          "strict": 84.8
-        },
-        "Abstraction fit": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "AI generated debt": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "API coherence": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Auth consistency": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Contracts": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Convention drift": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Cross-module arch": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Dep health": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Design coherence": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Error consistency": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "High elegance": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Stale migration": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Init coupling": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Logic clarity": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Low elegance": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Mid elegance": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Naming quality": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Structure nav": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Test strategy": {
-          "score": 0.0,
-          "strict": 0.0
-        },
-        "Type safety": {
-          "score": 0.0,
-          "strict": 0.0
-        }
-      }
-    },
     {
       "timestamp": "2026-12-29T15:33:19+00:00",
       "lang": "dart",
@@ -14121,6 +13992,135 @@
           "strict": 0.0
         }
       }
+    },
+    {
+      "timestamp": "2026-12-29T16:07:15+00:00",
+      "lang": "dart",
+      "strict_score": 22.7,
+      "verified_strict_score": 91.2,
+      "objective_score": 91.2,
+      "overall_score": 22.8,
+      "open": 326,
+      "diff_new": 0,
+      "diff_resolved": 0,
+      "ignored": 0,
+      "raw_issues": 348,
+      "suppressed_pct": 0.0,
+      "ignore_patterns": 0,
+      "subjective_integrity": {
+        "status": "pass",
+        "matched_count": 0,
+        "reset_count": 0,
+        "target_score": 85.0
+      },
+      "score_confidence": {
+        "status": "full",
+        "confidence": 1.0,
+        "detector_count": 0,
+        "dimension_count": 0
+      },
+      "dimension_scores": {
+        "Code quality": {
+          "score": 91.1,
+          "strict": 91.1
+        },
+        "Security": {
+          "score": 98.9,
+          "strict": 98.8
+        },
+        "File health": {
+          "score": 85.4,
+          "strict": 85.2
+        },
+        "Duplication": {
+          "score": 99.4,
+          "strict": 99.4
+        },
+        "Test health": {
+          "score": 86.8,
+          "strict": 84.9
+        },
+        "Abstraction fit": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "AI generated debt": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "API coherence": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Auth consistency": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Contracts": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Convention drift": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Cross-module arch": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Dep health": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Design coherence": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Error consistency": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "High elegance": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Stale migration": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Init coupling": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Logic clarity": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Low elegance": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Mid elegance": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Naming quality": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Structure nav": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Test strategy": {
+          "score": 0.0,
+          "strict": 0.0
+        },
+        "Type safety": {
+          "score": 0.0,
+          "strict": 0.0
+        }
+      }
     }
   ],
   "review_cache": {
@@ -16269,199 +16269,199 @@
             "body_hash": "343897b559cc",
             "loc": 13
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_dateLabel:32:38": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_dateLabel:33:39": {
             "body_hash": "30140a29b0be",
             "loc": 7
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:createState:64:65": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:createState:65:66": {
             "body_hash": "305b6a7ab599",
             "loc": 2
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:initState:74:80": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:initState:75:81": {
             "body_hash": "7d182301d0fa",
             "loc": 7
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:dispose:83:87": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:dispose:84:88": {
             "body_hash": "62532d8c2c57",
             "loc": 5
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_openEditor:88:95": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_openEditor:89:96": {
             "body_hash": "0190a68cebc0",
             "loc": 8
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:MaterialPageRoute:91:94": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:MaterialPageRoute:92:95": {
             "body_hash": "d73e8f37a6ad",
             "loc": 4
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_label:96:98": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_label:97:99": {
             "body_hash": "fa5175ca19cd",
             "loc": 3
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_transition:99:171": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_transition:100:172": {
             "body_hash": "a6c0df13c600",
             "loc": 73
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:132:132": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:133:133": {
             "body_hash": "aa733b3ff818",
             "loc": 1
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_run:162:167": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_run:163:168": {
             "body_hash": "6c28ee355cbe",
             "loc": 6
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:174:174": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:175:175": {
             "body_hash": "aa733b3ff818",
             "loc": 1
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:188:188": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:189:189": {
             "body_hash": "52a709e88e5a",
             "loc": 1
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:build:194:338": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:build:195:339": {
             "body_hash": "89c74876664e",
             "loc": 145
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:can:198:198": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:can:199:199": {
             "body_hash": "b865a5257dd5",
             "loc": 1
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:IconButton:207:273": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:IconButton:208:274": {
             "body_hash": "924dc409cc7c",
             "loc": 67
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:RecordsTable:232:273": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:RecordsTable:233:274": {
             "body_hash": "2e3ce5e218b7",
             "loc": 42
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:240:273": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:241:274": {
             "body_hash": "9c84f67abcd0",
             "loc": 34
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:244:273": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:245:274": {
             "body_hash": "9af194d94c70",
             "loc": 30
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:245:273": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:246:274": {
             "body_hash": "7105b1584331",
             "loc": 29
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:250:273": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:251:274": {
             "body_hash": "97b4ad50d11b",
             "loc": 24
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:255:273": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:256:274": {
             "body_hash": "7423c095fa7e",
             "loc": 19
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:TextButton:291:332": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:TextButton:292:333": {
             "body_hash": "077bb1b32450",
             "loc": 42
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_withMore:341:355": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_withMore:342:356": {
             "body_hash": "85e86b3dc58d",
             "loc": 15
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:dispose:364:365": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:dispose:365:366": {
             "body_hash": "22164135f294",
             "loc": 2
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:dispose:394:402": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:dispose:395:403": {
             "body_hash": "361f6b41d284",
             "loc": 9
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:createState:410:411": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:createState:411:412": {
             "body_hash": "4379ecd61000",
             "loc": 2
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_snapshot:420:438": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_snapshot:421:439": {
             "body_hash": "e24d7e91ca74",
             "loc": 19
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_canLeave:439:459": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_canLeave:440:460": {
             "body_hash": "3ce8fc15f8cf",
             "loc": 21
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_close:460:463": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_close:461:464": {
             "body_hash": "c205384667da",
             "loc": 4
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:initState:466:475": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:initState:467:476": {
             "body_hash": "90c2aeb43cd3",
             "loc": 10
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:dispose:478:485": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:dispose:479:486": {
             "body_hash": "2ab0c5256748",
             "loc": 8
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_save:499:607": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_save:500:608": {
             "body_hash": "01973c3da929",
             "loc": 109
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:506:510": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:507:511": {
             "body_hash": "39c287a4a544",
             "loc": 5
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:579:580": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:580:581": {
             "body_hash": "89831d45dce2",
             "loc": 2
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_flag:608:613": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_flag:609:614": {
             "body_hash": "f621cd9e70f3",
             "loc": 6
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:610:610": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:611:611": {
             "body_hash": "8e59b9097d7d",
             "loc": 1
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_scrollTo:614:620": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_scrollTo:615:621": {
             "body_hash": "b5cf6821bada",
             "loc": 7
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_showServerError:624:655": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_showServerError:625:656": {
             "body_hash": "4b86ffebc41a",
             "loc": 32
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:632:643": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:633:644": {
             "body_hash": "309320a1e425",
             "loc": 12
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:build:658:1018": {
-            "body_hash": "a29740105266",
-            "loc": 361
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:build:659:1016": {
+            "body_hash": "4b8e9ef15711",
+            "loc": 358
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:PopScope:667:672": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:PopScope:668:673": {
             "body_hash": "52ff8878b820",
             "loc": 6
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Expanded:697:714": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Expanded:698:715": {
             "body_hash": "4348cd775411",
             "loc": 18
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:708:713": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:709:714": {
             "body_hash": "21af95883c64",
             "loc": 6
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Align:972:1017": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Align:970:1015": {
             "body_hash": "3f8dcc1d8aed",
             "loc": 46
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:976:1017": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:974:1015": {
             "body_hash": "7b2cce474cb7",
             "loc": 42
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_allocationEditor:1023:1136": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_allocationEditor:1021:1134": {
             "body_hash": "104a9ac24956",
             "loc": 114
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Row:1107:1135": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Row:1105:1133": {
             "body_hash": "53434e221408",
             "loc": 29
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:1111:1135": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:1109:1133": {
             "body_hash": "77bcc7b54314",
             "loc": 25
           },
-          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_allocationChoice:1137:1141": {
+          "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_allocationChoice:1135:1139": {
             "body_hash": "c6757c5fa5e8",
             "loc": 5
           },
@@ -22733,267 +22733,267 @@
             "body_hash": "8909c87aea58",
             "loc": 35
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:maySuggestUnitPrice:41:42": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:maySuggestUnitPrice:42:43": {
             "body_hash": "6694604b51a8",
             "loc": 2
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:itemForInvoiceLine:43:49": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:itemForInvoiceLine:44:50": {
             "body_hash": "7519aab73e10",
             "loc": 7
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:dispose:112:118": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:dispose:113:119": {
             "body_hash": "f9e9465d639d",
             "loc": 7
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:dispose:131:136": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:dispose:132:137": {
             "body_hash": "f16459bf99f4",
             "loc": 6
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:canLeave:150:151": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:canLeave:151:152": {
             "body_hash": "7fefffe0405c",
             "loc": 2
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:createState:166:166": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:createState:167:167": {
             "body_hash": "56c45009df62",
             "loc": 1
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_snapshot:231:265": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_snapshot:232:266": {
             "body_hash": "6e65d4a89adb",
             "loc": 35
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_pickLocations:266:336": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_pickLocations:267:337": {
             "body_hash": "e0c7b7a76691",
             "loc": 71
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:291:294": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:292:295": {
             "body_hash": "b5181aa48fd7",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:329:332": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:330:333": {
             "body_hash": "9f59a25c04a7",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_confirmExit:337:355": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_confirmExit:338:356": {
             "body_hash": "3d15674a57f4",
             "loc": 19
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_close:356:359": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_close:357:360": {
             "body_hash": "31861c78b021",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:initState:362:377": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:initState:363:378": {
             "body_hash": "12e78565fd02",
             "loc": 16
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_loadExisting:378:492": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_loadExisting:379:493": {
             "body_hash": "52508a636aed",
             "loc": 115
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:468:481": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:469:482": {
             "body_hash": "f62aafa6f813",
             "loc": 14
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:485:488": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:486:489": {
             "body_hash": "f50a9bff2be6",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_reportUnsavedWork:495:506": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_reportUnsavedWork:496:507": {
             "body_hash": "494fea13f299",
             "loc": 12
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:dispose:509:527": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:dispose:510:528": {
             "body_hash": "be04cdc1cd9f",
             "loc": 19
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_totals:541:594": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_totals:542:595": {
             "body_hash": "29a0b23a88ca",
             "loc": 54
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_loadItemPictures:601:622": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_loadItemPictures:602:623": {
             "body_hash": "980861c78279",
             "loc": 22
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:615:615": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:616:616": {
             "body_hash": "edd139734b41",
             "loc": 1
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_scanInvoiceBarcode:641:695": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_scanInvoiceBarcode:642:696": {
             "body_hash": "e0e8810ad5bc",
             "loc": 55
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:668:671": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:669:672": {
             "body_hash": "a8fede999d4b",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_addScannedLine:699:746": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_addScannedLine:700:747": {
             "body_hash": "f243d6c0a8be",
             "loc": 48
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_lineIsEmpty:754:765": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_lineIsEmpty:755:766": {
             "body_hash": "9ae9f2806159",
             "loc": 12
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_applyItemDefaults:766:790": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_applyItemDefaults:767:791": {
             "body_hash": "88950e3c03cd",
             "loc": 25
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_lineKey:801:803": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_lineKey:802:804": {
             "body_hash": "05e403c0708c",
             "loc": 3
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_clearLineError:804:807": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_clearLineError:805:808": {
             "body_hash": "ff7d36ecbe19",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_flagLineErrors:818:888": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_flagLineErrors:819:889": {
             "body_hash": "c07e4861863d",
             "loc": 71
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:863:870": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:864:871": {
             "body_hash": "93a127f67944",
             "loc": 8
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_postAfterSave:895:912": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_postAfterSave:896:913": {
             "body_hash": "7e7cb1b7bc23",
             "loc": 18
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:909:909": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:910:910": {
             "body_hash": "af70922ced71",
             "loc": 1
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_save:913:1137": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_save:914:1138": {
             "body_hash": "be1de0ad56fc",
             "loc": 225
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:917:919": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:918:920": {
             "body_hash": "4e53fb14ab49",
             "loc": 3
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:970:970": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:971:971": {
             "body_hash": "af70922ced71",
             "loc": 1
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:validDate:984:990": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:validDate:985:991": {
             "body_hash": "3661c3110caa",
             "loc": 7
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1075:1076": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1076:1077": {
             "body_hash": "89831d45dce2",
             "loc": 2
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:1140:1461": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:1141:1462": {
             "body_hash": "46c45b0933aa",
             "loc": 322
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:PopScope:1179:1184": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:PopScope:1180:1185": {
             "body_hash": "52ff8878b820",
             "loc": 6
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1229:1232": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1230:1233": {
             "body_hash": "9b3cd419aa91",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1261:1264": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1262:1265": {
             "body_hash": "46ca9c73862e",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1269:1276": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1270:1277": {
             "body_hash": "7bcfc06bcbca",
             "loc": 8
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1280:1323": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1281:1324": {
             "body_hash": "d880283e414a",
             "loc": 44
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1284:1323": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1285:1324": {
             "body_hash": "e598e016c98f",
             "loc": 40
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1305:1323": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1306:1324": {
             "body_hash": "b7af55de9455",
             "loc": 19
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:IconButton:1391:1425": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:IconButton:1392:1426": {
             "body_hash": "af552f05bc98",
             "loc": 35
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1394:1425": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1395:1426": {
             "body_hash": "1a77e6908005",
             "loc": 32
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_LinesTable:1414:1425": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_LinesTable:1415:1426": {
             "body_hash": "ed255a2409e7",
             "loc": 12
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:1521:1819": {
-            "body_hash": "dc860f16c5c6",
-            "loc": 299
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:1522:1804": {
+            "body_hash": "acd6122efad4",
+            "loc": 283
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:Row:1539:1557": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:Row:1540:1558": {
             "body_hash": "96915d3f6033",
             "loc": 19
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_costCenterChoice:1824:1827": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_costCenterChoice:1809:1812": {
             "body_hash": "44e6cb9f6fc7",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_chosen:1870:1873": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_chosen:1855:1858": {
             "body_hash": "8e33a5e361bf",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_itemFieldContent:1876:1894": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_itemFieldContent:1861:1879": {
             "body_hash": "f259c2a63a85",
             "loc": 19
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_openItemMenu:1905:1912": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_openItemMenu:1890:1897": {
             "body_hash": "15c3ac9c1e75",
             "loc": 8
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_applyItem:1915:1927": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_applyItem:1900:1912": {
             "body_hash": "02f6856825c2",
             "loc": 13
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:1930:2445": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:1915:2430": {
             "body_hash": "88baceaec77d",
             "loc": 516
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_ResponsiveLineRow:1951:1987": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:_ResponsiveLineRow:1936:1972": {
             "body_hash": "cfce869664d6",
             "loc": 37
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:Expanded:2048:2116": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:Expanded:2033:2101": {
             "body_hash": "b7a453ee9a3d",
             "loc": 69
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:Align:2219:2285": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:Align:2204:2270": {
             "body_hash": "d13895a85719",
             "loc": 67
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2459:2462": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2444:2447": {
             "body_hash": "12b9985bafee",
             "loc": 4
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2499:2525": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2484:2510": {
             "body_hash": "7e29fc42167a",
             "loc": 27
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2548:2570": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2533:2555": {
             "body_hash": "1cbc05e91a27",
             "loc": 23
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2580:2619": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2565:2604": {
             "body_hash": "b3384e459c9e",
             "loc": 40
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2639:2687": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2624:2672": {
             "body_hash": "0ff9ddc4adb3",
             "loc": 49
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:row:2642:2659": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:row:2627:2644": {
             "body_hash": "598ce968b424",
             "loc": 18
           },
-          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2716:2751": {
+          "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:build:2701:2736": {
             "body_hash": "b207f8a608f4",
             "loc": 36
           },
@@ -24409,123 +24409,123 @@
             "body_hash": "5878fbb60ca6",
             "loc": 20
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:createState:23:23": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:createState:24:24": {
             "body_hash": "b94a07adda06",
             "loc": 1
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:dispose:37:43": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:dispose:38:44": {
             "body_hash": "9d85671a2e95",
             "loc": 7
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_pickDate:52:66": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_pickDate:53:67": {
             "body_hash": "ebfbdef6f9d4",
             "loc": 15
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:61:64": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:62:65": {
             "body_hash": "7900bd184c01",
             "loc": 4
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_refresh:71:77": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_refresh:72:78": {
             "body_hash": "74cf9dce96b4",
             "loc": 7
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_settleableFrom:81:82": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_settleableFrom:82:83": {
             "body_hash": "9d5727ddec56",
             "loc": 2
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_documents:83:91": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_documents:84:92": {
             "body_hash": "bc9a15666554",
             "loc": 9
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_willSettle:95:107": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_willSettle:96:108": {
             "body_hash": "cf727d2603e8",
             "loc": 13
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_statusLabel:110:121": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_statusLabel:111:122": {
             "body_hash": "41976ff7d72c",
             "loc": 12
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_guidance:122:150": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_guidance:123:151": {
             "body_hash": "f1071311a151",
             "loc": 29
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_say:151:159": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_say:152:160": {
             "body_hash": "ea3fe7b1771c",
             "loc": 9
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_settle:160:251": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_settle:161:252": {
             "body_hash": "1e19030ae83b",
             "loc": 92
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:238:248": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:239:249": {
             "body_hash": "da230c43c4c4",
             "loc": 11
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:FilledButton:242:248": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:FilledButton:243:249": {
             "body_hash": "3a57648980e5",
             "loc": 7
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_createAndPost:252:287": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_createAndPost:253:288": {
             "body_hash": "188a633a899b",
             "loc": 36
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:254:254": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:255:255": {
             "body_hash": "aa733b3ff818",
             "loc": 1
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:274:277": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:275:278": {
             "body_hash": "3e8d2af19ba0",
             "loc": 4
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_postExisting:288:300": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_postExisting:289:301": {
             "body_hash": "886f2f1c672b",
             "loc": 13
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:290:290": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:291:291": {
             "body_hash": "aa733b3ff818",
             "loc": 1
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_reverse:301:346": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_reverse:302:347": {
             "body_hash": "a3ad17256bc5",
             "loc": 46
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:315:325": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:316:326": {
             "body_hash": "63088e6689e9",
             "loc": 11
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:FilledButton:319:325": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:FilledButton:320:326": {
             "body_hash": "732b9e66a0e5",
             "loc": 7
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:327:327": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:setState:328:328": {
             "body_hash": "aa733b3ff818",
             "loc": 1
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_documentTable:347:383": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_documentTable:348:384": {
             "body_hash": "a479b649049f",
             "loc": 37
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_balanceTile:384:401": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:_balanceTile:385:402": {
             "body_hash": "dd138d91768f",
             "loc": 18
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:build:404:688": {
-            "body_hash": "d3d1147cda14",
-            "loc": 285
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:build:405:685": {
+            "body_hash": "fbea2ead87ea",
+            "loc": 281
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:Row:440:504": {
-            "body_hash": "d87a1b04d634",
-            "loc": 65
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:Row:441:501": {
+            "body_hash": "b63e7731b961",
+            "loc": 61
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:Expanded:467:504": {
-            "body_hash": "9b300bd2150f",
-            "loc": 38
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:Expanded:466:501": {
+            "body_hash": "a06508627b8c",
+            "loc": 36
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:659:687": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:656:684": {
             "body_hash": "d75272fa37b5",
             "loc": 29
           },
-          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:664:687": {
+          "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:661:684": {
             "body_hash": "8fa2f8d64dd2",
             "loc": 24
           },
@@ -29441,7 +29441,7 @@
             "body_hash": "b8a0ec005b38",
             "loc": 6
           },
-          "/tmp/k2/lib/shared/widgets/search_picker_dialog.dart:InkWell:188:201": {
+          "/tmp/k2/lib/shared/widgets/search_picker_dialog.dart:InkWell:189:202": {
             "body_hash": "4acff2d10a15",
             "loc": 14
           },
@@ -29630,8 +29630,8 @@
             "similarity": 0.984127
           },
           {
-            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:245:273",
-            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:244:273",
+            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:246:274",
+            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:245:274",
             "similarity": 0.983051
           },
           {
@@ -30010,8 +30010,8 @@
             "similarity": 0.954545
           },
           {
-            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:976:1017",
-            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Align:972:1017",
+            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:974:1015",
+            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Align:970:1015",
             "similarity": 0.954545
           },
           {
@@ -30040,13 +30040,13 @@
             "similarity": 0.952381
           },
           {
-            "a": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1284:1323",
-            "b": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1280:1323",
+            "a": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1285:1324",
+            "b": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1281:1324",
             "similarity": 0.952381
           },
           {
-            "a": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1394:1425",
-            "b": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:IconButton:1391:1425",
+            "a": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:setState:1395:1426",
+            "b": "/tmp/k2/lib/features/invoicing/presentation/screens/invoice_editor_screen.dart:IconButton:1392:1426",
             "similarity": 0.952381
           },
           {
@@ -30285,8 +30285,8 @@
             "similarity": 0.938053
           },
           {
-            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:244:273",
-            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:240:273",
+            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:245:274",
+            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:241:274",
             "similarity": 0.9375
           },
           {
@@ -30355,12 +30355,12 @@
             "similarity": 0.934426
           },
           {
-            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_withMore:341:355",
+            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_withMore:342:356",
             "b": "/tmp/k2/lib/features/inventory/presentation/screens/items_screen.dart:_withMore:1446:1460",
             "similarity": 0.933333
           },
           {
-            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_withMore:341:355",
+            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:_withMore:342:356",
             "b": "/tmp/k2/lib/features/parties/presentation/screens/parties_screen.dart:_withMore:775:789",
             "similarity": 0.933333
           },
@@ -30510,8 +30510,8 @@
             "similarity": 0.926174
           },
           {
-            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:1111:1135",
-            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Row:1107:1135",
+            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:setState:1109:1133",
+            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:Row:1105:1133",
             "similarity": 0.925926
           },
           {
@@ -30605,8 +30605,8 @@
             "similarity": 0.923077
           },
           {
-            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:245:273",
-            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:240:273",
+            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:246:274",
+            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:241:274",
             "similarity": 0.920635
           },
           {
@@ -30885,8 +30885,8 @@
             "similarity": 0.905983
           },
           {
-            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:250:273",
-            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:245:273",
+            "a": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:251:274",
+            "b": "/tmp/k2/lib/features/accounting/presentation/screens/journal_entries_screen.dart:ColumnSpec:246:274",
             "similarity": 0.90566
           },
           {
@@ -30900,8 +30900,8 @@
             "similarity": 0.90566
           },
           {
-            "a": "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:664:687",
-            "b": "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:659:687",
+            "a": "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:661:684",
+            "b": "/tmp/k2/lib/features/parties/presentation/screens/party_offsets_screen.dart:TextButton:656:684",
             "similarity": 0.90566
           },
           {
@@ -31578,7 +31578,7 @@
   },
   "reminder_history": {
     "zone_classification": 3,
-    "report_scores": 156,
+    "report_scores": 157,
     "feedback_nudge": 3,
     "stagnant_nudge": 25,
     "review_not_run": 2
