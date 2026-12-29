@@ -210,7 +210,6 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isLight ? AppColors.surface : AppColors.darkSurfaceAlt,
-        isDense: true,
         hintStyle: textTheme.bodyMedium?.copyWith(
           color: isLight ? AppColors.textDisabled : AppColors.darkTextMuted,
         ),
