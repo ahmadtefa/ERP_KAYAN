@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/design_tokens.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/json/json_utils.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/screens/module_scaffold.dart';
 import '../providers/party_offset_providers.dart';
@@ -441,20 +442,18 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                     children: [
                       Expanded(
                         child: customers.when(
-                          data: (rows) => DropdownButtonFormField<String>(
+                          // The whole customer file is long, so the field opens
+                          // a search window ready to type in.
+                          data: (rows) => SearchPickerFormField(
                             initialValue: _customerId,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              labelText: _arabic ? 'العميل' : 'Customer',
-                            ),
-                            items: [
+                            label: _arabic ? 'العميل' : 'Customer',
+                            hint: _arabic ? 'ابحث بالكود أو الاسم' : 'Search by code or name',
+                            options: [
                               for (final row in rows)
-                                DropdownMenuItem(
+                                SearchPickerOption(
                                   value: '${row['id']}',
-                                  child: Text(
-                                    '${row['code'] ?? ''} · ${row['nameAr'] ?? row['nameEn'] ?? ''}',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  label:
+                                      '${row['code'] ?? ''} · ${row['nameAr'] ?? row['nameEn'] ?? ''}',
                                 ),
                             ],
                             onChanged: (value) => setState(() => _customerId = value),
@@ -466,20 +465,18 @@ class _PartyOffsetsScreenState extends ConsumerState<PartyOffsetsScreen> {
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                         child: suppliers.when(
-                          data: (rows) => DropdownButtonFormField<String>(
+                          // The whole customer file is long, so the field opens
+                          // a search window ready to type in.
+                          data: (rows) => SearchPickerFormField(
                             initialValue: _supplierId,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              labelText: _arabic ? 'المورد' : 'Supplier',
-                            ),
-                            items: [
+                            label: _arabic ? 'المورد' : 'Supplier',
+                            hint: _arabic ? 'ابحث بالكود أو الاسم' : 'Search by code or name',
+                            options: [
                               for (final row in rows)
-                                DropdownMenuItem(
+                                SearchPickerOption(
                                   value: '${row['id']}',
-                                  child: Text(
-                                    '${row['code'] ?? ''} · ${row['nameAr'] ?? row['nameEn'] ?? ''}',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  label:
+                                      '${row['code'] ?? ''} · ${row['nameAr'] ?? row['nameEn'] ?? ''}',
                                 ),
                             ],
                             onChanged: (value) => setState(() => _supplierId = value),

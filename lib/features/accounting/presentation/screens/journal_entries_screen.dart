@@ -17,6 +17,7 @@ import '../../../../shared/utils/account_name.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/records_table.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../dashboard/presentation/providers/dashboard_providers.dart';
@@ -757,42 +758,39 @@ class _JournalEditorScreenState extends ConsumerState<_JournalEditorScreen> {
                                 children: [
                                   Expanded(
                                     flex: 4,
-                                    child: DropdownButtonFormField<String>(
-                                      initialValue: _lines[index].accountId,
-                                      isExpanded: true,
-                                      decoration: InputDecoration(
-                                        labelText: l10n.account,
-                                        errorText:
-                                            _lines[index].errors['accountId'],
-                                        isDense: true,
-                                        border: const OutlineInputBorder(),
+                                    // The chart of accounts is the whole book, so
+                                    // the line's account is typed into a search
+                                    // window rather than scrolled in a dropdown.
+                                    child: SearchPickerFormField(
+                                      key: ValueKey(
+                                        'line-account-$index-${_lines[index].accountId}',
                                       ),
-                                      items: [
+                                      initialValue: _lines[index].accountId,
+                                      label: l10n.account,
+                                      hint: language == 'ar'
+                                          ? 'ابحث بكود الحساب أو اسمه'
+                                          : 'Search the account by code or name',
+                                      errorText: _lines[index].errors['accountId'],
+                                      options: [
                                         if (_lines[index].accountId != null &&
                                             !postable.any(
                                               (account) =>
                                                   account.id ==
                                                   _lines[index].accountId,
                                             ))
-                                          DropdownMenuItem(
-                                            value: _lines[index].accountId,
-                                            enabled: false,
-                                            child: Text(
-                                              language == 'ar'
-                                                  ? 'الحساب المحدد غير متاح'
-                                                  : 'Selected account unavailable',
-                                            ),
+                                          SearchPickerOption(
+                                            value: _lines[index].accountId!,
+                                            label: language == 'ar'
+                                                ? 'الحساب المحدد غير متاح'
+                                                : 'Selected account unavailable',
                                           ),
                                         for (final account in postable)
-                                          DropdownMenuItem(
+                                          SearchPickerOption(
                                             value: account.id,
-                                            child: Text(
-                                              accountLabel(
-                                                account,
-                                                Localizations.localeOf(context)
-                                                    .languageCode,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
+                                            label: accountLabel(
+                                              account,
+                                              Localizations.localeOf(context)
+                                                  .languageCode,
                                             ),
                                           ),
                                       ],

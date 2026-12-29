@@ -115,7 +115,8 @@ void main() {
     await tester.enterText(credit.at(1), '10');
     await tester.pump();
     // Second line has an account, first has an amount but no account.
-    await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+    // The account is chosen in the search window the field opens.
+    await tester.tap(find.byKey(const ValueKey('line-account-1-null')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('2 — Sales').last);
     await tester.pumpAndSettle();
@@ -129,7 +130,7 @@ void main() {
     await snap('journal-account-error');
 
     // Choosing the account clears the mark and keeps the amounts.
-    await tester.tap(find.byType(DropdownButtonFormField<String>).at(0));
+    await tester.tap(find.byKey(const ValueKey('line-account-0-null')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('1 — Cash').last);
     await tester.pumpAndSettle();
