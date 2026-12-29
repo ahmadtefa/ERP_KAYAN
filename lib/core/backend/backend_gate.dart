@@ -625,7 +625,9 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
                       ),
                     ),
                   ),
-                  _firstRunActionBar(context),
+                  // A Builder so the bar reads the theme this screen itself
+                  // installs; the state's own context sits above its MaterialApp.
+                  Builder(builder: (barContext) => _firstRunActionBar(barContext)),
                 ],
               ),
             ),
@@ -642,7 +644,10 @@ class _FirstAdministratorState extends State<_FirstAdministrator> {
     final theme = Theme.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        // The bar is part of the screen, not a card stuck to it: the page
+        // background with one hairline above it. colorScheme.surface here is
+        // the tinted M3 surface, which reads as a different colour.
+        color: theme.scaffoldBackgroundColor,
         border: Border(top: BorderSide(color: theme.dividerColor)),
       ),
       padding: const EdgeInsets.fromLTRB(32, 12, 32, 12),
