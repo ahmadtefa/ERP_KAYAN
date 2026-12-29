@@ -140,11 +140,17 @@ void main() {
         // server, so which row falls outside changes between runs: walk the
         // list from the top until the row is built, then stop.
         final rowList = find.byKey(const ValueKey('stock-take-count-rows'));
-        await tester.drag(rowList, const Offset(0, 4000));
-        await tester.pumpAndSettle();
-        for (var i = 0; i < 25 && card.evaluate().isEmpty; i++) {
-          await tester.drag(rowList, const Offset(0, -140));
+        // Walk the list in both directions in small steps: the row may sit
+        // above or below the built area, and a single large drag can jump over
+        // it without ever building it.
+        for (final step in const [Offset(0, -120), Offset(0, 120)]) {
+          await tester.drag(rowList, Offset(0, step.dy < 0 ? 4000 : -4000));
           await tester.pumpAndSettle();
+          for (var i = 0; i < 60 && card.evaluate().isEmpty; i++) {
+            await tester.drag(rowList, step);
+            await tester.pumpAndSettle();
+          }
+          if (card.evaluate().isNotEmpty) break;
         }
       }
       await waitFor(card, 'the count row for "$label"');
