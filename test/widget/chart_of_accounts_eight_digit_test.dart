@@ -95,7 +95,7 @@ void main() {
     await tester.tap(find.byWidgetPredicate((w) => w.key.toString().contains('parent-account')));
     await tester.pumpAndSettle();
     // The parent list is the search window, so its rows are the window's rows.
-    final rows = find.descendant(of: find.byType(Dialog).last, matching: find.byType(ListTile));
+    final rows = find.descendant(of: find.byType(ListView).last, matching: find.byType(ListTile));
     expect(find.descendant(of: rows, matching: find.textContaining('01010101')), findsNothing);
     expect(find.descendant(of: rows, matching: find.textContaining('010101')), findsWidgets);
   });
