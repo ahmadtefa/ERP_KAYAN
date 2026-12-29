@@ -140,20 +140,16 @@ void main() {
       );
       if (card.evaluate().isEmpty) {
         // The rows are a ListView.builder, so a row past the built area does
-        // not exist in the tree at all and ensureVisible cannot reach it. The
-        // order of the lines comes from the server, so which row falls outside
-        // changes between runs; scroll the row list until the row is built.
-        final rowList = find
-            .descendant(
-              of: find.byKey(const ValueKey('stock-take-count-rows')),
-              matching: find.byType(Scrollable),
-            )
-            .first;
-        // scrollUntilVisible only searches forward, and the rows are counted
-        // out of order, so start from the top of the list every time.
+        // not exist in the tree at all. The order of the lines comes from the
+        // server, so which row falls outside changes between runs: walk the
+        // list from the top until the row is built, then stop.
+        final rowList = find.byKey(const ValueKey('stock-take-count-rows'));
         await tester.drag(rowList, const Offset(0, 4000));
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(card, 150, scrollable: rowList);
+        for (var i = 0; i < 25 && card.evaluate().isEmpty; i++) {
+          await tester.drag(rowList, const Offset(0, -140));
+          await tester.pumpAndSettle();
+        }
       }
       await waitFor(card, 'the count row for "$label"');
       final field = find.descendant(
