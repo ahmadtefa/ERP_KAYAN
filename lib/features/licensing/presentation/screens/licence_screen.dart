@@ -85,6 +85,43 @@ class _LicenceScreenState extends ConsumerState<LicenceScreen> {
     });
   }
 
+  /// Moves a licence onto this computer with the transfer key the supplier
+  /// issued. It is offered beside the repair because it is the other thing a
+  /// shop does when the machine changes - and it stays one path, the one the
+  /// product already had, rather than a second way to do the same thing.
+  Future<void> _transfer() async {
+    final key = _maintenanceController.text.trim();
+    if (key.isEmpty) return;
+    final ok = await confirmAction(
+      context,
+      title: 'نقل الترخيص لجهاز جديد',
+      message:
+          'مفتاح النقل بينقل الترخيص من الجهاز القديم للجهاز ده. '
+          'الجهاز القديم مش هيقدر يستخدم نفس الترخيص بعد كده. تكمل؟',
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _maintenanceBusy = true;
+      _maintenanceResult = const [];
+    });
+    final failure = await ref
+        .read(licenceActionsProvider)
+        .apply('transfer', key);
+    if (!mounted) return;
+    setState(() {
+      _maintenanceBusy = false;
+      _maintenanceResult = failure == null
+          ? const ['تم نقل الترخيص للجهاز ده. / The licence was moved to this computer.']
+          : [
+              AppErrorMessageResolver(
+                isArabic: Localizations.localeOf(context).languageCode == 'ar',
+              ).resolve(failure).businessMessage ??
+                  'مفتاح النقل غير صالح. / The transfer key is not valid.',
+            ];
+      if (failure == null) _maintenanceController.clear();
+    });
+  }
+
   Future<void> _apply() async {
     final l10n = context.l10n;
     final key = _keyController.text.trim();
@@ -237,6 +274,7 @@ class _LicenceScreenState extends ConsumerState<LicenceScreen> {
                 busy: _maintenanceBusy,
                 result: _maintenanceResult,
                 onRepair: _maintain,
+                onTransfer: _transfer,
               ),
             ],
             const SizedBox(height: AppSpacing.lg),
@@ -646,12 +684,14 @@ class _MaintenanceCard extends StatelessWidget {
     required this.busy,
     required this.result,
     required this.onRepair,
+    required this.onTransfer,
   });
 
   final TextEditingController controller;
   final bool busy;
   final List<String> result;
   final VoidCallback onRepair;
+  final VoidCallback onTransfer;
 
   @override
   Widget build(BuildContext context) {
@@ -703,6 +743,16 @@ class _MaintenanceCard extends StatelessWidget {
                     arabic
                         ? 'ترقية الترخيص القديم في مكانه'
                         : 'Upgrade the old licence in place',
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : onTransfer,
+                  icon: const Icon(Icons.swap_horiz, size: 18),
+                  label: Text(
+                    arabic
+                        ? 'نقل الترخيص لجهاز جديد'
+                        : 'Move the licence to a new computer',
                   ),
                 ),
                 if (busy) ...[

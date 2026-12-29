@@ -36,6 +36,14 @@ export class LicensingController {
     return this.licensing.status();
   }
 
+  /// The repair history, read by the licence report tool on this machine.
+  /// It carries no keys and no account details, and it is what turns "the
+  /// licence is invalid" into "it was refused on this date, for this reason".
+  @Get('history')
+  history() {
+    return this.licensing.history(50);
+  }
+
   @Get('request-code')
   requestCode() {
     return this.licensing.requestCode();

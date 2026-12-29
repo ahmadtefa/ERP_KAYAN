@@ -108,6 +108,37 @@ namespace Kayan.License
             text.AppendLine();
             text.AppendLine("\u0643\u0648\u062f \u0627\u0644\u0637\u0644\u0628 / Request code (\u064a\u064f\u0631\u0633\u0644 \u0644\u0645\u0646 \u0623\u0635\u062f\u0631 \u0627\u0644\u062a\u0631\u062e\u064a\u0635):");
             text.AppendLine(Read(body, "requestCode"));
+
+            // What happened and when: "the licence is invalid" is not an
+            // explanation, and whoever receives this report needs one.
+            text.AppendLine();
+            text.AppendLine("\u0633\u062c\u0644 \u0627\u0644\u062a\u0631\u062e\u064a\u0635 (\u0627\u0644\u0623\u062d\u062f\u062b \u0623\u0648\u0644\u064b\u0627) / Licence history (newest first):");
+            try
+            {
+                string history = Download("http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + "/api/v1/license/history");
+                int at = 0;
+                int count = 0;
+                while (count < 25)
+                {
+                    int start = history.IndexOf("{", at, StringComparison.Ordinal);
+                    if (start < 0) break;
+                    int end = history.IndexOf("}", start, StringComparison.Ordinal);
+                    if (end < 0) break;
+                    string entry = history.Substring(start, end - start + 1);
+                    at = end + 1;
+                    string type = Read(entry, "type");
+                    if (type.StartsWith("(")) continue;
+                    string when = Read(entry, "occurredAt");
+                    string detail = Read(entry, "detail");
+                    text.AppendLine("  - " + when + "  " + type + (detail.StartsWith("(") ? "" : "  (" + detail + ")"));
+                    count++;
+                }
+                if (count == 0) text.AppendLine("  (\u0644\u0627 \u062a\u0648\u062c\u062f \u0623\u062d\u062f\u0627\u062b \u0645\u0633\u062c\u0644\u0629 / no recorded events)");
+            }
+            catch (Exception error)
+            {
+                text.AppendLine("  (the history could not be read: " + Describe(error) + ")");
+            }
             return text.ToString();
         }
 

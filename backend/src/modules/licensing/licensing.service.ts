@@ -2204,6 +2204,19 @@ export class LicensingService implements OnModuleInit {
     return this.status({ fresh: true });
   }
 
+  /// The same history, for the licence report tool.
+  ///
+  /// The tool runs on the shop's own machine, without a login, and its job is to
+  /// say what happened to this licence and when - the state alone does not
+  /// explain "the licence stopped working". So this returns the event types,
+  /// their times and the operator's own note, and nothing else: no keys, no
+  /// payloads, no account details.
+  async history(limit = 50): Promise<
+    Array<{ type: string; detail: string | null; occurredAt: string }>
+  > {
+    return this.events(limit);
+  }
+
   async events(limit = 50): Promise<
     Array<{ type: string; detail: string | null; occurredAt: string }>
   > {
