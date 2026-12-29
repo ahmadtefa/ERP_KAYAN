@@ -54,6 +54,7 @@ const { PriceListsService } = require('../src/modules/sales/price-lists.service'
 const { SalesOrdersService } = require('../src/modules/sales/sales-orders.service');
 const { PurchaseOrdersService } = require('../src/modules/purchases/purchase-orders.service');
 const { SalesInvoicesService } = require('../src/modules/sales/sales-invoices.service');
+const { CustomerCreditService } = require('../src/modules/sales/customer-credit.service');
 const { SalesInvoicesController } = require('../src/modules/sales/sales-invoices.controller');
 const { PurchaseInvoicesService } = require('../src/modules/purchases/purchase-invoices.service');
 const { PurchaseInvoicesController } = require('../src/modules/purchases/purchase-invoices.controller');
@@ -1431,7 +1432,7 @@ let difference = '70000000-0000-4000-8000-000000000005';
     }), 2);
     console.log('PASS: PostgreSQL opening draft edit/delete, exact equity balance, concurrent post, party statement and stock reversal.');
     const batches = new BatchesService(prisma,warehouses,posting,map,numbers,audit,ledger);
-    const si = new SalesInvoicesService(prisma,numbers,posting,map,settings,warehouses,prices,audit,batches,ledger);
+    const si = new SalesInvoicesService(prisma,numbers,posting,map,settings,warehouses,prices,audit,batches,ledger,new CustomerCreditService(prisma,parties,audit));
     // Keep the fixture's runtime wiring explicit as this service gains
     // inventory dependencies; the production Nest module injects these.
     Object.assign(si, { batches, ledger });
@@ -2183,7 +2184,7 @@ let difference = '70000000-0000-4000-8000-000000000005';
         return typeof value === 'function' ? value.bind(target) : value;
       }});
       const delayedCancel = kind === 'sales'
-        ? new SalesInvoicesService(cancelPrisma,numbers,posting,map,settings,warehouses,prices,audit,batches,ledger)
+        ? new SalesInvoicesService(cancelPrisma,numbers,posting,map,settings,warehouses,prices,audit,batches,ledger,new CustomerCreditService(cancelPrisma,new PartiesService(cancelPrisma,audit),audit))
         : new PurchaseInvoicesService(cancelPrisma,numbers,posting,map,settings,warehouses,ledger,prices,audit);
       const pendingCancel = delayedCancel.cancelDraft(company,branch,user,raceInvoice.invoice.id);
       try {
@@ -2295,7 +2296,7 @@ let difference = '70000000-0000-4000-8000-000000000005';
         return typeof value === 'function' ? value.bind(target) : value;
       }});
       const instrumented = kind === 'sales'
-        ? new SalesInvoicesService(wrappedPrisma,numbers,posting,map,settings,warehouses,prices,audit,batches,ledger)
+        ? new SalesInvoicesService(wrappedPrisma,numbers,posting,map,settings,warehouses,prices,audit,batches,ledger,new CustomerCreditService(wrappedPrisma,new PartiesService(wrappedPrisma,audit),audit))
         : new PurchaseInvoicesService(wrappedPrisma,numbers,posting,map,settings,warehouses,ledger,prices,audit);
       const pendingPost = instrumented.post(company,user,draft.id);
       try {
@@ -2328,7 +2329,7 @@ let difference = '70000000-0000-4000-8000-000000000005';
         return typeof value === 'function' ? value.bind(target) : value;
       }});
       const delayedEditor = kind === 'sales'
-        ? new SalesInvoicesService(editPrisma,numbers,posting,map,settings,warehouses,prices,audit,batches,ledger)
+        ? new SalesInvoicesService(editPrisma,numbers,posting,map,settings,warehouses,prices,audit,batches,ledger,new CustomerCreditService(editPrisma,new PartiesService(editPrisma,audit),audit))
         : new PurchaseInvoicesService(editPrisma,numbers,posting,map,settings,warehouses,ledger,prices,audit);
       const pendingEdit = delayedEditor.updateDraft(company,branch,user,cancelTarget.id,{...dto,
         lines:[{itemId:second.id,quantity:'3',unitPrice:'2',taxRate:'0'}]});

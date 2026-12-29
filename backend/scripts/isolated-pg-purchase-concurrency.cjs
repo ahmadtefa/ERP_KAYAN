@@ -85,11 +85,13 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const {SalesInvoicesService}=require('../dist/src/modules/sales/sales-invoices.service.js');
  const {WarehouseService}=require('../dist/src/common/warehouse/warehouse.service.js');
  const {AuditService}=require('../dist/src/common/audit/audit.service.js');
+ const {CustomerCreditService}=require('../dist/src/modules/sales/customer-credit.service.js');
+ const {PartiesService}=require('../dist/src/modules/parties/parties.service.js');
  for(const [code,type] of [['1103','ASSET'],['4101','REVENUE'],['2103','LIABILITY'],['5101','EXPENSE']])await p.account.create({data:{companyId:C,code,nameEn:code,nameAr:code,type,isPostable:true,isActive:true}});
  const customer=await p.customer.create({data:{companyId:C,code:'BUYER',nameEn:'Synthetic',nameAr:'Synthetic'}});
  const items=[randomUUID(),randomUUID()];
  for(const id of items){await p.item.create({data:{id,companyId:C,code:id,nameEn:'Two item',nameAr:'Two item',unit:'piece',requiresBatch:true,isStockTracked:true}});await a.receive(C,U,{branchId:B,warehouseId:W,itemId:id,batchNumber:id,quantity:10,unitCost:2,storageLocationId:L});}
- function sales(prisma,batches){const au=new AuditService(prisma),numbers=new DocumentNumberService();return new SalesInvoicesService(prisma,numbers,new PostingService(numbers,new FiscalPeriodsService(prisma,au),new CostCentersService(prisma,au)),new AccountMapService(),{get:async()=>({defaultTaxRate:0,taxRate:'0',maxDiscountPercent:'100',pricesIncludeTax:false})},new WarehouseService(prisma,au),{},au,batches,new StockLedgerService(),{assertCanPost:async()=>{}});}
+ function sales(prisma,batches){const au=new AuditService(prisma),numbers=new DocumentNumberService();return new SalesInvoicesService(prisma,numbers,new PostingService(numbers,new FiscalPeriodsService(prisma,au),new CostCentersService(prisma,au)),new AccountMapService(),{get:async()=>({defaultTaxRate:0,taxRate:'0',maxDiscountPercent:'100',pricesIncludeTax:false})},new WarehouseService(prisma,au),{},au,batches,new StockLedgerService(),new CustomerCreditService(prisma,new PartiesService(prisma,au),au));}
  const sa=sales(p,a),sb=sales(q,b);
  const inv=[];
  for(const order of [items,[...items].reverse()]){
