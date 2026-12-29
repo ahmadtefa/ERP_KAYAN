@@ -24,6 +24,16 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: backend/package-lock.json
+      # The disposable Windows image no longer ships unzip, and the Flutter
+      # action's setup script needs it to unpack the SDK. Without this the job
+      # stops before it builds anything, which is how two runs failed.
+      - name: Make unzip available to the Flutter setup script
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'unzip installation failed.' }
+          }
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           flutter-version: '3.47.6'
