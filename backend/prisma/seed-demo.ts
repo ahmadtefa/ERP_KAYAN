@@ -38,6 +38,7 @@ import {
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { deflateSync } from 'node:zlib';
+import { EIGHT_DIGIT_STARTER_ACCOUNTS } from './starter-chart';
 
 import { PERMISSIONS } from './permissions';
 import { seededRoles } from './role-catalogue';
@@ -294,6 +295,25 @@ const ITEMS: Array<{
   { code: 'CLN-006', nameEn: 'Hand soap, 6 bar pack', nameAr: 'صابون يد، ٦ قطع', unit: 'pack', family: 'CLEANING', cost: 29.0, price: 37.0, tax: 14 },
 ];
 
+/// The program's chart of accounts is eight digits in two-digit levels; the
+/// accounts above are written in the older short codes because the postings
+/// read better that way. What is stored is the eight-digit code: the starter
+/// chart names the same accounts, so the match is by name, and an account the
+/// starter chart does not name is padded to eight digits rather than stored
+/// short. A restore of this file therefore lands on a chart the program's own
+/// rules accept, and a new account added beside it is suggested an eight-digit
+/// code too.
+const EIGHT_DIGIT_BY_LEGACY = new Map<string, string>();
+for (const spec of ACCOUNTS) {
+  const known = EIGHT_DIGIT_STARTER_ACCOUNTS.find((entry) => entry.nameAr === spec.nameAr);
+  EIGHT_DIGIT_BY_LEGACY.set(spec.code, known?.code ?? spec.code.padEnd(8, '0'));
+}
+const eightOf = (code: string): string => {
+  const mapped = EIGHT_DIGIT_BY_LEGACY.get(code);
+  if (!mapped) throw new Error(`the demo chart has no mapping for account ${code}`);
+  return mapped;
+};
+
 /// A small real PNG, so the backup carries a logo and the profile screen has
 /// something to show. Built here rather than shipped as a file: it is eight
 /// hundred bytes of arithmetic, and a binary in the repository is one more
@@ -496,19 +516,19 @@ async function main(): Promise<void> {
     const created = await prisma.account.create({
       data: {
         companyId: company.id,
-        code: spec.code,
+        code: eightOf(spec.code),
         nameEn: spec.nameEn,
         nameAr: spec.nameAr,
         type: spec.type,
-        parentId: spec.parent ? accountId.get(spec.parent)! : null,
+        parentId: spec.parent ? accountId.get(eightOf(spec.parent))! : null,
         isPostable: spec.postable,
         currency: 'EGP',
       },
     });
-    accountId.set(spec.code, created.id);
+    accountId.set(eightOf(spec.code), created.id);
   }
   const account = (code: string): string => {
-    const id = accountId.get(code);
+    const id = accountId.get(eightOf(code));
     if (!id) throw new Error(`the demo chart has no account ${code}`);
     return id;
   };
