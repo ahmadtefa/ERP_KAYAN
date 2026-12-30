@@ -94,11 +94,13 @@ void main() {
     await settle();
     await tester.tap(find.text('New document'));
     await settle();
+    // The three kinds are buttons now: one press on the kind it is.
     await tester.tap(
-      find.widgetWithText(DropdownButtonFormField<String>, 'Kind'),
+      find.descendant(
+        of: find.byType(SegmentedButton<String>),
+        matching: find.text('Transfer'),
+      ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Transfer').last);
     await tester.pumpAndSettle();
     await tester.tap(
       find.widgetWithText(DropdownButtonFormField<String>, 'To store'),

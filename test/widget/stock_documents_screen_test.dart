@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:erp_kayan/core/config/app_config.dart';
@@ -54,15 +55,29 @@ class _DocumentsApi extends ApiClient {
       'toWarehouseId': to == null ? null : 'wh-$to',
       'fromWarehouse': from == null
           ? null
-          : {'id': 'wh-$from', 'code': from, 'nameEn': '$from store', 'nameAr': 'مخزن $from'},
+          : {
+              'id': 'wh-$from',
+              'code': from,
+              'nameEn': '$from store',
+              'nameAr': 'مخزن $from',
+            },
       'toWarehouse': to == null
           ? null
-          : {'id': 'wh-$to', 'code': to, 'nameEn': '$to store', 'nameAr': 'مخزن $to'},
+          : {
+              'id': 'wh-$to',
+              'code': to,
+              'nameEn': '$to store',
+              'nameAr': 'مخزن $to',
+            },
       'createdById': 'someone',
       'createdByName': 'sara',
       'postedById': null,
       'postedByName': null,
-      'branch': {'code': 'HQ', 'nameEn': 'Head office', 'nameAr': 'المركز الرئيسي'},
+      'branch': {
+        'code': 'HQ',
+        'nameEn': 'Head office',
+        'nameAr': 'المركز الرئيسي',
+      },
       'costCenterId': null,
       'costCenter': null,
       'journalEntryId': null,
@@ -88,7 +103,19 @@ class _DocumentsApi extends ApiClient {
     // Answered before `queries` is recorded on purpose: `queries` is the list
     // of stock-document reads, and the existing test asserts queries.first is
     // the documents query. A warehouse lookup is not a document read.
-    if (path == '/inventory/locations') { final wh=query?['warehouseId'];return [{'id':wh=='wh-main'?'source-shelf':'target-shelf','warehouseId':wh,'code':wh=='wh-main'?'A-01':'Z-01','nameEn':'Shelf','nameAr':'رف','isActive':true}]; }
+    if (path == '/inventory/locations') {
+      final wh = query?['warehouseId'];
+      return [
+        {
+          'id': wh == 'wh-main' ? 'source-shelf' : 'target-shelf',
+          'warehouseId': wh,
+          'code': wh == 'wh-main' ? 'A-01' : 'Z-01',
+          'nameEn': 'Shelf',
+          'nameAr': 'رف',
+          'isActive': true,
+        },
+      ];
+    }
     if (path == '/inventory/warehouses') {
       if (noWarehouses) return const [];
       return [
@@ -131,12 +158,45 @@ class _DocumentsApi extends ApiClient {
     String path, {
     Map<String, dynamic>? query,
   }) async {
-    if(path=='/inventory/batches') {
-      return {'items':[
-      {'id':'lot-1','itemId':'item-1','warehouseId':'wh-main','batchNumber':'LOT-A','remainingQuantity':'48','unplacedQuantity':'0','expiryDate':'2027-03-01','locations':[{'locationId':'source-shelf','quantity':'48'}]},
-      {'id':'written','itemId':'item-1','warehouseId':'wh-main','batchNumber':'WRITTEN','status':'WRITTEN_OFF','remainingQuantity':'5','locations':[{'locationId':'source-shelf','quantity':'5'}]},
-      {'id':'wrong','itemId':'item-1','warehouseId':'wh-b2','batchNumber':'WRONG','remainingQuantity':'99','locations':[{'locationId':'source-shelf','quantity':'99'}]},
-    ],'total':2};
+    if (path == '/inventory/batches') {
+      return {
+        'items': [
+          {
+            'id': 'lot-1',
+            'itemId': 'item-1',
+            'warehouseId': 'wh-main',
+            'batchNumber': 'LOT-A',
+            'remainingQuantity': '48',
+            'unplacedQuantity': '0',
+            'expiryDate': '2027-03-01',
+            'locations': [
+              {'locationId': 'source-shelf', 'quantity': '48'},
+            ],
+          },
+          {
+            'id': 'written',
+            'itemId': 'item-1',
+            'warehouseId': 'wh-main',
+            'batchNumber': 'WRITTEN',
+            'status': 'WRITTEN_OFF',
+            'remainingQuantity': '5',
+            'locations': [
+              {'locationId': 'source-shelf', 'quantity': '5'},
+            ],
+          },
+          {
+            'id': 'wrong',
+            'itemId': 'item-1',
+            'warehouseId': 'wh-b2',
+            'batchNumber': 'WRONG',
+            'remainingQuantity': '99',
+            'locations': [
+              {'locationId': 'source-shelf', 'quantity': '99'},
+            ],
+          },
+        ],
+        'total': 2,
+      };
     }
     if (path != '/inventory/items/by-barcode/CARTON') return {};
     return {
@@ -148,7 +208,9 @@ class _DocumentsApi extends ApiClient {
         'code': 'I-1',
         'nameAr': 'صنف عربي',
         'unit': 'piece',
-        'units': [{'unit': 'carton', 'factor': '24'}],
+        'units': [
+          {'unit': 'carton', 'factor': '24'},
+        ],
       },
     };
   }
@@ -179,12 +241,11 @@ class _DocumentsApi extends ApiClient {
   final extraRows = <Map<String, dynamic>>[];
 }
 
-Finder tableText(String value) => find.byWidgetPredicate(
-  (widget) => widget is Text && widget.data == value,
-);
+Finder tableText(String value) =>
+    find.byWidgetPredicate((widget) => widget is Text && widget.data == value);
 
 void main() {
-  final visualKey=GlobalKey();
+  final visualKey = GlobalKey();
   Future<void> pump(
     WidgetTester tester,
     _DocumentsApi api, {
@@ -201,13 +262,16 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           if (user != null) currentUserProvider.overrideWithValue(user),
         ],
-        child: RepaintBoundary(key:visualKey,child: MaterialApp(
-          theme: ThemeData(fontFamily: 'IBMPlexSansArabic'),
-          locale: locale,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const Scaffold(body: StockDocumentsScreen()),
-        )),
+        child: RepaintBoundary(
+          key: visualKey,
+          child: MaterialApp(
+            theme: ThemeData(fontFamily: 'IBMPlexSansArabic'),
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: StockDocumentsScreen()),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -271,7 +335,9 @@ void main() {
     expect(find.text('WO-001'), findsNothing);
   });
 
-  testWidgets('clearing the kind filter brings everything back', (tester) async {
+  testWidgets('clearing the kind filter brings everything back', (
+    tester,
+  ) async {
     await pump(tester, _DocumentsApi());
     await tester.tap(find.byType(DropdownButton<String?>));
     await tester.pumpAndSettle();
@@ -298,7 +364,9 @@ void main() {
     expect(tableText('ADJ-001'), findsOneWidget);
   });
 
-  testWidgets('a failed list shows the error view with a retry', (tester) async {
+  testWidgets('a failed list shows the error view with a retry', (
+    tester,
+  ) async {
     await pump(tester, _DocumentsApi(failList: true));
     expect(find.textContaining('DOCUMENT_LIST_FAILED'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
@@ -374,6 +442,13 @@ void main() {
 
     await tester.tap(find.text('New document'));
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<String>),
+        matching: find.text('Count'),
+      ),
+    );
+    await tester.pumpAndSettle();
 
     expect(find.text('New stock document'), findsOneWidget);
     // Nothing is posted until a line exists, so the dialog must say so rather
@@ -384,74 +459,281 @@ void main() {
     expect(api.posts, isEmpty);
   });
 
-  testWidgets('transfer draft selects source and target shelves in their own stores', (tester) async {
-    await tester.runAsync(() async {await (FontLoader('IBMPlexSansArabic')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-Regular.ttf').readAsBytesSync())))).load();});
-    await tester.runAsync(() async {await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File(materialIconsFontPath).readAsBytesSync())))).load();});
-    final api=_DocumentsApi();await pump(tester,api,user:const AppUser(id:'u2',username:'u2',fullName:'Manager',companyId:'c1',permissions:['inventory.stock.adjust']));
-    await tester.tap(find.text('New document'));await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>,'Kind'));await tester.pumpAndSettle();await tester.tap(find.text('Transfer').last);await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>,'To store'));await tester.pumpAndSettle();await tester.tap(find.text('Second store').last);await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')),'CARTON');await tester.testTextInput.receiveAction(TextInputAction.done);await tester.pumpAndSettle();
-    Future<void> pick(String button,String option) async {await tester.tap(find.text(button));await tester.pumpAndSettle();await tester.tap(find.widgetWithText(DropdownButtonFormField<String>,'Location'));await tester.pumpAndSettle();await tester.tap(find.text(option).last);await tester.pumpAndSettle();await tester.tap(find.text('Apply'));await tester.pumpAndSettle();}
-    await pick('Source location: not selected','A-01 • Shelf');await pick('Destination location: unlocated','Z-01 • Shelf');
-    await tester.tap(find.text('Lot: not selected'));await tester.pumpAndSettle();await tester.tap(find.widgetWithText(DropdownButtonFormField<String>,'Lot'));await tester.pumpAndSettle();expect(find.textContaining('WRONG'),findsNothing);expect(find.textContaining('WRITTEN'),findsNothing);await tester.tap(find.textContaining('LOT-A').last);await tester.pumpAndSettle();await tester.tap(find.text('Apply'));await tester.pumpAndSettle();
-    final boundary=visualKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;await tester.runAsync(() async {final image=await boundary.toImage();final bytes=await image.toByteData(format:ui.ImageByteFormat.png);await screenshotFile('stock-document-transfer.png').writeAsBytes(bytes!.buffer.asUint8List());image.dispose();});
-    await tester.tap(find.text('Create'));await tester.pumpAndSettle();final line=(api.posts.single['lines'] as List).single as Map;expect(line['storageLocationId'],'source-shelf');expect(line['toStorageLocationId'],'target-shelf');expect(line['quantity'],'1');expect(line['unitName'],'carton');expect(line['batchId'],'lot-1');expect(tester.takeException(),isNull);
-  });
+  testWidgets(
+    'transfer draft selects source and target shelves in their own stores',
+    (tester) async {
+      await tester.runAsync(() async {
+        await (FontLoader('IBMPlexSansArabic')..addFont(
+              Future.value(
+                ByteData.sublistView(
+                  File('assets/fonts/IBMPlexSansArabic-Regular.ttf')
+                      .readAsBytesSync(),
+                ),
+              ),
+            ))
+            .load();
+      });
+      await tester.runAsync(() async {
+        await (FontLoader('MaterialIcons')..addFont(
+              Future.value(
+                ByteData.sublistView(
+                  File(materialIconsFontPath).readAsBytesSync(),
+                ),
+              ),
+            ))
+            .load();
+      });
+      final api = _DocumentsApi();
+      await pump(
+        tester,
+        api,
+        user: const AppUser(
+          id: 'u2',
+          username: 'u2',
+          fullName: 'Manager',
+          companyId: 'c1',
+          permissions: ['inventory.stock.adjust'],
+        ),
+      );
+      await tester.tap(find.text('New document'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SegmentedButton<String>),
+          matching: find.text('Transfer'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'To store'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Second store').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('stock-document-barcode')),
+        'CARTON',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      Future<void> pick(String button, String option) async {
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(DropdownButtonFormField<String>, 'Location'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(option).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Apply'));
+        await tester.pumpAndSettle();
+      }
 
-  testWidgets('Arabic transfer lot picker retains selected lot and source', (tester) async {
-    await tester.runAsync(() async {await (FontLoader('IBMPlexSansArabic')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-Regular.ttf').readAsBytesSync())))).load();});
-    await tester.runAsync(() async {await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File(materialIconsFontPath).readAsBytesSync())))).load();});
-    final api=_DocumentsApi();await pump(tester,api,locale:const Locale('ar'),user:const AppUser(id:'u2',username:'u2',fullName:'Manager',companyId:'c1',permissions:['inventory.stock.adjust']));
-    await tester.tap(find.text('مستند جديد'));await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>,'نوع المستند'));await tester.pumpAndSettle();await tester.tap(find.text('تحويل').last);await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>,'إلى مخزن'));await tester.pumpAndSettle();await tester.tap(find.text('المخزن الثاني').last);await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')),'CARTON');await tester.testTextInput.receiveAction(TextInputAction.done);await tester.pumpAndSettle();
-    Future<void> pick(String button,String option) async {await tester.tap(find.text(button));await tester.pumpAndSettle();await tester.tap(find.widgetWithText(DropdownButtonFormField<String>,'الموقع'));await tester.pumpAndSettle();await tester.tap(find.text(option).last);await tester.pumpAndSettle();await tester.tap(find.text('تطبيق'));await tester.pumpAndSettle();}
-    await pick('موقع المصدر: غير محدد','A-01 • رف');await pick('موقع الاستلام: بدون موقع','Z-01 • رف');
-    await tester.tap(find.text('الدفعة: غير محددة'));await tester.pumpAndSettle();await tester.tap(find.widgetWithText(DropdownButtonFormField<String>,'الدفعة'));await tester.pumpAndSettle();expect(find.textContaining('WRONG'),findsNothing);expect(find.textContaining('WRITTEN'),findsNothing);await tester.tap(find.textContaining('LOT-A').last);await tester.pumpAndSettle();await tester.tap(find.text('تطبيق'));await tester.pumpAndSettle();
-    final boundary=visualKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;await tester.runAsync(() async {final image=await boundary.toImage();final bytes=await image.toByteData(format:ui.ImageByteFormat.png);await screenshotFile('stock-document-transfer-ar.png').writeAsBytes(bytes!.buffer.asUint8List());image.dispose();});
-    await tester.tap(find.text('إنشاء'));await tester.pumpAndSettle();final line=(api.posts.single['lines'] as List).single as Map;expect(line['storageLocationId'],'source-shelf');expect(line['toStorageLocationId'],'target-shelf');expect(line['quantity'],'1');expect(line['unitName'],'carton');expect(line['batchId'],'lot-1');expect(tester.takeException(),isNull);
-  });
+      await pick('Source location: not selected', 'A-01 • Shelf');
+      await pick('Destination location: unlocated', 'Z-01 • Shelf');
+      await tester.tap(find.text('Lot: not selected'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Lot'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('WRONG'), findsNothing);
+      expect(find.textContaining('WRITTEN'), findsNothing);
+      await tester.tap(find.textContaining('LOT-A').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      final boundary =
+          visualKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await screenshotFile('stock-document-transfer.png')
+            .writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      final line = (api.posts.single['lines'] as List).single as Map;
+      expect(line['storageLocationId'], 'source-shelf');
+      expect(line['toStorageLocationId'], 'target-shelf');
+      expect(line['quantity'], '1');
+      expect(line['unitName'], 'carton');
+      expect(line['batchId'], 'lot-1');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('a bad quantity is named on its own line, cleared on edit, and a server refusal lands there too', (tester) async {
+  testWidgets('Arabic transfer lot picker retains selected lot and source', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await (FontLoader('IBMPlexSansArabic')..addFont(
+            Future.value(
+              ByteData.sublistView(
+                File('assets/fonts/IBMPlexSansArabic-Regular.ttf')
+                    .readAsBytesSync(),
+              ),
+            ),
+          ))
+          .load();
+    });
+    await tester.runAsync(() async {
+      await (FontLoader('MaterialIcons')..addFont(
+            Future.value(
+              ByteData.sublistView(
+                File(materialIconsFontPath).readAsBytesSync(),
+              ),
+            ),
+          ))
+          .load();
+    });
     final api = _DocumentsApi();
-    await pump(tester, api, user: const AppUser(
-      id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
-      permissions: ['inventory.stock.adjust'],
-    ));
-    await tester.tap(find.text('New document'));
+    await pump(
+      tester,
+      api,
+      locale: const Locale('ar'),
+      user: const AppUser(
+        id: 'u2',
+        username: 'u2',
+        fullName: 'Manager',
+        companyId: 'c1',
+        permissions: ['inventory.stock.adjust'],
+      ),
+    );
+    await tester.tap(find.text('مستند جديد'));
     await tester.pumpAndSettle();
-    final input = find.byKey(const ValueKey('stock-document-barcode'));
-    await tester.enterText(input, 'CARTON');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<String>),
+        matching: find.text('تحويل'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(DropdownButtonFormField<String>, 'إلى مخزن'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('المخزن الثاني').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('stock-document-barcode')),
+      'CARTON',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    final qty = find.widgetWithText(TextField, 'Quantity');
-    await tester.enterText(qty, 'abc');
-    await tester.tap(find.text('Create'));
+    Future<void> pick(String button, String option) async {
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'الموقع'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تطبيق'));
+      await tester.pumpAndSettle();
+    }
+
+    await pick('موقع المصدر: غير محدد', 'A-01 • رف');
+    await pick('موقع الاستلام: بدون موقع', 'Z-01 • رف');
+    await tester.tap(find.text('الدفعة: غير محددة'));
     await tester.pumpAndSettle();
-    expect(api.posts, isEmpty);
-    // the shared quantity rule speaks first for text that is not a number, and it names the fix
-    expect(find.text('Enter the quantity in digits only, such as 12 or 12.5.'), findsOneWidget);
-    await tester.enterText(qty, '-1');
-    await tester.pump();
-    expect(find.text('Enter the quantity in digits only, such as 12 or 12.5.'), findsNothing);
-    await tester.tap(find.text('Create'));
-    await tester.pumpAndSettle();
-    expect(find.text('A counted quantity cannot be negative.'), findsOneWidget);
-    expect(api.posts, isEmpty);
-    await tester.enterText(qty, '3');
-    api.refusePost = const ApiFailure(
-      'Validation failed',
-      statusCode: 422,
-      fieldErrors: {'lines.0.quantity': 'Not enough stock in this store'},
+    await tester.tap(
+      find.widgetWithText(DropdownButtonFormField<String>, 'الدفعة'),
     );
-    await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
-    expect(api.posts.length, 1);
-    expect(find.text('Not enough stock in this store'), findsOneWidget);
-    expect(find.text('New stock document'), findsOneWidget);
+    expect(find.textContaining('WRONG'), findsNothing);
+    expect(find.textContaining('WRITTEN'), findsNothing);
+    await tester.tap(find.textContaining('LOT-A').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تطبيق'));
+    await tester.pumpAndSettle();
+    final boundary =
+        visualKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      await screenshotFile('stock-document-transfer-ar.png')
+          .writeAsBytes(bytes!.buffer.asUint8List());
+      image.dispose();
+    });
+    await tester.tap(find.text('إنشاء'));
+    await tester.pumpAndSettle();
+    final line = (api.posts.single['lines'] as List).single as Map;
+    expect(line['storageLocationId'], 'source-shelf');
+    expect(line['toStorageLocationId'], 'target-shelf');
+    expect(line['quantity'], '1');
+    expect(line['unitName'], 'carton');
+    expect(line['batchId'], 'lot-1');
+    expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'a bad quantity is named on its own line, cleared on edit, and a server refusal lands there too',
+    (tester) async {
+      final api = _DocumentsApi();
+      await pump(
+        tester,
+        api,
+        user: const AppUser(
+          id: 'u2',
+          username: 'u2',
+          fullName: 'Store manager',
+          companyId: 'c1',
+          permissions: ['inventory.stock.adjust'],
+        ),
+      );
+      await tester.tap(find.text('New document'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SegmentedButton<String>),
+          matching: find.text('Count'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('stock-document-barcode'));
+      await tester.enterText(input, 'CARTON');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      final qty = find.widgetWithText(TextField, 'Quantity');
+      await tester.enterText(qty, 'abc');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(api.posts, isEmpty);
+      // the shared quantity rule speaks first for text that is not a number, and it names the fix
+      expect(
+        find.text('Enter the quantity in digits only, such as 12 or 12.5.'),
+        findsOneWidget,
+      );
+      await tester.enterText(qty, '-1');
+      await tester.pump();
+      expect(
+        find.text('Enter the quantity in digits only, such as 12 or 12.5.'),
+        findsNothing,
+      );
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('A counted quantity cannot be negative.'),
+        findsOneWidget,
+      );
+      expect(api.posts, isEmpty);
+      await tester.enterText(qty, '3');
+      api.refusePost = const ApiFailure(
+        'Validation failed',
+        statusCode: 422,
+        fieldErrors: {'lines.0.quantity': 'Not enough stock in this store'},
+      );
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(api.posts.length, 1);
+      expect(find.text('Not enough stock in this store'), findsOneWidget);
+      expect(find.text('New stock document'), findsOneWidget);
+    },
+  );
 
   testWidgets('refresh issues a fresh list request', (tester) async {
     final api = _DocumentsApi();
@@ -462,32 +744,54 @@ void main() {
     expect(api.queries.length, before + 1);
   });
 
-  testWidgets('posts two carton scans as two cartons and keeps the available name', (tester) async {
-    final api = _DocumentsApi();
-    await pump(tester, api, user: const AppUser(
-      id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
-      permissions: ['inventory.stock.adjust'],
-    ));
-    await tester.tap(find.text('New document'));
-    await tester.pumpAndSettle();
-    final input = find.byKey(const ValueKey('stock-document-barcode'));
-    for (var scan = 0; scan < 2; scan++) {
-      await tester.enterText(input, 'CARTON');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      // Two deliberate scans sit outside the double-read window, the way a
-      // counter pauses between two real labels.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 850)),
+  testWidgets(
+    'posts two carton scans as two cartons and keeps the available name',
+    (tester) async {
+      final api = _DocumentsApi();
+      await pump(
+        tester,
+        api,
+        user: const AppUser(
+          id: 'u2',
+          username: 'u2',
+          fullName: 'Store manager',
+          companyId: 'c1',
+          permissions: ['inventory.stock.adjust'],
+        ),
       );
-    }
-    expect(find.text('I-1 — صنف عربي'), findsOneWidget);
-    await tester.tap(find.text('Create'));
-    await tester.pumpAndSettle();
-    expect(api.posts.single['lines'], [
-      {'itemId': 'item-1', 'quantity': '2', 'unitName': 'carton', 'countedQuantity': '2'},
-    ]);
-  });
+      await tester.tap(find.text('New document'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SegmentedButton<String>),
+          matching: find.text('Count'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('stock-document-barcode'));
+      for (var scan = 0; scan < 2; scan++) {
+        await tester.enterText(input, 'CARTON');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        // Two deliberate scans sit outside the double-read window, the way a
+        // counter pauses between two real labels.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 850)),
+        );
+      }
+      expect(find.text('I-1 — صنف عربي'), findsOneWidget);
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(api.posts.single['lines'], [
+        {
+          'itemId': 'item-1',
+          'quantity': '2',
+          'unitName': 'carton',
+          'countedQuantity': '2',
+        },
+      ]);
+    },
+  );
 
   testWidgets('one label read twice in a blink counts once', (tester) async {
     // The window is wall-clock real time; pin it so the two reads land inside
@@ -496,11 +800,25 @@ void main() {
     stockDocumentsNow = () => scannedAt;
     addTearDown(() => stockDocumentsNow = DateTime.now);
     final api = _DocumentsApi();
-    await pump(tester, api, user: const AppUser(
-      id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
-      permissions: ['inventory.stock.adjust'],
-    ));
+    await pump(
+      tester,
+      api,
+      user: const AppUser(
+        id: 'u2',
+        username: 'u2',
+        fullName: 'Store manager',
+        companyId: 'c1',
+        permissions: ['inventory.stock.adjust'],
+      ),
+    );
     await tester.tap(find.text('New document'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<String>),
+        matching: find.text('Count'),
+      ),
+    );
     await tester.pumpAndSettle();
     final input = find.byKey(const ValueKey('stock-document-barcode'));
     // An eager scanner firing the same label twice inside the repeat window:
@@ -514,135 +832,261 @@ void main() {
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     expect(api.posts.single['lines'], [
-      {'itemId': 'item-1', 'quantity': '1', 'unitName': 'carton', 'countedQuantity': '1'},
+      {
+        'itemId': 'item-1',
+        'quantity': '1',
+        'unitName': 'carton',
+        'countedQuantity': '1',
+      },
     ]);
   });
 
-  for(final arabic in [false,true]) {
-  testWidgets('no lot posting refusal keeps the original draft and requires acknowledgement Arabic=$arabic', (tester) async {
-    await tester.runAsync(() async {
-      await (FontLoader('IBMPlexSansArabic')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-Regular.ttf').readAsBytesSync())))).load();
-      await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File(materialIconsFontPath).readAsBytesSync())))).load();
-    });
-    final api = _DocumentsApi()..refusePost = const ApiFailure(
-      'Choose the lot to move on line 1 or split the quantity over lots, then post again; no balance changed and your data is kept.',
-      statusCode: 400, code: 'STOCK_DOC_TRANSFER_LOT_REQUIRED',
+  for (final arabic in [false, true]) {
+    testWidgets(
+      'no lot posting refusal keeps the original draft and requires acknowledgement Arabic=$arabic',
+      (tester) async {
+        await tester.runAsync(() async {
+          await (FontLoader('IBMPlexSansArabic')..addFont(
+                Future.value(
+                  ByteData.sublistView(
+                    File('assets/fonts/IBMPlexSansArabic-Regular.ttf')
+                        .readAsBytesSync(),
+                  ),
+                ),
+              ))
+              .load();
+          await (FontLoader('MaterialIcons')..addFont(
+                Future.value(
+                  ByteData.sublistView(
+                    File(materialIconsFontPath).readAsBytesSync(),
+                  ),
+                ),
+              ))
+              .load();
+        });
+        final api = _DocumentsApi()
+          ..refusePost = const ApiFailure(
+            'Choose the lot to move on line 1 or split the quantity over lots, then post again; no balance changed and your data is kept.',
+            statusCode: 400,
+            code: 'STOCK_DOC_TRANSFER_LOT_REQUIRED',
+          );
+        await pump(
+          tester,
+          api,
+          locale: Locale(arabic ? 'ar' : 'en'),
+          user: const AppUser(
+            id: 'u2',
+            username: 'u2',
+            fullName: 'Store manager',
+            companyId: 'c1',
+            permissions: ['inventory.stock.adjust'],
+          ),
+        );
+        await tester.tap(find.byTooltip(arabic ? 'ترحيل' : 'Post'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, arabic ? 'ترحيل' : 'Post'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(
+          find.textContaining(
+            arabic ? 'اختر دفعة' : 'source lot is not selected',
+          ),
+          findsOneWidget,
+        );
+        final boundary =
+            visualKey.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await screenshotFile(
+            arabic
+                ? 'stockdoc-no-lot-guidance-ar.png'
+                : 'stockdoc-no-lot-guidance.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+        expect(api.posts.single['path'], '/inventory/stock-documents/d-2/post');
+        expect(find.text('Document updated.'), findsNothing);
+        await tester.tap(find.text(arabic ? 'حسنًا' : 'OK'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip(arabic ? 'ترحيل' : 'Post'), findsOneWidget);
+        expect(find.text('TRF-001'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
     );
-    await pump(tester, api, locale:Locale(arabic?'ar':'en'), user: const AppUser(
-      id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
-      permissions: ['inventory.stock.adjust'],
-    ));
-    await tester.tap(find.byTooltip(arabic?'ترحيل':'Post'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, arabic?'ترحيل':'Post'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.textContaining(arabic?'اختر دفعة':'source lot is not selected'), findsOneWidget);
-    final boundary = visualKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    await tester.runAsync(() async {
-      final image=await boundary.toImage();final bytes=await image.toByteData(format:ui.ImageByteFormat.png);
-      await screenshotFile(arabic?'stockdoc-no-lot-guidance-ar.png':'stockdoc-no-lot-guidance.png').writeAsBytes(bytes!.buffer.asUint8List());image.dispose();
-    });
-    expect(api.posts.single['path'], '/inventory/stock-documents/d-2/post');
-    expect(find.text('Document updated.'), findsNothing);
-    await tester.tap(find.text(arabic?'حسنًا':'OK'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip(arabic?'ترحيل':'Post'), findsOneWidget);
-    expect(find.text('TRF-001'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   }
 
-  for(final arabic in [false,true]) {
-  testWidgets('a templated refusal shows cause and fix, never the server body, in both languages Arabic=$arabic', (tester) async {
-    await tester.runAsync(() async {
-      await (FontLoader('IBMPlexSansArabic')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-Regular.ttf').readAsBytesSync())))).load();
-      await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File(materialIconsFontPath).readAsBytesSync())))).load();
-    });
-    final api = _DocumentsApi()..refusePost = const ApiFailure(
-      'Lot held by Mona Hassan, 12 Tahrir St, balance 48,250 EGP / Lot held by Mona Hassan, 12 Tahrir St, balance 48,250 EGP',
-      statusCode: 400, code: 'STOCK_DOC_SHELF_SHORT',
+  for (final arabic in [false, true]) {
+    testWidgets(
+      'a templated refusal shows cause and fix, never the server body, in both languages Arabic=$arabic',
+      (tester) async {
+        await tester.runAsync(() async {
+          await (FontLoader('IBMPlexSansArabic')..addFont(
+                Future.value(
+                  ByteData.sublistView(
+                    File('assets/fonts/IBMPlexSansArabic-Regular.ttf')
+                        .readAsBytesSync(),
+                  ),
+                ),
+              ))
+              .load();
+          await (FontLoader('MaterialIcons')..addFont(
+                Future.value(
+                  ByteData.sublistView(
+                    File(materialIconsFontPath).readAsBytesSync(),
+                  ),
+                ),
+              ))
+              .load();
+        });
+        final api = _DocumentsApi()
+          ..refusePost = const ApiFailure(
+            'Lot held by Mona Hassan, 12 Tahrir St, balance 48,250 EGP / Lot held by Mona Hassan, 12 Tahrir St, balance 48,250 EGP',
+            statusCode: 400,
+            code: 'STOCK_DOC_SHELF_SHORT',
+          );
+        await pump(
+          tester,
+          api,
+          locale: Locale(arabic ? 'ar' : 'en'),
+          user: const AppUser(
+            id: 'u2',
+            username: 'u2',
+            fullName: 'Store manager',
+            companyId: 'c1',
+            permissions: ['inventory.stock.adjust'],
+          ),
+        );
+        await tester.tap(find.byTooltip(arabic ? 'ترحيل' : 'Post'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, arabic ? 'ترحيل' : 'Post'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(
+          find.textContaining(
+            arabic
+                ? 'يحتوي أقل من الكمية المطلوبة'
+                : 'holds less than the quantity needed',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            arabic
+                ? 'اختر موقعًا آخر أو خفّض الكمية'
+                : 'Choose another location or lower the quantity',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Mona'), findsNothing);
+        expect(find.textContaining('Tahrir'), findsNothing);
+        expect(find.textContaining('48,250'), findsNothing);
+        final boundary =
+            visualKey.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await screenshotFile(
+            arabic ? 'stockdoc-shelf-short-ar.png' : 'stockdoc-shelf-short.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+        expect(api.posts.single['path'], '/inventory/stock-documents/d-2/post');
+        expect(find.text('Document updated.'), findsNothing);
+        await tester.tap(find.text(arabic ? 'حسنًا' : 'OK'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip(arabic ? 'ترحيل' : 'Post'), findsOneWidget);
+        expect(find.text('TRF-001'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
     );
-    await pump(tester, api, locale:Locale(arabic?'ar':'en'), user: const AppUser(
-      id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
-      permissions: ['inventory.stock.adjust'],
-    ));
-    await tester.tap(find.byTooltip(arabic?'ترحيل':'Post'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, arabic?'ترحيل':'Post'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.textContaining(arabic?'يحتوي أقل من الكمية المطلوبة':'holds less than the quantity needed'), findsOneWidget);
-    expect(find.textContaining(arabic?'اختر موقعًا آخر أو خفّض الكمية':'Choose another location or lower the quantity'), findsOneWidget);
-    expect(find.textContaining('Mona'), findsNothing);
-    expect(find.textContaining('Tahrir'), findsNothing);
-    expect(find.textContaining('48,250'), findsNothing);
-    final boundary = visualKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    await tester.runAsync(() async {
-      final image=await boundary.toImage();final bytes=await image.toByteData(format:ui.ImageByteFormat.png);
-      await screenshotFile(arabic?'stockdoc-shelf-short-ar.png':'stockdoc-shelf-short.png').writeAsBytes(bytes!.buffer.asUint8List());image.dispose();
-    });
-    expect(api.posts.single['path'], '/inventory/stock-documents/d-2/post');
-    expect(find.text('Document updated.'), findsNothing);
-    await tester.tap(find.text(arabic?'حسنًا':'OK'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip(arabic?'ترحيل':'Post'), findsOneWidget);
-    expect(find.text('TRF-001'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   }
 
   const storeAdjuster = AppUser(
-    id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
+    id: 'u2',
+    username: 'u2',
+    fullName: 'Store manager',
+    companyId: 'c1',
     permissions: ['inventory.stock.adjust'],
   );
 
-  testWidgets('post confirmation: a transfer names the document and says no journal entry is made, and cancelling posts nothing', (tester) async {
-    final api = _DocumentsApi();
-    await pump(tester, api, user: storeAdjuster);
-    await tester.tap(find.byTooltip('Post').first);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Post TRF-001'), findsOneWidget);
-    expect(find.textContaining('no journal entry is made'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-    await tester.pumpAndSettle();
-    expect(api.posts, isEmpty);
-    // Write-off drafts offer no Post action on this screen (they have their own approval screen).
-  });
+  testWidgets(
+    'post confirmation: a transfer names the document and says no journal entry is made, and cancelling posts nothing',
+    (tester) async {
+      final api = _DocumentsApi();
+      await pump(tester, api, user: storeAdjuster);
+      await tester.tap(find.byTooltip('Post').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Post TRF-001'), findsOneWidget);
+      expect(find.textContaining('no journal entry is made'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(api.posts, isEmpty);
+      // Write-off drafts offer no Post action on this screen (they have their own approval screen).
+    },
+  );
 
-  testWidgets('post confirmation for a count and an adjustment says a journal entry is made when the value changes', (tester) async {
-    final api = _DocumentsApi();
-    api.extraRows.addAll([
-      api._row(id: 'd-5', number: 'CNT-001', kind: 'count', status: 'draft'),
-      api._row(id: 'd-6', number: 'ADJ-002', kind: 'adjustment', status: 'draft'),
-    ]);
-    await pump(tester, api, user: storeAdjuster);
-    // Post buttons in list order: TRF-001, CNT-001, ADJ-002.
-    await tester.tap(find.byTooltip('Post').at(1));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Post CNT-001'), findsOneWidget);
-    expect(find.textContaining('set to the counted quantity'), findsOneWidget);
-    expect(find.textContaining('a journal entry is made when the value changes'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Post').at(2));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Post ADJ-002'), findsOneWidget);
-    expect(find.textContaining('added to or removed from the balance'), findsOneWidget);
-    expect(find.textContaining('a journal entry is made when the value changes'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Post'));
-    await tester.pumpAndSettle();
-    expect(api.posts.single['path'], '/inventory/stock-documents/d-6/post');
-    expect(find.text('Document posted.'), findsOneWidget);
-  });
+  testWidgets(
+    'post confirmation for a count and an adjustment says a journal entry is made when the value changes',
+    (tester) async {
+      final api = _DocumentsApi();
+      api.extraRows.addAll([
+        api._row(id: 'd-5', number: 'CNT-001', kind: 'count', status: 'draft'),
+        api._row(
+          id: 'd-6',
+          number: 'ADJ-002',
+          kind: 'adjustment',
+          status: 'draft',
+        ),
+      ]);
+      await pump(tester, api, user: storeAdjuster);
+      // Post buttons in list order: TRF-001, CNT-001, ADJ-002.
+      await tester.tap(find.byTooltip('Post').at(1));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Post CNT-001'), findsOneWidget);
+      expect(
+        find.textContaining('set to the counted quantity'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('a journal entry is made when the value changes'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Post').at(2));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Post ADJ-002'), findsOneWidget);
+      expect(
+        find.textContaining('added to or removed from the balance'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('a journal entry is made when the value changes'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Post'));
+      await tester.pumpAndSettle();
+      expect(api.posts.single['path'], '/inventory/stock-documents/d-6/post');
+      expect(find.text('Document posted.'), findsOneWidget);
+    },
+  );
 
-  testWidgets('a refused post keeps the list and the draft, and says why', (tester) async {
-    final api = _DocumentsApi()..refusePost = const ApiFailure(
-      'Choose the lot to move on line 1 or split the quantity over lots, then post again; no balance changed and your data is kept.',
-      statusCode: 400, code: 'STOCK_DOC_TRANSFER_LOT_REQUIRED',
-    );
+  testWidgets('a refused post keeps the list and the draft, and says why', (
+    tester,
+  ) async {
+    final api = _DocumentsApi()
+      ..refusePost = const ApiFailure(
+        'Choose the lot to move on line 1 or split the quantity over lots, then post again; no balance changed and your data is kept.',
+        statusCode: 400,
+        code: 'STOCK_DOC_TRANSFER_LOT_REQUIRED',
+      );
     await pump(tester, api, user: storeAdjuster);
     await tester.tap(find.byTooltip('Post').first);
     await tester.pumpAndSettle();
@@ -653,12 +1097,17 @@ void main() {
     expect(find.text('Document posted.'), findsNothing);
   });
 
-  testWidgets('reversing asks first, names the effect, then reverses', (tester) async {
+  testWidgets('reversing asks first, names the effect, then reverses', (
+    tester,
+  ) async {
     final api = _DocumentsApi();
     await pump(tester, api, user: storeAdjuster);
     await tester.tap(find.byTooltip('Reverse').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Reversing ADJ-001 cancels its effect'), findsOneWidget);
+    expect(
+      find.textContaining('Reversing ADJ-001 cancels its effect'),
+      findsOneWidget,
+    );
     expect(api.posts, isEmpty);
     await tester.tap(find.widgetWithText(FilledButton, 'Reverse'));
     await tester.pumpAndSettle();
@@ -668,10 +1117,17 @@ void main() {
 
   testWidgets('posts a draft and reloads the stock documents', (tester) async {
     final api = _DocumentsApi();
-    await pump(tester, api, user: const AppUser(
-      id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
-      permissions: ['inventory.stock.adjust'],
-    ));
+    await pump(
+      tester,
+      api,
+      user: const AppUser(
+        id: 'u2',
+        username: 'u2',
+        fullName: 'Store manager',
+        companyId: 'c1',
+        permissions: ['inventory.stock.adjust'],
+      ),
+    );
     final before = api.queries.length;
     await tester.tap(find.byTooltip('Post'));
     await tester.pumpAndSettle();
@@ -681,28 +1137,48 @@ void main() {
     expect(api.queries.length, before + 1);
   });
 
-  testWidgets('stock document cancel retains the draft until discard is confirmed', (tester) async {
-    final api = _DocumentsApi();
-    await pump(tester, api, user: const AppUser(
-      id: 'u2', username: 'u2', fullName: 'Store manager', companyId: 'c1',
-      permissions: ['inventory.stock.adjust'],
-    ));
-    await tester.tap(find.text('New document'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Notes'), 'Draft notes');
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Discard this draft?'), findsOneWidget);
-    await tester.tap(find.text('Cancel').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Draft notes'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard changes'));
-    await tester.pumpAndSettle();
-    expect(find.text('New stock document'), findsNothing);
-    expect(api.posts, isEmpty);
-  });
+  testWidgets(
+    'stock document cancel retains the draft until discard is confirmed',
+    (tester) async {
+      final api = _DocumentsApi();
+      await pump(
+        tester,
+        api,
+        user: const AppUser(
+          id: 'u2',
+          username: 'u2',
+          fullName: 'Store manager',
+          companyId: 'c1',
+          permissions: ['inventory.stock.adjust'],
+        ),
+      );
+      await tester.tap(find.text('New document'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SegmentedButton<String>),
+          matching: find.text('Count'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Notes'),
+        'Draft notes',
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this draft?'), findsOneWidget);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Draft notes'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard changes'));
+      await tester.pumpAndSettle();
+      expect(find.text('New stock document'), findsNothing);
+      expect(api.posts, isEmpty);
+    },
+  );
 
   testWidgets('says why it cannot create when the branch has no warehouse', (
     tester,
@@ -736,42 +1212,115 @@ void main() {
   // named by KAYAN_VISUAL_OUTPUT (the CI step uploads it) and assert nothing
   // new about behaviour, so the same test runs before and after a change.
   for (final arabic in [false, true]) {
-    testWidgets('pilot pictures: new count document and post confirmation (${arabic ? 'ar' : 'en'})', (tester) async {
-      await tester.runAsync(() async {await (FontLoader('IBMPlexSansArabic')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-Regular.ttf').readAsBytesSync())))).load();});
-      await tester.runAsync(() async {await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File(materialIconsFontPath).readAsBytesSync())))).load();});
-      final api = _DocumentsApi();
-      await pump(tester, api, locale: Locale(arabic ? 'ar' : 'en'), user: const AppUser(id: 'u2', username: 'u2', fullName: 'Manager', companyId: 'c1', permissions: ['inventory.stock.adjust']));
-      Future<void> shoot(String name) async {
-        final boundary = visualKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    testWidgets(
+      'pilot pictures: new count document and post confirmation (${arabic ? 'ar' : 'en'})',
+      (tester) async {
         await tester.runAsync(() async {
-          final image = await boundary.toImage();
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          await screenshotFile('$name-${arabic ? 'ar' : 'en'}.png').writeAsBytes(bytes!.buffer.asUint8List());
-          image.dispose();
+          await (FontLoader('IBMPlexSansArabic')..addFont(
+                Future.value(
+                  ByteData.sublistView(
+                    File('assets/fonts/IBMPlexSansArabic-Regular.ttf')
+                        .readAsBytesSync(),
+                  ),
+                ),
+              ))
+              .load();
         });
-      }
-      await tester.tap(find.text(arabic ? 'مستند جديد' : 'New document'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')), 'CARTON');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      await shoot('pilot-new-document-count');
-      await tester.tap(find.text(arabic ? 'إلغاء' : 'Cancel'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(arabic ? 'تجاهل التغييرات' : 'Discard changes'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(arabic ? 'ترحيل' : 'Post').first);
-      await tester.pumpAndSettle();
-      await shoot('pilot-post-confirmation');
-      expect(tester.takeException(), isNull);
-    });
+        await tester.runAsync(() async {
+          await (FontLoader('MaterialIcons')..addFont(
+                Future.value(
+                  ByteData.sublistView(
+                    File(materialIconsFontPath).readAsBytesSync(),
+                  ),
+                ),
+              ))
+              .load();
+        });
+        final api = _DocumentsApi();
+        await pump(
+          tester,
+          api,
+          locale: Locale(arabic ? 'ar' : 'en'),
+          user: const AppUser(
+            id: 'u2',
+            username: 'u2',
+            fullName: 'Manager',
+            companyId: 'c1',
+            permissions: ['inventory.stock.adjust'],
+          ),
+        );
+        Future<void> shoot(String name) async {
+          final boundary =
+              visualKey.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          await tester.runAsync(() async {
+            final image = await boundary.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            await screenshotFile('$name-${arabic ? 'ar' : 'en'}.png')
+                .writeAsBytes(bytes!.buffer.asUint8List());
+            image.dispose();
+          });
+        }
+
+        await tester.tap(find.text(arabic ? 'مستند جديد' : 'New document'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(SegmentedButton<String>),
+            matching: find.text(arabic ? 'جرد' : 'Count'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('stock-document-barcode')),
+          'CARTON',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        await shoot('pilot-new-document-count');
+        await tester.tap(find.text(arabic ? 'إلغاء' : 'Cancel'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(arabic ? 'تجاهل التغييرات' : 'Discard changes'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(arabic ? 'ترحيل' : 'Post').first);
+        await tester.pumpAndSettle();
+        await shoot('pilot-post-confirmation');
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
-  testWidgets('create and post saves the document and posts it in one press', (tester) async {
+  testWidgets('create and post saves the document and posts it in one press', (
+    tester,
+  ) async {
     final api = _DocumentsApi();
-    await pump(tester, api, user: const AppUser(id: 'u2', username: 'u2', fullName: 'Manager', companyId: 'c1', permissions: ['inventory.stock.adjust']));
+    await pump(
+      tester,
+      api,
+      user: const AppUser(
+        id: 'u2',
+        username: 'u2',
+        fullName: 'Manager',
+        companyId: 'c1',
+        permissions: ['inventory.stock.adjust'],
+      ),
+    );
     await tester.tap(find.text('New document'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')), 'CARTON');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<String>),
+        matching: find.text('Count'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('stock-document-barcode')),
+      'CARTON',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
@@ -782,10 +1331,16 @@ void main() {
       '/inventory/stock-documents',
       '/inventory/stock-documents/new-document/post',
     ]);
-    expect(find.text('New stock document'), findsNothing, reason: 'the dialog closes once the document is created');
+    expect(
+      find.text('New stock document'),
+      findsNothing,
+      reason: 'the dialog closes once the document is created',
+    );
   });
 
-  testWidgets('a refused posting keeps the created draft and says why', (tester) async {
+  testWidgets('a refused posting keeps the created draft and says why', (
+    tester,
+  ) async {
     final api = _DocumentsApi()
       ..refusePosting = const ApiFailure(
         'synthetic server body that must not be shown',
@@ -793,10 +1348,30 @@ void main() {
         code: 'STOCK_DOC_UNIT_COST_REQUIRED',
         fieldErrors: {'lineNumber': '1'},
       );
-    await pump(tester, api, user: const AppUser(id: 'u2', username: 'u2', fullName: 'Manager', companyId: 'c1', permissions: ['inventory.stock.adjust']));
+    await pump(
+      tester,
+      api,
+      user: const AppUser(
+        id: 'u2',
+        username: 'u2',
+        fullName: 'Manager',
+        companyId: 'c1',
+        permissions: ['inventory.stock.adjust'],
+      ),
+    );
     await tester.tap(find.text('New document'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('stock-document-barcode')), 'CARTON');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<String>),
+        matching: find.text('Count'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('stock-document-barcode')),
+      'CARTON',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
@@ -808,8 +1383,10 @@ void main() {
       '/inventory/stock-documents',
       '/inventory/stock-documents/new-document/post',
     ]);
-    expect(find.textContaining('no cost history and no catalogue price'), findsOneWidget);
+    expect(
+      find.textContaining('no cost history and no catalogue price'),
+      findsOneWidget,
+    );
     expect(find.textContaining('synthetic server body'), findsNothing);
   });
-
 }
