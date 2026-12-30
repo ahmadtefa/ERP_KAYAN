@@ -399,15 +399,22 @@ try {
   Shot '02d-administrator-filled'
 
   # The form keeps a draft of every row it holds and removes that draft the moment the
-  # setup is accepted, so the draft clearing is the oracle: the button is pressed where it
-  # is drawn, and the press is proved by that file rather than assumed. The exact row it
-  # sits on depends on the window's own scaling, so the bottom strip of the form is swept
-  # until the draft clears; a click that lands on the logo or the restore button opens a
-  # file picker, which Escape closes before the next try.
+  # setup is accepted, so the draft clearing is the oracle: no press counts until that
+  # file says it landed. Three ways of pressing are tried in order, cheapest first.
+  $accepted = $false
+  # The password field's own Enter handler submits the form, so the first try puts the
+  # focus back into it.
+  for ($back = 1; $back -le 3 -and -not $accepted; $back++) {
+    [Windows.Forms.SendKeys]::SendWait('+{TAB}')
+    Start-Sleep -Milliseconds 400
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Start-Sleep -Seconds 4
+    if (-not (Read-Draft)) { $accepted = $true }
+  }
+
   # First the keyboard: the button is a few focus stops after the password field, and one
   # of the stops on the way opens a file picker, so Escape is sent before each step to put
   # the form back in front while the focus keeps moving forward.
-  $accepted = $false
   for ($step = 1; $step -le 6 -and -not $accepted; $step++) {
     [Windows.Forms.SendKeys]::SendWait('{ESC}')
     Start-Sleep -Milliseconds 400
