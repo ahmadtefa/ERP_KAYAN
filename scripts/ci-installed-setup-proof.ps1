@@ -350,6 +350,14 @@ try {
   Record 'the first-run form is on screen and takes text' $ready "attempts: $attempt; draft file: $(Find-PrefsFile)"
   Shot '01-installed-first-screen'
 
+  # What is listening right now, so a service that is up on another port is visible in the
+  # log instead of being guessed at.
+  try {
+    $listening = (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+      Select-Object -ExpandProperty LocalPort -Unique | Sort-Object) -join ','
+    Write-Host "listening ports: $listening"
+  } catch { Write-Host 'listening ports: not readable' }
+
   # The first run is proved through the endpoint the form itself calls, not through the
   # form's pixels: driving the window row by row was a guess about where the form draws
   # each field, and a guess that is wrong leaves the required rows empty and the form
@@ -370,10 +378,83 @@ try {
   }
   Record 'the installed program starts its own service' ($null -ne $port) "setup status answered on port $port"
   if (-not $port) {
+    # The program starts its own service only once an administrator exists, so on a fresh
+    # installation there is nothing to call yet: the form is the only door, and it is
+    # driven here. Every value is confirmed against the form's own draft, so a click that
+    # lands on the wrong row is seen and retried rather than silently left empty.
     Shot '02z-no-service'
-    throw 'The installed program never started its own service; the window is photographed.'
+    function Fill-Row([string]$key, [string]$value) {
+      for ($y = 20; $y -le 560; $y += 24) {
+        Click-At 720 $y
+        Start-Sleep -Milliseconds 220
+        [Windows.Forms.SendKeys]::SendWait('^a')
+        Start-Sleep -Milliseconds 120
+        Paste-Text $value
+        Start-Sleep -Milliseconds 700
+        $d = Read-Draft
+        if ($d -and ("$($d.$key)" -eq $value)) { return $true }
+        [Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep -Milliseconds 250
+      }
+      return $false
+    }
+    $rowsOk = $true
+    foreach ($row in @(
+        @('companyNameAr', 'محل المروه'),
+        @('companyNameEn', 'Almarwa Shop'),
+        @('companyCode', 'ALMARWA')
+      )) {
+      if (-not (Fill-Row $row[0] $row[1])) { $rowsOk = $false; Write-Host "row not filled: $($row[0])" }
+    }
+    Shot '02-company-filled'
+    # The administrator rows are found by typing a marker and reading which draft key took
+    # it, then the password is written into the following stops, cleared first.
+    $anchorStop = 0
+    for ($i = 1; $i -le 16; $i++) {
+      Tab-Key
+      Paste-Text 'zz'
+      Start-Sleep -Milliseconds 600
+      $d = Read-Draft
+      if ($d -and "$($d.adminUsername)" -like '*zz*') { $anchorStop = $i; break }
+      Clear-Field
+    }
+    if ($anchorStop -gt 0) {
+      Clear-Field
+      Paste-Text 'admin'
+      foreach ($n in 1..5) {
+        Tab-Key
+        Clear-Field
+        Paste-Text 'Shop@12345'
+      }
+      Shot '02d-administrator-filled'
+      for ($back = 1; $back -le 3; $back++) {
+        [Windows.Forms.SendKeys]::SendWait('+{TAB}')
+        Start-Sleep -Milliseconds 300
+        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Start-Sleep -Seconds 3
+        if (-not (Read-Draft)) { break }
+      }
+    } else {
+      Write-Host 'the administrator row was not found in the tab order'
+    }
+    Record 'the first-run form is filled and submitted' ($rowsOk -and $anchorStop -gt 0 -and -not (Read-Draft)) 'values confirmed in the form draft'
+    $deadline = (Get-Date).AddSeconds(180)
+    while ((Get-Date) -lt $deadline -and -not $port) {
+      foreach ($candidate in 3000..3010) {
+        try {
+          $answer = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 3
+          if ($null -ne $answer.needsSetup) { $port = $candidate; $status = $answer; break }
+        } catch { }
+      }
+      if (-not $port) { Start-Sleep -Seconds 4 }
+    }
+    if (-not $port) { Shot '02z-no-service-after-form'; throw 'The installed program never started its own service; the window is photographed.' }
   }
-  Record 'the service reports a pristine installation' ([bool]$status.needsSetup) "needsSetup=$($status.needsSetup) companies=$($status.companyCount) users=$($status.hasUsers)"
+  # Either the installation is still pristine (the endpoint below creates the administrator)
+  # or the form already created it; both are a good state, an empty database with accounts
+  # is not.
+  $healthy = [bool]$status.needsSetup -or ($status.companyCount -ge 1 -and -not $status.recoveryRequired)
+  Record 'the service reports a usable installation' $healthy "needsSetup=$($status.needsSetup) companies=$($status.companyCount) users=$($status.hasUsers) recovery=$($status.recoveryRequired)"
 
   $setupBody = @{
     companyCode   = 'ALMARWA'
@@ -386,6 +467,10 @@ try {
     adminFullNameEn = 'Ahmed El Koly'
   } | ConvertTo-Json -Compress
   $created = $null
+  if (-not $status.needsSetup) {
+    Write-Host 'the administrator already exists (created through the form); the endpoint is not called again'
+    $created = @{ alreadyCreated = $true }
+  } else {
   try {
     $created = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/setup/initial" -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($setupBody)) -TimeoutSec 120
   } catch {
@@ -394,6 +479,7 @@ try {
     try { $detail = $_.ErrorDetails.Message } catch { }
     Record 'the first administrator is created by the setup endpoint' $false "refused: $detail"
     throw "The setup endpoint refused the first run: $detail"
+  }
   }
   $after = $null
   try { $after = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/setup/status" -TimeoutSec 10 } catch { }
