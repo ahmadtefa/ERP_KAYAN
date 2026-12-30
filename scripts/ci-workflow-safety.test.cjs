@@ -41,6 +41,12 @@ const reviewed = [
   // the licence report tool on its own with the .NET Framework compiler and
   // upload it with its identity. No signing, no install, no release: the file is
   // built from this commit's source and published by hand afterwards.
+  // Reviewed 2026-12-30: manual dispatch only, contents:read, no environment,
+  // no signing and no release. It builds «المروه للزراعة» - the same core, one
+  // edition - with the approved licence PUBLIC key only, and hands the Setup out
+  // as an artifact. It installs nothing, publishes nothing and touches no other
+  // workflow.
+  'windows-agriculture.yml',
   'kayan-acceptance.yml', 'windows-evaluation-setup.yml',
   // Work-only tests: disposable PostgreSQL on Linux/Windows and Flutter;
   // no signing, packaging, install, deployment, production secrets or writes.
