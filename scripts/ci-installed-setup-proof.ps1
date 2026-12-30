@@ -399,24 +399,19 @@ try {
   Shot '02d-administrator-filled'
 
   # The form keeps a draft of every row it holds and removes that draft the moment the
-  # setup is accepted. Pressing Enter inside a text field does not press the button in
-  # this form, so the button is reached with Tab and pressed with Space, and the draft
-  # disappearing is what says the press landed - retried, because the first Tab can land
-  # on a show/hide button rather than on the button itself.
+  # setup is accepted, so the draft clearing is the signal that the press landed. The
+  # button is pressed by its drawn position: walking the Tab order is not safe here,
+  # because the logo button sits on the way and opens a file picker that then swallows
+  # every later key. Escape closes such a picker before the next attempt.
   $accepted = $false
   for ($press = 1; $press -le 4 -and -not $accepted; $press++) {
-    Tab-Key
-    [Windows.Forms.SendKeys]::SendWait(' ')
-    Start-Sleep -Seconds 4
+    if ($press -gt 1) {
+      [Windows.Forms.SendKeys]::SendWait('{ESC}')
+      Start-Sleep -Milliseconds 600
+    }
+    Click-At 519 653
+    Start-Sleep -Seconds 5
     Shot ("02e-after-submit-$press")
-    if (-not (Read-Draft)) { $accepted = $true }
-  }
-  if (-not $accepted) {
-    # Last resort: the button is the only control at the foot of the form, and the form
-    # has been filled, so a click at its drawn position is tried before giving up.
-    Click-At 517 641
-    Start-Sleep -Seconds 4
-    Shot '02e-after-submit-click'
     if (-not (Read-Draft)) { $accepted = $true }
   }
   Record 'the first run form is submitted' $accepted 'the draft the form keeps cleared'
