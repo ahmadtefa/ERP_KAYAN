@@ -383,13 +383,15 @@ try {
     Clear-Field
     Paste-Text 'admin'
     Shot '02c-username'
-    $stops = 3
+    $stops = 5
   } else {
     throw 'The first-run form did not say which stop took the text, so the administrator fields cannot be identified.'
   }
-  # The password field's own show/hide button sits between it and the confirmation in the
-  # Tab order, so the password goes into the next stops, each cleared first; a stop that is
-  # a button simply ignores it.
+  # The password goes into the next stops, each cleared first.
+  # Five stops, not three: the show/hide button sits inside the password field and the
+  # confirmation is the field after it, and a stop that is a button simply ignores both the
+  # clearing and the text. A short count left the confirmation empty and the form refused
+  # itself with "the two passwords do not match" - the error the screenshots show.
   foreach ($n in 1..$stops) {
     Tab-Key
     Clear-Field
