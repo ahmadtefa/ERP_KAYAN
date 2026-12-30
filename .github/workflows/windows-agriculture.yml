@@ -1,8 +1,8 @@
 name: Windows agriculture edition Setup (build only)
 
-# Manual dispatch only. Builds «المروه للزراعة» - the same core, one edition -
-# and hands the Setup out as an artifact. Nothing runs on a push, nothing is
-# installed, nothing is published.
+# Dispatch, or a push to the edition's own branch (see `on:` below). Builds
+# «المروه للزراعة» - the same core, one edition - and hands the Setup out as an
+# artifact. Nothing is installed anywhere, nothing is published.
 #
 # What it deliberately does NOT do:
 #   - it does not install the Setup anywhere (that needs a real Windows host);
@@ -13,8 +13,20 @@ name: Windows agriculture edition Setup (build only)
 # A green run proves the farm program was BUILT and what it carries. It is not
 # evidence that it installs or runs.
 
+# A manual dispatch needs this file on the default branch, and this edition is
+# built from its own branch: GitHub only offers `workflow_dispatch` for a
+# workflow the default branch carries. So the same build also starts on a push
+# to this branch alone - the file itself is the thing pushed when the build
+# definition changes, and the branch is the edition's.
 on:
   workflow_dispatch:
+  push:
+    branches: [edition/agriculture]
+    paths:
+      - '.github/workflows/windows-agriculture.yml'
+      - 'distribution/windows/**'
+      - 'backend/**'
+      - 'lib/**'
 
 permissions:
   contents: read
@@ -63,8 +75,18 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          choco install innosetup --version=6.2.2 -y --no-progress
-          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            # The hosted Windows image already carries a newer Inno Setup, and
+            # Chocolatey refuses to put a pinned older version on top of it. Any
+            # 6.x compiler builds this script, so an image that already has one
+            # is the better outcome: take it instead of failing the build.
+            choco install innosetup --version=6.2.2 -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) {
             throw 'ISCC.exe was not installed.'
           }
 
