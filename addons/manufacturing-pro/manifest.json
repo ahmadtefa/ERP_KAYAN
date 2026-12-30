@@ -2,7 +2,7 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -40,6 +40,16 @@
       "code": "plugin.manufacturing-pro.reports.read",
       "nameAr": "عرض تقارير التصنيع المتقدم",
       "nameEn": "View advanced manufacturing reports"
+    },
+    {
+      "code": "plugin.manufacturing-pro.stock.issue",
+      "nameAr": "صرف مواد للأمر من المخزن",
+      "nameEn": "Issue materials to an order"
+    },
+    {
+      "code": "plugin.manufacturing-pro.stock.receipt",
+      "nameAr": "استلام إنتاج إلى المخزن",
+      "nameEn": "Receive production into the store"
     }
   ],
   "requires": [],
@@ -488,7 +498,7 @@
       "titleAr": "صرف مواد للأمر",
       "type": "form",
       "endpoint": "orders/issue",
-      "permission": "plugin.manufacturing-pro.orders.manage",
+      "permission": "plugin.manufacturing-pro.stock.issue",
       "fields": [
         {
           "key": "number",
@@ -518,7 +528,7 @@
       "titleAr": "استلام إنتاج",
       "type": "form",
       "endpoint": "orders/receipt",
-      "permission": "plugin.manufacturing-pro.orders.manage",
+      "permission": "plugin.manufacturing-pro.stock.receipt",
       "fields": [
         {
           "key": "number",

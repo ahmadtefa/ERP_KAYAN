@@ -586,8 +586,15 @@ export class PluginService implements OnModuleInit {
     // keeps them: only empty columns are written.
     const seeded = await this.seedPostingAccounts(id, plugin.nameAr, companyId);
 
+    // The store roles hold the add-on's stock movements from the moment it is
+    // switched on. A movement of stock is the storekeeper's work, not the
+    // office's: the person who receives and issues goods has to be able to do
+    // it without being handed the whole add-on, and the company should not have
+    // to find the box for each new add-on by hand.
+    const granted = await this.grantStorePermissions(plugin.manifest, companyId);
+
     this.logger.log(
-      `Add-on ${id} activated for company ${companyId} by ${actor}; roles created: ${roles.length === 0 ? 'none' : roles.join(', ')}; posting accounts set: ${seeded.length === 0 ? 'none' : seeded.join(', ')}`,
+      `Add-on ${id} activated for company ${companyId} by ${actor}; roles created: ${roles.length === 0 ? 'none' : roles.join(', ')}; posting accounts set: ${seeded.length === 0 ? 'none' : seeded.join(', ')}; store permissions granted: ${granted.length === 0 ? 'none' : granted.join(', ')}`,
     );
     return { id, companyId, roles };
   }
@@ -792,6 +799,46 @@ export class PluginService implements OnModuleInit {
     } catch (error) {
       return { manifest: parsed.manifest, compatible: false, problem: (error as Error).message, signed, signatureProblem };
     }
+  }
+
+  /**
+   * Gives the company's store roles the add-on's stock movements.
+   *
+   * A movement of stock is the storekeeper's work: the person who receives and
+   * issues goods does it every day, and it must not require handing them the
+   * whole add-on. The roles that already mean "the store" in this program get
+   * the permissions, and a role that is missing keeps nothing - a company that
+   * renamed or removed its store role is not given a new one behind its back.
+   */
+  private async grantStorePermissions(manifest: PluginManifest, companyId: string): Promise<string[]> {
+    const codes = (manifest.permissions ?? [])
+      .map((permission) => permission.code)
+      .filter((code) => /\.(stock|supplies)\./.test(code));
+    if (codes.length === 0) return [];
+    const roles = await this.prisma.role.findMany({
+      where: { companyId, code: { in: ['STOREKEEPER', 'WAREHOUSE_MANAGER'] }, deletedAt: null },
+      select: { id: true, code: true },
+    });
+    if (roles.length === 0) return [];
+    const permissions = await this.prisma.permission.findMany({
+      where: { code: { in: codes } },
+      select: { id: true, code: true },
+    });
+    const granted: string[] = [];
+    for (const role of roles) {
+      for (const permission of permissions) {
+        const existing = await this.prisma.rolePermission.findFirst({
+          where: { roleId: role.id, permissionId: permission.id },
+          select: { id: true },
+        });
+        if (existing) continue;
+        await this.prisma.rolePermission.create({
+          data: { roleId: role.id, permissionId: permission.id },
+        });
+        granted.push(`${role.code}:${permission.code}`);
+      }
+    }
+    return granted;
   }
 
   /**

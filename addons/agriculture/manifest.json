@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.9",
+  "version": "1.7.10",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -45,6 +45,16 @@
       "code": "plugin.agriculture.settings.manage",
       "nameAr": "إعدادات الزراعة",
       "nameEn": "Agriculture settings"
+    },
+    {
+      "code": "plugin.agriculture.supplies.issue",
+      "nameAr": "صرف مستلزمات من المخزن",
+      "nameEn": "Issue supplies from the store"
+    },
+    {
+      "code": "plugin.agriculture.supplies.return",
+      "nameAr": "رجوع مستلزمات إلى المخزن",
+      "nameEn": "Return supplies to the store"
     }
   ],
   "requires": [],
@@ -613,7 +623,7 @@
       "titleAr": "صرف مستلزمات للدورة",
       "type": "form",
       "endpoint": "cycles/supplies",
-      "permission": "plugin.agriculture.expenses.manage",
+      "permission": "plugin.agriculture.supplies.issue",
       "fields": [
         {
           "key": "cycleNumber",
@@ -656,7 +666,7 @@
       "titleAr": "مرتجع مستلزمات",
       "type": "form",
       "endpoint": "cycles/supplies/returns",
-      "permission": "plugin.agriculture.expenses.manage",
+      "permission": "plugin.agriculture.supplies.return",
       "fields": [
         {
           "key": "cycleNumber",

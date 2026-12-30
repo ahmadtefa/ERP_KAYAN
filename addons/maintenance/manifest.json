@@ -2,7 +2,7 @@
   "id": "maintenance",
   "nameAr": "الصيانة",
   "nameEn": "Maintenance",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -45,6 +45,16 @@
       "code": "plugin.maintenance.reports.profit",
       "nameAr": "عرض تقارير الربحية",
       "nameEn": "View profitability reports"
+    },
+    {
+      "code": "plugin.maintenance.stock.issue",
+      "nameAr": "صرف قطع الغيار من المخزن",
+      "nameEn": "Issue spare parts from the store"
+    },
+    {
+      "code": "plugin.maintenance.stock.return",
+      "nameAr": "رجوع قطع الغيار إلى المخزن",
+      "nameEn": "Return spare parts to the store"
     }
   ],
   "requires": [],
@@ -168,17 +178,55 @@
           "type": "money"
         }
       ],
-      "actions": ["new-order"],
+      "actions": [
+        "new-order"
+      ],
       "rowActions": [
-        { "screen": "order-detail", "field": "id", "from": "number" },
-        { "screen": "order-status", "field": "number", "from": "number" },
-        { "screen": "add-part", "field": "number", "from": "number" },
-        { "screen": "add-service", "field": "number", "from": "number" },
-        { "screen": "issue-parts", "field": "number", "from": "number" },
-        { "screen": "return-parts", "field": "number", "from": "number" },
-        { "screen": "issue-invoice", "field": "number", "from": "number" },
-        { "screen": "post-invoice", "field": "number", "from": "number" },
-        { "screen": "cancel-order", "field": "number", "from": "number" }
+        {
+          "screen": "order-detail",
+          "field": "id",
+          "from": "number"
+        },
+        {
+          "screen": "order-status",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "add-part",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "add-service",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "issue-parts",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "return-parts",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "issue-invoice",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "post-invoice",
+          "field": "number",
+          "from": "number"
+        },
+        {
+          "screen": "cancel-order",
+          "field": "number",
+          "from": "number"
+        }
       ]
     },
     {
@@ -244,13 +292,35 @@
       "endpoint": "orders/{id}",
       "permission": "plugin.maintenance.orders.read",
       "fields": [
-        { "key": "number", "labelAr": "رقم الأمر" },
-        { "key": "orderDate", "labelAr": "التاريخ", "type": "date" },
-        { "key": "customerName", "labelAr": "العميل" },
-        { "key": "deviceName", "labelAr": "الجهاز" },
-        { "key": "serial", "labelAr": "الرقم التسلسلي" },
-        { "key": "fault", "labelAr": "العطل" },
-        { "key": "technicianName", "labelAr": "الفني" },
+        {
+          "key": "number",
+          "labelAr": "رقم الأمر"
+        },
+        {
+          "key": "orderDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "customerName",
+          "labelAr": "العميل"
+        },
+        {
+          "key": "deviceName",
+          "labelAr": "الجهاز"
+        },
+        {
+          "key": "serial",
+          "labelAr": "الرقم التسلسلي"
+        },
+        {
+          "key": "fault",
+          "labelAr": "العطل"
+        },
+        {
+          "key": "technicianName",
+          "labelAr": "الفني"
+        },
         {
           "key": "status",
           "labelAr": "الحالة",
@@ -263,41 +333,102 @@
             "CANCELLED": "ملغي"
           }
         },
-        { "key": "invoiceTotal", "labelAr": "الفاتورة", "type": "money" },
-        { "key": "partsCost", "labelAr": "تكلفة القطع", "type": "money" },
-        { "key": "profit", "labelAr": "الربح", "type": "money" },
-        { "key": "notes", "labelAr": "ملاحظات" }
+        {
+          "key": "invoiceTotal",
+          "labelAr": "الفاتورة",
+          "type": "money"
+        },
+        {
+          "key": "partsCost",
+          "labelAr": "تكلفة القطع",
+          "type": "money"
+        },
+        {
+          "key": "profit",
+          "labelAr": "الربح",
+          "type": "money"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات"
+        }
       ],
       "sections": [
         {
           "key": "parts",
           "titleAr": "القطع المستخدمة",
           "columns": [
-            { "key": "itemCode", "labelAr": "كود الصنف" },
-            { "key": "itemName", "labelAr": "الصنف" },
-            { "key": "quantity", "labelAr": "الكمية", "type": "number" },
-            { "key": "unitPrice", "labelAr": "سعر البيع", "type": "money" },
-            { "key": "issuedQty", "labelAr": "المصروف", "type": "number" },
-            { "key": "returnedQty", "labelAr": "الراجع", "type": "number" }
+            {
+              "key": "itemCode",
+              "labelAr": "كود الصنف"
+            },
+            {
+              "key": "itemName",
+              "labelAr": "الصنف"
+            },
+            {
+              "key": "quantity",
+              "labelAr": "الكمية",
+              "type": "number"
+            },
+            {
+              "key": "unitPrice",
+              "labelAr": "سعر البيع",
+              "type": "money"
+            },
+            {
+              "key": "issuedQty",
+              "labelAr": "المصروف",
+              "type": "number"
+            },
+            {
+              "key": "returnedQty",
+              "labelAr": "الراجع",
+              "type": "number"
+            }
           ]
         },
         {
           "key": "serviceLines",
           "titleAr": "بنود الخدمة",
           "columns": [
-            { "key": "kind", "labelAr": "النوع" },
-            { "key": "description", "labelAr": "البيان" },
-            { "key": "amount", "labelAr": "المبلغ", "type": "money" }
+            {
+              "key": "kind",
+              "labelAr": "النوع"
+            },
+            {
+              "key": "description",
+              "labelAr": "البيان"
+            },
+            {
+              "key": "amount",
+              "labelAr": "المبلغ",
+              "type": "money"
+            }
           ]
         },
         {
           "key": "moves",
           "titleAr": "حركة المخزن",
           "columns": [
-            { "key": "kind", "labelAr": "الحركة" },
-            { "key": "itemName", "labelAr": "الصنف" },
-            { "key": "quantity", "labelAr": "الكمية", "type": "number" },
-            { "key": "createdAt", "labelAr": "التاريخ", "type": "date" }
+            {
+              "key": "kind",
+              "labelAr": "الحركة"
+            },
+            {
+              "key": "itemName",
+              "labelAr": "الصنف"
+            },
+            {
+              "key": "quantity",
+              "labelAr": "الكمية",
+              "type": "number"
+            },
+            {
+              "key": "createdAt",
+              "labelAr": "التاريخ",
+              "type": "date"
+            }
           ]
         }
       ]
@@ -424,7 +555,7 @@
       "titleAr": "صرف القطع",
       "type": "form",
       "endpoint": "orders/issue-parts",
-      "permission": "plugin.maintenance.stock.move",
+      "permission": "plugin.maintenance.stock.issue",
       "fields": [
         {
           "key": "number",
@@ -439,7 +570,7 @@
       "titleAr": "رجوع قطع للمخزن",
       "type": "form",
       "endpoint": "orders/return-parts",
-      "permission": "plugin.maintenance.stock.move",
+      "permission": "plugin.maintenance.stock.return",
       "fields": [
         {
           "key": "number",
@@ -555,7 +686,9 @@
           "type": "date"
         }
       ],
-      "actions": ["new-device"]
+      "actions": [
+        "new-device"
+      ]
     },
     {
       "id": "new-device",

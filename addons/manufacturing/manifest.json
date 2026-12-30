@@ -2,7 +2,7 @@
   "id": "manufacturing",
   "nameAr": "التصنيع",
   "nameEn": "Manufacturing",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -25,12 +25,25 @@
       "code": "plugin.manufacturing.productions.manage",
       "nameAr": "تنفيذ عمليات الإنتاج",
       "nameEn": "Run production"
+    },
+    {
+      "code": "plugin.manufacturing.stock.consume",
+      "nameAr": "صرف مواد خام وإنتاج من المخزن",
+      "nameEn": "Consume raw materials and receive production"
     }
   ],
   "requires": [],
-  "conflicts": ["manufacturing-pro"],
-  "coreCapabilities": ["masterdata.read", "stock.adjust"],
-  "migrations": ["0001_init.sql", "0002_simple_recipe.sql"],
+  "conflicts": [
+    "manufacturing-pro"
+  ],
+  "coreCapabilities": [
+    "masterdata.read",
+    "stock.adjust"
+  ],
+  "migrations": [
+    "0001_init.sql",
+    "0002_simple_recipe.sql"
+  ],
   "screens": [
     {
       "id": "recipes",
@@ -39,12 +52,28 @@
       "endpoint": "recipes",
       "permission": "plugin.manufacturing.recipes.read",
       "columns": [
-        { "key": "itemCode", "labelAr": "كود الصنف" },
-        { "key": "itemName", "labelAr": "الصنف النهائي" },
-        { "key": "components", "labelAr": "عدد المكونات", "type": "number" },
-        { "key": "notes", "labelAr": "ملاحظات" }
+        {
+          "key": "itemCode",
+          "labelAr": "كود الصنف"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "الصنف النهائي"
+        },
+        {
+          "key": "components",
+          "labelAr": "عدد المكونات",
+          "type": "number"
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات"
+        }
       ],
-      "actions": ["recipe-set", "recipe-line"]
+      "actions": [
+        "recipe-set",
+        "recipe-line"
+      ]
     },
     {
       "id": "recipe-set",
@@ -53,8 +82,17 @@
       "endpoint": "recipes",
       "permission": "plugin.manufacturing.recipes.manage",
       "fields": [
-        { "key": "itemId", "labelAr": "الصنف النهائي", "type": "item", "required": true },
-        { "key": "notes", "labelAr": "ملاحظات", "type": "text" }
+        {
+          "key": "itemId",
+          "labelAr": "الصنف النهائي",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "notes",
+          "labelAr": "ملاحظات",
+          "type": "text"
+        }
       ]
     },
     {
@@ -64,9 +102,24 @@
       "endpoint": "recipes/lines",
       "permission": "plugin.manufacturing.recipes.manage",
       "fields": [
-        { "key": "itemId", "labelAr": "الصنف النهائي", "type": "item", "required": true },
-        { "key": "componentItemId", "labelAr": "المكوّن من المخزن", "type": "item", "required": true },
-        { "key": "qtyPerUnit", "labelAr": "الكمية لكل وحدة من الصنف النهائي", "type": "number", "required": true }
+        {
+          "key": "itemId",
+          "labelAr": "الصنف النهائي",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "componentItemId",
+          "labelAr": "المكوّن من المخزن",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "qtyPerUnit",
+          "labelAr": "الكمية لكل وحدة من الصنف النهائي",
+          "type": "number",
+          "required": true
+        }
       ]
     },
     {
@@ -76,9 +129,19 @@
       "endpoint": "recipes/lines",
       "permission": "plugin.manufacturing.recipes.read",
       "columns": [
-        { "key": "itemName", "labelAr": "الصنف النهائي" },
-        { "key": "componentName", "labelAr": "المكوّن" },
-        { "key": "qtyPerUnit", "labelAr": "الكمية لكل وحدة", "type": "number" }
+        {
+          "key": "itemName",
+          "labelAr": "الصنف النهائي"
+        },
+        {
+          "key": "componentName",
+          "labelAr": "المكوّن"
+        },
+        {
+          "key": "qtyPerUnit",
+          "labelAr": "الكمية لكل وحدة",
+          "type": "number"
+        }
       ]
     },
     {
@@ -86,12 +149,30 @@
       "titleAr": "إنتاج",
       "type": "form",
       "endpoint": "productions",
-      "permission": "plugin.manufacturing.productions.manage",
+      "permission": "plugin.manufacturing.stock.consume",
       "fields": [
-        { "key": "itemId", "labelAr": "الصنف المطلوب إنتاجه", "type": "item", "required": true },
-        { "key": "goodQty", "labelAr": "الكمية السليمة", "type": "number", "required": true },
-        { "key": "wasteQty", "labelAr": "الكمية الهالكة", "type": "number" },
-        { "key": "productionDate", "labelAr": "التاريخ (YYYY-MM-DD)", "type": "date" }
+        {
+          "key": "itemId",
+          "labelAr": "الصنف المطلوب إنتاجه",
+          "type": "item",
+          "required": true
+        },
+        {
+          "key": "goodQty",
+          "labelAr": "الكمية السليمة",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "wasteQty",
+          "labelAr": "الكمية الهالكة",
+          "type": "number"
+        },
+        {
+          "key": "productionDate",
+          "labelAr": "التاريخ (YYYY-MM-DD)",
+          "type": "date"
+        }
       ]
     },
     {
@@ -101,18 +182,55 @@
       "endpoint": "productions",
       "permission": "plugin.manufacturing.productions.read",
       "columns": [
-        { "key": "number", "labelAr": "رقم العملية" },
-        { "key": "productionDate", "labelAr": "التاريخ", "type": "date" },
-        { "key": "itemName", "labelAr": "الصنف" },
-        { "key": "goodQty", "labelAr": "الكمية السليمة", "type": "number" },
-        { "key": "wasteQty", "labelAr": "الهالك", "type": "number" },
-        { "key": "materialCost", "labelAr": "تكلفة المواد", "type": "money" },
-        { "key": "unitCost", "labelAr": "تكلفة الوحدة", "type": "money" },
-        { "key": "issueDocument", "labelAr": "صرف المواد" },
-        { "key": "receiptDocument", "labelAr": "إضافة الإنتاج" },
-        { "key": "wasteDocument", "labelAr": "حركة الهالك" }
+        {
+          "key": "number",
+          "labelAr": "رقم العملية"
+        },
+        {
+          "key": "productionDate",
+          "labelAr": "التاريخ",
+          "type": "date"
+        },
+        {
+          "key": "itemName",
+          "labelAr": "الصنف"
+        },
+        {
+          "key": "goodQty",
+          "labelAr": "الكمية السليمة",
+          "type": "number"
+        },
+        {
+          "key": "wasteQty",
+          "labelAr": "الهالك",
+          "type": "number"
+        },
+        {
+          "key": "materialCost",
+          "labelAr": "تكلفة المواد",
+          "type": "money"
+        },
+        {
+          "key": "unitCost",
+          "labelAr": "تكلفة الوحدة",
+          "type": "money"
+        },
+        {
+          "key": "issueDocument",
+          "labelAr": "صرف المواد"
+        },
+        {
+          "key": "receiptDocument",
+          "labelAr": "إضافة الإنتاج"
+        },
+        {
+          "key": "wasteDocument",
+          "labelAr": "حركة الهالك"
+        }
       ],
-      "actions": ["produce"]
+      "actions": [
+        "produce"
+      ]
     }
   ]
 }

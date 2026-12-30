@@ -2,7 +2,7 @@
   "id": "dairy",
   "nameAr": "مزرعة الحلاب",
   "nameEn": "Dairy Farm",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -85,6 +85,11 @@
       "code": "plugin.dairy.settings.manage",
       "nameAr": "إعدادات المزرعة",
       "nameEn": "Farm settings"
+    },
+    {
+      "code": "plugin.dairy.stock.issue",
+      "nameAr": "صرف العليقة من المخزن",
+      "nameEn": "Issue feed from the store"
     }
   ],
   "requires": [],
@@ -703,7 +708,7 @@
       "titleAr": "صرف عليقة",
       "type": "form",
       "endpoint": "feed-issues",
-      "permission": "plugin.dairy.feed.manage",
+      "permission": "plugin.dairy.stock.issue",
       "fields": [
         {
           "key": "rationName",
