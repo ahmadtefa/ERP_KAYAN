@@ -92,3 +92,35 @@ jobs:
           path: build/windows-evaluation-setup/identity.json
           if-no-files-found: warn
           retention-days: 7
+
+      # The licence report tool on its own. A machine whose licence is refused
+      # needs this one file, not a new Setup: the person at the machine runs it
+      # and sends the report to whoever issued the licence. It is compiled here
+      # by the same compiler the package uses, from the same source in this
+      # commit, so what is handed out is what shipped.
+      - name: Compile the licence report tool on its own
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = 'build\windows-evaluation-setup\LicenseTool.exe'
+          & .\distribution\windows\build-license-tool.ps1 -OutputPath $out
+          if (-not (Test-Path -LiteralPath $out)) { throw 'LicenseTool.exe was not produced by the C# compiler.' }
+          $tool = Get-Item -LiteralPath $out
+          [ordered]@{
+            sourceCommit = (git rev-parse HEAD).Trim()
+            name = 'LicenseTool.exe'
+            bytes = $tool.Length
+            sha256 = (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash.ToLowerInvariant()
+          } | ConvertTo-Json | Set-Content -LiteralPath 'build\windows-evaluation-setup\LicenseTool.identity.json' -Encoding utf8
+
+      - name: Upload LicenseTool and its identity
+        if: always() && hashFiles('build/windows-evaluation-setup/LicenseTool.exe') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kayan-license-tool-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            build/windows-evaluation-setup/LicenseTool.exe
+            build/windows-evaluation-setup/LicenseTool.identity.json
+          if-no-files-found: error
+          retention-days: 7

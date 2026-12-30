@@ -37,6 +37,10 @@ const reviewed = [
   // Reviewed 2026-11-25: dispatch plus a push trigger narrowed to this file and two tests; flutter analyze and three flutter test files on a hosted runner;
   // contents:read, no secrets, no environment, no signing, install, release or deploy.
   'kayan-invoice-stock-ui.yml',
+  // Reviewed 2026-12-30: the windows-evaluation job gains two steps that compile
+  // the licence report tool on its own with the .NET Framework compiler and
+  // upload it with its identity. No signing, no install, no release: the file is
+  // built from this commit's source and published by hand afterwards.
   'kayan-acceptance.yml', 'windows-evaluation-setup.yml',
   // Work-only tests: disposable PostgreSQL on Linux/Windows and Flutter;
   // no signing, packaging, install, deployment, production secrets or writes.
