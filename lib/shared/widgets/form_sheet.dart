@@ -302,10 +302,18 @@ class _FormSheetState extends State<_FormSheet> {
       field.showWhenField == null ||
       field.showWhenValues.contains(_selections[field.showWhenField]);
 
+  /// The refusal names the field. "This field is required" on a form with
+  /// fourteen boxes tells the person that something is missing and nothing
+  /// about which one, and the box is not always the one they were looking at.
+  String _requiredMessage(FieldSpec field) {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    return ar ? '«${field.label}» مطلوب' : '${field.label} is required';
+  }
+
   String? _validate(FieldSpec field, String? value) {
     if (_fieldErrors.containsKey(field.key)) return _fieldErrors[field.key];
     final text = value?.trim() ?? '';
-    if (field.required && text.isEmpty) return context.l10n.requiredField;
+    if (field.required && text.isEmpty) return _requiredMessage(field);
     if (text.isEmpty) return null;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     if (field.maxLength != null && text.length > field.maxLength!) {
@@ -620,7 +628,7 @@ class _FormSheetState extends State<_FormSheet> {
                 final serverError = _fieldErrors[field.key];
                 if (serverError != null) return serverError;
                 if (field.required && (value == null || value.isEmpty)) {
-                  return context.l10n.requiredField;
+                  return _requiredMessage(field);
                 }
                 return null;
               },
@@ -677,7 +685,7 @@ class _FormSheetState extends State<_FormSheet> {
               final serverError = _fieldErrors[field.key];
               if (serverError != null) return serverError;
               if (field.required && (value == null || value.isEmpty)) {
-                return context.l10n.requiredField;
+                return _requiredMessage(field);
               }
               return null;
             },

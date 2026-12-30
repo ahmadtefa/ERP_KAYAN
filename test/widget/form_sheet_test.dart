@@ -348,7 +348,8 @@ void main() {
     // A required field left empty blocks the save.
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
-    expect(find.text('This field is required'), findsOneWidget);
+    // The refusal names the box that is empty, not just that one is.
+    expect(find.text('Name is required'), findsOneWidget);
     expect(result, isNull);
 
     await tester.enterText(find.byType(TextFormField).first, 'Sara');
