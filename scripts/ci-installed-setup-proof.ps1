@@ -496,6 +496,19 @@ try {
     throw 'The service did not answer an authenticated request with the new administrator.'
   }
   Record 'an authenticated request is answered' ($null -ne $profile) "profile answered for company $($profile.id)"
+
+  # A complete backup of this very installation is taken now, while it is running and
+  # signed in, so the restore step at the end has a real file to restore rather than one
+  # made for the occasion.
+  $backupFile = Join-Path $env:TEMP 'kayan-proof-backup.kayanbackup'
+  try {
+    $made = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/backup/complete" -Method Post -Headers @{ Authorization = "Bearer $token" } -TimeoutSec 600
+    $backupName = $made.name; if (-not $backupName) { $backupName = $made.fileName }
+    Invoke-WebRequest "http://127.0.0.1:$port/api/v1/backup/complete/$backupName/download" -Headers @{ Authorization = "Bearer $token" } -OutFile $backupFile -TimeoutSec 600
+    Write-Host "proof backup: $backupFile ($((Get-Item -LiteralPath $backupFile).Length) bytes)"
+  } catch {
+    Write-Host "the proof backup could not be taken: $($_.Exception.Message)"
+  }
   Record 'the first run is accepted and the program starts serving' $true "answered as admin on port $port"
   $proof['port'] = $port
 
@@ -1939,6 +1952,54 @@ try {
   Record 'the uninstall ran' $false $_.Exception.Message
   if (-not $failed) { $failed = $_.Exception.Message }
 }
+# --- A restore from the first-run window, on an installation with nothing in it ----------
+# This step is evidence, not a gate: if the window or the file dialogue cannot be driven,
+# the reason is recorded and the rest of the proof stands.
+if (Test-Path -LiteralPath (Join-Path $env:TEMP 'kayan-proof-backup.kayanbackup')) {
+  $backupFile = Join-Path $env:TEMP 'kayan-proof-backup.kayanbackup'
+  try {
+    # The same build only installs when the run says so, exactly as the first install did.
+    $again = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/PROOFRUN=1' -PassThru -Wait
+    Write-Host "second install exit code: $($again.ExitCode)"
+    $program = Join-Path $env:ProgramFiles 'Almarwa ERP\erp_kayan.exe'
+    if (-not (Test-Path -LiteralPath $program)) { throw "the reinstalled program is not at $program" }
+    $client = Start-Process -FilePath $program -PassThru
+    Start-Sleep -Seconds 25
+    Shot '05-restore-first-screen'
+    # The restore button sits beside "Create and start" at the foot of the first-run form.
+    foreach ($point in @(@(700, 653), @(700, 672), @(690, 640), @(720, 660))) {
+      Click-At $point[0] $point[1]
+      Start-Sleep -Seconds 3
+      Shot ("05-after-restore-click-$($point[0])x$($point[1])")
+      # A file dialogue takes the focus; its name box accepts a full path.
+      [Windows.Forms.SendKeys]::SendWait($backupFile)
+      Start-Sleep -Milliseconds 500
+      [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+      Start-Sleep -Seconds 8
+      $restored = $false
+      foreach ($candidate in 3000..3010) {
+        try {
+          $login = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"Shop@12345"}' -TimeoutSec 4
+          if ($login.accessToken -or $login.token) { $restored = $true; $restorePort = $candidate; break }
+        } catch { }
+      }
+      if ($restored) { break }
+      [Windows.Forms.SendKeys]::SendWait('{ESC}')
+      Start-Sleep -Milliseconds 500
+    }
+    Shot '05-after-restore'
+    if ($restored) {
+      Record 'a complete backup restores from the first-run window on an empty installation' $true "signed in as admin on port $restorePort after the restore"
+    } else {
+      RecordNote 'a complete backup restores from the first-run window on an empty installation' 'the window could not be driven to a restore; see the pictures'
+    }
+  } catch {
+    RecordNote 'a complete backup restores from the first-run window on an empty installation' $_.Exception.Message
+  }
+} else {
+  RecordNote 'a complete backup restores from the first-run window on an empty installation' 'no backup file was taken earlier in this run'
+}
+
 $proof | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'installed-setup-proof.json') -Encoding utf8
 $blocked = @($proof.steps | Where-Object { $_.blocked })
 # Steps recorded for the record (recorded = true) carry no verdict, so they are
