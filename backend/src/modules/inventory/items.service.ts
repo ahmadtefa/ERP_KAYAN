@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InvoiceStatus, Prisma, StockDirection } from '@prisma/client';
+import { CATALOGUE_ACTIVITIES, CatalogueActivity, ITEM_CATALOGUES } from './item-catalogues';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { movementUnitSnapshot } from '../../common/units/unit-math';
@@ -497,6 +498,73 @@ export class ItemsService {
     return {
       ...target,
       branch: branch ? { nameEn: branch.nameEn, nameAr: branch.nameAr } : null,
+    };
+  }
+
+  /**
+   * Loads a ready catalogue of items for one activity.
+   *
+   * A shop starts with a shelf, not with an empty screen. The codes are what
+   * makes the load safe to repeat: an item already in the company is left
+   * alone, so a second press adds nothing and a shop that edited a price keeps
+   * its price. Every loaded item is an ordinary item afterwards - editable,
+   * deletable, and priced by the shop.
+   */
+  async loadCatalogue(companyId: string, userId: string, activity: string) {
+    const catalogue = ITEM_CATALOGUES[activity as CatalogueActivity];
+    if (!catalogue) {
+      throw new BadRequestException({
+        code: 'ITEM_CATALOGUE_UNKNOWN',
+        message: `Unknown activity "${activity}". Choose one of: ${CATALOGUE_ACTIVITIES.join(', ')}.`,
+        params: { activities: CATALOGUE_ACTIVITIES },
+      });
+    }
+    const codes = catalogue.items.map((entry) => entry.code);
+    const existing = await this.prisma.item.findMany({
+      where: { companyId, code: { in: codes } },
+      select: { code: true },
+    });
+    const taken = new Set(existing.map((row) => row.code));
+    const fresh = catalogue.items.filter((entry) => !taken.has(entry.code));
+    if (fresh.length > 0) {
+      await this.prisma.$transaction(async (tx) => {
+        for (const entry of fresh) {
+          const item = await tx.item.create({
+            data: {
+              companyId,
+              code: entry.code,
+              nameEn: entry.nameEn,
+              nameAr: entry.nameAr,
+              unit: entry.unit,
+              salePrice: new Prisma.Decimal(entry.salePrice),
+              purchasePrice: new Prisma.Decimal(entry.cost),
+              isStockTracked: true,
+              createdBy: userId,
+              updatedBy: userId,
+            },
+          });
+          // Every item carries exactly one factor-1 row for its base unit, the
+          // same row the item form writes, so a catalogue item behaves like a
+          // typed one from its first day.
+          await tx.itemUnit.create({
+            data: {
+              itemId: item.id,
+              unit: entry.unit,
+              factor: new Prisma.Decimal(1),
+              isDefaultSale: true,
+              isDefaultPurchase: true,
+            },
+          });
+        }
+      });
+    }
+    return {
+      activity,
+      nameAr: catalogue.nameAr,
+      nameEn: catalogue.nameEn,
+      created: fresh.length,
+      skipped: taken.size,
+      items: fresh.map((entry) => entry.code),
     };
   }
 

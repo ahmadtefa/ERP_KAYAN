@@ -96,6 +96,7 @@ class ItemsScreen extends ConsumerStatefulWidget {
 
 class _ItemsScreenState extends ConsumerState<ItemsScreen> {
   String _query = '';
+
   /// The order the catalogue is asked for in. The balance is a sum over the
   /// warehouses, so only the server can order by it: the screen sends the
   /// choice with the search instead of sorting the page it already holds,
@@ -143,8 +144,9 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         suggestion = null;
       }
     }
-    final suggested =
-        suggestion != null && text(suggestion, 'status') == 'OK' ? suggestion : null;
+    final suggested = suggestion != null && text(suggestion, 'status') == 'OK'
+        ? suggestion
+        : null;
     if (!mounted) return;
     final canManageInventoryCost = user?.canManageInventoryCost ?? false;
     // Every warehouse the caller may receive into, and each one's shelves.
@@ -211,7 +213,9 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             final name = openingArabic
                 ? text(w, 'nameAr', fallback: text(w, 'nameEn'))
                 : text(w, 'nameEn', fallback: text(w, 'nameAr'));
-            openingWarehouses.add(FieldOption(id, '${text(w, 'code')} - $name'));
+            openingWarehouses.add(
+              FieldOption(id, '${text(w, 'code')} - $name'),
+            );
             final rows = await client.getList(
               '/inventory/locations',
               query: {'warehouseId': id},
@@ -278,18 +282,38 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         ? (openingArabic
               ? 'فارغة = السعر الحالي بيفضل زي ما هو'
               : 'Empty = the current price stays as it is')
-        : (openingArabic ? 'فارغة = بدون سعر (مش صفر)' : 'Empty = no price (not zero)');
+        : (openingArabic
+              ? 'فارغة = بدون سعر (مش صفر)'
+              : 'Empty = no price (not zero)');
     final values = await showFormSheet(
       context,
       exitRelay: _exitRelay,
       title: isEdit ? l10n.editItem : l10n.newItem,
       fields: [
         if (!isEdit)
-          FieldSpec('code', l10n.accountCode, maxLength: 30, required: true, section: openingArabic ? 'بيانات الصنف' : 'Item details'),
-        FieldSpec('nameEn', openingArabic ? 'الاسم (إنجليزي)' : 'Name (English)', maxLength: 200, section: isEdit ? (openingArabic ? 'بيانات الصنف' : 'Item details') : null),
+          FieldSpec(
+            'code',
+            l10n.accountCode,
+            maxLength: 30,
+            required: true,
+            section: openingArabic ? 'بيانات الصنف' : 'Item details',
+          ),
+        FieldSpec(
+          'nameEn',
+          openingArabic ? 'الاسم (إنجليزي)' : 'Name (English)',
+          maxLength: 200,
+          section: isEdit
+              ? (openingArabic ? 'بيانات الصنف' : 'Item details')
+              : null,
+        ),
         FieldSpec('nameAr', 'الاسم (عربي)', maxLength: 200),
         FieldSpec('unit', l10n.unit, maxLength: 20),
-        FieldSpec('barcode', openingArabic ? 'الباركود' : 'Barcode', maxLength: 60, nullWhenEmpty: isEdit),
+        FieldSpec(
+          'barcode',
+          openingArabic ? 'الباركود' : 'Barcode',
+          maxLength: 60,
+          nullWhenEmpty: isEdit,
+        ),
         // The description describes the item, so it sits with the item's own
         // details instead of below the stock block, where it read as a note
         // about the balance.
@@ -324,7 +348,9 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             l10n.unitsBarcodesFieldPurchasePrice,
             kind: FieldKind.decimal,
             helper: emptyPrice,
-            section: canManageSalePrice ? null : (openingArabic ? 'الأسعار والضريبة' : 'Prices and tax'),
+            section: canManageSalePrice
+                ? null
+                : (openingArabic ? 'الأسعار والضريبة' : 'Prices and tax'),
           ),
         FieldSpec(
           'taxRate',
@@ -332,7 +358,9 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
           kind: FieldKind.decimal,
           emptyValue: '0',
           helper: '0 - 100',
-          section: (canManageSalePrice || canManagePurchasePrice) ? null : (openingArabic ? 'الأسعار والضريبة' : 'Prices and tax'),
+          section: (canManageSalePrice || canManagePurchasePrice)
+              ? null
+              : (openingArabic ? 'الأسعار والضريبة' : 'Prices and tax'),
         ),
         FieldSpec(
           'isStockTracked',
@@ -365,7 +393,9 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
           if (openingWarehouses.isNotEmpty)
             FieldSpec(
               'openingWarehouseId',
-              openingArabic ? 'المخزن (للرصيد الافتتاحي)' : 'Warehouse (opening stock)',
+              openingArabic
+                  ? 'المخزن (للرصيد الافتتاحي)'
+                  : 'Warehouse (opening stock)',
               kind: FieldKind.select,
               options: openingWarehouses,
               helper: openingArabic
@@ -454,7 +484,10 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             // A role that may edit items but not barcodes must still be able to correct a name: the
             // form carries the barcode field, and the server refuses any barcode key without the
             // barcode permission, so the key is left out of the save for that role.
-            if (!(ref.read(currentUserProvider)?.can('inventory.barcodes.manage') ?? false)) {
+            if (!(ref
+                    .read(currentUserProvider)
+                    ?.can('inventory.barcodes.manage') ??
+                false)) {
               payload.remove('barcode');
             }
             final loadedAt = existing['updatedAt']?.toString();
@@ -970,46 +1003,63 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${text(row, 'code')} — '
-                '${arabic ? text(row, 'nameAr') : text(row, 'nameEn')}'),
+            Text(
+              '${text(row, 'code')} — '
+              '${arabic ? text(row, 'nameAr') : text(row, 'nameEn')}',
+            ),
             const SizedBox(height: 8),
             if (!ready)
               Text(switch (status) {
-                'NO_COST' => arabic
-                    ? 'متوسط تكلفة الوحدة غير محدد، فمفيش اقتراح.'
-                    : 'The average unit cost is not known, so there is no suggestion.',
-                'NO_MARGIN' => arabic
-                    ? 'الهامش المستهدف غير محدد. حدده من إعدادات اقتراح سعر البيع.'
-                    : 'No target margin is set. Set it in the sale price settings.',
-                _ => arabic
-                    ? 'اقتراح سعر البيع متوقف من الإعدادات.'
-                    : 'Sale price suggestions are switched off.',
+                'NO_COST' =>
+                  arabic ? 'متوسط تكلفة الوحدة غير محدد، فمفيش اقتراح.' : 'The average unit cost is not known, so there is no suggestion.',
+                'NO_MARGIN' =>
+                  arabic
+                      ? 'الهامش المستهدف غير محدد. حدده من إعدادات اقتراح سعر البيع.'
+                      : 'No target margin is set. Set it in the sale price settings.',
+                _ =>
+                  arabic
+                      ? 'اقتراح سعر البيع متوقف من الإعدادات.'
+                      : 'Sale price suggestions are switched off.',
               })
             else ...[
-              Text(line(
-                arabic ? 'متوسط تكلفة الوحدة' : 'Average unit cost',
-                formatAmount(asString(suggestion['averageCost'])),
-              )),
-              Text(line(
-                arabic ? 'الهامش المستهدف' : 'Target margin',
-                '${asString(suggestion['targetMarginPercent']) ?? '—'}%',
-              )),
-              Text(line(
-                arabic ? 'السعر المقترح' : 'Suggested price',
-                formatAmount(asString(suggestion['suggestedPrice'])),
-              )),
-              Text(line(
-                arabic ? 'السعر الحالي' : 'Current price',
-                formatAmount(asString(suggestion['currentPrice'])),
-              )),
-              Text(line(
-                arabic ? 'الفرق' : 'Difference',
-                formatAmount(asString(suggestion['difference'])),
-              )),
-              Text(line(
-                arabic ? 'الهامش الفعلي عند السعر الحالي' : 'Actual margin at the current price',
-                '${asString(suggestion['actualMarginPercent']) ?? '—'}%',
-              )),
+              Text(
+                line(
+                  arabic ? 'متوسط تكلفة الوحدة' : 'Average unit cost',
+                  formatAmount(asString(suggestion['averageCost'])),
+                ),
+              ),
+              Text(
+                line(
+                  arabic ? 'الهامش المستهدف' : 'Target margin',
+                  '${asString(suggestion['targetMarginPercent']) ?? '—'}%',
+                ),
+              ),
+              Text(
+                line(
+                  arabic ? 'السعر المقترح' : 'Suggested price',
+                  formatAmount(asString(suggestion['suggestedPrice'])),
+                ),
+              ),
+              Text(
+                line(
+                  arabic ? 'السعر الحالي' : 'Current price',
+                  formatAmount(asString(suggestion['currentPrice'])),
+                ),
+              ),
+              Text(
+                line(
+                  arabic ? 'الفرق' : 'Difference',
+                  formatAmount(asString(suggestion['difference'])),
+                ),
+              ),
+              Text(
+                line(
+                  arabic
+                      ? 'الهامش الفعلي عند السعر الحالي'
+                      : 'Actual margin at the current price',
+                  '${asString(suggestion['actualMarginPercent']) ?? '—'}%',
+                ),
+              ),
             ],
           ],
         ),
@@ -1021,7 +1071,9 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
           if (ready)
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text(arabic ? 'تطبيق السعر المقترح' : 'Apply the suggested price'),
+              child: Text(
+                arabic ? 'تطبيق السعر المقترح' : 'Apply the suggested price',
+              ),
             ),
         ],
       ),
@@ -1036,7 +1088,9 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
       if (mounted) {
         showMessage(
           context,
-          arabic ? 'تم تطبيق السعر المقترح.' : 'The suggested price was applied.',
+          arabic
+              ? 'تم تطبيق السعر المقترح.'
+              : 'The suggested price was applied.',
         );
       }
     } catch (error) {
@@ -1085,8 +1139,12 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         showMessage(
           context,
           isActive
-              ? ((Localizations.localeOf(context).languageCode == 'ar') ? 'تم إيقاف الصنف.' : 'The item was deactivated.')
-              : ((Localizations.localeOf(context).languageCode == 'ar') ? 'تم تفعيل الصنف.' : 'The item was activated.'),
+              ? ((Localizations.localeOf(context).languageCode == 'ar')
+                    ? 'تم إيقاف الصنف.'
+                    : 'The item was deactivated.')
+              : ((Localizations.localeOf(context).languageCode == 'ar')
+                    ? 'تم تفعيل الصنف.'
+                    : 'The item was activated.'),
         );
       }
     } catch (error) {
@@ -1096,6 +1154,39 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         ref.invalidate(stockListProvider);
         await showAppError(context, error);
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Loads a ready catalogue for one activity. The server adds only the items
+  /// the company does not already have, so pressing it again is harmless and a
+  /// price the shop changed stays changed.
+  Future<void> _loadCatalogue() async {
+    final activity = await showDialog<String>(
+      context: context,
+      builder: (_) => const _CatalogueActivityDialog(),
+    );
+    if (activity == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final result = await ref
+          .read(apiClientProvider)
+          .post('/inventory/items/catalogue', body: {'activity': activity});
+      if (!mounted) return;
+      ref.invalidate(itemsListProvider);
+      ref.invalidate(stockListProvider);
+      final created = result['created'] ?? 0;
+      final skipped = result['skipped'] ?? 0;
+      final arabic = Localizations.localeOf(context).languageCode == 'ar';
+      showMessage(
+        context,
+        arabic
+            ? 'تم تحميل $created صنف. $skipped صنف كان موجودًا قبل كده ولم يتغيّر.'
+            : 'Loaded $created items. $skipped were already there and were left alone.',
+      );
+    } catch (error) {
+      if (mounted) await showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1111,6 +1202,8 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         false;
     final canManageSalePrice =
         ref.watch(currentUserProvider)?.canManageSalePrice ?? false;
+    final canCreateItems =
+        ref.watch(currentUserProvider)?.can('inventory.items.create') ?? false;
     final async = ref.watch(itemsListProvider);
 
     return ModuleScaffold(
@@ -1214,6 +1307,19 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             list: 'items',
             filters: {if (_query.isNotEmpty) 'q': _query},
           ),
+          // A shop starts with a shelf. One press loads the activity's items;
+          // the server adds only what is missing, so a second press is
+          // harmless and an edited price stays edited.
+          if (canCreateItems)
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _loadCatalogue,
+              icon: const Icon(Icons.playlist_add_outlined),
+              label: Text(
+                Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'تحميل قائمة أصناف جاهزة'
+                    : 'Load a ready item catalogue',
+              ),
+            ),
           FilledButton.icon(
             onPressed: _busy ? null : () => _save(),
             icon: const Icon(Icons.add),
@@ -1231,14 +1337,14 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                   label: l10n.bulkRepriceButton,
                   icon: Icons.price_change_outlined,
                   onSelected: () async {
-                      final changed = await showBulkRepriceDialog(
-                        context,
-                        canSeeCost: canSeeSalePrice,
-                      );
-                      if (changed && mounted) {
-                        await ref.read(itemsListProvider.notifier).reload();
-                      }
-                    },
+                    final changed = await showBulkRepriceDialog(
+                      context,
+                      canSeeCost: canSeeSalePrice,
+                    );
+                    if (changed && mounted) {
+                      await ref.read(itemsListProvider.notifier).reload();
+                    }
+                  },
                 ),
             ],
             onRestored: () {
@@ -1275,157 +1381,175 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               pictures = thumbnails.value ?? const {};
             }
           }
-          return _withMore(visible, RecordsTable(
-            rows: visible,
-            columns: [
-              ColumnSpec(
-                l10n.accountCode,
-                value: (r) => text(r, 'code'),
-                emphasise: true,
-                // The item's own picture sits with its code rather than in a
-                // column of its own: on a phone the first column is the card's
-                // headline, and a headline of nothing but a picture would lose
-                // the code the rest of the app refers to.
-                leading: (row) =>
-                    ItemThumbnail(bytes: pictures[text(row, 'id')]),
-              ),
-              // One name column in the language of the screen (the other name is
-              // the fallback), so an Arabic screen has no English column header.
-              ColumnSpec(
-                Localizations.localeOf(context).languageCode == 'ar'
-                    ? 'الاسم'
-                    : 'Name',
-                value: (r) => Localizations.localeOf(context).languageCode == 'ar'
-                    ? text(r, 'nameAr', fallback: text(r, 'nameEn'))
-                    : text(r, 'nameEn', fallback: text(r, 'nameAr')),
-              ),
-              ColumnSpec(l10n.unit, value: (r) => text(r, 'unit')),
-              // The balance: the item's on-hand total over EVERY warehouse of
-              // the company, added up by the server in one grouped read for the
-              // page. It is a quantity, so it is drawn like the other quantities
-              // (42.5, not 42.5000), and an item with no stock shows 0 rather
-              // than an empty cell.
-              ColumnSpec(
-                Localizations.localeOf(context).languageCode == 'ar'
-                    ? 'الرصيد'
-                    : 'Balance',
-                numeric: true,
-                value: (r) => formatQuantity(asString(r['stockBalance'])),
-              ),
-              if (canSeeSalePrice)
+          return _withMore(
+            visible,
+            RecordsTable(
+              rows: visible,
+              columns: [
                 ColumnSpec(
-                  l10n.salePrice,
+                  l10n.accountCode,
+                  value: (r) => text(r, 'code'),
+                  emphasise: true,
+                  // The item's own picture sits with its code rather than in a
+                  // column of its own: on a phone the first column is the card's
+                  // headline, and a headline of nothing but a picture would lose
+                  // the code the rest of the app refers to.
+                  leading: (row) =>
+                      ItemThumbnail(bytes: pictures[text(row, 'id')]),
+                ),
+                // One name column in the language of the screen (the other name is
+                // the fallback), so an Arabic screen has no English column header.
+                ColumnSpec(
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'الاسم'
+                      : 'Name',
+                  value: (r) =>
+                      Localizations.localeOf(context).languageCode == 'ar'
+                      ? text(r, 'nameAr', fallback: text(r, 'nameEn'))
+                      : text(r, 'nameEn', fallback: text(r, 'nameAr')),
+                ),
+                ColumnSpec(l10n.unit, value: (r) => text(r, 'unit')),
+                // The balance: the item's on-hand total over EVERY warehouse of
+                // the company, added up by the server in one grouped read for the
+                // page. It is a quantity, so it is drawn like the other quantities
+                // (42.5, not 42.5000), and an item with no stock shows 0 rather
+                // than an empty cell.
+                ColumnSpec(
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'الرصيد'
+                      : 'Balance',
                   numeric: true,
-                  value: (r) => formatAmount(asString(r['salePrice'])),
+                  value: (r) => formatQuantity(asString(r['stockBalance'])),
                 ),
-              ColumnSpec(
-                l10n.taxRate,
-                numeric: true,
-                value: (r) => formatQuantity(asString(r['taxRate'])),
-              ),
-              ColumnSpec(
-                l10n.isStockTracked,
-                value: (r) => flag(r, 'isStockTracked')
-                    ? l10n.stockTracked
-                    : l10n.stockNotTracked,
-              ),
-              ColumnSpec(
-                Localizations.localeOf(context).languageCode == 'ar' ? 'اللوط' : 'Lot',
-                value: (r) => flag(r, 'requiresBatch')
-                    ? (Localizations.localeOf(context).languageCode == 'ar' ? 'متتبَّع' : 'Tracked')
-                    : '—',
-              ),
-              ColumnSpec(
-                l10n.status,
-                value: (r) => flag(r, 'isActive', fallback: true)
-                    ? l10n.active
-                    : l10n.inactive,
-                tone: (r) => flag(r, 'isActive', fallback: true)
-                    ? AppTone.success
-                    : AppTone.neutral,
-              ),
-            ],
-            actions: (row) => [
-              // The item's own report, on the item that was pressed. Reading a
-              // card is the question a person asks while looking at the item,
-              // not a separate trip to the reports screen to find it again.
-              IconButton(
-                tooltip: Localizations.localeOf(context).languageCode == 'ar'
-                    ? 'بطاقة الصنف'
-                    : 'Item card',
-                icon: const Icon(Icons.receipt_long_outlined, size: 20),
-                onPressed: () => context.push(
-                  itemReportRoute('item-card', text(row, 'id'), label: _itemLabel(row)),
+                if (canSeeSalePrice)
+                  ColumnSpec(
+                    l10n.salePrice,
+                    numeric: true,
+                    value: (r) => formatAmount(asString(r['salePrice'])),
+                  ),
+                ColumnSpec(
+                  l10n.taxRate,
+                  numeric: true,
+                  value: (r) => formatQuantity(asString(r['taxRate'])),
                 ),
-              ),
-              IconButton(
-                tooltip: Localizations.localeOf(context).languageCode == 'ar'
-                    ? 'حركة الصنف'
-                    : 'Item movement',
-                icon: const Icon(Icons.timeline_outlined, size: 20),
-                onPressed: () => context.push(
-                  itemReportRoute('item-movement', text(row, 'id'), label: _itemLabel(row)),
+                ColumnSpec(
+                  l10n.isStockTracked,
+                  value: (r) => flag(r, 'isStockTracked')
+                      ? l10n.stockTracked
+                      : l10n.stockNotTracked,
                 ),
-              ),
-              if (canReadLocations)
+                ColumnSpec(
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'اللوط'
+                      : 'Lot',
+                  value: (r) => flag(r, 'requiresBatch')
+                      ? (Localizations.localeOf(context).languageCode == 'ar'
+                            ? 'متتبَّع'
+                            : 'Tracked')
+                      : '—',
+                ),
+                ColumnSpec(
+                  l10n.status,
+                  value: (r) => flag(r, 'isActive', fallback: true)
+                      ? l10n.active
+                      : l10n.inactive,
+                  tone: (r) => flag(r, 'isActive', fallback: true)
+                      ? AppTone.success
+                      : AppTone.neutral,
+                ),
+              ],
+              actions: (row) => [
+                // The item's own report, on the item that was pressed. Reading a
+                // card is the question a person asks while looking at the item,
+                // not a separate trip to the reports screen to find it again.
                 IconButton(
                   tooltip: Localizations.localeOf(context).languageCode == 'ar'
-                      ? 'مواقع الصنف والكميات'
-                      : 'Item locations and quantities',
-                  icon: const Icon(Icons.location_on_outlined, size: 20),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ItemLocationsScreen(
-                        itemId: text(row, 'id'),
-                        itemName: text(
-                          row,
-                          Localizations.localeOf(context).languageCode == 'ar'
-                              ? 'nameAr'
-                              : 'nameEn',
+                      ? 'بطاقة الصنف'
+                      : 'Item card',
+                  icon: const Icon(Icons.receipt_long_outlined, size: 20),
+                  onPressed: () => context.push(
+                    itemReportRoute(
+                      'item-card',
+                      text(row, 'id'),
+                      label: _itemLabel(row),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'حركة الصنف'
+                      : 'Item movement',
+                  icon: const Icon(Icons.timeline_outlined, size: 20),
+                  onPressed: () => context.push(
+                    itemReportRoute(
+                      'item-movement',
+                      text(row, 'id'),
+                      label: _itemLabel(row),
+                    ),
+                  ),
+                ),
+                if (canReadLocations)
+                  IconButton(
+                    tooltip:
+                        Localizations.localeOf(context).languageCode == 'ar'
+                        ? 'مواقع الصنف والكميات'
+                        : 'Item locations and quantities',
+                    icon: const Icon(Icons.location_on_outlined, size: 20),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ItemLocationsScreen(
+                          itemId: text(row, 'id'),
+                          itemName: text(
+                            row,
+                            Localizations.localeOf(context).languageCode == 'ar'
+                                ? 'nameAr'
+                                : 'nameEn',
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              IconButton(
-                // The picture is edited on its own screen because changing it
-                // uploads a file, which the plain field sheet cannot do.
-                tooltip: l10n.itemPicture,
-                icon: const Icon(Icons.image_outlined, size: 20),
-                onPressed: _busy ? null : () => _openPicture(row),
-              ),
-              if (canManageSalePrice)
                 IconButton(
-                  tooltip: Localizations.localeOf(context).languageCode == 'ar'
-                      ? 'السعر المقترح'
-                      : 'Suggested price',
-                  icon: const Icon(Icons.price_change_outlined, size: 20),
-                  onPressed: _busy ? null : () => _showSuggestion(row),
+                  // The picture is edited on its own screen because changing it
+                  // uploads a file, which the plain field sheet cannot do.
+                  tooltip: l10n.itemPicture,
+                  icon: const Icon(Icons.image_outlined, size: 20),
+                  onPressed: _busy ? null : () => _openPicture(row),
                 ),
-              IconButton(
-                tooltip: l10n.edit,
-                icon: const Icon(Icons.edit_outlined, size: 20),
-                onPressed: _busy ? null : () => _save(existing: row),
-              ),
-              IconButton(
-                tooltip: l10n.unitsBarcodesTooltip,
-                icon: const Icon(Icons.qr_code_2_outlined, size: 20),
-                onPressed: _busy ? null : () => _manageUnits(row),
-              ),
-              IconButton(
-                tooltip: flag(row, 'isActive', fallback: true)
-                    ? l10n.deactivate
-                    : l10n.activate,
-                icon: Icon(
-                  flag(row, 'isActive', fallback: true)
-                      ? Icons.block_outlined
-                      : Icons.check_circle_outline,
-                  size: 20,
+                if (canManageSalePrice)
+                  IconButton(
+                    tooltip:
+                        Localizations.localeOf(context).languageCode == 'ar'
+                        ? 'السعر المقترح'
+                        : 'Suggested price',
+                    icon: const Icon(Icons.price_change_outlined, size: 20),
+                    onPressed: _busy ? null : () => _showSuggestion(row),
+                  ),
+                IconButton(
+                  tooltip: l10n.edit,
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: _busy ? null : () => _save(existing: row),
                 ),
-                onPressed: _busy ? null : () => _toggleActive(row),
-              ),
-            ],
-          ));
+                IconButton(
+                  tooltip: l10n.unitsBarcodesTooltip,
+                  icon: const Icon(Icons.qr_code_2_outlined, size: 20),
+                  onPressed: _busy ? null : () => _manageUnits(row),
+                ),
+                IconButton(
+                  tooltip: flag(row, 'isActive', fallback: true)
+                      ? l10n.deactivate
+                      : l10n.activate,
+                  icon: Icon(
+                    flag(row, 'isActive', fallback: true)
+                        ? Icons.block_outlined
+                        : Icons.check_circle_outline,
+                    size: 20,
+                  ),
+                  onPressed: _busy ? null : () => _toggleActive(row),
+                ),
+              ],
+            ),
+          );
         },
       ),
     );
@@ -1436,8 +1560,12 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
     final code = text(row, 'code');
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     final name = ar
-        ? (text(row, 'nameAr').isNotEmpty ? text(row, 'nameAr') : text(row, 'nameEn'))
-        : (text(row, 'nameEn').isNotEmpty ? text(row, 'nameEn') : text(row, 'nameAr'));
+        ? (text(row, 'nameAr').isNotEmpty
+              ? text(row, 'nameAr')
+              : text(row, 'nameEn'))
+        : (text(row, 'nameEn').isNotEmpty
+              ? text(row, 'nameEn')
+              : text(row, 'nameAr'));
     return name.isEmpty ? code : '$code - $name';
   }
 
@@ -1479,5 +1607,66 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               text(r, 'nameAr').contains(_query),
         )
         .toList(growable: false);
+  }
+}
+
+/// The activities a shop can start with. The codes and names are the server's
+/// own catalogue keys; the sheet only names them.
+class _CatalogueActivityDialog extends StatelessWidget {
+  const _CatalogueActivityDialog();
+
+  static const activities = <(String, String, String)>[
+    ('GROCERY', 'بقالة', 'Grocery'),
+    ('CLOTHING', 'ملابس وأحذية', 'Clothing and shoes'),
+    ('AUTO_PARTS', 'قطع غيار سيارات', 'Car spare parts'),
+    ('HOUSEHOLD', 'أدوات منزلية', 'Household goods'),
+    ('BUILDING', 'مواد بناء', 'Building materials'),
+    ('PHARMACY', 'صيدلية', 'Pharmacy'),
+    ('OFFICE', 'مستلزمات مكتبية', 'Office supplies'),
+    ('ELECTRICAL', 'أجهزة كهربائية', 'Electrical appliances'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return AlertDialog(
+      title: Text(
+        arabic ? 'تحميل قائمة أصناف جاهزة' : 'Load a ready item catalogue',
+      ),
+      content: SizedBox(
+        width: 420,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 460),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  arabic
+                      ? 'اختار نشاط المحل، والأصناف الجاهزة بتضاف مرة واحدة. اللي موجود بالفعل مش بيتكرر ولا بيتغيّر سعره.'
+                      : 'Choose the shop’s activity. The catalogue is added once; anything already there is left alone, price included.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                for (final (id, nameAr, nameEn) in activities)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.playlist_add_outlined),
+                    title: Text(arabic ? nameAr : nameEn),
+                    onTap: () => Navigator.of(context).pop(id),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(arabic ? 'إلغاء' : 'Cancel'),
+        ),
+      ],
+    );
   }
 }
