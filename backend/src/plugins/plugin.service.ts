@@ -829,7 +829,7 @@ export class PluginService implements OnModuleInit {
       for (const permission of permissions) {
         const existing = await this.prisma.rolePermission.findFirst({
           where: { roleId: role.id, permissionId: permission.id },
-          select: { id: true },
+          select: { roleId: true },
         });
         if (existing) continue;
         await this.prisma.rolePermission.create({
