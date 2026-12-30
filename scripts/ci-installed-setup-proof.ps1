@@ -397,9 +397,29 @@ try {
     Shot ("02-password-$n")
   }
   Shot '02d-administrator-filled'
-  [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-  Start-Sleep -Seconds 3
-  Shot '02e-after-submit'
+
+  # The form keeps a draft of every row it holds and removes that draft the moment the
+  # setup is accepted. Pressing Enter inside a text field does not press the button in
+  # this form, so the button is reached with Tab and pressed with Space, and the draft
+  # disappearing is what says the press landed - retried, because the first Tab can land
+  # on a show/hide button rather than on the button itself.
+  $accepted = $false
+  for ($press = 1; $press -le 4 -and -not $accepted; $press++) {
+    Tab-Key
+    [Windows.Forms.SendKeys]::SendWait(' ')
+    Start-Sleep -Seconds 4
+    Shot ("02e-after-submit-$press")
+    if (-not (Read-Draft)) { $accepted = $true }
+  }
+  if (-not $accepted) {
+    # Last resort: the button is the only control at the foot of the form, and the form
+    # has been filled, so a click at its drawn position is tried before giving up.
+    Click-At 517 641
+    Start-Sleep -Seconds 4
+    Shot '02e-after-submit-click'
+    if (-not (Read-Draft)) { $accepted = $true }
+  }
+  Record 'the first run form is submitted' $accepted 'the draft the form keeps cleared'
 
   # The form is accepted only when the program starts its own server and answers as the
   # administrator that was just created. Flutter publishes nothing to Windows accessibility,
