@@ -400,7 +400,7 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
         'purpose',
         arabic ? 'غرض المخزن' : 'What the store is for',
         kind: FieldKind.select,
-        section: arabic ? 'الإعداد' : 'Setting',
+        section: arabic ? 'الغرض' : 'Purpose',
         helper: arabic
             ? 'مواد خام: بيظهر في قوايم الصرف والاستهلاك. منتج تام: بيظهر في الإنتاج والبيع. عام: بيظهر في الكل.'
             : 'Raw materials appear where materials are issued; finished goods where production and sales pick a store; general appears everywhere.',
