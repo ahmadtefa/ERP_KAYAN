@@ -99,6 +99,7 @@ class RecordsTable extends StatelessWidget {
     this.actions,
     this.onTap,
     this.isSelected,
+    this.emphasiseRow,
     this.sortColumn,
     this.sortAscending = false,
     this.onSort,
@@ -123,6 +124,10 @@ class RecordsTable extends StatelessWidget {
   /// The row the screen is currently working on, if it has one. That row takes
   /// the shared selected colour on top of the stripe.
   final bool Function(Json row)? isSelected;
+
+  /// Rows that summarise other rows - a total under the shelves it adds up -
+  /// are drawn heavier, so a total is never read as one more line of detail.
+  final bool Function(Json row)? emphasiseRow;
 
   static const _wideBreakpoint = 760.0;
 
@@ -160,13 +165,16 @@ class RecordsTable extends StatelessWidget {
   /// the visible frame so a hidden column is never a mystery either.
   Widget _table(BuildContext context) => _StickyTable(owner: this);
 
-  TextStyle? _cellStyle(ThemeData theme, ColumnSpec column) {
+  TextStyle? _cellStyle(ThemeData theme, ColumnSpec column, [Json? row]) {
     final base = column.numeric
         ? theme.textTheme.bodyMedium?.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           )
         : theme.textTheme.bodyMedium;
-    if (!column.emphasise) return base;
+    if (!column.emphasise &&
+        !(row != null && (emphasiseRow?.call(row) ?? false))) {
+      return base;
+    }
     return base?.copyWith(fontWeight: FontWeight.w600);
   }
 
@@ -249,7 +257,7 @@ class RecordsTable extends StatelessWidget {
         column.value(row) ?? '—',
         textDirection: column.textDirection,
         softWrap: false,
-        style: _cellStyle(theme, column),
+        style: _cellStyle(theme, column, row),
       );
     }
     // A name gets room: the column asks for up to 340 px and the cell wraps
@@ -267,7 +275,7 @@ class RecordsTable extends StatelessWidget {
           textDirection: column.textDirection,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: _cellStyle(theme, column),
+          style: _cellStyle(theme, column, row),
         ),
       ),
     );
@@ -445,7 +453,9 @@ class _StickyTableState extends State<_StickyTable> {
           if (active) ...[
             const SizedBox(width: 4),
             Icon(
-              widget.owner.sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
+              widget.owner.sortAscending
+                  ? Icons.arrow_upward
+                  : Icons.arrow_downward,
               size: 14,
             ),
           ],
@@ -453,7 +463,6 @@ class _StickyTableState extends State<_StickyTable> {
       ),
     );
   }
-
 
   @override
   void dispose() {
@@ -526,11 +535,16 @@ class _StickyTableState extends State<_StickyTable> {
         // frame, they share the spare width in proportion instead of leaving
         // the margins empty: a list fills the page it is drawn on, and the
         // table only scrolls sideways when the columns genuinely do not fit.
-        final needed = widths.fold<double>(0, (sum, width) => sum + width) +
+        final needed =
+            widths.fold<double>(0, (sum, width) => sum + width) +
             (actions == null ? 0 : actionsWidth) +
             96;
-        final available = constraints.maxWidth.isFinite ? constraints.maxWidth : needed;
-        final scale = needed > 0 && available > needed ? available / needed : 1.0;
+        final available = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : needed;
+        final scale = needed > 0 && available > needed
+            ? available / needed
+            : 1.0;
         final drawn = [for (final width in widths) width * scale];
         return ScrollbarTheme(
           data: bars,

@@ -119,7 +119,10 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                 : 'Stock by cost center',
           ),
         ),
-        ListExportActions(list: 'stock', filters: {if (_query.isNotEmpty) 'q': _query}),
+        ListExportActions(
+          list: 'stock',
+          filters: {if (_query.isNotEmpty) 'q': _query},
+        ),
       ],
       trailing: SearchField(
         hint: l10n.searchItems,
@@ -129,18 +132,23 @@ class _StockScreenState extends ConsumerState<StockScreen> {
         value: async,
         onRetry: () => ref.read(stockListProvider.notifier).reload(),
         isEmpty: (rows) => _filter(rows).isEmpty,
-        emptyMessage:
-            Localizations.localeOf(context).languageCode == 'ar'
+        emptyMessage: Localizations.localeOf(context).languageCode == 'ar'
             ? 'لا يوجد رصيد لعرضه. اضغط تحديث بعد أول استلام، أو ابحث بكود صنف آخر.'
             : 'No stock to show. Refresh after the first receipt, or search another item code.',
         data: (rows) {
           final visible = _filter(rows);
+          final arabic = Localizations.localeOf(context).languageCode == 'ar';
+          // What the table draws: the shelves themselves, plus one line per
+          // item that sits on more than one of them, so the item's own total is
+          // on the same screen as the shelves it came from.
+          final display = _withItemTotals(visible, arabic);
           return Column(
             children: [
               _Totals(rows: visible, canReadCost: canReadCost),
               Expanded(
                 child: RecordsTable(
-                  rows: visible,
+                  rows: display,
+                  emphasiseRow: (row) => row['itemTotal'] == true,
                   onTap: _openLedger,
                   actions: (row) => [
                     if (canReadLocations)
@@ -191,6 +199,29 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                             : name;
                       },
                     ),
+                    ColumnSpec(
+                      arabic ? 'المخزن' : 'Warehouse',
+                      id: 'warehouse',
+                      value: (r) {
+                        if (r['itemTotal'] == true) {
+                          return arabic ? 'إجمالي الصنف' : 'Item total';
+                        }
+                        final name = arabic
+                            ? text(
+                                r,
+                                'warehouseNameAr',
+                                fallback: text(r, 'warehouseNameEn'),
+                              )
+                            : text(
+                                r,
+                                'warehouseNameEn',
+                                fallback: text(r, 'warehouseNameAr'),
+                              );
+                        return name.isEmpty
+                            ? (arabic ? 'بدون مخزن' : 'No warehouse')
+                            : name;
+                      },
+                    ),
                     ColumnSpec(l10n.unit, value: (r) => text(r, 'unit')),
                     ColumnSpec(
                       l10n.onHand,
@@ -219,6 +250,49 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     );
   }
 
+  /// One line per warehouse, and - under the shelves of an item that sits on
+  /// more than one - the line that says what the item adds up to.
+  ///
+  /// The item screen shows one balance per item. Without this line the same
+  /// item arrived here as three unrelated lines, and the difference between the
+  /// two screens read as a mistake in the balance rather than as a sum.
+  List<Json> _withItemTotals(List<Json> rows, bool arabic) {
+    final byItem = <String, List<Json>>{};
+    for (final row in rows) {
+      byItem.putIfAbsent(text(row, 'itemId'), () => <Json>[]).add(row);
+    }
+    final out = <Json>[];
+    for (final shelves in byItem.values) {
+      out.addAll(shelves);
+      if (shelves.length < 2) continue;
+      var quantity = BigInt.zero;
+      var value = BigInt.zero;
+      var valueKnown = true;
+      for (final row in shelves) {
+        quantity += _scaledAmount(asString(row['quantity']));
+        final amount = asString(row['value']);
+        if (amount == null) {
+          valueKnown = false;
+        } else {
+          value += _scaledAmount(amount);
+        }
+      }
+      final total = Map<String, dynamic>.from(shelves.first);
+      total['itemTotal'] = true;
+      total['quantity'] = _showAmount(quantity, _amountScale);
+      total['value'] = valueKnown ? _showAmount(value, _amountScale) : null;
+      total['averageCost'] = valueKnown && quantity != BigInt.zero
+          ? (value.toDouble() / quantity.toDouble()).toStringAsFixed(
+              _amountScale,
+            )
+          : null;
+      // The total belongs to the item, not to one of its shelves.
+      total['warehouseId'] = null;
+      out.add(total);
+    }
+    return out;
+  }
+
   List<Json> _filter(List<Json> rows) {
     if (_query.isEmpty) return rows;
     final needle = _query.toLowerCase();
@@ -238,13 +312,15 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     showDataDialog<void>(
       context,
       storageKey: 'stock-ledger',
-      title: '${text(row, 'itemCode')} — ${Localizations.localeOf(context).languageCode == 'ar' ? text(row, 'itemNameAr', fallback: text(row, 'itemNameEn')) : text(row, 'itemNameEn')}',
+      title:
+          '${text(row, 'itemCode')} — ${Localizations.localeOf(context).languageCode == 'ar' ? text(row, 'itemNameAr', fallback: text(row, 'itemNameEn')) : text(row, 'itemNameEn')}',
       icon: Icons.receipt_long_outlined,
       initialSize: const Size(1000, 620),
       child: _LedgerDialog(
         itemId: itemId,
         row: row,
-        title: '${text(row, 'itemCode')} — ${Localizations.localeOf(context).languageCode == 'ar' ? text(row, 'itemNameAr', fallback: text(row, 'itemNameEn')) : text(row, 'itemNameEn')}',
+        title:
+            '${text(row, 'itemCode')} — ${Localizations.localeOf(context).languageCode == 'ar' ? text(row, 'itemNameAr', fallback: text(row, 'itemNameEn')) : text(row, 'itemNameEn')}',
       ),
     );
   }
@@ -388,27 +464,33 @@ class _Totals extends StatelessWidget {
     );
   }
 
-  BigInt _scaled(String? raw) {
-    if (raw == null || raw.isEmpty) return BigInt.zero;
-    final negative = raw.startsWith('-');
-    final parts = (negative ? raw.substring(1) : raw).split('.');
-    final fraction = parts.length > 1 ? parts[1] : '';
-    final digits =
-        '${parts.first}${fraction.padRight(scale, '0').substring(0, scale)}';
-    final parsed = BigInt.tryParse(digits) ?? BigInt.zero;
-    return negative ? -parsed : parsed;
-  }
+  BigInt _scaled(String? raw) => _scaledAmount(raw);
 
-  String _show(BigInt value, int scale) {
-    final negative = value.isNegative;
-    final digits = (negative ? -value : value).toString().padLeft(
-      scale + 1,
-      '0',
-    );
-    final whole = digits.substring(0, digits.length - scale);
-    final fraction = digits.substring(digits.length - scale);
-    return '${negative ? '-' : ''}$whole.$fraction';
-  }
+  String _show(BigInt value, int scale) => _showAmount(value, scale);
+}
+
+/// The number of decimals the API sends stock amounts with.
+const _amountScale = 4;
+
+/// A decimal string as a whole number of the smallest unit, so totals add up
+/// exactly instead of drifting through binary fractions.
+BigInt _scaledAmount(String? raw) {
+  if (raw == null || raw.isEmpty) return BigInt.zero;
+  final negative = raw.startsWith('-');
+  final parts = (negative ? raw.substring(1) : raw).split('.');
+  final fraction = parts.length > 1 ? parts[1] : '';
+  final digits =
+      '${parts.first}${fraction.padRight(_amountScale, '0').substring(0, _amountScale)}';
+  final parsed = BigInt.tryParse(digits) ?? BigInt.zero;
+  return negative ? -parsed : parsed;
+}
+
+String _showAmount(BigInt value, int scale) {
+  final negative = value.isNegative;
+  final digits = (negative ? -value : value).toString().padLeft(scale + 1, '0');
+  final whole = digits.substring(0, digits.length - scale);
+  final fraction = digits.substring(digits.length - scale);
+  return '${negative ? '-' : ''}$whole.$fraction';
 }
 
 /// Replays every movement of one item, the way a stock card does.
@@ -450,9 +532,11 @@ class _LedgerDialogState extends ConsumerState<_LedgerDialog> {
       if (_from != null) 'from=${_day(_from!)}',
       if (_to != null) 'to=${_day(_to!)}',
     ];
-    return ref.read(apiClientProvider).getObject(
-      '/inventory/stock/${widget.itemId}/ledger${query.isEmpty ? '' : '?${query.join('&')}'}',
-    );
+    return ref
+        .read(apiClientProvider)
+        .getObject(
+          '/inventory/stock/${widget.itemId}/ledger${query.isEmpty ? '' : '?${query.join('&')}'}',
+        );
   }
 
   Future<void> _pick(bool isFrom) async {
@@ -596,7 +680,11 @@ class _LedgerDialogState extends ConsumerState<_LedgerDialog> {
                     _to = null;
                     _future = _load();
                   }),
-                  child: Text(Localizations.localeOf(context).languageCode == 'ar' ? 'كل الفترة' : 'Whole history'),
+                  child: Text(
+                    Localizations.localeOf(context).languageCode == 'ar'
+                        ? 'كل الفترة'
+                        : 'Whole history',
+                  ),
                 ),
             ],
           ),
