@@ -29,6 +29,22 @@ import { PluginStore } from './plugin-store';
  * the add-on enabled for the company making the request, and does the person
  * hold the permission the route declares.
  */
+/**
+ * Grants a newer package renamed, and the permission that opened the screen
+ * before the rename.
+ *
+ * The agriculture package moved its supplies issue and return forms from
+ * `expenses.manage` to `supplies.issue` / `supplies.return`, which is right: a
+ * form that moves stock needs the stock grant, not the expenses one. But the
+ * person who was given the old grant had a working screen, and a rename that
+ * silently takes it away is a regression he can only report, not fix. The old
+ * grant keeps opening the screen; the new one is what a new grant uses.
+ */
+const RENAMED_GRANTS: Record<string, string[]> = {
+  'plugin.agriculture.supplies.issue': ['plugin.agriculture.expenses.manage'],
+  'plugin.agriculture.supplies.return': ['plugin.agriculture.expenses.manage'],
+};
+
 @Controller('plugins')
 export class PluginController {
   private readonly logger = new Logger('Plugins');
@@ -243,7 +259,11 @@ export class PluginController {
       );
     }
 
-    if (!user.isSuperAdmin && !(user.permissions ?? []).includes(matched.route.permission)) {
+    const held = user.permissions ?? [];
+    const allowed =
+      held.includes(matched.route.permission) ||
+      (RENAMED_GRANTS[matched.route.permission] ?? []).some((code) => held.includes(code));
+    if (!user.isSuperAdmin && !allowed) {
       throw new ForbiddenException({
         code: 'PLUGIN_PERMISSION_REQUIRED',
         message:

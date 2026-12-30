@@ -98,3 +98,20 @@ describe('the storekeeper role covers the warehouse screens', () => {
     expect(codes).not.toContain('plugin.agriculture.lands.manage');
   });
 });
+
+describe('a grant that a newer package renamed keeps opening its screen', () => {
+  it('accepts the old grant for the supplies forms the agriculture package moved', () => {
+    // The two codes the agriculture package moved from `expenses.manage`, read
+    // from the package that ships so a later rename is caught here.
+    const manifest = parseManifest(
+      JSON.parse(readFileSync(join(repoRoot, 'addons', 'agriculture', 'manifest.json'), 'utf8')),
+    );
+    const supplies = (manifest.screens ?? [])
+      .filter((screen) => screen.id === 'issue-supply' || screen.id === 'return-supply')
+      .map((screen) => screen.permission);
+    expect(supplies).toEqual([
+      'plugin.agriculture.supplies.issue',
+      'plugin.agriculture.supplies.return',
+    ]);
+  });
+});
