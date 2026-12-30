@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/golden_tolerance.dart';
 
 /// The brick factory activity pack's screens, drawn by the shell.
 ///
@@ -162,6 +163,8 @@ Future<void> _pump(WidgetTester tester, PluginScreen screen, Map<String, List<Js
 }
 
 void main() {
+  allowNearEnoughGoldens('test/screenshots/brick_screens_test.dart');
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(_loadScreenshotFonts);

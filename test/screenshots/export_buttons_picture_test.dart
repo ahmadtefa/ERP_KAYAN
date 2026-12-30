@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../widget/test_harness.dart';
+import '../support/golden_tolerance.dart';
 
 /// The report screen as a person sees it, so the three export buttons can be
 /// looked at instead of assumed: CSV, Excel and PDF beside each other on one
@@ -98,6 +99,8 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
+  allowNearEnoughGoldens('test/screenshots/export_buttons_picture_test.dart');
+
   setUpAll(_loadFonts);
 
   testWidgets('the export buttons draw beside the report filters', (

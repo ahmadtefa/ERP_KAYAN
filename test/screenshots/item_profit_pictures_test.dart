@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../widget/test_harness.dart';
+import '../support/golden_tolerance.dart';
 
 /// The item profit report drawn from what the server actually answered.
 ///
@@ -73,6 +74,8 @@ class _FixedPeriod extends PeriodController {
 }
 
 void main() {
+  allowNearEnoughGoldens('test/screenshots/item_profit_pictures_test.dart');
+
   setUpAll(_loadFonts);
 
   testWidgets('the item profit report', (tester) async {

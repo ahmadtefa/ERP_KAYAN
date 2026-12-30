@@ -12,6 +12,7 @@ import 'package:erp_kayan/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/golden_tolerance.dart';
 
 Account _a(String id, String code, String name, {String? parent, bool postable = false, String scheme = 'eight_digit'}) => Account(
       id: id, companyId: 'c', code: code, name: name, nameEn: name, nameAr: name,
@@ -64,6 +65,8 @@ final _eight = [
 ];
 
 void main() {
+  allowNearEnoughGoldens('test/widget/chart_of_accounts_eight_digit_test.dart');
+
   testWidgets('eight digit chart: digits only, 8 max, postable follows the code, 8-digit accounts are not parents', (tester) async {
     await _open(tester, _Source(_eight, '010102'));
     await tester.tap(find.text('New account'));

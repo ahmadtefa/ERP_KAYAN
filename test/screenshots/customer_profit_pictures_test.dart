@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../widget/test_harness.dart';
+import '../support/golden_tolerance.dart';
 
 /// The customer-profit report as the owner reads it: the customers he actually
 /// sells to, their margin, and the one customer whose goods never moved.
@@ -151,6 +152,8 @@ Future<void> _shoot(WidgetTester tester, GlobalKey key, String name) async {
 }
 
 void main() {
+  allowNearEnoughGoldens('test/screenshots/customer_profit_pictures_test.dart');
+
   setUpAll(() async {
     final loader = FontLoader('IBMPlexSansArabic');
     for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {

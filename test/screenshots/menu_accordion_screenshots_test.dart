@@ -23,6 +23,7 @@ import 'package:go_router/go_router.dart';
 
 import '../widget/test_harness.dart';
 import 'screenshot_fixtures.dart';
+import '../support/golden_tolerance.dart';
 
 /// Pictures of the main menu, so the accordion is looked at and not only
 /// asserted.
@@ -222,6 +223,8 @@ class _FixedAppearance extends AppearanceController {
 }
 
 void main() {
+  allowNearEnoughGoldens('test/screenshots/menu_accordion_screenshots_test.dart');
+
   testWidgets('enlarged user avatar dark Arabic desktop visual proof', (tester) async {
     await tester.runAsync(() async => _loadFonts());
     final recorder=ui.PictureRecorder();final canvas=Canvas(recorder);

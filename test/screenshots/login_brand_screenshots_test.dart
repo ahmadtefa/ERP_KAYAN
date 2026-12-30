@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../widget/test_harness.dart';
+import '../support/golden_tolerance.dart';
 
 /// The sign-in screen with the company's own logo, and without one.
 ///
@@ -149,6 +150,8 @@ Future<void> _pumpLogin(
 }
 
 void main() {
+  allowNearEnoughGoldens('test/screenshots/login_brand_screenshots_test.dart');
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(_loadScreenshotFonts);

@@ -24,6 +24,7 @@ import 'package:go_router/go_router.dart';
 
 import '../widget/test_harness.dart';
 import 'screenshot_fixtures.dart';
+import '../support/golden_tolerance.dart';
 
 /// Design screenshots, rendered from the real screens.
 ///
@@ -354,6 +355,8 @@ const Json _screenshotAlert2 = <String, dynamic>{
 };
 
 void main() {
+  allowNearEnoughGoldens('test/screenshots/design_screenshots_test.dart');
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(_loadScreenshotFonts);

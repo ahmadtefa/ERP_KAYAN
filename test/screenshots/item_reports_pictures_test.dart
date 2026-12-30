@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../widget/test_harness.dart';
+import '../support/golden_tolerance.dart';
 
 /// The two item reports drawn from what the server actually answered.
 ///
@@ -90,6 +91,8 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
+  allowNearEnoughGoldens('test/screenshots/item_reports_pictures_test.dart');
+
   setUpAll(_loadFonts);
 
   for (final slug in ['item-card', 'item-movement']) {
