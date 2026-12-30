@@ -40,8 +40,11 @@ import '../../../../core/text/western_digits.dart';
 DateTime Function() stockDocumentsNow = DateTime.now;
 
 class _DraftLine {
-  _DraftLine({required this.itemId, required this.itemLabel, required this.baseUnit})
-    : quantity = TextEditingController(text: '1');
+  _DraftLine({
+    required this.itemId,
+    required this.itemLabel,
+    required this.baseUnit,
+  }) : quantity = TextEditingController(text: '1');
 
   final String itemId;
   final String itemLabel;
@@ -77,9 +80,10 @@ class _DraftLine {
 /// fulfilled by another - they have their own list, their own detail and their
 /// own creation flow, and they are deliberately not shown here. `voucherOnly`
 /// is false, not missing, so the two screens cannot overlap.
-final stockDocumentsProvider = AsyncNotifierProvider<StockDocumentsController, List<Json>>(
-  StockDocumentsController.new,
-);
+final stockDocumentsProvider =
+    AsyncNotifierProvider<StockDocumentsController, List<Json>>(
+      StockDocumentsController.new,
+    );
 
 class StockDocumentsController extends JsonListController {
   @override
@@ -109,7 +113,8 @@ class StockDocumentsScreen extends ConsumerStatefulWidget {
   final ValueKey<String>? navigationKey;
 
   @override
-  ConsumerState<StockDocumentsScreen> createState() => _StockDocumentsScreenState();
+  ConsumerState<StockDocumentsScreen> createState() =>
+      _StockDocumentsScreenState();
 }
 
 class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
@@ -142,7 +147,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
   Future<void> _changeStatus(Json row, {required bool reverse}) async {
     if (_changingStatus) return;
     final action = reverse ? 'reverse' : 'post';
-    final label = reverse ? (_arabic ? 'عكس' : 'Reverse') : (_arabic ? 'ترحيل' : 'Post');
+    final label = reverse
+        ? (_arabic ? 'عكس' : 'Reverse')
+        : (_arabic ? 'ترحيل' : 'Post');
     setState(() => _changingStatus = true);
     try {
       final confirmed = await confirmAction(
@@ -201,9 +208,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
     }
     final what = switch (kind) {
       'COUNT' =>
-        _arabic
-            ? 'سيُضبط رصيد كل صنف على الكمية المعدودة ويُسجَّل الفرق.'
-            : 'Each item balance will be set to the counted quantity and the difference recorded.',
+        _arabic ? 'سيُضبط رصيد كل صنف على الكمية المعدودة ويُسجَّل الفرق.' : 'Each item balance will be set to the counted quantity and the difference recorded.',
       'TRANSFER' =>
         _arabic
             ? 'ستنتقل الكميات من مخزن إلى آخر${_movement(row) == null ? '' : ' (${_movement(row)})'}.'
@@ -223,7 +228,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
         : (_arabic
               ? ' يتغير الرصيد، ويُنشأ قيد محاسبي عند تغيّر القيمة.'
               : ' Stock balances change, and a journal entry is made when the value changes.');
-    return _arabic ? 'ترحيل المستند $number: $what$tail' : 'Post $number: $what$tail';
+    return _arabic
+        ? 'ترحيل المستند $number: $what$tail'
+        : 'Post $number: $what$tail';
   }
 
   String _kindHelp(String kind) {
@@ -236,7 +243,10 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
         _arabic
             ? 'تحويل: ينقل الكمية من مخزن إلى مخزن آخر.'
             : 'Transfer: moves the quantity from one store to another.',
-      _ => _arabic ? 'تسوية: اكتب الزيادة أو النقص في الرصيد (بإشارة سالبة للنقص).' : 'Adjustment: enter how much to add to or remove from the balance (negative to remove).',
+      _ =>
+        _arabic
+            ? 'تسوية: اكتب الزيادة أو النقص في الرصيد (بإشارة سالبة للنقص).'
+            : 'Adjustment: enter how much to add to or remove from the balance (negative to remove).',
     };
   }
 
@@ -244,7 +254,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
     padding: const EdgeInsets.only(bottom: 6),
     child: Text(
       title,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(fontWeight: FontWeight.w600),
     ),
   );
 
@@ -301,7 +312,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final async = ref.watch(stockDocumentsProvider);
-    final canAdjust = ref.watch(currentUserProvider)?.can('inventory.stock.adjust') ?? false;
+    final canAdjust =
+        ref.watch(currentUserProvider)?.can('inventory.stock.adjust') ?? false;
 
     return ModuleScaffold(
       title: _arabic ? 'مستندات المخزون' : 'Stock documents',
@@ -326,7 +338,10 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
             isDense: true,
             hint: Text(_arabic ? 'كل الأنواع' : 'All kinds'),
             items: [
-              DropdownMenuItem(value: null, child: Text(_arabic ? 'كل الأنواع' : 'All kinds')),
+              DropdownMenuItem(
+                value: null,
+                child: Text(_arabic ? 'كل الأنواع' : 'All kinds'),
+              ),
               for (final kind in _kinds)
                 DropdownMenuItem(value: kind, child: Text(_kindLabel(kind))),
             ],
@@ -366,15 +381,21 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                   return [
                     if (!reverse)
                       IconButton(
-                        tooltip: _arabic ? 'تصحيح مواقع المسودة' : 'Correct draft locations',
+                        tooltip: _arabic
+                            ? 'تصحيح مواقع المسودة'
+                            : 'Correct draft locations',
                         icon: const Icon(Icons.edit_location_alt_outlined),
-                        onPressed: _changingStatus ? null : () => _correctDraftLocations(row),
+                        onPressed: _changingStatus
+                            ? null
+                            : () => _correctDraftLocations(row),
                       ),
                     IconButton(
                       tooltip: reverse
                           ? (_arabic ? 'عكس' : 'Reverse')
                           : (_arabic ? 'ترحيل' : 'Post'),
-                      icon: Icon(reverse ? Icons.undo : Icons.play_arrow_outlined),
+                      icon: Icon(
+                        reverse ? Icons.undo : Icons.play_arrow_outlined,
+                      ),
                       onPressed: _changingStatus
                           ? null
                           : () => _changeStatus(row, reverse: reverse),
@@ -388,8 +409,14 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
               value: (r) => text(r, 'documentNumber'),
               emphasise: true,
             ),
-            ColumnSpec(_arabic ? 'التاريخ' : 'Date', value: (r) => text(r, 'documentDate')),
-            ColumnSpec(_arabic ? 'النوع' : 'Kind', value: (r) => _kindLabel(text(r, 'kind'))),
+            ColumnSpec(
+              _arabic ? 'التاريخ' : 'Date',
+              value: (r) => text(r, 'documentDate'),
+            ),
+            ColumnSpec(
+              _arabic ? 'النوع' : 'Kind',
+              value: (r) => _kindLabel(text(r, 'kind')),
+            ),
             ColumnSpec(_arabic ? 'الحركة' : 'Movement', value: _movement),
             ColumnSpec(
               _arabic ? 'الكمية' : 'Quantity',
@@ -405,7 +432,10 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 return localizedRecordName(json, arabic: _arabic);
               },
             ),
-            ColumnSpec(_arabic ? 'أنشأه' : 'Raised by', value: (r) => text(r, 'createdByName')),
+            ColumnSpec(
+              _arabic ? 'أنشأه' : 'Raised by',
+              value: (r) => text(r, 'createdByName'),
+            ),
             ColumnSpec(
               l10n.status,
               value: (r) => _statusLabel(text(r, 'status')),
@@ -444,15 +474,23 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
           : 'A transfer quantity must be greater than zero.';
     }
     if (kind == 'COUNT' && value < 0) {
-      return _arabic ? 'الكمية المعدودة لا تكون سالبة.' : 'A counted quantity cannot be negative.';
+      return _arabic
+          ? 'الكمية المعدودة لا تكون سالبة.'
+          : 'A counted quantity cannot be negative.';
     }
     if (kind == 'ADJUSTMENT' && value == 0) {
-      return _arabic ? 'التسوية بصفر لا تغيّر شيئًا.' : 'An adjustment of zero changes nothing.';
+      return _arabic
+          ? 'التسوية بصفر لا تغيّر شيئًا.'
+          : 'An adjustment of zero changes nothing.';
     }
     return null;
   }
 
-  Future<List<Json>?> _splitTransferLine(BuildContext parent, Json document, Json line) async {
+  Future<List<Json>?> _splitTransferLine(
+    BuildContext parent,
+    Json document,
+    Json line,
+  ) async {
     final previous = listOf(line['splits']);
     var amount1 = previous.length == 2 ? text(previous[0], 'quantity') : '';
     var amount2 = previous.length == 2 ? text(previous[1], 'quantity') : '';
@@ -520,7 +558,10 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                             TextFormField(
                               initialValue: i == 0 ? amount1 : amount2,
                               inputFormatters: const [WesternDigitsFormatter()],
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
                               onChanged: (value) {
                                 if (i == 0) {
                                   amount1 = value;
@@ -562,7 +603,12 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                         ),
                       ),
                     if (error != null)
-                      Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                      Text(
+                        error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -576,7 +622,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 onPressed: () {
                   final a = Decimal.tryParse(amount1.trim()),
                       b = Decimal.tryParse(amount2.trim()),
-                      total = Decimal.tryParse('${line['unitQuantity'] ?? line['quantity']}');
+                      total = Decimal.tryParse(
+                        '${line['unitQuantity'] ?? line['quantity']}',
+                      );
                   if (a == null ||
                       b == null ||
                       a <= Decimal.zero ||
@@ -592,7 +640,10 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                   }
                   Navigator.pop(context, [
                     for (var i = 0; i < 2; i++)
-                      {...parts[i], 'quantity': i == 0 ? amount1.trim() : amount2.trim()},
+                      {
+                        ...parts[i],
+                        'quantity': i == 0 ? amount1.trim() : amount2.trim(),
+                      },
                   ]);
                 },
                 child: Text(_arabic ? 'تطبيق التقسيم' : 'Apply split'),
@@ -617,12 +668,18 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
       return;
     }
     if (!mounted) return;
-    final lines = listOf(document['lines']).map((line) => Map<String, dynamic>.from(line)).toList();
-    if (text(document, 'kind').toUpperCase() == 'TRANSFER' && document['toWarehouseId'] != null) {
+    final lines = listOf(document['lines'])
+        .map((line) => Map<String, dynamic>.from(line))
+        .toList();
+    if (text(document, 'kind').toUpperCase() == 'TRANSFER' &&
+        document['toWarehouseId'] != null) {
       try {
         final targets = await ref
             .read(apiClientProvider)
-            .getList('/inventory/locations', query: {'warehouseId': document['toWarehouseId']});
+            .getList(
+              '/inventory/locations',
+              query: {'warehouseId': document['toWarehouseId']},
+            );
         for (final line in lines) {
           for (final target in targets) {
             if (target['id'] == line['toStorageLocationId']) {
@@ -642,7 +699,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-          title: Text(_arabic ? 'تصحيح مواقع المسودة' : 'Correct draft locations'),
+          title: Text(
+            _arabic ? 'تصحيح مواقع المسودة' : 'Correct draft locations',
+          ),
           content: SizedBox(
             width: 680,
             child: SingleChildScrollView(
@@ -667,7 +726,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                           Wrap(
                             spacing: 8,
                             children: [
-                              if (text(document, 'kind').toUpperCase() == 'TRANSFER') ...[
+                              if (text(document, 'kind').toUpperCase() ==
+                                  'TRANSFER') ...[
                                 TextButton(
                                   onPressed: saving
                                       ? null
@@ -675,11 +735,14 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                           final picked = await _pickTransferLot(
                                             dialogContext,
                                             text(line, 'itemId'),
-                                            asString(document['fromWarehouseId']),
+                                            asString(
+                                              document['fromWarehouseId'],
+                                            ),
                                             asString(line['storageLocationId']),
                                             asString(line['batchId']),
                                           );
-                                          if (picked != null && dialogContext.mounted) {
+                                          if (picked != null &&
+                                              dialogContext.mounted) {
                                             update(
                                               () => line.addAll({
                                                 'batchId': picked['id'],
@@ -704,16 +767,24 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                   onPressed: saving
                                       ? null
                                       : () async {
-                                          final split = await _splitTransferLine(
-                                            dialogContext,
-                                            document,
-                                            line,
-                                          );
-                                          if (split != null && dialogContext.mounted) {
-                                            update(() => line['splits'] = split);
+                                          final split =
+                                              await _splitTransferLine(
+                                                dialogContext,
+                                                document,
+                                                line,
+                                              );
+                                          if (split != null &&
+                                              dialogContext.mounted) {
+                                            update(
+                                              () => line['splits'] = split,
+                                            );
                                           }
                                         },
-                                  child: Text(_arabic ? 'تقسيم كمية السطر' : 'Split line quantity'),
+                                  child: Text(
+                                    _arabic
+                                        ? 'تقسيم كمية السطر'
+                                        : 'Split line quantity',
+                                  ),
                                 ),
                                 if (line['splits'] is List)
                                   Text(
@@ -729,21 +800,30 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                 onPressed: saving
                                     ? null
                                     : () async {
-                                        final picked = await _pickDocumentLocation(
-                                          dialogContext,
-                                          asString(
-                                            document[text(document, 'kind').toUpperCase() ==
-                                                    'TRANSFER'
-                                                ? 'fromWarehouseId'
-                                                : 'toWarehouseId'],
-                                          ),
-                                          asString(line['storageLocationId']),
-                                          source: true,
-                                        );
-                                        if (picked != null && dialogContext.mounted) {
+                                        final picked =
+                                            await _pickDocumentLocation(
+                                              dialogContext,
+                                              asString(
+                                                document[text(
+                                                          document,
+                                                          'kind',
+                                                        ).toUpperCase() ==
+                                                        'TRANSFER'
+                                                    ? 'fromWarehouseId'
+                                                    : 'toWarehouseId'],
+                                              ),
+                                              asString(
+                                                line['storageLocationId'],
+                                              ),
+                                              source: true,
+                                            );
+                                        if (picked != null &&
+                                            dialogContext.mounted) {
                                           update(() {
-                                            line['storageLocationId'] = picked['id'];
-                                            line['storageLocationCode'] = picked['code'];
+                                            line['storageLocationId'] =
+                                                picked['id'];
+                                            line['storageLocationCode'] =
+                                                picked['code'];
                                             line['batchId'] = null;
                                             line['batchChanged'] = true;
                                             line['batchLabel'] = _arabic
@@ -760,21 +840,30 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                       : 'Source: ${line['storageLocationId'] == null ? "unlocated" : text(line, 'storageLocationCode', fallback: "selected")}',
                                 ),
                               ),
-                              if (text(document, 'kind').toUpperCase() == 'TRANSFER')
+                              if (text(document, 'kind').toUpperCase() ==
+                                  'TRANSFER')
                                 TextButton(
                                   onPressed: saving
                                       ? null
                                       : () async {
-                                          final picked = await _pickDocumentLocation(
-                                            dialogContext,
-                                            asString(document['toWarehouseId']),
-                                            asString(line['toStorageLocationId']),
-                                            source: false,
-                                          );
-                                          if (picked != null && dialogContext.mounted) {
+                                          final picked =
+                                              await _pickDocumentLocation(
+                                                dialogContext,
+                                                asString(
+                                                  document['toWarehouseId'],
+                                                ),
+                                                asString(
+                                                  line['toStorageLocationId'],
+                                                ),
+                                                source: false,
+                                              );
+                                          if (picked != null &&
+                                              dialogContext.mounted) {
                                             update(() {
-                                              line['toStorageLocationId'] = picked['id'];
-                                              line['toStorageLocationCode'] = picked['code'];
+                                              line['toStorageLocationId'] =
+                                                  picked['id'];
+                                              line['toStorageLocationCode'] =
+                                                  picked['code'];
                                               line['splits'] = null;
                                               failure = null;
                                             });
@@ -792,7 +881,12 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                       ),
                     ),
                   if (failure != null)
-                    Text(failure!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    Text(
+                      failure!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -818,21 +912,31 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                   for (final line in lines)
                                     {
                                       'lineNumber': line['lineNumber'],
-                                      if (line['batchChanged'] == true || line['batchId'] != null)
+                                      if (line['batchChanged'] == true ||
+                                          line['batchId'] != null)
                                         'batchId': line['batchId'],
                                       if (line['splits'] is List)
                                         'splits': [
-                                          for (final part in line['splits'] as List)
+                                          for (final part
+                                              in line['splits'] as List)
                                             {
                                               'quantity': part['quantity'],
                                               'batchId': part['batchId'],
-                                              'storageLocationId': part['storageLocationId'],
-                                              'toStorageLocationId': part['toStorageLocationId'],
+                                              'storageLocationId':
+                                                  part['storageLocationId'],
+                                              'toStorageLocationId':
+                                                  part['toStorageLocationId'],
                                             },
                                         ],
-                                      'storageLocationId': line['storageLocationId'],
-                                      if (text(document, 'kind').toUpperCase() == 'TRANSFER')
-                                        'toStorageLocationId': line['toStorageLocationId'],
+                                      'storageLocationId':
+                                          line['storageLocationId'],
+                                      if (text(
+                                            document,
+                                            'kind',
+                                          ).toUpperCase() ==
+                                          'TRANSFER')
+                                        'toStorageLocationId':
+                                            line['toStorageLocationId'],
                                     },
                                 ],
                               },
@@ -846,11 +950,15 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                             failure =
                                 (AppErrorMessageResolver(
                                   isArabic:
-                                      Localizations.localeOf(dialogContext).languageCode == 'ar',
+                                      Localizations.localeOf(dialogContext)
+                                          .languageCode ==
+                                      'ar',
                                 ).resolve(error).businessMessage ??
                                 defaultErrorMessage(
                                   dialogContext.l10n,
-                                  AppErrorMessageResolver(isArabic: true).resolve(error).reason,
+                                  AppErrorMessageResolver(isArabic: true)
+                                      .resolve(error)
+                                      .reason,
                                 ));
                           });
                         }
@@ -880,12 +988,19 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
             .read(apiClientProvider)
             .getObject(
               '/inventory/batches',
-              query: {'itemId': itemId, 'warehouseId': warehouseId, 'page': page, 'pageSize': 200},
+              query: {
+                'itemId': itemId,
+                'warehouseId': warehouseId,
+                'page': page,
+                'pageSize': 200,
+              },
             );
         final part = listOf(data['items']);
         rows.addAll(
           part.where(
-            (row) => text(row, 'itemId') == itemId && text(row, 'warehouseId') == warehouseId,
+            (row) =>
+                text(row, 'itemId') == itemId &&
+                text(row, 'warehouseId') == warehouseId,
           ),
         );
         final total = int.tryParse('${data['total']}');
@@ -897,20 +1012,24 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
         page++;
         if (page > 100) {
           throw StateError(
-            _arabic ? 'ضيّق اختيار الصنف والمخزن.' : 'Narrow the item and warehouse selection.',
+            _arabic
+                ? 'ضيّق اختيار الصنف والمخزن.'
+                : 'Narrow the item and warehouse selection.',
           );
         }
       }
       if (!dialogContext.mounted) return null;
       Decimal available(Json row) {
         if (locationId == null) {
-          return Decimal.tryParse(text(row, 'unplacedQuantity')) ?? Decimal.zero;
+          return Decimal.tryParse(text(row, 'unplacedQuantity')) ??
+              Decimal.zero;
         }
         return listOf(row['locations'])
             .where((l) => text(l, 'locationId') == locationId)
             .fold(
               Decimal.zero,
-              (sum, l) => sum + (Decimal.tryParse(text(l, 'quantity')) ?? Decimal.zero),
+              (sum, l) =>
+                  sum + (Decimal.tryParse(text(l, 'quantity')) ?? Decimal.zero),
             );
       }
 
@@ -919,10 +1038,14 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
             (r) =>
                 text(r, 'status').toUpperCase() != 'WRITTEN_OFF' &&
                 available(r) > Decimal.zero &&
-                (Decimal.tryParse(text(r, 'remainingQuantity')) ?? Decimal.zero) > Decimal.zero,
+                (Decimal.tryParse(text(r, 'remainingQuantity')) ??
+                        Decimal.zero) >
+                    Decimal.zero,
           )
           .toList();
-      var current = choices.any((r) => text(r, 'id') == selected) ? selected : null;
+      var current = choices.any((r) => text(r, 'id') == selected)
+          ? selected
+          : null;
       return await showDialog<Json>(
         context: dialogContext,
         builder: (context) => StatefulBuilder(
@@ -943,7 +1066,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                     DropdownButtonFormField<String>(
                       initialValue: current,
                       isExpanded: true,
-                      decoration: InputDecoration(labelText: _arabic ? 'الدفعة' : 'Lot'),
+                      decoration: InputDecoration(
+                        labelText: _arabic ? 'الدفعة' : 'Lot',
+                      ),
                       items: [
                         for (final row in choices)
                           DropdownMenuItem(
@@ -971,8 +1096,11 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 child: Text(_arabic ? 'إلغاء' : 'Cancel'),
               ),
               TextButton(
-                onPressed: () => Navigator.pop(context, <String, dynamic>{'id': null}),
-                child: Text(_arabic ? 'بدون دفعة (رصيد قديم)' : 'No lot (legacy stock)'),
+                onPressed: () =>
+                    Navigator.pop(context, <String, dynamic>{'id': null}),
+                child: Text(
+                  _arabic ? 'بدون دفعة (رصيد قديم)' : 'No lot (legacy stock)',
+                ),
               ),
               FilledButton(
                 onPressed: current == null
@@ -1007,10 +1135,14 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
       final rows =
           (await ref
                   .read(apiClientProvider)
-                  .getList('/inventory/locations', query: {'warehouseId': warehouseId}))
+                  .getList(
+                    '/inventory/locations',
+                    query: {'warehouseId': warehouseId},
+                  ))
               .where(
                 (row) =>
-                    text(row, 'warehouseId') == warehouseId && (source || row['isActive'] != false),
+                    text(row, 'warehouseId') == warehouseId &&
+                    (source || row['isActive'] != false),
               )
               .toList();
       if (!dialogContext.mounted) return null;
@@ -1031,12 +1163,18 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    _arabic ? 'اختر الموقع الفعلي في المخزن المحدد. تحويل من موقع واحد لكل سطر.' : 'Choose the physical location in the selected store. One source per line.',
+                    _arabic
+                        ? 'اختر الموقع الفعلي في المخزن المحدد. تحويل من موقع واحد لكل سطر.'
+                        : 'Choose the physical location in the selected store. One source per line.',
                   ),
                   DropdownButtonFormField<String>(
-                    initialValue: rows.any((row) => text(row, 'id') == current) ? current : null,
+                    initialValue: rows.any((row) => text(row, 'id') == current)
+                        ? current
+                        : null,
                     isExpanded: true,
-                    decoration: InputDecoration(labelText: _arabic ? 'الموقع' : 'Location'),
+                    decoration: InputDecoration(
+                      labelText: _arabic ? 'الموقع' : 'Location',
+                    ),
                     items: [
                       for (final row in rows)
                         DropdownMenuItem(
@@ -1049,9 +1187,12 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                     ],
                     onChanged: (value) => update(() => current = value),
                   ),
-                  if (selected != null && !rows.any((row) => text(row, 'id') == selected))
+                  if (selected != null &&
+                      !rows.any((row) => text(row, 'id') == selected))
                     Text(
-                      _arabic ? 'الموقع المحفوظ غير متاح. اختر موقعًا نشطًا أو امسحه صراحة.' : 'Saved location unavailable. Select an active location or clear it explicitly.',
+                      _arabic
+                          ? 'الموقع المحفوظ غير متاح. اختر موقعًا نشطًا أو امسحه صراحة.'
+                          : 'Saved location unavailable. Select an active location or clear it explicitly.',
                     ),
                   if (rows.isEmpty)
                     Text(
@@ -1068,14 +1209,18 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 child: Text(_arabic ? 'إلغاء' : 'Cancel'),
               ),
               TextButton(
-                onPressed: () => Navigator.pop(context, <String, dynamic>{'id': null}),
+                onPressed: () =>
+                    Navigator.pop(context, <String, dynamic>{'id': null}),
                 child: Text(_arabic ? 'بدون موقع' : 'Clear location'),
               ),
               FilledButton(
                 onPressed: rows.any((row) => text(row, 'id') == current)
                     ? () => Navigator.pop(context, <String, dynamic>{
                         'id': current,
-                        'code': text(rows.firstWhere((r) => text(r, 'id') == current), 'code'),
+                        'code': text(
+                          rows.firstWhere((r) => text(r, 'id') == current),
+                          'code',
+                        ),
                         'label':
                             '${text(rows.firstWhere((r) => text(r, 'id') == current), 'code')} • ${localizedRecordName(rows.firstWhere((r) => text(r, 'id') == current), arabic: _arabic)}',
                       })
@@ -1093,7 +1238,12 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
   }
 
   Future<void> _createDocument() async {
+    // The kind starts unchosen. It used to arrive as «جرد», and a dropdown
+    // showing a value reads as a label rather than as a choice: the first
+    // person to open the dialog took it for a heading, and a count was the
+    // document he did not mean to make.
     var kind = 'COUNT';
+    var kindChosen = false;
     String? fromWarehouseId;
     String? toWarehouseId;
     final date = DateTime.now().toIso8601String().substring(0, 10);
@@ -1112,7 +1262,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
 
     List<Json> warehouses;
     try {
-      warehouses = await ref.read(apiClientProvider).getList('/inventory/warehouses');
+      warehouses = await ref
+          .read(apiClientProvider)
+          .getList('/inventory/warehouses');
     } catch (_) {
       warehouses = const [];
     }
@@ -1128,7 +1280,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
       // fallback, so the user was never told which warehouse was missing.
       await showAppPlainError(
         context,
-        _arabic ? 'لا يوجد مخزن معرّف لهذا الفرع.' : 'This branch has no warehouse defined.',
+        _arabic
+            ? 'لا يوجد مخزن معرّف لهذا الفرع.'
+            : 'This branch has no warehouse defined.',
       );
       return;
     }
@@ -1205,7 +1359,8 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
               final scannedAt = stockDocumentsNow();
               if (lastScanCode == trimmed &&
                   lastScanAt != null &&
-                  scannedAt.difference(lastScanAt!) < const Duration(milliseconds: 800)) {
+                  scannedAt.difference(lastScanAt!) <
+                      const Duration(milliseconds: 800)) {
                 barcode.clear();
                 return;
               }
@@ -1214,7 +1369,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 final scanner = BarcodeScanner(
                   lookup: (value) => ref
                       .read(apiClientProvider)
-                      .getObject('/inventory/items/by-barcode/${Uri.encodeComponent(value)}'),
+                      .getObject(
+                        '/inventory/items/by-barcode/${Uri.encodeComponent(value)}',
+                      ),
                 );
                 await scanner.scan(
                   code,
@@ -1237,7 +1394,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                       return;
                     }
                     final baseUnit = text(match.item, 'unit');
-                    final unit = match.matched == 'unit' ? match.unit : baseUnit;
+                    final unit = match.matched == 'unit'
+                        ? match.unit
+                        : baseUnit;
                     final index = lines.indexWhere(
                       (line) =>
                           line.itemId == match.itemId &&
@@ -1247,13 +1406,13 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                     );
                     if (index >= 0) {
                       final line = lines[index];
-                      final quantity = Decimal.tryParse(line.quantity.text.trim());
+                      final quantity = Decimal.tryParse(
+                        line.quantity.text.trim(),
+                      );
                       if (quantity == null || quantity < Decimal.zero) {
                         await showAppPlainError(
                           dialogContext,
-                          _arabic
-                              ? 'صحّح كمية الصنف قبل المسح مرة أخرى.'
-                              : 'Correct the item quantity before scanning again.',
+                          _arabic ? 'صحّح كمية الصنف قبل المسح مرة أخرى.' : 'Correct the item quantity before scanning again.',
                         );
                         return;
                       }
@@ -1286,7 +1445,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
               if (saving) return;
               final found = <String, String>{};
               if (lines.isEmpty) {
-                found['lines'] = _arabic ? 'أضف سطرًا واحدًا على الأقل.' : 'Add at least one line.';
+                found['lines'] = _arabic
+                    ? 'أضف سطرًا واحدًا على الأقل.'
+                    : 'Add at least one line.';
               }
               if (kind == 'TRANSFER') {
                 if (fromWarehouseId == null) {
@@ -1304,7 +1465,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                       : 'The destination must differ from the source store.';
                 }
               }
-              if (kind == 'COUNT' && toWarehouseId == null && warehouses.length > 1) {
+              if (kind == 'COUNT' &&
+                  toWarehouseId == null &&
+                  warehouses.length > 1) {
                 // The count is compared with one warehouse's book figure; the
                 // server refuses a count that does not name it.
                 found['toWarehouse'] = _arabic
@@ -1346,15 +1509,21 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                       {
                         'itemId': line.itemId,
                         'quantity': line.quantity.text.trim(),
-                        if (kind == 'TRANSFER' && line.batchId != null) 'batchId': line.batchId,
-                        if (kind == 'TRANSFER' && line.storageLocationId != null)
+                        if (kind == 'TRANSFER' && line.batchId != null)
+                          'batchId': line.batchId,
+                        if (kind == 'TRANSFER' &&
+                            line.storageLocationId != null)
                           'storageLocationId': line.storageLocationId,
-                        if (kind == 'TRANSFER' && line.toStorageLocationId != null)
+                        if (kind == 'TRANSFER' &&
+                            line.toStorageLocationId != null)
                           'toStorageLocationId': line.toStorageLocationId,
-                        if ((line.unitName ?? '').isNotEmpty) 'unitName': line.unitName,
-                        if (kind == 'ADJUSTMENT' && line.cost.text.trim().isNotEmpty)
+                        if ((line.unitName ?? '').isNotEmpty)
+                          'unitName': line.unitName,
+                        if (kind == 'ADJUSTMENT' &&
+                            line.cost.text.trim().isNotEmpty)
                           'unitCost': line.cost.text.trim(),
-                        if (kind == 'COUNT') 'countedQuantity': line.quantity.text.trim(),
+                        if (kind == 'COUNT')
+                          'countedQuantity': line.quantity.text.trim(),
                       },
                   ],
                 };
@@ -1365,11 +1534,16 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 final encoded = jsonEncode(body);
                 if (encoded != _lastCreateBody) {
                   _lastCreateBody = encoded;
-                  _lastCreateKey = 'stockdoc-${DateTime.now().microsecondsSinceEpoch}';
+                  _lastCreateKey =
+                      'stockdoc-${DateTime.now().microsecondsSinceEpoch}';
                 }
                 final created = await ref
                     .read(apiClientProvider)
-                    .post('/inventory/stock-documents', body: body, idempotencyKey: _lastCreateKey);
+                    .post(
+                      '/inventory/stock-documents',
+                      body: body,
+                      idempotencyKey: _lastCreateKey,
+                    );
                 _lastCreateBody = '';
                 if (!mounted) return;
                 // «إنشاء وترحيل»: the document is created first and only then
@@ -1388,9 +1562,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                     if (!mounted) return;
                     showMessage(
                       context,
-                      _arabic
-                          ? 'تم إنشاء المستند وترحيله، والأرصدة اتغيرت.'
-                          : 'The document was created and posted; the balances changed.',
+                      _arabic ? 'تم إنشاء المستند وترحيله، والأرصدة اتغيرت.' : 'The document was created and posted; the balances changed.',
                     );
                   } catch (postFailure) {
                     if (!mounted) return;
@@ -1412,9 +1584,7 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 navigator.pop();
                 showMessage(
                   context,
-                  _arabic
-                      ? 'تم إنشاء المستند. رحّله ليؤثر في الأرصدة.'
-                      : 'The document was created. Post it to affect the balances.',
+                  _arabic ? 'تم إنشاء المستند. رحّله ليؤثر في الأرصدة.' : 'The document was created. Post it to affect the balances.',
                 );
                 await ref.read(stockDocumentsProvider.notifier).reload();
               } catch (failure) {
@@ -1460,13 +1630,18 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                 if (!didPop) closeDraft();
               },
               child: AlertDialog(
-                title: Text(_arabic ? 'مستند مخزني جديد' : 'New stock document'),
+                title: Text(
+                  _arabic ? 'مستند مخزني جديد' : 'New stock document',
+                ),
                 content: SizedBox(
                   // The dialog is as wide as the window allows, up to 840, and
                   // never taller than the window. Asking for a fixed height made
                   // the inner Column overflow when the dialog shrank.
                   width: MediaQuery.sizeOf(context).width.clamp(320.0, 840.0),
-                  height: (MediaQuery.sizeOf(context).height * 0.85).clamp(240.0, 620.0),
+                  height: (MediaQuery.sizeOf(context).height * 0.85).clamp(
+                    240.0,
+                    620.0,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1476,42 +1651,55 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _sectionTitle(context, _arabic ? 'بيانات المستند' : 'Document details'),
-                          SizedBox(
-                            width: 210,
-                            child: DropdownButtonFormField<String>(
-                              initialValue: kind,
-                              decoration: InputDecoration(
-                                labelText: _arabic ? 'نوع المستند' : 'Kind',
-                                border: const OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                              items: [
-                                for (final entry in _creatableKinds)
-                                  DropdownMenuItem(value: entry, child: Text(_kindLabel(entry))),
-                              ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setDialogState(() {
-                                    kind = value;
-                                    for (final line in lines) {
-                                      line.storageLocationId = null;
-                                      line.storageLocationLabel = null;
-                                      line.batchId = null;
-                                      line.batchLabel = null;
-                                      line.toStorageLocationId = null;
-                                      line.toStorageLocationLabel = null;
-                                    }
-                                    errors.clear();
-                                  });
+                          _sectionTitle(
+                            context,
+                            _arabic ? 'بيانات المستند' : 'Document details',
+                          ),
+                          Text(
+                            _arabic ? 'نوع المستند' : 'Kind',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 6),
+                          // The three kinds sit side by side and the chosen one
+                          // is lit. A dropdown hid them behind one value, and a
+                          // person who never opened it wrote a count instead of
+                          // the adjustment he came for.
+                          SegmentedButton<String>(
+                            segments: [
+                              for (final entry in _creatableKinds)
+                                ButtonSegment<String>(
+                                  value: entry,
+                                  label: Text(_kindLabel(entry)),
+                                ),
+                            ],
+                            selected: kindChosen ? {kind} : const <String>{},
+                            emptySelectionAllowed: true,
+                            showSelectedIcon: false,
+                            onSelectionChanged: (selection) {
+                              if (selection.isEmpty) return;
+                              setDialogState(() {
+                                kind = selection.first;
+                                kindChosen = true;
+                                for (final line in lines) {
+                                  line.storageLocationId = null;
+                                  line.storageLocationLabel = null;
+                                  line.batchId = null;
+                                  line.batchLabel = null;
+                                  line.toStorageLocationId = null;
+                                  line.toStorageLocationLabel = null;
                                 }
-                              },
-                            ),
+                                errors.clear();
+                              });
+                            },
                           ),
                           Padding(
-                            padding: const EdgeInsets.only(top: 4, bottom: 10),
+                            padding: const EdgeInsets.only(top: 8, bottom: 10),
                             child: Text(
-                              _kindHelp(kind),
+                              kindChosen
+                                  ? _kindHelp(kind)
+                                  : (_arabic
+                                        ? 'اختر نوع المستند الأول: تسوية لتعديل رصيد، تحويل لنقل كمية بين مخزنين، جرد لعدّ الرف وضبط الرصيد عليه.'
+                                        : 'Choose the kind first: an adjustment changes a balance, a transfer moves stock between stores, a count sets the balance to what you counted.'),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ),
@@ -1526,13 +1714,20 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                 border: const OutlineInputBorder(),
                                 isDense: true,
                                 errorText:
-                                    errors[kind == 'TRANSFER' ? 'fromWarehouse' : 'toWarehouse'],
+                                    errors[kind == 'TRANSFER'
+                                        ? 'fromWarehouse'
+                                        : 'toWarehouse'],
                               ),
                               items: [
                                 for (final warehouse in warehouses)
                                   DropdownMenuItem(
                                     value: text(warehouse, 'id'),
-                                    child: Text(localizedRecordName(warehouse, arabic: _arabic)),
+                                    child: Text(
+                                      localizedRecordName(
+                                        warehouse,
+                                        arabic: _arabic,
+                                      ),
+                                    ),
                                   ),
                               ],
                               onChanged: (value) => setDialogState(() {
@@ -1573,7 +1768,12 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                   for (final warehouse in warehouses)
                                     DropdownMenuItem(
                                       value: text(warehouse, 'id'),
-                                      child: Text(localizedRecordName(warehouse, arabic: _arabic)),
+                                      child: Text(
+                                        localizedRecordName(
+                                          warehouse,
+                                          arabic: _arabic,
+                                        ),
+                                      ),
                                     ),
                                 ],
                                 onChanged: (value) => setDialogState(() {
@@ -1605,7 +1805,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                           Expanded(
                             child: _sectionTitle(
                               context,
-                              _arabic ? 'الأصناف والكميات' : 'Items and quantities',
+                              _arabic
+                                  ? 'الأصناف والكميات'
+                                  : 'Items and quantities',
                             ),
                           ),
                           TextButton.icon(
@@ -1628,7 +1830,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Text(
                             error!,
-                            style: TextStyle(color: Theme.of(context).colorScheme.error),
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
                           ),
                         ),
                       Expanded(
@@ -1636,15 +1840,22 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                             ? Center(
                                 child: Text(
                                   errors['lines'] ??
-                                      (_arabic ? 'لا توجد سطور بعد.' : 'No lines yet.'),
+                                      (_arabic
+                                          ? 'لا توجد سطور بعد.'
+                                          : 'No lines yet.'),
                                   style: errors['lines'] == null
                                       ? null
-                                      : TextStyle(color: Theme.of(context).colorScheme.error),
+                                      : TextStyle(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error,
+                                        ),
                                 ),
                               )
                             : ListView.separated(
                                 itemCount: lines.length,
-                                separatorBuilder: (_, _) => const Divider(height: 1),
+                                separatorBuilder: (_, _) =>
+                                    const Divider(height: 1),
                                 itemBuilder: (context, index) {
                                   final line = lines[index];
                                   // A plain row, not a ListTile: a quantity that shows its
@@ -1655,11 +1866,13 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                       vertical: 6,
                                     ),
                                     child: Row(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Expanded(
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Text(line.itemLabel),
                                               if (kind == 'TRANSFER')
@@ -1667,7 +1880,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                   spacing: 8,
                                                   children: [
                                                     TextButton.icon(
-                                                      icon: const Icon(Icons.output),
+                                                      icon: const Icon(
+                                                        Icons.output,
+                                                      ),
                                                       label: Text(
                                                         _arabic
                                                             ? 'موقع المصدر: ${line.storageLocationId == null ? "غير محدد" : line.storageLocationLabel ?? "محدد"}'
@@ -1681,23 +1896,33 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                                     dialogContext,
                                                                     fromWarehouseId,
                                                                     line.storageLocationId,
-                                                                    source: true,
+                                                                    source:
+                                                                        true,
                                                                   );
-                                                              if (picked != null &&
-                                                                  dialogContext.mounted) {
+                                                              if (picked !=
+                                                                      null &&
+                                                                  dialogContext
+                                                                      .mounted) {
                                                                 setDialogState(() {
                                                                   line.storageLocationId =
-                                                                      picked['id'] as String?;
+                                                                      picked['id']
+                                                                          as String?;
                                                                   line.storageLocationLabel =
-                                                                      picked['label'] as String?;
-                                                                  line.batchId = null;
-                                                                  line.batchLabel = null;
+                                                                      picked['label']
+                                                                          as String?;
+                                                                  line.batchId =
+                                                                      null;
+                                                                  line.batchLabel =
+                                                                      null;
                                                                 });
                                                               }
                                                             },
                                                     ),
                                                     TextButton.icon(
-                                                      icon: const Icon(Icons.inventory_2_outlined),
+                                                      icon: const Icon(
+                                                        Icons
+                                                            .inventory_2_outlined,
+                                                      ),
                                                       label: Text(
                                                         _arabic
                                                             ? 'الدفعة: ${line.batchLabel ?? "غير محددة"}'
@@ -1713,33 +1938,48 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                                 line.storageLocationId,
                                                                 line.batchId,
                                                               );
-                                                              if (picked != null &&
-                                                                  dialogContext.mounted) {
+                                                              if (picked !=
+                                                                      null &&
+                                                                  dialogContext
+                                                                      .mounted) {
                                                                 setDialogState(() {
                                                                   line.batchId =
-                                                                      picked['id'] as String?;
+                                                                      picked['id']
+                                                                          as String?;
                                                                   line.batchLabel =
-                                                                      picked['label'] as String?;
+                                                                      picked['label']
+                                                                          as String?;
                                                                 });
                                                               }
                                                             },
                                                     ),
                                                     TextButton.icon(
-                                                      icon: const Icon(Icons.call_split),
+                                                      icon: const Icon(
+                                                        Icons.call_split,
+                                                      ),
                                                       label: Text(
-                                                        _arabic ? 'تقسيم السطر' : 'Split line',
+                                                        _arabic
+                                                            ? 'تقسيم السطر'
+                                                            : 'Split line',
                                                       ),
                                                       onPressed: saving
                                                           ? null
                                                           : () => setDialogState(() {
                                                               final copy =
                                                                   _DraftLine(
-                                                                      itemId: line.itemId,
-                                                                      itemLabel: line.itemLabel,
-                                                                      baseUnit: line.baseUnit,
+                                                                      itemId: line
+                                                                          .itemId,
+                                                                      itemLabel:
+                                                                          line.itemLabel,
+                                                                      baseUnit:
+                                                                          line.baseUnit,
                                                                     )
-                                                                    ..unitName = line.unitName
-                                                                    ..cost.text = line.cost.text
+                                                                    ..unitName =
+                                                                        line.unitName
+                                                                    ..cost.text =
+                                                                        line
+                                                                            .cost
+                                                                            .text
                                                                     ..storageLocationId =
                                                                         line.storageLocationId
                                                                     ..storageLocationLabel =
@@ -1748,12 +1988,18 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                                         line.toStorageLocationId
                                                                     ..toStorageLocationLabel =
                                                                         line.toStorageLocationLabel;
-                                                              copy.quantity.clear();
-                                                              lines.insert(index + 1, copy);
+                                                              copy.quantity
+                                                                  .clear();
+                                                              lines.insert(
+                                                                index + 1,
+                                                                copy,
+                                                              );
                                                             }),
                                                     ),
                                                     TextButton.icon(
-                                                      icon: const Icon(Icons.input),
+                                                      icon: const Icon(
+                                                        Icons.input,
+                                                      ),
                                                       label: Text(
                                                         _arabic
                                                             ? 'موقع الاستلام: ${line.toStorageLocationId == null ? "بدون موقع" : line.toStorageLocationLabel ?? "محدد"}'
@@ -1767,15 +2013,20 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                                     dialogContext,
                                                                     toWarehouseId,
                                                                     line.toStorageLocationId,
-                                                                    source: false,
+                                                                    source:
+                                                                        false,
                                                                   );
-                                                              if (picked != null &&
-                                                                  dialogContext.mounted) {
+                                                              if (picked !=
+                                                                      null &&
+                                                                  dialogContext
+                                                                      .mounted) {
                                                                 setDialogState(() {
                                                                   line.toStorageLocationId =
-                                                                      picked['id'] as String?;
+                                                                      picked['id']
+                                                                          as String?;
                                                                   line.toStorageLocationLabel =
-                                                                      picked['label'] as String?;
+                                                                      picked['label']
+                                                                          as String?;
                                                                 });
                                                               }
                                                             },
@@ -1786,7 +2037,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                 _arabic
                                                     ? 'الوحدة: ${line.unitName ?? line.baseUnit}'
                                                     : 'Unit: ${line.unitName ?? line.baseUnit}',
-                                                style: Theme.of(context).textTheme.bodySmall,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall,
                                               ),
                                             ],
                                           ),
@@ -1807,15 +2060,22 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                   errors.remove('line.$index');
                                                   setDialogState(() {});
                                                 },
-                                                inputFormatters: const [WesternDigitsFormatter()],
-                                                keyboardType: const TextInputType.numberWithOptions(
-                                                  decimal: true,
-                                                ),
+                                                inputFormatters: const [
+                                                  WesternDigitsFormatter(),
+                                                ],
+                                                keyboardType:
+                                                    const TextInputType.numberWithOptions(
+                                                      decimal: true,
+                                                    ),
                                                 decoration: InputDecoration(
-                                                  labelText: _arabic ? 'الكمية' : 'Quantity',
+                                                  labelText: _arabic
+                                                      ? 'الكمية'
+                                                      : 'Quantity',
                                                   isDense: true,
-                                                  border: const OutlineInputBorder(),
-                                                  errorText: errors['line.$index'],
+                                                  border:
+                                                      const OutlineInputBorder(),
+                                                  errorText:
+                                                      errors['line.$index'],
                                                   errorMaxLines: 3,
                                                 ),
                                               ),
@@ -1826,7 +2086,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                 width: 150,
                                                 child: TextField(
                                                   controller: line.cost,
-                                                  inputFormatters: const [WesternDigitsFormatter()],
+                                                  inputFormatters: const [
+                                                    WesternDigitsFormatter(),
+                                                  ],
                                                   keyboardType:
                                                       const TextInputType.numberWithOptions(
                                                         decimal: true,
@@ -1846,18 +2108,30 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                                                         : "Empty = the item's known cost, or the catalogue price when none is known (estimated)",
                                                     helperMaxLines: 2,
                                                     isDense: true,
-                                                    border: const OutlineInputBorder(),
+                                                    border:
+                                                        const OutlineInputBorder(),
                                                   ),
                                                 ),
                                               ),
                                             ],
                                             IconButton(
-                                              tooltip: _arabic ? 'حذف' : 'Remove line',
-                                              icon: const Icon(Icons.delete_outline, size: 20),
-                                              onPressed: () => setDialogState(() {
-                                                errors.removeWhere((k, _) => k.startsWith('line.'));
-                                                lines.removeAt(index).dispose();
-                                              }),
+                                              tooltip: _arabic
+                                                  ? 'حذف'
+                                                  : 'Remove line',
+                                              icon: const Icon(
+                                                Icons.delete_outline,
+                                                size: 20,
+                                              ),
+                                              onPressed: () =>
+                                                  setDialogState(() {
+                                                    errors.removeWhere(
+                                                      (k, _) =>
+                                                          k.startsWith('line.'),
+                                                    );
+                                                    lines
+                                                        .removeAt(index)
+                                                        .dispose();
+                                                  }),
                                             ),
                                           ],
                                         ),
@@ -1882,7 +2156,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                     child: Text(_arabic ? 'إلغاء' : 'Cancel'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: saving ? null : submit,
+                    // No kind, no document: the type is the document, and
+                    // guessing it is how the wrong one gets posted.
+                    onPressed: saving || !kindChosen ? null : submit,
                     icon: const Icon(Icons.save_outlined),
                     label: Text(
                       saving
@@ -1891,7 +2167,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
                     ),
                   ),
                   FilledButton.icon(
-                    onPressed: saving ? null : () => submit(andPost: true),
+                    onPressed: saving || !kindChosen
+                        ? null
+                        : () => submit(andPost: true),
                     icon: const Icon(Icons.play_arrow_outlined),
                     label: Text(_arabic ? 'إنشاء وترحيل' : 'Create and post'),
                   ),
@@ -1925,7 +2203,9 @@ class _StockDocumentsScreenState extends ConsumerState<StockDocumentsScreen> {
     final first = lines.first;
     final unit = first.unitName ?? first.baseUnit;
     final alike = lines.every(
-      (line) => line.itemId == first.itemId && (line.unitName ?? line.baseUnit) == unit,
+      (line) =>
+          line.itemId == first.itemId &&
+          (line.unitName ?? line.baseUnit) == unit,
     );
     if (!alike) return _LineTotals(lines.length, null, null);
     var total = Decimal.zero;
@@ -1995,24 +2275,31 @@ class _EffectSummary extends StatelessWidget {
     final counts = total == null
         ? (arabic ? '$count سطر' : '$count line(s)')
         : (arabic
-              ? '$count سطر، إجمالي الكمية ${total.toString()} ${totals.unit ?? ''}'.trim()
-              : '$count line(s), total ${total.toString()} ${totals.unit ?? ''}'.trim());
+              ? '$count سطر، إجمالي الكمية ${total.toString()} ${totals.unit ?? ''}'
+                    .trim()
+              : '$count line(s), total ${total.toString()} ${totals.unit ?? ''}'
+                    .trim());
     final effect = switch (kind) {
-      'COUNT' => arabic
-          ? 'الجرد بيضبط رصيد المخزن على الكمية المعدودة، والفرق هو اللي بيتسجل.'
-          : 'A count sets the balance to the quantity counted, and the difference is what gets recorded.',
-      'TRANSFER' => arabic
-          ? 'التحويل بينقل الكمية من المخزن المحوِّل للمستلم؛ إجمالي الرصيد ما بيتغيرش.'
-          : 'A transfer moves the quantity from the source store to the destination; the total balance does not change.',
-      _ => arabic
-          ? 'التسوية بتغيّر رصيد المخزن وقيمته. لو سيبت التكلفة فاضية بتتقيّم بتكلفة الصنف المعروفة عند البرنامج، ولو مفيش أي تكلفة معروفة بيستخدم سعر الكتالوج ويسجلها تقديرية.'
-          : "An adjustment changes the balance and its value. With the cost left empty the movement is valued at the item's known cost; only when the books know none does the catalogue price stand in, and then it is recorded as an estimate.",
+      'COUNT' =>
+        arabic
+            ? 'الجرد بيضبط رصيد المخزن على الكمية المعدودة، والفرق هو اللي بيتسجل.'
+            : 'A count sets the balance to the quantity counted, and the difference is what gets recorded.',
+      'TRANSFER' =>
+        arabic
+            ? 'التحويل بينقل الكمية من المخزن المحوِّل للمستلم؛ إجمالي الرصيد ما بيتغيرش.'
+            : 'A transfer moves the quantity from the source store to the destination; the total balance does not change.',
+      _ =>
+        arabic
+            ? 'التسوية بتغيّر رصيد المخزن وقيمته. لو سيبت التكلفة فاضية بتتقيّم بتكلفة الصنف المعروفة عند البرنامج، ولو مفيش أي تكلفة معروفة بيستخدم سعر الكتالوج ويسجلها تقديرية.'
+            : "An adjustment changes the balance and its value. With the cost left empty the movement is valued at the item's known cost; only when the books know none does the catalogue price stand in, and then it is recorded as an estimate.",
     };
     return Container(
       key: const ValueKey('stock-document-effect'),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.45,
+        ),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -2022,13 +2309,12 @@ class _EffectSummary extends StatelessWidget {
             arabic
                 ? '«إنشاء» بيحفظ المستند كمسودة: مفيش حركة مخزون ولا قيد. «إنشاء وترحيل» بيحفظه ويرحّله مرة واحدة.'
                 : 'Create keeps the document as a draft: no stock movement and no entry. Create and post saves it and posts it in one step.',
-            style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 2),
-          Text(
-            '$effect $counts.',
-            style: theme.textTheme.bodySmall,
-          ),
+          Text('$effect $counts.', style: theme.textTheme.bodySmall),
         ],
       ),
     );
