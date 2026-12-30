@@ -525,11 +525,6 @@ class LocalBackend {
 
     // 3. Start the server and wait until it answers.
     _stage(BackendStartupStage.startingServer, log);
-    // An edition program carries its own add-on: the package sits beside the
-    // program and is placed in the installation's inbox before the server
-    // starts, so the customer runs one Setup and opens the activity the
-    // program is for instead of installing it again.
-    await _seedBundledAddons(layout, log);
     final process = await _spawn(layout, settings, log, port);
     if (process == null) {
       await log.flush();
@@ -912,45 +907,6 @@ class LocalBackend {
   /// server's log be written to a file the user can read. The Windows runner
   /// allocates a hidden console for the program itself, which is what stops a
   /// console window appearing for this child - see windows/runner/main.cpp.
-  /// Places the add-on packages this build carries into the inbox the server
-  /// installs from on start.
-  ///
-  /// The package is copied, never installed from here: the add-on's schema and
-  /// its registry row are the server's business, and doing it twice - once in
-  /// the shell and once in the server - is how two install paths start to
-  /// disagree. A package already in the inbox is left alone, so a version the
-  /// customer installed himself is not replaced under him.
-  static Future<void> _seedBundledAddons(
-    BackendLayout layout,
-    IOSink log,
-  ) async {
-    try {
-      final programDir = Directory(layout.backendDirectory).parent;
-      final bundled = Directory(
-        '${programDir.path}${Platform.pathSeparator}bundled-addons',
-      );
-      if (!await bundled.exists()) return;
-      final inbox = Directory(
-        '${layout.dataDirectory.path}${Platform.pathSeparator}addons-inbox',
-      );
-      await inbox.create(recursive: true);
-      await for (final entity in bundled.list()) {
-        if (entity is! File) continue;
-        final path = entity.path;
-        if (!path.toLowerCase().endsWith('.kplugin')) continue;
-        final name = path.split(Platform.pathSeparator).last;
-        final target = File('${inbox.path}${Platform.pathSeparator}$name');
-        if (await target.exists()) continue;
-        await entity.copy(target.path);
-        log.writeln('[shell] bundled add-on package $name placed in the inbox');
-      }
-    } catch (error) {
-      // Never a failed start: the add-ons screen can still install the package
-      // by hand, and the log says why the copy did not happen.
-      log.writeln('[shell] could not place the bundled add-ons: $error');
-    }
-  }
-
   static Future<Process?> _spawn(
     BackendLayout layout,
     RuntimeSettings settings,
@@ -981,6 +937,16 @@ class LocalBackend {
           'KAYAN_ADDONS_INBOX':
               settings.asEnvironment(port)['KAYAN_ADDONS_INBOX'] ??
               '${layout.dataDirectory.path}${Platform.pathSeparator}addons-inbox',
+          // An edition program - «المروه للزراعة» - carries its own add-on
+          // inside its installer, in this folder beside the program. The server
+          // installs what it finds there on every start, which is how one Setup
+          // gives the customer the activity the program is for. The path comes
+          // from the program itself, never from a person: that is what makes an
+          // unsigned package in this one folder acceptable.
+          'KAYAN_BUNDLED_ADDONS':
+              settings.asEnvironment(port)['KAYAN_BUNDLED_ADDONS'] ??
+              '${File(layout.backendDirectory).parent.path}'
+                  '${Platform.pathSeparator}bundled-addons',
           // Say where the browser client is instead of hoping the server
           // guesses it from its working directory: the address must open the
           // program, not a JSON 404.

@@ -1007,3 +1007,63 @@ describe('the add-on frame', () => {
     expect([...prisma.permissions]).toEqual([]);
   });
 });
+
+describe('the add-ons a program ships with', () => {
+  let home: string;
+  let bundled: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'kayan-plugins-bundled-'));
+    bundled = mkdtempSync(join(tmpdir(), 'kayan-bundled-'));
+    process.env.KAYAN_PLUGINS_DIR = home;
+    process.env.KAYAN_BUNDLED_ADDONS = bundled;
+  });
+  afterEach(() => {
+    delete process.env.KAYAN_PLUGINS_DIR;
+    delete process.env.KAYAN_BUNDLED_ADDONS;
+    rmSync(home, { recursive: true, force: true });
+    rmSync(bundled, { recursive: true, force: true });
+  });
+
+  it('installs the unsigned package the program carries, and says where it came from', async () => {
+    writeFileSync(join(bundled, 'agriculture-1.0.0.kplugin'), unsignedPackageFor(manifestFor('agriculture')));
+    const { service, store } = build();
+    const result = await service.reconcileBundled('the program it was installed with');
+    expect(result.failed).toEqual([]);
+    expect(result.installed).toEqual([{ id: 'agriculture', version: '1.0.0' }]);
+    const [installed] = await store.list();
+    expect(installed.id).toBe('agriculture');
+    // It is recorded as unsigned, so the screen can still say so.
+    expect(installed.unsigned).toBe(true);
+  });
+
+  it('leaves a package already installed at that version alone', async () => {
+    writeFileSync(join(bundled, 'agriculture-1.0.0.kplugin'), unsignedPackageFor(manifestFor('agriculture')));
+    const { service } = build();
+    await service.reconcileBundled('the program it was installed with');
+    const again = await service.reconcileBundled('the program it was installed with');
+    expect(again.installed).toEqual([]);
+    expect(again.failed).toEqual([]);
+  });
+
+  it('upgrades the installed copy when the program carries a newer package', async () => {
+    writeFileSync(join(bundled, 'agriculture-1.0.0.kplugin'), unsignedPackageFor(manifestFor('agriculture')));
+    const { service } = build();
+    await service.reconcileBundled('the program it was installed with');
+    rmSync(join(bundled, 'agriculture-1.0.0.kplugin'));
+    writeFileSync(
+      join(bundled, 'agriculture-1.1.0.kplugin'),
+      unsignedPackageFor(manifestFor('agriculture', { version: '1.1.0' })),
+    );
+    const upgraded = await service.reconcileBundled('the program it was installed with');
+    expect(upgraded.installed).toEqual([{ id: 'agriculture', version: '1.1.0' }]);
+  });
+
+  it('does nothing when the program carries no add-ons folder', async () => {
+    rmSync(bundled, { recursive: true, force: true });
+    const { service } = build();
+    await expect(service.reconcileBundled('the program it was installed with')).resolves.toEqual({
+      installed: [],
+      failed: [],
+    });
+  });
+});
