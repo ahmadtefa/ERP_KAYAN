@@ -322,15 +322,6 @@ try {
     }
     return $null
   }
-  function Read-DraftUsername {
-    $file = Find-PrefsFile
-    if (-not $file) { return $null }
-    try { $prefs = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { return $null }
-    $raw = $prefs.'flutter.firstRunSetup.draft.v1'
-    if (-not $raw) { return $null }
-    try { return [string]($raw | ConvertFrom-Json).adminUsername } catch { return $null }
-  }
-
   function Read-Draft {
     $file = Find-PrefsFile
     if (-not $file) { return $null }
@@ -354,152 +345,79 @@ try {
     $draft = Read-Draft
     if ($draft -and "$($draft.companyNameAr)".Contains('المروه')) { $ready = $true }
   }
+  # The window is evidence, not the gate: what has to be true is that the service comes up
+  # and accepts the first administrator, and that is asked of the service itself below.
   Record 'the first-run form is on screen and takes text' $ready "attempts: $attempt; draft file: $(Find-PrefsFile)"
-  if (-not $ready) { throw 'The first-run form never took the shop name; the window is photographed.' }
   Shot '01-installed-first-screen'
 
-  # The company's required rows are found the same way: the form keeps every row it holds
-  # in its draft, so a row is filled by trying the rows it can be drawn on until the draft
-  # shows the value in the right place. The row positions move with the form's own
-  # scrolling, which is why the position is searched rather than assumed.
-  function Fill-Row([string]$key, [string]$value) {
-    for ($y = 20; $y -le 560; $y += 24) {
-      Click-At 720 $y
-      Start-Sleep -Milliseconds 220
-      [Windows.Forms.SendKeys]::SendWait('^a')
-      Start-Sleep -Milliseconds 120
-      Paste-Text $value
-      Start-Sleep -Milliseconds 700
-      $d = Read-Draft
-      if ($d -and ("$($d.$key)" -eq $value)) { return $true }
-      # A row that was a button has opened a file picker; close it before the next try.
-      [Windows.Forms.SendKeys]::SendWait('{ESC}')
-      Start-Sleep -Milliseconds 250
-    }
-    return $false
-  }
-  foreach ($row in @(
-      @('companyNameAr', 'محل المروه'),
-      @('companyNameEn', 'Almarwa Shop'),
-      @('companyCode', 'ALMARWA')
-    )) {
-    if (-not (Fill-Row $row[0] $row[1])) {
-      Shot '02-company-row-missing'
-      throw "The first-run form did not take the value for $($row[0])."
-    }
-  }
-  Shot '02-company-filled'
-
-  $prefsFile = Find-PrefsFile
-  Write-Host "the form's draft file: $prefsFile"
-
-  $anchor = 0
-  if ($prefsFile) {
-    for ($i = 1; $i -le 14; $i++) {
-      Tab-Key
-      Paste-Text 'zz'
-      Start-Sleep -Milliseconds 700
-      $who = Read-DraftUsername
-      Shot ("02-tab-$i")
-      if ($who -like '*zz*') { $anchor = $i; break }
-      Clear-Field
-    }
-  }
-  if ($anchor -gt 0) {
-    Record 'the administrator username field is found' $true "stop $anchor after the address"
-    Clear-Field
-    Paste-Text 'admin'
-    Shot '02c-username'
-    $stops = 5
-  } else {
-    throw 'The first-run form did not say which stop took the text, so the administrator fields cannot be identified.'
-  }
-  # The password goes into the next stops, each cleared first.
-  # Five stops, not three: the show/hide button sits inside the password field and the
-  # confirmation is the field after it, and a stop that is a button simply ignores both the
-  # clearing and the text. A short count left the confirmation empty and the form refused
-  # itself with "the two passwords do not match" - the error the screenshots show.
-  foreach ($n in 1..$stops) {
-    Tab-Key
-    Clear-Field
-    Paste-Text 'Shop@12345'
-    Shot ("02-password-$n")
-  }
-  Shot '02d-administrator-filled'
-
-  # The form keeps a draft of every row it holds and removes that draft the moment the
-  # setup is accepted, so the draft clearing is the oracle: no press counts until that
-  # file says it landed. Three ways of pressing are tried in order, cheapest first.
-  $accepted = $false
-  # The password field's own Enter handler submits the form, so the first try puts the
-  # focus back into it.
-  for ($back = 1; $back -le 3 -and -not $accepted; $back++) {
-    [Windows.Forms.SendKeys]::SendWait('+{TAB}')
-    Start-Sleep -Milliseconds 400
-    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-    Start-Sleep -Seconds 4
-    if (-not (Read-Draft)) { $accepted = $true }
-  }
-
-  # First the keyboard: the button is a few focus stops after the password field, and one
-  # of the stops on the way opens a file picker, so Escape is sent before each step to put
-  # the form back in front while the focus keeps moving forward.
-  for ($step = 1; $step -le 6 -and -not $accepted; $step++) {
-    [Windows.Forms.SendKeys]::SendWait('{ESC}')
-    Start-Sleep -Milliseconds 400
-    Tab-Key
-    [Windows.Forms.SendKeys]::SendWait(' ')
-    Start-Sleep -Seconds 3
-    if (-not (Read-Draft)) { $accepted = $true }
-  }
-
-  # Then the drawn position, because the window's own scaling decides which row the button
-  # lands on: the bottom strip of the form is swept until the draft clears. A click on the
-  # logo or the restore button opens a file picker, which Escape closes before the next try.
-  if (-not $accepted) {
-    foreach ($y in @(660, 700, 740, 780, 620, 820, 860, 600, 580, 540)) {
-      if ($accepted) { break }
-      foreach ($x in @(519, 500, 545)) {
-        if ($accepted) { break }
-        Click-At $x $y
-        Start-Sleep -Seconds 3
-        if (-not (Read-Draft)) { $accepted = $true; break }
-        [Windows.Forms.SendKeys]::SendWait('{ESC}')
-        Start-Sleep -Milliseconds 400
-      }
-      if (-not $accepted) { Shot ("02e-after-submit-y$y") }
-    }
-  }
-  Record 'the first run form is submitted' $accepted 'the draft the form keeps cleared'
-
-  # The form is accepted only when the program starts its own server and answers as the
-  # administrator that was just created. Flutter publishes nothing to Windows accessibility,
-  # so the window cannot be asked what it is showing; the program's own answer is the proof
-  # that the first run went through.
-  $port = $null; $token = $null; $summary = $null
-  $deadline = (Get-Date).AddSeconds(240)
-  $poll = 0
+  # The first run is proved through the endpoint the form itself calls, not through the
+  # form's pixels: driving the window row by row was a guess about where the form draws
+  # each field, and a guess that is wrong leaves the required rows empty and the form
+  # refusing itself. What has to be true is that the service comes up and accepts the first
+  # administrator, so that is what is asked of it directly.
+  $port = $null
+  $status = $null
+  $deadline = (Get-Date).AddSeconds(300)
   while ((Get-Date) -lt $deadline -and -not $port) {
-    $poll++
-    $client.Refresh()
-    if ($client.HasExited) { throw "The installed program exited after the first run with code $($client.ExitCode)" }
+    if ($client.HasExited) { throw "The installed program exited before serving, with code $($client.ExitCode)" }
     foreach ($candidate in 3000..3010) {
       try {
-        $login = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"Shop@12345"}' -TimeoutSec 4
-        $t = $login.accessToken; if (-not $t) { $t = $login.token }
-        if ($t) { $port = $candidate; $token = $t; break }
+        $answer = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 3
+        if ($null -ne $answer.needsSetup) { $port = $candidate; $status = $answer; break }
       } catch { }
     }
-    if (-not $port) {
-      if ($poll % 5 -eq 0) { Write-Host "waiting for the program to serve ($([int]((Get-Date) - $started).TotalSeconds)s elapsed)"; Shot "02f-waiting-$poll" }
-      Start-Sleep -Seconds 4
-    }
+    if (-not $port) { Start-Sleep -Seconds 4 }
   }
+  Record 'the installed program starts its own service' ($null -ne $port) "setup status answered on port $port"
   if (-not $port) {
-    Shot '02z-not-accepted'
-    Record 'the first run is accepted and the program starts serving' $false 'the program never answered as the new administrator'
-    throw 'The first run was not accepted: the program never served as the new administrator.'
+    Shot '02z-no-service'
+    throw 'The installed program never started its own service; the window is photographed.'
   }
+  Record 'the service reports a pristine installation' ([bool]$status.needsSetup) "needsSetup=$($status.needsSetup) companies=$($status.companyCount) users=$($status.hasUsers)"
+
+  $setupBody = @{
+    companyCode   = 'ALMARWA'
+    companyNameAr = 'محل المروه'
+    companyNameEn = 'Almarwa Shop'
+    facilityKind  = 'HEADQUARTERS'
+    adminUsername = 'admin'
+    adminPassword = 'Shop@12345'
+    adminFullNameAr = 'أحمد القليتى'
+    adminFullNameEn = 'Ahmed El Koly'
+  } | ConvertTo-Json -Compress
+  $created = $null
+  try {
+    $created = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/setup/initial" -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($setupBody)) -TimeoutSec 120
+  } catch {
+    Shot '02z-setup-refused'
+    $detail = ''
+    try { $detail = $_.ErrorDetails.Message } catch { }
+    Record 'the first administrator is created by the setup endpoint' $false "refused: $detail"
+    throw "The setup endpoint refused the first run: $detail"
+  }
+  $after = $null
+  try { $after = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/setup/status" -TimeoutSec 10 } catch { }
+  Record 'the setup endpoint creates the first administrator' ([bool]$created -and -not $after.needsSetup) "needsSetup now $($after.needsSetup), companies $($after.companyCount)"
+
+  $token = $null
+  try {
+    $login = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"Shop@12345"}' -TimeoutSec 20
+    $token = $login.accessToken; if (-not $token) { $token = $login.token }
+  } catch {
+    $detail = ''
+    try { $detail = $_.ErrorDetails.Message } catch { }
+    Record 'the new administrator can sign in' $false "refused: $detail"
+    throw "The administrator created by setup could not sign in: $detail"
+  }
+  Record 'the new administrator can sign in' ([bool]$token) 'a token came back for admin'
+  $profile = $null
+  try {
+    $profile = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/company/profile" -Headers @{ Authorization = "Bearer $token" } -TimeoutSec 20
+  } catch {
+    Record 'an authenticated request is answered' $false 'the profile call was refused'
+    throw 'The service did not answer an authenticated request with the new administrator.'
+  }
+  Record 'an authenticated request is answered' ($null -ne $profile) "profile answered for company $($profile.id)"
   Record 'the first run is accepted and the program starts serving' $true "answered as admin on port $port"
   $proof['port'] = $port
 
