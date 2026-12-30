@@ -316,6 +316,23 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
         maxLines: 2,
         section: arabic ? 'العنوان' : 'Address',
       ),
+      // What the store is for. The add-on lists filter on it: an issue of
+      // materials must not offer the store the crop lands in, and a sale must
+      // not leave from the store the materials are kept in.
+      FieldSpec(
+        'purpose',
+        arabic ? 'غرض المخزن' : 'What the store is for',
+        kind: FieldKind.select,
+        section: arabic ? 'الإعداد' : 'Setting',
+        helper: arabic
+            ? 'مواد خام: بيظهر في قوايم الصرف والاستهلاك. منتج تام: بيظهر في الإنتاج والبيع. عام: بيظهر في الكل.'
+            : 'Raw materials appear where materials are issued; finished goods where production and sales pick a store; general appears everywhere.',
+        options: [
+          FieldOption('GENERAL', arabic ? 'عام' : 'General'),
+          FieldOption('RAW', arabic ? 'مواد خام' : 'Raw materials'),
+          FieldOption('FINISHED', arabic ? 'منتج تام' : 'Finished goods'),
+        ],
+      ),
       FieldSpec(
         'isDefault',
         arabic ? 'المخزن الافتراضي للفرع' : 'Default for the branch',

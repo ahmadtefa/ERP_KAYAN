@@ -106,6 +106,20 @@ export class WarehouseService {
     }
   }
 
+  /// The store's purpose as the API spells it, refused by name when it is not
+  /// one of the three the program knows.
+  private purpose(value: unknown): 'RAW' | 'FINISHED' | 'GENERAL' {
+    const text = String(value ?? '').trim().toUpperCase();
+    if (!text) return 'GENERAL';
+    if (text !== 'RAW' && text !== 'FINISHED' && text !== 'GENERAL') {
+      throw new BadRequestException({
+        code: 'WAREHOUSE_PURPOSE_INVALID',
+        message: 'purpose must be RAW, FINISHED or GENERAL',
+      });
+    }
+    return text;
+  }
+
   async create(
     companyId: string,
     userId: string,
@@ -145,6 +159,10 @@ export class WarehouseService {
       throw new BadRequestException({ code: 'WAREHOUSE_DEFAULT_INACTIVE', message: `Warehouse ${code} would be the default of its branch and cannot be created disabled`, params: { code: code } });
     }
 
+    // What the store is for. A company that does not say gets GENERAL, which is
+    // every list - the behaviour it had before the column existed.
+    const purpose = this.purpose(dto.purpose);
+
     const created = await this.prisma.$transaction(async (tx) => {
       if (isDefault) {
         await tx.warehouse.updateMany({
@@ -162,6 +180,7 @@ export class WarehouseService {
           address: (dto.address as string) ?? null,
           isDefault,
           isActive: dto.isActive === false ? false : true,
+          purpose,
           createdBy: userId,
         },
       });
@@ -220,6 +239,7 @@ export class WarehouseService {
       data.nameAr = enteredAr || enteredEn;
     }
     if (dto.address !== undefined) data.address = (dto.address as string) ?? null;
+    if (dto.purpose !== undefined) data.purpose = this.purpose(dto.purpose);
     if (dto.isActive !== undefined) data.isActive = dto.isActive === true;
     if (dto.branchId !== undefined) {
       data.branch = {

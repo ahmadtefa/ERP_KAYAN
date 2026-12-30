@@ -2806,6 +2806,17 @@ model ItemUnit {
 /// back store and a van keeps three piles; this is the name for one of them.
 /// A warehouse never crosses a branch, and a document that names none uses
 /// the branch's default.
+enum WarehousePurpose {
+  /// Materials that go into production: what an issue or a consumption takes.
+  RAW
+  /// Finished goods: what a harvest or a production run lands in, and what a
+  /// sale leaves from.
+  FINISHED
+  /// A store that is both, or neither: it appears in every list, which is what
+  /// every warehouse did before this column existed.
+  GENERAL
+}
+
 model Warehouse {
   id        String  @id @default(uuid()) @db.Uuid
   companyId String  @db.Uuid
@@ -2821,6 +2832,11 @@ model Warehouse {
   isActive  Boolean @default(true)
   /// Internal shelf for stock physically between its source and destination.
   isTransit Boolean @default(false)
+
+  /// What this store is for: materials in, finished goods out, or both. It is
+  /// what the add-on lists filter on, so a storekeeper issuing materials never
+  /// sees the store the crop lands in.
+  purpose WarehousePurpose @default(GENERAL)
 
   /// MAIN is a warehouse the company keeps stock in; SUB is a store room
   /// inside it (a shop floor, a van, a quarantine cage). A sub-warehouse
