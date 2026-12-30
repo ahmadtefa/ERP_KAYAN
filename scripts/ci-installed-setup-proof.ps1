@@ -399,20 +399,40 @@ try {
   Shot '02d-administrator-filled'
 
   # The form keeps a draft of every row it holds and removes that draft the moment the
-  # setup is accepted, so the draft clearing is the signal that the press landed. The
-  # button is pressed by its drawn position: walking the Tab order is not safe here,
-  # because the logo button sits on the way and opens a file picker that then swallows
-  # every later key. Escape closes such a picker before the next attempt.
+  # setup is accepted, so the draft clearing is the oracle: the button is pressed where it
+  # is drawn, and the press is proved by that file rather than assumed. The exact row it
+  # sits on depends on the window's own scaling, so the bottom strip of the form is swept
+  # until the draft clears; a click that lands on the logo or the restore button opens a
+  # file picker, which Escape closes before the next try.
+  # First the keyboard: the button is a few focus stops after the password field, and one
+  # of the stops on the way opens a file picker, so Escape is sent before each step to put
+  # the form back in front while the focus keeps moving forward.
   $accepted = $false
-  for ($press = 1; $press -le 4 -and -not $accepted; $press++) {
-    if ($press -gt 1) {
-      [Windows.Forms.SendKeys]::SendWait('{ESC}')
-      Start-Sleep -Milliseconds 600
-    }
-    Click-At 519 653
-    Start-Sleep -Seconds 5
-    Shot ("02e-after-submit-$press")
+  for ($step = 1; $step -le 6 -and -not $accepted; $step++) {
+    [Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep -Milliseconds 400
+    Tab-Key
+    [Windows.Forms.SendKeys]::SendWait(' ')
+    Start-Sleep -Seconds 3
     if (-not (Read-Draft)) { $accepted = $true }
+  }
+
+  # Then the drawn position, because the window's own scaling decides which row the button
+  # lands on: the bottom strip of the form is swept until the draft clears. A click on the
+  # logo or the restore button opens a file picker, which Escape closes before the next try.
+  if (-not $accepted) {
+    foreach ($y in @(660, 700, 740, 780, 620, 820, 860, 600, 580, 540)) {
+      if ($accepted) { break }
+      foreach ($x in @(519, 500, 545)) {
+        if ($accepted) { break }
+        Click-At $x $y
+        Start-Sleep -Seconds 3
+        if (-not (Read-Draft)) { $accepted = $true; break }
+        [Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep -Milliseconds 400
+      }
+      if (-not $accepted) { Shot ("02e-after-submit-y$y") }
+    }
   }
   Record 'the first run form is submitted' $accepted 'the draft the form keeps cleared'
 
