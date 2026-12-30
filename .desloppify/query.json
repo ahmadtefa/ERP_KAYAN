@@ -74,7 +74,7 @@
         "status": "open",
         "note": "Reopened (\u00d73) \u2014 reappeared in scan (was auto_resolved)",
         "first_seen": "2026-12-20T11:44:18+00:00",
-        "last_seen": "2026-12-30T05:41:27+00:00",
+        "last_seen": "2026-12-30T07:01:58+00:00",
         "resolved_at": null,
         "reopen_count": 3,
         "work_item_kind": "mechanical_defect",
@@ -1041,7 +1041,7 @@
         }
       },
       "warnings": [],
-      "updated_at": "2026-12-30T05:41:27+00:00"
+      "updated_at": "2026-12-30T07:01:58+00:00"
     }
   },
   "zone_distribution": {
@@ -1448,7 +1448,7 @@
     ],
     "reminder_history": {
       "zone_classification": 3,
-      "report_scores": 172,
+      "report_scores": 173,
       "feedback_nudge": 3,
       "stagnant_nudge": 25,
       "review_not_run": 2
@@ -1488,7 +1488,7 @@
   "plan": {
     "active": true,
     "focus": null,
-    "total_ordered": 0,
+    "total_ordered": 20,
     "total_skipped": 0,
     "plan_overrides_narrative": true
   }

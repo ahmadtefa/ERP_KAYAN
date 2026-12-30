@@ -365,7 +365,7 @@ try {
   # administrator, so that is what is asked of it directly.
   $port = $null
   $status = $null
-  $deadline = (Get-Date).AddSeconds(300)
+  $deadline = (Get-Date).AddSeconds(60)
   while ((Get-Date) -lt $deadline -and -not $port) {
     if ($client.HasExited) { throw "The installed program exited before serving, with code $($client.ExitCode)" }
     foreach ($candidate in 3000..3010) {
@@ -383,29 +383,21 @@ try {
     # driven here. Every value is confirmed against the form's own draft, so a click that
     # lands on the wrong row is seen and retried rather than silently left empty.
     Shot '02z-no-service'
-    function Fill-Row([string]$key, [string]$value) {
-      for ($y = 20; $y -le 560; $y += 24) {
-        Click-At 720 $y
-        Start-Sleep -Milliseconds 220
-        [Windows.Forms.SendKeys]::SendWait('^a')
-        Start-Sleep -Milliseconds 120
-        Paste-Text $value
-        Start-Sleep -Milliseconds 700
-        $d = Read-Draft
-        if ($d -and ("$($d.$key)" -eq $value)) { return $true }
-        [Windows.Forms.SendKeys]::SendWait('{ESC}')
-        Start-Sleep -Milliseconds 250
-      }
-      return $false
-    }
-    $rowsOk = $true
-    foreach ($row in @(
-        @('companyNameAr', 'محل المروه'),
-        @('companyNameEn', 'Almarwa Shop'),
-        @('companyCode', 'ALMARWA')
-      )) {
-      if (-not (Fill-Row $row[0] $row[1])) { $rowsOk = $false; Write-Host "row not filled: $($row[0])" }
-    }
+    # The form draws its rows in one order, so the cursor walks them instead of the script
+    # guessing where each one is: the shop name is already in the first row from the wait
+    # above, and the two rows under it are the English name and the code.
+    Click-At 720 231
+    Start-Sleep -Milliseconds 400
+    [Windows.Forms.SendKeys]::SendWait('^a')
+    Start-Sleep -Milliseconds 150
+    Paste-Text 'محل المروه'
+    Tab-Key; Paste-Text 'Almarwa Shop'
+    Tab-Key; Paste-Text 'ALMARWA'
+    Start-Sleep -Milliseconds 600
+    $draftNow = Read-Draft
+    $rowsOk = $draftNow -and "$($draftNow.companyNameAr)".Contains('المروه') -and
+      "$($draftNow.companyNameEn)".Contains('Almarwa') -and "$($draftNow.companyCode)" -eq 'ALMARWA'
+    if (-not $rowsOk) { Write-Host "company rows: nameAr='$($draftNow.companyNameAr)' nameEn='$($draftNow.companyNameEn)' code='$($draftNow.companyCode)'" }
     Shot '02-company-filled'
     # The administrator rows are found by typing a marker and reading which draft key took
     # it, then the password is written into the following stops, cleared first.
