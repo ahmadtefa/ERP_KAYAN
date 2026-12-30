@@ -89,6 +89,24 @@ function addDays(iso: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+// ─────────────────────────────────────────────────── how big the books are
+//
+// The demo company is one year of trading. Its size is a number here rather
+// than a constant in the loops, so the same builder that proves a small file
+// can also produce the large restore file without a second copy of the rules.
+const SALES_INVOICE_COUNT = Number(process.env.KAYAN_DEMO_SALES_INVOICES ?? 46);
+const PURCHASE_INVOICE_COUNT = Number(process.env.KAYAN_DEMO_PURCHASE_INVOICES ?? 20);
+const YEAR_START = process.env.KAYAN_DEMO_START ?? '2026-01-08';
+const YEAR_DAYS = Number(process.env.KAYAN_DEMO_DAYS ?? 350);
+/// A purchase has to bring in at least as much as the sales take out: the
+/// opening stock covers the first weeks, so a little over the ratio is enough.
+const PURCHASE_QUANTITY_SCALE = Math.max(
+  1,
+  Math.ceil((SALES_INVOICE_COUNT / Math.max(1, PURCHASE_INVOICE_COUNT)) * 1.35),
+);
+if (!Number.isInteger(SALES_INVOICE_COUNT) || SALES_INVOICE_COUNT < 1) throw new Error('KAYAN_DEMO_SALES_INVOICES must be a whole number above zero.');
+if (!Number.isInteger(PURCHASE_INVOICE_COUNT) || PURCHASE_INVOICE_COUNT < 1) throw new Error('KAYAN_DEMO_PURCHASE_INVOICES must be a whole number above zero.');
+
 // ────────────────────────────────────────────────────────── the cast of data
 
 const COMPANY = {
@@ -752,7 +770,12 @@ async function main(): Promise<void> {
   for (const branch of branches) {
     for (const item of items) {
       const spec = itemSpec.get(item.id)!;
-      const quantityOnHand = spec.family === 'OIL' ? between(120, 420) : between(200, 900);
+      // The stock a company starts the year with has to cover the weeks before
+      // the first purchase lands, so it grows with the number of invoices the
+      // year holds. A fixed opening balance would go negative on a big file.
+      const openingScale = Math.max(1, Math.ceil(SALES_INVOICE_COUNT / 46));
+      const quantityOnHand =
+        (spec.family === 'OIL' ? between(120, 420) : between(200, 900)) * openingScale;
       await addStock({
         branchId: branch.id,
         itemId: item.id,
@@ -767,12 +790,15 @@ async function main(): Promise<void> {
 
   let purchaseNumber = 0;
   const purchaseInvoices = [];
-  for (let index = 0; index < 20; index += 1) {
+  for (let index = 0; index < PURCHASE_INVOICE_COUNT; index += 1) {
     const supplier = suppliers[index % suppliers.length]!;
     const branch = branches[index % branches.length]!;
-    const date = addDays('2026-01-06', index * 12 + between(0, 6));
+    const date = addDays(
+      YEAR_START,
+      Math.floor((index * YEAR_DAYS) / PURCHASE_INVOICE_COUNT) + between(0, 5),
+    );
     purchaseNumber += 1;
-    const number = `PINV-2026-${String(purchaseNumber).padStart(4, '0')}`;
+    const number = `PINV-2026-${String(purchaseNumber).padStart(6, '0')}`;
 
     const lineCount = between(2, 5);
     const chosen: Array<{ item: (typeof items)[number]; quantity: number; unitCost: number }> = [];
@@ -781,7 +807,7 @@ async function main(): Promise<void> {
       if (chosen.some((entry) => entry.item.id === item.id)) continue;
       chosen.push({
         item,
-        quantity: between(40, 320),
+        quantity: between(40, 320) * PURCHASE_QUANTITY_SCALE,
         unitCost: unitCostOf(item.id),
       });
     }
@@ -909,12 +935,15 @@ async function main(): Promise<void> {
   // ── sales: stock out, revenue in, and what the customer owes ──────────
   let salesNumber = 0;
   const salesInvoices = [];
-  for (let index = 0; index < 46; index += 1) {
+  for (let index = 0; index < SALES_INVOICE_COUNT; index += 1) {
     const customer = customers[index % customers.length]!;
     const branch = branches[index % branches.length]!;
-    const date = addDays('2026-01-08', index * 6 + between(0, 4));
+    const date = addDays(
+      YEAR_START,
+      Math.floor((index * YEAR_DAYS) / SALES_INVOICE_COUNT) + between(0, 3),
+    );
     salesNumber += 1;
-    const number = `SINV-2026-${String(salesNumber).padStart(4, '0')}`;
+    const number = `SINV-2026-${String(salesNumber).padStart(6, '0')}`;
 
     const lineCount = between(1, 4);
     const chosen: Array<{ item: (typeof items)[number]; quantity: number }> = [];
@@ -956,8 +985,8 @@ async function main(): Promise<void> {
     });
 
     const total = subTotal + taxAmount;
-    const draft = index >= 43; // three invoices still being put together
-    const reversed = index === 40 || index === 41;
+    const draft = index >= SALES_INVOICE_COUNT - 3; // three invoices still being put together
+    const reversed = index === SALES_INVOICE_COUNT - 6 || index === SALES_INVOICE_COUNT - 5;
 
     const invoice = await prisma.salesInvoice.create({
       data: {
