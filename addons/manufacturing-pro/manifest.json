@@ -2,7 +2,7 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.4.4",
+  "version": "1.5.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -67,7 +67,8 @@
     "0001_init.sql",
     "0002_phase2.sql",
     "0003_phase3.sql",
-    "0004_lot_on_receipt.sql"
+    "0004_lot_on_receipt.sql",
+    "0005_finished_warehouse.sql"
   ],
   "screens": [
     {
@@ -468,8 +469,10 @@
         },
         {
           "key": "warehouseCode",
-          "labelAr": "كود المخزن أو اسمه (اختياري)",
-          "type": "text"
+          "labelAr": "المخزن اللي بيصرف منه الأمر (المواد الخام)",
+          "type": "selectRoute",
+          "route": "choices/raw-warehouses",
+          "hintAr": "فاضي = مخزن الفرع الافتراضي"
         },
         {
           "key": "salesOrderRef",
@@ -683,6 +686,15 @@
       "endpoint": "settings",
       "permission": "plugin.manufacturing-pro.settings.manage",
       "fields": [
+        {
+          "key": "finishedWarehouse",
+          "labelAr": "مخزن المنتج النهائي (إجباري)",
+          "type": "selectRoute",
+          "route": "choices/finished-warehouses",
+          "required": true,
+          "hintAr": "أي استلام إنتاج بيدخله أوتوماتيك",
+          "section": "المخازن"
+        },
         {
           "key": "laborAccount",
           "labelAr": "حساب الأجرة",

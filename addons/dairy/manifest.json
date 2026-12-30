@@ -2,7 +2,7 @@
   "id": "dairy",
   "nameAr": "مزرعة الحلاب",
   "nameEn": "Dairy Farm",
-  "version": "1.3.6",
+  "version": "1.4.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -104,7 +104,8 @@
     "0001_init.sql",
     "0002_settings_accounts.sql",
     "0003_cash_account.sql",
-    "0004_overhead_accrual.sql"
+    "0004_overhead_accrual.sql",
+    "0005_finished_warehouse.sql"
   ],
   "screens": [
     {
@@ -738,9 +739,9 @@
         },
         {
           "key": "warehouse",
-          "labelAr": "المخزن (من قائمة المخازن — فاضي = مخزن الفرع)",
+          "labelAr": "المخزن (من مخازن المواد الخام — فاضي = مخزن الفرع)",
           "type": "selectRoute",
-          "route": "choices/warehouses",
+          "route": "choices/raw-warehouses",
           "optionValue": "value",
           "optionLabel": "nameAr"
         },
@@ -1817,6 +1818,15 @@
       "endpoint": "settings",
       "permission": "plugin.dairy.settings.manage",
       "fields": [
+        {
+          "key": "finishedWarehouse",
+          "labelAr": "مخزن المنتج النهائي (إجباري)",
+          "type": "selectRoute",
+          "route": "choices/finished-warehouses",
+          "required": true,
+          "hintAr": "أي تشغيلة إنتاج بيدخلها أوتوماتيك",
+          "section": "المخازن"
+        },
         {
           "key": "rawMilkItemId",
           "labelAr": "صنف اللبن الخام (بيستلم في مخزن المصنع)",

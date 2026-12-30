@@ -64,6 +64,45 @@ const PRODUCTION_LIST_SQL = `
    WHERE p.company_id = $1::uuid
    ORDER BY p.created_at DESC`;
 
+const SETTINGS_SQL = `
+  SELECT COALESCE(finished_warehouse, '') AS "finishedWarehouse",
+         COALESCE(default_warehouse, '') AS "defaultWarehouse"
+    FROM settings
+   WHERE company_id = $1::uuid`;
+
+/**
+ * The stores a screen may offer, by what the program says each store is for.
+ *
+ * `purpose` is the program's own column on its warehouses: RAW for what
+ * production eats, FINISHED for what it makes. A list that offers both is how a
+ * storekeeper ends up issuing materials out of the store the finished goods are
+ * waiting in.
+ *
+ * A company that has not marked a single store yet gets its whole list back
+ * instead of an empty one: the filter must never be the reason the work stops,
+ * and the settings screen warns that the separation is not set up.
+ */
+async function warehouseChoices(db, companyId, purpose) {
+  const rows = await db.rows(
+    `SELECT code AS id,
+            COALESCE(NULLIF("nameAr", ''), code) || ' (' || code || ')' AS "nameAr"
+       FROM public.warehouses
+      WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+      ORDER BY code`,
+    [companyId],
+  );
+  const marked = await db.rows(
+    `SELECT code
+       FROM public.warehouses
+      WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+        AND purpose::text = $2`,
+    [companyId, purpose],
+  );
+  if (marked.length === 0) return rows;
+  const wanted = new Set(marked.map((row) => row.code));
+  return rows.filter((row) => wanted.has(row.id));
+}
+
 function text(value) {
   return value === null || value === undefined ? '' : String(value).trim();
 }
@@ -304,6 +343,38 @@ module.exports = {
               );
             }
 
+            // The workshop names its finished-goods store once, in its
+            // settings, instead of choosing one at every run: a run that picked
+            // a store by hand was a run that could put the product on the wrong
+            // shelf while the sales screens sold from another.
+            const settings = (await db.rows(SETTINGS_SQL, [company]))[0] ?? {};
+            const finishedWarehouseCode = text(settings.finishedWarehouse);
+            if (!finishedWarehouseCode) {
+              fail(
+                'مفيش «مخزن المنتج النهائي» متحدد في إعدادات التصنيع، فالإنتاج مش هيدخل أي مخزن. ' +
+                  'الإصلاح: افتح «إعدادات التصنيع» واختار مخزن المنتج النهائي، وبعدها أعد تنفيذ الإنتاج.',
+              );
+            }
+            const finishedWarehouse = await core.findWarehouse(finishedWarehouseCode).catch(() => null);
+            if (!finishedWarehouse) {
+              fail(
+                `مخزن المنتج النهائي «${finishedWarehouseCode}» مش موجود في البرنامج. ` +
+                  'الإصلاح: افتح «إعدادات التصنيع» واختار مخزن موجود.',
+              );
+            }
+            // Materials leave the store the workshop named for them, and keep
+            // the branch default when it named none.
+            const materialsWarehouseCode = text(settings.defaultWarehouse);
+            const materialsWarehouse = materialsWarehouseCode
+              ? await core.findWarehouse(materialsWarehouseCode).catch(() => null)
+              : null;
+            if (materialsWarehouseCode && !materialsWarehouse) {
+              fail(
+                `مخزن صرف المواد الخام «${materialsWarehouseCode}» مش موجود في البرنامج. ` +
+                  'الإصلاح: افتح «إعدادات التصنيع» واختار مخزن موجود.',
+              );
+            }
+
             const started = goodQty + wasteQty;
             const runId = randomUUID();
             const seq = await nextNumber(db, company, 'production');
@@ -317,6 +388,7 @@ module.exports = {
                 documentDate: productionDate,
                 reason: `صرف مواد لإنتاج ${finished.nameAr} - ${number}`,
                 idempotencyKey: `mfg:${company}:${runId}:issue`,
+                ...(materialsWarehouse ? { warehouseId: materialsWarehouse.id } : {}),
                 lines: components.map((component) => ({
                   itemId: component.componentItemId,
                   quantity: fixed(-(Number(component.qtyPerUnit) * started), 4),
@@ -340,6 +412,7 @@ module.exports = {
                 documentDate: productionDate,
                 reason: `إنتاج ${finished.nameAr} - ${number}`,
                 idempotencyKey: `mfg:${company}:${runId}:receipt`,
+                warehouseId: finishedWarehouse.id,
                 lines: [
                   {
                     itemId,
@@ -364,6 +437,7 @@ module.exports = {
                   documentDate: productionDate,
                   reason: `هالك إنتاج ${finished.nameAr} - ${number}`,
                   idempotencyKey: `mfg:${company}:${runId}:waste`,
+                  warehouseId: finishedWarehouse.id,
                   lines: [{ itemId, quantity: fixed(-wasteQty, 4) }],
                 });
               } catch (error) {
@@ -444,6 +518,90 @@ module.exports = {
               },
             };
           },
+        },
+        // ------------------------------------------------------------------
+        // The workshop's own choices: the store it makes into, the store its
+        // materials leave from
+        // ------------------------------------------------------------------
+        {
+          method: 'GET',
+          path: 'settings',
+          permission: 'plugin.manufacturing.recipes.read',
+          handler: async ({ db, companyId }) => {
+            const rows = await db.rows(SETTINGS_SQL, [companyOf(companyId)]);
+            return { items: [rows[0] ?? { finishedWarehouse: '', defaultWarehouse: '' }] };
+          },
+        },
+        {
+          method: 'POST',
+          path: 'settings',
+          permission: 'plugin.manufacturing.settings.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const company = companyOf(companyId);
+            const existing = (await db.rows(SETTINGS_SQL, [company]))[0] ?? {};
+            // A box the person did not touch arrives empty, and an empty box
+            // keeps the store it already had: saving this screen must not wipe
+            // the choice a run depends on.
+            let finishedWarehouse = existing.finishedWarehouse || null;
+            const finishedGiven = text(body && body.finishedWarehouse);
+            if (finishedGiven) {
+              const warehouse = await core.findWarehouse(finishedGiven).catch(() => null);
+              if (!warehouse) {
+                fail(
+                  `مفيش مخزن بالاسم أو الكود «${finishedGiven}» في فرعك. ` +
+                    'الإصلاح: اختار مخزن المنتج النهائي من القائمة اللي بتعرض مخازن فرعك.',
+                );
+              }
+              finishedWarehouse = warehouse.code;
+            }
+            let defaultWarehouse = existing.defaultWarehouse || null;
+            const materialsGiven = text(body && body.defaultWarehouse);
+            if (materialsGiven) {
+              const warehouse = await core.findWarehouse(materialsGiven).catch(() => null);
+              if (!warehouse) {
+                fail(
+                  `مفيش مخزن بالاسم أو الكود «${materialsGiven}» في فرعك. ` +
+                    'الإصلاح: اختار مخزن صرف المواد الخام من القائمة اللي بتعرض مخازن فرعك.',
+                );
+              }
+              defaultWarehouse = warehouse.code;
+            }
+            await db.run(
+              `INSERT INTO settings (company_id, finished_warehouse, default_warehouse, updated_at, updated_by)
+                    VALUES ($1::uuid, $2, $3, now(), $4::uuid)
+               ON CONFLICT (company_id)
+                    DO UPDATE SET finished_warehouse = EXCLUDED.finished_warehouse,
+                                  default_warehouse = EXCLUDED.default_warehouse,
+                                  updated_at = now(),
+                                  updated_by = EXCLUDED.updated_by`,
+              [company, finishedWarehouse, defaultWarehouse, user?.userId ?? null],
+            );
+            const rows = await db.rows(SETTINGS_SQL, [company]);
+            return { item: rows[0] };
+          },
+        },
+        {
+          // The stores a run may issue materials out of: the ones the program
+          // says are for raw materials, so the storekeeper is never offered the
+          // store the finished goods are waiting in.
+          method: 'GET',
+          path: 'choices/raw-warehouses',
+          permission: 'plugin.manufacturing.recipes.read',
+          handler: async ({ db, companyId }) => ({
+            items: await warehouseChoices(db, companyOf(companyId), 'RAW'),
+          }),
+        },
+        {
+          // The stores a run may make into: the finished-goods ones. A company
+          // that has not marked any gets its whole list, so the mandatory choice
+          // can still be made - the settings warning says the separation is not
+          // set up yet.
+          method: 'GET',
+          path: 'choices/finished-warehouses',
+          permission: 'plugin.manufacturing.recipes.read',
+          handler: async ({ db, companyId }) => ({
+            items: await warehouseChoices(db, companyOf(companyId), 'FINISHED'),
+          }),
         },
       ],
     };

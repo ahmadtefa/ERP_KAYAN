@@ -129,9 +129,39 @@ const SCRAP_SQL = `
 
 const SETTINGS_SQL = `
   SELECT COALESCE(labor_account, '') AS "laborAccount",
-         COALESCE(overhead_account, '') AS "overheadAccount"
+         COALESCE(overhead_account, '') AS "overheadAccount",
+         COALESCE(finished_warehouse, '') AS "finishedWarehouse"
     FROM settings
    WHERE company_id = $1::uuid`;
+
+/**
+ * The stores a screen may offer, by what the program says each store is for.
+ *
+ * `purpose` is the program's own column on its warehouses: RAW for what an order
+ * consumes, FINISHED for what it makes. A company that has not marked a single
+ * store gets its whole list back instead of an empty one: the filter must never
+ * be the reason the work stops.
+ */
+async function warehouseChoices(db, companyId, purpose) {
+  const rows = await db.rows(
+    `SELECT code AS id,
+            COALESCE(NULLIF("nameAr", ''), code) || ' (' || code || ')' AS "nameAr"
+       FROM public.warehouses
+      WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+      ORDER BY code`,
+    [companyId],
+  );
+  const marked = await db.rows(
+    `SELECT code
+       FROM public.warehouses
+      WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+        AND purpose::text = $2`,
+    [companyId, purpose],
+  );
+  if (marked.length === 0) return rows;
+  const wanted = new Set(marked.map((row) => row.code));
+  return rows.filter((row) => wanted.has(row.id));
+}
 
 const WORK_CENTER_LIST_SQL = `
   SELECT code,
@@ -983,12 +1013,31 @@ module.exports = {
             // never as a bare quantity. The lot is recorded first - the same way
             // the program's own purchase does it - and the movement names it.
             const finished = await core.findItem(order.item_id);
+            // What the order made lands in the workshop's finished-goods store,
+            // named once in settings, not in the store its materials left from:
+            // a workshop that issues from the raw store and receives into it
+            // again has no finished-goods store at all.
+            const workshopSettings = (await db.rows(SETTINGS_SQL, [company]))[0] ?? {};
+            const finishedWarehouseCode = text(workshopSettings.finishedWarehouse);
+            if (!finishedWarehouseCode) {
+              fail(
+                'مفيش «مخزن المنتج النهائي» متحدد في إعدادات التصنيع المتقدم، فاستلام الإنتاج مش هيدخل أي مخزن. ' +
+                  'الإصلاح: افتح «إعدادات التصنيع المتقدم» واختار مخزن المنتج النهائي، وبعدها أعد الاستلام.',
+              );
+            }
+            const finishedWarehouse = await core.findWarehouse(finishedWarehouseCode).catch(() => null);
+            if (!finishedWarehouse) {
+              fail(
+                `مخزن المنتج النهائي «${finishedWarehouseCode}» مش موجود في البرنامج. ` +
+                  'الإصلاح: افتح «إعدادات التصنيع المتقدم» واختار مخزن موجود.',
+              );
+            }
             let batchId = null;
             let lotNumber = null;
             if (finished.requiresBatch) {
               const lot = await core.recordLot({
                 itemId: order.item_id,
-                ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
+                warehouseId: finishedWarehouse.id,
                 // A produced lot always carries a number: the one the caller gave,
                 // or one the lot card can name - a lot with no number cannot be
                 // told apart from the next one.
@@ -1033,7 +1082,7 @@ module.exports = {
                   documentDate: receivedOn,
                   reason: `إنتاج أمر ${number}`,
                   idempotencyKey: `mfgpro:${order.id}:receipt:${runId}`,
-                  ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
+                  warehouseId: finishedWarehouse.id,
                   lines,
                 });
               } catch (error) {
@@ -1046,7 +1095,7 @@ module.exports = {
                   documentDate: receivedOn,
                   reason: `هالك أمر ${number}`,
                   idempotencyKey: `mfgpro:${order.id}:waste:${runId}`,
-                  ...(order.warehouse_id ? { warehouseId: order.warehouse_id } : {}),
+                  warehouseId: finishedWarehouse.id,
                   lines: [{ itemId: order.item_id, quantity: fixed(-scrapQty, 4) }],
                 });
               } catch (error) {
@@ -1487,19 +1536,43 @@ module.exports = {
           }),
         },
         {
+          // The stores an order may issue materials out of: the raw-materials
+          // ones, so the storekeeper is never offered the store the finished
+          // goods are waiting in.
+          method: 'GET',
+          path: 'choices/raw-warehouses',
+          permission: 'plugin.manufacturing-pro.orders.read',
+          handler: async ({ db, companyId }) => ({
+            items: await warehouseChoices(db, companyOf(companyId), 'RAW'),
+          }),
+        },
+        {
+          // The stores a receipt may land in: the finished-goods ones. A company
+          // that has not marked any gets its whole list, so the mandatory choice
+          // can still be made.
+          method: 'GET',
+          path: 'choices/finished-warehouses',
+          permission: 'plugin.manufacturing-pro.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await warehouseChoices(db, companyOf(companyId), 'FINISHED'),
+          }),
+        },
+        {
           method: 'GET',
           path: 'settings',
           permission: 'plugin.manufacturing-pro.reports.read',
           handler: async ({ db, companyId }) => {
             const rows = await db.rows(SETTINGS_SQL, [companyOf(companyId)]);
-            return { items: [rows[0] ?? { laborAccount: '', overheadAccount: '' }] };
+            return {
+              items: [rows[0] ?? { laborAccount: '', overheadAccount: '', finishedWarehouse: '' }],
+            };
           },
         },
         {
           method: 'POST',
           path: 'settings',
           permission: 'plugin.manufacturing-pro.settings.manage',
-          handler: async ({ db, body, fail, companyId }) => {
+          handler: async ({ db, body, core, fail, companyId }) => {
             const company = companyOf(companyId);
             const laborAccount = text(body && body.laborAccount);
             const overheadAccount = text(body && body.overheadAccount);
@@ -1514,14 +1587,30 @@ module.exports = {
             const existing = (await db.rows(SETTINGS_SQL, [company]))[0] ?? {};
             const keepLabor = laborAccount || existing.laborAccount || null;
             const keepOverhead = overheadAccount || existing.overheadAccount || null;
+            // The finished-goods store is the workshop's own choice, made once:
+            // an empty box keeps the store it already had, so saving the screen
+            // never wipes the one a receipt depends on.
+            let keepFinished = existing.finishedWarehouse || null;
+            const finishedGiven = text(body && body.finishedWarehouse);
+            if (finishedGiven) {
+              const warehouse = await core.findWarehouse(finishedGiven).catch(() => null);
+              if (!warehouse) {
+                fail(
+                  `مفيش مخزن بالاسم أو الكود «${finishedGiven}» في فرعك. ` +
+                    'الإصلاح: اختار مخزن المنتج النهائي من القائمة اللي بتعرض مخازن فرعك.',
+                );
+              }
+              keepFinished = warehouse.code;
+            }
             await db.run(
-              `INSERT INTO settings (company_id, labor_account, overhead_account, updated_at)
-                    VALUES ($1::uuid, $2, $3, now())
+              `INSERT INTO settings (company_id, labor_account, overhead_account, finished_warehouse, updated_at)
+                    VALUES ($1::uuid, $2, $3, $4, now())
                ON CONFLICT (company_id)
                     DO UPDATE SET labor_account = EXCLUDED.labor_account,
                                   overhead_account = EXCLUDED.overhead_account,
+                                  finished_warehouse = EXCLUDED.finished_warehouse,
                                   updated_at = now()`,
-              [company, keepLabor, keepOverhead],
+              [company, keepLabor, keepOverhead, keepFinished],
             );
             const rows = await db.rows(SETTINGS_SQL, [company]);
             return { item: rows[0] };

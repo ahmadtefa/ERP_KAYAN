@@ -195,11 +195,44 @@ module.exports = {
       return `${prefix}-${String(rows[0].value).padStart(6, '0')}`;
     }
 
+    /**
+     * The stores a screen may offer, by what the program says each store is for.
+     *
+     * The dairy keeps a store by its Arabic name, so the choice's value is the
+     * name - the same thing every dairy table already stores. `purpose` is the
+     * program's own column: RAW for what the farm consumes, FINISHED for what it
+     * produces. A company that has not marked a single store gets its whole list
+     * back instead of an empty one, so the filter never stops the work.
+     */
+    async function warehouseChoices(db, companyId, purpose) {
+      const rows = await db.rows(
+        `SELECT w."nameAr" AS id,
+                w."nameAr" || ' (' || w.code || ')' AS "nameAr",
+                w."nameAr" AS "nameOnly",
+                w.code
+           FROM public.warehouses w
+          WHERE w."companyId" = $1::uuid AND w."isActive" = true AND w."deletedAt" IS NULL
+          ORDER BY w.code`,
+        [companyId],
+      );
+      if (!purpose) return rows;
+      const marked = await db.rows(
+        `SELECT w."nameAr" AS name
+           FROM public.warehouses w
+          WHERE w."companyId" = $1::uuid AND w."isActive" = true AND w."deletedAt" IS NULL
+            AND w.purpose::text = $2`,
+        [companyId, purpose],
+      );
+      if (marked.length === 0) return rows;
+      const wanted = new Set(marked.map((row) => row.name));
+      return rows.filter((row) => wanted.has(row.id));
+    }
+
     /** The farm's settings, with the defaults the add-on works by until set. */
     async function settingsOf(db, companyId) {
       const accountColumns = ACCOUNT_FIELDS.map((field) => field.column).join(', ');
       const rows = await db.rows(
-        `SELECT raw_milk_item_id, raw_milk_item_name, plant_warehouse, cost_basis,
+        `SELECT raw_milk_item_id, raw_milk_item_name, plant_warehouse, finished_warehouse, cost_basis,
                 milk_price::text AS milk_price, gestation_days, report_month,
                 ${accountColumns}
            FROM settings WHERE company_id = $1::uuid`,
@@ -212,6 +245,7 @@ module.exports = {
         raw_milk_item_id: row.raw_milk_item_id || null,
         raw_milk_item_name: text(row.raw_milk_item_name),
         plant_warehouse: text(row.plant_warehouse),
+        finished_warehouse: text(row.finished_warehouse),
         cost_basis: text(row.cost_basis) || 'STOCK',
         milk_price: Number(row.milk_price || 0),
         gestation_days: Number(row.gestation_days || 283),
@@ -563,13 +597,28 @@ function optionalNumber(value, labelAr, fail) {
           path: 'choices/warehouses',
           permission: 'plugin.dairy.settings.manage',
           handler: async ({ db, companyId }) => ({
-            items: await db.rows(
-              `SELECT w."nameAr" AS value, w."nameAr", w.code
-                 FROM public.warehouses w
-                WHERE w."companyId" = $1::uuid AND w."isActive" = true AND w."deletedAt" IS NULL
-                ORDER BY w.code`,
-              [companyId],
-            ),
+            items: await warehouseChoices(db, companyOf(companyId), null),
+          }),
+        },
+        {
+          // The stores feed and supplies leave from: the raw-materials ones, so
+          // whoever issues feed is never offered the store the milk waits in.
+          method: 'GET',
+          path: 'choices/raw-warehouses',
+          permission: 'plugin.dairy.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await warehouseChoices(db, companyOf(companyId), 'RAW'),
+          }),
+        },
+        {
+          // The stores a production may land in: the finished-goods ones. A farm
+          // that has not marked any gets its whole list, so the mandatory choice
+          // can still be made.
+          method: 'GET',
+          path: 'choices/finished-warehouses',
+          permission: 'plugin.dairy.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await warehouseChoices(db, companyOf(companyId), 'FINISHED'),
           }),
         },
         {
@@ -1806,6 +1855,30 @@ function optionalNumber(value, labelAr, fail) {
               detailed.push({ ...input, item });
             }
 
+            // Where the run's output lands: the farm names its finished-goods
+            // store once, in its settings, so a production never picks a store
+            // by hand and never lands in the one the raw milk waits in.
+            const finishedWarehouseCode = text(settings.finished_warehouse);
+            if (!finishedWarehouseCode) {
+              fail(
+                'مفيش «مخزن المنتج النهائي» متحدد في إعدادات المزرعة، فالتشغيلة مش هتدخل أي مخزن. ' +
+                  'الإصلاح: افتح «إعدادات المزرعة» واختار مخزن المنتج النهائي، وبعدها أعد التشغيلة.',
+              );
+            }
+            const finishedWarehouse = await core.findWarehouse(finishedWarehouseCode).catch(() => null);
+            if (!finishedWarehouse) {
+              fail(
+                `مخزن المنتج النهائي «${finishedWarehouseCode}» مش موجود في البرنامج. ` +
+                  'الإصلاح: افتح «إعدادات المزرعة» واختار مخزن موجود.',
+              );
+            }
+            // The inputs leave the store the milk was received into: that is
+            // where the raw milk actually is, so a plant store other than the
+            // branch default no longer makes a run look short of milk.
+            const plantWarehouse = settings.plant_warehouse
+              ? await core.findWarehouse(settings.plant_warehouse).catch(() => null)
+              : null;
+
             const number = await nextNumber(db, company, 'production', 'DP');
             let issued;
             try {
@@ -1814,6 +1887,7 @@ function optionalNumber(value, labelAr, fail) {
                 reason: `صرف مدخلات التشغيلة ${number} — ${product.nameAr}`,
                 reclass: 'none',
                 idempotencyKey: `dairy:production-out:${company}:${number}`,
+                ...(plantWarehouse ? { warehouseId: plantWarehouse.id } : {}),
                 lines: detailed.map((input) => ({ itemId: input.item.id, quantity: fixed(-input.qty, 4) })),
               });
             } catch (error) {
@@ -1838,6 +1912,7 @@ function optionalNumber(value, labelAr, fail) {
                 reason: `إنتاج ${number} — ${product.nameAr}`,
                 reclass: 'none',
                 idempotencyKey: `dairy:production-in:${company}:${number}`,
+                warehouseId: finishedWarehouse.id,
                 lines: [
                   {
                     itemId: product.id,
@@ -1865,6 +1940,7 @@ function optionalNumber(value, labelAr, fail) {
                   reason: `هالك التشغيلة ${number} — ${product.nameAr}`,
                   reclass: 'none',
                   idempotencyKey: `dairy:production-waste:${company}:${number}`,
+                  warehouseId: finishedWarehouse.id,
                   lines: [{ itemId: product.id, quantity: fixed(-waste, 4), unitCost: fixed(unitCost, 4) }],
                 });
                 wasteDocument = wasteMove.documentNumber;
@@ -2262,6 +2338,7 @@ function optionalNumber(value, labelAr, fail) {
                   // could show what is stored but not let anyone edit it.
                   rawMilkItemId: settings.raw_milk_item_id || '',
                   plantWarehouse: settings.plant_warehouse || '',
+                  finishedWarehouse: settings.finished_warehouse || '',
                   costBasis: settings.cost_basis || '',
                   milkPrice: settings.milk_price ? fixed(settings.milk_price, 4) : '',
                   gestationDays: String(settings.gestation_days ?? ''),
@@ -2280,6 +2357,7 @@ function optionalNumber(value, labelAr, fail) {
                   productionAccount: settings.production_account || '',
                   rawMilkItemName: settings.raw_milk_item_name || 'مش متسجل',
                   plantWarehouseLabel: settings.plant_warehouse || 'مخزن الفرع الافتراضي',
+                  finishedWarehouseLabel: settings.finished_warehouse || 'مش متحدد',
                   ...accountValues,
                   ...accountLabels,
                   costBasisLabel: COST_BASIS[settings.cost_basis] || settings.cost_basis,
@@ -2326,6 +2404,20 @@ function optionalNumber(value, labelAr, fail) {
               const warehouse = await core.findWarehouse(text(body && body.plantWarehouse));
               plantWarehouse = warehouse.nameAr;
             }
+            // The finished-goods store: the farm names it once, and every
+            // production lands in it. An empty box keeps the store it already
+            // had, so saving this screen never wipes the one a production needs.
+            let finishedWarehouse = current.finished_warehouse || null;
+            if (text(body && body.finishedWarehouse)) {
+              const warehouse = await core.findWarehouse(text(body && body.finishedWarehouse)).catch(() => null);
+              if (!warehouse) {
+                fail(
+                  `مفيش مخزن بالاسم «${text(body && body.finishedWarehouse)}» في فرعك. ` +
+                    'الإصلاح: اختار مخزن المنتج النهائي من القائمة اللي بتعرض مخازن فرعك.',
+                );
+              }
+              finishedWarehouse = warehouse.nameAr;
+            }
 
             // Posting accounts: every code typed or picked must be an account
             // of this company that accepts postings. An empty box keeps what is
@@ -2359,20 +2451,22 @@ function optionalNumber(value, labelAr, fail) {
               (() => {
                 const accountColumns = ACCOUNT_FIELDS.map((field) => field.column);
                 const accountValues = accountColumns
-                  .map((_, index) => `$${index + 10}`)
+                  .map((_, index) => `$${index + 11}`)
                   .join(', ');
                 const accountUpdates = accountColumns
                   .map((column) => `${column} = EXCLUDED.${column}`)
                   .join(',\n                      ');
                 return `INSERT INTO settings (company_id, raw_milk_item_id, raw_milk_item_name, plant_warehouse, cost_basis,
                                      milk_price, gestation_days, report_month, updated_at, updated_by,
+                                     finished_warehouse,
                                      ${accountColumns.join(', ')})
                     VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::numeric, $7, $8, now(), $9::uuid,
-                            ${accountValues})
+                            $10, ${accountValues})
                ON CONFLICT (company_id) DO UPDATE
                   SET raw_milk_item_id = EXCLUDED.raw_milk_item_id,
                       raw_milk_item_name = EXCLUDED.raw_milk_item_name,
                       plant_warehouse = EXCLUDED.plant_warehouse,
+                      finished_warehouse = EXCLUDED.finished_warehouse,
                       cost_basis = EXCLUDED.cost_basis,
                       milk_price = EXCLUDED.milk_price,
                       gestation_days = EXCLUDED.gestation_days,
@@ -2385,6 +2479,7 @@ function optionalNumber(value, labelAr, fail) {
                 company, rawMilkItemId, rawMilkItemName, plantWarehouse, costBasis,
                 fixed(milkPrice === null ? current.milk_price : milkPrice, 4), gestationDays,
                 reportMonth || null, user?.userId ?? null,
+                finishedWarehouse,
                 ...ACCOUNT_FIELDS.map((field) => accounts[field.column]),
               ],
             );
@@ -2392,6 +2487,7 @@ function optionalNumber(value, labelAr, fail) {
               item: {
                 rawMilkItemName: rawMilkItemName || '',
                 plantWarehouse: plantWarehouse || '',
+                finishedWarehouse: finishedWarehouse || '',
                 costBasis: label(COST_BASIS, costBasis),
                 reportMonth: reportMonth || 'الشهر الحالي',
               },

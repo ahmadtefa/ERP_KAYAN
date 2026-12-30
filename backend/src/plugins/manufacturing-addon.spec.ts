@@ -47,6 +47,9 @@ describe('the manufacturing add-on as it ships', () => {
       'recipe-lines',
       'produce',
       'productions',
+      // Where the run's goods land and where its materials leave from: the
+      // workshop names both once instead of choosing a store at every run.
+      'settings',
     ]);
     // No production orders, no stages, no overhead allocation: producing is one
     // form that names the item, the good quantity and the scrap.
@@ -63,7 +66,11 @@ describe('the manufacturing add-on as it ships', () => {
   it('asks the program only for what it uses, and never posts a journal of its own', () => {
     expect(addon.manifest.coreCapabilities).toEqual(['masterdata.read', 'stock.adjust']);
     expect(addon.manifest.coreCapabilities).not.toContain('journal.post');
-    expect(addon.manifest.migrations).toEqual(['0001_init.sql', '0002_simple_recipe.sql']);
+    expect(addon.manifest.migrations).toEqual([
+      '0001_init.sql',
+      '0002_simple_recipe.sql',
+      '0003_settings.sql',
+    ]);
   });
 
   it('only routes to permissions its own manifest declares', () => {

@@ -54,6 +54,10 @@ function route(path: string, method = 'POST'): Route {
   return found;
 }
 
+/** The two store ids the program's stub answers with. */
+const PLANT_STORE = '00000000-0000-4000-8002-000000000001';
+const FINISHED_STORE = '00000000-0000-4000-8002-000000000002';
+
 const COMPANY_A = '11111111-1111-4111-8111-111111111111';
 const COMPANY_B = '22222222-2222-4222-8222-222222222222';
 
@@ -180,7 +184,16 @@ describe('the dairy farm add-on on a real database', () => {
       value: String(shelf[id]?.value ?? 0),
     }),
     findCustomer: async (id: string) => ({ id, code: 'C-1', nameAr: 'منفذ وسط البلد', nameEn: 'Downtown' }),
-    findWarehouse: async (name: string) => ({ id: '00000000-0000-4000-8002-000000000001', code: name, nameAr: name }),
+    // One id per store, so a case can tell the plant store from the
+    // finished-goods store instead of seeing the same id twice.
+    findWarehouse: async (name: string) => ({
+      id:
+        name === 'مخزن المنتج النهائي'
+          ? '00000000-0000-4000-8002-000000000002'
+          : '00000000-0000-4000-8002-000000000001',
+      code: name,
+      nameAr: name,
+    }),
     adjustStock: async (request: StockCall) => {
       stockCalls.push(request);
       if (refuseStock) {
@@ -329,6 +342,9 @@ describe('the dairy farm add-on on a real database', () => {
       productionAccount: '01010303',
       cashAccount: '01010101',
       accrualAccount: '2101',
+      // The store a production lands in: named once, the way the farm's
+      // settings screen does. A case about the empty box clears it itself.
+      finishedWarehouse: 'مخزن المنتج النهائي',
     });
   });
 
@@ -812,6 +828,38 @@ describe('the dairy farm add-on on a real database', () => {
     expect(movement.lines[0]).toMatchObject({ itemId: MILK, quantity: '45.0000', unitCost: '2.2979' });
   });
 
+  it('refuses a run until the farm names its finished-goods store, then lands it there', async () => {
+    await call('settings', { rawMilkItemId: MILK, plantWarehouse: 'مخزن المصنع' });
+    await ensureAnimal('909');
+    await call('milkings', { animalTag: '909', milkDate: '2026-12-07', shift: 'AM', quantityL: 20 });
+    await call('receptions', {
+      receptionDate: '2026-12-07',
+      quantitySentL: 20,
+      quantityReceivedL: 20,
+      differenceReason: 'TEST',
+      unitCostStock: 3,
+      unitCostFull: 5,
+    });
+
+    // The empty box: the run is refused by name, and nothing left the shelf.
+    await db.exec(
+      `UPDATE plugin_dairy.settings_all SET finished_warehouse = NULL WHERE company_id = '${company}'`,
+    );
+    const before = stockCalls.length;
+    await expect(
+      call('productions', { productItemId: CHEESE, productionDate: '2026-12-07', quantity: 10, milkL: 20 }),
+    ).rejects.toThrow(/مخزن المنتج النهائي.*إعدادات المزرعة/);
+    expect(stockCalls).toHaveLength(before);
+
+    // The screen saves the store; the same run then lands in it.
+    const saved = (await call('settings', { finishedWarehouse: 'مخزن المنتج النهائي' })) as {
+      item: Record<string, string>;
+    };
+    expect(saved.item.finishedWarehouse).toBe('مخزن المنتج النهائي');
+    await call('productions', { productItemId: CHEESE, productionDate: '2026-12-07', quantity: 10, milkL: 20 });
+    expect(stockCalls[stockCalls.length - 1].warehouseId).toBe(FINISHED_STORE);
+  });
+
   it('makes cheese at the cost of what went into it, over the good quantity only', async () => {
     await call('settings', { rawMilkItemId: MILK, plantWarehouse: 'مخزن المصنع', costBasis: 'STOCK' });
     await ensureAnimal('101');
@@ -850,6 +898,15 @@ describe('the dairy farm add-on on a real database', () => {
       '32.0000', // good + waste come in at the cost of the good
       '-2.0000', // the waste leaves on its own document
     ]);
+    // The inputs leave the plant store the milk was received into, and the run's
+    // output lands in the finished-goods store the farm named once: receiving a
+    // run into the store its milk left is how cheese ends up on the milk shelf.
+    const produced = stockCalls.slice(beforeProduction);
+    // One issue for both inputs out of the plant store, then the output and the
+    // waste into the finished-goods store.
+    expect(produced[0].warehouseId).toBe(PLANT_STORE);
+    expect(produced[1].warehouseId).toBe(FINISHED_STORE);
+    expect(produced[2].warehouseId).toBe(FINISHED_STORE);
 
     await expect(
       call('productions', { productItemId: BATCH_PRODUCT, productionDate: '2026-12-06', quantity: 10, milkL: 10 }),

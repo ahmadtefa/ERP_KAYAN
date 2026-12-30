@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.11",
+  "version": "1.7.12",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -651,7 +651,7 @@
           "key": "warehouseCode",
           "labelAr": "المخزن (من قائمة المخازن)",
           "type": "selectRoute",
-          "route": "choices/warehouses",
+          "route": "choices/raw-warehouses",
           "optionValue": "value",
           "optionLabel": "nameAr"
         },
@@ -1099,7 +1099,7 @@
           "key": "defaultWarehouse",
           "labelAr": "المخزن الافتراضي لصرف المستلزمات",
           "type": "selectRoute",
-          "route": "choices/warehouses",
+          "route": "choices/raw-warehouses",
           "optionValue": "value",
           "optionLabel": "nameAr",
           "hintAr": "فاضي = مخزن الفرع الافتراضي",
@@ -1107,10 +1107,11 @@
         },
         {
           "key": "finishedWarehouse",
-          "labelAr": "مخزن المحصول (إجباري — الحصاد بيدخله أوتوماتيك)",
+          "labelAr": "مخزن المنتج النهائي (إجباري)",
           "type": "selectRoute",
-          "endpoint": "warehouses",
-          "required": true
+          "required": true,
+          "hintAr": "أي حصاد بيدخله أوتوماتيك",
+          "route": "choices/finished-warehouses"
         },
         {
           "key": "rentMethod",

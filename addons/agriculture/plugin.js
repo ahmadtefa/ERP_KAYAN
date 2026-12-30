@@ -296,6 +296,37 @@ async function payingAccountFor(core, settings, labelAr, fail) {
   return code;
 }
 
+/**
+ * The stores a screen may offer, by what the program says each store is for.
+ *
+ * `purpose` null means every store, which is what the transfer screen wants: a
+ * transfer is the path between the two kinds. The rows carry `id` as the code
+ * because that is what every screen stores - a warehouse is named by its code in
+ * the add-on's own tables.
+ */
+async function warehouseChoices(db, companyId, purpose) {
+  const rows = await db.rows(
+    `SELECT code AS id,
+            COALESCE(NULLIF("nameAr", ''), code) || ' (' || code || ')' AS "nameAr",
+            code
+       FROM public.warehouses
+      WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+      ORDER BY code`,
+    [companyId],
+  );
+  if (!purpose) return rows;
+  const marked = await db.rows(
+    `SELECT code
+       FROM public.warehouses
+      WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+        AND purpose::text = $2`,
+    [companyId, purpose],
+  );
+  if (marked.length === 0) return rows;
+  const wanted = new Set(marked.map((row) => row.code));
+  return rows.filter((row) => wanted.has(row.id));
+}
+
 function text(value) {
   return value === null || value === undefined ? '' : String(value).trim();
 }
@@ -1182,14 +1213,14 @@ module.exports = {
             const finishedWarehouseCode = text(finishedSettings.finishedWarehouse);
             if (!finishedWarehouseCode) {
               fail(
-                'مفيش «مخزن المحصول» متحدد في إعدادات الزراعة، فالحصاد مش هيتسجل في أي مخزن. ' +
+                'مفيش «مخزن المنتج النهائي» متحدد في إعدادات الزراعة، فالحصاد مش هيتسجل في أي مخزن. ' +
                   'الإصلاح: افتح «إعدادات الزراعة» واختار مخزن المحصول، وبعدها أعد تسجيل الحصاد.',
               );
             }
             const finishedWarehouse = await core.findWarehouse(finishedWarehouseCode);
             if (!finishedWarehouse) {
               fail(
-                `مخزن المحصول «${finishedWarehouseCode}» مش موجود في البرنامج. ` +
+                `مخزن المنتج النهائي «${finishedWarehouseCode}» مش موجود في البرنامج. ` +
                   'الإصلاح: افتح «إعدادات الزراعة» واختار مخزن موجود.',
               );
             }
@@ -1381,26 +1412,41 @@ module.exports = {
           }),
         },
         {
-          // The warehouses the settings screen offers. The default warehouse
-          // used to be typed by hand, and a name typed where the code was
-          // expected sent a cycle's supplies looking for "MAIN-MAIN". A list
-          // of the company's own warehouses cannot be mistyped.
+          // The warehouses the farm may offer, by what the program says each
+          // store is for. A store's purpose is the program's own column: RAW for
+          // what the farm consumes, FINISHED for what it produces. Offering
+          // every store in every list is how a storekeeper ends up issuing
+          // supplies out of the store the crop is waiting in.
+          //
+          // A company that has not marked a single store gets its whole list
+          // back instead of an empty one: the filter must never be the reason
+          // the work stops, and the program's settings warn that the separation
+          // is not set up.
           method: 'GET',
           path: 'choices/warehouses',
           permission: 'plugin.agriculture.settings.manage',
           handler: async ({ db, companyId }) => ({
-            items: [
-              { value: '', nameAr: 'بدون — مخزن الفرع' },
-              ...(await db.rows(
-                `SELECT code AS value,
-                        COALESCE(NULLIF("nameAr", ''), code) || ' (' || code || ')' AS "nameAr",
-                        code
-                   FROM public.warehouses
-                  WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
-                  ORDER BY code`,
-                [companyOf(companyId)],
-              )),
-            ],
+            items: await warehouseChoices(db, companyOf(companyId), null),
+          }),
+        },
+        {
+          // The stores supplies leave from: the raw-materials ones.
+          method: 'GET',
+          path: 'choices/raw-warehouses',
+          permission: 'plugin.agriculture.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await warehouseChoices(db, companyOf(companyId), 'RAW'),
+          }),
+        },
+        {
+          // The stores a harvest may land in: the finished-goods ones. A company
+          // that has not marked any gets its whole list, so the mandatory choice
+          // can still be made.
+          method: 'GET',
+          path: 'choices/finished-warehouses',
+          permission: 'plugin.agriculture.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await warehouseChoices(db, companyOf(companyId), 'FINISHED'),
           }),
         },
         {

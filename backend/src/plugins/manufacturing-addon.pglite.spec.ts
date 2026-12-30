@@ -61,6 +61,14 @@ const RAW_ONE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const RAW_TWO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const BATCHED = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const NOT_STOCKED = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const STORE_FINISHED = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+const STORE_RAW = 'fafafafa-fafa-4faf-8faf-fafafafafafa';
+
+/** The stores the program answers with, by the code a settings screen stores. */
+const WAREHOUSES: Record<string, { id: string; code: string; nameAr: string }> = {
+  'FG-STORE': { id: STORE_FINISHED, code: 'FG-STORE', nameAr: 'مخزن المنتج النهائي' },
+  'RM-STORE': { id: STORE_RAW, code: 'RM-STORE', nameAr: 'مخزن المواد الخام' },
+};
 
 interface StubItem {
   code: string;
@@ -100,7 +108,12 @@ function adapter(db: PGlite) {
 describe('the manufacturing add-on on a real database', () => {
   let db: PGlite;
   let query: ReturnType<typeof adapter>;
-  let stockCalls: { reason: string; lines: { itemId: string; quantity: string; unitCost?: string }[]; idempotencyKey?: string }[];
+  let stockCalls: {
+    reason: string;
+    lines: { itemId: string; quantity: string; unitCost?: string }[];
+    idempotencyKey?: string;
+    warehouseId?: string;
+  }[];
   let refuseNextIncoming: boolean;
 
   const core = {
@@ -118,10 +131,16 @@ describe('the manufacturing add-on on a real database', () => {
         requiresBatch: item.requiresBatch,
       };
     },
+    findWarehouse: async (nameOrCode: string) => {
+      const found = WAREHOUSES[nameOrCode];
+      if (!found) throw new Error(`مفيش مخزن بالاسم أو الكود «${nameOrCode}» في فرعك.`);
+      return found;
+    },
     adjustStock: async (request: {
       reason: string;
       lines: { itemId: string; quantity: string; unitCost?: string }[];
       idempotencyKey?: string;
+      warehouseId?: string;
     }) => {
       stockCalls.push(request);
       const incoming = request.lines.every((line) => Number(line.quantity) > 0);
@@ -183,6 +202,17 @@ describe('the manufacturing add-on on a real database', () => {
     // The frame's own tables, only as far as this add-on's migration reads them.
     await db.exec('CREATE TABLE IF NOT EXISTS public.companies (id uuid PRIMARY KEY, code text)');
     await db.exec('CREATE TABLE IF NOT EXISTS public.users (id uuid PRIMARY KEY, "companyId" uuid)');
+    // The program's own warehouses table, as far as a choice list reads it: the
+    // store's code, its name, and what it is for.
+    await db.exec(
+      'CREATE TABLE IF NOT EXISTS public.warehouses (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "companyId" uuid, code text, "nameAr" text, "isActive" boolean DEFAULT true, "deletedAt" timestamptz, purpose text DEFAULT \'GENERAL\')',
+    );
+    await db.exec(
+      `INSERT INTO public.warehouses ("companyId", code, "nameAr", purpose) VALUES
+         ('${COMPANY_A}', 'FG-STORE', 'مخزن المنتج النهائي', 'FINISHED'),
+         ('${COMPANY_A}', 'RM-STORE', 'مخزن المواد الخام', 'RAW'),
+         ('${COMPANY_A}', 'GEN-STORE', 'مخزن عام', 'GENERAL')`,
+    );
     await db.exec(`INSERT INTO public.companies (id, code) VALUES ('${COMPANY_A}', 'A'), ('${COMPANY_B}', 'B')`);
     await db.exec('SET search_path TO plugin_manufacturing, public');
     await db.exec(`SET kayan.company_id = '${COMPANY_A}'`);
@@ -196,9 +226,18 @@ describe('the manufacturing add-on on a real database', () => {
     await db.close();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     stockCalls = [];
     refuseNextIncoming = false;
+    // Both companies named their stores once, the way a workshop does on the
+    // settings screen. A case that needs the empty box clears it itself.
+    await db.exec(
+      `INSERT INTO plugin_manufacturing.settings_all (company_id, finished_warehouse, default_warehouse)
+         VALUES ('${COMPANY_A}', 'FG-STORE', 'RM-STORE'), ('${COMPANY_B}', 'FG-STORE', 'RM-STORE')
+       ON CONFLICT (company_id) DO UPDATE
+         SET finished_warehouse = EXCLUDED.finished_warehouse,
+             default_warehouse = EXCLUDED.default_warehouse`,
+    );
   });
 
   const makeRecipe = async (itemId: string, companyId = COMPANY_A) => {
@@ -246,6 +285,12 @@ describe('the manufacturing add-on on a real database', () => {
     // The scrap leaves as a movement of its own, not as a silent difference.
     expect(stockCalls[2].lines).toEqual([{ itemId: FINISHED, quantity: '-2.0000' }]);
     expect(stockCalls[0].idempotencyKey).not.toBe(stockCalls[1].idempotencyKey);
+    // Materials leave the raw-materials store and the batch lands in the
+    // finished-goods one: one store for both is what put goods on the wrong
+    // shelf while the sales screens sold from another.
+    expect(stockCalls[0].warehouseId).toBe(STORE_RAW);
+    expect(stockCalls[1].warehouseId).toBe(STORE_FINISHED);
+    expect(stockCalls[2].warehouseId).toBe(STORE_FINISHED);
 
     // The owner's rule: the cost of the whole batch over the good units only.
     expect(result.item.materialCost).toBe('225.0000');
@@ -273,6 +318,53 @@ describe('the manufacturing add-on on a real database', () => {
     const listed = (await call('productions', {}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
     expect(listed.items).toHaveLength(1);
     expect(listed.items[0]).toMatchObject({ number: 'IN-000001', itemName: 'علف تسمين ٢٥٪', unitCost: '28.1250' });
+  });
+
+  it('refuses a run until the workshop names its finished-goods store, then lands the goods there', async () => {
+    await db.exec(
+      `UPDATE plugin_manufacturing.settings_all SET finished_warehouse = NULL WHERE company_id = '${COMPANY_A}'`,
+    );
+    await expect(call('productions', { itemId: FINISHED, goodQty: '2' })).rejects.toThrow(
+      /مخزن المنتج النهائي.*إعدادات التصنيع/,
+    );
+    // Nothing moved: a run that cannot say where its goods land does not start.
+    expect(stockCalls).toHaveLength(0);
+
+    // The screen saves the store; the next run lands in it.
+    const saved = (await call('settings', { finishedWarehouse: 'FG-STORE', defaultWarehouse: 'RM-STORE' })) as {
+      item: Record<string, string>;
+    };
+    expect(saved.item).toMatchObject({ finishedWarehouse: 'FG-STORE', defaultWarehouse: 'RM-STORE' });
+
+    await call('productions', { itemId: FINISHED, goodQty: '2', productionDate: '2026-12-15' });
+    expect(stockCalls[0].warehouseId).toBe(STORE_RAW);
+    expect(stockCalls[1].warehouseId).toBe(STORE_FINISHED);
+
+    // Only the run this case made is cleared - the one dated today's case date -
+    // so the cases after it count exactly what they made themselves.
+    await db.exec(
+      `DELETE FROM plugin_manufacturing.production_lines
+         WHERE production_id IN (SELECT id FROM plugin_manufacturing.productions
+                                  WHERE company_id = '${COMPANY_A}' AND production_date = '2026-12-15')`,
+    );
+    await db.exec(
+      `DELETE FROM plugin_manufacturing.productions
+         WHERE company_id = '${COMPANY_A}' AND production_date = '2026-12-15'`,
+    );
+  });
+
+  it('offers the raw stores to a materials issue and the finished stores to a production', async () => {
+    const raw = (await call('choices/raw-warehouses', {}, COMPANY_A, 'GET')) as {
+      items: { id: string; nameAr: string }[];
+    };
+    const finished = (await call('choices/finished-warehouses', {}, COMPANY_A, 'GET')) as {
+      items: { id: string; nameAr: string }[];
+    };
+    // The general store is in neither list: an issue screen must not offer the
+    // store the goods are waiting in, and a production must not land in the
+    // store the materials leave from.
+    expect(raw.items.map((row) => row.id)).toEqual(['RM-STORE']);
+    expect(finished.items.map((row) => row.id)).toEqual(['FG-STORE']);
   });
 
   it('refuses before anything moves when the item cannot be produced into stock', async () => {

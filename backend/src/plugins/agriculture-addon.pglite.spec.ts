@@ -367,6 +367,9 @@ describe('the agriculture add-on on a real database', () => {
     // debited work in progress for this crop: the program's own document is the
     // whole entry.
     expect(stockCalls[0].reclass).toBe('none');
+    // ...into the store the farm named in its settings, not into whatever store
+    // happened to be the branch default that day.
+    expect(stockCalls[0].warehouseId).toBe('77777777-7777-4777-8777-777777777777');
     // With the switch off (the default) the harvest posts no entry of its own:
     // the only entries here are the three expenses recorded before it.
     expect(capitalisations()).toHaveLength(0);
@@ -1966,5 +1969,24 @@ describe('the agriculture add-on on a real database', () => {
         profit: '10400.0000',
       },
     ]);
+  });
+
+  it('refuses a harvest until the farm names its finished-goods store, then lands the crop there', async () => {
+    // The empty box: the harvest is refused by name, and nothing enters any
+    // store.
+    await db.exec('UPDATE plugin_agriculture.settings_all SET finished_warehouse = NULL');
+    const before = stockCalls.length;
+    await expect(
+      call('cycles/harvests', { cycleNumber: 'AG-000001', quantity: '25', harvestDate: '2027-05-01' }),
+    ).rejects.toThrow(/مخزن المنتج النهائي.*إعدادات الزراعة/);
+    expect(stockCalls).toHaveLength(before);
+
+    // The screen saves the store; the same harvest then lands in it.
+    const saved = (await call('settings', { finishedWarehouse: 'WH-1' })) as {
+      item: Record<string, string>;
+    };
+    expect(saved.item.finishedWarehouse).toBe('WH-1');
+    await call('cycles/harvests', { cycleNumber: 'AG-000001', quantity: '25', harvestDate: '2027-05-01' });
+    expect(stockCalls[stockCalls.length - 1].warehouseId).toBe('77777777-7777-4777-8777-777777777777');
   });
 });

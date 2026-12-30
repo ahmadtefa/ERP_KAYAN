@@ -110,13 +110,18 @@ describe('the advanced manufacturing add-on on a real database', () => {
   let refuseJournal: boolean;
 
   const WAREHOUSE = '12345678-1234-4234-8234-123456789012';
+  /** The finished-goods store the workshop names once in its settings. */
+  const FINISHED_STORE = '87654321-4321-4321-8321-210987654321';
 
   const core = {
     findWarehouse: async (nameOrCode: string) => {
-      if (!['WH-MAIN', 'المخزن الرئيسي'].includes(nameOrCode)) {
-        throw new Error(`مفيش مخزن بالاسم أو الكود «${nameOrCode}» في فرعك.`);
+      if (['WH-MAIN', 'المخزن الرئيسي'].includes(nameOrCode)) {
+        return { id: WAREHOUSE, code: 'WH-MAIN', nameAr: 'المخزن الرئيسي' };
       }
-      return { id: WAREHOUSE, code: 'WH-MAIN', nameAr: 'المخزن الرئيسي' };
+      if (['WH-FG', 'مخزن المنتج النهائي'].includes(nameOrCode)) {
+        return { id: FINISHED_STORE, code: 'WH-FG', nameAr: 'مخزن المنتج النهائي' };
+      }
+      throw new Error(`مفيش مخزن بالاسم أو الكود «${nameOrCode}» في فرعك.`);
     },
     itemAvailability: async (itemId: string) => ({
       itemId,
@@ -263,11 +268,18 @@ describe('the advanced manufacturing add-on on a real database', () => {
     await db.close();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     stockCalls = [];
     journalCalls = [];
     lotCalls = [];
     refuseJournal = false;
+    // Both workshops named their finished-goods store once, the way the
+    // settings screen does. A case about the empty box clears it itself.
+    await db.exec(
+      `INSERT INTO plugin_manufacturing_pro.settings_all (company_id, finished_warehouse)
+         VALUES ('${COMPANY_A}', 'WH-FG'), ('${COMPANY_B}', 'WH-FG')
+       ON CONFLICT (company_id) DO UPDATE SET finished_warehouse = EXCLUDED.finished_warehouse`,
+    );
   });
 
   it('declares the whole shape: orders, recipes, standard cost, settings and five reports', () => {
@@ -507,6 +519,32 @@ describe('the advanced manufacturing add-on on a real database', () => {
     expect(journalCalls).toHaveLength(1);
   });
 
+  it('refuses a receipt until the workshop names its finished-goods store, then lands it there', async () => {
+    await call('boms', { code: 'FG-NOSTORE', itemId: SALT, outputQty: '1' });
+    await call('boms/lines', { bomCode: 'FG-NOSTORE', componentItemId: FLOUR, qtyPerUnit: '1' });
+    const order = (await call('orders', { bomCode: 'FG-NOSTORE', plannedQty: '5' })) as {
+      item: Record<string, string>;
+    };
+    await call('orders/start', { number: order.item.number });
+    await call('orders/issue', { number: order.item.number });
+
+    // The empty box: the receipt is refused by name, before anything arrives.
+    await db.exec(
+      `UPDATE plugin_manufacturing_pro.settings_all SET finished_warehouse = NULL WHERE company_id = '${COMPANY_A}'`,
+    );
+    const before = stockCalls.length;
+    await expect(call('orders/receipt', { number: order.item.number, goodQty: '5' })).rejects.toThrow(
+      /مخزن المنتج النهائي.*إعدادات التصنيع المتقدم/,
+    );
+    expect(stockCalls).toHaveLength(before);
+
+    // The screen saves the store; the same receipt then lands in it.
+    const saved = (await call('settings', { finishedWarehouse: 'WH-FG' })) as { item: Record<string, string> };
+    expect(saved.item.finishedWarehouse).toBe('WH-FG');
+    await call('orders/receipt', { number: order.item.number, goodQty: '5' });
+    expect(stockCalls[stockCalls.length - 1].warehouseId).toBe(FINISHED_STORE);
+  });
+
   it('receives a by-product at its share of the order cost, and the main item at the rest', async () => {
     await call('boms', { code: 'BY-GHEE', itemId: GHEE, outputQty: '1' });
     await call('boms/lines', { bomCode: 'BY-GHEE', componentItemId: FLOUR, qtyPerUnit: '1' });
@@ -558,8 +596,12 @@ describe('the advanced manufacturing add-on on a real database', () => {
 
     await call('orders/start', { number: order.item.number });
     await call('orders/issue', { number: order.item.number });
-    // The movement went to the order's warehouse, not to the branch default.
+    // The materials left the order's own warehouse, not the branch default.
     expect(stockCalls[stockCalls.length - 1].warehouseId).toBe(WAREHOUSE);
+    // The goods went into the workshop's finished-goods store: issuing and
+    // receiving in the same store leaves the workshop with no finished store.
+    await call('orders/receipt', { number: order.item.number, goodQty: '20' });
+    expect(stockCalls[stockCalls.length - 1].warehouseId).toBe(FINISHED_STORE);
 
     // A warehouse nobody has is refused before an order exists.
     await expect(
