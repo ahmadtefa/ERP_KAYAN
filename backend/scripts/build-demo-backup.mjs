@@ -306,6 +306,37 @@ async function main() {
     seeded.includes('The demo books balance'),
   );
 
+  // ── 2b. the add-ons the demo company runs ──────────────────────────────
+  // An add-on keeps its rows in its own schema. A file built without them
+  // restores into a company whose add-on screens are empty, and nobody can tell
+  // a working add-on restore from a broken one. Asked for by name, so an
+  // ordinary build stays what it was.
+  const demoAddons = (process.env.KAYAN_DEMO_ADDONS ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (demoAddons.length) {
+    const seededAddons = await run(
+      process.execPath,
+      [join(backendDir, 'scripts', 'seed-demo-addons.mjs')],
+      {
+        env: {
+          ...process.env,
+          DATABASE_URL: DEMO_URL,
+          PSQL,
+          ADDONS: demoAddons.join(','),
+        },
+        cwd: backendDir,
+      },
+    ).then((result) => result.stdout);
+    process.stdout.write(seededAddons);
+    check(
+      'the add-ons the demo company runs are installed and carry their own data',
+      seededAddons.includes('DEMO-ADDONS'),
+      demoAddons.join(', '),
+    );
+  }
+
   // ── 3. the program takes the backup, over HTTP ─────────────────────────
   const demoPort = 3999;
   const demoBase = `http://127.0.0.1:${demoPort}/api/v1`;

@@ -875,6 +875,9 @@ jobs:
           OUT_DIR: ${{ github.workspace }}/build/big-restore
           KAYAN_DEMO_SALES_INVOICES: ${{ inputs.big_restore_sales_invoices }}
           KAYAN_DEMO_PURCHASE_INVOICES: ${{ inputs.big_restore_purchase_invoices }}
+          # The add-ons the demo company runs, and contracting with them: a file
+          # without their rows restores into empty add-on screens.
+          KAYAN_DEMO_ADDONS: agriculture,manufacturing,dairy,maintenance,contracting
           LICENSE_PUBLIC_KEY_FILE: ${{ github.workspace }}/distribution/windows/public-key.pem
           LICENSE_ENFORCEMENT: 'off'
           LICENSE_STATE_DIR: ${{ runner.temp }}/licence-state
