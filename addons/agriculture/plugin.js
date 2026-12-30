@@ -172,6 +172,7 @@ const SETTINGS_SQL = `
          CASE WHEN harvest_at_cost THEN 'مفعّل' ELSE 'مقفول' END AS "harvestAtCostLabel",
          area_unit AS "areaUnit",
          COALESCE(default_warehouse, '') AS "defaultWarehouse",
+         COALESCE(finished_warehouse, '') AS "finishedWarehouse",
          rent_method AS "rentMethod",
          CASE rent_method WHEN 'EQUAL' THEN 'بالتساوي على الدورات'
                           ELSE 'بالأيام والمساحة' END AS "rentMethodLabel",
@@ -1173,12 +1174,32 @@ module.exports = {
             // The program's own stock document carries the crop into the store.
             // No reclassification: this is a harvest arriving, not an add-on
             // spending work in progress, and the add-on never debited one.
+            // The crop lands in the store the farm named once, in its settings.
+            // A harvest is finished goods: it must not land in whatever store
+            // happened to be the default that day, so the choice is required
+            // and the refusal says where to make it.
+            const finishedSettings = (await db.rows(SETTINGS_SQL, [company]))[0] ?? {};
+            const finishedWarehouseCode = text(finishedSettings.finishedWarehouse);
+            if (!finishedWarehouseCode) {
+              fail(
+                'مفيش «مخزن المحصول» متحدد في إعدادات الزراعة، فالحصاد مش هيتسجل في أي مخزن. ' +
+                  'الإصلاح: افتح «إعدادات الزراعة» واختار مخزن المحصول، وبعدها أعد تسجيل الحصاد.',
+              );
+            }
+            const finishedWarehouse = await core.findWarehouse(finishedWarehouseCode);
+            if (!finishedWarehouse) {
+              fail(
+                `مخزن المحصول «${finishedWarehouseCode}» مش موجود في البرنامج. ` +
+                  'الإصلاح: افتح «إعدادات الزراعة» واختار مخزن موجود.',
+              );
+            }
             let moved;
             try {
               moved = await core.adjustStock({
                 documentDate: harvestDate,
                 reason: `حصاد ${cycle.crop_name} - الدورة ${cycleNumber}`,
                 reclass: 'none',
+                warehouseId: finishedWarehouse.id,
                 idempotencyKey: `agri:${company}:${cycle.id}:${harvestDate}:${fixed(quantity, 4)}`,
                 lines: [
                   {
@@ -1301,6 +1322,7 @@ module.exports = {
                   harvestAtCostLabel: value('harvestAtCostLabel', 'مقفول'),
                   areaUnit: value('areaUnit', 'فدان'),
                   defaultWarehouse: value('defaultWarehouse', ''),
+                  finishedWarehouse: value('finishedWarehouse', ''),
                   rentMethod: value('rentMethod', 'AREA_DAYS'),
                   rentMethodLabel: value('rentMethodLabel', 'بالأيام والمساحة'),
                   overheadMonthly: value('overheadMonthly', '0.0000'),
@@ -1473,6 +1495,7 @@ module.exports = {
               fail('التنبيه قبل الحصاد لازم يكون عدد أيام من صفر إلى ٣٦٥.');
             }
             const defaultWarehouse = text(body && body.defaultWarehouse);
+            const finishedWarehouse = text(body && body.finishedWarehouse);
             for (const [key, code] of Object.entries(codes)) {
               if (code && !ACCOUNT_CODE.test(code)) {
                 fail(
@@ -1490,11 +1513,11 @@ module.exports = {
               `INSERT INTO settings (company_id, harvest_at_cost, labor_account, water_account,
                                      equipment_account, seeds_account, other_account, cash_account,
                                      accrual_account,
-                                     area_unit, default_warehouse, rent_method,
+                                     area_unit, default_warehouse, finished_warehouse, rent_method,
                                      overhead_monthly, overhead_percent, report_period, harvest_alert_days,
                                      updated_at)
                     VALUES ($1::uuid, $2::boolean, $3, $4, $5, $6, $7, $8, $9,
-                            $10, $11, $12, $13::numeric, $14::numeric, $15, $16::int, now())
+                            $10, $11, $17, $12, $13::numeric, $14::numeric, $15, $16::int, now())
                ON CONFLICT (company_id)
                     DO UPDATE SET harvest_at_cost = EXCLUDED.harvest_at_cost,
                                   labor_account = EXCLUDED.labor_account,
@@ -1506,6 +1529,7 @@ module.exports = {
                                   accrual_account = EXCLUDED.accrual_account,
                                   area_unit = EXCLUDED.area_unit,
                                   default_warehouse = EXCLUDED.default_warehouse,
+                                  finished_warehouse = EXCLUDED.finished_warehouse,
                                   rent_method = EXCLUDED.rent_method,
                                   overhead_monthly = EXCLUDED.overhead_monthly,
                                   overhead_percent = EXCLUDED.overhead_percent,
@@ -1529,6 +1553,7 @@ module.exports = {
                 fixed(overheadPercent, 4),
                 reportPeriod,
                 harvestAlertDays,
+                finishedWarehouse || existing.finishedWarehouse || null,
               ],
             );
             const rows = await db.rows(SETTINGS_SQL, [company]);

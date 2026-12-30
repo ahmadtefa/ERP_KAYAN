@@ -352,6 +352,8 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('takes the harvest into the store as a stock movement, with no entry of its own', async () => {
+    // A harvest lands in the store the farm named, so the farm names it first.
+    await call('settings', { finishedWarehouse: 'WH-1' });
     const harvested = (await call('cycles/harvests', {
       cycleNumber: 'AG-000001',
       quantity: '1600',
@@ -380,6 +382,8 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('says the program refused, and records nothing, when the store refuses the harvest', async () => {
+    // A harvest lands in the store the farm named, so the farm names it first.
+    await call('settings', { finishedWarehouse: 'WH-1' });
     refuseStock = true;
     await expect(call('cycles/harvests', { cycleNumber: 'AG-000001', quantity: '10' })).rejects.toThrow(
       /البرنامج رفض تسجيل الحصاد/,
@@ -409,6 +413,7 @@ describe('the agriculture add-on on a real database', () => {
     // The same number in the two companies is two different cycles: asking for
     // AG-000001 as company B answers with company B's own cotton cycle, never
     // with company A's wheat one.
+    await call('settings', { finishedWarehouse: 'WH-1' }, COMPANY_B);
     const bHarvest = (await call(
       'cycles/harvests',
       { cycleNumber: 'AG-000001', quantity: '20' },
@@ -423,7 +428,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('keeps harvest valuation off until the farm asks for it, and refuses a code that is not an account', async () => {
-    const listed = (await call('settings', {}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
+    const listed = (await call('settings', { finishedWarehouse: 'WH-1',}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
     // The one settings screen is a form, so the read answers with the values the
     // form posts back: a switch that is off, and every account box empty.
     expect(listed.items[0]).toMatchObject({
@@ -436,10 +441,10 @@ describe('the agriculture add-on on a real database', () => {
     expect(String(listed.items[0].laborAccount)).toMatch(/^\d+$/);
     expect(String(listed.items[0].cashAccount)).toMatch(/^\d+$/);
 
-    await expect(call('settings', { harvestAtCost: true, laborAccount: 'عمالة' })).rejects.toThrow(
+    await expect(call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: true, laborAccount: 'عمالة' })).rejects.toThrow(
       /لازم يكون أرقام دليل الحسابات/,
     );
-    const saved = (await call('settings', {
+    const saved = (await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: true,
       laborAccount: '5101',
       waterAccount: '5102',
@@ -453,13 +458,13 @@ describe('the agriculture add-on on a real database', () => {
   it('keeps an account the screen was not given, instead of wiping it', async () => {
     // Activation fills these from the chart; opening the screen and pressing
     // save without touching a picker must leave them as they are.
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: true,
       laborAccount: '5201',
       waterAccount: '5202',
       cashAccount: '01010102',
     });
-    const after = (await call('settings', { harvestAtCost: true, overheadMonthly: '10' })) as {
+    const after = (await call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: true, overheadMonthly: '10' })) as {
       item: Record<string, unknown>;
     };
     expect(after.item).toMatchObject({
@@ -468,7 +473,7 @@ describe('the agriculture add-on on a real database', () => {
       cashAccount: '01010102',
     });
     // Back to the codes and the switch the rest of the file works with.
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: true,
       laborAccount: '5101',
       waterAccount: '5102',
@@ -477,7 +482,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('carries the cycle cost into stock when the switch is on, once per expense', async () => {
-    await call('settings', { harvestAtCost: true });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: true });
     // A fresh cycle on its own land, so the cost of the first one is untouched.
     await call('lands', { nameAr: 'أرض الغربي', area: '8', areaUnit: 'فدان' });
     const cycle = (await call('cycles', {
@@ -528,7 +533,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('refuses the harvest before it moves anything when an account is missing', async () => {
-    await call('settings', { harvestAtCost: true, laborAccount: '5101' });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: true, laborAccount: '5101' });
     const cycle = (await call('cycles', {
       landName: 'أرض الغربي',
       cropItemId: WHEAT,
@@ -548,7 +553,7 @@ describe('the agriculture add-on on a real database', () => {
     // Nothing moved, nothing was carried, and no second entry was written.
     expect(stockCalls).toHaveLength(0);
     expect(journalCalls).toHaveLength(expenseEntry);
-    await call('settings', { waterAccount: '5102' });
+    await call('settings', { finishedWarehouse: 'WH-1', waterAccount: '5102' });
     const pending = await query.rows(
       'SELECT capitalized, amount::text AS amount FROM cycle_expenses WHERE capitalized = false',
     );
@@ -556,7 +561,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('says the program refused the entry, and does not mark the expenses as carried', async () => {
-    await call('settings', { harvestAtCost: true, laborAccount: '5101', waterAccount: '5102' });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: true, laborAccount: '5101', waterAccount: '5102' });
     const cycle = (await call('cycles', {
       landName: 'أرض الغربي',
       cropItemId: COTTON,
@@ -766,7 +771,7 @@ describe('the agriculture add-on on a real database', () => {
     // An earlier case turned the harvest-at-cost switch on with only some of its
     // accounts; this case is about the harvest's own cost lines, so the switch is
     // off and the store values the crop itself, as on a fresh installation.
-    await call('settings', { harvestAtCost: false });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: false });
     await call('lands', { nameAr: 'أرض الحصاد', area: '4', areaUnit: 'فدان' });
     const cycle = (await call('cycles', {
       landName: 'أرض الحصاد',
@@ -872,7 +877,7 @@ describe('the agriculture add-on on a real database', () => {
     // The ordinary flow: every cost of the season is an expense of the cycle, and
     // the harvest screen carries no figure of its own. The switch that carries the
     // cycle's cost into stock is on, so the trace below is expense -> stock.
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: true,
       laborAccount: '5101',
       waterAccount: '5102',
@@ -951,7 +956,7 @@ describe('the agriculture add-on on a real database', () => {
   it('pays the harvest crew once when the figures are typed on the harvest screen, and gives the first payment back when they change', async () => {
     // The switch that carries the cycle's cost into stock is off here, so a
     // correction is allowed and the whole trace is the payment itself.
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: false,
       laborAccount: '5101',
       waterAccount: '5102',
@@ -1023,7 +1028,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('refuses to change a harvest whose cost is already in stock, so the crop keeps the value it was carried at', async () => {
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: true,
       laborAccount: '5101',
       waterAccount: '5102',
@@ -1088,7 +1093,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('refuses to pay the harvest crew twice when the same money is already an expense of the cycle', async () => {
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: false,
       laborAccount: '5101',
       waterAccount: '5102',
@@ -1135,7 +1140,7 @@ describe('the agriculture add-on on a real database', () => {
     // The program's balance guard reads a box's own balance. An account with no
     // box bound to it is an account the farm can pay out of until it is deep in
     // the red - which is exactly what a proof company did, reaching -13,250.
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: false,
       laborAccount: '5101',
       waterAccount: '5102',
@@ -1177,7 +1182,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('takes supplies out of the store at the store own cost, and puts back what comes back', async () => {
-    await call('settings', { harvestAtCost: false });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: false });
     await call('lands', { nameAr: 'أرض المستلزمات', area: '6', areaUnit: 'فدان' });
     const cycle = (await call('cycles', {
       landName: 'أرض المستلزمات',
@@ -1268,7 +1273,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('harvests in instalments, each with its own cost, and totals the season on the whole quantity', async () => {
-    await call('settings', { harvestAtCost: false });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: false });
     await call('lands', { nameAr: 'أرض الدفعات', area: '5', areaUnit: 'فدان' });
     const cycle = (await call('cycles', {
       landName: 'أرض الدفعات',
@@ -1398,6 +1403,7 @@ describe('the agriculture add-on on a real database', () => {
       'laborAccount',
       'areaUnit',
       'defaultWarehouse',
+      'finishedWarehouse',
       'rentMethod',
       'overheadMonthly',
       'overheadPercent',
@@ -1411,7 +1417,7 @@ describe('the agriculture add-on on a real database', () => {
       'accrualAccount',
     ]);
 
-    const read = (await call('settings', {}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
+    const read = (await call('settings', { finishedWarehouse: 'WH-1',}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
     const row = read.items[0];
     // Every field the form draws has a value to open with, under its own key:
     // a field the read does not answer opens empty and a save then writes that
@@ -1431,7 +1437,7 @@ describe('the agriculture add-on on a real database', () => {
 
     // What the screen saves is what the screen reads back: no second screen and
     // no value that only lives in the form.
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: true,
       areaUnit: 'هكتار',
       defaultWarehouse: 'WH-1',
@@ -1448,7 +1454,7 @@ describe('the agriculture add-on on a real database', () => {
       cashAccount: '01010101',
       accrualAccount: '2101',
     });
-    const again = (await call('settings', {}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
+    const again = (await call('settings', { finishedWarehouse: 'WH-1',}, COMPANY_A, 'GET')) as { items: Record<string, unknown>[] };
     expect(again.items[0]).toMatchObject({
       harvestAtCost: true,
       areaUnit: 'هكتار',
@@ -1476,7 +1482,7 @@ describe('the agriculture add-on on a real database', () => {
     expect(accounts.items[6]).toEqual({ account: 'حساب المصروفات المستحقة', code: '2101' });
 
     // Back to the values the rest of the file works with.
-    await call('settings', {
+    await call('settings', { finishedWarehouse: 'WH-1',
       harvestAtCost: true,
       areaUnit: 'فدان',
       defaultWarehouse: '',
@@ -1503,7 +1509,7 @@ describe('the agriculture add-on on a real database', () => {
     const asFeddan = feddan.items.find((row) => row.number === cycle.item.number)!;
     expect(asFeddan).toMatchObject({ areaUnitLabel: 'فدان', yieldPerUnit: '200.0000', costPerUnit: '1000.0000' });
 
-    await call('settings', { areaUnit: 'هكتار' });
+    await call('settings', { finishedWarehouse: 'WH-1', areaUnit: 'هكتار' });
     const hectare = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
     const asHectare = hectare.items.find((row) => row.number === cycle.item.number)!;
     // 4 feddans is 1.6803 hectares: the same crop, counted in the unit asked for.
@@ -1514,7 +1520,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('takes supplies from the default warehouse when the form names none', async () => {
-    await call('settings', { defaultWarehouse: 'WH-1' });
+    await call('settings', { finishedWarehouse: 'WH-1', defaultWarehouse: 'WH-1' });
     const cycle = (await call('cycles', {
       landName: 'أرض المروة الشرقية',
       cropItemId: COTTON,
@@ -1525,7 +1531,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('splits the rent equally between the cycles when the farm chooses that', async () => {
-    await call('settings', { rentMethod: 'EQUAL' });
+    await call('settings', { finishedWarehouse: 'WH-1', rentMethod: 'EQUAL' });
     await call('lands', { nameAr: 'أرض إيجار متساوي', area: '10', areaUnit: 'فدان' });
     const first = (await call('cycles', {
       landName: 'أرض إيجار متساوي',
@@ -1564,7 +1570,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('posts the general expenses once a month against what the farm still owes, and refuses the same month twice', async () => {
-    await call('settings', { overheadMonthly: '300', overheadPercent: '10' });
+    await call('settings', { finishedWarehouse: 'WH-1', overheadMonthly: '300', overheadPercent: '10' });
     await call('lands', { nameAr: 'أرض المصاريف العامة', area: '5', areaUnit: 'فدان' });
     const cycle = (await call('cycles', {
       landName: 'أرض المصاريف العامة',
@@ -1618,7 +1624,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('refuses a monthly entry with no accrual account, and writes nothing', async () => {
-    await call('settings', { overheadMonthly: '50' });
+    await call('settings', { finishedWarehouse: 'WH-1', overheadMonthly: '50' });
     await query.run(
       `UPDATE settings_all SET accrual_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
     );
@@ -1631,7 +1637,7 @@ describe('the agriculture add-on on a real database', () => {
       `SELECT count(*)::int AS n FROM cycle_expenses WHERE overhead AND overhead_month = '2026-05'`,
     );
     expect(written[0].n).toBe(0);
-    await call('settings', { accrualAccount: '2101' });
+    await call('settings', { finishedWarehouse: 'WH-1', accrualAccount: '2101' });
   });
 
   it('shows only the period the farm chose, and everything when it chose nothing', async () => {
@@ -1642,12 +1648,12 @@ describe('the agriculture add-on on a real database', () => {
       plantedOn: today,
     })) as { item: { number: string } };
 
-    await call('settings', { reportPeriod: 'ALL' });
+    await call('settings', { finishedWarehouse: 'WH-1', reportPeriod: 'ALL' });
     const all = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
     expect(all.items.some((row) => row.number === thisMonth.item.number)).toBe(true);
     expect(all.items.length).toBeGreaterThan(1);
 
-    await call('settings', { reportPeriod: 'MONTH' });
+    await call('settings', { finishedWarehouse: 'WH-1', reportPeriod: 'MONTH' });
     const month = (await call('reports/cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
     expect(month.items.map((row) => row.number)).toContain(thisMonth.item.number);
     expect(month.items.every((row) => row.plantedOn.slice(0, 7) === today.slice(0, 7))).toBe(true);
@@ -1662,11 +1668,11 @@ describe('the agriculture add-on on a real database', () => {
       expectedHarvestOn: soon,
     })) as { item: { number: string } };
 
-    await call('settings', { harvestAlertDays: 0 });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAlertDays: 0 });
     const none = (await call('alerts/harvest', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
     expect(none.items.some((row) => row.cycleNumber === cycle.item.number)).toBe(false);
 
-    await call('settings', { harvestAlertDays: 7 });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAlertDays: 7 });
     const alerted = (await call('alerts/harvest', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
     const mine = alerted.items.find((row) => row.cycleNumber === cycle.item.number)!;
     expect(mine).toMatchObject({ cropName: 'قمح', expectedHarvestOn: soon });
@@ -1785,7 +1791,7 @@ describe('the agriculture add-on on a real database', () => {
     expect(written[0].n).toBe(0);
 
     // And the same for the account of the kind itself.
-    await call('settings', { cashAccount: '01010101' });
+    await call('settings', { finishedWarehouse: 'WH-1', cashAccount: '01010101' });
     await query.run(
       `UPDATE settings_all SET seeds_account = NULL WHERE company_id = current_setting('kayan.company_id')::uuid`,
     );
@@ -1793,7 +1799,7 @@ describe('the agriculture add-on on a real database', () => {
       call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '400' }),
     ).rejects.toThrow(/مفيش حساب «التقاوي والأسمدة»/);
     expect(journalCalls).toHaveLength(before);
-    await call('settings', { seedsAccount: '5104' });
+    await call('settings', { finishedWarehouse: 'WH-1', seedsAccount: '5104' });
   });
 
   it('posts the land rent once, on the day its period starts, and spreads the same money over the cycles', async () => {
@@ -1833,6 +1839,9 @@ describe('the agriculture add-on on a real database', () => {
 
   it("keeps 1.4.1's defaults for a company that never opened the settings, and waits for its accounts", async () => {
     // Company B has no settings row at all: every setting is at its default.
+    // The one thing it must choose before a harvest is the store the crop
+    // lands in, so the test chooses it the way the screen would.
+    await call('settings', { finishedWarehouse: 'WH-1' }, COMPANY_B);
     await call('lands', { nameAr: 'أرض الافتراضي', area: '8', areaUnit: 'فدان' }, COMPANY_B);
     const cycle = (await call(
       'cycles',
@@ -1859,7 +1868,7 @@ describe('the agriculture add-on on a real database', () => {
     await call('cycles/expenses', { cycleNumber: cycle.item.number, kind: 'SEEDS', amount: '2000' }, COMPANY_B);
     await call('cycles/harvests', { cycleNumber: cycle.item.number, quantity: '600' }, COMPANY_B);
 
-    const settings = (await call('settings', {}, COMPANY_B, 'GET')) as { items: Record<string, unknown>[] };
+    const settings = (await call('settings', { finishedWarehouse: 'WH-1',}, COMPANY_B, 'GET')) as { items: Record<string, unknown>[] };
     // A company that never opened the screen reads the values 1.4.1 behaved
     // with, under the keys the one settings form draws.
     expect(settings.items[0]).toMatchObject({
@@ -1891,7 +1900,7 @@ describe('the agriculture add-on on a real database', () => {
   });
 
   it('puts every crop and season side by side: area, yield, cost, revenue and profit', async () => {
-    await call('settings', { harvestAtCost: false });
+    await call('settings', { finishedWarehouse: 'WH-1', harvestAtCost: false });
     // A fresh land and two crops in two seasons, so the figures below are the
     // report's own and not the accumulation of every earlier case.
     await call('lands', { nameAr: 'أرض المواسم', area: '8', areaUnit: 'فدان' });

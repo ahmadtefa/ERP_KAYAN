@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.10",
+  "version": "1.7.11",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -74,7 +74,8 @@
     "0008_settings.sql",
     "0009_cash_account.sql",
     "0010_overhead_accrual.sql",
-    "0011_harvest_payments.sql"
+    "0011_harvest_payments.sql",
+    "0012_finished_warehouse.sql"
   ],
   "screens": [
     {
@@ -1103,6 +1104,13 @@
           "optionLabel": "nameAr",
           "hintAr": "فاضي = مخزن الفرع الافتراضي",
           "section": "إعدادات التشغيل"
+        },
+        {
+          "key": "finishedWarehouse",
+          "labelAr": "مخزن المحصول (إجباري — الحصاد بيدخله أوتوماتيك)",
+          "type": "selectRoute",
+          "endpoint": "warehouses",
+          "required": true
         },
         {
           "key": "rentMethod",
