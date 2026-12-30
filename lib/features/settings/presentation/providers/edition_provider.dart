@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../auth/presentation/providers/auth_providers.dart';
+import 'edition_build.dart';
 
 /// Which edition this company runs. The server decides (and closes the routes
 /// that are not part of the edition); the app only hides what would be refused.
-enum EditionMode { full, warehouseOnly, contractingOnly }
+enum EditionMode { full, warehouseOnly, contractingOnly, agricultureOnly }
 
 /// Where a warehouse-only company lands instead of the dashboard.
 const String warehouseOnlyHome = '/inventory/stock';
@@ -12,6 +13,25 @@ const String warehouseOnlyHome = '/inventory/stock';
 /// Where a contracting company lands: the contracts it works on, not a
 /// dashboard of shops and sales it does not have.
 const String contractingOnlyHome = '/sales/contracts';
+
+/// The program's own name, as this build shows it.
+///
+/// The farm build is «المروه للزراعة» wherever the plain core says «المروه»:
+/// the title bar, the sign-in screen and the About text belong to the edition,
+/// not to the core it was cut from.
+String programName(EditionMode? edition, {required bool arabic}) {
+  // Before sign-in there is no company to ask, so a farm build answers from
+  // the define it was compiled with.
+  final effective = builtAsAgriculture ? EditionMode.agricultureOnly : edition;
+  return switch (effective) {
+    EditionMode.agricultureOnly => arabic ? 'المروه للزراعة' : 'Almarwa Farming',
+    _ => arabic ? 'المروه' : 'Al-Marwa',
+  };
+}
+
+/// Where an agriculture company lands: its farms and the crop cycles running
+/// on them, not a dashboard of shops and sales it does not have.
+const String agricultureOnlyHome = '/agriculture';
 
 /// The screens a warehouse-only company keeps: inventory, suppliers, data
 /// (import and backup), administration, settings, notifications, currencies.
@@ -61,18 +81,92 @@ bool isContractingOnlyPath(String path) => _contractingOnlyPrefixes.any(
       (prefix) => path == prefix || path.startsWith('$prefix/'),
     );
 
+/// The screens an agriculture company keeps: the farm itself (its own screen),
+/// the store the harvest goes into and the supplies come out of, suppliers and
+/// customers, purchases, the sales invoices the crop is sold on, cash and
+/// cheques, the accounting core and its reports, data, administration and
+/// settings.
+///
+/// Not in the list, and so not in the menu: the point of sale, payroll,
+/// instalments, commissions, contracting, withholding, fixed assets,
+/// quotations, orders, the trading dashboard and the cross-module search. The
+/// server closes the same routes, so a screen that is not offered here would
+/// be refused anyway.
+const List<String> _agricultureOnlyPrefixes = [
+  agricultureOnlyHome,
+  '/inventory',
+  '/parties',
+  '/purchases/invoices',
+  '/purchases/returns',
+  '/sales/invoices',
+  '/sales/returns',
+  '/cash',
+  '/cheques',
+  '/accounting',
+  '/reports',
+  '/data',
+  '/administration',
+  '/settings',
+  '/notifications',
+  // The farm program carries its own add-on, so its screens keep their door.
+  '/addons',
+];
+
+/// The add-ons screen is not part of the agriculture program: the build
+/// carries one add-on and offers nobody a screen to install or remove one.
+bool _isAddonsScreen(String path) =>
+    path == '/settings/addons' || path.startsWith('/settings/addons/');
+
+bool isAgricultureOnlyPath(String path) {
+  if (_isAddonsScreen(path)) return false;
+  return _agricultureOnlyPrefixes.any(
+    (prefix) => path == prefix || path.startsWith('$prefix/'),
+  );
+}
+
 EditionMode editionFromServer(Object? value) => switch (value) {
       'WAREHOUSE_ONLY' => EditionMode.warehouseOnly,
       'CONTRACTING_ONLY' => EditionMode.contractingOnly,
+      'AGRICULTURE_ONLY' => EditionMode.agricultureOnly,
       _ => EditionMode.full,
     };
+
+/// What the server says about this company's edition: which one, and whether
+/// it can be changed here at all.
+///
+/// A program built as one edition («المروه للزراعة») answers `locked: true`,
+/// because it does not carry the other modules' screens: the settings screen
+/// then hides the switch instead of offering a choice the server refuses.
+class EditionInfo {
+  const EditionInfo({required this.mode, required this.locked});
+
+  final EditionMode mode;
+  final bool locked;
+
+  static const full = EditionInfo(mode: EditionMode.full, locked: false);
+}
 
 /// Read after sign-in and again whenever the person or the company changes.
 /// While it loads (or if it cannot be read) the full menu is shown: the server
 /// stays the authority either way.
-final editionModeProvider = FutureProvider<EditionMode>((ref) async {
+final editionInfoProvider = FutureProvider<EditionInfo>((ref) async {
   final user = ref.watch(currentUserProvider);
-  if (user == null) return EditionMode.full;
+  if (user == null) return EditionInfo.full;
   final data = await ref.read(apiClientProvider).getObject('/companies/my-edition');
-  return editionFromServer(data['editionMode']);
+  return EditionInfo(
+    mode: editionFromServer(data['editionMode']),
+    locked: data['editionLocked'] == true,
+  );
 });
+
+/// The edition alone, for the menu and the router: the same answer as
+/// [editionInfoProvider], read through it so there is one request.
+final editionModeProvider = FutureProvider<EditionMode>((ref) async {
+  final info = await ref.watch(editionInfoProvider.future);
+  return info.mode;
+});
+
+/// Whether this build is that one edition for good.
+final editionLockedProvider = Provider<bool>(
+  (ref) => ref.watch(editionInfoProvider).value?.locked ?? false,
+);

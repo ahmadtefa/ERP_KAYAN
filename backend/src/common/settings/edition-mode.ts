@@ -10,8 +10,9 @@ import {
 import type { AuthUser } from '../decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { routePathOf } from '../guards/branch-write.guard';
+import { BUILD_EDITION } from './edition-build';
 
-export const EDITION_MODES = ['FULL', 'WAREHOUSE_ONLY', 'CONTRACTING_ONLY'] as const;
+export const EDITION_MODES = ['FULL', 'WAREHOUSE_ONLY', 'CONTRACTING_ONLY', 'AGRICULTURE_ONLY'] as const;
 export type EditionMode = (typeof EDITION_MODES)[number];
 
 /**
@@ -144,6 +145,65 @@ export function contractingOnlyAllows(path: string): boolean {
   return CONTRACTING_OPEN_PREFIXES.some((prefix) => under(lower, prefix));
 }
 
+/**
+ * Route prefixes that stay open when a company runs the agriculture edition:
+ * the core program shaped for a farm, and nothing a farm does not use.
+ *
+ * Open: sign-in and session, health, first-run setup, the licence, backups,
+ * administration, the company profile, notifications and the settings (that is
+ * where the edition switch lives), the store the harvest goes into and the
+ * supplies come out of, suppliers, customers, purchases, the sales invoices
+ * the crop is sold on, the cash and bank accounts, the accounting core and its
+ * reports, currencies, the spreadsheet exports and imports of all of it, and
+ * the agriculture add-on's own routes.
+ *
+ * Closed: the point of sale, payroll, instalments, commissions, contracting and
+ * its claims, withholding, fixed assets, quotations, orders, the trading
+ * dashboard, cross-module search and every other add-on. The add-on registry
+ * itself is closed too - the agriculture build carries its one add-on and
+ * offers nobody a screen to install or remove one - so only the routes the
+ * agriculture package declares are open, not `/plugins` as a whole.
+ */
+const AGRICULTURE_OPEN_PREFIXES = [
+  '/auth',
+  '/health',
+  '/setup',
+  '/license',
+  '/backup',
+  '/master-data-backups',
+  '/admin',
+  '/company',
+  '/companies',
+  '/profile',
+  '/notifications',
+  '/inventory',
+  '/serials',
+  '/parties',
+  '/purchases/invoices',
+  '/purchases/returns',
+  '/sales/invoices',
+  '/sales/returns',
+  '/cash',
+  '/cheques',
+  '/accounting',
+  '/reports',
+  '/currencies',
+] as const;
+
+/** The add-on's own routes: its screens and its data, never its installation. */
+const AGRICULTURE_OPEN_PLUGIN_PREFIXES = ['/plugins/screens', '/plugins/agriculture'] as const;
+
+/** True when an agriculture-only company may call this path. */
+export function agricultureOnlyAllows(path: string): boolean {
+  const lower = path.toLowerCase();
+  // The exports and imports are about the modules that are open, so they are
+  // open with them; the screen decides which report it asks for.
+  if (under(lower, '/exports') || under(lower, '/import')) return true;
+  if (AGRICULTURE_OPEN_PLUGIN_PREFIXES.some((prefix) => under(lower, prefix))) return true;
+  if (under(lower, '/plugins')) return false;
+  return AGRICULTURE_OPEN_PREFIXES.some((prefix) => under(lower, prefix));
+}
+
 /// Reads and caches the company's edition. The cache is short because the
 /// guard runs on every request; a change made through the settings screen
 /// clears it at once in this process, and other workers see it within the TTL.
@@ -162,8 +222,18 @@ export class EditionModeService {
       select: { editionMode: true },
     });
     const raw = row?.editionMode;
-    const mode: EditionMode =
-      raw === 'WAREHOUSE_ONLY' ? 'WAREHOUSE_ONLY' : raw === 'CONTRACTING_ONLY' ? 'CONTRACTING_ONLY' : 'FULL';
+    const stored: EditionMode =
+      raw === 'WAREHOUSE_ONLY'
+        ? 'WAREHOUSE_ONLY'
+        : raw === 'CONTRACTING_ONLY'
+          ? 'CONTRACTING_ONLY'
+          : raw === 'AGRICULTURE_ONLY'
+            ? 'AGRICULTURE_ONLY'
+            : 'FULL';
+    // A build that is one edition and nothing else answers with that edition
+    // whatever the company row says: the row cannot widen it back, because the
+    // build does not carry the other modules' screens.
+    const mode: EditionMode = BUILD_EDITION ?? stored;
     this.cache.set(companyId, { mode, until: Date.now() + EditionModeService.TTL_MS });
     return mode;
   }
@@ -201,6 +271,14 @@ export class EditionGuard implements CanActivate {
         code: 'EDITION_MODULE_DISABLED',
         message:
           'This part of the program is not part of the warehouse-only edition. An administrator can switch the company back to the full edition in the company settings.',
+      });
+    }
+    if (mode === 'AGRICULTURE_ONLY') {
+      if (agricultureOnlyAllows(path)) return true;
+      throw new ForbiddenException({
+        code: 'EDITION_MODULE_DISABLED',
+        message:
+          'This part of the program is not part of the agriculture edition. It is the farm program: land, crop cycles, their expenses and harvest, the store and the books. Nothing changed.',
       });
     }
     if (contractingOnlyAllows(path)) return true;

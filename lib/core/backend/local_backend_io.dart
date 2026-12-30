@@ -525,6 +525,11 @@ class LocalBackend {
 
     // 3. Start the server and wait until it answers.
     _stage(BackendStartupStage.startingServer, log);
+    // An edition program carries its own add-on: the package sits beside the
+    // program and is placed in the installation's inbox before the server
+    // starts, so the customer runs one Setup and opens the activity the
+    // program is for instead of installing it again.
+    await _seedBundledAddons(layout, log);
     final process = await _spawn(layout, settings, log, port);
     if (process == null) {
       await log.flush();
@@ -907,6 +912,45 @@ class LocalBackend {
   /// server's log be written to a file the user can read. The Windows runner
   /// allocates a hidden console for the program itself, which is what stops a
   /// console window appearing for this child - see windows/runner/main.cpp.
+  /// Places the add-on packages this build carries into the inbox the server
+  /// installs from on start.
+  ///
+  /// The package is copied, never installed from here: the add-on's schema and
+  /// its registry row are the server's business, and doing it twice - once in
+  /// the shell and once in the server - is how two install paths start to
+  /// disagree. A package already in the inbox is left alone, so a version the
+  /// customer installed himself is not replaced under him.
+  static Future<void> _seedBundledAddons(
+    BackendLayout layout,
+    IOSink log,
+  ) async {
+    try {
+      final programDir = Directory(layout.backendDirectory).parent;
+      final bundled = Directory(
+        '${programDir.path}${Platform.pathSeparator}bundled-addons',
+      );
+      if (!await bundled.exists()) return;
+      final inbox = Directory(
+        '${layout.dataDirectory.path}${Platform.pathSeparator}addons-inbox',
+      );
+      await inbox.create(recursive: true);
+      await for (final entity in bundled.list()) {
+        if (entity is! File) continue;
+        final path = entity.path;
+        if (!path.toLowerCase().endsWith('.kplugin')) continue;
+        final name = path.split(Platform.pathSeparator).last;
+        final target = File('${inbox.path}${Platform.pathSeparator}$name');
+        if (await target.exists()) continue;
+        await entity.copy(target.path);
+        log.writeln('[shell] bundled add-on package $name placed in the inbox');
+      }
+    } catch (error) {
+      // Never a failed start: the add-ons screen can still install the package
+      // by hand, and the log says why the copy did not happen.
+      log.writeln('[shell] could not place the bundled add-ons: $error');
+    }
+  }
+
   static Future<Process?> _spawn(
     BackendLayout layout,
     RuntimeSettings settings,
@@ -953,6 +997,12 @@ class LocalBackend {
           'NODE_ENV': 'production',
           // Expose the exact binary/source pairing through /health so an
           // installed build can distinguish a stale API from a UI defect.
+          // A program built as one edition tells its own server so; the plain
+          // core passes nothing and keeps the company's own setting.
+          if (AppBuildInfo.edition.isNotEmpty)
+            'KAYAN_EDITION': AppBuildInfo.edition == 'AGRICULTURE'
+                ? 'AGRICULTURE_ONLY'
+                : AppBuildInfo.edition,
           'KAYAN_SOURCE_COMMIT': AppBuildInfo.sourceCommit,
           'KAYAN_SOURCE_DIRTY': AppBuildInfo.sourceDirty,
           'KAYAN_APP_VERSION': AppBuildInfo.version,

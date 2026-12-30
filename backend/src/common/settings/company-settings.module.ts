@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { EDITION_MODES, EditionModeService, type EditionMode } from './edition-mode';
+import { BUILD_EDITION } from './edition-build';
 import {
   parseInputVatAccounts,
   type InputVatAccountConfig,
@@ -242,7 +243,16 @@ export class CompanySettingsService {
       if (dto.editionMode !== undefined) {
         const mode = String(dto.editionMode).toUpperCase();
         if (!EDITION_MODES.includes(mode as EditionMode)) {
-          throw fieldError('editionMode', 'القيمة يجب أن تكون النسخة الكاملة أو نسخة المخازن أو نسخة المقاولات');
+          throw fieldError('editionMode', 'القيمة يجب أن تكون النسخة الكاملة أو نسخة المخازن أو نسخة المقاولات أو نسخة الزراعة');
+        }
+        // An edition program is that edition and nothing else: it does not
+        // carry the other modules' screens, so a switch back to the full
+        // program here would only offer a person doors that do not open.
+        if (BUILD_EDITION !== null && mode !== BUILD_EDITION) {
+          throw fieldError(
+            'editionMode',
+            'البرنامج المثبَّت نسخة واحدة فقط، ومش بيتحوّل لنسخة تانية. الإصلاح: ثبّت نسخة البرنامج اللي محتاجها.',
+          );
         }
         // Reversible and touches no data: it only decides which routes answer.
         // It is audited like every other change in this table.
@@ -514,11 +524,14 @@ export class CompanySettingsService {
       salesManagerName: row.salesManagerName,
       salesManagerPhone: row.salesManagerPhone,
       editionMode:
-        row.editionMode === 'WAREHOUSE_ONLY'
+        BUILD_EDITION ??
+        (row.editionMode === 'WAREHOUSE_ONLY'
           ? 'WAREHOUSE_ONLY'
           : row.editionMode === 'CONTRACTING_ONLY'
             ? 'CONTRACTING_ONLY'
-            : 'FULL',
+            : row.editionMode === 'AGRICULTURE_ONLY'
+              ? 'AGRICULTURE_ONLY'
+              : 'FULL'),
       reorderEnabled: row.reorderEnabled !== false,
       reorderDefaultLeadDays: row.reorderDefaultLeadDays ?? 7,
       reorderWindowDays: row.reorderWindowDays ?? 30,

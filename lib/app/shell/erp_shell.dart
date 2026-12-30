@@ -1104,7 +1104,14 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         .where((item) => item.allows(user.can))
         .where((item) => _editionAllows(edition, item.path))
         .toList(growable: false);
-    return [...visible, ..._addonItems(can: user.can, isOwner: user.isSuperAdmin)];
+    return [
+      ...visible,
+      ..._addonItems(
+        can: user.can,
+        isOwner: user.isSuperAdmin,
+        edition: edition,
+      ),
+    ];
   }
 
   /// The menu entries an enabled add-on brings with it: one section per add-on,
@@ -1117,9 +1124,29 @@ class _ErpShellState extends ConsumerState<ErpShell> {
   ///
   /// A form screen is an action, not a destination: it belongs on the screen
   /// that starts it (a button there), so it is not a menu entry.
-  List<_NavItem> _addonItems({required bool Function(String) can, required bool isOwner}) {
+  List<_NavItem> _addonItems({
+    required bool Function(String) can,
+    required bool isOwner,
+    EditionMode? edition,
+  }) {
     final screens = ref.watch(pluginScreensProvider).asData?.value ?? const <PluginScreen>[];
-    if (screens.isEmpty) return const [];
+    if (screens.isEmpty) {
+      // The farm program opens on its own home before the activity key has been
+      // entered, and that home is the one place the key can be entered. Without
+      // this entry the person who leaves the home screen has no way back to it.
+      if (edition == EditionMode.agricultureOnly) {
+        return [
+          _NavItem(
+            AppRoutes.agriculture,
+            Icons.agriculture_rounded,
+            'الرئيسية',
+            group: _NavGroup.addons,
+            addon: const _AddonNavGroup(pluginId: 'agriculture', label: 'الزراعة'),
+          ),
+        ];
+      }
+      return const [];
+    }
     final work = <_NavItem>[];
     final settings = <_NavItem>[];
     for (final screen in screens) {
@@ -1157,7 +1184,60 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         work.add(item);
       }
     }
+    if (edition == EditionMode.agricultureOnly) {
+      return [..._farmOrder(work, isOwner: isOwner, can: can), ...settings];
+    }
     return [...work, ...settings];
+  }
+
+  /// The farm program's own menu: its home first, then the screens in the order
+  /// a farm year runs - the land, the cycle on it, what the cycle consumed and
+  /// what it produced - and the reports after the work they report on.
+  ///
+  /// The add-on declares its screens in the order they were written, which is
+  /// the order of the code and not of the day. Only the order changes here: an
+  /// add-on screen the list does not name keeps its place after the named ones,
+  /// so a package that grows a screen never disappears from the menu.
+  List<_NavItem> _farmOrder(
+    List<_NavItem> work, {
+    required bool isOwner,
+    required bool Function(String) can,
+  }) {
+    const order = [
+      'lands',
+      'cycles',
+      'cycle-supplies',
+      'expenses',
+      'harvests',
+      'harvest-alerts',
+      'land-rents',
+      'labor-kinds',
+      'report-cycles',
+      'report-labor',
+      'report-seasons',
+    ];
+    int rank(_NavItem item) {
+      final id = item.path.split('/').last;
+      final index = order.indexOf(id);
+      return index < 0 ? order.length : index;
+    }
+
+    final sorted = [...work];
+    // A stable sort by rank: two screens the list does not name keep the
+    // order the package declared them in.
+    sorted.sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      if (byRank != 0) return byRank;
+      return work.indexOf(a).compareTo(work.indexOf(b));
+    });
+    final home = _NavItem(
+      AppRoutes.agriculture,
+      Icons.agriculture_rounded,
+      'الرئيسية',
+      group: _NavGroup.addons,
+      addon: const _AddonNavGroup(pluginId: 'agriculture', label: 'الزراعة'),
+    );
+    return [home, ...sorted];
   }
 
   /// Whether a screen is the add-on's settings, wherever the package put it.
@@ -1202,6 +1282,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
 bool _editionAllows(EditionMode? edition, String path) => switch (edition) {
       EditionMode.warehouseOnly => isWarehouseOnlyPath(path),
       EditionMode.contractingOnly => isContractingOnlyPath(path),
+      EditionMode.agricultureOnly => isAgricultureOnlyPath(path),
       _ => true,
     };
 
@@ -1352,14 +1433,23 @@ class _SidebarBrand extends ConsumerWidget {
         fallback: const BrandEmblem(forceLight: true),
       ),
     );
-    final companyName = companyBrandName(ref, fallback: arabic ? 'المروه' : 'Al-Marwa', arabic: arabic);
+    final companyName = companyBrandName(
+      ref,
+      fallback: programName(ref.watch(editionModeProvider).value, arabic: arabic),
+      arabic: arabic,
+    );
     if (!extended) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.md),
           onTap: onToggleCollapse,
-          child: Tooltip(message: onToggleCollapse != null ? 'توسيع القائمة الجانبية' : 'المروه', child: logo),
+          child: Tooltip(
+            message: onToggleCollapse != null
+                ? 'توسيع القائمة الجانبية'
+                : programName(ref.watch(editionModeProvider).value, arabic: true),
+            child: logo,
+          ),
         ),
       );
     }
@@ -1882,7 +1972,10 @@ class _TopBar extends ConsumerWidget {
                   const SizedBox(width: AppSpacing.md),
                   Flexible(
                     child: Text(
-                      'المروه',
+                      programName(
+                        ref.watch(editionModeProvider).value,
+                        arabic: Localizations.localeOf(context).languageCode == 'ar',
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(

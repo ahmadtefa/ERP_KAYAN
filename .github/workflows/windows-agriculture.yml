@@ -1,0 +1,122 @@
+name: Windows agriculture edition Setup (build only)
+
+# Manual dispatch only. Builds «المروه للزراعة» - the same core, one edition -
+# and hands the Setup out as an artifact. Nothing runs on a push, nothing is
+# installed, nothing is published.
+#
+# What it deliberately does NOT do:
+#   - it does not install the Setup anywhere (that needs a real Windows host);
+#   - it does not request the windows-installer-test environment;
+#   - it does not create a release, a tag or a download;
+#   - it does not touch windows-installer.yml or its protected smoke job.
+#
+# A green run proves the farm program was BUILT and what it carries. It is not
+# evidence that it installs or runs.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-agriculture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the farm program's Setup
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read application version
+        id: app-version
+        shell: powershell
+        run: |
+          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\S+)' | Select-Object -First 1
+          if (-not $line) { throw 'Could not read app version from pubspec.yaml' }
+          $version = $line.Matches[0].Groups[1].Value.Split('+')[0]
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Enable Flutter Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Install Inno Setup 6
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup --version=6.2.2 -y --no-progress
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            throw 'ISCC.exe was not installed.'
+          }
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Generate Prisma Client
+        working-directory: backend
+        run: npm run prisma:generate
+
+      - name: Clean build backend
+        working-directory: backend
+        run: npm run build:clean
+
+      - name: Get Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build the farm program
+        id: installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # A farm build enforces licences with the same approved PUBLIC key as
+          # the product build. No private key is generated, requested or stored.
+          $operatorKey = ''
+          foreach ($candidate in @('.\distribution\windows\public-key.pem', '.\distribution\windows\licensing\public-key.pem')) {
+            if (Test-Path -LiteralPath $candidate) { $operatorKey = (Resolve-Path -LiteralPath $candidate).Path; break }
+          }
+          if (-not $operatorKey) { throw 'The approved licence public key is missing.' }
+          & node .\scripts\license-build-policy.mjs --mode agriculture --public-key $operatorKey
+          if ($LASTEXITCODE -ne 0) { throw 'Licence public key validation failed.' }
+
+          & .\distribution\windows\build-installer.ps1 -AgricultureEdition -DisposableSource
+          if ($LASTEXITCODE -ne 0) { throw 'The farm program build failed.' }
+
+          $version = '${{ steps.app-version.outputs.version }}'
+          $setup = "build\windows-installer\Almarwa-Agriculture-Setup-$version-x64.exe"
+          if (-not (Test-Path -LiteralPath $setup)) {
+            $found = Get-ChildItem -LiteralPath 'build\windows-installer' -Filter '*.exe' | Select-Object -First 1
+            throw "Expected the farm Setup at $setup; found $($found.Name)."
+          }
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+          Write-Host "::notice title=Farm Setup SHA256::Almarwa-Agriculture-Setup-$version-x64.exe SHA256=$hash"
+          "path=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "name=Almarwa-Agriculture-Setup-$version-x64.exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Hand out the Setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-agriculture-setup
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7

@@ -13,6 +13,13 @@
 #elif KayanBuildKind == "evaluation"
   #define AppName "المروه - EVALUATION ONLY"
   #define SetupBase "Almarwa-EVALUATION-ONLY-Setup"
+#elif KayanBuildKind == "agriculture"
+  ; The farm program: the same core, one edition, its own name on the desktop,
+  ; in Apps & features and on the Setup file. It is a product build - licences
+  ; are enforced with the same approved key - so it keeps the product-only
+  ; steps above.
+  #define AppName "المروه للزراعة"
+  #define SetupBase "Almarwa-Agriculture-Setup"
 #else
   #error "Unknown KAYAN build kind."
 #endif
@@ -109,7 +116,7 @@ arabic.CompanyChoiceHint=شركة جديدة: يُنشئ المُثبِّت قا
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
 
 [Files]
-#if KayanBuildKind == "product"
+#if (KayanBuildKind == "product") || (KayanBuildKind == "agriculture")
 ; Extracted only for the pre-install comparison, before files or services change.
 Source: "{#SourceDir}\public-key.pem"; Flags: dontcopy noencryption
 ; Extracted only for the pre-upgrade data check, before anything stops or is replaced.
@@ -171,12 +178,12 @@ begin
 end;
 
 function InitializeSetup(): Boolean;
-#if KayanBuildKind == "product"
+#if (KayanBuildKind == "product") || (KayanBuildKind == "agriculture")
 var
   ExistingDir, ExistingKey, Marker, StateFile, IncomingKey, ExistingHash, IncomingHash: String;
 #endif
 begin
-#if KayanBuildKind != "product"
+#if (KayanBuildKind != "product") && (KayanBuildKind != "agriculture")
   { A test or evaluation build keeps the customer runtime paths and services, so
     it must not be installed on a real machine by accident. The install proof
     runs on a machine that is thrown away when the job ends, and it asks for the

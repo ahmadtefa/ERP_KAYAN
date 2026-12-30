@@ -21,6 +21,11 @@ param(
   # An explicitly labelled diagnostic installer using a throwaway public key.
   # It must never be published or given to a customer as a product installer.
   [switch]$TestSignedBuild,
+  # The farm program: the same core, built as one edition («المروه للزراعة»),
+  # carrying its own add-on package so the customer runs one Setup and opens a
+  # farm. Enforces licences exactly like a product build, and its key is the
+  # approved production key.
+  [switch]$AgricultureEdition,
   [string]$IsccPath = '',
   # Where the licence public key is when it is not beside this script. A
   # release passes the operator's key (or drops it beside this script); the CI
@@ -58,11 +63,15 @@ $postgresSha256 = '2aacc055d9bac49763ac0164759c13866bc0235123d7ffdbb6a6aaa20dc25
 # Fail before staging, downloads, or compilation. Production is the default;
 # test and evaluation are explicit and receive different installer names.
 if ($EvaluationBuild -and $TestSignedBuild) { throw 'EvaluationBuild and TestSignedBuild are mutually exclusive.' }
+if ($AgricultureEdition -and ($EvaluationBuild -or $TestSignedBuild)) {
+  throw 'AgricultureEdition is a product build of one edition; it cannot be combined with a test or evaluation build.'
+}
 if ($EvaluationBuild -and $LicencePublicKeyPath) { throw 'An evaluation build must not be given a licence public key.' }
-$buildKind = if ($EvaluationBuild) { 'evaluation' } elseif ($TestSignedBuild) { 'test-signed' } else { 'product' }
+$buildKind = if ($AgricultureEdition) { 'agriculture' } elseif ($EvaluationBuild) { 'evaluation' } elseif ($TestSignedBuild) { 'test-signed' } else { 'product' }
 $setupBase = switch ($buildKind) {
   'test-signed' { 'Almarwa-TEST-ONLY-Setup' }
   'evaluation' { 'Almarwa-EVALUATION-ONLY-Setup' }
+  'agriculture' { 'Almarwa-Agriculture-Setup' }
   default { 'Almarwa-Setup' }
 }
 $licencePublicKey = $null
@@ -454,6 +463,11 @@ $buildIdentity = @(
   "--dart-define=KAYAN_SOURCE_COMMIT=$sourceCommit",
   "--dart-define=KAYAN_SOURCE_DIRTY=$sourceDirty"
 )
+if ($buildKind -eq 'agriculture') {
+  # The sign-in screen is drawn before there is a company to ask, so the farm
+  # build tells the client what it is at compile time. Nothing else reads it.
+  $buildIdentity += '--dart-define=APP_EDITION=AGRICULTURE'
+}
 Run-Native $flutterCommand (@('build','windows','--release','--dart-define=APP_ENV=production') + $buildIdentity) $root
 $release = Join-Path $root 'build\windows\x64\runner\Release'
 if (-not (Test-Path (Join-Path $release 'erp_kayan.exe'))) {
@@ -533,7 +547,7 @@ if ($licencePublicKey) {
   $stagedPublicKey = Join-Path $app 'public-key.pem'
   Copy-Item -LiteralPath $licencePublicKey -Destination $stagedPublicKey -Force
   $nextPublicKey = Join-Path $PSScriptRoot 'public-key-next.pem'
-  if ($buildKind -eq 'product') {
+  if ($buildKind -eq 'product' -or $buildKind -eq 'agriculture') {
     if (-not (Test-Path -LiteralPath $nextPublicKey -PathType Leaf)) { throw 'The approved transition public key is missing.' }
     & node --test (Join-Path $root 'scripts\license-public-key-transition.test.mjs')
     if ($LASTEXITCODE -ne 0) { throw 'Approved public-key fingerprints did not validate.' }
@@ -599,6 +613,25 @@ $sourceStatus = @(& git -C $root status --porcelain=v1 --untracked-files=all)
 if ($LASTEXITCODE -ne 0) { throw 'Unable to read source working-tree status.' }
 # HEAD alone never identifies a dirty tree; ignored inputs are not covered by
 # Git status either. A separately reviewed source inventory is still required.
+if ($buildKind -eq 'agriculture') {
+  # The farm program is sold as one Setup and one activity: the customer must
+  # not run a second installer to get the thing the program is for. The package
+  # travels beside the program (bundled-addons) and the shell places it in the
+  # add-on inbox on the first start - the same door an add-on's own Setup uses,
+  # so there is one install path, not two.
+  $pluginBuilder = Join-Path $root 'tools\plugin-build\kayan-plugin.mjs'
+  $addonManifest = Get-Content -LiteralPath (Join-Path $root 'addons\agriculture\manifest.json') -Raw | ConvertFrom-Json
+  if (-not $addonManifest.version) { throw 'The agriculture add-on manifest has no version.' }
+  $bundledDir = Join-Path $app 'bundled-addons'
+  [void][IO.Directory]::CreateDirectory($bundledDir)
+  $bundledPackage = Join-Path $bundledDir ("agriculture-{0}.kplugin" -f [string]$addonManifest.version)
+  & node $pluginBuilder (Join-Path $root 'addons\agriculture') --out $bundledPackage
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $bundledPackage -PathType Leaf)) {
+    throw 'The agriculture add-on package could not be built.'
+  }
+  Write-Host "Bundled add-on: $bundledPackage"
+}
+
 $manifest = [ordered]@{ product='KAYAN ERP'; productVersion=$appVersion; architecture='x64'; nodeVersion=$nodeVersion; postgresqlVersion=($postgresVersion -replace '-1$',''); flutterVersion=((flutter --version --machine | ConvertFrom-Json).frameworkVersion); sourceCommit=$sourceCommit; sourceTreeDirty=($sourceStatus.Count -gt 0); sourceTreeIgnoresNotAudited=$true; windowsInstallerTested=$false; licenseBuildKind=$buildKind; licenseEnforcement=$licenceMode; licensePublicKeySha256=$licenceKeySha256 }
 $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $app 'runtime-manifest.json') -Encoding UTF8
 

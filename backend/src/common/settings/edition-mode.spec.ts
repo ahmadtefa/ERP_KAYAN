@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 
-import { EditionGuard, EditionModeService, apiPathOf, contractingOnlyAllows, warehouseOnlyAllows } from './edition-mode';
+import { EditionGuard, EditionModeService, agricultureOnlyAllows, apiPathOf, contractingOnlyAllows, warehouseOnlyAllows } from './edition-mode';
 
 function contextFor(url: string, companyId: string | null = 'c1') {
   return {
@@ -10,7 +10,7 @@ function contextFor(url: string, companyId: string | null = 'c1') {
   } as never;
 }
 
-function guardWith(mode: 'FULL' | 'WAREHOUSE_ONLY' | 'CONTRACTING_ONLY' | null) {
+function guardWith(mode: 'FULL' | 'WAREHOUSE_ONLY' | 'CONTRACTING_ONLY' | 'AGRICULTURE_ONLY' | null) {
   const findUnique = jest.fn().mockResolvedValue(mode ? { editionMode: mode } : null);
   const service = new EditionModeService({ companySetting: { findUnique } } as never);
   return { guard: new EditionGuard(service), findUnique, service };
@@ -125,5 +125,48 @@ describe('EditionGuard', () => {
     const guard = new EditionGuard(new EditionModeService({ companySetting: { findUnique } } as never));
     await expect(guard.canActivate(contextFor('/api/v1/sales/invoices', 'f'))).resolves.toBe(true);
     await expect(guard.canActivate(contextFor('/api/v1/sales/invoices', 'w'))).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('agriculture edition: which routes stay open', () => {
+  const open = [
+    '/auth/login', '/health', '/setup/status', '/license/status', '/backup/restore',
+    '/inventory/items', '/inventory/stock-documents/vouchers/abc', '/serials',
+    '/parties/customers', '/parties/suppliers', '/purchases/invoices',
+    '/purchases/returns', '/sales/invoices', '/sales/invoices/abc/post', '/sales/returns',
+    '/cash/vouchers', '/cheques', '/accounting/journal-entries',
+    '/accounting/chart-of-accounts', '/accounting/settings', '/reports/trial-balance',
+    '/currencies', '/admin/users', '/company/profile', '/companies/my-edition',
+    '/exports/lists/journal-entries/download', '/import/items',
+    // The farm program carries its own add-on: its screens and its data are
+    // open, the registry that installs and removes add-ons is not.
+    '/plugins/screens', '/plugins/agriculture/cycles', '/plugins/agriculture/lands',
+    '/plugins/agriculture/cycles/expenses', '/plugins/agriculture/reports/cycles',
+  ];
+  const closed = [
+    '/pos/sales', '/pos/devices', '/hr/payroll', '/installments', '/commissions',
+    '/contracting/overview', '/contracts', '/withholding', '/fixed-assets',
+    '/dashboard/summary', '/search', '/quotations', '/orders/sales',
+    '/sales/quotations', '/sales/orders', '/purchases/orders',
+    '/plugins', '/plugins/install', '/plugins/maintenance/lands',
+    '/plugins/agriculturex/lands', '/pluginsx/screens',
+  ];
+  it.each(open)('allows %s', (path) => expect(agricultureOnlyAllows(path)).toBe(true));
+  it.each(closed)('refuses %s', (path) => expect(agricultureOnlyAllows(path)).toBe(false));
+
+  it('is read the way the router reads it', () => {
+    expect(agricultureOnlyAllows(apiPathOf('/api/v1//plugins//agriculture//cycles'))).toBe(true);
+    expect(agricultureOnlyAllows(apiPathOf('/api/v1/inventory/../pos/sales'))).toBe(false);
+    expect(agricultureOnlyAllows(apiPathOf('/api/v1/PLUGINS/agriculture/lands'))).toBe(true);
+    expect(agricultureOnlyAllows(apiPathOf('/api/v1/plugins'))).toBe(false);
+  });
+
+  it('closes the trading screens and opens the farm ones in the guard', async () => {
+    const { guard } = guardWith('AGRICULTURE_ONLY');
+    await expect(guard.canActivate(contextFor('/api/v1/plugins/agriculture/cycles'))).resolves.toBe(true);
+    await expect(guard.canActivate(contextFor('/api/v1/inventory/items'))).resolves.toBe(true);
+    const error = await guard.canActivate(contextFor('/api/v1/pos/sales')).catch((e) => e);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect((error as ForbiddenException).getResponse()).toMatchObject({ code: 'EDITION_MODULE_DISABLED' });
   });
 });

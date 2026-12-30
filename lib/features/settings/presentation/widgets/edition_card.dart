@@ -25,6 +25,7 @@ class _EditionCardState extends ConsumerState<EditionCard> {
   String _code(EditionMode mode) => switch (mode) {
         EditionMode.warehouseOnly => 'WAREHOUSE_ONLY',
         EditionMode.contractingOnly => 'CONTRACTING_ONLY',
+        EditionMode.agricultureOnly => 'AGRICULTURE_ONLY',
         EditionMode.full => 'FULL',
       };
 
@@ -34,6 +35,7 @@ class _EditionCardState extends ConsumerState<EditionCard> {
       EditionMode.full => ar ? 'النسخة الكاملة' : 'Full program',
       EditionMode.warehouseOnly => ar ? 'نسخة المخازن فقط' : 'Warehouse-only edition',
       EditionMode.contractingOnly => ar ? 'نسخة المقاولات' : 'Contracting edition',
+      EditionMode.agricultureOnly => ar ? 'نسخة الزراعة' : 'Farming edition',
     };
   }
 
@@ -49,6 +51,9 @@ class _EditionCardState extends ConsumerState<EditionCard> {
       EditionMode.contractingOnly => ar
           ? 'العقود والمستخلصات والمخزن والموردين والعملاء والمحاسبة الأساسية والخزينة والبنوك والمشتريات والتقارير، وتخفي فواتير البيع وعروض الأسعار والرواتب والأقساط ونقاط البيع.'
           : 'Contracts and claims, the store, suppliers and customers, the accounting core, cash and banks, purchases and reports. Sales invoices, quotations, payroll, installments and the POS are hidden.',
+      EditionMode.agricultureOnly => ar
+          ? 'الأراضي والدورات الزراعية ومصروفاتها والحصاد والمستلزمات، والمخزن والموردين والعملاء وفواتير البيع والخزينة والمحاسبة والتقارير. وتخفي نقاط البيع والرواتب والأقساط والعمولات والمقاولات والأصول الثابتة.'
+          : 'Land, crop cycles and their expenses, harvest and supplies, the store, suppliers and customers, sales invoices, cash, the accounting core and reports. The POS, payroll, installments, commissions, contracting and fixed assets are hidden.',
     };
   }
 
@@ -82,7 +87,7 @@ class _EditionCardState extends ConsumerState<EditionCard> {
         '/accounting/settings',
         body: {'editionMode': _code(mode)},
       );
-      ref.invalidate(editionModeProvider);
+      ref.invalidate(editionInfoProvider);
     } catch (error) {
       if (mounted) showAppError(context, error);
     } finally {
@@ -93,6 +98,9 @@ class _EditionCardState extends ConsumerState<EditionCard> {
   @override
   Widget build(BuildContext context) {
     final ar = _ar;
+    // A build that is one edition carries only that edition's screens, so the
+    // switch would offer doors that do not open. The card is not drawn at all.
+    if (ref.watch(editionLockedProvider)) return const SizedBox.shrink();
     final canEdit = ref.watch(currentUserProvider)?.isSuperAdmin == true;
     final mode = ref.watch(editionModeProvider).value ?? EditionMode.full;
     return Card(

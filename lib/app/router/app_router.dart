@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/agriculture/presentation/screens/agriculture_home_screen.dart';
+import '../../features/agriculture/presentation/screens/cycle_workspace_screen.dart';
 import '../../features/cheques/presentation/cheques_screen.dart';
 import '../../features/withholding/presentation/withholding_screen.dart';
 import '../../features/commissions/presentation/commissions_screen.dart';
@@ -120,6 +122,11 @@ class AppRoutes {
   static const administration = '/administration';
   static const companySettings = '/settings/company';
   static const settings = '/settings';
+  /// The farm program's home: the cycles running now and the harvest due.
+  static const agriculture = '/agriculture';
+  /// One crop cycle, opened from a card on the farm home.
+  static String agricultureCycle(String number) =>
+      '/agriculture/cycle/${Uri.encodeComponent(number)}';
   static const licence = '/settings/licence';
   static const addons = '/settings/addons';
   static const approvalPolicies = '/settings/approvals';
@@ -171,6 +178,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
       if (edition == EditionMode.contractingOnly) {
         if (onLogin || !isContractingOnlyPath(location)) return contractingOnlyHome;
+      }
+      if (edition == EditionMode.agricultureOnly) {
+        if (onLogin || !isAgricultureOnlyPath(location)) return agricultureOnlyHome;
       }
       if (onLogin) return AppRoutes.dashboard;
       // A quotation editor opened from a saved or shared address needs the same
@@ -256,6 +266,26 @@ final routerProvider = Provider<GoRouter>((ref) {
           currentPath: AppRoutes.cash,
           child: CashStatementScreen(
             cashAccountId: state.pathParameters['id'] ?? '',
+          ),
+        ),
+      ),
+      // The farm program's home and one crop cycle. Both are the program's own
+      // screens - the add-on keeps the data and the rules, the program draws
+      // the day - so a farm opens on its cycles rather than on a trading
+      // dashboard it has no numbers for.
+      GoRoute(
+        path: AppRoutes.agriculture,
+        builder: (context, state) => ErpShell(
+          currentPath: AppRoutes.agriculture,
+          child: const AgricultureHomeScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/agriculture/cycle/:number',
+        builder: (context, state) => ErpShell(
+          currentPath: AppRoutes.agriculture,
+          child: CycleWorkspaceScreen(
+            number: state.pathParameters['number'] ?? '',
           ),
         ),
       ),

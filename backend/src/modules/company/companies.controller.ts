@@ -14,6 +14,7 @@ import { Optional,
   UseInterceptors,
   UseGuards,
 } from '@nestjs/common';
+import { BUILD_EDITION } from '../../common/settings/edition-build';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 
@@ -74,7 +75,13 @@ export class CompaniesController {
   /// needs it to decide which menus to show, and it carries no business data.
   @Get('my-edition')
   async myEdition(@CurrentUser() user: AuthUser) {
-    return { editionMode: (await this.edition?.modeOf(user.companyId)) ?? "FULL" };
+    return {
+      editionMode: (await this.edition?.modeOf(user.companyId)) ?? "FULL",
+      // An edition program (the agriculture build) is that edition for good, so
+      // the settings screen hides the switch instead of offering a choice the
+      // server would refuse.
+      editionLocked: BUILD_EDITION !== null,
+    };
   }
 
   @Get('my-branding')

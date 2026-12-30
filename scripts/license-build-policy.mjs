@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PRODUCTION_FINGERPRINT = '9153-E15E-475B-A2E2-251A-7E40-D8EB-5855';
-export const BUILD_MODES = Object.freeze(['product', 'test-signed', 'evaluation']);
+export const BUILD_MODES = Object.freeze(['product', 'test-signed', 'evaluation', 'agriculture']);
 
 export function fingerprint(publicKey) {
   const digest = createHash('sha256')
@@ -38,7 +38,7 @@ export function validatePem(pem, mode, expectedFingerprint = PRODUCTION_FINGERPR
   }
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('The licence public key must be Ed25519.');
   const actual = fingerprint(key);
-  if (mode === 'product' && actual !== expectedFingerprint) {
+  if ((mode === 'product' || mode === 'agriculture') && actual !== expectedFingerprint) {
     throw new Error('The licence public key does not match the approved production fingerprint.');
   }
   if (mode === 'test-signed' && actual === expectedFingerprint) {
@@ -61,7 +61,7 @@ export function validateFile(mode, path) {
 }
 
 function main(args) {
-  if (args.length !== 2 && args.length !== 4) throw new Error('Usage: --mode <product|test-signed|evaluation> [--public-key <path>]');
+  if (args.length !== 2 && args.length !== 4) throw new Error('Usage: --mode <product|test-signed|evaluation|agriculture> [--public-key <path>]');
   if (args[0] !== '--mode' || (args.length === 4 && args[2] !== '--public-key')) {
     throw new Error('Invalid licence build policy arguments.');
   }

@@ -14,6 +14,7 @@ import '../../../../shared/widgets/brand_emblem.dart';
 import '../../../../shared/widgets/company_brand_mark.dart';
 import '../../../../shared/widgets/company_setup_form.dart';
 import '../../../../shared/widgets/surface_card.dart';
+import '../../../settings/presentation/providers/edition_provider.dart';
 import '../providers/auth_providers.dart';
 
 /// Sign-in screen.
@@ -752,7 +753,10 @@ class _AuthBrandPanel extends StatelessWidget {
                 const _AuthBrandMark(onDark: true),
                 const Spacer(),
                 _BrandNameText(
-                  fallback: l10n.appTitle,
+                  fallback: programName(
+                    null,
+                    arabic: Localizations.localeOf(context).languageCode == 'ar',
+                  ),
                   style: theme.textTheme.headlineSmall?.copyWith(
                     color: AppColors.onNavy,
                     fontWeight: FontWeight.w700,
@@ -824,7 +828,6 @@ class _AuthBrandMark extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final l10n = context.l10n;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -854,7 +857,10 @@ class _AuthBrandMark extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             _BrandNameText(
-              fallback: l10n.appTitle,
+              fallback: programName(
+                    null,
+                    arabic: Localizations.localeOf(context).languageCode == 'ar',
+                  ),
               style: theme.textTheme.titleLarge?.copyWith(
                 color: onDark
                     ? AppColors.onNavy
