@@ -2,7 +2,7 @@
   "id": "dairy",
   "nameAr": "مزرعة الحلاب",
   "nameEn": "Dairy Farm",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -2383,5 +2383,11 @@
         "sales.invoices.post"
       ]
     }
+  ],
+  "storekeeperPermissions": [
+    "plugin.dairy.feed.read",
+    "plugin.dairy.feed.manage",
+    "plugin.dairy.plant.read",
+    "plugin.dairy.stock.issue"
   ]
 }

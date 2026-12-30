@@ -23,7 +23,7 @@ import {
   missingAccount,
   resolveAccountByRole,
 } from './plugin-settings-seed';
-import { PluginManifest, PluginManifestError } from './plugin-manifest';
+import { PluginManifest, PluginManifestError, storekeeperCodesFor } from './plugin-manifest';
 import { PluginPackageError, readPluginPackage } from './plugin-package';
 import { PluginSignatureError, verifyPluginSignature } from './plugin-signature';
 import { loadPublicKey } from '../modules/licensing/license-key';
@@ -104,6 +104,61 @@ export class PluginService implements OnModuleInit {
     } catch (error) {
       this.logger.error(`the add-on inbox could not be read: ${(error as Error).message}`);
     }
+    // Every start repairs the storekeeper role of every company that has an
+    // add-on switched on. An installation that received its add-ons before the
+    // role existed, or before the add-on named its warehouse screens, keeps a
+    // storekeeper who cannot open them - and nobody should have to reinstall an
+    // add-on, or recreate a user, to be given what the add-on brought.
+    try {
+      const granted = await this.healStorePermissions();
+      if (granted.length) {
+        this.logger.log(`storekeeper role repaired: ${granted.length} permissions granted`);
+      }
+    } catch (error) {
+      this.logger.error(`the storekeeper role could not be repaired: ${(error as Error).message}`);
+    }
+  }
+
+  /**
+   * Grants every installed add-on's warehouse permissions to the storekeeper
+   * role of every company that has it switched on, and says what it changed.
+   *
+   * It writes only what is missing, so running it on every start is cheap and
+   * never disturbs a role an administrator edited by hand.
+   */
+  async healStorePermissions(): Promise<string[]> {
+    const installed = await this.store.list().catch(() => []);
+    const granted: string[] = [];
+    for (const record of installed) {
+      const manifest = record?.manifest;
+      if (!manifest?.id) continue;
+      // An installation that received its add-ons from an older program keeps
+      // no permission rows at all: the catalogue is written by the install path,
+      // and the path that shipped those packages did not write it. Writing them
+      // here is what makes the grant below possible without reinstalling.
+      try {
+        await this.seedPermissions(manifest);
+      } catch (error) {
+        this.logger.warn(
+          `the permissions of ${manifest.id} could not be written: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+      for (const company of record.companies ?? []) {
+        if (!company.enabled) continue;
+        try {
+          granted.push(...(await this.grantStorePermissions(manifest, company.companyId)));
+        } catch (error) {
+          this.logger.warn(
+            `storekeeper permissions for ${manifest.id} in company ${company.companyId} could not be granted: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+    }
+    return granted;
   }
 
   /**
@@ -376,6 +431,10 @@ export class PluginService implements OnModuleInit {
       for (const company of recorded?.companies ?? []) {
         if (!company.enabled) continue;
         rolesCreated += (await this.seedRoles(manifest, company.companyId)).length;
+        // A newer version can name warehouse screens the older one did not, so
+        // the storekeeper role is brought up to date by the same upgrade that
+        // brought the package in.
+        await this.grantStorePermissions(manifest, company.companyId);
       }
     } catch (error) {
       // A role that could not be created is not a broken install: the package
@@ -811,9 +870,7 @@ export class PluginService implements OnModuleInit {
    * renamed or removed its store role is not given a new one behind its back.
    */
   private async grantStorePermissions(manifest: PluginManifest, companyId: string): Promise<string[]> {
-    const codes = (manifest.permissions ?? [])
-      .map((permission) => permission.code)
-      .filter((code) => /\.(stock|supplies)\./.test(code));
+    const codes = storekeeperCodesFor(manifest);
     if (codes.length === 0) return [];
     const roles = await this.prisma.role.findMany({
       where: { companyId, code: { in: ['STOREKEEPER', 'WAREHOUSE_MANAGER'] }, deletedAt: null },

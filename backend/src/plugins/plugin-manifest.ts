@@ -184,8 +184,37 @@ export interface PluginManifest {
   coreCapabilities?: string[];
   migrations: string[];
   screens: PluginScreen[];
+  /**
+   * The add-on's own warehouse screens, named one by one: the permissions a
+   * storekeeper needs to do his job inside this add-on.
+   *
+   * The frame used to guess these from the permission code (`.stock.`,
+   * `.supplies.`), and a guess misses the ones that do not say so in their name
+   * - the dairy's feed issue is `plugin.dairy.feed.manage`, and a storekeeper
+   * who cannot issue feed cannot feed the herd. The add-on says which of its
+   * permissions are warehouse work; the frame grants exactly those to the
+   * storekeeper role, and refuses a package that names a permission it does not
+   * declare.
+   */
+  storekeeperPermissions?: string[];
   /** The job roles the add-on brings, created for a company when it is switched on. */
   roles?: PluginRole[];
+}
+
+/**
+ * The permissions a storekeeper needs inside this add-on.
+ *
+ * The add-on's own list when it has one, and for a package that does not name
+ * them, the codes that say stock in their own name. The guess is the fallback,
+ * never the rule: the dairy's feed issue is `plugin.dairy.feed.manage`, and a
+ * storekeeper who cannot issue feed cannot feed the herd.
+ */
+export function storekeeperCodesFor(manifest: PluginManifest): string[] {
+  const declared = manifest.storekeeperPermissions ?? [];
+  if (declared.length) return [...declared];
+  return (manifest.permissions ?? [])
+    .map((permission) => permission.code)
+    .filter((code) => /\.(stock|supplies)\./.test(code));
 }
 
 export class PluginManifestError extends Error {
@@ -486,6 +515,29 @@ export function parseManifest(raw: unknown): PluginManifest {
 
   const roles = readRoles(source.roles, id, permissions, coreCapabilities);
 
+  // The warehouse screens the add-on names as a storekeeper's work. A code it
+  // did not declare is a package mistake: granting a permission the catalogue
+  // never received would fail silently, and the person would find an empty
+  // screen with no explanation.
+  const storekeeperRaw = source.storekeeperPermissions ?? [];
+  if (!Array.isArray(storekeeperRaw)) {
+    throw new PluginManifestError(
+      'PLUGIN_MANIFEST_INCOMPLETE',
+      'قائمة صلاحيات أمين المخزن (storekeeperPermissions) لازم تكون قائمة. صحّح الملف وأعد التركيب.',
+    );
+  }
+  const declared = new Set(permissions.map((permission) => permission.code));
+  const storekeeperPermissions = storekeeperRaw.map((entry, index) => {
+    const code = text(entry, `storekeeperPermissions[${index}]`, 'صلاحية أمين المخزن');
+    if (!declared.has(code)) {
+      throw new PluginManifestError(
+        'PLUGIN_MANIFEST_BAD_PERMISSION',
+        `صلاحية أمين المخزن «${code}» مش من صلاحيات الإضافة المعلنة. صحّح الملف وأعد التركيب.`,
+      );
+    }
+    return code;
+  });
+
   return {
     id,
     nameAr,
@@ -500,6 +552,7 @@ export function parseManifest(raw: unknown): PluginManifest {
     migrations,
     screens,
     roles,
+    storekeeperPermissions,
   };
 }
 

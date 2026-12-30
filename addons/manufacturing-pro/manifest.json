@@ -2,7 +2,7 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -1337,5 +1337,10 @@
         }
       ]
     }
+  ],
+  "storekeeperPermissions": [
+    "plugin.manufacturing-pro.orders.read",
+    "plugin.manufacturing-pro.stock.issue",
+    "plugin.manufacturing-pro.stock.receipt"
   ]
 }

@@ -353,8 +353,8 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
     code: 'STOREKEEPER',
     nameEn: 'Storekeeper',
     nameAr: 'أمين مخزن',
-    descriptionEn: 'Receives, issues and transfers stock in the warehouses he is given; cannot approve or adjust.',
-    descriptionAr: 'يستلم ويصرف ويحوّل المخزون في المخازن المصرح له بها، ولا يعتمد أو يسوّي.',
+    descriptionEn: 'Receives, issues, transfers, counts and settles stock in the warehouses he is given; cannot approve.',
+    descriptionAr: 'يستلم ويصرف ويحوّل ويجرد ويسوّي المخزون في المخازن المصرح له بها، ولا يعتمد.',
     category: 'INVENTORY',
     permissions: [
       'inventory.items.read',
@@ -373,6 +373,16 @@ export const ROLE_CATALOGUE: readonly RoleDefinition[] = [
       'inventory.batches.transfer',
       'inventory.stocktake.read',
       'inventory.stocktake.count',
+      // Opening a count and posting it are the same day's work as counting it:
+      // a storekeeper who counts a shelf but cannot record the result leaves
+      // the figure on paper. Approving one stays with the manager.
+      'inventory.stocktake.create',
+      'inventory.stocktake.post',
+      // The owner's own words: a storekeeper settles stock. Writing off a
+      // batch is the same act on a batch, and an approval still needs someone
+      // else - stock.approve and stock.review are not granted here.
+      'inventory.stock.adjust',
+      'inventory.batches.writeoff',
       'inventory.writeoff.read',
       'inventory.writeoff.create',
       'inventory.warehouses.read',

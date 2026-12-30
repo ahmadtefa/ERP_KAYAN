@@ -2,7 +2,7 @@
   "id": "manufacturing",
   "nameAr": "التصنيع",
   "nameEn": "Manufacturing",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -265,5 +265,10 @@
       ],
       "loadStored": true
     }
+  ],
+  "storekeeperPermissions": [
+    "plugin.manufacturing.recipes.read",
+    "plugin.manufacturing.productions.read",
+    "plugin.manufacturing.stock.consume"
   ]
 }

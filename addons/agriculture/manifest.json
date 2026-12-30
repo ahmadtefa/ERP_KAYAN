@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.12",
+  "version": "1.7.13",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -1230,5 +1230,11 @@
       ],
       "loadStored": true
     }
+  ],
+  "storekeeperPermissions": [
+    "plugin.agriculture.lands.read",
+    "plugin.agriculture.cycles.read",
+    "plugin.agriculture.supplies.issue",
+    "plugin.agriculture.supplies.return"
   ]
 }
