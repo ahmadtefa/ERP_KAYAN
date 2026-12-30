@@ -124,8 +124,9 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (ref.watch(currentUserProvider)?.isSuperAdmin != true)
+    if (ref.watch(currentUserProvider)?.isSuperAdmin != true) {
       return const SizedBox.shrink();
+    }
     Widget field(
       TextEditingController c,
       String label, {
