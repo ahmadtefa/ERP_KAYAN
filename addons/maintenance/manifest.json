@@ -2,7 +2,7 @@
   "id": "maintenance",
   "nameAr": "الصيانة",
   "nameEn": "Maintenance",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -55,6 +55,11 @@
       "code": "plugin.maintenance.stock.return",
       "nameAr": "رجوع قطع الغيار إلى المخزن",
       "nameEn": "Return spare parts to the store"
+    },
+    {
+      "code": "plugin.maintenance.settings.manage",
+      "nameAr": "إعدادات الصيانة",
+      "nameEn": "Maintenance settings"
     }
   ],
   "requires": [],
@@ -67,7 +72,8 @@
   "migrations": [
     "0001_init.sql",
     "0002_invoice_status.sql",
-    "0003_company_scope.sql"
+    "0003_company_scope.sql",
+    "0004_settings.sql"
   ],
   "roles": [
     {
@@ -1024,6 +1030,24 @@
           "type": "number"
         }
       ]
+    },
+    {
+      "id": "settings",
+      "titleAr": "إعدادات الصيانة",
+      "type": "form",
+      "endpoint": "settings",
+      "permission": "plugin.maintenance.settings.manage",
+      "fields": [
+        {
+          "key": "defaultWarehouse",
+          "labelAr": "المخزن الافتراضي لصرف المواد الخام",
+          "type": "selectRoute",
+          "route": "choices/raw-warehouses",
+          "hintAr": "فاضي = مخزن الفرع الافتراضي — وبيتعرض في قايمة مخازن المواد الخام بس",
+          "section": "المخازن"
+        }
+      ],
+      "loadStored": true
     }
   ]
 }

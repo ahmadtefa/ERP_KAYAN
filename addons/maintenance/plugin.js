@@ -272,6 +272,38 @@ const ORDER_MOVES_SQL = `
    WHERE order_id = $1::uuid
    ORDER BY moved_at DESC`;
 
+const SETTINGS_SQL = `
+  SELECT COALESCE(default_warehouse, '') AS "defaultWarehouse"
+    FROM settings
+   WHERE company_id = $1::uuid`;
+
+/**
+ * The stores a parts issue may offer, by what the program says each store is
+ * for: the raw-materials ones, so whoever issues a part is never offered the
+ * store the finished goods are waiting in. A company that has marked no store
+ * gets its whole list back, so the filter never stops the work.
+ */
+async function warehouseChoices(db, companyId) {
+  const rows = await db.rows(
+    `SELECT code AS id,
+            COALESCE(NULLIF("nameAr", ''), code) || ' (' || code || ')' AS "nameAr"
+       FROM public.warehouses
+      WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+      ORDER BY code`,
+    [companyId],
+  );
+  const marked = await db.rows(
+    `SELECT code
+       FROM public.warehouses
+      WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+        AND purpose::text = 'RAW'`,
+    [companyId],
+  );
+  if (marked.length === 0) return rows;
+  const wanted = new Set(marked.map((row) => row.code));
+  return rows.filter((row) => wanted.has(row.id));
+}
+
 function text(value) {
   return value === null || value === undefined ? '' : String(value).trim();
 }
@@ -658,7 +690,7 @@ module.exports = {
           method: 'POST',
           path: 'orders/issue-parts',
           permission: 'plugin.maintenance.stock.move',
-          handler: async ({ db, body, core, user, fail }) => {
+          handler: async ({ db, body, core, user, fail, companyId }) => {
             const source = body || {};
             const order = await orderByNumber(db, source.number, fail);
             if (order.status === 'CANCELLED') {
@@ -683,9 +715,27 @@ module.exports = {
             }
 
             const lines = parts.map((part) => ({ itemId: part.itemId, quantity: `-${money(part.remaining)}` }));
+            // The order's own store when it named one, otherwise the parts
+            // store the workshop named once in its settings - never "whatever
+            // the branch default happens to be".
+            let issueWarehouseId = text(order.warehouse_id) || null;
+            if (!issueWarehouseId) {
+              const settings = (await db.rows(SETTINGS_SQL, [companyId]))[0] ?? {};
+              const partsStore = text(settings.defaultWarehouse);
+              if (partsStore) {
+                const store = await core.findWarehouse(partsStore).catch(() => null);
+                if (!store) {
+                  fail(
+                    `مخزن صرف قطع الغيار «${partsStore}» مش موجود في البرنامج. ` +
+                      'الإصلاح: افتح «إعدادات الصيانة» واختار مخزن موجود.',
+                  );
+                }
+                issueWarehouseId = store.id;
+              }
+            }
             const moved = await core.adjustStock({
               documentDate: today(),
-              warehouseId: text(order.warehouse_id) || undefined,
+              ...(issueWarehouseId ? { warehouseId: issueWarehouseId } : {}),
               reason: `صرف قطع غيار لأمر صيانة ${order.number}`,
               lines,
               // The key names exactly this batch. A retry after a failure finds
@@ -1144,6 +1194,54 @@ module.exports = {
           path: 'reports/open-orders',
           permission: 'plugin.maintenance.reports.operations',
           handler: async ({ db }) => ({ items: await db.rows(OPEN_ORDER_SQL) }),
+        },
+        {
+          method: 'GET',
+          path: 'settings',
+          permission: 'plugin.maintenance.orders.read',
+          handler: async ({ db, companyId }) => {
+            const rows = await db.rows(SETTINGS_SQL, [companyId]);
+            return { items: [rows[0] ?? { defaultWarehouse: '' }] };
+          },
+        },
+        {
+          method: 'POST',
+          path: 'settings',
+          permission: 'plugin.maintenance.settings.manage',
+          handler: async ({ db, body, core, fail, user, companyId }) => {
+            const existing = (await db.rows(SETTINGS_SQL, [companyId]))[0] ?? {};
+            // An empty box keeps the store it already had: saving this screen
+            // must not wipe the store a parts issue depends on.
+            let defaultWarehouse = existing.defaultWarehouse || null;
+            const given = text(body && body.defaultWarehouse);
+            if (given) {
+              const store = await core.findWarehouse(given).catch(() => null);
+              if (!store) {
+                fail(
+                  `مفيش مخزن بالاسم أو الكود «${given}» في فرعك. ` +
+                    'الإصلاح: اختار المخزن من القائمة اللي بتعرض مخازن فرعك.',
+                );
+              }
+              defaultWarehouse = store.code;
+            }
+            await db.run(
+              `INSERT INTO settings (company_id, default_warehouse, updated_at, updated_by)
+                    VALUES ($1::uuid, $2, now(), $3::uuid)
+               ON CONFLICT (company_id)
+                    DO UPDATE SET default_warehouse = EXCLUDED.default_warehouse,
+                                  updated_at = now(),
+                                  updated_by = EXCLUDED.updated_by`,
+              [companyId, defaultWarehouse, user?.userId ?? null],
+            );
+            const rows = await db.rows(SETTINGS_SQL, [companyId]);
+            return { item: rows[0] };
+          },
+        },
+        {
+          method: 'GET',
+          path: 'choices/raw-warehouses',
+          permission: 'plugin.maintenance.orders.read',
+          handler: async ({ db, companyId }) => ({ items: await warehouseChoices(db, companyId) }),
         },
       ],
     };

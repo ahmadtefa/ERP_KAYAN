@@ -1008,6 +1008,7 @@ export class WarehouseService {
     address?: string | null;
     isDefault: boolean;
     isActive: boolean;
+    purpose?: 'RAW' | 'FINISHED' | 'GENERAL' | null;
     branchId: string;
     branch?: { code: string; nameEn: string; nameAr: string } | null;
   }) {
@@ -1019,6 +1020,10 @@ export class WarehouseService {
       address: row.address ?? null,
       isDefault: row.isDefault,
       isActive: row.isActive,
+      // What the store is for. A list that hides it leaves the person who set
+      // it with no way to see that every store is still "general", which is the
+      // one state where the add-ons cannot tell a raw store from a finished one.
+      purpose: row.purpose ?? 'GENERAL',
       branchId: row.branchId,
       branchCode: row.branch?.code ?? null,
       branchNameEn: row.branch?.nameEn ?? null,

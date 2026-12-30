@@ -151,13 +151,27 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
         emptyMessage: _arabic
             ? 'لا توجد مخازن لعرضها. اضغط «مخزن جديد» لإضافة مخزن، أو امسح البحث.'
             : 'No warehouses to show. Choose "New warehouse" to add one, or clear the search.',
-        data: (rows) => RecordsTable(
+        data: (rows) => Column(
+          children: [
+            if (_allGeneral(rows)) _purposeNotice(),
+            Expanded(
+              child: RecordsTable(
           rows: _filter(rows),
           columns: [
             ColumnSpec(l10n.warehouse, value: (r) => _name(r), emphasise: true),
             ColumnSpec(
               _arabic ? 'الكود' : 'Code',
               value: (r) => text(r, 'code'),
+            ),
+            // What the store is for. Without it on the row, the person who set
+            // it cannot see that every store is still "general" - the one state
+            // where no list can tell a raw store from a finished-goods one.
+            ColumnSpec(
+              _arabic ? 'الغرض' : 'Purpose',
+              value: (r) => _purposeLabel(r),
+              tone: (r) => text(r, 'purpose') == 'GENERAL' || text(r, 'purpose').isEmpty
+                  ? AppTone.neutral
+                  : AppTone.success,
             ),
             ColumnSpec(
               _arabic ? 'الفرع' : 'Branch',
@@ -210,7 +224,70 @@ class _WarehousesScreenState extends ConsumerState<WarehousesScreen> {
               ),
             ],
           ],
+              ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+
+  /// What the store is for, in the words the person chose it by.
+  String _purposeLabel(Json row) {
+    switch (text(row, 'purpose')) {
+      case 'RAW':
+        return _arabic ? 'مواد خام' : 'Raw materials';
+      case 'FINISHED':
+        return _arabic ? 'منتج تام' : 'Finished goods';
+      default:
+        return _arabic ? 'عام' : 'General';
+    }
+  }
+
+  /// Every store still "general": nothing tells the add-ons which store holds
+  /// raw materials and which holds finished goods, so every list offers every
+  /// store - the storekeeper is offered the store the goods are waiting in.
+  bool _allGeneral(List<Json> rows) {
+    final active = rows
+        .where((row) => flag(row, 'isActive', fallback: true))
+        .toList(growable: false);
+    if (active.isEmpty) return false;
+    return active.every((row) {
+      final purpose = text(row, 'purpose');
+      return purpose.isEmpty || purpose == 'GENERAL';
+    });
+  }
+
+  /// The notice that says so, on the screen where it is fixed.
+  Widget _purposeNotice() {
+    const accent = AppColors.warning;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.warningSoft,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 18, color: accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _arabic
+                  ? 'كل المخازن معمولة «عام»، فمفيش تفرقة بين مخزن مواد خام ومخزن منتج تام: '
+                        'شاشات الصرف هتعرض كل المخازن، وشاشات الإنتاج كذلك. '
+                        'حدّد غرض كل مخزن من تعديل المخزن عشان القوايم تتفلتر.'
+                  : 'Every warehouse is still "general", so raw materials and finished goods '
+                        'cannot be told apart: issue and production screens offer every store. '
+                        'Set each store\'s purpose by editing it, and the lists follow.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
       ),
     );
   }
