@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.6",
+  "version": "1.7.7",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -331,14 +331,6 @@
             {
               "value": "WATER",
               "labelAr": "مياه"
-            },
-            {
-              "value": "SEEDS",
-              "labelAr": "تقاوي"
-            },
-            {
-              "value": "FERTILIZER",
-              "labelAr": "أسمدة ومبيدات"
             },
             {
               "value": "OTHER",

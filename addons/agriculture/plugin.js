@@ -239,7 +239,13 @@ const KIND_ACCOUNT = {
 
 const ACCOUNT_CODE = /^\d{2,8}$/;
 
-const KINDS = new Set(['LABOR', 'EQUIPMENT', 'WATER', 'SEEDS', 'FERTILIZER', 'OTHER']);
+// Seeds and fertilizer are stock, not an amount somebody types: they enter the
+// warehouse on a purchase and leave it on «صرف مستلزمات للدورة» at the store's
+// own cost. Offering them here as well let the same bag be counted twice - once
+// as a typed expense and once as an issue - so they are not offered here at all.
+// The two names stay readable: a file written before this change still carries
+// them, and the reports still add them up.
+const KINDS = new Set(['LABOR', 'EQUIPMENT', 'WATER', 'OTHER']);
 
 /**
  * The area units a farm may use, in square metres.
@@ -710,7 +716,7 @@ module.exports = {
             const amount = positive(body && body.amount);
             const expenseDate = dateOrToday(body && body.expenseDate);
             if (!cycleNumber) fail('رقم الدورة مطلوب.');
-            if (!KINDS.has(kind)) fail('اختر نوع المصروف (عمالة، معدات، مياه، تقاوي، أسمدة، أو أخرى).');
+            if (!KINDS.has(kind)) fail('اختر نوع المصروف (عمالة، معدات، مياه، أو أخرى). التقاوي والأسمدة بتتصرف من «صرف مستلزمات للدورة» من المخزن، مش كمصروف بمبلغ.');
             if (amount === null) fail('مبلغ المصروف لازم يكون رقم أكبر من صفر.');
             if (expenseDate === null) fail('تاريخ المصروف لازم يكون بالشكل سنة-شهر-يوم.');
 
