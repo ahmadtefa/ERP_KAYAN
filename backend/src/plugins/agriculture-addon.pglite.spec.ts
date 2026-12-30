@@ -1228,6 +1228,13 @@ describe('the agriculture add-on on a real database', () => {
       movedOn: '2027-08-07',
     })) as { item: Record<string, string> };
     expect(back.item).toMatchObject({ quantity: '10.0000', cost: '250.0000' });
+    // The return carries the cost the item left with, so a shelf that is empty
+    // by then does not have to price it: that is the case a farm could not get
+    // past - it had issued the whole bag, so the store had nothing left to
+    // value, and the return was refused for want of a price it already knew.
+    expect(stockCalls[stockCalls.length - 1]!.lines).toEqual([
+      { itemId: FERTILIZER, quantity: '10.0000', unitCost: '25.0000' },
+    ]);
     await expect(
       call('cycles/supplies/returns', { cycleNumber: number, itemId: FERTILIZER, quantity: '41' }),
     ).rejects.toThrow(/أكبر من المصروف/);

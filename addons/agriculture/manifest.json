@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.8",
+  "version": "1.7.9",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -681,7 +681,7 @@
         },
         {
           "key": "unitCost",
-          "labelAr": "تكلفة الوحدة (اتركها فاضية لو الصنف له تكلفة في المخزن)",
+          "labelAr": "تكلفة الوحدة (اتركها فاضية — بتتاخد من تكلفة الصرف)",
           "type": "money"
         },
         {

@@ -239,13 +239,14 @@ const KIND_ACCOUNT = {
 
 const ACCOUNT_CODE = /^\d{2,8}$/;
 
-// Seeds and fertilizer are stock, not an amount somebody types: they enter the
-// warehouse on a purchase and leave it on «صرف مستلزمات للدورة» at the store's
-// own cost. Offering them here as well let the same bag be counted twice - once
-// as a typed expense and once as an issue - so they are not offered here at all.
-// The two names stay readable: a file written before this change still carries
-// them, and the reports still add them up.
-const KINDS = new Set(['LABOR', 'EQUIPMENT', 'WATER', 'OTHER']);
+// Seeds and fertilizer are stock: they enter the warehouse on a purchase and
+// leave it on «صرف مستلزمات للدورة» at the store's own cost, so the expense
+// form no longer offers them - the same bag could otherwise be counted twice,
+// once as a typed amount and once as an issue. The two names stay accepted
+// here because a file written before that change carries them, and the reports
+// still add them up; refusing them at the door would make an old record
+// unreadable rather than making a new one right.
+const KINDS = new Set(['LABOR', 'EQUIPMENT', 'WATER', 'SEEDS', 'FERTILIZER', 'OTHER']);
 
 /**
  * The area units a farm may use, in square metres.
@@ -1781,11 +1782,22 @@ module.exports = {
                   'الإصلاح: اكتب كمية أقل من أو تساوي المتبقي.',
               );
             }
-            // A return puts stock back. When the store cannot price what comes
-            // back - an item that was never received, so it has no cost of its
-            // own - the person may name the unit cost here; without it the
-            // store's valuation refuses, and its refusal is the right one.
+            // What comes back is valued at what it left with. `cost_per_unit`
+            // on the supply row is the weighted average of every issue of this
+            // item to this cycle - each issue folded its own store cost into it
+            // - so a return is priced from the farm's own record and never from
+            // a guess. The store cannot price it by itself: once the shelf is
+            // empty there is no balance left to value, which is exactly the case
+            // a return is made in. A typed cost is only an override.
             const typedCost = positive(body && body.unitCost);
+            const issueCost = Number(text(line.costPerUnit) || '0');
+            const returnCost = typedCost !== null ? typedCost : issueCost > 0 ? issueCost : null;
+            if (returnCost === null) {
+              fail(
+                `الصنف «${line.item_name}» اتصرف للدورة من غير تكلفة مسجّلة، فمفيش سعر يرجع بيه. ` +
+                  'الإصلاح: اكتب تكلفة الوحدة في الخانة، أو صحّح حركة الصرف الأصلية.',
+              );
+            }
             const moved = await core.adjustStock({
               documentDate: movedOn,
               reason: `رجوع مستلزمات من الدورة ${cycleNumber} - ${line.item_name}`,
@@ -1795,7 +1807,7 @@ module.exports = {
               lines: [{
                 itemId,
                 quantity: fixed(quantity, 4),
-                ...(typedCost === null ? {} : { unitCost: fixed(typedCost, 4) }),
+                unitCost: fixed(returnCost, 4),
               }],
             });
             const priced = Array.isArray(moved.lines) && moved.lines.length > 0 ? moved.lines[0] : null;
