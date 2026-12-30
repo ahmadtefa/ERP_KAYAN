@@ -216,6 +216,19 @@ begin
     RefuseUpgrade('Existing licence state has no protected public key. Upgrade stopped; repair and a tested transition are required.');
     exit;
   end;
+#if KayanBuildKind == "agriculture"
+  { The farm program is the same application id as the core, so this Setup is an
+    upgrade of whatever is already installed: it would turn a full program into
+    the farm edition, and its other activities would leave the menu (their data
+    stays). The customer has to say yes to that on a machine that already runs
+    المروه, instead of finding out after the install. }
+  if FileExists(ExpandConstant('{commonappdata}\KAYAN-ERP\PostgreSQL\data\PG_VERSION')) then begin
+    if SuppressibleMsgBox('This computer already runs المروه. This is the farm program: installing it here turns the installed program into the farm edition, and its other activities leave the menu (their data is kept, nothing is deleted). To keep the full program as it is, cancel and install the farm edition on another computer.', mbConfirmation, MB_OKCANCEL, IDOK) <> IDOK then begin
+      Result := False;
+      exit;
+    end;
+  end;
+#endif
   Result := True;
 #endif
 end;
