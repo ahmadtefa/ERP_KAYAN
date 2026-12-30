@@ -1123,7 +1123,14 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     final work = <_NavItem>[];
     final settings = <_NavItem>[];
     for (final screen in screens) {
-      if (screen.type != PluginScreenType.list) continue;
+      // A form is an action, not a destination - except the add-on's own
+      // settings. The settings of every add-on that ships one are declared as
+      // a form, so skipping every form left the screen with no way in at all:
+      // an add-on whose accounts could only be chosen on a screen nobody could
+      // open. The settings keep their place at the end of the add-on's list.
+      if (screen.type != PluginScreenType.list && !_isAddonSettings(screen)) {
+        continue;
+      }
       final permission = screen.permission;
       final allowed = permission == null || isOwner || can(permission);
       if (!allowed) continue;
