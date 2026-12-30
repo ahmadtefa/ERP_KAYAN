@@ -42,12 +42,18 @@ const _owner = AppUser(
   isSuperAdmin: true,
 );
 
-PluginScreen _screen(String id, String title, PluginScreenType type) => PluginScreen(
+PluginScreen _screen(
+  String id,
+  String title,
+  PluginScreenType type, {
+  String? permission = 'plugin.maintenance.orders.read',
+}) => PluginScreen(
   pluginId: 'maintenance',
   pluginNameAr: 'الصيانة',
   id: id,
   titleAr: title,
   type: type,
+  permission: permission,
   endpoint: id,
   columns: type == PluginScreenType.list ? const [PluginColumn(key: 'number', labelAr: 'الرقم')] : const [],
   fields: type == PluginScreenType.form ? const [PluginField(key: 'number', labelAr: 'رقم الأمر')] : const [],
@@ -118,6 +124,21 @@ void main() {
     await tester.tap(find.text('أوامر الصيانة'));
     await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, '/addons/maintenance/orders');
+  });
+
+  testWidgets('a screen that declares no permission is not offered, even to the owner', (tester) async {
+    // A screen nobody may be refused is a screen nobody may be granted either:
+    // one tick on the add-on's module in the roles screen used to look like it
+    // opened the whole section.
+    await _pump(tester, [
+      _screen('orders', 'أوامر الصيانة', PluginScreenType.list, permission: null),
+      _screen('devices', 'الأجهزة', PluginScreenType.list),
+    ]);
+
+    await tester.tap(find.byKey(const ValueKey('nav-group-addon:maintenance')));
+    await tester.pumpAndSettle();
+    expect(find.text('الأجهزة'), findsOneWidget);
+    expect(find.text('أوامر الصيانة'), findsNothing);
   });
 
   testWidgets('an add-on the program does not offer has no section at all', (tester) async {
