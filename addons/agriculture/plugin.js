@@ -1781,13 +1781,22 @@ module.exports = {
                   'الإصلاح: اكتب كمية أقل من أو تساوي المتبقي.',
               );
             }
+            // A return puts stock back. When the store cannot price what comes
+            // back - an item that was never received, so it has no cost of its
+            // own - the person may name the unit cost here; without it the
+            // store's valuation refuses, and its refusal is the right one.
+            const typedCost = positive(body && body.unitCost);
             const moved = await core.adjustStock({
               documentDate: movedOn,
               reason: `رجوع مستلزمات من الدورة ${cycleNumber} - ${line.item_name}`,
               reclass: 'workInProgress',
               idempotencyKey: `agri-supply-return-${cycle.id}-${itemId}-${fixed(quantity, 4)}-${movedOn}`,
               ...(line.warehouse_id ? { warehouseId: line.warehouse_id } : {}),
-              lines: [{ itemId, quantity: fixed(quantity, 4) }],
+              lines: [{
+                itemId,
+                quantity: fixed(quantity, 4),
+                ...(typedCost === null ? {} : { unitCost: fixed(typedCost, 4) }),
+              }],
             });
             const priced = Array.isArray(moved.lines) && moved.lines.length > 0 ? moved.lines[0] : null;
             const lineCost = Number(text(priced && priced.totalCost) || fixed(Number(line.costPerUnit) * quantity, 4));
