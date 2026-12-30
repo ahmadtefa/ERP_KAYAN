@@ -1131,8 +1131,12 @@ class _ErpShellState extends ConsumerState<ErpShell> {
       if (screen.type != PluginScreenType.list && !_isAddonSettings(screen)) {
         continue;
       }
+      // A screen that declares no permission is a package mistake, and it used
+      // to be shown to everybody: one tick on the add-on's module in the roles
+      // screen then appeared to open the whole section. A screen nobody may be
+      // refused is a screen nobody may be granted either, so it is not offered.
       final permission = screen.permission;
-      final allowed = permission == null || isOwner || can(permission);
+      final allowed = permission != null && (isOwner || can(permission));
       if (!allowed) continue;
       final item = _NavItem(
         screen.route,

@@ -17,6 +17,7 @@ import '../../../../shared/widgets/app_error_dialog.dart';
 import '../../../../shared/widgets/customer_picker_dialog.dart';
 import '../../../../shared/widgets/item_picker_dialog.dart';
 import '../../../../shared/widgets/records_table.dart';
+import '../../../../shared/widgets/search_picker_dialog.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../common/presentation/providers/resource_providers.dart';
@@ -1494,36 +1495,39 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
                 !options.any((option) => option.value == chosen))
               PluginFieldOption(value: chosen, labelAr: chosen),
           ];
-          return DropdownButtonFormField<String>(
+          // A list of the add-on's own rows is a list a person types to find:
+          // the cycle, the store, the ration, the animal. A plain dropdown
+          // makes them scroll it and read it, which is the complaint the
+          // program's own screens already answered with a search window. This
+          // is the same window, filled from the add-on's route.
+          return SearchPickerFormField(
             key: ValueKey('plugin-field-${field.key}'),
+            label: field.labelAr,
             initialValue: items.any((option) => option.value == chosen)
                 ? chosen
                 : null,
-            decoration: InputDecoration(
-              helperText: loading
-                  ? 'بنجيب الخيارات…'
-                  : snapshot.hasError
-                  ? 'تعذّر تحميل الخيارات من الإضافة. اقفل الشاشة وافتحها تاني.'
-                  : null,
-              suffixIcon: loading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : null,
-            ),
-            items: [
+            helperText: loading
+                ? 'بنجيب الخيارات…'
+                : snapshot.hasError
+                ? 'تعذّر تحميل الخيارات من الإضافة. اقفل الشاشة وافتحها تاني.'
+                : null,
+            hint: 'دوّر بالكود أو الاسم',
+            options: [
               for (final option in items)
-                DropdownMenuItem(
+                SearchPickerOption(
                   value: option.value,
-                  child: Text(option.labelAr),
+                  label: option.labelAr,
+                  searchText: option.searchText.isEmpty
+                      ? option.labelAr
+                      : '${option.labelAr} ${option.searchText}',
                 ),
             ],
             validator: validate,
-            onChanged: loading || snapshot.hasError
-                ? null
-                : (value) => setState(() => _values[field.key] = value),
+            enabled: !loading && !snapshot.hasError,
+            onChanged: (value) => setState(() {
+              _values[field.key] = value;
+              _clearFieldsHiddenBy(field.key);
+            }),
           );
         },
       );

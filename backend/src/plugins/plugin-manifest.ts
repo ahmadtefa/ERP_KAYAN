@@ -217,6 +217,32 @@ export function storekeeperCodesFor(manifest: PluginManifest): string[] {
     .filter((code) => /\.(stock|supplies)\./.test(code));
 }
 
+/**
+ * The permissions that may read each picker route, by route path.
+ *
+ * A form's dropdown is filled from a route of the add-on's own, and that route
+ * carries a read permission of its own - the lands list, the ration list, the
+ * stores. A person who may open the form but not that list found an empty
+ * dropdown and no way to fill it: the storekeeper who may issue supplies could
+ * not choose the cycle to issue them to. Whoever may open the screen that
+ * declares the picker may read it.
+ */
+export function pickerPermissionsByRoute(manifest: PluginManifest): Map<string, string[]> {
+  const byRoute = new Map<string, string[]>();
+  for (const screen of manifest.screens ?? []) {
+    const permission = screen.permission;
+    if (!permission) continue;
+    for (const field of screen.fields ?? []) {
+      const route = (field as { route?: string }).route;
+      if (!route) continue;
+      const list = byRoute.get(route) ?? [];
+      if (!list.includes(permission)) list.push(permission);
+      byRoute.set(route, list);
+    }
+  }
+  return byRoute;
+}
+
 export class PluginManifestError extends Error {
   constructor(
     readonly code: string,

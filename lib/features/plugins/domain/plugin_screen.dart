@@ -53,15 +53,25 @@ class PluginColumn {
 }
 
 class PluginFieldOption {
-  const PluginFieldOption({required this.value, required this.labelAr});
+  const PluginFieldOption({
+    required this.value,
+    required this.labelAr,
+    this.searchText = '',
+  });
 
   final String value;
   final String labelAr;
+
+  /// The code, the English name and the barcode of the row, when the add-on
+  /// sends them: a shop types whichever part it remembers, and a search that
+  /// only matches the Arabic name makes it read the whole list to find a code.
+  final String searchText;
 
   factory PluginFieldOption.fromJson(Map<String, dynamic> json) =>
       PluginFieldOption(
         value: '${json['value'] ?? ''}',
         labelAr: '${json['labelAr'] ?? json['value'] ?? ''}',
+        searchText: '${json['searchText'] ?? ''}',
       );
 }
 

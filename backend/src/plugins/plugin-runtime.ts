@@ -7,6 +7,7 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import type { PluginCoreApi } from './plugin-core';
 import { PluginCore } from './plugin-core';
 import { PluginDatabase, PluginQuery } from './plugin-db.service';
+import { pickerPermissionsByRoute } from './plugin-manifest';
 import { pluginDirectory } from './plugin-paths';
 import { PLUGIN_CODE_FILE } from './plugin-package';
 import { InstalledPlugin, PluginStore } from './plugin-store';
@@ -70,6 +71,9 @@ const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 export class PluginRuntime implements OnModuleInit {
   private readonly logger = new Logger('Plugins');
   private readonly loaded = new Map<string, PluginRoute[]>();
+  /// The permissions that may read each picker route, per add-on: a dropdown
+  /// on a form must be readable by whoever may open that form.
+  private readonly pickers = new Map<string, Map<string, string[]>>();
 
   constructor(
     private readonly store: PluginStore,
@@ -139,11 +143,24 @@ export class PluginRuntime implements OnModuleInit {
     });
     const routes = this.validate(plugin, activation);
     this.loaded.set(plugin.id, routes);
+    this.pickers.set(plugin.id, pickerPermissionsByRoute(plugin.manifest));
     return routes;
   }
 
   unload(pluginId: string): void {
     this.loaded.delete(pluginId);
+    this.pickers.delete(pluginId);
+  }
+
+  /**
+   * The permissions that may read one of the add-on's picker routes.
+   *
+   * The route's own permission is checked by the caller; this adds the screens
+   * whose forms are filled from it, so a person who may open the form is not
+   * handed an empty dropdown.
+   */
+  pickerPermissionsFor(pluginId: string, routePath: string): string[] {
+    return this.pickers.get(pluginId)?.get(routePath) ?? [];
   }
 
   isLoaded(pluginId: string): boolean {

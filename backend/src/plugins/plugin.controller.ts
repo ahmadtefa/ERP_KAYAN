@@ -260,9 +260,15 @@ export class PluginController {
     }
 
     const held = user.permissions ?? [];
+    // A picker route is readable by whoever may open the form it fills: an
+    // empty dropdown on a screen the person may open is not a permission they
+    // can fix, it is a screen that cannot be used.
+    const alsoAllowed = [
+      ...(RENAMED_GRANTS[matched.route.permission] ?? []),
+      ...this.runtime.pickerPermissionsFor(pluginId, matched.route.path),
+    ];
     const allowed =
-      held.includes(matched.route.permission) ||
-      (RENAMED_GRANTS[matched.route.permission] ?? []).some((code) => held.includes(code));
+      held.includes(matched.route.permission) || alsoAllowed.some((code) => held.includes(code));
     if (!user.isSuperAdmin && !allowed) {
       throw new ForbiddenException({
         code: 'PLUGIN_PERMISSION_REQUIRED',

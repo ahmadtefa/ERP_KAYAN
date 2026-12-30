@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { parseManifest, storekeeperCodesFor } from './plugin-manifest';
+import { parseManifest, pickerPermissionsByRoute, storekeeperCodesFor } from './plugin-manifest';
 import { ROLE_CATALOGUE } from '../../prisma/role-catalogue';
 
 /**
@@ -113,5 +113,39 @@ describe('a grant that a newer package renamed keeps opening its screen', () => 
       'plugin.agriculture.supplies.issue',
       'plugin.agriculture.supplies.return',
     ]);
+  });
+});
+
+describe('a dropdown on a form is readable by whoever may open the form', () => {
+  it('names the screen permission beside each picker route the packages declare', () => {
+    // The storekeeper's own report: the cycle picker on the supplies issue
+    // screen was there and could not be used, because the list behind it wanted
+    // the lands permission. Whoever may issue may read the cycles to issue to.
+    const manifest = parseManifest(
+      JSON.parse(readFileSync(join(repoRoot, 'addons', 'agriculture', 'manifest.json'), 'utf8')),
+    );
+    const byRoute = pickerPermissionsByRoute(manifest);
+    expect(byRoute.get('choices/cycles')).toEqual(
+      expect.arrayContaining(['plugin.agriculture.supplies.issue', 'plugin.agriculture.harvests.manage']),
+    );
+    expect(byRoute.get('choices/raw-warehouses')).toEqual(
+      expect.arrayContaining(['plugin.agriculture.supplies.issue']),
+    );
+  });
+
+  it('covers every add-on that ships a picker', () => {
+    const expected: Record<string, string> = {
+      manufacturing: 'choices/finished-warehouses',
+      'manufacturing-pro': 'choices/raw-warehouses',
+      dairy: 'choices/animals',
+      maintenance: 'choices/raw-warehouses',
+    };
+    for (const [id, route] of Object.entries(expected)) {
+      const byRoute = pickerPermissionsByRoute(manifestOf(id));
+      expect({ id, routes: [...byRoute.keys()] }).toEqual({
+        id,
+        routes: expect.arrayContaining([route]),
+      });
+    }
   });
 });

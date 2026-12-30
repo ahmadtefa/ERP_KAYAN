@@ -64,7 +64,18 @@ class PluginsDataSource {
       if (value.isEmpty) continue;
       final label = '${row[field.optionLabel] ?? row['name'] ?? value}';
       options.add(
-        PluginFieldOption(value: value, labelAr: label.isEmpty ? value : label),
+        PluginFieldOption(
+          value: value,
+          labelAr: label.isEmpty ? value : label,
+          // Whatever the row names itself by: the code the person types, the
+          // English name, the barcode on the shelf.
+          searchText: [
+            value,
+            label,
+            for (final key in const ['code', 'nameEn', 'barcode', 'nameOnly'])
+              if (row[key] != null) '${row[key]}',
+          ].join(' '),
+        ),
       );
     }
     return options;
