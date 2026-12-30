@@ -2,7 +2,7 @@
   "id": "maintenance",
   "nameAr": "الصيانة",
   "nameEn": "Maintenance",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -566,8 +566,12 @@
         {
           "key": "number",
           "labelAr": "رقم الأمر",
-          "type": "text",
-          "required": true
+          "type": "selectRoute",
+          "required": true,
+          "route": "orders",
+          "optionValue": "number",
+          "optionLabel": "number",
+          "hintAr": "اختار أمر الصيانة من القايمة — بيظهر بالبحث"
         }
       ]
     },
@@ -581,8 +585,12 @@
         {
           "key": "number",
           "labelAr": "رقم الأمر",
-          "type": "text",
-          "required": true
+          "type": "selectRoute",
+          "required": true,
+          "route": "orders",
+          "optionValue": "number",
+          "optionLabel": "number",
+          "hintAr": "اختار أمر الصيانة من القايمة — بيظهر بالبحث"
         },
         {
           "key": "itemId",
