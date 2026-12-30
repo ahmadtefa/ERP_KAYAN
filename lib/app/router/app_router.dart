@@ -172,7 +172,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final onLogin = location == AppRoutes.login;
 
       if (!isSignedIn) return onLogin ? null : AppRoutes.login;
-      final edition = ref.read(editionModeProvider).value;
+      final edition = effectiveEdition(ref.read(editionModeProvider).value);
       if (edition == EditionMode.warehouseOnly) {
         if (onLogin || !isWarehouseOnlyPath(location)) return warehouseOnlyHome;
       }

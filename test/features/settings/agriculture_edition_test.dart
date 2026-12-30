@@ -68,6 +68,16 @@ void main() {
     test('lands on the farm, not on the trading dashboard', () {
       expect(agricultureOnlyHome, '/agriculture');
     });
+
+    test('a plain core draws nothing until the server answers, and a farm build answers for itself', () {
+      // This test runs without the build define, so it is the plain core: the
+      // menu waits for the server's word rather than guessing an edition.
+      expect(effectiveEdition(null), isNull);
+      expect(effectiveEdition(EditionMode.contractingOnly), EditionMode.contractingOnly);
+      // A build made as the farm answers with the farm before anyone asks
+      // (see `edition_build.dart`), which is what keeps the trading dashboard
+      // from flashing on the way in.
+    });
   });
 
   group('the farm home: eight jobs, and what each one costs', () {

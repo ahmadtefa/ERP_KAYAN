@@ -14,6 +14,16 @@ const String warehouseOnlyHome = '/inventory/stock';
 /// dashboard of shops and sales it does not have.
 const String contractingOnlyHome = '/sales/contracts';
 
+/// The edition to draw by, before the server's answer has arrived.
+///
+/// The edition is the server's to give, per company. But the answer comes after
+/// sign-in, and until it does the program would draw the full menu and land on
+/// the trading dashboard - a flash of screens the farm build cannot use. A
+/// build made as one edition answers for itself until the server does.
+EditionMode? effectiveEdition(EditionMode? fromServer) =>
+    fromServer ??
+    (builtAsAgriculture ? EditionMode.agricultureOnly : null);
+
 /// The program's own name, as this build shows it.
 ///
 /// The farm build is «المروه للزراعة» wherever the plain core says «المروه»:

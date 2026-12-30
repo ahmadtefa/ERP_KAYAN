@@ -1099,7 +1099,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     if (user == null) return items;
     // A company running one of the narrower editions sees only the screens the
     // server keeps open for it; the rest of the menu would be refused anyway.
-    final edition = ref.watch(editionModeProvider).value;
+    final edition = effectiveEdition(ref.watch(editionModeProvider).value);
     final visible = items
         .where((item) => item.allows(user.can))
         .where((item) => _editionAllows(edition, item.path))
