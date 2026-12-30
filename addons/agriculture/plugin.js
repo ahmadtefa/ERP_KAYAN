@@ -1813,6 +1813,30 @@ module.exports = {
           },
         },
         {
+          // The issues a return may come from: one row per supply the farm has
+          // not fully sent back, with what is still out. A return used to ask
+          // for the cycle and the item and then find the supply behind them;
+          // the storekeeper returning a bag of fertiliser does not remember
+          // which cycle it was drawn against, but the paper in his hand carries
+          // the issue it came from.
+          path: 'choices/supply-issues',
+          method: 'GET',
+          permission: 'plugin.agriculture.supplies.return',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(
+              `SELECT s.id::text AS id,
+                      c.number || ' — ' || s.item_name || ' — مصروف ' ||
+                        s.issued_qty::text || ' / راجع ' || s.returned_qty::text AS "nameAr",
+                      c.number || ' ' || COALESCE(s.item_code, '') || ' ' || s.item_name AS "searchText"
+                 FROM cycle_supplies s
+                 JOIN cycles c ON c.id = s.cycle_id AND c.company_id = s.company_id
+                WHERE s.company_id = $1::uuid AND s.issued_qty > s.returned_qty
+                ORDER BY c.number DESC, s.item_name`,
+              [companyOf(companyId)],
+            ),
+          }),
+        },
+        {
           // What came back goes back to the shelf it left, at the cost it left
           // with, and comes off the cycle's supplies.
           path: 'cycles/supplies/returns',
@@ -1820,25 +1844,54 @@ module.exports = {
           permission: 'plugin.agriculture.expenses.manage',
           handler: async ({ db, body, core, fail, user, companyId }) => {
             const company = companyOf(companyId);
-            const cycleNumber = text(body && body.cycleNumber);
-            const itemId = text(body && body.itemId);
             const quantity = positive(body && body.quantity);
             const movedOn = dateOrToday(body && body.movedOn);
-            if (!cycleNumber) fail('رقم الدورة مطلوب.');
-            if (!itemId) fail('اختار الصنف الراجع للمخزن.');
             if (quantity === null) fail('الكمية الراجعة لازم تكون رقم أكبر من صفر.');
             if (movedOn === null) fail('تاريخ الرجوع لازم يكون بالشكل سنة-شهر-يوم.');
 
-            const cycle = await cycleByNumber(db, company, cycleNumber, fail);
-            const supply = await db.rows(
-              `SELECT id, item_code, item_name, issued_qty::text AS "issuedQty",
-                      returned_qty::text AS "returnedQty", cost_per_unit::text AS "costPerUnit",
-                      warehouse_id
-                 FROM cycle_supplies
-                WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND item_id = $3::uuid
-                ORDER BY created_at LIMIT 1`,
-              [company, cycle.id, itemId],
-            );
+            // Which issue this comes back from. The chosen issue carries the
+            // cycle, the item, the store it left and the cost it left at, so the
+            // return is posted against the same paper the storekeeper is
+            // holding - and the cycle and item fields stay for an older screen.
+            const chosenIssueId = text(body && body.supplyId);
+            let supply;
+            let cycle;
+            let itemId;
+            if (chosenIssueId) {
+              supply = await db.rows(
+                `SELECT s.id, s.item_id, s.item_code, s.item_name, s.issued_qty::text AS "issuedQty",
+                        s.returned_qty::text AS "returnedQty", s.cost_per_unit::text AS "costPerUnit",
+                        s.warehouse_id, s.cycle_id, c.number AS "cycleNumber"
+                   FROM cycle_supplies s
+                   JOIN cycles c ON c.id = s.cycle_id AND c.company_id = s.company_id
+                  WHERE s.company_id = $1::uuid AND s.id = $2::uuid`,
+                [company, chosenIssueId],
+              );
+              if (supply.length === 0) {
+                fail(
+                  'أمر الصرف المختار مش موجود في الشركة الحالية. ' +
+                    'الإصلاح: اختار أمر الصرف من القائمة اللي بتعرض أوامر الصرف المفتوحة.',
+                );
+              }
+              cycle = await cycleByNumber(db, company, supply[0].cycleNumber, fail);
+              itemId = supply[0].item_id;
+            } else {
+              const cycleNumber = text(body && body.cycleNumber);
+              itemId = text(body && body.itemId);
+              if (!cycleNumber) fail('اختار أمر الصرف اللي بيرجع منه، أو رقم الدورة.');
+              if (!itemId) fail('اختار الصنف الراجع للمخزن.');
+              cycle = await cycleByNumber(db, company, cycleNumber, fail);
+              supply = await db.rows(
+                `SELECT id, item_code, item_name, issued_qty::text AS "issuedQty",
+                        returned_qty::text AS "returnedQty", cost_per_unit::text AS "costPerUnit",
+                        warehouse_id
+                   FROM cycle_supplies
+                  WHERE company_id = $1::uuid AND cycle_id = $2::uuid AND item_id = $3::uuid
+                  ORDER BY created_at LIMIT 1`,
+                [company, cycle.id, itemId],
+              );
+            }
+            const cycleNumber = cycle.number;
             if (supply.length === 0) {
               fail(
                 `مفيش مستلزمات من الصنف ده مصروفة للدورة ${cycleNumber}. ` +

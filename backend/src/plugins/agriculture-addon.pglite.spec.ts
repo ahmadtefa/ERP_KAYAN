@@ -1971,6 +1971,38 @@ describe('the agriculture add-on on a real database', () => {
     ]);
   });
 
+  it('returns supplies against the issue the storekeeper is holding, not against a typed cycle', async () => {
+    // An issue the farm made from a cycle, read back as the list the return
+    // screen offers: one row, with what is still out.
+    const cycles = (await call('cycles', {}, COMPANY_A, 'GET')) as { items: Record<string, string>[] };
+    const cycle = cycles.items.find((row) => row.number === 'AG-000001')!;
+    await call('cycles/supplies', {
+      cycleNumber: cycle.number,
+      itemId: FERTILIZER,
+      quantity: '30',
+      movedOn: '2027-09-01',
+    });
+    const offered = (await call('choices/supply-issues', {}, COMPANY_A, 'GET')) as {
+      items: { id: string; nameAr: string }[];
+    };
+    const issue = offered.items.find((row) => row.nameAr.startsWith(cycle.number));
+    expect(issue).toBeDefined();
+
+    // The return names only the issue and the quantity: the cycle, the item,
+    // the store and the cost all come from the issue itself.
+    const back = (await call('cycles/supplies/returns', {
+      supplyId: issue!.id,
+      quantity: '5',
+      movedOn: '2027-09-02',
+    })) as { item: Record<string, string> };
+    expect(back.item.quantity).toBe('5.0000');
+    expect(Number(back.item.cost)).toBeGreaterThan(0);
+    // More than what is still out is refused, with the remaining figure named.
+    await expect(
+      call('cycles/supplies/returns', { supplyId: issue!.id, quantity: '99999' }),
+    ).rejects.toThrow(/أكبر من المصروف/);
+  });
+
   it('refuses a harvest until the farm names its finished-goods store, then lands the crop there', async () => {
     // The empty box: the harvest is refused by name, and nothing enters any
     // store.

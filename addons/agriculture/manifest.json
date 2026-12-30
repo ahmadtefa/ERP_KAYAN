@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.13",
+  "version": "1.7.14",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -670,19 +670,29 @@
       "permission": "plugin.agriculture.supplies.return",
       "fields": [
         {
+          "key": "supplyId",
+          "labelAr": "أمر الصرف اللي بترجع منه",
+          "type": "selectRoute",
+          "route": "choices/supply-issues",
+          "required": true,
+          "hintAr": "بيعرض أوامر الصرف اللي لسه فيها متبقي، بالصنف والمصروف والمرتجع"
+        },
+        {
           "key": "cycleNumber",
           "labelAr": "رقم الدورة",
           "type": "selectRoute",
-          "required": true,
+          "required": false,
           "route": "choices/cycles",
           "optionValue": "value",
-          "optionLabel": "nameAr"
+          "optionLabel": "nameAr",
+          "hintAr": "بيتحدد من أمر الصرف المختار"
         },
         {
           "key": "itemId",
           "labelAr": "الصنف الراجع للمخزن",
           "type": "item",
-          "required": true
+          "required": false,
+          "hintAr": "بيتحدد من أمر الصرف المختار"
         },
         {
           "key": "quantity",
