@@ -559,6 +559,32 @@ async function main() {
       `debits ${booksOf(after).debit} (backed up ${booksOf(before).debit}), difference ${booksOf(after).difference}`,
     );
 
+    // ── 6a. the restored copy opens again ────────────────────────────────
+    // A customer's program stopped opening after a restore from the first-run
+    // screen: the archive put the schema back but the migration ledger came
+    // back empty, so the very first migration collided with the type it
+    // creates and every later open failed the same way. The preparation the
+    // program runs at every open has to survive exactly that state, so the
+    // ledger is emptied here on purpose and the preparation is run again.
+    // The state observed on the customer's machine, reproduced exactly: the
+    // restored database carries the schema and the rows but no migration
+    // ledger at all.
+    await run(PSQL, ['-v', 'ON_ERROR_STOP=1', '-d', psqlUrl(RESTORE_URL), '-c', 'DROP TABLE IF EXISTS "_prisma_migrations"']);
+    let reopened = 0;
+    let reopenedOutput = '';
+    try {
+      reopenedOutput = await nodeScript('scripts/apply-migrations.mjs', { DATABASE_URL: RESTORE_URL });
+    } catch (error) {
+      reopened = 1;
+      reopenedOutput = String(error?.message ?? error);
+    }
+    const ledgerAfter = await run(PSQL, ['-tA', '-d', psqlUrl(RESTORE_URL), '-c', 'SELECT count(*) FROM "_prisma_migrations"']);
+    check(
+      'a restored copy whose migration ledger came back empty opens again',
+      reopened === 0 && Number(ledgerAfter.stdout.trim()) > 0,
+      `${ledgerAfter.stdout.trim()} migrations recorded, ${reopenedOutput.trim().split('\n').slice(-1)[0] ?? ''}`,
+    );
+
     // ── 6b. the demo fixture over a company that holds books: refused ───
     // The fixture carries companyCode=DEMO, so it is not this company's own
     // backup. Restoring it over the demo books that were just put back would

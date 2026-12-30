@@ -1103,9 +1103,15 @@ class LocalBackend {
     }
     try {
       log?.writeln('[shell] preparing the database');
+      // Decoded as UTF-8 explicitly: the preparation script answers in Arabic
+      // on the same lines as its English detail, and the Windows console code
+      // page would turn that Arabic into noise in the log the customer is
+      // asked to send.
       final operation = Process.run(
         layout.nodeExecutable,
         [script.path],
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
         workingDirectory: layout.backendDirectory,
         environment: {
           ...settings.asEnvironment(settings.port),

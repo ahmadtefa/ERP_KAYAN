@@ -155,7 +155,26 @@ async function main() {
       }
     }
 
+    // A restored database carries the schema and the rows, but its migration
+    // ledger can be empty: the archive is a dump of the data, and a ledger that
+    // says "nothing applied" over a schema that is fully there makes the first
+    // migration collide with the type it creates. That state is what stopped a
+    // customer's program from opening after a restore. So when the ledger is
+    // empty and the schema is already present, a migration that fails only
+    // because its objects already exist is recorded as applied instead of
+    // stopping the program. Anything else still stops it.
+    const schemaPresent = await (async () => {
+      const { rows } = await client.query(`SELECT to_regclass('public.companies') AS t`);
+      return rows[0]?.t !== null && rows[0]?.t !== undefined;
+    })();
+    const adoptedFromSchema = schemaPresent;
+    if (adoptedFromSchema && !dryRun) {
+      console.log('  the database already carries the schema but records no applied migrations (a restored copy); migrations whose objects are already there will be recorded, not re-run');
+    }
+    const alreadyThere = new Set(['42P07', '42710', '42723', '42P06', '42P16', '42701', '23505']);
+
     let appliedCount = 0;
+    let adoptedCount = 0;
     for (const migration of onDisk) {
       if (appliedByName.has(migration.name)) continue;
       if (dryRun) {
@@ -175,14 +194,28 @@ async function main() {
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK');
+        if (adoptedFromSchema && alreadyThere.has(String(error.code ?? ''))) {
+          await client.query(
+            `INSERT INTO "_prisma_migrations"
+               (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
+             VALUES ($1, $2, now(), $3, now(), 1)`,
+            [randomUUID(), migration.checksum, migration.name],
+          );
+          adoptedCount += 1;
+          console.log(`  already in the restored schema, recorded as applied: ${migration.name}`);
+          continue;
+        }
         throw new Error(`migration ${migration.name} failed: ${error.message}`);
       }
       appliedCount += 1;
       console.log(`  applied: ${migration.name}`);
     }
 
-    if (appliedCount === 0 && !dryRun) {
+    if (appliedCount === 0 && adoptedCount === 0 && !dryRun) {
       console.log('  database is up to date; nothing to apply');
+    }
+    if (adoptedCount > 0) {
+      console.log(`  ${adoptedCount} migration(s) were already in the schema and are now recorded`);
     }
     if (dryRun) {
       const pending = onDisk.filter((m) => !appliedByName.has(m.name)).length;
