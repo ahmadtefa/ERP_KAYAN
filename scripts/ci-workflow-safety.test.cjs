@@ -38,13 +38,6 @@ const reviewed = [
   // contents:read, no secrets, no environment, no signing, install, release or deploy.
   'kayan-invoice-stock-ui.yml',
   'kayan-acceptance.yml', 'windows-evaluation-setup.yml',
-  // Reviewed 2026-12-30: manual dispatch only, contents:read, no secrets, no
-  // environment, no release or install step. It starts the runner's own
-  // PostgreSQL, builds the demo company at the size it is asked for, takes the
-  // backup through the program's own route and restores it into a second empty
-  // database before uploading the file. Nothing is delivered from it.
-  'kayan-big-restore.yml',
-
   // Work-only tests: disposable PostgreSQL on Linux/Windows and Flutter;
   // no signing, packaging, install, deployment, production secrets or writes.
   'work-restore-safety.yml',

@@ -13,6 +13,19 @@ on:
         type: boolean
         default: false
         required: false
+      build_big_restore:
+        description: 'Also build the large demo restore file (a full year at the size below) and upload it. No install, signing or release.'
+        type: boolean
+        default: false
+        required: false
+      big_restore_sales_invoices:
+        description: 'With build_big_restore: how many sales invoices the year holds'
+        type: string
+        default: '28000'
+      big_restore_purchase_invoices:
+        description: 'With build_big_restore: how many purchase invoices the year holds'
+        type: string
+        default: '3500'
   pull_request:
     paths:
       - 'lib/**'
@@ -785,3 +798,63 @@ jobs:
           path: build/security-evidence/
           if-no-files-found: warn
           retention-days: 7
+
+  big-restore:
+    # The large restore file: one operating year built through the program's own
+    # services, backed up through its own route, and restored into a second
+    # empty database before the file is uploaded. Nothing is installed, signed
+    # or released here.
+    if: github.event_name == 'workflow_dispatch' && inputs.build_big_restore == true
+    name: Build the large restore file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.22.3'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked backend dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: backend
+      - name: Generate Prisma client
+        run: npx prisma generate
+        working-directory: backend
+      - name: Compile the backend
+        working-directory: backend
+        env:
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/ci-no-signing.cjs
+        run: npx tsc -p tsconfig.json
+      - name: Start PostgreSQL and make the role the builder uses
+        run: |
+          sudo service postgresql start
+          sudo -u postgres psql -c "create role kayan with login superuser password 'kayan';"
+          sudo -u postgres psql -c "select version();"
+      - name: Build the year and prove it restores
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://kayan:kayan@127.0.0.1:5432/erp_kayan_big
+          ADMIN_DATABASE_URL: postgresql://kayan:kayan@127.0.0.1:5432/postgres
+          KAYAN_RESTORE_URL: postgresql://kayan:kayan@127.0.0.1:5432/erp_kayan_big_restore
+          KAYAN_BARE_URL: postgresql://kayan:kayan@127.0.0.1:5432/erp_kayan_big_bare
+          OUT_DIR: ${{ github.workspace }}/build/big-restore
+          KAYAN_DEMO_SALES_INVOICES: ${{ inputs.big_restore_sales_invoices }}
+          KAYAN_DEMO_PURCHASE_INVOICES: ${{ inputs.big_restore_purchase_invoices }}
+          LICENSE_PUBLIC_KEY_FILE: ${{ github.workspace }}/distribution/windows/public-key.pem
+          LICENSE_ENFORCEMENT: 'off'
+          LICENSE_STATE_DIR: ${{ runner.temp }}/licence-state
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/ci-no-signing.cjs --max-old-space-size=6144
+        run: node scripts/build-demo-backup.mjs
+      - name: Upload the restore file
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kayan-big-restore
+          path: |
+            build/big-restore/*.kayanbackup
+            build/big-restore/*.json
+          if-no-files-found: warn
+          retention-days: 14
