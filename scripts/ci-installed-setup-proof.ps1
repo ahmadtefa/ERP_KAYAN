@@ -358,9 +358,36 @@ try {
   if (-not $ready) { throw 'The first-run form never took the shop name; the window is photographed.' }
   Shot '01-installed-first-screen'
 
-  # The company's other two required rows, at the rows the form draws them on.
-  Click-At 720 287; Paste-Text 'Almarwa Shop'
-  Click-At 720 343; Paste-Text 'ALMARWA'
+  # The company's required rows are found the same way: the form keeps every row it holds
+  # in its draft, so a row is filled by trying the rows it can be drawn on until the draft
+  # shows the value in the right place. The row positions move with the form's own
+  # scrolling, which is why the position is searched rather than assumed.
+  function Fill-Row([string]$key, [string]$value) {
+    for ($y = 20; $y -le 560; $y += 24) {
+      Click-At 720 $y
+      Start-Sleep -Milliseconds 220
+      [Windows.Forms.SendKeys]::SendWait('^a')
+      Start-Sleep -Milliseconds 120
+      Paste-Text $value
+      Start-Sleep -Milliseconds 700
+      $d = Read-Draft
+      if ($d -and ("$($d.$key)" -eq $value)) { return $true }
+      # A row that was a button has opened a file picker; close it before the next try.
+      [Windows.Forms.SendKeys]::SendWait('{ESC}')
+      Start-Sleep -Milliseconds 250
+    }
+    return $false
+  }
+  foreach ($row in @(
+      @('companyNameAr', 'محل المروه'),
+      @('companyNameEn', 'Almarwa Shop'),
+      @('companyCode', 'ALMARWA')
+    )) {
+    if (-not (Fill-Row $row[0] $row[1])) {
+      Shot '02-company-row-missing'
+      throw "The first-run form did not take the value for $($row[0])."
+    }
+  }
   Shot '02-company-filled'
 
   $prefsFile = Find-PrefsFile
