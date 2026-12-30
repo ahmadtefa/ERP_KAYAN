@@ -10,6 +10,7 @@ import * as argon2 from 'argon2';
 import { AuditService } from '../../common/audit/audit.service';
 import { LicensingService } from '../licensing/licensing.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { applyItemCatalogue } from '../inventory/item-catalogues';
 import { normalizeLogo } from './company.service';
 import { PERMISSIONS } from '../../../prisma/permissions';
 import { loadAccountCodeScheme } from '../accounting/account-code-scheme';
@@ -216,11 +217,22 @@ export class SetupService {
       }, tx);
       return created;
     }, { maxWait: 10000, timeout: 30000 });
+    // The shop's shelf, if the caller named an activity. Written after the
+    // company exists and outside the transaction that made it: a catalogue that
+    // cannot be written must not undo a company that can.
+    const catalogue = dto.activity
+      ? await applyItemCatalogue(this.prisma as never, {
+          companyId: result.company.id,
+          userId: result.admin.id,
+          activity: dto.activity,
+        })
+      : null;
     return {
       companyId: result.company.id,
       companyCode: result.company.code,
       headquartersId: result.hq.id,
       adminUsername: result.admin.username,
+      catalogue,
     };
   }
 
