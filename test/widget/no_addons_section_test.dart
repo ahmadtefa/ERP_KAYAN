@@ -13,12 +13,13 @@ import 'package:go_router/go_router.dart';
 
 import 'test_harness.dart';
 
-/// The add-ons entry, in every company.
+/// There is no add-ons section in the menu, for anybody.
 ///
-/// Ahmed's report: the add-ons existed in one company only, so there was no way
-/// to turn one on in the others. The cause was the menu offering the entry to
-/// the program owner alone, while a company created after the first has its own
-/// administrator, who is deliberately not the program owner.
+/// A company's activity is chosen when the company is made, and its key is
+/// entered in that same step or from the company's settings. Nothing about it
+/// is a destination of its own in the menu, so the entry that used to exist -
+/// and that Ahmed reported missing in every company but the first - is gone
+/// rather than fixed.
 class _Api extends ApiClient {
   _Api()
     : super(
@@ -45,7 +46,11 @@ Future<void> _pumpShell(WidgetTester tester, AppUser user) async {
   final router = GoRouter(
     initialLocation: AppRoutes.dashboard,
     routes: [
-      for (final path in [AppRoutes.dashboard, AppRoutes.settings, AppRoutes.addons])
+      for (final path in [
+        AppRoutes.dashboard,
+        AppRoutes.settings,
+        AppRoutes.addons,
+      ])
         GoRoute(
           path: path,
           builder: (context, state) => ErpShell(
@@ -76,8 +81,7 @@ Future<void> _pumpShell(WidgetTester tester, AppUser user) async {
 }
 
 void main() {
-  testWidgets('a company administrator sees the add-ons entry in their own company',
-      (tester) async {
+  testWidgets('a company administrator gets no add-ons section', (tester) async {
     await _pumpShell(
       tester,
       const AppUser(
@@ -88,11 +92,11 @@ void main() {
         permissions: ['admin.company.manage'],
       ),
     );
-    expect(find.text('الإضافات'), findsWidgets,
-        reason: 'the only place an add-on key can be entered must be reachable');
+    expect(find.text('الإضافات'), findsNothing);
+    expect(find.byKey(const ValueKey('nav-group-addons')), findsNothing);
   });
 
-  testWidgets('the program owner still sees it', (tester) async {
+  testWidgets('the program owner gets none either', (tester) async {
     await _pumpShell(
       tester,
       const AppUser(
@@ -104,10 +108,10 @@ void main() {
         permissions: [],
       ),
     );
-    expect(find.text('الإضافات'), findsWidgets);
+    expect(find.text('الإضافات'), findsNothing);
   });
 
-  testWidgets('someone who administers nothing is not offered it', (tester) async {
+  testWidgets('the menu still holds the program’s own sections', (tester) async {
     await _pumpShell(
       tester,
       const AppUser(
@@ -119,5 +123,12 @@ void main() {
       ),
     );
     expect(find.text('الإضافات'), findsNothing);
+    // The program's own sections are drawn as they were: an employee who reads
+    // invoices sees sales and the settings they are allowed, and nothing extra.
+    expect(find.byKey(const ValueKey('nav-group-sales')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('nav-group-administration'), skipOffstage: false),
+      findsOneWidget,
+    );
   });
 }

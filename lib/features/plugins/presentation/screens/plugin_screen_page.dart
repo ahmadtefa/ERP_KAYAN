@@ -164,7 +164,7 @@ class _MissingScreen extends ConsumerWidget {
       body: EmptyView(
         icon: Icons.extension_off_outlined,
         message: arabic
-            ? 'هذه الشاشة غير متاحة الآن: الإضافة غير مفعّلة لهذه الشركة أو أُزيلت من البرنامج.'
+            ? 'هذه الشاشة غير متاحة الآن: نشاط الشركة غير مفعّل، أو أُزيل من البرنامج.'
             : 'This screen is not available: the add-on is not enabled for this company or was removed.',
         action: TextButton.icon(
           onPressed: () => ref.invalidate(pluginScreensProvider),
@@ -234,7 +234,7 @@ class _PluginListScreen extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       Localizations.localeOf(context).languageCode == 'ar'
-                          ? 'باقي شاشات الإضافة في القائمة الجانبية تحت «الإضافات».'
+                          ? 'باقي شاشات النشاط موجودة في القائمة جوه أقسام البرنامج.'
                           : 'The rest of this add-on’s screens are in the side menu under “Add-ons”.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -315,7 +315,7 @@ class _PluginListScreen extends ConsumerWidget {
         buttons.add(
           PopupMenuButton<String>(
             key: const ValueKey('plugin-commands'),
-            tooltip: arabic ? 'أوامر الإضافة' : 'Add-on commands',
+            tooltip: arabic ? 'أوامر إضافية' : 'More commands',
             onSelected: (route) => context.go(route),
             itemBuilder: (context) => [
               for (final form in forms)
@@ -325,7 +325,7 @@ class _PluginListScreen extends ConsumerWidget {
               padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
               child: Chip(
                 avatar: const Icon(Icons.bolt_outlined, size: 16),
-                label: Text(arabic ? 'أوامر الإضافة' : 'Add-on commands'),
+                label: Text(arabic ? 'أوامر إضافية' : 'More commands'),
               ),
             ),
           ),
@@ -1509,7 +1509,7 @@ class _PluginFormScreenState extends ConsumerState<_PluginFormScreen> {
             helperText: loading
                 ? 'بنجيب الخيارات…'
                 : snapshot.hasError
-                ? 'تعذّر تحميل الخيارات من الإضافة. اقفل الشاشة وافتحها تاني.'
+                ? 'تعذّر تحميل الخيارات. اقفل الشاشة وافتحها تاني.'
                 : null,
             hint: 'دوّر بالكود أو الاسم',
             options: [

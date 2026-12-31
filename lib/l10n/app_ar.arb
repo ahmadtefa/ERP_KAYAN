@@ -888,23 +888,23 @@
   "badgeSet": "الشارة اتسجلت.",
   "badgeCleared": "الشارة اتشالت.",
   "changeBadge": "تغيير الشارة",
-  "addons": "الإضافات",
-  "addonsSubtitle": "الإضافات المثبتة على البرنامج، وحالتها لكل شركة، والمفتاح اللي بيفعّلها",
-  "addonsSettingsSubtitle": "تفعيل إضافة للشركة بمفتاح المورّد",
+  "addons": "نشاط الشركة",
+  "addonsSubtitle": "نشاط الشركة، والمفتاح اللي بيفعّله، وحالته",
+  "addonsSettingsSubtitle": "تفعيل نشاط الشركة بمفتاح المورّد",
   "addonsCopyCompanyId": "نسخ رقم الشركة",
   "addonsCopied": "اتنسخ رقم الشركة",
-  "addonsInstalled": "الإضافات المثبتة",
-  "addonsNothingInstalled": "مفيش إضافات متثبتة على البرنامج لحد الآن. ثبّت حزمة الإضافة الأول، وبعدها ارجع للشاشة دي.",
+  "addonsInstalled": "الأنشطة المتاحة على البرنامج",
+  "addonsNothingInstalled": "مفيش أنشطة متاحة على البرنامج لحد الآن.",
   "addonsVersion": "الإصدار",
-  "addonsEnabled": "مفعّلة للشركة دي",
-  "addonsDisabled": "غير مفعّلة للشركة دي",
-  "addonsExpires": "صالحة لحد",
+  "addonsEnabled": "مفعّل للشركة دي",
+  "addonsDisabled": "غير مفعّل للشركة دي",
+  "addonsExpires": "صالح لحد",
   "addonsDeactivate": "إيقاف التفعيل",
-  "addonsActivate": "تفعيل إضافة",
-  "addonsAddon": "الإضافة",
-  "addonsKey": "مفتاح الإضافة",
+  "addonsActivate": "تفعيل النشاط",
+  "addonsAddon": "النشاط",
+  "addonsKey": "مفتاح النشاط",
   "addonsKeyHint": "الصق المفتاح كامل زي ما وصلك من المورّد، بيبدأ بـKYNP1.",
-  "addonsKeyRequired": "الصق مفتاح الإضافة الأول.",
+  "addonsKeyRequired": "الصق مفتاح النشاط الأول.",
   "addonsCompanyMissing": "الحساب ده مش تابع لشركة، فمفيش مفتاح يتعمل له.",
   "addonsActivateAction": "تفعيل",
   "addonsScreensCount": "الشاشات المتاحة للشركة: {count}",
@@ -915,7 +915,7 @@
       }
     }
   },
-  "addonsActivated": "الإضافة {plugin} اتفعّلت للشركة دي.",
+  "addonsActivated": "النشاط {plugin} اتفعّل للشركة دي.",
   "@addonsActivated": {
     "placeholders": {
       "plugin": {
@@ -923,7 +923,7 @@
       }
     }
   },
-  "addonsDeactivated": "الإضافة {plugin} اتقفلت للشركة دي. بياناتها باقية زي ما هي.",
+  "addonsDeactivated": "النشاط {plugin} اتقفل للشركة دي. بياناته باقية زي ما هي.",
   "@addonsDeactivated": {
     "placeholders": {
       "plugin": {
@@ -931,7 +931,7 @@
       }
     }
   },
-  "addonsScreenUnavailable": "الشاشة دي مش متاحة للشركة: الإضافة مش مفعّلة. الإصلاح: فعّل الإضافة من شاشة الإضافات.",
+  "addonsScreenUnavailable": "الشاشة دي مش متاحة للشركة: النشاط مش مفعّل. الإصلاح: فعّل النشاط من إعدادات الشركة.",
   "bulkRepriceButton": "إعادة تسعير جماعي",
   "bulkRepriceTitle": "إعادة تسعير جماعي",
   "bulkRepricePercent": "النسبة ٪",

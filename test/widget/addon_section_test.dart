@@ -14,24 +14,30 @@ import 'package:go_router/go_router.dart';
 
 import 'test_harness.dart';
 
-/// The menu an installed add-on brings with it.
+/// Where a company's activity lives in the menu.
 ///
-/// An enabled add-on is a section of the sidebar, named after itself, with one
-/// entry per list screen it declares. A form screen is an action, not a
-/// destination, so it is never an entry - and an add-on that is off, or absent
-/// from what the server offers, has no section at all.
+/// It is not a section of its own: a crop cycle is stock work and sits with the
+/// stock screens, a maintenance order with the sales orders, a crop report with
+/// the reports. Nothing in the menu carries the activity's name, and there is no
+/// add-ons section at all - the activity is chosen when the company is made.
 class _Api extends ApiClient {
   _Api()
     : super(
-        AppConfig.forLocalServer('http://127.0.0.1:3210/api/v1'),
+        AppConfig.forLocalServer('http://127.0.0.1:3212/api/v1'),
         FakeTokenStore(),
       );
 
   @override
-  Future<Map<String, dynamic>> getObject(String path, {Map<String, dynamic>? query}) async => {};
+  Future<Map<String, dynamic>> getObject(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async => {};
 
   @override
-  Future<List<Map<String, dynamic>>> getList(String path, {Map<String, dynamic>? query}) async => const [];
+  Future<List<Map<String, dynamic>>> getList(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async => const [];
 }
 
 const _owner = AppUser(
@@ -46,23 +52,29 @@ PluginScreen _screen(
   String id,
   String title,
   PluginScreenType type, {
+  String plugin = 'maintenance',
   String? permission = 'plugin.maintenance.orders.read',
 }) => PluginScreen(
-  pluginId: 'maintenance',
+  pluginId: plugin,
   pluginNameAr: 'الصيانة',
   id: id,
   titleAr: title,
   type: type,
   permission: permission,
   endpoint: id,
-  columns: type == PluginScreenType.list ? const [PluginColumn(key: 'number', labelAr: 'الرقم')] : const [],
-  fields: type == PluginScreenType.form ? const [PluginField(key: 'number', labelAr: 'رقم الأمر')] : const [],
+  columns: type == PluginScreenType.list
+      ? const [PluginColumn(key: 'number', labelAr: 'الرقم')]
+      : const [],
+  fields: type == PluginScreenType.form
+      ? const [PluginField(key: 'number', labelAr: 'رقم الأمر')]
+      : const [],
 );
 
 final _offered = <PluginScreen>[
   _screen('orders', 'أوامر الصيانة', PluginScreenType.list),
   _screen('new-order', 'أمر صيانة جديد', PluginScreenType.form),
   _screen('devices', 'الأجهزة', PluginScreenType.list),
+  _screen('report-orders', 'تقرير أوامر الصيانة', PluginScreenType.list),
 ];
 
 Future<GoRouter> _pump(WidgetTester tester, List<PluginScreen> screens) async {
@@ -105,52 +117,69 @@ Future<GoRouter> _pump(WidgetTester tester, List<PluginScreen> screens) async {
 }
 
 void main() {
-  testWidgets('an enabled add-on is a section of the menu, with its list screens as entries', (tester) async {
-    final router = await _pump(tester, _offered);
+  testWidgets('an activity screen sits inside the section its work belongs to',
+      (tester) async {
+    await _pump(tester, _offered);
 
-    // The section is named after the add-on itself, not after a generic group.
-    final heading = find.byKey(const ValueKey('nav-group-addon:maintenance'));
-    expect(heading, findsOneWidget);
-    expect(find.text('الصيانة'), findsWidgets);
+    // No section is named after the activity, and there is no add-ons section.
+    expect(find.byKey(const ValueKey('nav-group-addon:maintenance')), findsNothing);
+    expect(find.byKey(const ValueKey('nav-group-addons')), findsNothing);
+    expect(find.text('الصيانة'), findsNothing);
+    expect(find.text('الإضافات'), findsNothing);
 
-    await tester.tap(heading);
+    // The work orders are sales work: they open inside المبيعات.
+    await tester.tap(find.byKey(const ValueKey('nav-group-sales')));
     await tester.pumpAndSettle();
-
     expect(find.text('أوامر الصيانة'), findsOneWidget);
-    expect(find.text('الأجهزة'), findsOneWidget);
     // A form is an action on the screen that starts it, never a menu entry.
     expect(find.text('أمر صيانة جديد'), findsNothing);
 
-    await tester.tap(find.text('أوامر الصيانة'));
+    // The devices are stock: they open inside المخزون.
+    await tester.tap(find.byKey(const ValueKey('nav-group-inventory')));
     await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, '/addons/maintenance/orders');
+    expect(find.text('الأجهزة'), findsOneWidget);
+
+    // And a report sits with the reports.
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('nav-group-insights')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-group-insights')));
+    await tester.pumpAndSettle();
+    expect(find.text('تقرير أوامر الصيانة'), findsOneWidget);
   });
 
-  testWidgets('a screen that declares no permission is not offered, even to the owner', (tester) async {
-    // A screen nobody may be refused is a screen nobody may be granted either:
-    // one tick on the add-on's module in the roles screen used to look like it
-    // opened the whole section.
+  testWidgets('a screen that declares no permission is not offered, even to the owner',
+      (tester) async {
+    // A screen nobody may be refused is a screen nobody may be granted either.
     await _pump(tester, [
       _screen('orders', 'أوامر الصيانة', PluginScreenType.list, permission: null),
       _screen('devices', 'الأجهزة', PluginScreenType.list),
     ]);
 
-    await tester.tap(find.byKey(const ValueKey('nav-group-addon:maintenance')));
+    await tester.tap(find.byKey(const ValueKey('nav-group-inventory')));
     await tester.pumpAndSettle();
     expect(find.text('الأجهزة'), findsOneWidget);
     expect(find.text('أوامر الصيانة'), findsNothing);
   });
 
-  testWidgets('an add-on the program does not offer has no section at all', (tester) async {
+  testWidgets('a company whose activity is off gets no screen at all', (tester) async {
     await _pump(tester, const []);
 
-    expect(find.byKey(const ValueKey('nav-group-addon:maintenance')), findsNothing);
-    expect(find.text('أوامر الصيانة'), findsNothing);
-    // The rest of the menu is untouched by an add-on being absent.
+    for (final section in ['sales', 'inventory', 'insights']) {
+      final header = find.byKey(ValueKey('nav-group-$section'));
+      await tester.ensureVisible(header);
+      await tester.pumpAndSettle();
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(find.text('أوامر الصيانة'), findsNothing);
+      expect(find.text('الأجهزة'), findsNothing);
+    }
+    // The program's own menu is untouched by an activity being off.
     expect(find.byKey(const ValueKey('nav-group-inventory')), findsOneWidget);
   });
 
-  testWidgets('an add-on form screen keeps its own title in the top bar and its section lit', (tester) async {
+  testWidgets('an activity form keeps its own title in the top bar', (tester) async {
     final router = await _pump(tester, _offered);
 
     router.go('/addons/maintenance/new-order');

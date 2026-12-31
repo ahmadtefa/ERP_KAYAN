@@ -148,13 +148,13 @@ void main() {
     // Once in the installed list and once in the add-on picker.
     expect(find.textContaining('Maintenance (maintenance)'), findsWidgets);
     expect(find.textContaining('Version: 1.0.0'), findsOneWidget);
-    expect(find.textContaining('Not enabled for this company'), findsOneWidget);
+    expect(find.textContaining('Off for this company'), findsOneWidget);
     // The screens themselves are the menu's job now: this screen turns the
     // add-on on and does not draw a button per screen.
     expect(find.byType(ActionChip), findsNothing);
     // (4) the key box and the button exist before anything is pressed
-    expect(find.widgetWithText(TextField, 'Add-on key'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Activate'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Activity key'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Turn on'), findsOneWidget);
     expect(api.activations, 0);
   });
 
@@ -162,10 +162,10 @@ void main() {
     final api = await _pump(tester);
 
     await tester.enterText(
-      find.widgetWithText(TextField, 'Add-on key'),
+      find.widgetWithText(TextField, 'Activity key'),
       'KYNP1.eyJ2IjoxfQ.signature',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Activate'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
     await tester.pumpAndSettle();
 
     // The screen hands the key and the company id to the endpoint, unchanged.
@@ -175,15 +175,15 @@ void main() {
 
     // Success is stated, the state changes, and the add-on's screens are now
     // offered by the program for this company.
-    expect(find.textContaining('The add-on maintenance is now enabled'), findsOneWidget);
-    expect(find.textContaining('Enabled for this company'), findsOneWidget);
+    expect(find.textContaining('The activity maintenance is on for this company'), findsOneWidget);
+    expect(find.textContaining('On for this company'), findsOneWidget);
     // And it says where the work now lives, in the add-on's own name.
     expect(
-      find.textContaining('The add-on’s screens are in the sidebar under “Maintenance”'),
+      find.textContaining('“Maintenance” screens are in the menu, inside inventory, insights and sales'),
       findsOneWidget,
     );
     // The key box is emptied so the key does not sit on screen.
-    expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Add-on key')).controller!.text, '');
+    expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Activity key')).controller!.text, '');
     // Turning it off is offered once it is on.
     expect(find.widgetWithText(TextButton, 'Turn off'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -193,19 +193,19 @@ void main() {
     final api = await _pump(tester);
 
     await tester.enterText(
-      find.widgetWithText(TextField, 'Add-on key'),
+      find.widgetWithText(TextField, 'Activity key'),
       'KYNP1.WRONG.signature',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Activate'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
     await tester.pumpAndSettle();
 
     // (4) the refusal, in the server's own words, including how to fix it.
     expect(find.text(_AddonsApi.refusal), findsOneWidget);
-    expect(find.textContaining('Not enabled for this company'), findsOneWidget);
+    expect(find.textContaining('Off for this company'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Turn off'), findsNothing);
     // The key stays in the box so it can be corrected rather than retyped.
     expect(
-      tester.widget<TextField>(find.widgetWithText(TextField, 'Add-on key')).controller!.text,
+      tester.widget<TextField>(find.widgetWithText(TextField, 'Activity key')).controller!.text,
       'KYNP1.WRONG.signature',
     );
     expect(api.enabled, isFalse);
@@ -241,7 +241,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final card = find.widgetWithText(ListTile, 'Add-ons');
+    final card = find.widgetWithText(ListTile, 'Company activity');
     expect(card, findsOneWidget, reason: 'the settings screen must offer the add-ons card');
     await tester.ensureVisible(card);
     await tester.tap(card);
@@ -341,7 +341,7 @@ void main() {
     expect(find.byType(AddonsScreen), findsOneWidget);
     expect(find.byType(PluginScreenPage), findsNothing);
     expect(
-      find.textContaining('not available for this company'),
+      find.textContaining('not available to the company'),
       findsOneWidget,
       reason: 'the person must be told why the screen did not open',
     );
@@ -350,10 +350,10 @@ void main() {
   testWidgets('an empty key is refused on the screen without calling the server', (tester) async {
     final api = await _pump(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Activate'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Paste the add-on key first.'), findsOneWidget);
+    expect(find.text('Paste the activity key first.'), findsOneWidget);
     expect(api.activations, 0);
   });
 }

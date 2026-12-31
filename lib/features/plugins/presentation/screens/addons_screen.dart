@@ -126,7 +126,7 @@ class _AddonsScreenState extends ConsumerState<AddonsScreen> {
           .acceptRefused(file);
       setState(
         () => _notice = _Notice(
-          'اتثبتت الإضافة ${done['id']} ${done['version']}.',
+          'اتثبت النشاط ${done['id']} ${done['version']}.',
           isError: false,
         ),
       );
@@ -282,7 +282,7 @@ class _Notice {
   final bool isError;
 }
 
-/// حزم الإضافات اللي البرنامج رفضها، والسبب.
+/// حزم الأنشطة اللي البرنامج رفضها، والسبب.
 ///
 /// الحزمة اللي مش موقّعة من المورّد بس — مش حزمة توقيعها غلط — بيقدر صاحب المحل يأكّد تركيبها من
 /// هنا، لأنه هو اللي نزّل الملف بنفسه. أي رفض تاني بيتعرض بسببه من غير زرار.
@@ -312,7 +312,7 @@ class _RefusedCard extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    'حزم الإضافات اللي البرنامج رفضها',
+                    'حزم الأنشطة اللي البرنامج رفضها',
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
@@ -395,7 +395,7 @@ class _CompanyCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             Text(
               isArabic
-                  ? 'مفتاح الإضافة بيتعمل لشركة واحدة. ابعت الرقم ده للمورّد مع طلب المفتاح.'
+                  ? 'مفتاح النشاط بيتعمل لشركة واحدة. ابعت الرقم ده للمورّد مع طلب المفتاح.'
                   : 'An add-on key is issued for one company. Send this id to the supplier with your request.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -555,8 +555,8 @@ class _InstalledCard extends StatelessWidget {
                                 padding: const EdgeInsets.only(top: 2),
                                 child: Text(
                                   isArabic
-                                      ? 'شاشات الإضافة في القائمة الجانبية تحت «$name»'
-                                      : 'The add-on’s screens are in the sidebar under “$name”',
+                                      ? 'شاشات «$name» ظاهرة في القائمة جوه المخزون والتقارير والمبيعات'
+                                      : '“$name” screens are in the menu, inside inventory, insights and sales',
                                   style: TextStyle(
                                     color: scheme.primary,
                                     fontSize: 12,

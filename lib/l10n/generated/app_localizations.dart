@@ -78,7 +78,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -86,7 +87,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -5426,19 +5429,19 @@ abstract class AppLocalizations {
   /// No description provided for @addons.
   ///
   /// In en, this message translates to:
-  /// **'Add-ons'**
+  /// **'Company activity'**
   String get addons;
 
   /// No description provided for @addonsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Installed add-ons, their state for this company, and the key that turns one on'**
+  /// **'The activity the company works with, the key that turns it on, and its state'**
   String get addonsSubtitle;
 
   /// No description provided for @addonsSettingsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Turn an add-on on for this company with the key the supplier sent'**
+  /// **'Turn the company\'s activity on with the key the supplier sent'**
   String get addonsSettingsSubtitle;
 
   /// No description provided for @addonsCopyCompanyId.
@@ -5456,13 +5459,13 @@ abstract class AppLocalizations {
   /// No description provided for @addonsInstalled.
   ///
   /// In en, this message translates to:
-  /// **'Installed add-ons'**
+  /// **'Activities available on this program'**
   String get addonsInstalled;
 
   /// No description provided for @addonsNothingInstalled.
   ///
   /// In en, this message translates to:
-  /// **'No add-on is installed on this program yet. Install its Setup first, then come back to this screen.'**
+  /// **'No activity is available on this program yet.'**
   String get addonsNothingInstalled;
 
   /// No description provided for @addonsVersion.
@@ -5474,13 +5477,13 @@ abstract class AppLocalizations {
   /// No description provided for @addonsEnabled.
   ///
   /// In en, this message translates to:
-  /// **'Enabled for this company'**
+  /// **'On for this company'**
   String get addonsEnabled;
 
   /// No description provided for @addonsDisabled.
   ///
   /// In en, this message translates to:
-  /// **'Not enabled for this company'**
+  /// **'Off for this company'**
   String get addonsDisabled;
 
   /// No description provided for @addonsExpires.
@@ -5498,19 +5501,19 @@ abstract class AppLocalizations {
   /// No description provided for @addonsActivate.
   ///
   /// In en, this message translates to:
-  /// **'Activate an add-on'**
+  /// **'Turn the activity on'**
   String get addonsActivate;
 
   /// No description provided for @addonsAddon.
   ///
   /// In en, this message translates to:
-  /// **'Add-on'**
+  /// **'Activity'**
   String get addonsAddon;
 
   /// No description provided for @addonsKey.
   ///
   /// In en, this message translates to:
-  /// **'Add-on key'**
+  /// **'Activity key'**
   String get addonsKey;
 
   /// No description provided for @addonsKeyHint.
@@ -5522,7 +5525,7 @@ abstract class AppLocalizations {
   /// No description provided for @addonsKeyRequired.
   ///
   /// In en, this message translates to:
-  /// **'Paste the add-on key first.'**
+  /// **'Paste the activity key first.'**
   String get addonsKeyRequired;
 
   /// No description provided for @addonsCompanyMissing.
@@ -5534,7 +5537,7 @@ abstract class AppLocalizations {
   /// No description provided for @addonsActivateAction.
   ///
   /// In en, this message translates to:
-  /// **'Activate'**
+  /// **'Turn on'**
   String get addonsActivateAction;
 
   /// No description provided for @addonsScreensCount.
@@ -5546,19 +5549,19 @@ abstract class AppLocalizations {
   /// No description provided for @addonsActivated.
   ///
   /// In en, this message translates to:
-  /// **'The add-on {plugin} is now enabled for this company.'**
+  /// **'The activity {plugin} is on for this company.'**
   String addonsActivated(String plugin);
 
   /// No description provided for @addonsDeactivated.
   ///
   /// In en, this message translates to:
-  /// **'The add-on {plugin} is now off for this company. Its data stays where it is.'**
+  /// **'The activity {plugin} is off for this company. Its data is untouched.'**
   String addonsDeactivated(String plugin);
 
   /// No description provided for @addonsScreenUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen.'**
+  /// **'This screen is not available to the company: its activity is not on. Fix: turn the activity on from the company settings.'**
   String get addonsScreenUnavailable;
 
   /// No description provided for @bulkRepriceButton.

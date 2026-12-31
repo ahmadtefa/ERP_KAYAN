@@ -891,25 +891,25 @@
   "badgeSet": "The badge was saved.",
   "badgeCleared": "The badge was removed.",
   "changeBadge": "Change badge",
-  "addons": "Add-ons",
-  "addonsSubtitle": "Installed add-ons, their state for this company, and the key that turns one on",
-  "addonsSettingsSubtitle": "Turn an add-on on for this company with the key the supplier sent",
+  "addons": "Company activity",
+  "addonsSubtitle": "The activity the company works with, the key that turns it on, and its state",
+  "addonsSettingsSubtitle": "Turn the company's activity on with the key the supplier sent",
   "addonsCopyCompanyId": "Copy company id",
   "addonsCopied": "Company id copied",
-  "addonsInstalled": "Installed add-ons",
-  "addonsNothingInstalled": "No add-on is installed on this program yet. Install its Setup first, then come back to this screen.",
+  "addonsInstalled": "Activities available on this program",
+  "addonsNothingInstalled": "No activity is available on this program yet.",
   "addonsVersion": "Version",
-  "addonsEnabled": "Enabled for this company",
-  "addonsDisabled": "Not enabled for this company",
+  "addonsEnabled": "On for this company",
+  "addonsDisabled": "Off for this company",
   "addonsExpires": "Valid until",
   "addonsDeactivate": "Turn off",
-  "addonsActivate": "Activate an add-on",
-  "addonsAddon": "Add-on",
-  "addonsKey": "Add-on key",
+  "addonsActivate": "Turn the activity on",
+  "addonsAddon": "Activity",
+  "addonsKey": "Activity key",
   "addonsKeyHint": "Paste the whole key the supplier sent, starting with KYNP1.",
-  "addonsKeyRequired": "Paste the add-on key first.",
+  "addonsKeyRequired": "Paste the activity key first.",
   "addonsCompanyMissing": "This account is not attached to a company, so no key can be issued for it.",
-  "addonsActivateAction": "Activate",
+  "addonsActivateAction": "Turn on",
   "addonsScreensCount": "Screens open to this company: {count}",
   "@addonsScreensCount": {
     "placeholders": {
@@ -918,7 +918,7 @@
       }
     }
   },
-  "addonsActivated": "The add-on {plugin} is now enabled for this company.",
+  "addonsActivated": "The activity {plugin} is on for this company.",
   "@addonsActivated": {
     "placeholders": {
       "plugin": {
@@ -926,7 +926,7 @@
       }
     }
   },
-  "addonsDeactivated": "The add-on {plugin} is now off for this company. Its data stays where it is.",
+  "addonsDeactivated": "The activity {plugin} is off for this company. Its data is untouched.",
   "@addonsDeactivated": {
     "placeholders": {
       "plugin": {
@@ -934,7 +934,7 @@
       }
     }
   },
-  "addonsScreenUnavailable": "This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen.",
+  "addonsScreenUnavailable": "This screen is not available to the company: its activity is not on. Fix: turn the activity on from the company settings.",
   "bulkRepriceButton": "Bulk reprice",
   "bulkRepriceTitle": "Bulk reprice",
   "bulkRepricePercent": "Percent",

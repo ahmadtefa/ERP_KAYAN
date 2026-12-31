@@ -2806,14 +2806,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get changeBadge => 'تغيير الشارة';
 
   @override
-  String get addons => 'الإضافات';
+  String get addons => 'نشاط الشركة';
 
   @override
-  String get addonsSubtitle =>
-      'الإضافات المثبتة على البرنامج، وحالتها لكل شركة، والمفتاح اللي بيفعّلها';
+  String get addonsSubtitle => 'نشاط الشركة، والمفتاح اللي بيفعّله، وحالته';
 
   @override
-  String get addonsSettingsSubtitle => 'تفعيل إضافة للشركة بمفتاح المورّد';
+  String get addonsSettingsSubtitle => 'تفعيل نشاط الشركة بمفتاح المورّد';
 
   @override
   String get addonsCopyCompanyId => 'نسخ رقم الشركة';
@@ -2822,42 +2821,42 @@ class AppLocalizationsAr extends AppLocalizations {
   String get addonsCopied => 'اتنسخ رقم الشركة';
 
   @override
-  String get addonsInstalled => 'الإضافات المثبتة';
+  String get addonsInstalled => 'الأنشطة المتاحة على البرنامج';
 
   @override
   String get addonsNothingInstalled =>
-      'مفيش إضافات متثبتة على البرنامج لحد الآن. ثبّت حزمة الإضافة الأول، وبعدها ارجع للشاشة دي.';
+      'مفيش أنشطة متاحة على البرنامج لحد الآن.';
 
   @override
   String get addonsVersion => 'الإصدار';
 
   @override
-  String get addonsEnabled => 'مفعّلة للشركة دي';
+  String get addonsEnabled => 'مفعّل للشركة دي';
 
   @override
-  String get addonsDisabled => 'غير مفعّلة للشركة دي';
+  String get addonsDisabled => 'غير مفعّل للشركة دي';
 
   @override
-  String get addonsExpires => 'صالحة لحد';
+  String get addonsExpires => 'صالح لحد';
 
   @override
   String get addonsDeactivate => 'إيقاف التفعيل';
 
   @override
-  String get addonsActivate => 'تفعيل إضافة';
+  String get addonsActivate => 'تفعيل النشاط';
 
   @override
-  String get addonsAddon => 'الإضافة';
+  String get addonsAddon => 'النشاط';
 
   @override
-  String get addonsKey => 'مفتاح الإضافة';
+  String get addonsKey => 'مفتاح النشاط';
 
   @override
   String get addonsKeyHint =>
       'الصق المفتاح كامل زي ما وصلك من المورّد، بيبدأ بـKYNP1.';
 
   @override
-  String get addonsKeyRequired => 'الصق مفتاح الإضافة الأول.';
+  String get addonsKeyRequired => 'الصق مفتاح النشاط الأول.';
 
   @override
   String get addonsCompanyMissing =>
@@ -2873,17 +2872,17 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String addonsActivated(String plugin) {
-    return 'الإضافة $plugin اتفعّلت للشركة دي.';
+    return 'النشاط $plugin اتفعّل للشركة دي.';
   }
 
   @override
   String addonsDeactivated(String plugin) {
-    return 'الإضافة $plugin اتقفلت للشركة دي. بياناتها باقية زي ما هي.';
+    return 'النشاط $plugin اتقفل للشركة دي. بياناته باقية زي ما هي.';
   }
 
   @override
   String get addonsScreenUnavailable =>
-      'الشاشة دي مش متاحة للشركة: الإضافة مش مفعّلة. الإصلاح: فعّل الإضافة من شاشة الإضافات.';
+      'الشاشة دي مش متاحة للشركة: النشاط مش مفعّل. الإصلاح: فعّل النشاط من إعدادات الشركة.';
 
   @override
   String get bulkRepriceButton => 'إعادة تسعير جماعي';

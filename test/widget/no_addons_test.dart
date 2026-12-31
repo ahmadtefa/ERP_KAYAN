@@ -65,10 +65,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // What a company without add-ons must not get is an add-on's screen: no
-    // "أوامر التصنيع" in the menu, whatever the server still reports as
-    // installed. The «الإضافات» heading belongs to the add-on frame itself and
-    // is not a company's add-on, so its presence says nothing about this.
+    // What a company without an activity must not get is that activity's
+    // screen: no "أوامر التصنيع" in the menu, whatever the server still reports
+    // as installed. A screen that declares no permission is offered to nobody,
+    // which is the second half of the same rule.
     expect(find.text('أوامر التصنيع'), findsNothing);
   });
 }

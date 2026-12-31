@@ -289,7 +289,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('الإضافات', skipOffstage: false), findsWidgets);
+    // There is no add-ons section in the menu any more: a company's activity is
+    // chosen when it is made, and its screens sit inside the program's own
+    // sections. The shell must show no such heading at all.
+    expect(find.text('الإضافات', skipOffstage: false), findsNothing);
     await _shoot(tester, key, 'contracting-shell-addons-ar');
   });
 }

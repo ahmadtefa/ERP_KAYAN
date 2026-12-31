@@ -49,7 +49,6 @@ class _NavItem {
     this.group = _NavGroup.administration,
     this.accentOverride,
     this.requireAll = false,
-    this.addon,
   });
 
   final String path;
@@ -66,12 +65,7 @@ class _NavItem {
   /// its own right (banks & cashboxes, inside the accounting group).
   final SectionAccent? accentOverride;
 
-  /// Set on an entry an installed add-on brought with it. Such an entry sits
-  /// in a section of its own, named after the add-on, rather than inside a
-  /// section the build knows about - see [_AddonNavGroup].
-  final _AddonNavGroup? addon;
-
-  SectionAccent get accent => accentOverride ?? addon?.accent ?? _accentForGroup(group);
+  SectionAccent get accent => accentOverride ?? _accentForGroup(group);
 
   bool allows(bool Function(String) can) {
     final required = permissions;
@@ -80,55 +74,124 @@ class _NavItem {
   }
 }
 
-/// A section of the menu that an installed add-on brings with it.
+/// Where the screens of a company's activity belong in the program's own menu.
 ///
-/// The rest of the menu is a fixed list the build knows. This part cannot be:
-/// whether an add-on is installed and enabled is the owner's decision at
-/// runtime, and the program learns it from the server. The section exists only
-/// while the add-on is enabled for this company, is named after the add-on,
-/// and disappears the moment it is switched off.
-class _AddonNavGroup {
-  const _AddonNavGroup({required this.pluginId, required this.label});
+/// An activity's screens are not a section of their own. A crop cycle is stock
+/// work and sits beside the stock screens; a maintenance order sits beside the
+/// sales orders it raises; a crop report sits beside the other reports. The
+/// person reading the menu cannot tell which screens came with the package and
+/// which were always there, which is the point.
+///
+/// A package cannot answer this itself: its manifest names a screen's route and
+/// its permission, not the menu it belongs in. So the map is here, one line per
+/// screen, and a screen a newer package adds that this map does not know falls
+/// into its activity's own default section rather than disappearing.
+const _activityScreenSections = <String, _NavGroup>{
+  'agriculture.cycle-supplies': _NavGroup.purchases,
+  'agriculture.cycles': _NavGroup.inventory,
+  'agriculture.expenses': _NavGroup.accounting,
+  'agriculture.harvest-alerts': _NavGroup.inventory,
+  'agriculture.harvests': _NavGroup.inventory,
+  'agriculture.labor-kinds': _NavGroup.inventory,
+  'agriculture.land-rents': _NavGroup.accounting,
+  'agriculture.lands': _NavGroup.inventory,
+  'agriculture.report-cycles': _NavGroup.insights,
+  'agriculture.report-labor': _NavGroup.insights,
+  'agriculture.report-seasons': _NavGroup.insights,
+  'brick.orders': _NavGroup.sales,
+  'brick.recipes': _NavGroup.inventory,
+  'dairy.animals': _NavGroup.inventory,
+  'dairy.breedings': _NavGroup.inventory,
+  'dairy.feed-issues': _NavGroup.inventory,
+  'dairy.health': _NavGroup.inventory,
+  'dairy.milkings': _NavGroup.inventory,
+  'dairy.outlet-sales': _NavGroup.sales,
+  'dairy.outlet-transfers': _NavGroup.inventory,
+  'dairy.outlets': _NavGroup.sales,
+  'dairy.overheads': _NavGroup.accounting,
+  'dairy.production-inputs': _NavGroup.inventory,
+  'dairy.productions': _NavGroup.inventory,
+  'dairy.ration-lines': _NavGroup.inventory,
+  'dairy.rations': _NavGroup.inventory,
+  'dairy.receptions': _NavGroup.inventory,
+  'dairy.report-animal': _NavGroup.insights,
+  'dairy.report-calvings': _NavGroup.insights,
+  'dairy.report-cost': _NavGroup.insights,
+  'dairy.report-feed': _NavGroup.insights,
+  'dairy.report-herd': _NavGroup.insights,
+  'dairy.report-milk': _NavGroup.insights,
+  'dairy.report-outlets': _NavGroup.insights,
+  'dairy.withdrawal': _NavGroup.inventory,
+  'feed-mill.formulas': _NavGroup.inventory,
+  'feed-mill.orders': _NavGroup.sales,
+  'maintenance.device-history': _NavGroup.inventory,
+  'maintenance.devices': _NavGroup.inventory,
+  'maintenance.orders': _NavGroup.sales,
+  'maintenance.report-faults': _NavGroup.insights,
+  'maintenance.report-open': _NavGroup.insights,
+  'maintenance.report-orders': _NavGroup.insights,
+  'maintenance.report-period': _NavGroup.insights,
+  'maintenance.report-technicians': _NavGroup.insights,
+  'manufacturing-pro.bom-levels': _NavGroup.inventory,
+  'manufacturing-pro.bom-lines': _NavGroup.inventory,
+  'manufacturing-pro.boms': _NavGroup.inventory,
+  'manufacturing-pro.by-products': _NavGroup.inventory,
+  'manufacturing-pro.order-components': _NavGroup.sales,
+  'manufacturing-pro.orders': _NavGroup.sales,
+  'manufacturing-pro.quality': _NavGroup.inventory,
+  'manufacturing-pro.report-consumption': _NavGroup.insights,
+  'manufacturing-pro.report-item-cost': _NavGroup.insights,
+  'manufacturing-pro.report-mrp': _NavGroup.insights,
+  'manufacturing-pro.report-period': _NavGroup.insights,
+  'manufacturing-pro.report-scrap': _NavGroup.insights,
+  'manufacturing-pro.report-variance': _NavGroup.insights,
+  'manufacturing-pro.routings': _NavGroup.inventory,
+  'manufacturing-pro.standards': _NavGroup.accounting,
+  'manufacturing-pro.time-log': _NavGroup.inventory,
+  'manufacturing-pro.work-centers': _NavGroup.inventory,
+  'manufacturing.productions': _NavGroup.inventory,
+  'manufacturing.recipe-lines': _NavGroup.inventory,
+  'manufacturing.recipes': _NavGroup.inventory,
+};
 
-  final String pluginId;
+/// The section an activity's own screens fall back to.
+const _activityDefaultSection = <String, _NavGroup>{
+  'agriculture': _NavGroup.inventory,
+  'dairy': _NavGroup.inventory,
+  'manufacturing': _NavGroup.inventory,
+  'manufacturing-pro': _NavGroup.inventory,
+  'maintenance': _NavGroup.inventory,
+  'brick': _NavGroup.inventory,
+  'feed-mill': _NavGroup.inventory,
+};
 
-  /// The add-on's own name from its manifest, e.g. «الصيانة».
-  final String label;
-
-  /// The collapse state is keyed by a string, so a section that only exists
-  /// at runtime has a stable key of its own.
-  String get key => 'addon:$pluginId';
-
-  IconData get icon => _addonIcons[pluginId] ?? Icons.extension_rounded;
-
-  /// Add-ons share the administration colour: they are not core modules, and
-  /// a colour of their own would claim a place in the palette the program
-  /// does not have. An add-on that becomes a daily destination can be given
-  /// one here.
-  SectionAccent get accent => SectionAccents.administration;
-
-  @override
-  bool operator ==(Object other) => other is _AddonNavGroup && other.pluginId == pluginId;
-
-  @override
-  int get hashCode => pluginId.hashCode;
-}
-
-/// The icon an add-on's section carries. A known add-on gets an icon that says
-/// what it does; anything else falls back to the plug, which is honest about
-/// being an add-on rather than pretending to be a module.
-const _addonIcons = <String, IconData>{
+/// The icon an activity's screens carry: what the work is, so the entries read
+/// like the ones beside them rather than like a plug someone bolted on.
+const _activityIcons = <String, IconData>{
   'maintenance': Icons.build_rounded,
   'manufacturing': Icons.precision_manufacturing_rounded,
+  'manufacturing-pro': Icons.precision_manufacturing_rounded,
   'agriculture': Icons.agriculture_rounded,
+  'dairy': Icons.water_drop_rounded,
   'brick': Icons.layers_rounded,
   'feed-mill': Icons.grain_rounded,
 };
 
+/// The core section a screen of the company's activity belongs in.
+///
+/// The map above answers for the screens the program knows. A screen a newer
+/// package adds lands in its activity's default section rather than nowhere: an
+/// entry in the wrong section is a small annoyance, an entry that exists but
+/// cannot be seen is a screen the company paid for and cannot open.
+_NavGroup _sectionForActivityScreen(PluginScreen screen) =>
+    _activityScreenSections['${screen.pluginId}.${screen.id}'] ??
+    _activityDefaultSection[screen.pluginId] ??
+    _NavGroup.inventory;
+
 /// The menu is grouped by the job it belongs to, not alphabetically. Groups
 /// with no visible item disappear entirely, so a cashier never sees an empty
 /// "Accounting" heading.
-enum _NavGroup { overview, accounting, parties, inventory, sales, purchases, insights, addons, administration }
+enum _NavGroup { overview, accounting, parties, inventory, sales, purchases, insights, administration }
 
 
 /// Sub-headings inside an open section. Inventory has fourteen entries and
@@ -171,28 +234,23 @@ int? _subIndexOf(String path) {
 class _NavSection {
   const _NavSection({
     required this.key,
-    required this.label,
     required this.icon,
     required this.accent,
     required this.group,
     required this.items,
   });
 
-  /// The collapse state's key: the enum's name for a core section, `addon:<id>`
-  /// for an add-on's.
+  /// The collapse state's key: the section's own name.
   final String key;
 
-  /// The add-on's own name, or null for a core section whose label comes from
-  /// the enum in the person's language.
-  final String? label;
   final IconData icon;
   final SectionAccent accent;
 
-  /// The core group whose sub-headings apply. An add-on's section has none.
+  /// The group whose sub-headings apply.
   final _NavGroup group;
   final List<_NavItem> items;
 
-  String labelIn(bool arabic) => label ?? _Sidebar._groupLabel(group, arabic);
+  String labelIn(bool arabic) => _Sidebar._groupLabel(group, arabic);
 }
 
 /// The sections in drawing order: the core ones in their own order, with each
@@ -200,37 +258,16 @@ class _NavSection {
 /// because it is the back office.
 List<_NavSection> _sectionsOf(List<_NavItem> items) {
   final core = <_NavGroup, List<_NavItem>>{};
-  final addons = <_AddonNavGroup, List<_NavItem>>{};
   for (final item in items) {
-    final addon = item.addon;
-    if (addon == null) {
-      core.putIfAbsent(item.group, () => []).add(item);
-    } else {
-      addons.putIfAbsent(addon, () => []).add(item);
-    }
+    core.putIfAbsent(item.group, () => []).add(item);
   }
   final sections = <_NavSection>[];
   for (final group in _NavGroup.values) {
-    if (group == _NavGroup.administration) {
-      for (final entry in addons.entries) {
-        sections.add(
-          _NavSection(
-            key: entry.key.key,
-            label: entry.key.label,
-            icon: entry.key.icon,
-            accent: entry.key.accent,
-            group: _NavGroup.addons,
-            items: entry.value,
-          ),
-        );
-      }
-    }
     final list = core[group];
     if (list == null || list.isEmpty) continue;
     sections.add(
       _NavSection(
         key: group.name,
-        label: null,
         icon: _iconForGroup(group),
         accent: _accentForGroup(group),
         group: group,
@@ -245,11 +282,8 @@ List<_NavSection> _sectionsOf(List<_NavItem> items) {
 ///
 /// An add-on's form screen is not a menu entry, so the section it belongs to
 /// stays lit while the person is filling it in.
-bool _entrySelected(_NavItem item, String current) {
-  if (current == item.path || current.startsWith('${item.path}/')) return true;
-  final addon = item.addon;
-  return addon != null && current.startsWith('/addons/${addon.pluginId}/');
-}
+bool _entrySelected(_NavItem item, String current) =>
+    current == item.path || current.startsWith('${item.path}/');
 
 /// The items of [group] in sub-group order (stable inside each sub-group),
 /// each paired with the heading to print before it, or null.
@@ -372,7 +406,6 @@ IconData _iconForGroup(_NavGroup group) => switch (group) {
   _NavGroup.sales => Icons.point_of_sale_rounded,
   _NavGroup.purchases => Icons.shopping_cart_rounded,
   _NavGroup.insights => Icons.insights_rounded,
-  _NavGroup.addons => Icons.extension_rounded,
   _NavGroup.administration => Icons.settings_rounded,
 };
 
@@ -384,7 +417,6 @@ SectionAccent _accentForGroup(_NavGroup group) => switch (group) {
   _NavGroup.sales => SectionAccents.sales,
   _NavGroup.purchases => SectionAccents.purchases,
   _NavGroup.insights => SectionAccents.insights,
-  _NavGroup.addons => SectionAccents.administration,
   _NavGroup.administration => SectionAccents.administration,
 };
 
@@ -1077,20 +1109,6 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         l10n.settings,
         group: _NavGroup.administration,
       ),
-      // Add-ons get a door of their own. Installing one is the owner's
-      // decision, but turning one on is the decision of the administrator of
-      // the company it runs in - and a company created after the first one has
-      // its own administrator, who is deliberately not the program's owner.
-      // Offering the entry to the owner alone hid the only place a key can be
-      // entered in every company but the first.
-      if ((user?.isSuperAdmin ?? false) ||
-          (user?.can('admin.company.manage') ?? false))
-        _NavItem(
-          AppRoutes.addons,
-          Icons.extension_outlined,
-          l10n.addons,
-          group: _NavGroup.addons,
-        ),
     ];
     // While the session is still being restored there is no user yet. The
     // router sends a signed-out visitor to the login screen, so the menu is
@@ -1104,20 +1122,26 @@ class _ErpShellState extends ConsumerState<ErpShell> {
         .where((item) => item.allows(user.can))
         .where((item) => _editionAllows(edition, item.path))
         .toList(growable: false);
-    return [...visible, ..._addonItems(can: user.can, isOwner: user.isSuperAdmin)];
+    return [...visible, ..._activityItems(can: user.can, isOwner: user.isSuperAdmin)];
   }
 
-  /// The menu entries an enabled add-on brings with it: one section per add-on,
-  /// named after it, and inside it one entry per list screen it declares.
+  /// The menu entries a company's activity brings with it.
   ///
-  /// The server answers `/plugins/screens` with the screens of the add-ons
-  /// **enabled for this company** and nothing else, so an add-on that is
-  /// installed but off, or removed, has no entry here and no section at all -
-  /// there is nothing to hide, because it was never offered.
+  /// They are not a section of their own: each screen is drawn inside the core
+  /// section its work belongs to - see [_activityScreenSections] - so a crop
+  /// cycle sits with the stock screens and a maintenance order with the sales
+  /// orders. The person reading the menu cannot tell which entries came with the
+  /// activity and which were always there, and the activity's name appears
+  /// nowhere in it.
+  ///
+  /// The server answers `/plugins/screens` with the screens of the activity
+  /// **enabled for this company** and nothing else, so an activity whose key has
+  /// not been pasted has no entry here at all - there is nothing to hide,
+  /// because it was never offered.
   ///
   /// A form screen is an action, not a destination: it belongs on the screen
   /// that starts it (a button there), so it is not a menu entry.
-  List<_NavItem> _addonItems({required bool Function(String) can, required bool isOwner}) {
+  List<_NavItem> _activityItems({required bool Function(String) can, required bool isOwner}) {
     final screens = ref.watch(pluginScreensProvider).asData?.value ?? const <PluginScreen>[];
     if (screens.isEmpty) return const [];
     final work = <_NavItem>[];
@@ -1128,7 +1152,7 @@ class _ErpShellState extends ConsumerState<ErpShell> {
       // a form, so skipping every form left the screen with no way in at all:
       // an add-on whose accounts could only be chosen on a screen nobody could
       // open. The settings keep their place at the end of the add-on's list.
-      if (screen.type != PluginScreenType.list && !_isAddonSettings(screen)) {
+      if (screen.type != PluginScreenType.list && !_isActivitySettings(screen)) {
         continue;
       }
       // A screen that declares no permission is a package mistake, and it used
@@ -1140,18 +1164,15 @@ class _ErpShellState extends ConsumerState<ErpShell> {
       if (!allowed) continue;
       final item = _NavItem(
         screen.route,
-        _addonIcons[screen.pluginId] ?? Icons.extension_rounded,
+        _activityIcons[screen.pluginId] ?? Icons.extension_rounded,
         screen.titleAr,
-        // The enum slot is only the bucket the entry is drawn from; the
-        // section it is shown in is the add-on's own, below.
-        group: _NavGroup.addons,
-        addon: _AddonNavGroup(pluginId: screen.pluginId, label: screen.pluginNameAr),
+        group: _sectionForActivityScreen(screen),
       );
-      // The add-on's settings are the last entry of its own list, wherever the
+      // The activity's settings are the last entry of its own list, wherever the
       // package declared them. A person looks for the settings after the work,
       // not in the middle of it, and the packages declare them in the order
       // they were written rather than the order they are read in.
-      if (_isAddonSettings(screen)) {
+      if (_isActivitySettings(screen)) {
         settings.add(item);
       } else {
         work.add(item);
@@ -1160,11 +1181,11 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     return [...work, ...settings];
   }
 
-  /// Whether a screen is the add-on's settings, wherever the package put it.
+  /// Whether a screen is the activity's settings, wherever the package put it.
   ///
   /// Packages name it `settings`, `settings-accounts` or by its Arabic title;
-  /// the entry is drawn last in the add-on's list either way.
-  static bool _isAddonSettings(PluginScreen screen) =>
+  /// the entry is drawn last in the activity's list either way.
+  static bool _isActivitySettings(PluginScreen screen) =>
       screen.id == 'settings' ||
       screen.id.startsWith('settings') ||
       screen.titleAr.contains('إعدادات');
@@ -1186,16 +1207,15 @@ class _ErpShellState extends ConsumerState<ErpShell> {
     if (screen == null) return null;
     return _NavItem(
       path,
-      _addonIcons[pluginId] ?? Icons.extension_rounded,
+      _activityIcons[pluginId] ?? Icons.extension_rounded,
       screen.titleAr,
-      group: _NavGroup.addons,
-      addon: _AddonNavGroup(pluginId: pluginId, label: screen.pluginNameAr),
+      group: _sectionForActivityScreen(screen),
     );
   }
 
   /// The section an entry is shown under, in the person's language.
   String _sectionLabel(_NavItem item, bool arabic) =>
-      item.addon?.label ?? _Sidebar._groupLabel(item.group, arabic);
+      _Sidebar._groupLabel(item.group, arabic);
 }
 
 /// Whether the menu offers a screen under the edition this company runs.
@@ -1310,7 +1330,6 @@ class _Sidebar extends StatelessWidget {
       _NavGroup.sales => arabic ? 'المبيعات' : 'Sales',
       _NavGroup.purchases => arabic ? 'المشتريات' : 'Purchasing',
       _NavGroup.insights => arabic ? 'التحليل' : 'Insights',
-      _NavGroup.addons => arabic ? 'الإضافات' : 'Add-ons',
       _NavGroup.administration => arabic ? 'الإدارة والبيانات' : 'Administration',
     };
   }

@@ -2826,15 +2826,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get changeBadge => 'Change badge';
 
   @override
-  String get addons => 'Add-ons';
+  String get addons => 'Company activity';
 
   @override
   String get addonsSubtitle =>
-      'Installed add-ons, their state for this company, and the key that turns one on';
+      'The activity the company works with, the key that turns it on, and its state';
 
   @override
   String get addonsSettingsSubtitle =>
-      'Turn an add-on on for this company with the key the supplier sent';
+      'Turn the company\'s activity on with the key the supplier sent';
 
   @override
   String get addonsCopyCompanyId => 'Copy company id';
@@ -2843,20 +2843,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addonsCopied => 'Company id copied';
 
   @override
-  String get addonsInstalled => 'Installed add-ons';
+  String get addonsInstalled => 'Activities available on this program';
 
   @override
   String get addonsNothingInstalled =>
-      'No add-on is installed on this program yet. Install its Setup first, then come back to this screen.';
+      'No activity is available on this program yet.';
 
   @override
   String get addonsVersion => 'Version';
 
   @override
-  String get addonsEnabled => 'Enabled for this company';
+  String get addonsEnabled => 'On for this company';
 
   @override
-  String get addonsDisabled => 'Not enabled for this company';
+  String get addonsDisabled => 'Off for this company';
 
   @override
   String get addonsExpires => 'Valid until';
@@ -2865,27 +2865,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addonsDeactivate => 'Turn off';
 
   @override
-  String get addonsActivate => 'Activate an add-on';
+  String get addonsActivate => 'Turn the activity on';
 
   @override
-  String get addonsAddon => 'Add-on';
+  String get addonsAddon => 'Activity';
 
   @override
-  String get addonsKey => 'Add-on key';
+  String get addonsKey => 'Activity key';
 
   @override
   String get addonsKeyHint =>
       'Paste the whole key the supplier sent, starting with KYNP1.';
 
   @override
-  String get addonsKeyRequired => 'Paste the add-on key first.';
+  String get addonsKeyRequired => 'Paste the activity key first.';
 
   @override
   String get addonsCompanyMissing =>
       'This account is not attached to a company, so no key can be issued for it.';
 
   @override
-  String get addonsActivateAction => 'Activate';
+  String get addonsActivateAction => 'Turn on';
 
   @override
   String addonsScreensCount(int count) {
@@ -2894,17 +2894,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String addonsActivated(String plugin) {
-    return 'The add-on $plugin is now enabled for this company.';
+    return 'The activity $plugin is on for this company.';
   }
 
   @override
   String addonsDeactivated(String plugin) {
-    return 'The add-on $plugin is now off for this company. Its data stays where it is.';
+    return 'The activity $plugin is off for this company. Its data is untouched.';
   }
 
   @override
   String get addonsScreenUnavailable =>
-      'This screen is not available for this company: the add-on is not on. Fix: turn the add-on on from the Add-ons screen.';
+      'This screen is not available to the company: its activity is not on. Fix: turn the activity on from the company settings.';
 
   @override
   String get bulkRepriceButton => 'Bulk reprice';
