@@ -599,6 +599,27 @@ $sourceStatus = @(& git -C $root status --porcelain=v1 --untracked-files=all)
 if ($LASTEXITCODE -ne 0) { throw 'Unable to read source working-tree status.' }
 # HEAD alone never identifies a dirty tree; ignored inputs are not covered by
 # Git status either. A separately reviewed source inventory is still required.
+# The program carries the activity add-ons it can run, and installs them on its
+# first start. A company's activity is chosen when the company is made; without
+# the package the screens it chose would be missing and the shop would have to
+# run a second installer to get what it bought. The package travels beside the
+# program in `bundled-addons`, the one place an unsigned package is accepted
+# from, because the key that signs packages is not on the build machine.
+$bundledAddons = @('agriculture', 'dairy', 'manufacturing', 'manufacturing-pro', 'maintenance')
+$pluginBuilder = Join-Path $root 'tools\plugin-build\kayan-plugin.mjs'
+$bundledDir = Join-Path $app 'bundled-addons'
+[void][IO.Directory]::CreateDirectory($bundledDir)
+foreach ($addonId in $bundledAddons) {
+  $addonManifest = Get-Content -LiteralPath (Join-Path $root (Join-Path 'addons' (Join-Path $addonId 'manifest.json'))) -Raw | ConvertFrom-Json
+  if (-not $addonManifest.version) { throw "The $addonId add-on manifest has no version." }
+  $bundledPackage = Join-Path $bundledDir ("{0}-{1}.kplugin" -f $addonId, [string]$addonManifest.version)
+  & node $pluginBuilder (Join-Path $root (Join-Path 'addons' $addonId)) --out $bundledPackage
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $bundledPackage -PathType Leaf)) {
+    throw "The $addonId add-on package could not be built."
+  }
+  Write-Host "Bundled add-on: $bundledPackage"
+}
+
 $manifest = [ordered]@{ product='KAYAN ERP'; productVersion=$appVersion; architecture='x64'; nodeVersion=$nodeVersion; postgresqlVersion=($postgresVersion -replace '-1$',''); flutterVersion=((flutter --version --machine | ConvertFrom-Json).frameworkVersion); sourceCommit=$sourceCommit; sourceTreeDirty=($sourceStatus.Count -gt 0); sourceTreeIgnoresNotAudited=$true; windowsInstallerTested=$false; licenseBuildKind=$buildKind; licenseEnforcement=$licenceMode; licensePublicKeySha256=$licenceKeySha256 }
 $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $app 'runtime-manifest.json') -Encoding UTF8
 

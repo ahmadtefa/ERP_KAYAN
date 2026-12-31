@@ -1058,6 +1058,24 @@ describe('the add-ons a program ships with', () => {
     expect(upgraded.installed).toEqual([{ id: 'agriculture', version: '1.1.0' }]);
   });
 
+  it('a company whose activity the program carries opens with its screens, on the key alone', async () => {
+    // What the Setup ships: the package is already on the machine, so nobody
+    // runs a second installer. The key is still what switches it on for a
+    // company, exactly as before.
+    writeFileSync(join(bundled, 'agriculture-1.0.0.kplugin'), unsignedPackageFor(manifestFor('agriculture')));
+    const { service } = build();
+    await service.reconcileBundled('the program it was installed with');
+
+    // Before the key: installed, and the company's screens are still closed.
+    expect(await service.screensForCompany('company-a')).toEqual([]);
+
+    const key = mintPluginKey({ v: 1, kind: 'PLUGIN', plugin: 'agriculture', company: 'company-a' }, PRIVATE_PEM);
+    await service.activate('agriculture', 'company-a', key, 'owner');
+    expect((await service.screensForCompany('company-a')).map((screen) => screen.pluginId)).toEqual(['agriculture']);
+    // And only for the company the key names.
+    expect(await service.screensForCompany('company-b')).toEqual([]);
+  });
+
   it('does nothing when the program carries no add-ons folder', async () => {
     rmSync(bundled, { recursive: true, force: true });
     const { service } = build();
