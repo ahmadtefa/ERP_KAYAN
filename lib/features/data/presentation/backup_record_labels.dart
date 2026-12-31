@@ -56,6 +56,7 @@ const Map<String, List<String>> backupRecordLabels = {
   'salesInvoiceLine': ['بنود فواتير المبيعات', 'sales invoice lines'],
   'purchaseInvoice': ['فواتير المشتريات', 'purchase invoices'],
   'purchaseInvoiceLine': ['بنود فواتير المشتريات', 'purchase invoice lines'],
+  'purchaseReceiptLine': ['بنود الاستلام بالعدّ', 'purchase receipt lines'],
   'partyOffset': ['سندات مقاصة الطرفين', 'party offsets'],
   'partyOffsetLine': ['بنود مقاصة الطرفين', 'party offset lines'],
   'stockTransfer': ['تحويلات المخزون', 'stock transfers'],
