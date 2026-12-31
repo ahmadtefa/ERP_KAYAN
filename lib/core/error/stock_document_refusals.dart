@@ -189,6 +189,10 @@ const Map<String, List<String>> stockDocumentRefusals = {
     'لا يُراجَع ولا يُعتمد إلا إذن المخزون وهو مسودة. حدّث الشاشة وراجع حالته. لم يتغير شيء.',
     'Only a draft stock voucher can be reviewed or approved. Refresh the screen and check its status. Nothing changed.',
   ],
+  'STOCK_ISSUE_ONLY': [
+    'المسار ده بيُرحّل أذون الصرف بس، والمستند المطلوب مش إذن صرف. راجع نوع المستند من شاشة المستندات المخزنية. لم يتغير شيء.',
+    'This route posts issue vouchers only, and this document is not one. Check the document kind in the stock documents screen. Nothing changed.',
+  ],
   'STOCKVOUCHER_REVIEW_REQUIRED': [
     'يجب مراجعة إذن المخزون قبل اعتماده. اطلب المراجعة ثم اعتمده. لم يتغير شيء.',
     'The stock voucher must be reviewed before approval. Have it reviewed, then approve it. Nothing changed.',
