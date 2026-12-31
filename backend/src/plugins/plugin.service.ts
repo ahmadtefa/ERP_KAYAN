@@ -27,8 +27,9 @@ import {
 import { PluginManifest, PluginManifestError, storekeeperCodesFor } from './plugin-manifest';
 import { PluginPackageError, readPluginPackage } from './plugin-package';
 import { PluginSignatureError, verifyPluginSignature } from './plugin-signature';
+import { compareVersions } from './plugin-version';
 import { loadPublicKey } from '../modules/licensing/license-key';
-import { ensurePluginDirectory, pluginDirectory, pluginInboxRoot } from './plugin-paths';
+import { ensurePluginDirectory, pluginDirectory, pluginBundledRoot, pluginInboxRoot } from './plugin-paths';
 import { PluginRuntime } from './plugin-runtime';
 import { PluginStore } from './plugin-store';
 import { coreVersion } from './plugin-version';
@@ -105,6 +106,21 @@ export class PluginService implements OnModuleInit {
     } catch (error) {
       this.logger.error(`the add-on inbox could not be read: ${(error as Error).message}`);
     }
+    // An edition program carries its own add-on. It is not in the inbox and it
+    // carries no vendor signature - the key that signs packages is not on the
+    // build machine - but it arrived inside the vendor's own installer, which
+    // is trusted exactly as far as the program is. Every install from that
+    // folder is logged with where it came from.
+    try {
+      const bundled = await this.reconcileBundled('the program it was installed with');
+      if (bundled.installed.length || bundled.failed.length) {
+        this.logger.log(
+          `bundled add-ons: ${bundled.installed.length} installed, ${bundled.failed.length} refused`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(`the bundled add-ons could not be read: ${(error as Error).message}`);
+    }
     // Every start repairs the storekeeper role of every company that has an
     // add-on switched on. An installation that received its add-ons before the
     // role existed, or before the add-on named its warehouse screens, keeps a
@@ -118,6 +134,47 @@ export class PluginService implements OnModuleInit {
     } catch (error) {
       this.logger.error(`the storekeeper role could not be repaired: ${(error as Error).message}`);
     }
+  }
+
+  /**
+   * Installs the add-ons this program was shipped with, once each.
+   *
+   * The package is read from the folder the program itself names
+   * (`KAYAN_BUNDLED_ADDONS`), which lives inside the installed program and not
+   * in any place a person hands a file to. That is the whole reason an unsigned
+   * package is accepted here and nowhere else: it travelled with the program.
+   *
+   * A package already installed at the same version is left alone, so a start
+   * does not rewrite files or re-run migrations; a newer one upgrades it the
+   * same way the add-ons screen would.
+   */
+  async reconcileBundled(
+    actor: string,
+  ): Promise<{ installed: { id: string; version: string }[]; failed: { file: string; message: string }[] }> {
+    const installed: { id: string; version: string }[] = [];
+    const failed: { file: string; message: string }[] = [];
+    const root = pluginBundledRoot();
+    if (!existsSync(root)) return { installed, failed };
+    const present = await this.store.list().catch(() => []);
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.kplugin')) continue;
+      const path = join(root, entry.name);
+      try {
+        const parsed = readPluginPackage(readFileSync(path));
+        const current = present.find((plugin) => plugin.id === parsed.manifest.id);
+        if (current && compareVersions(current.version, parsed.manifest.version) >= 0) continue;
+        const result = await this.install(readFileSync(path), actor, { allowUnsigned: true });
+        installed.push({ id: result.id, version: result.version });
+        this.logger.log(
+          `Add-on ${result.id} ${result.version} installed from the program's own folder (${entry.name}).`,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        failed.push({ file: entry.name, message });
+        this.logger.warn(`The bundled add-on ${entry.name} was refused: ${message}`);
+      }
+    }
+    return { installed, failed };
   }
 
   /**

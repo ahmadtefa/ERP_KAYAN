@@ -45,6 +45,25 @@ export function ensurePluginDirectory(id: string, env: NodeJS.ProcessEnv = proce
  * the add-ons screen is opened. `KAYAN_ADDONS_INBOX` names the folder outright;
  * otherwise it sits beside the add-ons themselves.
  */
+/**
+ * Where the add-ons this program was shipped with live.
+ *
+ * An edition program - «المروه للزراعة» - carries its activity inside its own
+ * installer instead of asking the customer to run a second one. The folder sits
+ * beside the program, and only the program names it: `KAYAN_BUNDLED_ADDONS` is
+ * set by the shell that starts this server, never typed by a person.
+ */
+export function pluginBundledRoot(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = String(env.KAYAN_BUNDLED_ADDONS ?? '').trim();
+  if (configured) {
+    if (!isAbsolute(configured)) {
+      throw new Error('KAYAN_BUNDLED_ADDONS must be an absolute path.');
+    }
+    return configured;
+  }
+  return resolve(join(pluginsRoot(env), '..', 'bundled-addons'));
+}
+
 export function pluginInboxRoot(env: NodeJS.ProcessEnv = process.env): string {
   const configured = String(env.KAYAN_ADDONS_INBOX ?? '').trim();
   if (configured) {

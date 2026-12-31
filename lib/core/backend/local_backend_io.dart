@@ -937,6 +937,16 @@ class LocalBackend {
           'KAYAN_ADDONS_INBOX':
               settings.asEnvironment(port)['KAYAN_ADDONS_INBOX'] ??
               '${layout.dataDirectory.path}${Platform.pathSeparator}addons-inbox',
+          // An edition program - «المروه للزراعة» - carries its own add-on
+          // inside its installer, in this folder beside the program. The server
+          // installs what it finds there on every start, which is how one Setup
+          // gives the customer the activity the program is for. The path comes
+          // from the program itself, never from a person: that is what makes an
+          // unsigned package in this one folder acceptable.
+          'KAYAN_BUNDLED_ADDONS':
+              settings.asEnvironment(port)['KAYAN_BUNDLED_ADDONS'] ??
+              '${File(layout.backendDirectory).parent.path}'
+                  '${Platform.pathSeparator}bundled-addons',
           // Say where the browser client is instead of hoping the server
           // guesses it from its working directory: the address must open the
           // program, not a JSON 404.
