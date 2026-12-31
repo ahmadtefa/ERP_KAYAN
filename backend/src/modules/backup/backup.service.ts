@@ -382,6 +382,10 @@ export const TABLES: TableSpec[] = [
     selfReferencing: true,
     selfReferenceField: 'originalLineId',
   },
+  // What the store counted against each line of a counted invoice. A child of
+  // the invoice: on its own it counts nothing, and the invoice's own rows are
+  // cleared first on restore.
+  { model: 'purchaseReceiptLine', scope: 'child', parent: 'purchaseInvoice', foreignKey: 'invoiceId' },
   // A settlement between a customer and a supplier is a company document like
   // an invoice: left out of the file, a restored company keeps the invoices
   // but loses what closed them, and the balances come back open.
