@@ -36,21 +36,6 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
     super.dispose();
   }
 
-  /// The shop's activity, if one was picked: the ready catalogue of that
-  /// activity is loaded once by the server as the company is made.
-  String? _activity;
-
-  static const _activities = <(String, String, String)>[
-    ('GROCERY', 'بقالة', 'Grocery'),
-    ('CLOTHING', 'ملابس وأحذية', 'Clothing and shoes'),
-    ('AUTO_PARTS', 'قطع غيار سيارات', 'Car spare parts'),
-    ('HOUSEHOLD', 'أدوات منزلية', 'Household goods'),
-    ('BUILDING', 'مواد بناء', 'Building materials'),
-    ('PHARMACY', 'صيدلية', 'Pharmacy'),
-    ('OFFICE', 'مستلزمات مكتبية', 'Office supplies'),
-    ('ELECTRICAL', 'أجهزة كهربائية', 'Electrical appliances'),
-  ];
-
   Future<void> _submit() async {
     final code = _code.text.trim();
     final password = _password.text;
@@ -95,7 +80,6 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
               'companyNameEn': _nameEn.text.trim(),
               'adminUsername': _admin.text.trim(),
               'adminPassword': password,
-              if (_activity != null) 'activity': _activity,
             },
           );
       if (!mounted) return;
@@ -182,35 +166,6 @@ class _AddCompanyCardState extends ConsumerState<AddCompanyCard> {
               ),
               field(_nameAr, tr('Name (Arabic)', 'الاسم بالعربية')),
               field(_nameEn, tr('Name (English)', 'الاسم بالإنجليزية')),
-              field(_admin, tr('Administrator username', 'اسم مستخدم المدير')),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: DropdownButtonFormField<String>(
-                  key: const Key('addCompanyActivity'),
-                  initialValue: _activity,
-                  decoration: InputDecoration(
-                    labelText: tr(
-                      'The shop activity (loads its ready items)',
-                      'نشاط المحل (بيحمّل أصنافه الجاهزة)',
-                    ),
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final (id, nameAr, nameEn) in _activities)
-                      DropdownMenuItem(
-                        value: id,
-                        child: Text(
-                          Localizations.localeOf(context).languageCode == 'ar'
-                              ? nameAr
-                              : nameEn,
-                        ),
-                      ),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (value) => setState(() => _activity = value),
-                ),
-              ),
               field(_admin, tr('Administrator username', 'اسم مستخدم المدير')),
               field(
                 _password,
