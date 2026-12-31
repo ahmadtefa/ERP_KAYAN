@@ -785,7 +785,7 @@ model CompanySetting {
 
   /// When true, the prices typed on a sales line already include VAT and the
   /// tax is backed out of them instead of being added.
-  pricesIncludeTax Boolean @default(false)
+  pricesIncludeTax  Boolean @default(false)
   /// Selling stock that carries no cost books the whole price as profit. Off by
   /// default: the sale is refused until the item has a cost.
   allowZeroCostSale Boolean @default(false)
@@ -1109,16 +1109,16 @@ model CashAccount {
   updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company         Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  branch          Branch?              @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  account         Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  vouchers        CashVoucher[]
-  transfersOut    CashTransfer[]       @relation("TransferFrom")
-  transfersIn     CashTransfer[]       @relation("TransferTo")
-  reconciliations BankReconciliation[]
+  company              Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch               Branch?              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  account              Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  vouchers             CashVoucher[]
+  transfersOut         CashTransfer[]       @relation("TransferFrom")
+  transfersIn          CashTransfer[]       @relation("TransferTo")
+  reconciliations      BankReconciliation[]
   /// Invoices settled into this box or bank as they were issued.
-  cashSalesInvoices     SalesInvoice[]    @relation("SalesInvoiceCash")
-  cashPurchaseInvoices  PurchaseInvoice[] @relation("PurchaseInvoiceCash")
+  cashSalesInvoices    SalesInvoice[]       @relation("SalesInvoiceCash")
+  cashPurchaseInvoices PurchaseInvoice[]    @relation("PurchaseInvoiceCash")
 
   @@unique([companyId, code])
   @@index([companyId, kind])
@@ -1711,35 +1711,34 @@ model AuditLog {
 // references a customer or a supplier, never a free-text name, so a report
 // can group by partner reliably.
 
-
 /// One firm kept as a customer and as a supplier, settled against itself: this
 /// document closes part of what it owes us against part of what we owe it. It
 /// posts Dr payables / Cr receivables for one amount, and it marks the invoices
 /// it settles as paid, oldest first, so the aging buckets keep telling the truth.
 model PartyOffset {
-  id            String   @id @default(uuid()) @db.Uuid
-  companyId     String   @db.Uuid
-  branchId      String   @db.Uuid
-  offsetNumber  String
-  offsetDate    DateTime @db.Date
-  customerId    String   @db.Uuid
-  supplierId    String   @db.Uuid
-  amount        Decimal  @db.Decimal(19, 4)
-  currency      String   @default("EGP") @db.VarChar(3)
-  reference     String?
-  notes         String?
-  status        InvoiceStatus @default(DRAFT)
-  journalEntryId String?  @db.Uuid
-  postedAt      DateTime?
+  id             String        @id @default(uuid()) @db.Uuid
+  companyId      String        @db.Uuid
+  branchId       String        @db.Uuid
+  offsetNumber   String
+  offsetDate     DateTime      @db.Date
+  customerId     String        @db.Uuid
+  supplierId     String        @db.Uuid
+  amount         Decimal       @db.Decimal(19, 4)
+  currency       String        @default("EGP") @db.VarChar(3)
+  reference      String?
+  notes          String?
+  status         InvoiceStatus @default(DRAFT)
+  journalEntryId String?       @db.Uuid
+  postedAt       DateTime?
   /// A cancelled settlement points at the one it cancelled: the posted document
   /// itself is never edited, only mirrored.
-  reversalOfId  String?  @db.Uuid
-  createdBy     String?  @db.Uuid
-  deletedAt     DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  reversalOfId   String?       @db.Uuid
+  createdBy      String?       @db.Uuid
+  deletedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
-  lines         PartyOffsetLine[]
+  lines PartyOffsetLine[]
 
   @@unique([companyId, offsetNumber])
   @@index([companyId, customerId])
@@ -1757,7 +1756,7 @@ model PartyOffsetLine {
   invoiceId String          @db.Uuid
   amount    Decimal         @db.Decimal(19, 4)
 
-  offset    PartyOffset     @relation(fields: [offsetId], references: [id], onDelete: Cascade)
+  offset PartyOffset @relation(fields: [offsetId], references: [id], onDelete: Cascade)
 
   @@index([offsetId])
   @@index([invoiceId])
@@ -1972,26 +1971,27 @@ model Item {
   updatedBy String?   @db.Uuid
   deletedAt DateTime?
 
-  company            Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  category           ItemCategory?           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  units              ItemUnit[]
-  stockBalances      StockBalance[]
-  stockMovements     StockMovement[]
-  salesLines         SalesInvoiceLine[]
-  purchaseLines      PurchaseInvoiceLine[]
-  openingLines       OpeningBalanceLine[]
-  stockDocumentLines StockDocumentLine[]
-  stockTransferLines StockTransferLine[]
-  priceListItems     PriceListItem[]
-  purchaseOrderLines PurchaseOrderLine[]
-  salesOrderLines    SalesOrderLine[]
-  quotationLines     QuotationLine[]
-  batches            ItemBatch[]
-  costHistory        ItemCostHistory[]
-  warehouseSettings  ItemWarehouseSetting[]
-  warehouseBalances  WarehouseStockBalance[]
-  stockTakeLines     StockTakeLine[]
-  image              ItemImage?
+  company              Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  category             ItemCategory?           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  units                ItemUnit[]
+  stockBalances        StockBalance[]
+  stockMovements       StockMovement[]
+  salesLines           SalesInvoiceLine[]
+  purchaseLines        PurchaseInvoiceLine[]
+  purchaseReceiptLines PurchaseReceiptLine[]
+  openingLines         OpeningBalanceLine[]
+  stockDocumentLines   StockDocumentLine[]
+  stockTransferLines   StockTransferLine[]
+  priceListItems       PriceListItem[]
+  purchaseOrderLines   PurchaseOrderLine[]
+  salesOrderLines      SalesOrderLine[]
+  quotationLines       QuotationLine[]
+  batches              ItemBatch[]
+  costHistory          ItemCostHistory[]
+  warehouseSettings    ItemWarehouseSetting[]
+  warehouseBalances    WarehouseStockBalance[]
+  stockTakeLines       StockTakeLine[]
+  image                ItemImage?
 
   @@unique([companyId, code])
   @@index([companyId, nameEn])
@@ -2137,26 +2137,26 @@ enum InvoiceDocumentType {
 /// Posting it does two things in one transaction: it writes a journal entry
 /// and it issues the stock movements. Draft invoices affect neither.
 model SalesInvoice {
-  id            String        @id @default(uuid()) @db.Uuid
-  companyId     String        @db.Uuid
-  branchId      String        @db.Uuid
+  id            String @id @default(uuid()) @db.Uuid
+  companyId     String @db.Uuid
+  branchId      String @db.Uuid
   invoiceNumber String
 
   /// The key the creating request carried. A retry after a dropped connection
   /// carries the same key and gets this invoice back instead of creating a
   /// second one; a fresh invoice carries a fresh key.
-  idempotencyKey String? @db.VarChar(120)
-  invoiceDate   DateTime      @db.Date
-  dueDate       DateTime?     @db.Date
+  idempotencyKey String?       @db.VarChar(120)
+  invoiceDate    DateTime      @db.Date
+  dueDate        DateTime?     @db.Date
   /// The date goods were delivered or received; only the delivery-date payment
   /// term uses it.
-  deliveryDate  DateTime?     @db.Date
+  deliveryDate   DateTime?     @db.Date
   /// Every due share when the customer's terms split the invoice (installments,
   /// stages): [{dueDate, percent, label?}]. dueDate above is the first one.
-  dueSchedule   Json?
-  customerId    String        @db.Uuid
-  status        InvoiceStatus @default(DRAFT)
-  currency      String        @default("EGP") @db.VarChar(3)
+  dueSchedule    Json?
+  customerId     String        @db.Uuid
+  status         InvoiceStatus @default(DRAFT)
+  currency       String        @default("EGP") @db.VarChar(3)
 
   /// INVOICE, or a return that points back at the invoice it returns.
   documentType      InvoiceDocumentType @default(INVOICE)
@@ -2411,6 +2411,14 @@ model PurchaseInvoice {
   postedAt       DateTime?
   postedBy       String?   @db.Uuid
 
+  /// Whether this invoice's goods were counted into stock before they entered
+  /// it. `NOT_REQUIRED` on every invoice posted while counting was off, which is
+  /// the default: the goods went into stock at posting, as they always have.
+  receiptStatus PurchaseReceiptStatus @default(NOT_REQUIRED)
+  /// When the store finished counting, and who counted.
+  receivedAt    DateTime?
+  receivedBy    String?               @db.Uuid
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   createdBy String?   @db.Uuid
@@ -2423,6 +2431,7 @@ model PurchaseInvoice {
   warehouse       Warehouse?              @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   purchaseOrder   PurchaseOrder?          @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
   lines           PurchaseInvoiceLine[]
+  receiptLines    PurchaseReceiptLine[]
   allocations     CashVoucherAllocation[]
   originalInvoice PurchaseInvoice?        @relation("PurchaseReturns", fields: [originalInvoiceId], references: [id], onDelete: Restrict)
   returns         PurchaseInvoice[]       @relation("PurchaseReturns")
@@ -2456,11 +2465,11 @@ model PurchaseInvoiceLine {
   nonDeductibleTax       Boolean @default(false)
   nonDeductibleTaxAmount Decimal @default(0) @db.Decimal(19, 4)
   /// Purchase-cost add-on distributed across invoice lines by line value.
-  landedCostAmount   Decimal @default(0) @db.Decimal(19, 4)
-  inventoryCostTotal Decimal @default(0) @db.Decimal(19, 4)
-  returnedCostTotal  Decimal @default(0) @db.Decimal(19, 4)
+  landedCostAmount       Decimal @default(0) @db.Decimal(19, 4)
+  inventoryCostTotal     Decimal @default(0) @db.Decimal(19, 4)
+  returnedCostTotal      Decimal @default(0) @db.Decimal(19, 4)
   /// Tax already credited by posted returns for this invoice line.
-  returnedTaxTotal   Decimal @default(0) @db.Decimal(19, 4)
+  returnedTaxTotal       Decimal @default(0) @db.Decimal(19, 4)
 
   discountPercent Decimal @default(0) @db.Decimal(9, 4)
   discountAmount  Decimal @default(0) @db.Decimal(19, 4)
@@ -2506,6 +2515,7 @@ model PurchaseInvoiceLine {
   storageLocation StorageLocation?      @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
   costCenter      CostCenter?           @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   originalLine    PurchaseInvoiceLine?  @relation("PurchaseReturnLines", fields: [originalLineId], references: [id], onDelete: Restrict)
+  receiptLine     PurchaseReceiptLine?
   returnedBy      PurchaseInvoiceLine[] @relation("PurchaseReturnLines")
 
   @@unique([invoiceId, lineNumber])
@@ -4025,4 +4035,51 @@ model PosSyncTombstone {
 
   @@index([companyId, rev])
   @@map("pos_sync_tombstones")
+}
+
+/// Whether a purchase invoice's goods have been counted into stock.
+///
+/// Most installations take the supplier's invoice at its word: the goods enter
+/// stock the moment the invoice is posted and there is nothing to count. That is
+/// `NOT_REQUIRED`, and it is what every invoice gets unless the company turns
+/// counting on in its settings.
+enum PurchaseReceiptStatus {
+  NOT_REQUIRED
+  AWAITING
+  RECEIVED
+}
+
+/// What the store counted against one line of a purchase invoice.
+///
+/// A row exists only for an invoice posted while counting was on. The invoice
+/// line keeps saying what was billed; this says what arrived, and the difference
+/// between the two is what the variance account takes.
+model PurchaseReceiptLine {
+  id            String @id @default(uuid()) @db.Uuid
+  companyId     String @db.Uuid
+  invoiceId     String @db.Uuid
+  invoiceLineId String @db.Uuid
+  itemId        String @db.Uuid
+
+  /// The quantity the supplier billed, copied from the line when it was counted
+  /// so the difference survives any later change to the line.
+  billedQty        Decimal @db.Decimal(19, 4)
+  countedQty       Decimal @db.Decimal(19, 4)
+  /// countedQty - billedQty. Negative means less arrived than was billed.
+  differenceQty    Decimal @default(0) @db.Decimal(19, 4)
+  /// The line's unit cost at the moment of counting.
+  unitCost         Decimal @default(0) @db.Decimal(19, 4)
+  /// The difference valued at that unit cost: what the variance account takes.
+  differenceAmount Decimal @default(0) @db.Decimal(19, 4)
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+
+  invoice     PurchaseInvoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceLine PurchaseInvoiceLine @relation(fields: [invoiceLineId], references: [id], onDelete: Cascade)
+  item        Item                @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceLineId])
+  @@index([companyId, invoiceId])
+  @@map("purchase_receipt_lines")
 }
