@@ -30,6 +30,10 @@ export interface CompanySettings {
   inventoryValuation: string;
   approvalRequiredForJournal: boolean;
   segregationOfDuties: boolean;
+  /// Whether a purchase invoice waits for the store to count what arrived. Off
+  /// (or absent, which is the same thing) means the invoice posts into stock,
+  /// exactly as it always has.
+  purchaseReceiptCounting?: boolean;
   /// A blind stock count hides the system quantity and the difference from
   /// the person counting. The reviewer and the reports still show both.
   blindStockCount: boolean;
@@ -206,6 +210,9 @@ export class CompanySettingsService {
       }
       if (dto.segregationOfDuties !== undefined) {
         data.segregationOfDuties = this.flag(dto.segregationOfDuties, 'segregationOfDuties');
+      }
+      if (dto.purchaseReceiptCounting !== undefined) {
+        data.purchaseReceiptCounting = this.flag(dto.purchaseReceiptCounting, 'purchaseReceiptCounting');
       }
       if (dto.blindStockCount !== undefined) {
         data.blindStockCount = this.flag(dto.blindStockCount, 'blindStockCount');
@@ -453,6 +460,7 @@ export class CompanySettingsService {
     inventoryValuation: string;
     approvalRequiredForJournal: boolean;
     segregationOfDuties: boolean;
+    purchaseReceiptCounting?: boolean;
     blindStockCount?: boolean;
     staleStockCountHours?: number;
     sessionIdleMinutes?: number;
@@ -503,6 +511,7 @@ export class CompanySettingsService {
       inventoryValuation: row.inventoryValuation,
       approvalRequiredForJournal: row.approvalRequiredForJournal,
       segregationOfDuties: row.segregationOfDuties,
+      purchaseReceiptCounting: row.purchaseReceiptCounting,
       blindStockCount: row.blindStockCount === true,
       staleStockCountHours: row.staleStockCountHours ?? 24,
       sessionIdleMinutes: row.sessionIdleMinutes ?? 30,
