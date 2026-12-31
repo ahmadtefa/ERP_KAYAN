@@ -686,6 +686,23 @@ try {
     Record 'the home screen figures can be read back' $false 'the program did not answer on its local port'
   }
 
+  # The packages the one Setup carries must already be installed by the program
+  # itself, with nobody running an add-on Setup. This is the promise the merge
+  # makes: a shop chooses its activity when it makes the company and does not go
+  # looking for a second installer for the thing it just bought.
+  try {
+    $bundled = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins" -Headers @{ authorization = "Bearer $token" } -TimeoutSec 30
+    $proof['bundledAddons'] = $bundled
+    $bundledIds = @($bundled.items | ForEach-Object { "$($_.id)" })
+    $wanted = @('agriculture', 'dairy', 'manufacturing', 'manufacturing-pro', 'maintenance')
+    $missing = @($wanted | Where-Object { $bundledIds -notcontains $_ })
+    $note = "listed: $($bundledIds -join ', ')"
+    if ($missing.Count -gt 0) { $note = "$note; missing: $($missing -join ', ')" }
+    Record 'the Setup installed its activity add-ons with no add-on Setup' ($missing.Count -eq 0) $note
+  } catch {
+    Record 'the Setup installed its activity add-ons with no add-on Setup' $false $_.Exception.Message
+  }
+
   # The add-on frame on the installed program, driven the way a person drives it: the
   # add-ons section of the menu, the screen that installs, and the program's own file
   # chooser. The program's own list is then read back, so the picture and the record
