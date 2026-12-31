@@ -1322,6 +1322,59 @@ export class StockDocumentsService {
    * posted through ANY route must already be approved, and a voucher must be
    * reviewed and approved.
    */
+  /**
+   * Posts an issue voucher an activity recorded, and says whether stock moved.
+   *
+   * A company's activity issues stock - supplies to a crop cycle, feed to a
+   * milking herd, components to a production run, parts to a maintenance order -
+   * and what it records is an ordinary issue voucher on the program's own
+   * document, so the accountant reads it as an issue and never as an adjustment.
+   *
+   * The rule below is deliberate, not a shortcut buried in the frame:
+   *
+   *  - No approval chain is configured for stock issues: the voucher is approved
+   *    and posted in the same step, and the person who recorded it is written on
+   *    the document as its reviewer and its approver, with the time. The
+   *    document says so and the audit trail keeps it.
+   *  - A chain is configured: the voucher stays a draft and stock does not move
+   *    until the chain approves it, exactly like any other issue. An activity
+   *    added later follows the same rule with no change to its own package.
+   *
+   * Only the activity frame calls this, and only for a voucher it has just
+   * recorded: the ordinary posting route still refuses an unapproved voucher,
+   * and nothing here lets a hand-made document skip the workflow.
+   */
+  async postActivityIssue(
+    companyId: string,
+    userId: string,
+    id: string,
+  ): Promise<{ posted: boolean; awaitingApproval: boolean; documentNumber: string }> {
+    const document = await this.prisma.stockDocument.findFirst({
+      where: { id, companyId, deletedAt: null },
+      select: { id: true, documentNumber: true, voucherKind: true, status: true },
+    });
+    if (!document) throw new NotFoundException({ code: 'STOCK_DOCUMENT_NOT_FOUND', message: 'Stock document not found' });
+    if (document.voucherKind !== 'ISSUE') {
+      throw new BadRequestException({
+        code: 'STOCK_ISSUE_ONLY',
+        message: 'This route posts an issue voucher only. / هذا المسار يخص أذون الصرف فقط.',
+      });
+    }
+    const chains = await this.prisma.approvalPolicy.count({
+      where: { companyId, operation: 'STOCK_ISSUE', isActive: true },
+    });
+    if (chains > 0) {
+      return { posted: false, awaitingApproval: true, documentNumber: document.documentNumber };
+    }
+    const now = new Date();
+    await this.prisma.stockDocument.updateMany({
+      where: { id, companyId, reviewedAt: null, status: InvoiceStatus.DRAFT },
+      data: { reviewedAt: now, reviewedBy: userId, approvedAt: now, approvedBy: userId },
+    });
+    await this.post(companyId, userId, id, true);
+    return { posted: true, awaitingApproval: false, documentNumber: document.documentNumber };
+  }
+
   async post(companyId: string, userId: string, id: string, mayReadCost = true, voucherBranchId: string | null = null,
     expectedVersion?: unknown, requireVoucherVersion = false) {
     const initialDocument = await this.prisma.stockDocument.findFirst({

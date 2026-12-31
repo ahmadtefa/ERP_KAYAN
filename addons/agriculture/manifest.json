@@ -2,7 +2,7 @@
   "id": "agriculture",
   "nameAr": "الزراعة",
   "nameEn": "Agriculture",
-  "version": "1.7.14",
+  "version": "1.7.15",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -1221,7 +1221,7 @@
           "key": "cashAccount",
           "labelAr": "حساب الدفع (النقدية أو البنك) — للمصروفات والإيجار",
           "type": "selectRoute",
-          "route": "choices/accounts",
+          "route": "choices/cash-accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
           "hintAr": "فاضي = يفضل زي ما هو",

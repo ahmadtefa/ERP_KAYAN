@@ -2,7 +2,7 @@
   "id": "dairy",
   "nameAr": "مزرعة الحلاب",
   "nameEn": "Dairy Farm",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [
@@ -1970,7 +1970,7 @@
           "key": "cashAccount",
           "labelAr": "حساب الدفع (النقدية أو البنك) — للمصروفات",
           "type": "selectRoute",
-          "route": "choices/accounts",
+          "route": "choices/cash-accounts",
           "optionValue": "value",
           "optionLabel": "nameAr",
           "hintAr": "فاضي = يفضل زي ما هو",

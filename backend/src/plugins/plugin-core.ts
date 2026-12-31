@@ -194,6 +194,14 @@ export interface PluginStockResult {
   reclassJournalId: string | null;
   reclassJournalNumber: string | null;
   reclassStatus: 'posted' | 'draft' | 'none';
+  /**
+   * Whether the document actually moved stock. False means it was recorded and
+   * is waiting for the approval chain the company configured for issues: the
+   * add-on shows the document number and says so instead of claiming the goods
+   * left the store.
+   */
+  posted?: boolean;
+  awaitingApproval?: boolean;
 }
 
 export interface PluginInvoiceLine {
@@ -749,6 +757,12 @@ export class PluginCore {
       );
     }
 
+    // Consumption is an issue, not an adjustment. The add-on records the same
+    // ordinary stock document the program's own issue screen records, so the
+    // accountant reads it as an issue in the documents list and the reports, and
+    // the approval rule that governs issues governs it too - see
+    // `postActivityIssue` for that rule, written out in full.
+    const reason = String(request.reason ?? '').trim() || 'صرف مخزون للنشاط';
     let created: { id: string; documentNumber: string };
     try {
       created = await this.stockDocuments.create(
@@ -757,8 +771,10 @@ export class PluginCore {
         user.userId,
         {
           kind: 'ADJUSTMENT',
+          ...(outgoing ? { voucherKind: 'ISSUE' } : {}),
           documentDate: request.documentDate,
-          reason: request.reason,
+          reason,
+          ...(outgoing ? { counterpartyName: reason } : {}),
           ...(request.warehouseId ? { branchId, toWarehouseId: request.warehouseId } : {}),
           lines: lines.map((line) => ({
             itemId: line.itemId,
@@ -772,8 +788,17 @@ export class PluginCore {
     } catch (error) {
       this.refused(error, 'البرنامج رفض حركة المخزون');
     }
+    // An issue voucher moves stock the moment it is recorded unless a chain of
+    // approvals is configured for issues; a movement into stock has no such
+    // rule and posts as it always did.
+    let awaitingApproval = false;
     try {
-      await this.stockDocuments.post(user.companyId, user.userId, created!.id, true);
+      if (outgoing) {
+        const issued = await this.stockDocuments.postActivityIssue(user.companyId, user.userId, created!.id);
+        awaitingApproval = issued.awaitingApproval;
+      } else {
+        await this.stockDocuments.post(user.companyId, user.userId, created!.id, true);
+      }
     } catch (error) {
       this.refused(error, `البرنامج رفض ترحيل حركة المخزون ${created!.documentNumber}`);
     }
@@ -793,6 +818,8 @@ export class PluginCore {
         reclassJournalId: null,
         reclassJournalNumber: null,
         reclassStatus: 'none',
+        posted: !awaitingApproval,
+        awaitingApproval,
       };
     }
 
@@ -823,6 +850,8 @@ export class PluginCore {
       reclassJournalId: reclass.id,
       reclassJournalNumber: reclass.number,
       reclassStatus: reclass.status,
+      posted: !awaitingApproval,
+      awaitingApproval,
     };
   }
 

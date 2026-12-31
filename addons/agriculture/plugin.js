@@ -1395,6 +1395,36 @@ module.exports = {
           }),
         },
         {
+          // The accounts money can be paid from: the chart accounts behind the
+          // company's own cash boxes and banks, and nothing else. The picker
+          // used to offer every postable account, which is how an expense gets
+          // paid from an account that is not a box at all.
+          // The accounts the settings screen offers, by name and code: typing a
+          // code from memory was how a farm posted its labour to the wrong
+          // account. Only accounts a transfer may post to are offered.
+          method: 'GET',
+          path: 'choices/cash-accounts',
+          permission: 'plugin.agriculture.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(
+              `SELECT code AS value,
+                      "nameAr" || ' (' || code || ')' AS "nameAr",
+                      "nameAr" AS "nameOnly",
+                      code
+                 FROM public.accounts a
+                WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+                  AND "isPostable" = true
+                  AND EXISTS (
+                    SELECT 1 FROM public.cash_accounts ca
+                     WHERE ca."companyId" = a."companyId" AND ca."accountId" = a.id
+                       AND ca."deletedAt" IS NULL
+                  )
+                ORDER BY code`,
+              [companyOf(companyId)],
+            ),
+          }),
+        },
+        {
           // The cycles a document can belong to, by number: a number typed from
           // memory put a harvest on a cycle that was already closed.
           method: 'GET',

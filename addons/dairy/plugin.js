@@ -594,6 +594,29 @@ function optionalNumber(value, labelAr, fail) {
         },
         {
           method: 'GET',
+          path: 'choices/cash-accounts',
+          permission: 'plugin.dairy.settings.manage',
+          handler: async ({ db, companyId }) => ({
+            items: await db.rows(
+              `SELECT code AS value,
+                      "nameAr" || ' (' || code || ')' AS "nameAr",
+                      "nameAr" AS "nameOnly",
+                      code
+                 FROM public.accounts a
+                WHERE "companyId" = $1::uuid AND "isActive" = true AND "deletedAt" IS NULL
+                  AND "isPostable" = true
+                  AND EXISTS (
+                    SELECT 1 FROM public.cash_accounts ca
+                     WHERE ca."companyId" = a."companyId" AND ca."accountId" = a.id
+                       AND ca."deletedAt" IS NULL
+                  )
+                ORDER BY code`,
+              [companyId],
+            ),
+          }),
+        },
+        {
+          method: 'GET',
           path: 'choices/warehouses',
           permission: 'plugin.dairy.settings.manage',
           handler: async ({ db, companyId }) => ({

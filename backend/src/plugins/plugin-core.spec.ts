@@ -99,6 +99,7 @@ function build(
       return { id: 'doc-1', documentNumber: 'ADJ-000001' };
     },
     post: async () => undefined,
+    postActivityIssue: async () => ({ posted: true, awaitingApproval: false, documentNumber: 'ADJ-000001' }),
     findOne: async () => ({
       id: 'doc-1',
       documentNumber: 'ADJ-000001',
@@ -260,9 +261,13 @@ describe('the frame doors an add-on uses for stock and invoices', () => {
     // The stock movement is the program's own document, with the quantity the
     // add-on asked for and the reason a reader will see.
     expect(stockCreated).toHaveLength(1);
+    // What the activity records is an issue voucher, not an adjustment: the
+    // accountant reads it in the issue list, and the issue workflow governs it.
     expect(stockCreated[0]).toMatchObject({
       kind: 'ADJUSTMENT',
+      voucherKind: 'ISSUE',
       reason: issueRequest.reason,
+      counterpartyName: issueRequest.reason,
       lines: [{ itemId: 'item-a', quantity: '-1.0000' }],
     });
     // The reclass entry is balanced and moves the real cost, not a guess.
@@ -273,6 +278,24 @@ describe('the frame doors an add-on uses for stock and invoices', () => {
     ]);
     expect(result.value).toBe('250.0000');
     expect(result.reclassStatus).toBe('posted');
+  });
+
+  it('records a movement into stock without an issue voucher', async () => {
+    const { core, stockCreated } = build();
+    const api = core.apiFor(pluginWith(['stock.adjust']), storeUser);
+
+    await api.adjustStock({
+      documentDate: '2026-12-12',
+      reason: 'رجوع مستلزمات من الدورة',
+      warehouseId: 'warehouse-a',
+      reclass: 'none',
+      lines: [{ itemId: 'item-a', quantity: '2.0000' }],
+    });
+
+    // A return is not an issue: it carries no voucher kind and needs no review.
+    expect(stockCreated[0]).toMatchObject({ kind: 'ADJUSTMENT' });
+    expect((stockCreated[0] as Record<string, unknown>).voucherKind).toBeUndefined();
+    expect((stockCreated[0] as Record<string, unknown>).counterpartyName).toBeUndefined();
   });
 
   it('refuses a movement that mixes a return and an issue in one document', async () => {

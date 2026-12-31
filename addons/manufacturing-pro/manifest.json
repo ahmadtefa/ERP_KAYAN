@@ -2,7 +2,7 @@
   "id": "manufacturing-pro",
   "nameAr": "تصنيع متقدم",
   "nameEn": "Advanced manufacturing",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "pluginApi": 1,
   "coreMin": "0.1.0",
   "permissions": [

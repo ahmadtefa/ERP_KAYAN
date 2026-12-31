@@ -23,7 +23,7 @@ import {
 
 /// Operations the engine can govern. Kept as a narrow union on purpose: a
 /// policy naming an operation nothing enforces would be a setting that lies.
-export const APPROVAL_OPERATIONS = ['STOCK_TRANSFER'] as const;
+export const APPROVAL_OPERATIONS = ['STOCK_TRANSFER', 'STOCK_ISSUE'] as const;
 export type ApprovalOperation = (typeof APPROVAL_OPERATIONS)[number];
 
 export interface ApprovalActor {
