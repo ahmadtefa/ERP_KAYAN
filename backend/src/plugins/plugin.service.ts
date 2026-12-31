@@ -14,6 +14,7 @@ import {
 
 import { PrismaService } from '../common/prisma/prisma.service';
 import { LicensingService } from '../modules/licensing/licensing.service';
+import { activityForAddon } from '../modules/company/company-activity';
 import { PluginKeyError, verifyPluginKey } from './plugin-activation-key';
 import { assertPluginCompatible } from './plugin-compat';
 import { PluginDatabase } from './plugin-db.service';
@@ -436,6 +437,14 @@ export class PluginService implements OnModuleInit {
         // brought the package in.
         await this.grantStorePermissions(manifest, company.companyId);
       }
+      // A company that chose this add-on as its activity gets the roles and the
+      // permissions before any key arrives: the activity is what says the
+      // company works with it, and a package that lands after the company was
+      // made must not leave the roles it brings out of the roles screen.
+      for (const company of await this.companiesWithActivity(manifest.id)) {
+        rolesCreated += (await this.seedRoles(manifest, company)).length;
+        await this.grantAdminPermissions(manifest, company);
+      }
     } catch (error) {
       // A role that could not be created is not a broken install: the package
       // is in, and the next activation or upgrade tries again.
@@ -652,6 +661,10 @@ export class PluginService implements OnModuleInit {
     // to find the box for each new add-on by hand.
     const granted = await this.grantStorePermissions(plugin.manifest, companyId);
 
+    // Whoever switched it on is the person who has to see it: an add-on whose
+    // permissions nobody holds has no menu entry at all.
+    await this.grantAdminPermissions(plugin.manifest, companyId);
+
     this.logger.log(
       `Add-on ${id} activated for company ${companyId} by ${actor}; roles created: ${roles.length === 0 ? 'none' : roles.join(', ')}; posting accounts set: ${seeded.length === 0 ? 'none' : seeded.join(', ')}; store permissions granted: ${granted.length === 0 ? 'none' : granted.join(', ')}`,
     );
@@ -808,6 +821,45 @@ export class PluginService implements OnModuleInit {
     return { id, companyId, rolesStopped: stopped };
   }
 
+  /** Whether a package with this id is on the program at all. */
+  async isInstalled(id: string): Promise<boolean> {
+    return (await this.store.get(id)) !== null;
+  }
+
+  /**
+   * Reads a key without switching anything on.
+   *
+   * The company is made with its activity's key in the same request, and a key
+   * for another company or another add-on has to stop that request before the
+   * company exists - not after it, leaving a company nobody meant to make and a
+   * number to clean up. Nothing is written here.
+   */
+  checkKey(id: string, companyId: string, key: string): void {
+    try {
+      verifyPluginKey(key, this.licensing.trustedIssuerPems(), { plugin: id, company: companyId });
+    } catch (error) {
+      if (error instanceof PluginKeyError) throw new BadRequestException({ code: error.code, message: error.message });
+      throw error;
+    }
+  }
+
+  /**
+   * The add-on's roles and permissions, for a company whose key has not arrived.
+   *
+   * The activity says the company works with this add-on, so the jobs it brings
+   * (a maintenance engineer, a farm supervisor) belong in the roles screen from
+   * the day the company exists, and the administrator can hand them out before
+   * the key comes. The add-on itself stays off: no row is written in
+   * `plugin_companies`, and none of its routes answers.
+   */
+  async prepareRoles(id: string, companyId: string): Promise<string[]> {
+    const plugin = await this.store.get(id);
+    if (!plugin) return [];
+    const created = await this.seedRoles(plugin.manifest, companyId);
+    await this.grantAdminPermissions(plugin.manifest, companyId);
+    return created;
+  }
+
   /** The screens the shell may draw for this company, in a stable order. */
   async screensForCompany(companyId: string): Promise<PluginScreenForShell[]> {
     const enabled = await this.store.enabledForCompany(companyId);
@@ -894,6 +946,49 @@ export class PluginService implements OnModuleInit {
         });
         granted.push(`${role.code}:${permission.code}`);
       }
+    }
+    return granted;
+  }
+
+  /** The companies whose activity is this add-on. */
+  private async companiesWithActivity(pluginId: string): Promise<string[]> {
+    const activity = activityForAddon(pluginId);
+    if (!activity) return [];
+    const rows = await this.prisma.company.findMany({
+      where: { activity: activity as never, deletedAt: null },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * Gives the company's administrator the add-on's permissions.
+   *
+   * The administrator's role is filled from the permission catalogue when the
+   * company is made, so an add-on installed after that company existed left its
+   * screens out of reach of the very person meant to switch it on - the screens
+   * were drawn only for somebody holding their permissions, and nobody did.
+   */
+  private async grantAdminPermissions(manifest: PluginManifest, companyId: string): Promise<number> {
+    const codes = (manifest.permissions ?? []).map((permission) => permission.code);
+    if (codes.length === 0) return 0;
+    const role = await this.prisma.role.findFirst({
+      where: { companyId, code: 'ADMIN', deletedAt: null },
+      select: { id: true },
+    });
+    if (!role) return 0;
+    const permissions = await this.prisma.permission.findMany({
+      where: { code: { in: codes } },
+      select: { id: true },
+    });
+    let granted = 0;
+    for (const permission of permissions) {
+      await this.prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+        update: {},
+        create: { roleId: role.id, permissionId: permission.id },
+      });
+      granted += 1;
     }
     return granted;
   }

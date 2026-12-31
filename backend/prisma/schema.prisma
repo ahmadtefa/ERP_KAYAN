@@ -47,6 +47,11 @@ model Company {
 
   isActive Boolean @default(true)
 
+  /// The activity the company runs on. It is not a label: it decides which
+  /// add-on's screens the company works with, and it is set when the company is
+  /// created. NORMAL is the program as it ships, with no add-on at all.
+  activity CompanyActivity @default(NORMAL)
+
   /// LEGACY keeps the older free-form codes; EIGHT_DIGIT enforces the 2/4/6/8
   /// hierarchy with posting only on 8-digit accounts (see account-code-scheme.ts).
   accountCodeScheme AccountCodeScheme @default(LEGACY)
@@ -113,6 +118,21 @@ model Company {
   itemImages        ItemImage[]
 
   @@map("companies")
+}
+
+/// The activity a company runs on: the one add-on its screens come from.
+///
+/// CONTRACTING is part of the program itself and carries no add-on; NORMAL is
+/// the shop the program already is. A company's activity is set when it is
+/// created and recorded from the add-ons it already runs on an upgrade.
+enum CompanyActivity {
+  NORMAL
+  AGRICULTURE
+  MANUFACTURING
+  MANUFACTURING_PRO
+  MAINTENANCE
+  DAIRY
+  CONTRACTING
 }
 
 enum BranchKind {

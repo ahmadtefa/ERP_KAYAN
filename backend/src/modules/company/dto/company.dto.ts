@@ -11,6 +11,8 @@ import {
   MinLength,
 } from 'class-validator';
 
+import { COMPANY_ACTIVITIES, CompanyActivityCode } from '../company-activity';
+
 /// Company profile and branch setup.
 ///
 /// Codes follow the project's existing rules: short, uppercase-friendly
@@ -94,6 +96,18 @@ export class InitialSetupDto {
   hqCode?: string;
   @IsOptional() @IsString() @MaxLength(200) hqNameEn?: string;
   @IsOptional() @IsString() @MaxLength(200) hqNameAr?: string;
+
+  /// What the company works with: the activity decides which add-on's screens
+  /// the company has, and the add-on's roles are prepared for it from the first
+  /// day. Omitted, the company is the program itself, with no add-on.
+  @IsOptional() @IsIn([...COMPANY_ACTIVITIES])
+  activity?: CompanyActivityCode;
+
+  /// The activity add-on's activation key, when the person already holds it.
+  /// The company and the add-on are then made in one request. Without it the
+  /// company is still made, and the key is pasted from the company's settings
+  /// once the supplier has issued it for the company's number.
+  @IsOptional() @IsString() @MaxLength(4096) pluginKey?: string;
 
   /// The optional logo, sent as base64 together with the setup so a new
   /// installation can come up complete in one request. Omit both and the

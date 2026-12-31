@@ -1,9 +1,14 @@
 import { seededRoles } from '../../../prisma/role-catalogue';
 import { addMissingCatalogueRoles } from '../admin/role-catalogue.company';
+import { randomUUID } from 'node:crypto';
+
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { AccountType, BranchKind, Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 
@@ -16,6 +21,8 @@ import { loadAccountCodeScheme } from '../accounting/account-code-scheme';
 import { EIGHT_DIGIT_STARTER_ACCOUNTS } from '../../../prisma/starter-chart';
 import { InitialSetupDto } from './dto/company.dto';
 import { companyToday } from '../../common/time/company-today';
+import { PluginService } from '../../plugins/plugin.service';
+import { addonForActivity, CompanyActivityCode } from './company-activity';
 
 /**
  * The first-run setup.
@@ -36,7 +43,100 @@ export class SetupService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly licensing: LicensingService,
+    // Resolved lazily on purpose. The add-on frame already depends on the
+    // ledger, the stock and the sales modules, one of which reads this module;
+    // importing it here would close that circle. A company can always be made
+    // without an add-on, so a missing frame is not an error - it just means the
+    // activity brings nothing with it.
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
+
+  /// The add-on frame, when this installation carries it.
+  private get plugins(): PluginService | null {
+    try {
+      return this.moduleRef?.get(PluginService, { strict: false }) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Reads the activity add-on's key before the company exists.
+   *
+   * The key names the company it was issued for by id, and the id is made here,
+   * a moment before the row: a key for another company, another add-on or a
+   * broken signature stops the request while there is still nothing to undo.
+   * The company's own number is what the supplier needs to issue a key, so a
+   * person who does not hold one yet creates the company without it and pastes
+   * it from the company's settings.
+   */
+  private async assertActivityKey(addonId: string, companyId: string, key: string): Promise<void> {
+    if (!key) return;
+    const plugins = this.plugins;
+    if (!plugins) {
+      throw new BadRequestException({
+        code: 'PLUGIN_FRAME_MISSING',
+        message:
+          'النشاط المختار بيشتغل على إضافة، وبرنامج الإضافات مش متاح على النسخة دي. ' +
+          'الإصلاح: اختار نشاط «عادي/محل» أو راجع نسخة البرنامج.',
+      });
+    }
+    if (!(await plugins.isInstalled(addonId))) {
+      throw new BadRequestException({
+        code: 'PLUGIN_NOT_INSTALLED',
+        message:
+          `النشاط المختار بيشتغل على إضافة «${addonId}» مش مركبة على البرنامج. ` +
+          'الإصلاح: ركّب حزمة الإضافة الأول، أو اختار نشاط تاني.',
+      });
+    }
+    plugins.checkKey(addonId, companyId, key);
+  }
+
+  /**
+   * The add-on a company's activity brings: its roles and permissions prepared,
+   * and the add-on switched on when the key came with the request.
+   *
+   * Preparing is not switching on. The roles an add-on declares are in the roles
+   * screen from the day the company exists, so the company can hand out the jobs
+   * the activity implies before the supplier's key arrives; the add-on's screens
+   * and its routes stay closed until the key is verified.
+   */
+  private async settleActivityAddon(
+    addonId: string | null,
+    companyId: string,
+    key: string,
+    actor: string,
+  ): Promise<{ id: string; activated: boolean; problem: string | null } | null> {
+    if (!addonId) return null;
+    const plugins = this.plugins;
+    if (!plugins) {
+      return { id: addonId, activated: false, problem: 'برنامج الإضافات مش متاح على النسخة دي.' };
+    }
+    if (!(await plugins.isInstalled(addonId))) {
+      return {
+        id: addonId,
+        activated: false,
+        problem: `إضافة «${addonId}» مش مركبة على البرنامج بعد، فمفيش شاشات تظهر. ركّب حزمة الإضافة ثم الصق المفتاح.`,
+      };
+    }
+    try {
+      await plugins.prepareRoles(addonId, companyId);
+    } catch (error) {
+      // A role that could not be made is not a company that cannot be made.
+      return {
+        id: addonId,
+        activated: false,
+        problem: `الأدوار الخاصة بالإضافة ما اتجهزتش: ${messageOf(error)}`,
+      };
+    }
+    if (!key) return { id: addonId, activated: false, problem: null };
+    try {
+      await plugins.activate(addonId, companyId, key, actor);
+      return { id: addonId, activated: true, problem: null };
+    } catch (error) {
+      return { id: addonId, activated: false, problem: messageOf(error) };
+    }
+  }
 
   async status() {
     const [companies, users, activeCompanyUsers, retiredCompany] = await Promise.all([
@@ -94,6 +194,15 @@ export class SetupService {
 
     const passwordHash = await argon2.hash(dto.adminPassword);
 
+    // What this company works with, and the id it is about to be given: the
+    // activity's key names the company by that id, so it is read before the row
+    // exists and a key for anything else stops the request with nothing to undo.
+    const activity = (dto.activity ?? 'NORMAL') as CompanyActivityCode;
+    const addonId = addonForActivity(activity);
+    const companyId = randomUUID();
+    const pluginKey = (dto.pluginKey ?? '').trim();
+    if (addonId) await this.assertActivityKey(addonId, companyId, pluginKey);
+
     const result = await this.prisma.$transaction(async (tx) => {
       // Serialize concurrent first-run requests across application processes;
       // the authoritative company check must occur after acquiring the lock.
@@ -113,6 +222,8 @@ export class SetupService {
         passwordHash,
         // The first company's administrator is the installation's top administrator.
         isSuperAdmin: true,
+        companyId,
+        activity,
       });
 
       await this.audit.recordRequired({
@@ -145,11 +256,19 @@ export class SetupService {
       return { company, hq, admin };
     }, { maxWait: 10000, timeout: 30000 });
 
+    // The activity's add-on, prepared now that the company exists: its roles are
+    // in place from the first day, and the key that came with the request (if it
+    // did) switches it on. A key that was not sent leaves it off, which is the
+    // whole point of a key.
+    const addon = await this.settleActivityAddon(addonId, result.company.id, pluginKey, result.admin.username);
+
     return {
       companyId: result.company.id,
       companyCode: result.company.code,
       headquartersId: result.hq.id,
       adminUsername: result.admin.username,
+      activity,
+      addon,
     };
   }
 
@@ -186,6 +305,14 @@ export class SetupService {
       logo = await normalizeLogo(Buffer.from(dto.logoBase64, 'base64'), dto.logoMime ?? 'image/png');
     }
     const passwordHash = await argon2.hash(dto.adminPassword);
+    // The activity decides which add-on this company works with, and its key is
+    // read against the id the company is about to get - before the row, so a key
+    // for another company leaves no company behind to clean up.
+    const activity = (dto.activity ?? 'NORMAL') as CompanyActivityCode;
+    const addonId = addonForActivity(activity);
+    const companyId = randomUUID();
+    const pluginKey = (dto.pluginKey ?? '').trim();
+    if (addonId) await this.assertActivityKey(addonId, companyId, pluginKey);
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(172895144, 485774)`);
       // Checked again under the lock: the switch may have been turned off since the first look.
@@ -197,7 +324,13 @@ export class SetupService {
       if (clash) {
         throw new ConflictException({ code: 'COMPANY_CODE_TAKEN', message: 'A company with this code already exists.' });
       }
-      const created = await this.provisionCompany(tx, dto, { logo, passwordHash, isSuperAdmin: false });
+      const created = await this.provisionCompany(tx, dto, {
+        logo,
+        passwordHash,
+        isSuperAdmin: false,
+        companyId,
+        activity,
+      });
       await this.audit.recordRequired({
         companyId: created.company.id,
         userId: actor.userId,
@@ -209,6 +342,7 @@ export class SetupService {
           nameEn: created.company.nameEn,
           nameAr: created.company.nameAr,
           adminUsername: created.admin.username,
+          activity,
           createdFromCompanyId: actor.companyId,
         },
         ipAddress: ip ?? null,
@@ -216,11 +350,15 @@ export class SetupService {
       }, tx);
       return created;
     }, { maxWait: 10000, timeout: 30000 });
+    const addon = await this.settleActivityAddon(addonId, result.company.id, pluginKey, actor.userId);
+
     return {
       companyId: result.company.id,
       companyCode: result.company.code,
       headquartersId: result.hq.id,
       adminUsername: result.admin.username,
+      activity,
+      addon,
     };
   }
 
@@ -238,6 +376,11 @@ export class SetupService {
       logo: { data: Uint8Array<ArrayBuffer>; mime: string } | null;
       passwordHash: string;
       isSuperAdmin: boolean;
+      /// The id made before the transaction, so the activity's key could be read
+      /// against the company that is about to exist.
+      companyId?: string;
+      /// What the company works with. NORMAL is the program itself.
+      activity?: CompanyActivityCode;
     },
   ) {
       // The request's own code and names are what the operator is entering.
@@ -251,7 +394,14 @@ export class SetupService {
         logoData: options.logo?.data ?? null,
         logoMime: options.logo?.mime ?? null,
       };
-      const company = await tx.company.create({ data: { ...profile, accountCodeScheme: 'EIGHT_DIGIT' } });
+      const company = await tx.company.create({
+        data: {
+          ...(options.companyId ? { id: options.companyId } : {}),
+          ...profile,
+          activity: options.activity ?? 'NORMAL',
+          accountCodeScheme: 'EIGHT_DIGIT',
+        },
+      });
 
       const isBranch = input.facilityKind === 'BRANCH';
       const unitKind = isBranch ? BranchKind.BRANCH : BranchKind.HEADQUARTERS;
@@ -546,3 +696,12 @@ const STARTER_ACCOUNTS: Array<{
   { code: '5115', nameEn: 'Office supplies', nameAr: 'أدوات مكتبية ومطبوعات', type: AccountType.EXPENSE, parent: '5', postable: true },
   { code: '5116', nameEn: 'Other expenses', nameAr: 'مصروفات متنوعة', type: AccountType.EXPENSE, parent: '5', postable: true },
 ];
+
+/// The sentence inside a Nest exception, for a response that has to say why.
+function messageOf(error: unknown): string {
+  const response = (error as { getResponse?: () => unknown })?.getResponse?.();
+  if (response && typeof response === 'object' && 'message' in (response as Record<string, unknown>)) {
+    return String((response as Record<string, unknown>).message);
+  }
+  return error instanceof Error ? error.message : String(error);
+}
