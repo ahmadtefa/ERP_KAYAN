@@ -66,6 +66,20 @@ INSERT INTO plugin_companies ("pluginId", "companyId", enabled, "activatedAt", "
 VALUES ('agriculture', '${COMPANY}', true, now(), 'abc123');
 INSERT INTO license_keys (id, "keyId", "licenseId", type, "payloadJson")
 VALUES ('99999999-9999-4999-8999-999999999999', 'key-1', 'lic-1', 'PERPETUAL', '{"v":1}'::jsonb);
+
+-- A company that runs two activities at once, which is what a farm that also
+-- bottles its milk looks like, and a second company on a third activity.
+INSERT INTO plugins (id, "nameAr", "nameEn", version, "pluginApi", "coreMin", manifest, "isActive", unsigned)
+VALUES ('dairy', 'مزرعة الحلاب', 'Dairy Farm', '1.0.0', 1, '0.1.0', '{"id":"dairy"}'::jsonb, true, false);
+INSERT INTO plugin_companies ("pluginId", "companyId", enabled, "activatedAt", "keyFingerprint")
+VALUES ('dairy', '${COMPANY}', true, now(), 'dairy-print');
+
+-- A third activity installed on the program but never switched on for the
+-- company: it must stay off, and its screens must not appear.
+INSERT INTO plugins (id, "nameAr", "nameEn", version, "pluginApi", "coreMin", manifest, "isActive", unsigned)
+VALUES ('manufacturing', 'التصنيع', 'Manufacturing', '2.2.1', 1, '0.1.0', '{"id":"manufacturing"}'::jsonb, true, false);
+INSERT INTO plugin_companies ("pluginId", "companyId", enabled, "activatedAt", "keyFingerprint")
+VALUES ('manufacturing', '${COMPANY}', false, null, null);
 `;
 
 const counts = `
@@ -151,6 +165,24 @@ async function main() {
       pluginRow.rows[0]?.isActive === true,
     `add-on state and key fingerprint kept: enabled=${pluginRow.rows[0]?.enabled} fingerprint=${pluginRow.rows[0]?.keyFingerprint}`,
   );
+
+  // A company that runs two activities keeps both. The activity recorded on it is
+  // the one it works on primarily, and it decides nothing about the other: the
+  // screens come from the enabled rows, so the second activity's screens stay.
+  const bothActivities = await client.query(
+    `SELECT string_agg(pc."pluginId", ',' ORDER BY pc."pluginId") AS ids
+       FROM plugin_companies pc JOIN plugins p ON p.id = pc."pluginId"
+      WHERE pc."companyId" = $1 AND pc.enabled AND p."isActive"`,
+    [COMPANY],
+  );
+  check(
+    bothActivities.rows[0]?.ids === 'agriculture,dairy',
+    `both activities still enabled for the company: ${bothActivities.rows[0]?.ids}`,
+  );
+  // The activity the company was made with is the one recorded: agriculture, not
+  // the dairy it switched on later and not the manufacturing it never did.
+  const recorded = await client.query('SELECT activity FROM companies WHERE id = $1', [COMPANY]);
+  check(recorded.rows[0]?.activity === 'AGRICULTURE', `the activity recorded is the one it was made with: ${recorded.rows[0]?.activity}`);
 
   // The column exists with the values the program offers, and a company that
   // was created before it defaults to the program itself.
