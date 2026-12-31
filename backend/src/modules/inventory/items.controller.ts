@@ -91,14 +91,6 @@ export class ItemsController {
     return this.priceSuggestion.apply(user.companyId, user.userId, id);
   }
 
-  /// A ready catalogue for one activity: the items a shop of that kind starts
-  /// with. Loaded once - a code already in the company is left alone.
-  @Post('catalogue')
-  @RequirePermissions('inventory.items.create')
-  loadCatalogue(@CurrentUser() user: AuthUser, @Body() body: { activity?: string }) {
-    return this.service.loadCatalogue(user.companyId, user.userId, String(body?.activity ?? ''));
-  }
-
   @Post()
   @RequirePermissions('inventory.items.create')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateItemDto) {
