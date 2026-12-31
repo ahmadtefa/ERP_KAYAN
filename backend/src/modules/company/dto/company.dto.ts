@@ -95,12 +95,6 @@ export class InitialSetupDto {
   @IsOptional() @IsString() @MaxLength(200) hqNameEn?: string;
   @IsOptional() @IsString() @MaxLength(200) hqNameAr?: string;
 
-  /// The shop's activity, so a new company starts with its shelf already on it:
-  /// the ready catalogue of that activity is loaded once, after the company is
-  /// made. Omitted, the company starts empty exactly as before.
-  @IsOptional() @IsIn(['GROCERY', 'CLOTHING', 'AUTO_PARTS', 'HOUSEHOLD', 'BUILDING', 'PHARMACY', 'OFFICE', 'ELECTRICAL'])
-  activity?: string;
-
   /// The optional logo, sent as base64 together with the setup so a new
   /// installation can come up complete in one request. Omit both and the
   /// system works exactly the same, without a logo.
