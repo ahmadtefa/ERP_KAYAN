@@ -14,6 +14,7 @@ import {
   JournalStatus,
   OrderStatus,
   Prisma,
+  PurchaseReceiptStatus,
   StockDirection,
 } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
@@ -37,6 +38,7 @@ import { BatchesService } from '../inventory/batches.service';
 import { boundCoverageMissing, legacyIdentityAmbiguous, legacyIdentityError, receiptFor, receiptLotMovements, refreshLotPrimaryLocation, removeFromLotCost } from '../inventory/lot-primary-location';
 import { batchPolicyOf, receiptProblems } from '../../common/warehouse/batch-policy';
 import { AccountMapService } from '../accounting/account-map.service';
+import { ensureReceiptAccounts } from './purchase-receipt-accounts';
 import {
   cashSettlementLines,
   resolveInvoiceCashAccount,
@@ -800,6 +802,20 @@ export class PurchaseInvoicesService {
         'vatReceivable',
       ]);
 
+      // Counting what arrived is off for every company that has not asked for
+      // it, and off means this posting is the one it has always been: the goods
+      // go into stock here, on this invoice, and no other account is touched.
+      // With it on, the goods wait on their own account until the store counts
+      // them, and the store's count is what enters stock.
+      const counting = (await this.settings.get(companyId, tx)).purchaseReceiptCounting === true;
+      const awaitingReceipt = counting
+        ? (
+            await ensureReceiptAccounts(tx, companyId, this.accounts, userId, [
+              'goodsAwaitingReceipt',
+            ])
+          ).goodsAwaitingReceipt
+        : null;
+
       // The box the money came out of, re-read under the transaction: a box
       // switched off between saving and posting is refused here rather than
       // credited on the cash screen with no way to see it.
@@ -861,6 +877,11 @@ export class PurchaseInvoicesService {
         const costTotal = line.inventoryCostTotal;
         const unitCost = costTotal.div(line.quantity).toDecimalPlaces(MONEY_SCALE);
 
+        // Counting on: the goods are not in the store yet, so nothing is
+        // received here - no lot, no movement, no branch or shelf balance. The
+        // count that follows decides what actually arrives, and that is the
+        // only thing that moves stock.
+        if (!counting) {
         // A lot-controlled item (or a line that names a lot) receives into a
         // real lot, so the goods can later be issued by FEFO. A lot-less IN for
         // such an item would sit in the ledger where no sale could ever take it.
@@ -952,6 +973,7 @@ export class PurchaseInvoicesService {
           quantity: line.quantity,
           value: costTotal,
         });
+        }
       }
 
       // Input VAT is not always deductible: the rate's own setting says how much
@@ -983,9 +1005,9 @@ export class PurchaseInvoicesService {
           // The received value (including landed cost) is attributed to the
           // centres named on the lines; anything unnamed stays unallocated.
           ...attributedLines(
-            accounts.inventory,
+            awaitingReceipt ?? accounts.inventory,
             'debit',
-            'Inventory and landed costs received',
+            counting ? 'Goods awaiting receipt' : 'Inventory and landed costs received',
             invoice.lines.map((line) => ({
               costCenterId: line.costCenterId,
               amount: line.inventoryCostTotal,
@@ -1016,6 +1038,9 @@ export class PurchaseInvoicesService {
         where: { id: invoice.id },
         data: {
           journalEntryId: journal.id,
+          // Posted while counting was on: the store still owes a count. Off,
+          // the status stays NOT_REQUIRED and the goods are already in stock.
+          ...(counting ? { receiptStatus: PurchaseReceiptStatus.AWAITING } : {}),
           // Nothing is owed on a cash bill: the settlement above paid it in
           // full, so the ageing report leaves it out.
           ...(cash ? { paidAmount: invoice.totalAmount } : {}),
