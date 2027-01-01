@@ -202,10 +202,23 @@ async function main() {
     return row ? Number(row.quantity ?? 0) : null;
   }
 
+  async function finishedGoodsStore() {
+    const stores = rowsOf(await call('GET', '/inventory/warehouses', { token }));
+    const chosen = stores.find((row) => row.isDefault) ?? stores[0];
+    if (!chosen) throw new Error('the branch has no store to name as the finished-goods store');
+    record('finished-goods store named in the farm settings', chosen.code);
+    return `${chosen.code}`;
+  }
+
   // ── the plant's settings: which item is the raw milk, and where ----------
+  // The plant's finished goods need a store of their own, and the add-on
+  // refuses to guess one: the farm names it on the settings screen, and the
+  // round names the branch's store the same way before it runs a production.
+  const finishedStore = await finishedGoodsStore();
   await dairy('POST', '/settings', {
     rawMilkItemId: rawMilk.id,
     plantWarehouse: plant.code,
+    finishedWarehouse: finishedStore,
     costBasis: 'STOCK',
     reportMonth: month,
   });

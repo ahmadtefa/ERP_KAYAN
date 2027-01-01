@@ -2192,22 +2192,20 @@ try {
         $env:KAYAN_DISPOSABLE_INSTALLED_PROOF = '1'
         $env:KAYAN_USERNAME = 'admin'
         $env:KAYAN_PASSWORD = 'Shop@12345'
-        # The key this installation was activated with is spent: a key is
-        # applied once. The proof needs a key that has not been used yet, so it
-        # mints a second one for the same machine before the restore.
+        # This machine already holds a licence, and the program refuses a second
+        # activation key on purpose ("this computer already holds a licence. Use
+        # a renewal key..."). What a licensed machine can still apply is a
+        # renewal key, so that is the key the proof applies after the restore:
+        # the question here is whether the account survives the restore and can
+        # still apply a key at all, and a renewal key answers it on a licensed
+        # machine.
         $proofSecondKey = ''
-        if ($LicenceKeysDir) {
+        if ($LicenceKeysDir -and $licence.licenceId) {
           try {
-            $secondRequest = Invoke-RestMethod "$api/license/request-code" -Headers $headers -TimeoutSec 30
-            if ($secondRequest.code) {
-              $secondCreated = (& node tools/license-generator/kayan-license.mjs licence create --home $LicenceKeysDir --ref 'CI restore proof' --seats 5 --term 1y 2>&1 | Out-String)
-              $secondLicenceId = ([regex]::Match($secondCreated, 'lic_[A-Za-z0-9]+')).Value
-              if ($secondLicenceId) {
-                $secondIssued = (& node tools/license-generator/kayan-license.mjs issue activation --home $LicenceKeysDir --licence $secondLicenceId --request "$($secondRequest.code)" 2>&1 | Out-String)
-                $proofSecondKey = ([regex]::Match($secondIssued, '(?m)^KYN[0-9A-Z]*[0-9]\.[A-Za-z0-9._-]+')).Value
-              }
-            }
-          } catch { }
+            $renewed = (& node tools/license-generator/kayan-license.mjs issue renewal --home $LicenceKeysDir --licence "$($licence.licenceId)" --term 6m 2>&1 | Out-String)
+            $proofSecondKey = ([regex]::Match($renewed, '(?m)^KYN[0-9A-Z]*[0-9]\.[A-Za-z0-9._-]+')).Value
+            if (-not $proofSecondKey) { Write-Host "the renewal key was not issued: $($renewed.Trim())" }
+          } catch { Write-Host "the renewal key could not be issued: $($_.Exception.Message)" }
         }
         $env:KAYAN_PROOF_LICENCE_KEY = $(if ($proofSecondKey) { $proofSecondKey } else { $proofProgramKey })
         # The installation holds more than one company by now, so a sign-in has

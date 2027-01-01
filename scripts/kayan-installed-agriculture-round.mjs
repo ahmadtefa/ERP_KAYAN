@@ -163,13 +163,26 @@ async function main() {
   await call('POST', `/purchases/invoices/${purchase.id}/post`, { token });
   record('bought', '100 kg fertiliser at 25');
 
+  async function finishedGoodsStore() {
+    const stores = rowsOf(await call('GET', '/inventory/warehouses', { token }));
+    const chosen = stores.find((row) => row.isDefault) ?? stores[0];
+    if (!chosen) throw new Error('the branch has no store to name as the finished-goods store');
+    record('finished-goods store named in the farm settings', chosen.code);
+    return `${chosen.code}`;
+  }
+
   async function shelfOf(itemId) {
     const stock = rowsOf(await call('GET', '/inventory/stock', { token }));
     const row = stock.find((entry) => `${entry.itemId}` === `${itemId}`);
     return Number(row?.quantity ?? 0);
   }
 
-  await farm('POST', '/settings', { harvestAtCost: false });
+  // A harvest is finished goods, and the add-on refuses to guess which store
+  // they land in: the farm names that store once, on the add-on's own settings
+  // screen. The round does what a shop does there - names its branch's store -
+  // and then harvests.
+  const finishedStore = await finishedGoodsStore();
+  await farm('POST', '/settings', { harvestAtCost: false, finishedWarehouse: finishedStore });
 
   // A farm pays out of a box, and the program's balance guard reads a box's own
   // balance: an account with no box bound to it is an account nothing guards.

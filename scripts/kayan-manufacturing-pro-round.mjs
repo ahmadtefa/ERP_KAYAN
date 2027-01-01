@@ -254,6 +254,16 @@ async function main() {
   expect('component A on the shelf after issuing all of it', (await shelf(componentA.id)).toFixed(4), '6.0000');
   expect('component B on the shelf after issuing all of it', (await shelf(componentB.id)).toFixed(4), '2.0000');
 
+  // ── the workshop's finished-goods store ──────────────────────────────────
+  // The receipt needs to know which store the finished frames land in, and the
+  // add-on refuses to guess: the workshop names it once on the settings screen.
+  // The round names the branch's store the same way, before it receives.
+  await call('POST', '/plugins/manufacturing-pro/settings', {
+    token,
+    body: { finishedWarehouse: warehouse.code },
+  });
+  record('finished-goods store named in the workshop settings', warehouse.code);
+
   // ── receiving the goods under a lot that names the order ─────────────────
   const receipt = (await call('POST', '/plugins/manufacturing-pro/orders/receipt', {
     token,
