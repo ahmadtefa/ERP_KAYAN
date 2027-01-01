@@ -1351,7 +1351,7 @@ export class StockDocumentsService {
   ): Promise<{ posted: boolean; awaitingApproval: boolean; documentNumber: string }> {
     const document = await this.prisma.stockDocument.findFirst({
       where: { id, companyId, deletedAt: null },
-      select: { id: true, documentNumber: true, voucherKind: true, status: true },
+      select: { id: true, documentNumber: true, voucherKind: true, status: true, branchId: true },
     });
     if (!document) throw new NotFoundException({ code: 'STOCK_DOCUMENT_NOT_FOUND', message: 'Stock document not found' });
     if (document.voucherKind !== 'ISSUE') {
@@ -1371,7 +1371,12 @@ export class StockDocumentsService {
       where: { id, companyId, reviewedAt: null, status: InvoiceStatus.DRAFT },
       data: { reviewedAt: now, reviewedBy: userId, approvedAt: now, approvedBy: userId },
     });
-    await this.post(companyId, userId, id, true);
+    // The posting route checks a voucher against the branch it was raised in, and
+    // this document already names its own. Passing nothing made every issue from
+    // an add-on fail with "stock voucher not found" after the document had been
+    // created: the goods never left the shelf. The document's own branch is the
+    // branch it is posted in.
+    await this.post(companyId, userId, id, true, document.branchId ?? null);
     return { posted: true, awaitingApproval: false, documentNumber: document.documentNumber };
   }
 

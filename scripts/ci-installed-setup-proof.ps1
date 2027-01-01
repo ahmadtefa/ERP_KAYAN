@@ -708,6 +708,18 @@ try {
           Record 'the same read answers once a licence is activated' $false "activated $($licenceTry.licenceId), but the profile was still refused"
         }
         $proof['licence'] = @{ activated = $true; licenceId = $licenceTry.licenceId }
+        # The backup is taken here, after the key, because a company that is
+        # still locked refuses the work that fills it and the file would be
+        # empty. The restore step at the end needs a real file.
+        $backupFile = Join-Path $env:TEMP 'kayan-proof-backup.kayanbackup'
+        try {
+          $made = Invoke-RestMethod "$apiBase/backup/complete" -Method Post -Headers $authHeaders -TimeoutSec 600
+          $backupName = $made.name; if (-not $backupName) { $backupName = $made.fileName }
+          Invoke-WebRequest "$apiBase/backup/complete/$backupName/download" -Headers $authHeaders -OutFile $backupFile -TimeoutSec 600
+          Write-Host "proof backup: $backupFile ($((Get-Item -LiteralPath $backupFile).Length) bytes)"
+        } catch {
+          Write-Host "the proof backup could not be taken after the licence: $($_.Exception.Message)"
+        }
         # The activity add-on's own key is what puts its screens in front of the
         # company: the licence says the company may use the program, the key says
         # it may use the add-on.
@@ -1149,6 +1161,7 @@ try {
       # holds a licence"), which is correct behaviour, so it is not attempted.
       $licence = @{ activated = $true; licenceId = "$($alreadyActive.licenseId)"; reason = 'activated earlier in this run' }
       $key = [string]$script:proofActivationKey
+      $proofProgramKey = $key
     } elseif ($LicenceKeysDir -and (Test-Path -LiteralPath $LicenceKeysDir)) {
       $generator = 'tools/license-generator/kayan-license.mjs'
       $request = $null
