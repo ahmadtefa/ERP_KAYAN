@@ -145,6 +145,33 @@ function RecordNote([string]$name, [string]$note) {
   $proof.steps += [ordered]@{ name = $name; note = $note; recorded = $true }
   Write-Host "NOTE $name - $note"
 }
+# Activates the installed program with a licence minted from the throwaway key
+# pair the build job made for this run. Nothing here touches the supplier's key:
+# the licence names this machine and dies with the runner.
+function Invoke-ProofLicence([string]$Api, [hashtable]$Headers, [string]$KeysDir) {
+  $generator = 'tools/license-generator/kayan-license.mjs'
+  $request = $null
+  try { $request = Invoke-RestMethod "$Api/license/request-code" -Headers $Headers -TimeoutSec 30 } catch { }
+  $requestCode = ''
+  if ($request) { $requestCode = "$($request.code)" }
+  if (-not $requestCode) { return @{ ok = $false; reason = 'the program did not give a request code' } }
+  $created = (& node $generator licence create --home $KeysDir --ref 'CI installed proof' --seats 5 --term 1y 2>&1 | Out-String)
+  $licenceId = ([regex]::Match($created, 'lic_[A-Za-z0-9]+')).Value
+  if (-not $licenceId) { return @{ ok = $false; reason = "the licence register refused: $($created.Trim())" } }
+  $issued = (& node $generator issue activation --home $KeysDir --licence $licenceId --request $requestCode 2>&1 | Out-String)
+  $key = ([regex]::Match($issued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+  if (-not $key) { return @{ ok = $false; licenceId = $licenceId; reason = "the generator did not issue a key: $($issued.Trim())" } }
+  try {
+    $null = Invoke-RestMethod "$Api/license/activate" -Method Post -Headers $Headers -ContentType 'application/json' -Body (@{ key = $key } | ConvertTo-Json -Compress) -TimeoutSec 60
+    return @{ ok = $true; licenceId = $licenceId; key = $key }
+  } catch {
+    $text = ''
+    if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $text = [string]$_.ErrorDetails.Message }
+    if (-not $text) { $text = $_.Exception.Message }
+    return @{ ok = $false; licenceId = $licenceId; key = $key; reason = "activation refused: $text" }
+  }
+}
+
 function Record([string]$name, [bool]$ok, [string]$note) {
   $proof.steps += [ordered]@{ name = $name; ok = $ok; note = $note }
   Write-Host "$(if ($ok) {'OK  '} else {'FAIL'}) $name$(if ($note) { ' - ' + $note })"
@@ -594,6 +621,10 @@ try {
     companyNameAr = 'محل المروه'
     companyNameEn = 'Almarwa Shop'
     facilityKind  = 'HEADQUARTERS'
+    # The company is created on the activity the screens belong to, so the proof
+    # can ask whether that activity's screens are locked before a key and open
+    # after one.
+    activity      = 'AGRICULTURE'
     adminUsername = 'admin'
     adminPassword = 'Shop@12345'
     adminFullNameAr = 'أحمد القليتى'
@@ -630,13 +661,88 @@ try {
   }
   Record 'the new administrator can sign in' ([bool]$token) 'a token came back for admin'
   $profile = $null
+  $profileRefusal = $null
   try {
     $profile = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/company/profile" -Headers @{ Authorization = "Bearer $token" } -TimeoutSec 20
   } catch {
-    Record 'an authenticated request is answered' $false 'the profile call was refused'
-    throw 'The service did not answer an authenticated request with the new administrator.'
+    # The refusal is an answer, and its code is what says whether the program is
+    # broken or simply locked: a company with no licence is refused its business
+    # reads on purpose. Reading the code keeps the report honest either way, and
+    # the run continues so the licence steps below can still be reached.
+    $text = ''
+    if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $text = [string]$_.ErrorDetails.Message }
+    if (-not $text) { $text = $_.Exception.Message }
+    $refusalCode = ''
+    $refusalDetail = $text
+    try {
+      $parsed = $text | ConvertFrom-Json -ErrorAction Stop
+      if ($parsed.code) { $refusalCode = [string]$parsed.code }
+      elseif ($parsed.errorCode) { $refusalCode = [string]$parsed.errorCode }
+      if ($parsed.detail) { $refusalDetail = [string]$parsed.detail }
+    } catch { }
+    $profileRefusal = @{ code = $refusalCode; detail = $refusalDetail }
   }
-  Record 'an authenticated request is answered' ($null -ne $profile) "profile answered for company $($profile.id)"
+  if ($null -ne $profile) {
+    Record 'an authenticated request is answered' $true "profile answered for company $($profile.id)"
+  } elseif ($profileRefusal.code -match '^LICEN[CS]E') {
+    # The company has no key yet. The program refuses its business reads on
+    # purpose: that is the lock an owner meets before a key is pasted, and it is
+    # the first thing this proof is here to show.
+    Record 'a company created with no key has its screens locked' $true "the first business read was refused: code $($profileRefusal.code): $($profileRefusal.detail)"
+    $apiBase = "http://127.0.0.1:$port/api/v1"
+    $authHeaders = @{ authorization = "Bearer $token" }
+    if ($LicenceKeysDir -and (Test-Path -LiteralPath $LicenceKeysDir)) {
+      $licenceTry = Invoke-ProofLicence $apiBase $authHeaders $LicenceKeysDir
+      if ($licenceTry.ok) {
+        $unlocked = $null
+        try { $unlocked = Invoke-RestMethod "$apiBase/company/profile" -Headers $authHeaders -TimeoutSec 20 } catch { }
+        if ($unlocked) {
+          Record 'the same read answers once a licence is activated' $true "activated $($licenceTry.licenceId); the profile answered for company $($unlocked.id)"
+        } else {
+          Record 'the same read answers once a licence is activated' $false "activated $($licenceTry.licenceId), but the profile was still refused"
+        }
+        $proof['licence'] = @{ activated = $true; licenceId = $licenceTry.licenceId }
+        # The activity add-on's own key is what puts its screens in front of the
+        # company: the licence says the company may use the program, the key says
+        # it may use the add-on.
+        $companyId = ''
+        try {
+          $principal = Invoke-RestMethod "$apiBase/auth/me" -Headers $authHeaders -TimeoutSec 30
+          if ($principal.user -and $principal.user.companyId) { $companyId = "$($principal.user.companyId)" }
+        } catch { Write-Host "the signed-in company was not readable: $($_.Exception.Message)" }
+        $agriScreens = @()
+        $agriNote = 'no company id came back for the signed-in administrator'
+        if ($companyId) {
+          $issuedKey = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin agriculture --company $companyId 2>&1 | Out-String)
+          $agriKey = ([regex]::Match($issuedKey, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+          if ($agriKey) {
+            try {
+              $null = Invoke-RestMethod "$apiBase/plugins/agriculture/activate" -Method Post -Headers $authHeaders -ContentType 'application/json' -Body (@{ companyId = $companyId; key = $agriKey } | ConvertTo-Json -Compress) -TimeoutSec 60
+              $agriNote = 'the agriculture key was accepted'
+            } catch {
+              $agriNote = "the agriculture key was refused: $($_.Exception.Message)"
+            }
+          } else {
+            $agriNote = "no agriculture key was issued: $($issuedKey.Trim())"
+          }
+          try {
+            $screens = Invoke-RestMethod "$apiBase/plugins/screens" -Headers $authHeaders -TimeoutSec 30
+            $agriScreens = @($screens.items | Where-Object { $_.pluginId -eq 'agriculture' })
+          } catch { $agriNote = "$agriNote; the screens list was refused: $($_.Exception.Message)" }
+        }
+        $screenIds = ''
+        if ($agriScreens.Count -gt 0) { $screenIds = ' (' + (($agriScreens | Select-Object -First 3 | ForEach-Object { $_.id }) -join ', ') + ')' }
+        Record 'a company with the agriculture key has the agriculture screens' ($agriScreens.Count -gt 0) "agriculture screens: $($agriScreens.Count)$screenIds; $agriNote"
+      } else {
+        Record 'the same read answers once a licence is activated' $false $licenceTry.reason
+      }
+    } else {
+      RecordBlocked 'the same read answers once a licence is activated' 'no throwaway licence key pair was handed to this job, so a licence cannot be minted on this machine'
+      RecordBlocked 'a company with the agriculture key has the agriculture screens' 'no throwaway licence key pair was handed to this job, so no add-on key can be issued here'
+    }
+  } else {
+    Record 'an authenticated request is answered' $false "the profile call was refused: code '$($profileRefusal.code)'; $($profileRefusal.detail)"
+  }
 
   # A complete backup of this very installation is taken now, while it is running and
   # signed in, so the restore step at the end has a real file to restore rather than one
@@ -658,6 +764,21 @@ try {
   if ($port) {
   Record 'the first run is accepted and the program starts serving' $true "answered as admin on port $port"
   $proof['port'] = $port
+
+  # The one Setup is meant to carry the activity add-ons, so the installed program
+  # is asked what it installed from its own folder. The line is the server's own,
+  # written while it started, and it names every package it took.
+  $bundledLine = ''
+  if ($script:proofBackendLog -and (Test-Path -LiteralPath $script:proofBackendLog)) {
+    $bundledHit = @(Select-String -LiteralPath $script:proofBackendLog -Pattern 'bundled add-ons:' -ErrorAction SilentlyContinue) | Select-Object -Last 1
+    if ($bundledHit) { $bundledLine = ([string]$bundledHit.Line).Trim() }
+  }
+  if ($bundledLine) {
+    $bundledCount = [int](([regex]::Match($bundledLine, 'bundled add-ons:\s*(\d+)\s*installed')).Groups[1].Value)
+    Record 'the one Setup carries its five activity add-ons' ($bundledCount -eq 5) $bundledLine
+  } else {
+    RecordBlocked 'the one Setup carries its five activity add-ons' 'the installed program did not write its bundled add-on line before this point, so the count could not be read here'
+  }
 
   # The program restarts its own server once the company exists, so neither the address nor
   # the token from that first answer is the one the rest of the run must use: both are taken
