@@ -74,10 +74,12 @@ function Start-ProofBackend {
   $nodeExe = if ($node) { $node.FullName } else { 'node' }
 
   # The settings the installer wrote: database, secrets, listening address.
-  $envFiles = @(
+  # @() around the whole pipeline: a single match would otherwise come back as
+  # a bare string, and $envFiles[0] would be its first letter ('C').
+  $envFiles = @(@(
     (Join-Path $env:ProgramData 'KAYAN-ERP\kayan.env'),
     (Join-Path $env:APPDATA 'com.kayan\Almarwa\kayan.env')
-  ) | Where-Object { Test-Path -LiteralPath $_ }
+  ) | Where-Object { Test-Path -LiteralPath $_ })
   $settings = @{}
   if ($envFiles.Count -gt 0) {
     foreach ($line in Get-Content -LiteralPath $envFiles[0]) {
