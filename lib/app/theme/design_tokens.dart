@@ -152,6 +152,28 @@ abstract final class SectionAccents {
     soft: Color(0xFFFAE9F2),
     darkBase: Color(0xFFEE8FBB),
   );
+  /// The work itself: crop cycles, production orders, maintenance orders.
+  static const operations = SectionAccent(
+    base: Color(0xFF1F6F54),
+    soft: Color(0xFFE4F3ED),
+    darkBase: Color(0xFF7CC9AC),
+  );
+
+  /// Things the shop uses for years rather than sells: land, machines, work
+  /// centres. A different colour from stock on purpose - an asset is not goods.
+  static const assets = SectionAccent(
+    base: Color(0xFF4A5568),
+    soft: Color(0xFFEDEFF2),
+    darkBase: Color(0xFFA9B4C4),
+  );
+
+  /// What is chosen once and then left alone.
+  static const settings = SectionAccent(
+    base: Color(0xFF6B7280),
+    soft: Color(0xFFF1F2F4),
+    darkBase: Color(0xFFB8BEC8),
+  );
+
   static const inventory = SectionAccent(
     base: Color(0xFF9A6B0F),
     soft: Color(0xFFFAF1DC),

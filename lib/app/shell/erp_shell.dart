@@ -86,34 +86,68 @@ class _NavItem {
 /// its permission, not the menu it belongs in. So the map is here, one line per
 /// screen, and a screen a newer package adds that this map does not know falls
 /// into its activity's own default section rather than disappearing.
+/// Where a screen that came with an add-on belongs in the menu.
+///
+/// The shop's own words, not the package's: an asset is used, not sold; a crop
+/// cycle is work, not stock; a harvest *receipt* is stock, the harvest itself
+/// is work. Anything that moves goods lives in inventory, anything the person
+/// runs lives in operations, anything that is consumed over years lives in
+/// assets, and every report lives in insights.
 const _activityScreenSections = <String, _NavGroup>{
-  'agriculture.cycle-supplies': _NavGroup.purchases,
-  'agriculture.cycles': _NavGroup.inventory,
+  // ── assets: used, not sold ─────────────────────────────────────────────
+  'agriculture.lands': _NavGroup.assets,
+  'maintenance.devices': _NavGroup.assets,
+  'maintenance.device-history': _NavGroup.assets,
+  'manufacturing-pro.work-centers': _NavGroup.assets,
+  // ── operations: the work itself ────────────────────────────────────────
+  'agriculture.cycles': _NavGroup.operations,
+  'agriculture.harvests': _NavGroup.operations,
+  'agriculture.harvest-alerts': _NavGroup.operations,
+  'dairy.productions': _NavGroup.operations,
+  'dairy.health': _NavGroup.operations,
+  'dairy.breedings': _NavGroup.operations,
+  'dairy.withdrawal': _NavGroup.operations,
+  'feed-mill.orders': _NavGroup.operations,
+  'brick.orders': _NavGroup.operations,
+  'maintenance.orders': _NavGroup.operations,
+  'manufacturing.productions': _NavGroup.operations,
+  'manufacturing-pro.orders': _NavGroup.operations,
+  'manufacturing-pro.order-components': _NavGroup.operations,
+  'manufacturing-pro.routings': _NavGroup.operations,
+  'manufacturing-pro.time-log': _NavGroup.operations,
+  'manufacturing-pro.quality': _NavGroup.operations,
+  // ── inventory: everything that moves goods ─────────────────────────────
+  'agriculture.cycle-supplies': _NavGroup.inventory,
+  'dairy.receptions': _NavGroup.inventory,
+  'dairy.feed-issues': _NavGroup.inventory,
+  'dairy.production-inputs': _NavGroup.inventory,
+  'dairy.rations': _NavGroup.inventory,
+  'dairy.ration-lines': _NavGroup.inventory,
+  'dairy.milkings': _NavGroup.inventory,
+  'dairy.animals': _NavGroup.inventory,
+  'dairy.outlet-transfers': _NavGroup.inventory,
+  'manufacturing.recipes': _NavGroup.inventory,
+  'manufacturing.recipe-lines': _NavGroup.inventory,
+  'manufacturing-pro.boms': _NavGroup.inventory,
+  'manufacturing-pro.bom-lines': _NavGroup.inventory,
+  'manufacturing-pro.bom-levels': _NavGroup.inventory,
+  'manufacturing-pro.by-products': _NavGroup.inventory,
+  'feed-mill.formulas': _NavGroup.inventory,
+  'brick.recipes': _NavGroup.inventory,
+  // ── sales: what leaves for money ───────────────────────────────────────
+  'dairy.outlets': _NavGroup.sales,
+  'dairy.outlet-sales': _NavGroup.sales,
+  // ── accounting: the money those screens move ───────────────────────────
   'agriculture.expenses': _NavGroup.accounting,
-  'agriculture.harvest-alerts': _NavGroup.inventory,
-  'agriculture.harvests': _NavGroup.inventory,
-  'agriculture.labor-kinds': _NavGroup.inventory,
   'agriculture.land-rents': _NavGroup.accounting,
-  'agriculture.lands': _NavGroup.inventory,
+  'dairy.overheads': _NavGroup.accounting,
+  'manufacturing-pro.standards': _NavGroup.accounting,
+  // ── settings: chosen once, not worked in ───────────────────────────────
+  'agriculture.labor-kinds': _NavGroup.settings,
+  // ── insights: every report ─────────────────────────────────────────────
   'agriculture.report-cycles': _NavGroup.insights,
   'agriculture.report-labor': _NavGroup.insights,
   'agriculture.report-seasons': _NavGroup.insights,
-  'brick.orders': _NavGroup.sales,
-  'brick.recipes': _NavGroup.inventory,
-  'dairy.animals': _NavGroup.inventory,
-  'dairy.breedings': _NavGroup.inventory,
-  'dairy.feed-issues': _NavGroup.inventory,
-  'dairy.health': _NavGroup.inventory,
-  'dairy.milkings': _NavGroup.inventory,
-  'dairy.outlet-sales': _NavGroup.sales,
-  'dairy.outlet-transfers': _NavGroup.inventory,
-  'dairy.outlets': _NavGroup.sales,
-  'dairy.overheads': _NavGroup.accounting,
-  'dairy.production-inputs': _NavGroup.inventory,
-  'dairy.productions': _NavGroup.inventory,
-  'dairy.ration-lines': _NavGroup.inventory,
-  'dairy.rations': _NavGroup.inventory,
-  'dairy.receptions': _NavGroup.inventory,
   'dairy.report-animal': _NavGroup.insights,
   'dairy.report-calvings': _NavGroup.insights,
   'dairy.report-cost': _NavGroup.insights,
@@ -121,49 +155,25 @@ const _activityScreenSections = <String, _NavGroup>{
   'dairy.report-herd': _NavGroup.insights,
   'dairy.report-milk': _NavGroup.insights,
   'dairy.report-outlets': _NavGroup.insights,
-  'dairy.withdrawal': _NavGroup.inventory,
-  'feed-mill.formulas': _NavGroup.inventory,
-  'feed-mill.orders': _NavGroup.sales,
-  'maintenance.device-history': _NavGroup.inventory,
-  'maintenance.devices': _NavGroup.inventory,
-  'maintenance.orders': _NavGroup.sales,
   'maintenance.report-faults': _NavGroup.insights,
   'maintenance.report-open': _NavGroup.insights,
   'maintenance.report-orders': _NavGroup.insights,
   'maintenance.report-period': _NavGroup.insights,
   'maintenance.report-technicians': _NavGroup.insights,
-  'manufacturing-pro.bom-levels': _NavGroup.inventory,
-  'manufacturing-pro.bom-lines': _NavGroup.inventory,
-  'manufacturing-pro.boms': _NavGroup.inventory,
-  'manufacturing-pro.by-products': _NavGroup.inventory,
-  'manufacturing-pro.order-components': _NavGroup.sales,
-  'manufacturing-pro.orders': _NavGroup.sales,
-  'manufacturing-pro.quality': _NavGroup.inventory,
   'manufacturing-pro.report-consumption': _NavGroup.insights,
   'manufacturing-pro.report-item-cost': _NavGroup.insights,
   'manufacturing-pro.report-mrp': _NavGroup.insights,
   'manufacturing-pro.report-period': _NavGroup.insights,
   'manufacturing-pro.report-scrap': _NavGroup.insights,
   'manufacturing-pro.report-variance': _NavGroup.insights,
-  'manufacturing-pro.routings': _NavGroup.inventory,
-  'manufacturing-pro.standards': _NavGroup.accounting,
-  'manufacturing-pro.time-log': _NavGroup.inventory,
-  'manufacturing-pro.work-centers': _NavGroup.inventory,
-  'manufacturing.productions': _NavGroup.inventory,
-  'manufacturing.recipe-lines': _NavGroup.inventory,
-  'manufacturing.recipes': _NavGroup.inventory,
 };
 
-/// The section an activity's own screens fall back to.
-const _activityDefaultSection = <String, _NavGroup>{
-  'agriculture': _NavGroup.inventory,
-  'dairy': _NavGroup.inventory,
-  'manufacturing': _NavGroup.inventory,
-  'manufacturing-pro': _NavGroup.inventory,
-  'maintenance': _NavGroup.inventory,
-  'brick': _NavGroup.inventory,
-  'feed-mill': _NavGroup.inventory,
-};
+/// Where an activity's screen lands when this map does not name it.
+///
+/// Settings screens are settings wherever they came from; everything else an
+/// unknown package adds is treated as work, which is the safe side of the line:
+/// a screen under «العمليات» is found, a screen filed under stock is not.
+const _activityFallbackSection = _NavGroup.operations;
 
 /// The icon an activity's screens carry: what the work is, so the entries read
 /// like the ones beside them rather than like a plug someone bolted on.
@@ -183,15 +193,50 @@ const _activityIcons = <String, IconData>{
 /// package adds lands in its activity's default section rather than nowhere: an
 /// entry in the wrong section is a small annoyance, an entry that exists but
 /// cannot be seen is a screen the company paid for and cannot open.
-_NavGroup _sectionForActivityScreen(PluginScreen screen) =>
-    _activityScreenSections['${screen.pluginId}.${screen.id}'] ??
-    _activityDefaultSection[screen.pluginId] ??
-    _NavGroup.inventory;
+_NavGroup _sectionForActivityScreen(PluginScreen screen) {
+  final named = _activityScreenSections['${screen.pluginId}.${screen.id}'];
+  if (named != null) return named;
+  // An add-on's own settings belong with the settings, whatever the package
+  // named them, because that is where a person looks for them.
+  if (screen.id == 'settings' || screen.id.startsWith('settings') || screen.titleAr.contains('إعدادات')) {
+    return _NavGroup.settings;
+  }
+  return _activityFallbackSection;
+}
 
 /// The menu is grouped by the job it belongs to, not alphabetically. Groups
 /// with no visible item disappear entirely, so a cashier never sees an empty
 /// "Accounting" heading.
-enum _NavGroup { overview, accounting, parties, inventory, sales, purchases, insights, administration }
+enum _NavGroup {
+  overview,
+  operations,
+  assets,
+  parties,
+  inventory,
+  sales,
+  purchases,
+  accounting,
+  insights,
+  settings,
+  administration,
+}
+
+/// The order the column is drawn in. Assets sit above stock because a shop
+/// looks after them before it counts them, and settings sit above
+/// administration because that is the back office too, but the near one.
+const _navGroupOrder = <_NavGroup>[
+  _NavGroup.overview,
+  _NavGroup.operations,
+  _NavGroup.assets,
+  _NavGroup.accounting,
+  _NavGroup.parties,
+  _NavGroup.inventory,
+  _NavGroup.sales,
+  _NavGroup.purchases,
+  _NavGroup.insights,
+  _NavGroup.settings,
+  _NavGroup.administration,
+];
 
 
 /// Sub-headings inside an open section. Inventory has fourteen entries and
@@ -262,7 +307,7 @@ List<_NavSection> _sectionsOf(List<_NavItem> items) {
     core.putIfAbsent(item.group, () => []).add(item);
   }
   final sections = <_NavSection>[];
-  for (final group in _NavGroup.values) {
+  for (final group in _navGroupOrder) {
     final list = core[group];
     if (list == null || list.isEmpty) continue;
     sections.add(
@@ -402,6 +447,9 @@ IconData _iconForGroup(_NavGroup group) => switch (group) {
   _NavGroup.overview => Icons.dashboard_rounded,
   _NavGroup.accounting => Icons.account_balance_rounded,
   _NavGroup.parties => Icons.groups_rounded,
+  _NavGroup.operations => Icons.play_circle_outline_rounded,
+  _NavGroup.assets => Icons.domain_rounded,
+  _NavGroup.settings => Icons.tune_rounded,
   _NavGroup.inventory => Icons.warehouse_rounded,
   _NavGroup.sales => Icons.point_of_sale_rounded,
   _NavGroup.purchases => Icons.shopping_cart_rounded,
@@ -413,6 +461,9 @@ SectionAccent _accentForGroup(_NavGroup group) => switch (group) {
   _NavGroup.overview => SectionAccents.overview,
   _NavGroup.accounting => SectionAccents.accounting,
   _NavGroup.parties => SectionAccents.parties,
+  _NavGroup.operations => SectionAccents.operations,
+  _NavGroup.assets => SectionAccents.assets,
+  _NavGroup.settings => SectionAccents.settings,
   _NavGroup.inventory => SectionAccents.inventory,
   _NavGroup.sales => SectionAccents.sales,
   _NavGroup.purchases => SectionAccents.purchases,
@@ -1324,6 +1375,9 @@ class _Sidebar extends StatelessWidget {
   static String _groupLabel(_NavGroup group, bool arabic) {
     return switch (group) {
       _NavGroup.overview => arabic ? 'نظرة عامة' : 'Overview',
+      _NavGroup.operations => arabic ? 'العمليات' : 'Operations',
+      _NavGroup.assets => arabic ? 'الأصول' : 'Assets',
+      _NavGroup.settings => arabic ? 'الإعدادات' : 'Settings',
       _NavGroup.accounting => arabic ? 'المحاسبة' : 'Accounting',
       _NavGroup.parties => arabic ? 'العملاء والموردون' : 'Parties',
       _NavGroup.inventory => arabic ? 'المخزون' : 'Inventory',

@@ -74,6 +74,41 @@ List<String> _names(String value) => value
     .where((name) => name.isNotEmpty)
     .toList();
 
+/// `KAYAN_MENU_DUMP=1` reads the whole side menu instead of photographing
+/// screens: every section it draws, and every entry inside it, printed as
+/// "section :: entry" for the company that is signed in. The proof compares
+/// that list with the screens the server says the company's add-ons offer, so
+/// a screen that no section carries is caught by name.
+const _menuDump = String.fromEnvironment('KAYAN_MENU_DUMP');
+
+/// The menu's sections, in the order the column draws them, with the heading
+/// each one shows. A section the company has nothing for is not drawn at all,
+/// which is why the dump reports it as absent rather than empty.
+const _menuGroups = <String, String>{
+  'overview': 'نظرة عامة',
+  'operations': 'العمليات',
+  'assets': 'الأصول',
+  'parties': 'العملاء والموردون',
+  'inventory': 'المخزون',
+  'sales': 'المبيعات',
+  'purchases': 'المشتريات',
+  'accounting': 'المحاسبة',
+  'insights': 'التحليل',
+  'settings': 'الإعدادات',
+  'administration': 'الإدارة والبيانات',
+};
+
+/// The section each activity's screens are drawn in, by the add-on's id. The
+/// menu has no section named after an add-on: its screens sit under the work
+/// they belong to, so the check has to open that section before looking.
+const _groupOf = <String, String>{
+  'agriculture': 'assets',
+  'manufacturing': 'inventory',
+  'manufacturing-pro': 'inventory',
+  'maintenance': 'operations',
+  'dairy': 'inventory',
+};
+
 const _width = 1366.0;
 const _height = 768.0;
 
@@ -109,6 +144,66 @@ Future<Size> _capture(WidgetTester tester, String path) async {
   file.parent.createSync(recursive: true);
   file.writeAsBytesSync(data!.buffer.asUint8List());
   return view.size;
+}
+
+/// Opens one section of the menu by the key its heading carries.
+Future<void> _openGroup(WidgetTester tester, String key) async {
+  final heading = find.byKey(ValueKey('nav-group-$key'), skipOffstage: false);
+  if (heading.evaluate().isEmpty) return;
+  await tester.ensureVisible(heading);
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.tap(heading, warnIfMissed: false);
+  await tester.pump(const Duration(milliseconds: 600));
+}
+
+/// Prints the whole menu: each section, then the entries inside it.
+///
+/// The column builds its rows lazily, so a section is opened before it is read
+/// and its entries are taken from the labels between its heading and the next
+/// one. Every line carries both the section and the entry, so the proof can
+/// ask "which section is «وصفات التصنيع» in?" without parsing a tree.
+Future<void> _dumpMenu(WidgetTester tester) async {
+  // A column tall enough to hold every entry: the rows are built lazily, and a
+  // row that scrolled away is unmounted, which would read as a missing screen.
+  tester.view.physicalSize = const Size(1440, 2600);
+  tester.view.devicePixelRatio = 1;
+  await tester.pump(const Duration(milliseconds: 600));
+
+  final menu = find.byKey(const Key('erp-shell-nav-list'), skipOffstage: false);
+  expect(menu, findsOneWidget, reason: 'the menu must be on screen to be read');
+  final headings = _menuGroups.values.toSet();
+  var total = 0;
+  for (final entry in _menuGroups.entries) {
+    final heading = find.byKey(ValueKey('nav-group-${entry.key}'), skipOffstage: false);
+    if (heading.evaluate().isEmpty) {
+      // ignore: avoid_print
+      print('MENU-SECTION ${entry.key} :: ${entry.value} :: absent for this company');
+      continue;
+    }
+    await _openGroup(tester, entry.key);
+    final labels = tester
+        .widgetList<Text>(find.descendant(of: menu, matching: find.byType(Text, skipOffstage: false)))
+        .map((widget) => widget.data ?? '')
+        .where((text) => text.trim().isNotEmpty)
+        .toList();
+    final start = labels.indexOf(entry.value);
+    final items = <String>[];
+    if (start >= 0) {
+      for (final label in labels.skip(start + 1)) {
+        if (headings.contains(label)) break;
+        items.add(label);
+      }
+    }
+    // ignore: avoid_print
+    print('MENU-SECTION ${entry.key} :: ${entry.value} :: ${items.length} entries');
+    for (final item in items) {
+      // ignore: avoid_print
+      print('MENU-ITEM ${entry.key} :: ${entry.value} :: $item');
+    }
+    total += items.length;
+  }
+  // ignore: avoid_print
+  print('MENU-TOTAL $total');
 }
 
 void main() {
@@ -178,16 +273,18 @@ void main() {
 
     expect(find.byType(Scaffold).evaluate().isNotEmpty, isTrue, reason: 'the program must be running');
 
-    // The activity's screens live inside the inventory section, and the menu
-    // draws a section's entries only while it is open. Opening it is what a
-    // person does before looking for them, so the test does the same instead of
-    // reading a collapsed menu and calling the screens missing.
-    final inventoryHeader = find.text('INVENTORY').evaluate().isNotEmpty
-        ? find.text('INVENTORY')
-        : find.text('المخزون');
-    if (inventoryHeader.evaluate().isNotEmpty) {
-      await tester.tap(inventoryHeader.first);
-      await tester.pump(const Duration(milliseconds: 600));
+    if (_menuDump.isNotEmpty) {
+      await _dumpMenu(tester);
+      return;
+    }
+
+    // A section's entries are drawn only while it is open, and an add-on's
+    // screens sit under the work they belong to - the harvest under operations,
+    // the recipes under inventory. Opening those sections is what a person does
+    // before looking for them, so the test does the same instead of reading a
+    // collapsed menu and calling the screens missing.
+    for (final group in _names(_expectMenu).map((id) => _groupOf[id]).whereType<String>().toSet()) {
+      await _openGroup(tester, group);
     }
 
     for (final id in _names(_expectMenu)) {

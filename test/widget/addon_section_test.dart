@@ -16,10 +16,11 @@ import 'test_harness.dart';
 
 /// Where a company's activity lives in the menu.
 ///
-/// It is not a section of its own: a crop cycle is stock work and sits with the
-/// stock screens, a maintenance order with the sales orders, a crop report with
-/// the reports. Nothing in the menu carries the activity's name, and there is no
-/// add-ons section at all - the activity is chosen when the company is made.
+/// It is not a section of its own: the work sits in «العمليات», the equipment
+/// it runs on in «الأصول», the goods it moves in «المخزون», and a report with
+/// the other reports. Nothing in the menu carries the activity's name, and
+/// there is no add-ons section at all - the activity is chosen when the company
+/// is made.
 class _Api extends ApiClient {
   _Api()
     : super(
@@ -127,15 +128,15 @@ void main() {
     expect(find.text('الصيانة'), findsNothing);
     expect(find.text('الإضافات'), findsNothing);
 
-    // The work orders are sales work: they open inside المبيعات.
-    await tester.tap(find.byKey(const ValueKey('nav-group-sales')));
+    // A work order is the work itself: it opens inside العمليات.
+    await tester.tap(find.byKey(const ValueKey('nav-group-operations')));
     await tester.pumpAndSettle();
     expect(find.text('أوامر الصيانة'), findsOneWidget);
     // A form is an action on the screen that starts it, never a menu entry.
     expect(find.text('أمر صيانة جديد'), findsNothing);
 
-    // The devices are stock: they open inside المخزون.
-    await tester.tap(find.byKey(const ValueKey('nav-group-inventory')));
+    // A device is used for years, not sold: it opens inside الأصول.
+    await tester.tap(find.byKey(const ValueKey('nav-group-assets')));
     await tester.pumpAndSettle();
     expect(find.text('الأجهزة'), findsOneWidget);
 
@@ -157,23 +158,31 @@ void main() {
       _screen('devices', 'الأجهزة', PluginScreenType.list),
     ]);
 
-    await tester.tap(find.byKey(const ValueKey('nav-group-inventory')));
+    await tester.tap(find.byKey(const ValueKey('nav-group-assets')));
     await tester.pumpAndSettle();
     expect(find.text('الأجهزة'), findsOneWidget);
-    expect(find.text('أوامر الصيانة'), findsNothing);
+    // With nothing left to show, the section is not drawn at all: a heading
+    // that opens onto nothing is worse than no heading.
+    expect(
+      find.byKey(const ValueKey('nav-group-operations'), skipOffstage: false),
+      findsNothing,
+    );
+    expect(find.text('أوامر الصيانة', skipOffstage: false), findsNothing);
   });
 
   testWidgets('a company whose activity is off gets no screen at all', (tester) async {
     await _pump(tester, const []);
 
-    for (final section in ['sales', 'inventory', 'insights']) {
-      final header = find.byKey(ValueKey('nav-group-$section'));
-      await tester.ensureVisible(header);
-      await tester.pumpAndSettle();
-      await tester.tap(header);
-      await tester.pumpAndSettle();
-      expect(find.text('أوامر الصيانة'), findsNothing);
-      expect(find.text('الأجهزة'), findsNothing);
+    for (final section in ['operations', 'assets', 'insights']) {
+      final header = find.byKey(ValueKey('nav-group-$section'), skipOffstage: false);
+      if (header.evaluate().isNotEmpty) {
+        await tester.ensureVisible(header);
+        await tester.pumpAndSettle();
+        await tester.tap(header);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('أوامر الصيانة', skipOffstage: false), findsNothing);
+      expect(find.text('الأجهزة', skipOffstage: false), findsNothing);
     }
     // The program's own menu is untouched by an activity being off.
     expect(find.byKey(const ValueKey('nav-group-inventory')), findsOneWidget);

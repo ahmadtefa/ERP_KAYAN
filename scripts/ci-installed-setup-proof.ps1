@@ -2018,6 +2018,45 @@ try {
                 }
                 $addonProof['twoCompanyShots'] = $shotResults -join ' ; '
                 RecordAddon 'each company shows its own add-on menu in the program itself' $shotsOk ($shotResults -join ' ; ')
+
+                # ── The whole menu, read back screen by screen ───────────────
+                # Ahmed's rule is that no screen may fall off the menu: every
+                # screen an activity offers has to sit under the section its work
+                # belongs to. The dump prints the column the program really
+                # draws - section, then every entry inside it - and this walks
+                # the screens the server says the company's add-ons offer,
+                # failing on any title the menu never printed.
+                foreach ($pair in @(@{ name = 'company-a'; code = $companyACode; headers = $headers }, @{ name = 'company-b'; code = $companyBCode; headers = $bHeaders })) {
+                  $menuDumpOut = ''
+                  $menuDumpExit = 1
+                  try {
+                    $menuDumpOut = (& flutter test integration_test/core_screens_test.dart -d windows `
+                      --dart-define=KAYAN_LIVE_API=$api `
+                      --dart-define=KAYAN_SHOT_DIR=$($twoCompanyShotRoot) `
+                      --dart-define=KAYAN_MENU_DUMP=1 `
+                      --dart-define=KAYAN_LOGIN_COMPANY=$($pair.code) `
+                      --dart-define=KAYAN_LOGIN_USER=admin `
+                      --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+                    $menuDumpExit = $LASTEXITCODE
+                  } catch {
+                    $menuDumpOut = $_.Exception.Message
+                  }
+                  Write-Host $menuDumpOut
+                  $addonProof["menuDump-$($pair.name)"] = $menuDumpOut
+                  $menuSectionLines = @(($menuDumpOut -split "`n") | Where-Object { $_ -match '^MENU-SECTION ' } | ForEach-Object { $_.Trim() })
+                  $menuDrawn = @($menuSectionLines | Where-Object { $_ -notmatch 'absent for this company' })
+                  $menuItemLines = @(($menuDumpOut -split "`n") | Where-Object { $_ -match '^MENU-ITEM ' } | ForEach-Object { $_.Trim() })
+                  $menuTitles = @($menuItemLines | ForEach-Object { ($_ -split ' :: ')[-1] })
+                  $serverTitles = @()
+                  try {
+                    $serverScreens = @((Invoke-RestMethod "$api/plugins/screens" -Headers $pair.headers -TimeoutSec 30).items)
+                    $serverTitles = @($serverScreens | ForEach-Object { "$($_.titleAr)" } | Where-Object { $_ })
+                  } catch { }
+                  $lostScreens = @($serverTitles | Where-Object { $menuTitles -notcontains $_ })
+                  $menuSummary = "$($menuDrawn.Count) sections drawn, $($menuItemLines.Count) entries; the server offers $($serverTitles.Count) add-on screens; screens the menu never printed: $(if ($lostScreens.Count) { $lostScreens -join ', ' } else { 'none' })"
+                  $addonProof["menuDumpSummary-$($pair.name)"] = $menuSummary
+                  RecordAddon "the whole menu of $($pair.name) carries every screen its add-ons offer" (($menuDumpExit -eq 0) -and ($serverTitles.Count -gt 0) -and ($lostScreens.Count -eq 0)) $menuSummary
+                }
               }
             }
           }
