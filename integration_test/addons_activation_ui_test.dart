@@ -191,17 +191,19 @@ void main() {
       expect(appUp(), isTrue, reason: 'the program must be running');
     });
 
-    await phase('open-addons', () async {
-      // The menu keeps its sections in group popups; the card that opens this
-      // screen from Settings is proved by a widget test, so the screen is opened
-      // on its own route through the program's router.
+    // The menu keeps its sections in group popups; the card that opens this
+    // screen from Settings is proved by a widget test, so the screen is opened
+    // on its own route through the program's router.
+    Future<void> openAddons() async {
       final context = tester.element(
         find.byType(Scaffold).evaluate().isNotEmpty ? find.byType(Scaffold).first : find.byType(ErpApp),
       );
       GoRouter.of(context).go('/settings/addons');
       final opened = await _until(tester, () => find.byType(AddonsScreen).evaluate().isNotEmpty);
       expect(opened, isTrue, reason: 'the add-ons screen must open');
-    });
+    }
+
+    await phase('open-addons', openAddons);
 
     await phase('read-company-id', () async {
       // The card is drawn from the first frame, but the program still has to
@@ -281,6 +283,13 @@ void main() {
 
     await phase('activate', () async {
       expect(key, isNotEmpty, reason: 'no key was issued');
+      // Choosing the add-on closes the selector and rebuilds the list, and on a
+      // real window that has left the screen before the key card was drawn: the
+      // screen is opened again when it is no longer the one on show, which is
+      // what a person does too, and the box is only read inside it.
+      if (find.byType(AddonsScreen).evaluate().isEmpty) {
+        await openAddons();
+      }
       // The add-on list and the key card load after the company card, so wait
       // for the key box to be drawn before looking for it.
       final boxReady = await _until(

@@ -116,8 +116,21 @@ void main() {
     final warning = find.textContaining('الجلسة هتقفل بعد دقيقة');
     // The banner is shown for the last minute before the lock, so the wait has
     // to be longer than that minute or the test can only ever see a lock.
-    expect(await _until(tester, () => warning.evaluate().isNotEmpty, seconds: 120), isTrue,
-        reason: 'the banner must appear before the lock');
+    final warned = await _until(tester, () => warning.evaluate().isNotEmpty, seconds: 120);
+    if (!warned) {
+      // A failure here has to say what the program was showing, or the next run
+      // only learns that it did not work.
+      await _capture(tester, '$_shotDir/11-session-no-warning.png');
+      final shown = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((widget) => widget.data ?? '')
+          .where((text) => text.trim().isNotEmpty)
+          .take(40)
+          .join(' | ');
+      // ignore: avoid_print
+      print('NO WARNING BANNER - the screen shows: $shown');
+    }
+    expect(warned, isTrue, reason: 'the banner must appear before the lock');
     await _capture(tester, '$_shotDir/11-session-warning.png');
     // ignore: avoid_print
     print('SHOT 11-session-warning: the banner is on screen while the program is still usable');
