@@ -230,7 +230,7 @@ const vmReady =
     expect(mirrorRow).toMatchObject({ debit: '700.0000', credit: '0.0000' });
     expect(customer.closingBalance).toBe('1000.0000');
 
-    const supplier = await parties.statement(CO, 'supplier', SUPPLIER, { to: '2026-12-31' });
+    const supplier = await parties.statement(CO, 'supplier', SUPPLIER, { to: '2099-12-31' });
     const supplierOffset = supplier.rows.find((row) => row.type === 'PARTY_OFFSET');
     const supplierMirror = supplier.rows.find((row) => row.type === 'PARTY_OFFSET_REVERSAL');
     expect(supplierOffset).toMatchObject({ debit: '700.0000', credit: '0.0000' });
