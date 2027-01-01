@@ -2050,7 +2050,15 @@ try {
                   $serverTitles = @()
                   try {
                     $serverScreens = @((Invoke-RestMethod "$api/plugins/screens" -Headers $pair.headers -TimeoutSec 30).items)
-                    $serverTitles = @($serverScreens | ForEach-Object { "$($_.titleAr)" } | Where-Object { $_ })
+                    # Only the screens that are menu destinations. A form is an
+                    # action opened from the screen that starts it, never a row in
+                    # the column, so asking the menu to print it would fail a
+                    # correct menu. An add-on's own settings is the exception:
+                    # it is declared as a form and is still a destination.
+                    $serverTitles = @($serverScreens |
+                      Where-Object { "$($_.type)" -ne 'form' -or "$($_.id)" -like 'settings*' -or "$($_.titleAr)" -like '*إعدادات*' } |
+                      ForEach-Object { "$($_.titleAr)" } |
+                      Where-Object { $_ })
                   } catch { }
                   $lostScreens = @($serverTitles | Where-Object { $menuTitles -notcontains $_ })
                   $menuSummary = "$($menuDrawn.Count) sections drawn, $($menuItemLines.Count) entries; the server offers $($serverTitles.Count) add-on screens; screens the menu never printed: $(if ($lostScreens.Count) { $lostScreens -join ', ' } else { 'none' })"

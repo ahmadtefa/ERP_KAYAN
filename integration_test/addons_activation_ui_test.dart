@@ -314,17 +314,25 @@ void main() {
       }
       // The add-on list and the key card load after the company card, so wait
       // for the key box to be drawn before looking for it.
+      // The field is labelled by the program's own string, and the string is
+      // "Activity key" / «مفتاح النشاط» - the screen calls the add-on an
+      // activity. The old "Add-on key" / «مفتاح الإضافة» was a name the program
+      // never drew, so this step failed on a screen that was working.
+      Finder keyField() {
+        for (final label in const ['Activity key', 'مفتاح النشاط', 'Add-on key', 'مفتاح الإضافة']) {
+          final field = find.widgetWithText(TextField, label);
+          if (field.evaluate().isNotEmpty) return field;
+        }
+        return find.widgetWithText(TextField, 'Activity key');
+      }
+
       final boxReady = await _until(
         tester,
-        () =>
-            find.widgetWithText(TextField, 'Add-on key').evaluate().isNotEmpty ||
-            find.widgetWithText(TextField, 'مفتاح الإضافة').evaluate().isNotEmpty,
+        () => keyField().evaluate().isNotEmpty,
         seconds: 40,
       );
       if (!boxReady) _dump(tester, 'waiting for the key box');
-      final keyBox = find.widgetWithText(TextField, 'Add-on key').evaluate().isNotEmpty
-          ? find.widgetWithText(TextField, 'Add-on key')
-          : find.widgetWithText(TextField, 'مفتاح الإضافة');
+      final keyBox = keyField();
       expect(keyBox, findsWidgets, reason: 'the screen must offer the key box');
       await _reveal(tester, keyBox);
       await tester.enterText(keyBox, key);
@@ -341,32 +349,43 @@ void main() {
             ['is now enabled', 'اتفعّلت للشركة'],
           )));
       expect(said, isTrue, reason: 'the screen must report the activation it performed');
-      // The add-on's screens are the menu's job: its own section appears in the
-      // sidebar, named after the add-on, as soon as it is enabled.
+      // The add-on's screens are the menu's job, and they are not a section of
+      // their own: the work they do is filed under the section that work
+      // belongs to, so the maintenance orders appear inside «العمليات» as soon
+      // as the add-on is enabled.
       final sectionReady = await _until(
         tester,
-        () => find.byKey(const ValueKey('nav-group-addon:$_plugin')).evaluate().isNotEmpty,
+        () => find.byKey(const ValueKey('nav-group-operations'), skipOffstage: false).evaluate().isNotEmpty,
         seconds: 40,
       );
-      if (!sectionReady) _dump(tester, 'waiting for the add-on section');
+      if (!sectionReady) _dump(tester, 'waiting for the operations section');
       expect(
-        find.byKey(const ValueKey('nav-group-addon:$_plugin')),
+        find.byKey(const ValueKey('nav-group-operations'), skipOffstage: false),
         findsOneWidget,
-        reason: "the add-on's own section must appear in the menu after activation",
+        reason: 'the section the add-on work belongs to must be in the menu after activation',
       );
     });
 
     await phase('open-addon-screen', () async {
-      // From the menu: the add-on has a section of its own in the sidebar, and
-      // its screens are entries in it - not buttons on a settings screen.
-      final section = find.byKey(const ValueKey('nav-group-addon:$_plugin'));
-      expect(section, findsOneWidget, reason: 'the add-on section must be in the menu');
+      // From the menu: the add-on's screens are entries inside the section
+      // their work belongs to - never a section named after the add-on.
+      final section = find.byKey(const ValueKey('nav-group-operations'), skipOffstage: false);
+      expect(section, findsOneWidget, reason: 'the section the add-on work belongs to must be in the menu');
       await _reveal(tester, section);
       await tester.tap(section);
       await tester.pump(const Duration(milliseconds: 600));
 
-      // The orders screen is the first entry of the maintenance add-on.
+      // The orders screen is an entry of the maintenance add-on, and it can sit
+      // well below the fold: operations alone carries twenty-seven entries.
       final entry = find.text('أوامر الصيانة');
+      // The menu builds its rows lazily, so an entry below the fold is not in
+      // the tree yet: the column itself is scrolled until it is.
+      final navList = find.byKey(const Key('erp-shell-nav-list'));
+      for (var step = 0; step < 25 && entry.evaluate().isEmpty; step++) {
+        if (navList.evaluate().isEmpty) break;
+        await tester.drag(navList, const Offset(0, -200));
+        await tester.pump(const Duration(milliseconds: 120));
+      }
       expect(entry, findsWidgets, reason: "the add-on's list screens must be menu entries");
       await _reveal(tester, entry.first);
       await tester.tap(entry.first);

@@ -98,6 +98,26 @@ const _menuGroups = <String, String>{
   'administration': 'الإدارة والبيانات',
 };
 
+/// The heading each section draws, in both languages. The runner's window is
+/// English unless the proof switches the program to Arabic, and a dump that
+/// only knew the Arabic heading read every section as empty.
+const _menuGroupHeadings = <String, List<String>>{
+  'overview': ['نظرة عامة', 'Overview'],
+  'operations': ['العمليات', 'Operations'],
+  'assets': ['الأصول', 'Assets'],
+  'parties': ['العملاء والموردون', 'Parties'],
+  'inventory': ['المخزون', 'Inventory'],
+  'sales': ['المبيعات', 'Sales'],
+  'purchases': ['المشتريات', 'Purchasing'],
+  'accounting': ['المحاسبة', 'Accounting'],
+  'insights': ['التحليل', 'Insights'],
+  'settings': ['الإعدادات', 'Settings'],
+  'administration': ['الإدارة والبيانات', 'Administration'],
+};
+
+/// Every heading, in either language: what is *not* an entry.
+final _allHeadings = _menuGroupHeadings.values.expand((names) => names).toSet();
+
 /// The section each activity's screens are drawn in, by the add-on's id. The
 /// menu has no section named after an add-on: its screens sit under the work
 /// they belong to, so the check has to open that section before looking.
@@ -156,54 +176,95 @@ Future<void> _openGroup(WidgetTester tester, String key) async {
   await tester.pump(const Duration(milliseconds: 600));
 }
 
-/// Prints the whole menu: each section, then the entries inside it.
-///
-/// The column builds its rows lazily, so a section is opened before it is read
-/// and its entries are taken from the labels between its heading and the next
-/// one. Every line carries both the section and the entry, so the proof can
-/// ask "which section is «وصفات التصنيع» in?" without parsing a tree.
-Future<void> _dumpMenu(WidgetTester tester) async {
-  // A column tall enough to hold every entry: the rows are built lazily, and a
-  // row that scrolled away is unmounted, which would read as a missing screen.
-  tester.view.physicalSize = const Size(1440, 2600);
-  tester.view.devicePixelRatio = 1;
-  await tester.pump(const Duration(milliseconds: 600));
+/// Reads every label the column is drawing right now, including the rows a
+/// scroll has pushed out of the viewport: the list builds its rows lazily, so
+/// reading only the first frame misses everything below the fold - which is
+/// most of the menu once operations carries twenty-seven entries.
+Future<List<String>> _labelsOnScreen(WidgetTester tester) async {
+  final menu = find.byKey(const Key('erp-shell-nav-list'));
+  final labels = <String>[];
+  for (final widget in tester.widgetList<Text>(
+    find.descendant(of: menu, matching: find.byType(Text, skipOffstage: false)),
+  )) {
+    final text = widget.data ?? '';
+    if (text.trim().isNotEmpty) labels.add(text);
+  }
+  return labels;
+}
 
-  final menu = find.byKey(const Key('erp-shell-nav-list'), skipOffstage: false);
-  expect(menu, findsOneWidget, reason: 'the menu must be on screen to be read');
-  final headings = _menuGroups.values.toSet();
-  var total = 0;
-  for (final entry in _menuGroups.entries) {
-    final heading = find.byKey(ValueKey('nav-group-${entry.key}'), skipOffstage: false);
-    if (heading.evaluate().isEmpty) {
-      // ignore: avoid_print
-      print('MENU-SECTION ${entry.key} :: ${entry.value} :: absent for this company');
-      continue;
+/// Scrolls the column from top to bottom, collecting every label it draws.
+Future<List<String>> _walkMenu(WidgetTester tester) async {
+  final menu = find.byKey(const Key('erp-shell-nav-list'));
+  final scrollable = find.descendant(of: menu, matching: find.byType(Scrollable));
+  final seen = <String>[];
+  void absorb(List<String> labels) {
+    for (final label in labels) {
+      if (!seen.contains(label)) seen.add(label);
     }
-    await _openGroup(tester, entry.key);
-    final labels = tester
-        .widgetList<Text>(find.descendant(of: menu, matching: find.byType(Text, skipOffstage: false)))
-        .map((widget) => widget.data ?? '')
-        .where((text) => text.trim().isNotEmpty)
-        .toList();
-    final start = labels.indexOf(entry.value);
-    final items = <String>[];
-    if (start >= 0) {
-      for (final label in labels.skip(start + 1)) {
-        if (headings.contains(label)) break;
-        items.add(label);
-      }
-    }
+  }
+
+  // Back to the top first: a previous section left the column scrolled.
+  await tester.drag(scrollable, const Offset(0, 4000));
+  await tester.pump(const Duration(milliseconds: 250));
+  absorb(await _labelsOnScreen(tester));
+  for (var step = 0; step < 60; step++) {
+    await tester.drag(scrollable, const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 90));
+    final before = seen.length;
+    absorb(await _labelsOnScreen(tester));
+    if (seen.length == before && step > 4) break;
+  }
+  return seen;
+}
+
+/// Opens one section and prints it: the heading, then every entry inside it.
+///
+/// Only one section is open at a time, so every label that is not a heading
+/// belongs to the section that was opened.
+Future<int> _dumpSection(WidgetTester tester, String key) async {
+  final heading = find.byKey(ValueKey('nav-group-$key'), skipOffstage: false);
+  if (heading.evaluate().isEmpty) {
     // ignore: avoid_print
-    print('MENU-SECTION ${entry.key} :: ${entry.value} :: ${items.length} entries');
-    for (final item in items) {
-      // ignore: avoid_print
-      print('MENU-ITEM ${entry.key} :: ${entry.value} :: $item');
-    }
-    total += items.length;
+    print('MENU-SECTION $key :: absent for this company');
+    return 0;
+  }
+  await _openGroup(tester, key);
+  final labels = await _walkMenu(tester);
+  final items = labels.where((label) => !_allHeadings.contains(label)).toList();
+  // ignore: avoid_print
+  print('MENU-SECTION $key :: ${_menuGroups[key]} :: ${items.length} entries');
+  for (final item in items) {
+    // ignore: avoid_print
+    print('MENU-ITEM $key :: ${_menuGroups[key]} :: $item');
+  }
+  return items.length;
+}
+
+/// Prints the whole menu for the company that is signed in.
+Future<void> _dumpMenu(WidgetTester tester) async {
+  var total = 0;
+  for (final key in _menuGroups.keys) {
+    total += await _dumpSection(tester, key);
   }
   // ignore: avoid_print
   print('MENU-TOTAL $total');
+}
+
+/// Scrolls the column until the text is drawn, or reports that it never was.
+Future<bool> _scrollToText(WidgetTester tester, String text) async {
+  final target = find.text(text);
+  if (target.evaluate().isNotEmpty) return true;
+  final menu = find.byKey(const Key('erp-shell-nav-list'));
+  final scrollable = find.descendant(of: menu, matching: find.byType(Scrollable));
+  await tester.drag(scrollable, const Offset(0, 4000));
+  await tester.pump(const Duration(milliseconds: 250));
+  if (target.evaluate().isNotEmpty) return true;
+  for (var step = 0; step < 60; step++) {
+    await tester.drag(scrollable, const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 90));
+    if (target.evaluate().isNotEmpty) return true;
+  }
+  return false;
 }
 
 void main() {
@@ -295,11 +356,9 @@ void main() {
       // Exact text: one add-on's title is a prefix of another's
       // ("وصفات التصنيع" and "وصفات التصنيع المتقدم"), and a contains-match made
       // the negative check below pass on the wrong add-on.
-      final shown = await _until(
-        tester,
-        () => find.text(section).evaluate().isNotEmpty,
-        seconds: 45,
-      );
+      // The entry can be well below the fold - operations alone carries
+      // twenty-seven entries - so the column is scrolled until it is drawn.
+      final shown = await _scrollToText(tester, section);
       expect(shown, isTrue,
           reason: 'the menu must show the add-on screen "$section" for this company');
       // ignore: avoid_print
