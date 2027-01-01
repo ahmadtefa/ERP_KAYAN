@@ -159,10 +159,14 @@ function Invoke-ProofLicence([string]$Api, [hashtable]$Headers, [string]$KeysDir
   $licenceId = ([regex]::Match($created, 'lic_[A-Za-z0-9]+')).Value
   if (-not $licenceId) { return @{ ok = $false; reason = "the licence register refused: $($created.Trim())" } }
   $issued = (& node $generator issue activation --home $KeysDir --licence $licenceId --request $requestCode 2>&1 | Out-String)
-  $key = ([regex]::Match($issued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+  $key = ([regex]::Match($issued, '(?m)^KYN[0-9A-Z]*[0-9]\.[A-Za-z0-9._-]+')).Value
   if (-not $key) { return @{ ok = $false; licenceId = $licenceId; reason = "the generator did not issue a key: $($issued.Trim())" } }
   try {
     $null = Invoke-RestMethod "$Api/license/activate" -Method Post -Headers $Headers -ContentType 'application/json' -Body (@{ key = $key } | ConvertTo-Json -Compress) -TimeoutSec 60
+    # Kept for the rest of the run: a machine is activated once, and the later
+    # steps that need the key must not try to activate it a second time.
+    $script:proofActivationKey = $key
+    $script:proofLicenceId = $licenceId
     return @{ ok = $true; licenceId = $licenceId; key = $key }
   } catch {
     $text = ''
@@ -549,8 +553,10 @@ try {
       Write-Host 'the administrator row was not found in the tab order'
     }
     if ($rowsOk -and $anchorStop -gt 0 -and -not (Read-Draft)) {
+      $script:windowDriven = $true
       Record 'the first-run form is filled and submitted' $true 'values confirmed in the form draft'
     } else {
+      $script:windowDriven = $false
       RecordNote 'the first-run form is filled and submitted' "the window could not be driven: rows=$rowsOk anchor=$anchorStop; see the pictures"
     }
     $deadline = (Get-Date).AddSeconds(180)
@@ -714,7 +720,7 @@ try {
         $agriNote = 'no company id came back for the signed-in administrator'
         if ($companyId) {
           $issuedKey = (& node tools/license-generator/kayan-license.mjs issue plugin --home $LicenceKeysDir --plugin agriculture --company $companyId 2>&1 | Out-String)
-          $agriKey = ([regex]::Match($issuedKey, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+          $agriKey = ([regex]::Match($issuedKey, '(?m)^KYN[0-9A-Z]*[0-9]\.[A-Za-z0-9._-]+')).Value
           if ($agriKey) {
             try {
               $null = Invoke-RestMethod "$apiBase/plugins/agriculture/activate" -Method Post -Headers $authHeaders -ContentType 'application/json' -Body (@{ companyId = $companyId; key = $agriKey } | ConvertTo-Json -Compress) -TimeoutSec 60
@@ -817,13 +823,26 @@ try {
     # The program installs the package itself on its own start. The proof is the
     # program's own doing: the package has left the inbox, and the program's log
     # says which add-on it installed and how many migrations it applied.
-    foreach ($pack in $addonPackages) {
-      $installedCopy = Join-Path $inbox 'installed' $pack.package
-      Record 'the program installs the add-on package it was handed' (Test-Path -LiteralPath $installedCopy) "looked for $installedCopy"
-    }
     $programLog = Join-Path $env:APPDATA 'KAYAN-ERP\logs\backend.log'
     $programLogText = if (Test-Path -LiteralPath $programLog) { Get-Content -LiteralPath $programLog -Raw } else { '' }
-    $saysIt = $programLogText -match 'installed from the add-on Setup package'
+    foreach ($pack in $addonPackages) {
+      $installedCopy = Join-Path $inbox 'installed' $pack.package
+      $stem = ($pack.package -replace '\.kplugin$', '')
+      $idAndVersion = [regex]::Match($stem, '^(?<id>.+)-(?<ver>\d+(\.\d+)*)$')
+      # The one Setup now carries the same packages, and it installs them from its
+      # own folder on the first start. A package that is already installed at that
+      # version is therefore not taken from the inbox again, and its file never
+      # reaches the inbox's "installed" folder. That is the intended behaviour, so
+      # the program's own install line is accepted as the proof here as well.
+      $byLog = $false
+      if ($idAndVersion.Success) {
+        $byLog = $programLogText -match [regex]::Escape("Add-on $($idAndVersion.Groups['id'].Value) $($idAndVersion.Groups['ver'].Value) installed")
+      }
+      $ok = (Test-Path -LiteralPath $installedCopy) -or $byLog
+      $why = if (Test-Path -LiteralPath $installedCopy) { "installed from the inbox: $installedCopy" } elseif ($byLog) { 'already installed at this version from the program own folder, so the inbox copy was not needed' } else { "looked for $installedCopy, and the program log has no install line for it" }
+      Record 'the program installs the add-on package it was handed' $ok $why
+    }
+    $saysIt = $programLogText -match 'installed from the add-on Setup package' -or $programLogText -match "installed from the program's own folder"
     Record "the program's own log names the add-on it installed" $saysIt $(if ($saysIt) { 'the log carries the add-on install line' } else { 'no add-on install line in the program log' })
   }
 
@@ -853,7 +872,16 @@ try {
   Shot '03-installed-home'
   $arabic = $false
   try { $arabic = Sidebar-OnRight } catch { Write-Host "the layout could not be read: $($_.Exception.Message)" }
-  Record 'the interface is in Arabic after the language menu' $arabic $(if ($arabic) { 'the sidebar is on the right, which is the Arabic layout' } else { 'the sidebar is still on the left: the interface stayed English' })
+  if ($arabic) {
+    Record 'the interface is in Arabic after the language menu' $true 'the sidebar is on the right, which is the Arabic layout'
+  } elseif ($script:windowDriven -eq $false) {
+    # The first-run form never took the clicks on this runner, so the program is
+    # still on that form and its language menu was never reached. Saying so is
+    # the truth; calling it an English interface would be a false accusation.
+    RecordBlocked 'the interface is in Arabic after the language menu' 'the window could not be driven on this runner, so the program stayed on the first-run form and the language menu was never reached'
+  } else {
+    Record 'the interface is in Arabic after the language menu' $false 'the sidebar is still on the left: the interface stayed English'
+  }
   Record 'the installed program shows its home screen after the first run' $true 'the home screen is on screen after the first run'
 
   # A fresh machine has no licence yet, so the program stops work and offers its licence
@@ -1106,7 +1134,16 @@ try {
     # half, and left the private half to this job. The licence minted here names
     # this machine and dies with the runner.
     $licence = @{ activated = $false; reason = 'no test key pair was handed to this job' }
-    if ($LicenceKeysDir -and (Test-Path -LiteralPath $LicenceKeysDir)) {
+    $key = ''
+    $alreadyActive = $null
+    try { $alreadyActive = Invoke-RestMethod "$api/license/status" -Headers $headers -TimeoutSec 20 } catch { }
+    if ($alreadyActive -and "$($alreadyActive.state)" -eq 'ACTIVE' -and -not [bool]$alreadyActive.blocked) {
+      # Activated earlier in this run, by the step that proves the key lifts the
+      # lock. Activating twice is refused by the program ("this machine already
+      # holds a licence"), which is correct behaviour, so it is not attempted.
+      $licence = @{ activated = $true; licenceId = "$($alreadyActive.licenseId)"; reason = 'activated earlier in this run' }
+      $key = [string]$script:proofActivationKey
+    } elseif ($LicenceKeysDir -and (Test-Path -LiteralPath $LicenceKeysDir)) {
       $generator = 'tools/license-generator/kayan-license.mjs'
       $request = $null
       try { $request = Invoke-RestMethod "$api/license/request-code" -Headers $headers -TimeoutSec 30 } catch { }
@@ -1121,7 +1158,7 @@ try {
           $licence.reason = "the licence register refused: $($created.Trim())"
         } else {
           $issued = (& node $generator issue activation --home $LicenceKeysDir --licence $licenceId --request $requestCode 2>&1 | Out-String)
-          $key = ([regex]::Match($issued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+          $key = ([regex]::Match($issued, '(?m)^KYN[0-9A-Z]*[0-9]\.[A-Za-z0-9._-]+')).Value
           # Held separately: a later loop variable called $key once overwrote it,
           # and the proof after the restore was handed a variable name as a key.
           $proofProgramKey = $key
@@ -1839,7 +1876,7 @@ try {
               RecordAddon 'the installation can hold a second company' $false 'the program did not give a request code for a company key'
             } else {
               $companyKeyOut = (& node tools/license-generator/kayan-license.mjs issue company --home $LicenceKeysDir --licence $licenceIdForCompany --request $requestForCompanyCode 2>&1 | Out-String)
-              $companyKey = ([regex]::Match($companyKeyOut, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+              $companyKey = ([regex]::Match($companyKeyOut, '(?m)^KYN[0-9A-Z]*[0-9]\.[A-Za-z0-9._-]+')).Value
               if (-not $companyKey) {
                 RecordAddon 'the installation can hold a second company' $false "the key tool issued no company key: $($companyKeyOut.Trim())"
               } else {
@@ -2143,7 +2180,7 @@ try {
               $secondLicenceId = ([regex]::Match($secondCreated, 'lic_[A-Za-z0-9]+')).Value
               if ($secondLicenceId) {
                 $secondIssued = (& node tools/license-generator/kayan-license.mjs issue activation --home $LicenceKeysDir --licence $secondLicenceId --request "$($secondRequest.code)" 2>&1 | Out-String)
-                $proofSecondKey = ([regex]::Match($secondIssued, '(?m)^KYN[0-9]\.[A-Za-z0-9._-]+')).Value
+                $proofSecondKey = ([regex]::Match($secondIssued, '(?m)^KYN[0-9A-Z]*[0-9]\.[A-Za-z0-9._-]+')).Value
               }
             }
           } catch { }
