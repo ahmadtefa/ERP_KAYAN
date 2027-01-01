@@ -60,14 +60,22 @@ $proof = [ordered]@{ sourceCommit = $ExpectedSourceCommit; sha256 = $hash; bytes
 function Start-ProofBackend {
   $backendDir = Join-Path $root 'backend'
   $entry = Join-Path $backendDir 'dist\src\main.js'
-  if (-not (Test-Path -LiteralPath $entry)) { return $null }
+  if (-not (Test-Path -LiteralPath $entry)) {
+    # The layout is not a promise: find the compiled server wherever the build
+    # put it, and say where, so a moved file is a line in the log not a silence.
+    $found = Get-ChildItem -Path $root -Recurse -Filter main.js -ErrorAction SilentlyContinue |
+      Where-Object { $_.FullName -match '\\dist\\' } | Select-Object -First 1
+    if (-not $found) { $script:proofBackendProblem = "no compiled server under $root"; return $null }
+    $entry = $found.FullName
+    Write-Host "server entry found at $entry"
+  }
   $node = Get-ChildItem -Path $backendDir -Recurse -Filter node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
   $nodeExe = if ($node) { $node.FullName } else { 'node' }
 
   # The settings the installer wrote: database, secrets, listening address.
   $envFiles = @(
-    (Join-Path $env:APPDATA 'com.kayan\Almarwa\kayan.env'),
-    (Join-Path $env:ProgramData 'KAYAN-ERP\kayan.env')
+    (Join-Path $env:ProgramData 'KAYAN-ERP\kayan.env'),
+    (Join-Path $env:APPDATA 'com.kayan\Almarwa\kayan.env')
   ) | Where-Object { Test-Path -LiteralPath $_ }
   $settings = @{}
   if ($envFiles.Count -gt 0) {
@@ -91,7 +99,10 @@ function Start-ProofBackend {
   $env:NODE_ENV = 'production'
   $env:NO_COLOR = '1'
   $env:PORT = '3000'
-  if (-not $env:DATABASE_URL) { return $null }
+  if (-not $env:DATABASE_URL) {
+    $script:proofBackendProblem = "no DATABASE_URL in: $($envFiles -join ' | ')"
+    return $null
+  }
 
   $log = Join-Path $env:TEMP 'kayan-proof-backend.log'
   $process = Start-Process -FilePath $nodeExe -ArgumentList @($entry) -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
@@ -519,7 +530,9 @@ try {
           }
           if (-not $port) { Start-Sleep -Seconds 4 }
         }
-        RecordNote 'the installed program starts its own service' "started from the program folder with its own settings file; port $port"
+        Record 'the installed program starts its own service' ([bool]$port) "started from the program folder with its own settings file; port $port"
+      } else {
+        Record 'the installed program starts its own service' $false "the server could not be started: $($script:proofBackendProblem)"
       }
     }
   }
