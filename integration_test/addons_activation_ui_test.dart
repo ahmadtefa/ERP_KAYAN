@@ -222,8 +222,10 @@ void main() {
     });
 
     var key = '';
-    await phase('issue-key', () async {
+    var pluginOnScreen = '';
+    Future<void> issueKey() async {
       expect(companyId, isNotEmpty, reason: 'no company id was read from the screen');
+      expect(pluginOnScreen, isNotEmpty, reason: 'the screen must say which add-on the key is for');
       final repo = _repoRoot.isNotEmpty ? _repoRoot : Directory.current.path;
       final generator = File('$repo/tools/license-generator/kayan-license.mjs');
       expect(generator.existsSync(), isTrue, reason: 'the key tool must be in the repository');
@@ -232,7 +234,7 @@ void main() {
         'issue',
         'plugin',
         '--plugin',
-        _plugin,
+        pluginOnScreen,
         '--company',
         companyId,
         '--home',
@@ -247,13 +249,25 @@ void main() {
       expect(issued.exitCode, 0, reason: 'the key tool must issue a key for the id on the screen');
       key = RegExp(r'KYNP1\.[A-Za-z0-9._-]+').firstMatch('${issued.stdout}')?.group(0) ?? '';
       expect(key, isNotEmpty, reason: 'the tool must print the key');
-    });
+    }
+
+    // The add-on the screen is asking a key for. Read from the screen rather
+    // than assumed: a key for one add-on pasted into a form naming another is
+    // refused by design, and minting the key first meant the test could only
+    // pass if its own guess about the form's default was right.
+    final selectedId = RegExp(r'\(([a-z][a-z0-9-]*)\)');
+    String readSelected() {
+      final texts = tester
+          .widgetList<Text>(find.descendant(
+            of: find.byType(DropdownButtonFormField<String>),
+            matching: find.byType(Text),
+          ))
+          .map((widget) => widget.data ?? '')
+          .join(' ');
+      return selectedId.firstMatch(texts)?.group(1) ?? '';
+    }
 
     await phase('choose-addon', () async {
-      // The form starts on the first add-on in the list, and the key above was
-      // minted for _plugin. Pasting a key for one add-on into a form naming
-      // another is refused by design, so the selector has to name the same
-      // add-on the key was issued for - which is what a shop does too.
       // The form is drawn after the installed list arrives, so the selector is
       // waited for rather than assumed present.
       final ready = await _until(
@@ -264,22 +278,30 @@ void main() {
       if (!ready) _dump(tester, 'waiting for the add-on selector');
       final selector = find.byType(DropdownButtonFormField<String>);
       expect(selector, findsOneWidget, reason: 'the screen must offer the add-on selector');
+      final current = readSelected();
+      if (current.isNotEmpty && current == _plugin) {
+        // The screen is already naming the add-on this test is about, and a
+        // tap that changes nothing is one more chance for a tap to land wrong.
+        pluginOnScreen = current;
+        // ignore: avoid_print
+        print('the screen already names the add-on: $current');
+        return;
+      }
       await _reveal(tester, selector);
       await tester.tap(selector);
       await tester.pumpAndSettle();
       final option = find.textContaining('($_plugin)');
-      expect(option, findsWidgets, reason: 'the selector must list the add-on the key was made for');
+      expect(option, findsWidgets, reason: 'the selector must list the add-on this proof is about');
       await tester.tap(option.last);
       await tester.pumpAndSettle();
-      // The selection has to be the one the key belongs to, not merely a tap
-      // that landed somewhere: the field shows what is selected, so it is read
-      // back instead of assumed.
-      final shown = find.descendant(
-        of: find.byType(DropdownButtonFormField<String>),
-        matching: find.textContaining('($_plugin)'),
-      );
-      expect(shown, findsWidgets, reason: 'the selector must now name the add-on the key was made for');
+      if (find.byType(AddonsScreen).evaluate().isEmpty) {
+        await openAddons();
+      }
+      pluginOnScreen = readSelected();
+      expect(pluginOnScreen, _plugin, reason: 'the selector must now name the add-on this proof is about');
     });
+
+    await phase('issue-key', issueKey);
 
     await phase('activate', () async {
       expect(key, isNotEmpty, reason: 'no key was issued');

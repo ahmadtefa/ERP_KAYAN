@@ -115,7 +115,13 @@ void main() {
     // The warning: a minute before the lock, which in the proof's own short
     // limit is right away. The person can still work, so the banner must be
     // there while the program is still usable.
-    final warning = find.textContaining('الجلسة هتقفل بعد دقيقة');
+    // The program speaks Arabic and English, and this runner's window opens in
+    // English: a check written against the Arabic sentence only could never see
+    // a banner that was on screen. Both languages are accepted, and nothing
+    // else is.
+    final warning = find.textContaining(RegExp(
+      'الجلسة هتقفل بعد دقيقة|The session locks in a minute',
+    ));
     // The banner is shown for the last minute before the lock, so the wait has
     // to be longer than that minute or the test can only ever see a lock.
     final warned = await _until(tester, () => warning.evaluate().isNotEmpty, seconds: 120);
@@ -151,7 +157,7 @@ void main() {
     print('SHOT 11-session-warning: the banner is on screen while the program is still usable');
 
     // The lock itself.
-    final locked = find.text('الجلسة مقفولة');
+    final locked = find.textContaining(RegExp('الجلسة مقفولة|Session locked'));
     expect(await _until(tester, () => locked.evaluate().isNotEmpty, seconds: 120), isTrue,
         reason: 'an idle session must lock itself');
     await tester.pump(const Duration(milliseconds: 500));
