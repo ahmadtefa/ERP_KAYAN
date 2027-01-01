@@ -216,7 +216,10 @@ const vmReady =
   it('the statement carries the settlement, and the mirror that cancelled it', async () => {
     const parties = new PartiesService(prisma as never, new AuditService(prisma as never));
 
-    const customer = await parties.statement(CO, 'customer', CUSTOMER, { to: '2026-12-31' });
+    // The window has to reach today, not just the day the settlement was dated: the
+// cancellation is written when it happens, so a window that ends on the anchor
+// date silently drops it the morning after.
+    const customer = await parties.statement(CO, 'customer', CUSTOMER, { to: '2099-12-31' });
     const offsetRow = customer.rows.find((row) => row.type === 'PARTY_OFFSET');
     const mirrorRow = customer.rows.find((row) => row.type === 'PARTY_OFFSET_REVERSAL');
     expect(offsetRow).toBeDefined();
