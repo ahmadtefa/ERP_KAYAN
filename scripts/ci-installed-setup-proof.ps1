@@ -825,6 +825,12 @@ try {
     # says which add-on it installed and how many migrations it applied.
     $programLog = Join-Path $env:APPDATA 'KAYAN-ERP\logs\backend.log'
     $programLogText = if (Test-Path -LiteralPath $programLog) { Get-Content -LiteralPath $programLog -Raw } else { '' }
+    # The server this proof starts itself writes its own log, and the bundled
+    # add-ons are installed by that server. Reading only the shell's log missed
+    # every install line, which read as "the program never installed it".
+    if ($script:proofBackendLog -and (Test-Path -LiteralPath $script:proofBackendLog)) {
+      $programLogText += (Get-Content -LiteralPath $script:proofBackendLog -Raw)
+    }
     foreach ($pack in $addonPackages) {
       $installedCopy = Join-Path $inbox 'installed' $pack.package
       $stem = ($pack.package -replace '\.kplugin$', '')

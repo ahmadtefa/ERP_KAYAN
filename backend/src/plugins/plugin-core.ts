@@ -738,6 +738,19 @@ export class PluginCore {
    * is written here. Neither is invented by the add-on, and the second one
    * names the first in its description so the pair can always be traced.
    */
+  /// The store an issue from this branch leaves, when the add-on named none:
+  /// the branch's default if it has one, otherwise its first active store. The
+  /// program's own document path resolves the same way, so an add-on's issue
+  /// reads exactly like the issue screen's.
+  private async defaultWarehouseFor(companyId: string, branchId: string): Promise<string | undefined> {
+    const store = await this.prisma.warehouse.findFirst({
+      where: { companyId, branchId, deletedAt: null, isActive: true },
+      orderBy: [{ isDefault: 'desc' }, { code: 'asc' }],
+      select: { id: true },
+    });
+    return store?.id ?? undefined;
+  }
+
   private async adjustStock(user: AuthUser, request: PluginStockRequest): Promise<PluginStockResult> {
     this.requirePermission(user, 'inventory.stock.adjust', 'تسوية المخزون');
     const branchId = this.requireBranch(user);
@@ -763,6 +776,20 @@ export class PluginCore {
     // the approval rule that governs issues governs it too - see
     // `postActivityIssue` for that rule, written out in full.
     const reason = String(request.reason ?? '').trim() || 'صرف مخزون للنشاط';
+    // An issue voucher names the store the goods leave. An add-on that does not
+    // name one is issuing from the branch's own store, which is the same store
+    // the program's issue screen offers first - and without it the document is
+    // refused with "a stock voucher needs a warehouse", so an add-on could be
+    // switched on and still unable to move stock. The fallback is resolved here,
+    // once, for every add-on that issues.
+    const warehouseId = request.warehouseId
+      ?? (outgoing ? await this.defaultWarehouseFor(user.companyId, branchId) : undefined);
+    if (outgoing && !warehouseId) {
+      throw new PluginFailure(
+        400,
+        'مفيش مخزن في الفرع ده تصرف منه. الإصلاح: افتح شاشة المخازن وأضف مخزن للفرع، أو اختار مخزن على الأمر.',
+      );
+    }
     let created: { id: string; documentNumber: string };
     try {
       created = await this.stockDocuments.create(
@@ -775,7 +802,7 @@ export class PluginCore {
           documentDate: request.documentDate,
           reason,
           ...(outgoing ? { counterpartyName: reason } : {}),
-          ...(request.warehouseId ? { branchId, toWarehouseId: request.warehouseId } : {}),
+          ...(warehouseId ? { branchId, toWarehouseId: warehouseId } : {}),
           lines: lines.map((line) => ({
             itemId: line.itemId,
             quantity: String(line.quantity),

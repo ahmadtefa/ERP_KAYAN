@@ -91,6 +91,11 @@ function build(
           ? { ...options.accountRow, code: where.code }
           : { id: `account-code-${where.code}` },
     },
+    // An issue that names no store leaves the branch's own store, and the
+    // document is refused without one, so the frame reads the warehouse table.
+    warehouse: {
+      findFirst: async () => ({ id: 'warehouse-main' }),
+    },
   };
   const stockCreated: Record<string, unknown>[] = [];
   const stockDocuments = {
