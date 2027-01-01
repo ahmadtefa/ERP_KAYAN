@@ -250,23 +250,6 @@ Future<void> _dumpMenu(WidgetTester tester) async {
   print('MENU-TOTAL $total');
 }
 
-/// Scrolls the column until the text is drawn, or reports that it never was.
-Future<bool> _scrollToText(WidgetTester tester, String text) async {
-  final target = find.text(text);
-  if (target.evaluate().isNotEmpty) return true;
-  final menu = find.byKey(const Key('erp-shell-nav-list'));
-  final scrollable = find.descendant(of: menu, matching: find.byType(Scrollable));
-  await tester.drag(scrollable, const Offset(0, 4000));
-  await tester.pump(const Duration(milliseconds: 250));
-  if (target.evaluate().isNotEmpty) return true;
-  for (var step = 0; step < 60; step++) {
-    await tester.drag(scrollable, const Offset(0, -200));
-    await tester.pump(const Duration(milliseconds: 90));
-    if (target.evaluate().isNotEmpty) return true;
-  }
-  return false;
-}
-
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -348,26 +331,28 @@ void main() {
       await _openGroup(tester, group);
     }
 
+    // The column is read the same way the dump reads it: the section the work
+    // belongs to is opened, then the whole column is scrolled and every label
+    // collected. A plain text finder is not enough - the list builds its rows
+    // lazily, so an entry below the fold is not in the tree to be found.
+    final menuLabels = <String>{};
     for (final id in _names(_expectMenu)) {
       final section = _sectionOf[id] ?? id;
-      // The sidebar's add-on sections come from the server after the program
-      // is up, so this waits for that answer instead of reading the first
-      // frame it paints.
+      final group = _groupOf[id];
+      if (group != null) await _openGroup(tester, group);
+      menuLabels.addAll(await _walkMenu(tester));
       // Exact text: one add-on's title is a prefix of another's
       // ("وصفات التصنيع" and "وصفات التصنيع المتقدم"), and a contains-match made
       // the negative check below pass on the wrong add-on.
-      // The entry can be well below the fold - operations alone carries
-      // twenty-seven entries - so the column is scrolled until it is drawn.
-      final shown = await _scrollToText(tester, section);
-      expect(shown, isTrue,
+      expect(menuLabels.contains(section), isTrue,
           reason: 'the menu must show the add-on screen "$section" for this company');
       // ignore: avoid_print
       print('MENU has $section');
     }
     for (final id in _names(_expectNoMenu)) {
       final section = _sectionOf[id] ?? id;
-      expect(find.text(section), findsNothing,
-          reason: 'the menu must not show the "$section" section for this company');
+      expect(menuLabels.contains(section), isFalse,
+          reason: 'the menu must not show the "$section" screen for this company');
       // ignore: avoid_print
       print('MENU has no $section');
     }

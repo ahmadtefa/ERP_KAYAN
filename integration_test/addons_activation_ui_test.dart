@@ -337,16 +337,25 @@ void main() {
       await _reveal(tester, keyBox);
       await tester.enterText(keyBox, key);
       await tester.pump(const Duration(milliseconds: 300));
-      final activate = find.widgetWithText(FilledButton, 'Activate');
-      final activateAr = find.widgetWithText(FilledButton, 'تفعيل');
-      expect(activate.evaluate().isNotEmpty || activateAr.evaluate().isNotEmpty, isTrue,
-          reason: 'the screen must offer the Activate button');
-      final button = activate.evaluate().isNotEmpty ? activate : activateAr;
+      // The button is labelled by the program's own string: "Turn on" in
+      // English, «تفعيل» in Arabic. The old "Activate" was a name the program
+      // never drew, so the step failed on a screen that was working.
+      Finder activateButton() {
+        for (final label in const ['Turn on', 'Activate', 'تفعيل']) {
+          final button = find.widgetWithText(FilledButton, label);
+          if (button.evaluate().isNotEmpty) return button;
+        }
+        return find.widgetWithText(FilledButton, 'Turn on');
+      }
+
+      final button = activateButton();
+      expect(button, findsWidgets, reason: 'the screen must offer the button that turns the activity on');
       await _reveal(tester, button);
       await tester.tap(button);
+      // And the confirmation it draws: "The activity … is on for this company."
       final said = await _until(tester, () => _texts(tester).any((text) => _contains(
             text,
-            ['is now enabled', 'اتفعّلت للشركة'],
+            ['is on for this company', 'اتفعّل للشركة', 'is now enabled', 'اتفعّلت للشركة'],
           )));
       expect(said, isTrue, reason: 'the screen must report the activation it performed');
       // The add-on's screens are the menu's job, and they are not a section of
