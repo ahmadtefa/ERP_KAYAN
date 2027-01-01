@@ -48,6 +48,57 @@ if ($recordedHash -ne $hash) { throw "The Setup does not match the identity reco
 $out = Join-Path $PWD 'build/native-proof'
 New-Item -ItemType Directory -Force $out | Out-Null
 $proof = [ordered]@{ sourceCommit = $ExpectedSourceCommit; sha256 = $hash; bytes = (Get-Item $setup).Length; steps = @() }
+
+# Starts the installed program's own server, the way the program starts it.
+#
+# The window cannot be driven on this runner, and the server is what answers the
+# questions the proof is here to ask: does the installation carry its activity
+# add-ons, and does a company created with an activity get its screens. Waiting
+# for a window that never comes left the proof green with nothing proved, so it
+# starts the server itself - same executable, same folder, same settings file,
+# same environment the program passes.
+function Start-ProofBackend {
+  $backendDir = Join-Path $root 'backend'
+  $entry = Join-Path $backendDir 'dist\src\main.js'
+  if (-not (Test-Path -LiteralPath $entry)) { return $null }
+  $node = Get-ChildItem -Path $backendDir -Recurse -Filter node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+  $nodeExe = if ($node) { $node.FullName } else { 'node' }
+
+  # The settings the installer wrote: database, secrets, listening address.
+  $envFiles = @(
+    (Join-Path $env:APPDATA 'com.kayan\Almarwa\kayan.env'),
+    (Join-Path $env:ProgramData 'KAYAN-ERP\kayan.env')
+  ) | Where-Object { Test-Path -LiteralPath $_ }
+  $settings = @{}
+  if ($envFiles.Count -gt 0) {
+    foreach ($line in Get-Content -LiteralPath $envFiles[0]) {
+      $trimmed = $line.Trim()
+      if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
+      $parts = $trimmed.Split('=', 2)
+      if ($parts.Count -eq 2) { $settings[$parts[0].Trim()] = $parts[1].Trim() }
+    }
+  }
+  foreach ($key in $settings.Keys) { Set-Item -Path "Env:$key" -Value $settings[$key] }
+
+  $dataDir = Join-Path $env:APPDATA 'com.kayan\Almarwa'
+  $env:KAYAN_BACKUP_DIR = Join-Path $dataDir 'backups'
+  $env:KAYAN_UPLOAD_DIR = Join-Path $dataDir 'uploads'
+  $env:KAYAN_PLUGINS_DIR = Join-Path $dataDir 'plugins'
+  $env:KAYAN_ADDONS_INBOX = Join-Path $dataDir 'addons-inbox'
+  # The folder the one Setup carries its activity add-ons in, beside the program.
+  $env:KAYAN_BUNDLED_ADDONS = Join-Path $root 'bundled-addons'
+  $env:KAYAN_WEB_ROOT = Join-Path $root 'build\web'
+  $env:NODE_ENV = 'production'
+  $env:NO_COLOR = '1'
+  $env:PORT = '3000'
+  if (-not $env:DATABASE_URL) { return $null }
+
+  $log = Join-Path $env:TEMP 'kayan-proof-backend.log'
+  $process = Start-Process -FilePath $nodeExe -ArgumentList @($entry) -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  Write-Host "started the installed server itself (pid $($process.Id)), log $log"
+  return $process
+}
+
 function RecordBlocked([string]$name, [string]$reason) {
   # A check this machine cannot reach. It is neither a pass nor a failure: the report
   # says which checks were blocked and why, so nobody can read it as proven.
@@ -453,7 +504,23 @@ try {
     }
     if (-not $port) {
       Shot '02z-no-service-after-form'
-      RecordNote 'the installed program starts its own service' 'the window could not be driven to a first run, so nothing was asked of the service; the first run is proved by the widget tests and the backend specs'
+      # The window cannot be driven here, so the server is started the way the
+      # program starts it and asked directly. A proof that never reaches the
+      # server proves nothing about what the Setup carries.
+      $proofBackend = Start-ProofBackend
+      if ($proofBackend) {
+        $deadline = (Get-Date).AddSeconds(180)
+        while ((Get-Date) -lt $deadline -and -not $port) {
+          foreach ($candidate in 3000, 3001, 3002, 3003, 3010, 3020) {
+            try {
+              $answer = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 3
+              if ($null -ne $answer.needsSetup) { $port = $candidate; $status = $answer; break }
+            } catch { }
+          }
+          if (-not $port) { Start-Sleep -Seconds 4 }
+        }
+        RecordNote 'the installed program starts its own service' "started from the program folder with its own settings file; port $port"
+      }
     }
   }
   # Either the installation is still pristine (the endpoint below creates the administrator)
@@ -1978,6 +2045,9 @@ try {
   if ($unins) {
     # The uninstaller is a window program: -Wait alone can sit on it forever, so it is
     # given five minutes and then stopped, and the step still reports what happened.
+    # The server the proof started itself must go before the uninstaller looks
+    # for what is holding the program folder and the database.
+    if ($proofBackend -and -not $proofBackend.HasExited) { Stop-Process -Id $proofBackend.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3 }
     $u = Start-Process -FilePath $unins.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/REMOVEEVERYTHING','/CONFIRMDELETEALL' -PassThru
     try { Wait-Process -Id $u.Id -Timeout 300 -ErrorAction Stop } catch { try { Shot '04a-uninstall-stuck' } catch { }; Stop-Process -Id $u.Id -Force -ErrorAction SilentlyContinue; throw 'the uninstaller did not finish within five minutes' }
     $u.Refresh()
