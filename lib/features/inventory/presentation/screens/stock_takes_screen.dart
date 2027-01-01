@@ -1061,7 +1061,7 @@ class _StockTakeDetailDialogState extends State<_StockTakeDetailDialog> {
                         SearchPickerOption(
                           value: entry.key,
                           label:
-                              '${text(entry.value, 'itemCode')} | ${text(entry.value, 'batchNumber', fallback: 'No lot')}',
+                              '${text(entry.value, 'itemCode')} | ${text(entry.value, 'batchNumber', fallback: _t('بدون دفعة', 'No lot'))}',
                         ),
                     ],
                     onChanged: saving

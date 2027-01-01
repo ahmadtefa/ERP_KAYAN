@@ -31,7 +31,7 @@ import { compareVersions } from './plugin-version';
 import { loadPublicKey } from '../modules/licensing/license-key';
 import { ensurePluginDirectory, pluginDirectory, pluginBundledRoot, pluginInboxRoot } from './plugin-paths';
 import { PluginRuntime } from './plugin-runtime';
-import { PluginStore } from './plugin-store';
+import { InstalledPlugin, PluginStore } from './plugin-store';
 import { coreVersion } from './plugin-version';
 
 export interface PluginSummary {
@@ -155,7 +155,10 @@ export class PluginService implements OnModuleInit {
     const failed: { file: string; message: string }[] = [];
     const root = pluginBundledRoot();
     if (!existsSync(root)) return { installed, failed };
-    const present = await this.store.list().catch(() => []);
+    // Typed explicitly: a spec that hands the service a `never` store makes the
+    // caught value `never[]`, and reading a field of an element then fails to
+    // compile in that spec.
+    const present: InstalledPlugin[] = await this.store.list().catch(() => []);
     for (const entry of readdirSync(root, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.kplugin')) continue;
       const path = join(root, entry.name);
@@ -185,7 +188,7 @@ export class PluginService implements OnModuleInit {
    * never disturbs a role an administrator edited by hand.
    */
   async healStorePermissions(): Promise<string[]> {
-    const installed = await this.store.list().catch(() => []);
+    const installed: InstalledPlugin[] = await this.store.list().catch(() => []);
     const granted: string[] = [];
     for (const record of installed) {
       const manifest = record?.manifest;

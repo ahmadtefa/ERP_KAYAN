@@ -1739,16 +1739,24 @@ class BackendLayout {
   }
 
   static String? _check(BackendLayout layout, String? node) {
+    // The person at the machine reads these, so each one says it in Arabic
+    // first and in English after it, the way the rest of the program does.
     if (!Directory(layout.backendDirectory).existsSync()) {
-      return 'The server files are missing from this installation '
+      return 'ملفات السيرفر مش موجودة في التنصيب ده '
+          '(دورت في ${layout.backendDirectory}) / '
+          'The server files are missing from this installation '
           '(looked in ${layout.backendDirectory}).';
     }
     if (!File(layout.entryPoint).existsSync()) {
-      return 'The server is not built in this installation '
+      return 'السيرفر مش مبني في التنصيب ده '
+          '(مفيش ${layout.entryPoint}) / '
+          'The server is not built in this installation '
           '(no ${layout.entryPoint}).';
     }
     if (node == null && !_onPath('node')) {
-      return 'No Node runtime was found. Reinstall the program, or set '
+      return 'مالقيتش Node على الجهاز. أعد تنصيب البرنامج، أو اضبط '
+          'KAYAN_DESKTOP_NODE على مسار Node / '
+          'No Node runtime was found. Reinstall the program, or set '
           'KAYAN_DESKTOP_NODE to the Node executable.';
     }
     return null;

@@ -47,6 +47,12 @@ const WAREHOUSE = '44444444-4444-4444-8444-444444444444';
 const ITEM = '55555555-5555-4555-8555-555555555555';
 const CUSTOMER = '66666666-6666-4666-8666-666666666666';
 const SUPPLIER = '77777777-7777-4777-8777-777777777777';
+// The cancellation posts its reversal on the day it happens, which is today, so
+// a window or an as-of date fixed at the end of the scenario's year hides that
+// reversal and every report then reads the un-cancelled figures. The reports are
+// asked for a window that reaches past today instead: the scenario's documents
+// stay in 2026, and the reversal is included wherever it landed.
+const EVERYTHING = '2099-12-31';
 const PI = '88888888-8888-4888-8888-888888888801';
 const SI1 = '88888888-8888-4888-8888-888888888802';
 const SI2 = '88888888-8888-4888-8888-888888888803';
@@ -279,7 +285,7 @@ const enabled = process.env.KAYAN_ACCOUNTING_SCENARIO_PG === '1' && Boolean(proc
 
   it('step 5: the trial balance balances and every account holds the hand-computed figure', async () => {
     const reports = new ReportsService(prisma as never);
-    const tb = await reports.trialBalance(COMPANY, { from: '2026-01-01', to: '2026-12-31' });
+    const tb = await reports.trialBalance(COMPANY, { from: '2026-01-01', to: EVERYTHING });
 
     show('trial balance total debit', tb.totals.debit);
     show('trial balance total credit', tb.totals.credit);
@@ -306,7 +312,7 @@ const enabled = process.env.KAYAN_ACCOUNTING_SCENARIO_PG === '1' && Boolean(proc
 
   it('step 6: the profit and loss reads revenue 2,400 less cost 1,500, so 900', async () => {
     const reports = new ReportsService(prisma as never);
-    const pnl = await reports.profitAndLoss(COMPANY, { from: '2026-01-01', to: '2026-12-31' });
+    const pnl = await reports.profitAndLoss(COMPANY, { from: '2026-01-01', to: EVERYTHING });
 
     show('revenue', pnl.totals.revenue);
     show('expenses', pnl.totals.expenses);
@@ -318,7 +324,7 @@ const enabled = process.env.KAYAN_ACCOUNTING_SCENARIO_PG === '1' && Boolean(proc
 
   it('step 7: the balance sheet closes: assets 6,936 = liabilities 6,036 + result 900', async () => {
     const statements = new FinancialStatementsService(prisma as never);
-    const sheet = await statements.balanceSheet(COMPANY, { asOf: '2026-12-31' });
+    const sheet = await statements.balanceSheet(COMPANY, { asOf: EVERYTHING });
     const assets = new Prisma.Decimal(sheet.totals.assets);
     const liabilities = new Prisma.Decimal(sheet.totals.liabilities);
     const equity = new Prisma.Decimal(sheet.totals.equity);
@@ -356,7 +362,7 @@ const enabled = process.env.KAYAN_ACCOUNTING_SCENARIO_PG === '1' && Boolean(proc
         new WarehouseService(prisma as never, audit as never),
       ),
     );
-    const answer = await center.center(COMPANY, { asOf: '2026-12-31' });
+    const answer = await center.center(COMPANY, { asOf: EVERYTHING });
     for (const section of answer.sections) {
       show(`reconciliation ${section.key}`, `${section.status} ${section.difference ?? ''}`.trim());
       expect(section.status).toBe('matched');
@@ -419,7 +425,7 @@ const enabled = process.env.KAYAN_ACCOUNTING_SCENARIO_PG === '1' && Boolean(proc
         new WarehouseService(prisma as never, audit as never),
       ),
     );
-    const answer = await centre.center(COMPANY, { asOf: '2026-12-31' });
+    const answer = await centre.center(COMPANY, { asOf: EVERYTHING });
     const inventory = answer.sections.find((section) => section.key === 'inventory');
     show('reconciliation inventory after the adjustment', `${inventory?.status} ${inventory?.difference ?? ''} ${(inventory?.details as { movementGap?: string } | undefined)?.movementGap ?? ''}`.trim());
     expect(inventory?.status).toBe('matched');
