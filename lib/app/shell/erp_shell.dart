@@ -94,46 +94,38 @@ class _NavItem {
 /// runs lives in operations, anything that is consumed over years lives in
 /// assets, and every report lives in insights.
 const _activityScreenSections = <String, _NavGroup>{
-  // ── assets: used, not sold ─────────────────────────────────────────────
+  // ── assets: used, not sold, and sold one at a time rather than by weight ─
+  // The herd is here because a cow is an animal, not a quantity: it is bought
+  // once, kept for years and sold as one head. Odoo files livestock the same
+  // way, and filing it under stock made Ahmed ask why a cow was in the store.
   'agriculture.lands': _NavGroup.assets,
+  'dairy.animals': _NavGroup.assets,
   'maintenance.devices': _NavGroup.assets,
   'maintenance.device-history': _NavGroup.assets,
   'manufacturing-pro.work-centers': _NavGroup.assets,
-  // ── operations: the work itself ────────────────────────────────────────
+  // ── operations: what happens, and has a beginning and an end ────────────
   'agriculture.cycles': _NavGroup.operations,
   'agriculture.harvests': _NavGroup.operations,
   'agriculture.harvest-alerts': _NavGroup.operations,
-  'dairy.productions': _NavGroup.operations,
+  'dairy.milkings': _NavGroup.operations,
   'dairy.health': _NavGroup.operations,
   'dairy.breedings': _NavGroup.operations,
   'dairy.withdrawal': _NavGroup.operations,
+  'dairy.productions': _NavGroup.operations,
+  'dairy.production-inputs': _NavGroup.operations,
   'feed-mill.orders': _NavGroup.operations,
   'brick.orders': _NavGroup.operations,
   'maintenance.orders': _NavGroup.operations,
   'manufacturing.productions': _NavGroup.operations,
   'manufacturing-pro.orders': _NavGroup.operations,
   'manufacturing-pro.order-components': _NavGroup.operations,
-  'manufacturing-pro.routings': _NavGroup.operations,
   'manufacturing-pro.time-log': _NavGroup.operations,
   'manufacturing-pro.quality': _NavGroup.operations,
-  // ── inventory: everything that moves goods ─────────────────────────────
+  // ── inventory: counted in a store and moved by the kilo or the piece ────
   'agriculture.cycle-supplies': _NavGroup.inventory,
   'dairy.receptions': _NavGroup.inventory,
   'dairy.feed-issues': _NavGroup.inventory,
-  'dairy.production-inputs': _NavGroup.inventory,
-  'dairy.rations': _NavGroup.inventory,
-  'dairy.ration-lines': _NavGroup.inventory,
-  'dairy.milkings': _NavGroup.inventory,
-  'dairy.animals': _NavGroup.inventory,
   'dairy.outlet-transfers': _NavGroup.inventory,
-  'manufacturing.recipes': _NavGroup.inventory,
-  'manufacturing.recipe-lines': _NavGroup.inventory,
-  'manufacturing-pro.boms': _NavGroup.inventory,
-  'manufacturing-pro.bom-lines': _NavGroup.inventory,
-  'manufacturing-pro.bom-levels': _NavGroup.inventory,
-  'manufacturing-pro.by-products': _NavGroup.inventory,
-  'feed-mill.formulas': _NavGroup.inventory,
-  'brick.recipes': _NavGroup.inventory,
   // ── sales: what leaves for money ───────────────────────────────────────
   'dairy.outlets': _NavGroup.sales,
   'dairy.outlet-sales': _NavGroup.sales,
@@ -142,8 +134,23 @@ const _activityScreenSections = <String, _NavGroup>{
   'agriculture.land-rents': _NavGroup.accounting,
   'dairy.overheads': _NavGroup.accounting,
   'manufacturing-pro.standards': _NavGroup.accounting,
-  // ── settings: chosen once, not worked in ───────────────────────────────
+  // ── settings: written once and reused, never a movement of goods ────────
+  // A recipe is the same kind of thing as a ration: a definition the work
+  // reads, not a movement anyone counts. Odoo keeps bills of materials with the
+  // product, but this program has no manufacturing app to hang them on, and a
+  // definition filed under stock is a definition a stockkeeper is asked to fix.
   'agriculture.labor-kinds': _NavGroup.settings,
+  'dairy.rations': _NavGroup.settings,
+  'dairy.ration-lines': _NavGroup.settings,
+  'manufacturing.recipes': _NavGroup.settings,
+  'manufacturing.recipe-lines': _NavGroup.settings,
+  'manufacturing-pro.boms': _NavGroup.settings,
+  'manufacturing-pro.bom-lines': _NavGroup.settings,
+  'manufacturing-pro.bom-levels': _NavGroup.settings,
+  'manufacturing-pro.by-products': _NavGroup.settings,
+  'manufacturing-pro.routings': _NavGroup.settings,
+  'feed-mill.formulas': _NavGroup.settings,
+  'brick.recipes': _NavGroup.settings,
   // ── insights: every report ─────────────────────────────────────────────
   'agriculture.report-cycles': _NavGroup.insights,
   'agriculture.report-labor': _NavGroup.insights,

@@ -83,66 +83,111 @@ PluginScreen _screen(String pluginId, String pluginNameAr, String id, String tit
 /// Every screen the five shipped activities declare, with the type and
 /// permission the package gives it.
 final _activityScreens = <PluginScreen>[
-  // الزراعة
-  _screen('agriculture', 'الزراعة', 'lands', 'الأراضي'),
-  _screen('agriculture', 'الزراعة', 'new-land', 'أرض جديدة', type: PluginScreenType.form),
-  _screen('agriculture', 'الزراعة', 'cycles', 'الدورات الزراعية'),
-  _screen('agriculture', 'الزراعة', 'harvests', 'الحصاد'),
-  _screen('agriculture', 'الزراعة', 'harvest-alerts', 'حصاد مستحق قريب'),
-  _screen('agriculture', 'الزراعة', 'cycle-supplies', 'مستلزمات الدورة'),
-  _screen('agriculture', 'الزراعة', 'expenses', 'مصروفات الدورات'),
-  _screen('agriculture', 'الزراعة', 'land-rents', 'إيجار الأراضي'),
-  _screen('agriculture', 'الزراعة', 'labor-kinds', 'أنواع العمالة'),
-  _screen('agriculture', 'الزراعة', 'report-cycles', 'تكلفة الدورات'),
-  _screen('agriculture', 'الزراعة', 'report-seasons', 'مقارنة المواسم'),
-  _screen('agriculture', 'الزراعة', 'settings', 'إعدادات الزراعة'),
-  // الصيانة
-  _screen('maintenance', 'الصيانة', 'devices', 'الأجهزة'),
-  _screen('maintenance', 'الصيانة', 'device-history', 'سجل صيانة الأجهزة'),
-  _screen('maintenance', 'الصيانة', 'orders', 'أوامر الصيانة'),
-  _screen('maintenance', 'الصيانة', 'report-orders', 'ربحية أوامر الصيانة'),
-  _screen('maintenance', 'الصيانة', 'settings', 'إعدادات الصيانة'),
-  // التصنيع
-  _screen('manufacturing', 'التصنيع', 'recipes', 'وصفات التصنيع'),
-  _screen('manufacturing', 'التصنيع', 'recipe-lines', 'مكونات الوصفات'),
-  _screen('manufacturing', 'التصنيع', 'productions', 'عمليات الإنتاج'),
-  _screen('manufacturing', 'التصنيع', 'settings', 'إعدادات التصنيع'),
-  // التصنيع المتقدم
-  _screen('manufacturing-pro', 'تصنيع متقدم', 'boms', 'وصفات التصنيع المتقدم'),
-  _screen('manufacturing-pro', 'تصنيع متقدم', 'orders', 'أوامر الإنتاج'),
-  _screen('manufacturing-pro', 'تصنيع متقدم', 'work-centers', 'مراكز العمل'),
-  _screen('manufacturing-pro', 'تصنيع متقدم', 'standards', 'التكلفة المعيارية'),
-  _screen('manufacturing-pro', 'تصنيع متقدم', 'report-mrp', 'الاحتياج مقابل المتاح (MRP)'),
-  _screen('manufacturing-pro', 'تصنيع متقدم', 'settings', 'إعدادات التصنيع المتقدم'),
-  // الحلاب
-  _screen('dairy', 'مزرعة الحلاب', 'animals', 'القطيع'),
-  _screen('dairy', 'مزرعة الحلاب', 'receptions', 'استلام اللبن في المصنع'),
-  _screen('dairy', 'مزرعة الحلاب', 'productions', 'الإنتاج'),
-  _screen('dairy', 'مزرعة الحلاب', 'feed-issues', 'صرف العليقة'),
-  _screen('dairy', 'مزرعة الحلاب', 'outlets', 'منافذ البيع'),
-  _screen('dairy', 'مزرعة الحلاب', 'overheads', 'مصاريف التشغيل'),
-  _screen('dairy', 'مزرعة الحلاب', 'settings', 'إعدادات المزرعة'),
+  _screen('agriculture', 'الزراعة', 'lands', 'الأراضي', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'cycles', 'الدورات الزراعية', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'expenses', 'مصروفات الدورات', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'labor-kinds', 'أنواع العمالة', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'harvests', 'الحصاد', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'cycle-supplies', 'مستلزمات الدورة', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'land-rents', 'إيجار الأراضي', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'report-cycles', 'تكلفة الدورات', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'report-labor', 'تفصيل العمالة', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'harvest-alerts', 'حصاد مستحق قريب', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'report-seasons', 'مقارنة المواسم', type: PluginScreenType.list),
+  _screen('agriculture', 'الزراعة', 'settings', 'إعدادات الزراعة', type: PluginScreenType.form),
+  _screen('dairy', 'مزرعة الحلاب', 'animals', 'القطيع', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'milkings', 'الحلب', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'rations', 'العليقة', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'ration-lines', 'مكونات العليقة', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'feed-issues', 'صرف العليقة', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'health', 'الصحة', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'withdrawal', 'حالات سحب اللبن', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'breedings', 'التناسق', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'overheads', 'مصاريف التشغيل', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'receptions', 'استلام اللبن في المصنع', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'productions', 'الإنتاج', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'production-inputs', 'مدخلات الإنتاج', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'outlets', 'منافذ البيع', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'outlet-transfers', 'تحويل للمنافذ', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'outlet-sales', 'مبيعات المنافذ', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'settings', 'إعدادات المزرعة', type: PluginScreenType.form),
+  _screen('dairy', 'مزرعة الحلاب', 'report-milk', 'تقرير إنتاج اللبن', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'report-cost', 'تقرير تكلفة اللتر', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'report-animal', 'ربحية الرأس', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'report-feed', 'استهلاك العليقة', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'report-outlets', 'ربحية المنافذ', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'report-herd', 'تكوين القطيع', type: PluginScreenType.list),
+  _screen('dairy', 'مزرعة الحلاب', 'report-calvings', 'الولادات المتوقعة', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'orders', 'أوامر الصيانة', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'devices', 'الأجهزة', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'device-history', 'سجل صيانة الأجهزة', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'report-orders', 'ربحية أوامر الصيانة', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'report-period', 'ربحية الصيانة للفترة', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'report-technicians', 'أداء الفنيين', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'report-faults', 'الأعطال المتكررة والأجهزة', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'report-open', 'الأوامر المفتوحة والمتأخرة', type: PluginScreenType.list),
+  _screen('maintenance', 'الصيانة', 'settings', 'إعدادات الصيانة', type: PluginScreenType.form),
+  _screen('manufacturing', 'التصنيع', 'recipes', 'وصفات التصنيع', type: PluginScreenType.list),
+  _screen('manufacturing', 'التصنيع', 'recipe-lines', 'مكونات الوصفات', type: PluginScreenType.list),
+  _screen('manufacturing', 'التصنيع', 'productions', 'عمليات الإنتاج', type: PluginScreenType.list),
+  _screen('manufacturing', 'التصنيع', 'settings', 'إعدادات التصنيع', type: PluginScreenType.form),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'boms', 'وصفات التصنيع المتقدم', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'bom-lines', 'مكونات الوصفات', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'bom-levels', 'مستويات الوصفات (حتى الخام)', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'standards', 'التكلفة المعيارية', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'orders', 'أوامر الإنتاج', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'order-components', 'مكونات الأوامر: المطلوب مقابل المصروف', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'settings', 'إعدادات التصنيع المتقدم', type: PluginScreenType.form),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'report-period', 'الإنتاج للفترة', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'report-item-cost', 'تكلفة الصنف', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'report-scrap', 'نسبة الهالك', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'report-consumption', 'استهلاك المكونات', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'report-variance', 'معياري مقابل فعلي', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'work-centers', 'مراكز العمل', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'routings', 'مسارات التشغيل', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'time-log', 'الوقت المحجوز', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'quality', 'فحوص الجودة', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'by-products', 'المنتجات الثانوية', type: PluginScreenType.list),
+  _screen('manufacturing-pro', 'تصنيع متقدم', 'report-mrp', 'الاحتياج مقابل المتاح (MRP)', type: PluginScreenType.list),
+  _screen('feed-mill', 'مصنع العلف', 'formulas', 'خلطات العلف', type: PluginScreenType.list),
+  _screen('feed-mill', 'مصنع العلف', 'orders', 'أوامر الطحن', type: PluginScreenType.list),
+  _screen('brick', 'مصنع الطوب', 'recipes', 'تركيبات الطوب', type: PluginScreenType.list),
+  _screen('brick', 'مصنع الطوب', 'orders', 'أوامر الطوب', type: PluginScreenType.list),
 ];
 
 /// What the map says, as a sentence a person can read: section → screens.
 const _expected = <String, List<String>>{
-  'العمليات': ['الدورات الزراعية', 'الحصاد', 'حصاد مستحق قريب', 'عمليات الإنتاج', 'أوامر الإنتاج', 'الإنتاج', 'أوامر الصيانة'],
-  'الأصول': ['الأراضي', 'الأجهزة', 'سجل صيانة الأجهزة', 'مراكز العمل'],
-  'المخزون': ['مستلزمات الدورة', 'استلام اللبن في المصنع', 'صرف العليقة', 'وصفات التصنيع', 'مكونات الوصفات', 'وصفات التصنيع المتقدم', 'القطيع'],
-  'المبيعات': ['منافذ البيع'],
+  'العمليات': ['الدورات الزراعية', 'الحصاد', 'حصاد مستحق قريب', 'الحلب', 'الصحة', 'التناسق', 'حالات سحب اللبن', 'الإنتاج', 'مدخلات الإنتاج', 'أوامر الطحن', 'أوامر الطوب', 'أوامر الصيانة', 'عمليات الإنتاج', 'أوامر الإنتاج', 'مكونات الأوامر: المطلوب مقابل المصروف', 'الوقت المحجوز', 'فحوص الجودة'],
+  'الأصول': ['الأراضي', 'القطيع', 'الأجهزة', 'سجل صيانة الأجهزة', 'مراكز العمل'],
+  'المخزون': ['مستلزمات الدورة', 'استلام اللبن في المصنع', 'صرف العليقة', 'تحويل للمنافذ'],
+  'المبيعات': ['منافذ البيع', 'مبيعات المنافذ'],
   'المحاسبة': ['مصروفات الدورات', 'إيجار الأراضي', 'مصاريف التشغيل', 'التكلفة المعيارية'],
-  'التحليل': ['تكلفة الدورات', 'مقارنة المواسم', 'ربحية أوامر الصيانة', 'الاحتياج مقابل المتاح (MRP)'],
-  'الإعدادات': ['أنواع العمالة', 'إعدادات الزراعة', 'إعدادات الصيانة', 'إعدادات التصنيع', 'إعدادات التصنيع المتقدم', 'إعدادات المزرعة'],
+  'التحليل': ['تكلفة الدورات', 'تفصيل العمالة', 'مقارنة المواسم', 'ربحية الرأس', 'الولادات المتوقعة', 'تقرير تكلفة اللتر', 'استهلاك العليقة', 'تكوين القطيع', 'تقرير إنتاج اللبن', 'ربحية المنافذ', 'الأعطال المتكررة والأجهزة', 'الأوامر المفتوحة والمتأخرة', 'ربحية أوامر الصيانة', 'ربحية الصيانة للفترة', 'أداء الفنيين', 'استهلاك المكونات', 'تكلفة الصنف', 'الاحتياج مقابل المتاح (MRP)', 'الإنتاج للفترة', 'نسبة الهالك', 'معياري مقابل فعلي'],
+  'الإعدادات': ['أنواع العمالة', 'العليقة', 'مكونات العليقة', 'وصفات التصنيع', 'مكونات الوصفات', 'وصفات التصنيع المتقدم', 'مكونات الوصفات', 'مستويات الوصفات (حتى الخام)', 'المنتجات الثانوية', 'مسارات التشغيل', 'خلطات العلف', 'تركيبات الطوب', 'إعدادات الزراعة', 'إعدادات المزرعة', 'إعدادات الصيانة', 'إعدادات التصنيع', 'إعدادات التصنيع المتقدم'],
 };
 
-final _menu = find.byKey(const Key('erp-shell-nav-list'));
 
-/// A text anywhere in the menu, including a heading the scroll has pushed out
-/// of the viewport: the accordion builds every section up front, so a heading
-/// being offstage is not a heading being missing.
-Finder _inMenu(String text) =>
-    find.descendant(of: _menu, matching: find.text(text, skipOffstage: false));
+final _menu = find.byKey(const Key('erp-shell-nav-list'));
 final _frame = GlobalKey();
+
+/// The entries inside one open section: the labels that follow its heading and
+/// stop at the next one. Reading the column this way is what lets a test ask
+/// "where is «القطيع»?" instead of "does «القطيع» exist somewhere?".
+List<String> _itemsOf(WidgetTester tester, String heading, Set<String> headings) {
+  final labels = tester
+      .widgetList<Text>(find.descendant(of: _menu, matching: find.byType(Text, skipOffstage: false)))
+      .map((widget) => widget.data ?? '')
+      .where((text) => text.trim().isNotEmpty)
+      .toList();
+  final start = labels.indexOf(heading);
+  if (start < 0) return const [];
+  final items = <String>[];
+  for (final label in labels.skip(start + 1)) {
+    if (headings.contains(label)) break;
+    items.add(label);
+  }
+  return items;
+}
 
 Future<void> _loadFonts() async {
   final loader = FontLoader('IBMPlexSansArabic');
@@ -256,20 +301,38 @@ void main() {
       'insights': 'التحليل',
       'settings': 'الإعدادات',
     };
-    final seen = <String>{};
+    final items = <String, List<String>>{};
     for (final entry in groups.entries) {
       await _open(tester, entry.key);
-      for (final screen in _expected[entry.value] ?? const <String>[]) {
-        expect(_inMenu(screen), findsOneWidget, reason: '«$screen» must be under «${entry.value}»');
-        seen.add(screen);
+      items[entry.value] = _itemsOf(tester, entry.value, groups.values.toSet());
+    }
+
+    for (final section in _expected.keys) {
+      final drawn = items[section] ?? const <String>[];
+      for (final title in _expected[section]!) {
+        expect(drawn, contains(title), reason: '«$title» must be under «$section»');
+      }
+    }
+    // And nowhere else: the herd was filed under stock, which is exactly the
+    // mistake this test exists to catch. A title that two sections both claim
+    // (two add-ons name one of their screens the same) is only checked against
+    // the section that claims it.
+    for (final section in _expected.keys) {
+      for (final other in _expected.keys.where((name) => name != section)) {
+        for (final title in _expected[other]!) {
+          if (_expected[section]!.contains(title)) continue;
+          expect(items[section] ?? const <String>[], isNot(contains(title)),
+              reason: '«$title» belongs to «$other» and must not also be under «$section»');
+        }
       }
     }
 
     // Nothing the packages offer may be lost: every list and settings screen is
     // either under a section above or the test says which one fell through.
+    final seen = items.values.expand((labels) => labels).toSet();
     final missing = <String>[
       for (final screen in _activityScreens)
-        if (screen.type != PluginScreenType.form && !seen.contains(screen.titleAr)) screen.titleAr,
+        if (!seen.contains(screen.titleAr)) screen.titleAr,
     ];
     expect(missing, isEmpty, reason: 'these add-on screens are in no section: ${missing.join(', ')}');
   });

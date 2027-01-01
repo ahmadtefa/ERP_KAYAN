@@ -62,8 +62,8 @@ const _expectNoMenu = String.fromEnvironment('KAYAN_EXPECT_NO_MENU');
 // is the title of one of its list screens.
 const _sectionOf = <String, String>{
   'agriculture': 'الأراضي',
-  'manufacturing': 'وصفات التصنيع',
-  'manufacturing-pro': 'وصفات التصنيع المتقدم',
+  'manufacturing': 'عمليات الإنتاج',
+  'manufacturing-pro': 'أوامر الإنتاج',
   'maintenance': 'أوامر الصيانة',
   'dairy': 'القطيع',
 };
@@ -103,10 +103,10 @@ const _menuGroups = <String, String>{
 /// they belong to, so the check has to open that section before looking.
 const _groupOf = <String, String>{
   'agriculture': 'assets',
-  'manufacturing': 'inventory',
-  'manufacturing-pro': 'inventory',
+  'manufacturing': 'operations',
+  'manufacturing-pro': 'operations',
   'maintenance': 'operations',
-  'dairy': 'inventory',
+  'dairy': 'assets',
 };
 
 const _width = 1366.0;
