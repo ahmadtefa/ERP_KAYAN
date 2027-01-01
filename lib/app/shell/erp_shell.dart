@@ -121,6 +121,20 @@ const _activityScreenSections = <String, _NavGroup>{
   'manufacturing-pro.order-components': _NavGroup.operations,
   'manufacturing-pro.time-log': _NavGroup.operations,
   'manufacturing-pro.quality': _NavGroup.operations,
+  // The recipe is the work's own sheet, not a setting: the production order
+  // reads it, and a shop changes it when the product changes. Odoo and ERPNext
+  // keep bills of materials in manufacturing for the same reason.
+  'dairy.rations': _NavGroup.operations,
+  'dairy.ration-lines': _NavGroup.operations,
+  'manufacturing.recipes': _NavGroup.operations,
+  'manufacturing.recipe-lines': _NavGroup.operations,
+  'manufacturing-pro.boms': _NavGroup.operations,
+  'manufacturing-pro.bom-lines': _NavGroup.operations,
+  'manufacturing-pro.bom-levels': _NavGroup.operations,
+  'manufacturing-pro.by-products': _NavGroup.operations,
+  'manufacturing-pro.routings': _NavGroup.operations,
+  'feed-mill.formulas': _NavGroup.operations,
+  'brick.recipes': _NavGroup.operations,
   // ── inventory: counted in a store and moved by the kilo or the piece ────
   'agriculture.cycle-supplies': _NavGroup.inventory,
   'dairy.receptions': _NavGroup.inventory,
@@ -134,23 +148,11 @@ const _activityScreenSections = <String, _NavGroup>{
   'agriculture.land-rents': _NavGroup.accounting,
   'dairy.overheads': _NavGroup.accounting,
   'manufacturing-pro.standards': _NavGroup.accounting,
-  // ── settings: written once and reused, never a movement of goods ────────
-  // A recipe is the same kind of thing as a ration: a definition the work
-  // reads, not a movement anyone counts. Odoo keeps bills of materials with the
-  // product, but this program has no manufacturing app to hang them on, and a
-  // definition filed under stock is a definition a stockkeeper is asked to fix.
+  // ── settings: what the shop switches on once ───────────────────────────
+  // Only the screens that set the activity up. A recipe is not one of them:
+  // Odoo and ERPNext both keep the bill of materials inside manufacturing,
+  // because the order reads it and it changes when the product changes.
   'agriculture.labor-kinds': _NavGroup.settings,
-  'dairy.rations': _NavGroup.settings,
-  'dairy.ration-lines': _NavGroup.settings,
-  'manufacturing.recipes': _NavGroup.settings,
-  'manufacturing.recipe-lines': _NavGroup.settings,
-  'manufacturing-pro.boms': _NavGroup.settings,
-  'manufacturing-pro.bom-lines': _NavGroup.settings,
-  'manufacturing-pro.bom-levels': _NavGroup.settings,
-  'manufacturing-pro.by-products': _NavGroup.settings,
-  'manufacturing-pro.routings': _NavGroup.settings,
-  'feed-mill.formulas': _NavGroup.settings,
-  'brick.recipes': _NavGroup.settings,
   // ── insights: every report ─────────────────────────────────────────────
   'agriculture.report-cycles': _NavGroup.insights,
   'agriculture.report-labor': _NavGroup.insights,
