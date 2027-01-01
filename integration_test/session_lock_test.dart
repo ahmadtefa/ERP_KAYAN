@@ -5,6 +5,8 @@ import 'package:erp_kayan/app/app.dart';
 import 'package:erp_kayan/core/config/app_config.dart';
 import 'package:erp_kayan/core/storage/token_store.dart';
 import 'package:erp_kayan/features/auth/presentation/providers/auth_providers.dart';
+import 'package:erp_kayan/features/session/presentation/providers/session_lock_provider.dart';
+import 'package:erp_kayan/features/session/presentation/widgets/session_lock_layer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -127,8 +129,21 @@ void main() {
           .where((text) => text.trim().isNotEmpty)
           .take(40)
           .join(' | ');
+      // Whether the layer is even mounted, and what limit it is working to,
+      // decides between "the clock never ran" and "the limit was the shop's
+      // half hour": both look the same from the screen.
+      var layerMounted = false;
+      var limit = 'unreadable';
+      try {
+        layerMounted = find.byType(SessionLockLayer).evaluate().isNotEmpty;
+        final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
+        final state = container.read(sessionLockProvider);
+        limit = 'idleLimit ${state.idleLimit.inSeconds}s, warning ${state.warning}, locked ${state.locked}';
+      } catch (error) {
+        limit = 'unreadable: $error';
+      }
       // ignore: avoid_print
-      print('NO WARNING BANNER - the screen shows: $shown');
+      print('NO WARNING BANNER - layer mounted: $layerMounted; $limit; the screen shows: $shown');
     }
     expect(warned, isTrue, reason: 'the banner must appear before the lock');
     await _capture(tester, '$_shotDir/11-session-warning.png');
