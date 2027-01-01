@@ -1845,6 +1845,11 @@ try {
         # Half an hour is the shop's setting; the proof cannot wait for it, so the
         # idle time is passed in seconds. Everything else is the real thing: the
         # real session, the real password, the real lock over the real screen.
+        # It is 75 seconds, not 10: the warning banner is shown for the last
+        # minute before the lock, so with a 10-second limit the banner came and
+        # went inside the first look and the test failed on a warning it never
+        # had a chance to see. 75 gives the banner a full minute on screen and
+        # still keeps the whole check inside two minutes.
         try {
           $lockShotDir = Join-Path $out 'session-lock-shots'
           New-Item -ItemType Directory -Force -Path $lockShotDir | Out-Null
@@ -1856,7 +1861,7 @@ try {
               --dart-define=KAYAN_SHOT_DIR=$lockShotDir `
               --dart-define=KAYAN_LOGIN_USER=admin `
               --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 `
-              --dart-define=KAYAN_SESSION_IDLE_SECONDS=10 2>&1 | Out-String)
+              --dart-define=KAYAN_SESSION_IDLE_SECONDS=75 2>&1 | Out-String)
             $lockShotsExit = $LASTEXITCODE
           } catch {
             $lockShotsOutput = $_.Exception.Message

@@ -55,12 +55,17 @@ const _expectNoMenu = String.fromEnvironment('KAYAN_EXPECT_NO_MENU');
 /// The menu section an add-on draws, by the add-on's own id. The proof passes
 /// ids rather than Arabic names: the command line it builds is plain ASCII, so
 /// nothing about the runner's code page can change what is being checked.
+// An add-on is not a menu section of its own: its screens are drawn inside the
+// core section their work belongs to, and the add-on's name appears nowhere in
+// the menu (see `_activityItems` in erp_shell.dart). What the menu must show for
+// a company with an activity is that activity's own screens, so each entry here
+// is the title of one of its list screens.
 const _sectionOf = <String, String>{
-  'agriculture': 'الزراعة',
-  'manufacturing': 'التصنيع',
-  'manufacturing-pro': 'تصنيع متقدم',
-  'maintenance': 'الصيانة',
-  'dairy': 'مزرعة الحلاب',
+  'agriculture': 'الأراضي',
+  'manufacturing': 'وصفات التصنيع',
+  'manufacturing-pro': 'وصفات التصنيع المتقدم',
+  'maintenance': 'أوامر الصيانة',
+  'dairy': 'القطيع',
 };
 
 List<String> _names(String value) => value
@@ -178,13 +183,16 @@ void main() {
       // The sidebar's add-on sections come from the server after the program
       // is up, so this waits for that answer instead of reading the first
       // frame it paints.
+      // Exact text: one add-on's title is a prefix of another's
+      // ("وصفات التصنيع" and "وصفات التصنيع المتقدم"), and a contains-match made
+      // the negative check below pass on the wrong add-on.
       final shown = await _until(
         tester,
-        () => find.textContaining(section).evaluate().isNotEmpty,
+        () => find.text(section).evaluate().isNotEmpty,
         seconds: 45,
       );
       expect(shown, isTrue,
-          reason: 'the menu must show the "$section" section for this company');
+          reason: 'the menu must show the add-on screen "$section" for this company');
       // ignore: avoid_print
       print('MENU has $section');
     }
