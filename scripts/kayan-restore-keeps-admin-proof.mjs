@@ -134,11 +134,28 @@ async function main() {
   // account after its permission check passed - which is what this proof is
   // about. Any other refusal is a real failure.
   let licenceNote = '';
-  try {
-    const activated = await call('POST', '/license/activate', { token, body: { key: licenceKey } });
-    expect('the licence key is accepted after the restore', Boolean(activated?.activated ?? activated?.ok ?? true), true);
-  } catch (error) {
-    if (!`${error?.message}`.includes('LICENSE_KEY_ALREADY_USED')) throw error;
+  let activated = null;
+  // A machine holds one licence, so a second activation key is refused by
+  // design and a licensed machine applies a renewal key instead. The key text
+  // carries its own type rather than a different prefix, so the route follows
+  // what the program says the key is: an activation route that answers
+  // "wrong key type" is answered again on the renewal route.
+  const routes = ['/license/activate', '/license/renew'];
+  let licenceError = null;
+  for (const route of routes) {
+    try {
+      activated = await call('POST', route, { token, body: { key: licenceKey } });
+      expect('the licence key is accepted after the restore', Boolean(activated?.activated ?? activated?.ok ?? true), true);
+      record('licence key after the restore', `accepted on ${route}`);
+      licenceError = null;
+      break;
+    } catch (error) {
+      licenceError = error;
+      if (!`${error?.message}`.includes('LICENSE_KEY_WRONG_TYPE')) break;
+    }
+  }
+  if (licenceError) {
+    if (!`${licenceError?.message}`.includes('LICENSE_KEY_ALREADY_USED')) throw licenceError;
     licenceNote = 'the key was already spent by this run\'s own activation; the account still reached the licence endpoint with its installation-wide powers';
     record('licence key after the restore', licenceNote);
   }

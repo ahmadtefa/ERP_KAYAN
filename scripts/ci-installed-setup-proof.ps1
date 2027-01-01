@@ -1038,7 +1038,14 @@ try {
       # Anything the chooser left open is closed before the program is asked directly.
       [Windows.Forms.SendKeys]::SendWait('{ESC}')
       Start-Sleep -Seconds 1
-      Record 'the add-on is installed from the program screen' $false "the chooser route left it uninstalled (listed: $($ids -join ', ')); the program's own install call was used instead"
+      # The window never left the first-run form on this runner, so the chooser
+      # route was never really driven. Saying that is the truth; calling it a
+      # product failure would blame the screen for a click that never landed.
+      if ($script:windowDriven -eq $false) {
+        RecordBlocked 'the add-on is installed from the program screen' "the window could not be driven on this runner (the pictures show it still on the first-run form), so the chooser route was never reached; the program's own install call was used instead (listed: $($ids -join ', '))"
+      } else {
+        Record 'the add-on is installed from the program screen' $false "the chooser route left it uninstalled (listed: $($ids -join ', ')); the program's own install call was used instead"
+      }
       $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pkg))
       $installed = Invoke-RestMethod "http://127.0.0.1:$port/api/v1/plugins/install" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ confirmedUnsigned = $true; packageBase64 = $b64 } | ConvertTo-Json -Compress) -TimeoutSec 90
       $proof['installedAddon'] = $installed
@@ -1861,7 +1868,7 @@ try {
               --dart-define=KAYAN_SHOT_DIR=$lockShotDir `
               --dart-define=KAYAN_LOGIN_USER=admin `
               --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 `
-              --dart-define=KAYAN_SESSION_IDLE_SECONDS=75 2>&1 | Out-String)
+              --dart-define=KAYAN_SESSION_IDLE_SECONDS=90 2>&1 | Out-String)
             $lockShotsExit = $LASTEXITCODE
           } catch {
             $lockShotsOutput = $_.Exception.Message

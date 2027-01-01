@@ -114,7 +114,9 @@ void main() {
     // limit is right away. The person can still work, so the banner must be
     // there while the program is still usable.
     final warning = find.textContaining('الجلسة هتقفل بعد دقيقة');
-    expect(await _until(tester, () => warning.evaluate().isNotEmpty, seconds: 60), isTrue,
+    // The banner is shown for the last minute before the lock, so the wait has
+    // to be longer than that minute or the test can only ever see a lock.
+    expect(await _until(tester, () => warning.evaluate().isNotEmpty, seconds: 120), isTrue,
         reason: 'the banner must appear before the lock');
     await _capture(tester, '$_shotDir/11-session-warning.png');
     // ignore: avoid_print

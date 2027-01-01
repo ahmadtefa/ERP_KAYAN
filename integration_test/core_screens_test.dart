@@ -178,6 +178,18 @@ void main() {
 
     expect(find.byType(Scaffold).evaluate().isNotEmpty, isTrue, reason: 'the program must be running');
 
+    // The activity's screens live inside the inventory section, and the menu
+    // draws a section's entries only while it is open. Opening it is what a
+    // person does before looking for them, so the test does the same instead of
+    // reading a collapsed menu and calling the screens missing.
+    final inventoryHeader = find.text('INVENTORY').evaluate().isNotEmpty
+        ? find.text('INVENTORY')
+        : find.text('المخزون');
+    if (inventoryHeader.evaluate().isNotEmpty) {
+      await tester.tap(inventoryHeader.first);
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
     for (final id in _names(_expectMenu)) {
       final section = _sectionOf[id] ?? id;
       // The sidebar's add-on sections come from the server after the program
