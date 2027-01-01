@@ -119,7 +119,10 @@ function Start-ProofBackend {
 
   $log = Join-Path $env:TEMP 'kayan-proof-backend.log'
   $script:proofBackendLog = $log
-  $process = Start-Process -FilePath $nodeExe -ArgumentList @($entry) -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  # The entry path lives under "Program Files": Start-Process joins an argument
+  # list without quoting, so an unquoted path reached node as 'C:\Program' and
+  # died with MODULE_NOT_FOUND before it ever read its settings.
+  $process = Start-Process -FilePath $nodeExe -ArgumentList ('"' + $entry + '"') -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
   Write-Host "started the installed server itself (pid $($process.Id)), log $log"
   return $process
   } catch {
