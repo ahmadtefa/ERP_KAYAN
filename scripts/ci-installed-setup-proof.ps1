@@ -86,7 +86,17 @@ function Start-ProofBackend {
       $trimmed = $line.Trim()
       if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
       $parts = $trimmed.Split('=', 2)
-      if ($parts.Count -eq 2) { $settings[$parts[0].Trim()] = $parts[1].Trim() }
+      if ($parts.Count -eq 2) {
+        # The installer writes KEY="value". Keeping the quotes put a literal
+        # " around DATABASE_URL and HOST, and the server died on both: the
+        # program's own reader strips them (local_backend_io.dart), so this
+        # one does too.
+        $value = $parts[1].Trim()
+        if ($value.Length -ge 2 -and $value.StartsWith('"') -and $value.EndsWith('"')) {
+          $value = $value.Substring(1, $value.Length - 2)
+        }
+        $settings[$parts[0].Trim()] = $value
+      }
     }
   }
   foreach ($key in $settings.Keys) { Set-Item -Path "Env:$key" -Value $settings[$key] }
@@ -108,6 +118,7 @@ function Start-ProofBackend {
   }
 
   $log = Join-Path $env:TEMP 'kayan-proof-backend.log'
+  $script:proofBackendLog = $log
   $process = Start-Process -FilePath $nodeExe -ArgumentList @($entry) -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
   Write-Host "started the installed server itself (pid $($process.Id)), log $log"
   return $process
@@ -539,7 +550,22 @@ try {
           }
           if (-not $port) { Start-Sleep -Seconds 4 }
         }
-        Record 'the installed program starts its own service' ([bool]$port) "started from the program folder with its own settings file; port $port"
+        if ($port) {
+          Record 'the installed program starts its own service' $true "started from the program folder with its own settings file; port $port"
+        } else {
+          # The server's own words are the only useful answer here: an exit code
+          # plus the last lines it wrote say why it never listened.
+          $state = if ($proofBackend.HasExited) { "exited with code $($proofBackend.ExitCode)" } else { 'still running' }
+          $tail = ''
+          foreach ($candidate in @($script:proofBackendLog, "$($script:proofBackendLog).err")) {
+            if ($candidate -and (Test-Path -LiteralPath $candidate)) {
+              $lines = @(Get-Content -LiteralPath $candidate -Tail 12 -ErrorAction SilentlyContinue)
+              if ($lines.Count -gt 0) { $tail += " [$(Split-Path -Leaf $candidate)] " + ($lines -join ' | ') }
+            }
+          }
+          if (-not $tail) { $tail = ' the server wrote nothing' }
+          Record 'the installed program starts its own service' $false "started from the program folder with its own settings file; the process $state, no port answered:$tail"
+        }
       } else {
         Record 'the installed program starts its own service' $false "the server could not be started: $($script:proofBackendProblem)"
       }
@@ -2055,6 +2081,19 @@ try {
     Copy-Item -LiteralPath $entry.FullName -Destination (Join-Path $out "log-$($entry.Name)") -Force
   }
   Write-Host "collected $($logs.Count) log file(s)"
+  # The server this proof started writes outside the program's own log folders;
+  # without these two files a failed start has no reason attached to it.
+  $proofLogs = @()
+  foreach ($candidate in @($script:proofBackendLog, "$($script:proofBackendLog).err")) {
+    if ($candidate -and (Test-Path -LiteralPath $candidate)) { $proofLogs += (Get-Item -LiteralPath $candidate) }
+  }
+  foreach ($entry in $proofLogs) {
+    Copy-Item -LiteralPath $entry.FullName -Destination (Join-Path $out "log-proof-$($entry.Name)") -Force
+  }
+  if ($proofLogs.Count -gt 0) {
+    $proof['logFiles'] = @($proof['logFiles']) + @($proofLogs | ForEach-Object { $_.FullName })
+    Write-Host "collected $($proofLogs.Count) proof server log file(s)"
+  }
   $report = Join-Path $env:ProgramData 'KAYAN-ERP-removal-report.json'
   if (Test-Path -LiteralPath $report) {
     Copy-Item -LiteralPath $report -Destination (Join-Path $out 'removal-report.json') -Force
