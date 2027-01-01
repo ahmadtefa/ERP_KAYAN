@@ -61,6 +61,10 @@ const required = [
   'database-control.ps1',
   'UnelevatedProcess.cs',
   'RepairTool.exe',
+  // The payload contract requires the licence report tool, because the Setup
+  // ships it and the Start-menu entry points at it. The fixture was not updated
+  // with it, so every payload test failed on a file the build really produces.
+  'LicenseTool.exe',
   'licenses/LICENSE',
   'licenses/PostgreSQL-LICENSE',
 ];
