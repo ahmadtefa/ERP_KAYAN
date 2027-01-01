@@ -368,7 +368,7 @@ try {
   $deadline = (Get-Date).AddSeconds(60)
   while ((Get-Date) -lt $deadline -and -not $port) {
     if ($client.HasExited) { throw "The installed program exited before serving, with code $($client.ExitCode)" }
-    foreach ($candidate in 3000..3010) {
+    foreach ($candidate in 3000, 3001, 3002, 3003, 3010, 3020) {
       try {
         $answer = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 3
         if ($null -ne $answer.needsSetup) { $port = $candidate; $status = $answer; break }
@@ -443,7 +443,7 @@ try {
     }
     $deadline = (Get-Date).AddSeconds(180)
     while ((Get-Date) -lt $deadline -and -not $port) {
-      foreach ($candidate in 3000..3010) {
+      foreach ($candidate in 3000, 3001, 3002, 3003, 3010, 3020) {
         try {
           $answer = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/setup/status" -TimeoutSec 3
           if ($null -ne $answer.needsSetup) { $port = $candidate; $status = $answer; break }
@@ -459,6 +459,12 @@ try {
   # Either the installation is still pristine (the endpoint below creates the administrator)
   # or the form already created it; both are a good state, an empty database with accounts
   # is not.
+  if (-not $port) {
+    # The window could not be driven and the service never answered on any port it
+    # uses, so nothing past this point can run. Say so as a failure: a proof that
+    # ends green while no company was ever created proves nothing.
+    Record 'the installed program starts its own service' $false 'no port answered /api/v1/setup/status, so no company was created and the add-ons were never asked for'
+  }
   if ($port) {
     $healthy = [bool]$status.needsSetup -or ($status.companyCount -ge 1 -and -not $status.recoveryRequired)
     Record 'the service reports a usable installation' $healthy "needsSetup=$($status.needsSetup) companies=$($status.companyCount) users=$($status.hasUsers) recovery=$($status.recoveryRequired)"
@@ -540,7 +546,7 @@ try {
   # again, and the sign-in screen that follows the first run is answered on the screen the
   # way a person answers it.
   function Connect-Program {
-    foreach ($candidate in 3000..3010) {
+    foreach ($candidate in 3000, 3001, 3002, 3003, 3010, 3020) {
       try {
         $null = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/health" -TimeoutSec 4
         $login = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"Shop@12345"}' -TimeoutSec 10
@@ -2020,7 +2026,7 @@ if (Test-Path -LiteralPath (Join-Path $env:TEMP 'kayan-proof-backup.kayanbackup'
       [Windows.Forms.SendKeys]::SendWait('{ENTER}')
       Start-Sleep -Seconds 8
       $restored = $false
-      foreach ($candidate in 3000..3010) {
+      foreach ($candidate in 3000, 3001, 3002, 3003, 3010, 3020) {
         try {
           $login = Invoke-RestMethod "http://127.0.0.1:$candidate/api/v1/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"Shop@12345"}' -TimeoutSec 4
           if ($login.accessToken -or $login.token) { $restored = $true; $restorePort = $candidate; break }
