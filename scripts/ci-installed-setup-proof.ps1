@@ -58,6 +58,7 @@ $proof = [ordered]@{ sourceCommit = $ExpectedSourceCommit; sha256 = $hash; bytes
 # starts the server itself - same executable, same folder, same settings file,
 # same environment the program passes.
 function Start-ProofBackend {
+  try {
   $backendDir = Join-Path $root 'backend'
   $entry = Join-Path $backendDir 'dist\src\main.js'
   if (-not (Test-Path -LiteralPath $entry)) {
@@ -108,6 +109,12 @@ function Start-ProofBackend {
   $process = Start-Process -FilePath $nodeExe -ArgumentList @($entry) -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
   Write-Host "started the installed server itself (pid $($process.Id)), log $log"
   return $process
+  } catch {
+    # Whatever went wrong is the answer the next run needs, not a silent exit.
+    $script:proofBackendProblem = $_.Exception.Message
+    Write-Host "starting the installed server failed: $($_.Exception.Message)"
+    return $null
+  }
 }
 
 function RecordBlocked([string]$name, [string]$reason) {
