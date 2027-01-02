@@ -356,6 +356,14 @@ class AppErrorMessageResolver {
       'أُغلقت نافذة الحفظ بدون اختيار مكان، فلم يُحفظ الملف. أعد المحاولة واختر مكانًا على الجهاز.',
       'The Save As window was closed without choosing a place, so the file was not saved. Try again and choose a folder on this computer.',
     ],
+    'DOWNLOAD_FAILED': [
+      'ما اتنزّلش الملف بسبب خطأ على هذا الجهاز، فما اتحفظش حاجة. أعد المحاولة، ولو اتكرر ابعت رمز المساعدة ده لمسؤول النظام.',
+      'The file was not downloaded because of an error on this computer, so nothing was saved. Try again, and if it repeats send this support code to your system administrator.',
+    ],
+    'DOWNLOAD_SERVER_UNREACHABLE': [
+      'البرنامج ماعرفش يوصل للخادم، فما اتنزّلش الملف. اتأكد إن البرنامج شغال وإن الجهاز على الشبكة، وبعدين أعد المحاولة.',
+      'The program could not reach the server, so the file was not downloaded. Check that the program is running and this computer is on the network, then try again.',
+    ],
     'DOWNLOAD_SAVE_SIZE_MISMATCH': [
       'حُفظ الملف، لكن حجمه على الجهاز لا يطابق ما أرسله الخادم. افتحه للتأكد، أو نزّله مرة أخرى في مجلد آخر.',
       'The file was saved, but its size on this computer does not match what the server sent. Open it to check, or download it again to another folder.',

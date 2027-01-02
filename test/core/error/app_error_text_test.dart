@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// of the DTOs, the business rules the server enforces, and a few shapes a
 /// stray exception can take.
 void main() {
+  _downloadFailures();
   test('missing transfer lot has fixed bilingual corrective guidance, never raw diagnostics', () {
     for (final arabic in [false, true]) {
       final text = AppErrorMessageResolver(isArabic: arabic).resolve(const ApiFailure(
@@ -715,5 +716,32 @@ void main() {
       statusCode: 409,
     ));
     expect(username.businessMessage, contains('اختر اسم مستخدم آخر'));
+  });
+}
+
+// A download that failed on the machine used to reach the screen as a raw
+// exception, and the screen answered it with «لم تكتمل العملية بسبب خطأ غير
+// متوقع» - the sentence the shop reported twice as «مش بتم العملية». These two
+// codes are what the program's own download path throws now, so the person
+// reads what happened and what to do, and the raw cause stays in the support
+// code instead of on the screen.
+void _downloadFailures() {
+  test('a download that failed on the computer names the step, never the generic sentence', () {
+    for (final arabic in [false, true]) {
+      final text = AppErrorMessageResolver(isArabic: arabic).resolve(
+        const ApiFailure('SocketException: raw detail nobody should read', code: 'DOWNLOAD_FAILED'),
+      );
+      expect(text.businessMessage, isNotNull);
+      expect(text.businessMessage, contains(arabic ? 'ما اتنزّلش الملف' : 'was not downloaded'));
+      expect(text.businessMessage, isNot(contains('SocketException')));
+      expect(text.businessMessage, isNot(contains(arabic ? 'خطأ غير متوقع' : 'unexpected')));
+    }
+  });
+
+  test('a download that could not reach the server says so', () {
+    final text = AppErrorMessageResolver(isArabic: true).resolve(
+      const ApiFailure('raw', code: 'DOWNLOAD_SERVER_UNREACHABLE'),
+    );
+    expect(text.businessMessage, contains('ماعرفش يوصل للخادم'));
   });
 }

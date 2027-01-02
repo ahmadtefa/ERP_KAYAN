@@ -109,7 +109,20 @@ Future<void> downloadFile(DownloadRequest request) async {
     rethrow;
   } on SocketException catch (error) {
     throw DownloadFailure(
-      'The program could not reach the server: ${error.message}',
+      'تعذّر الوصول للخادم: ${error.message}',
+      code: 'DOWNLOAD_SERVER_UNREACHABLE',
+    );
+  } on Object catch (error) {
+    // Everything else that can go wrong between the button and the disk - a
+    // refused connection, a certificate the machine does not accept, a folder
+    // it may not write to, a save dialogue the system refuses to open - used to
+    // reach the screen as a raw exception, and the screen answered it with
+    // «لم تكتمل العملية بسبب خطأ غير متوقع». That sentence is true and useless:
+    // it names neither the step nor the reason, and the shop reported it as
+    // «مش بتم العملية» twice. The failure keeps its own words now.
+    throw DownloadFailure(
+      'ما اتنزّلش الملف بسبب خطأ على الجهاز ($error).',
+      code: 'DOWNLOAD_FAILED',
     );
   } finally {
     client.close(force: true);
