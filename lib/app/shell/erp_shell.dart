@@ -713,9 +713,19 @@ class _ErpShellState extends ConsumerState<ErpShell> {
                   ),
                   if(topNavigation) _TopDropdownNavigation(items:items,current:widget.currentPath),
                   Expanded(
-                    child: LicenceGate(
-                      currentPath: widget.currentPath,
-                      child: widget.child,
+                    // The shop's mark, faintly, behind the work area. It is the
+                    // first child of the stack, so the screens sit on top of it
+                    // and nothing a person reads is ever drawn under it; it is
+                    // inside this column, so it never reaches the header or the
+                    // sidebar. The logo is the vendor's own file, untouched.
+                    child: Stack(
+                      children: [
+                        const Positioned.fill(child: _BrandWatermark()),
+                        LicenceGate(
+                          currentPath: widget.currentPath,
+                          child: widget.child,
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -1395,6 +1405,36 @@ class _Sidebar extends StatelessWidget {
       _NavGroup.insights => arabic ? 'التحليل' : 'Insights',
       _NavGroup.administration => arabic ? 'الإدارة والبيانات' : 'Administration',
     };
+  }
+}
+
+/// The shop's emblem, faintly, as the background of the work area.
+///
+/// Ahmed asked for the logo as a light watermark behind the screens: the logo
+/// itself untouched, one mark in the middle of the work area, at five percent.
+/// It is drawn under the content and inside the content column, so it never
+/// covers the header, the sidebar or a number, and it never takes a tap.
+class _BrandWatermark extends StatelessWidget {
+  const _BrandWatermark();
+
+  static const _emblem = 'assets/branding/almarwa-emblem.png';
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: Align(
+          alignment: Alignment.center,
+          child: FractionallySizedBox(
+            widthFactor: 0.42,
+            child: Opacity(
+              opacity: 0.05,
+              child: Image.asset(_emblem, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
