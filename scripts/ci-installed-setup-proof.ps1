@@ -893,6 +893,57 @@ try {
     Record 'the customer and supplier downloads answer the button' $false $_.Exception.Message
   }
 
+  # ── The button itself, pressed, with the file read back from the disk ──────
+  # The steps above prove the server answers the address the button asks for.
+  # They say nothing about the step between that answer and the shop's disk, and
+  # that is where the file was lost: the save step asked the operating system
+  # for a «حفظ باسم» window, and when the window did not come up nothing was
+  # written and the screen said "an unexpected error occurred". This presses the
+  # button in the program itself, then reads the Downloads folder - name, size,
+  # first bytes - and photographs the screen afterwards.
+  $downloadFlutter = Get-Command flutter -ErrorAction SilentlyContinue
+  if (-not $downloadFlutter) {
+    RecordBlocked 'pressing the backup button puts a real file in Downloads' 'the Flutter SDK is not on this runner, so the installed program cannot be driven here'
+  } else {
+    $pressDir = Join-Path $out 'download-button'
+    New-Item -ItemType Directory -Force -Path $pressDir | Out-Null
+    $downloads = Join-Path $env:USERPROFILE 'Downloads'
+    $beforeFiles = @()
+    if (Test-Path -LiteralPath $downloads) { $beforeFiles = @(Get-ChildItem -LiteralPath $downloads -File | ForEach-Object { $_.Name }) }
+    $pressOut = ''
+    $pressExit = 1
+    try {
+      $pressOut = (& flutter test integration_test/download_button_test.dart -d windows `
+        --dart-define=KAYAN_LIVE_API=$api `
+        --dart-define=KAYAN_DOWNLOAD_PROOF_DIR=$pressDir `
+        --dart-define=KAYAN_LOGIN_USER=admin `
+        --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
+      $pressExit = $LASTEXITCODE
+    } catch { $pressOut = $_.Exception.Message }
+    Write-Host $pressOut
+    $proof['downloadButton'] = $pressOut
+    $pressLine = @(($pressOut -split "`n") | Where-Object { $_ -match 'DOWNLOAD-PRESS ' } | ForEach-Object { $_.Trim() }) -join ' ; '
+    $afterFiles = @()
+    if (Test-Path -LiteralPath $downloads) { $afterFiles = @(Get-ChildItem -LiteralPath $downloads -File | Where-Object { $beforeFiles -notcontains $_.Name } | Sort-Object LastWriteTime -Descending) }
+    if ($pressExit -eq 0 -and $afterFiles.Count -gt 0) {
+      $newFile = $afterFiles[0]
+      $newHead = ''
+      try {
+        $headBytes = [IO.File]::ReadAllBytes($newFile.FullName)
+        $newHead = [Text.Encoding]::ASCII.GetString($headBytes, 0, [Math]::Min(4, $headBytes.Length))
+      } catch { }
+      Record 'pressing the backup button puts a real file in Downloads' ($newFile.Length -gt 0) "pressed the button in the program: $($newFile.Name), $($newFile.Length) bytes, starts: $newHead, in $downloads. $pressLine"
+    } elseif ($pressExit -eq 0) {
+      Record 'pressing the backup button puts a real file in Downloads' $false "the test passed but no new file is in $downloads. $pressLine"
+    } else {
+      if ($pressOut -match 'LICENSE_REQUIRED') {
+        RecordBlocked 'pressing the backup button puts a real file in Downloads' "the program stops business work until a licence is applied on this runner: $pressLine"
+      } else {
+        Record 'pressing the backup button puts a real file in Downloads' $false $pressLine
+      }
+    }
+  }
+
   if ($AddonSetup) {
     # The program installs the package itself on its own start. The proof is the
     # program's own doing: the package has left the inbox, and the program's log
