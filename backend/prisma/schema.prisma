@@ -1929,6 +1929,11 @@ model Item {
 
   categoryId String? @db.Uuid
 
+  /// What the item is: material in, finished product out, or both. GENERAL is
+  /// what every item was before this column existed, and it appears in every
+  /// list.
+  type ItemType @default(GENERAL)
+
   /// Default tax rate in percent, e.g. 14 means 14%.
   /// REQUIRES BUSINESS DECISION: the statutory rate. Stored per item so a
   /// change of policy does not require a schema change.
@@ -2843,6 +2848,17 @@ model ItemUnit {
 /// back store and a van keeps three piles; this is the name for one of them.
 /// A warehouse never crosses a branch, and a document that names none uses
 /// the branch's default.
+/// What an item is, in the same words a store is described with: a material
+/// that goes into a run, a finished product a run makes and a sale leaves
+/// with, or both/neither. Add-on lists filter on it the way they filter on a
+/// store's purpose, so a storekeeper issuing materials is not offered the
+/// finished product, and a sale is not offered the raw material.
+enum ItemType {
+  RAW
+  FINISHED
+  GENERAL
+}
+
 enum WarehousePurpose {
   /// Materials that go into production: what an issue or a consumption takes.
   RAW

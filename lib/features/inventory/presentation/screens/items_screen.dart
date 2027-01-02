@@ -353,6 +353,21 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               ? 'كل حركة على الصنف لازم تسمّي اللوط اللي جت منه. يحتاج الصنف يكون متتبع في المخزون.'
               : 'Every movement must name the lot it came from. Needs the item to be stock-tracked.',
         ),
+        FieldSpec(
+          'type',
+          openingArabic ? 'نوع الصنف' : 'Item type',
+          kind: FieldKind.select,
+          options: [
+            FieldOption('GENERAL', openingArabic ? 'عام' : 'General'),
+            FieldOption('RAW', openingArabic ? 'مادة خام' : 'Raw material'),
+            FieldOption('FINISHED', openingArabic ? 'منتج تام' : 'Finished product'),
+          ],
+          // No section of its own: it sits under the stock heading above it,
+          // because what the item is decides where it may be issued or sold.
+          helper: openingArabic
+              ? 'مادة خام: بيظهر في قوايم الصرف والاستهلاك. منتج تام: بيظهر في الإنتاج والبيع. عام: بيظهر في الكل.'
+              : 'Raw material: shows in issue and consumption lists. Finished: shows in production and sales. General: shows everywhere.',
+        ),
         if (!isEdit && canManageInventoryCost && openingAvailable) ...[
           FieldSpec(
             'openingQuantity',
@@ -1322,6 +1337,22 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                 l10n.taxRate,
                 numeric: true,
                 value: (r) => formatQuantity(asString(r['taxRate'])),
+              ),
+              ColumnSpec(
+                Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'نوع الصنف'
+                    : 'Item type',
+                value: (r) => switch (asString(r['type'])) {
+                  'RAW' => Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'مادة خام'
+                      : 'Raw material',
+                  'FINISHED' => Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'منتج تام'
+                      : 'Finished product',
+                  _ => Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'عام'
+                      : 'General',
+                },
               ),
               ColumnSpec(
                 l10n.isStockTracked,

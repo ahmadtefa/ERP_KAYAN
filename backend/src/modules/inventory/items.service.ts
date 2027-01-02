@@ -642,6 +642,7 @@ export class ItemsService {
           taxRate: this.rate(dto.taxRate, 'taxRate'),
           isStockTracked,
           requiresBatch,
+          type: this.itemType(dto.type),
           categoryId: (dto.categoryId as string) ?? null,
           countryOfOrigin: (dto.countryOfOrigin as string | undefined)?.trim() || null,
           notes: (dto.notes as string) ?? null,
@@ -951,6 +952,7 @@ export class ItemsService {
     if (dto.salePrice !== undefined) data.salePrice = this.money(dto.salePrice, 'salePrice');
     if (dto.purchasePrice !== undefined) data.purchasePrice = this.optionalMoney(dto.purchasePrice, 'purchasePrice');
     if (dto.reorderLevel !== undefined) data.reorderLevel = this.money(dto.reorderLevel, 'reorderLevel');
+    if (dto.type !== undefined) data.type = this.itemType(dto.type);
     if (dto.leadTimeDays !== undefined) data.leadTimeDays = this.leadDays(dto.leadTimeDays);
     if (dto.taxRate !== undefined) {
       data.taxRate = this.rate(dto.taxRate, 'taxRate');
@@ -1157,6 +1159,21 @@ export class ItemsService {
     }
   }
 
+  /// What the item is, as the API spells it, refused by name when it is not
+  /// one of the three the program knows. An item that does not say is GENERAL,
+  /// which is every item before the column existed and every list.
+  private itemType(value: unknown): 'RAW' | 'FINISHED' | 'GENERAL' {
+    const text = String(value ?? '').trim().toUpperCase();
+    if (!text) return 'GENERAL';
+    if (text !== 'RAW' && text !== 'FINISHED' && text !== 'GENERAL') {
+      throw new BadRequestException({
+        code: 'ITEM_TYPE_INVALID',
+        message: 'نوع الصنف لازم يكون «عام» أو «مادة خام» أو «منتج تام». اختر واحدًا من القائمة ثم احفظ. لم يُحفظ شيء.',
+      });
+    }
+    return text;
+  }
+
   private rate(value: unknown, field: string): Prisma.Decimal {
     if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) {
       return new Prisma.Decimal(0);
@@ -1186,6 +1203,7 @@ export class ItemsService {
     taxRate: Prisma.Decimal | null;
     isStockTracked: boolean;
     requiresBatch?: boolean;
+    type?: 'RAW' | 'FINISHED' | 'GENERAL';
     isActive: boolean;
     categoryId: string | null;
     countryOfOrigin?: string | null;
@@ -1223,6 +1241,9 @@ export class ItemsService {
       // from the string "0" meaning exempt.
       taxRate: item.taxRate === null ? null : item.taxRate.toFixed(RATE_SCALE),
       isStockTracked: item.isStockTracked,
+      // What the item is, in the words the store's purpose uses, so a list can
+      // show it and an add-on can filter on it.
+      type: item.type,
       // The card's own answer to "does this item move by lot", so a screen never
       // has to infer it from the presence of lots.
       requiresBatch: item.requiresBatch ?? false,

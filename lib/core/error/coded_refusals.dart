@@ -10,6 +10,10 @@ const Map<String, List<String>> codedRefusals = {
     'غرض المخزن لازم يكون «عام» أو «مواد خام» أو «منتج تام». اختر واحدًا من القائمة ثم احفظ. لم يُحفظ شيء.',
     'A store purpose must be general, raw materials or finished goods. Choose one of the three and save. Nothing was saved.',
   ],
+  'ITEM_TYPE_INVALID': [
+    'نوع الصنف لازم يكون «عام» أو «مادة خام» أو «منتج تام». اختر واحدًا من القائمة ثم احفظ. لم يُحفظ شيء.',
+    'An item type must be general, raw material or finished product. Choose one of the three and save. Nothing was saved.',
+  ],
   'ITEM_OPENING_WAREHOUSE_FORBIDDEN': [
     'ليس لك صلاحية استلام مخزون في أي مخزن نشط في فرعك، فلا يُحفظ الرصيد الافتتاحي. اطلب من المدير إضافة مخزن إلى صلاحياتك أو احفظ الصنف بلا رصيد. لم يُحفظ شيء.',
     'You are not allowed to receive stock into any active warehouse of your branch, so the opening stock cannot be saved. Ask the administrator to add a warehouse to your access, or save the item without opening stock. Nothing was saved.',

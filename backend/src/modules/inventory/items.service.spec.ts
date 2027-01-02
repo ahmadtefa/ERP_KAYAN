@@ -339,3 +339,53 @@ describe('item edit against a newer edit', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('ItemsService item type', () => {
+  it('stores an item that does not say what it is as GENERAL', async () => {
+    const { service, tx } = build();
+    await service.create('company-1', 'user-1', {
+      code: 'NO-TYPE',
+      nameEn: 'Untyped item',
+      nameAr: 'صنف بلا نوع',
+    });
+    expect(tx.item.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ type: 'GENERAL' }),
+      }),
+    );
+  });
+
+  it('stores the type the form chose, in the same words a store is described with', async () => {
+    const { service, tx } = build();
+    await service.create('company-1', 'user-1', {
+      code: 'RAW-1',
+      nameEn: 'Raw item',
+      nameAr: 'مادة خام',
+      type: 'raw',
+    });
+    expect(tx.item.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ type: 'RAW' }),
+      }),
+    );
+  });
+
+  it('refuses a type it does not know, and says which three it does', async () => {
+    const { service, tx } = build();
+    await expect(
+      service.create('company-1', 'user-1', {
+        code: 'BAD-TYPE',
+        nameEn: 'Bad item',
+        nameAr: 'صنف',
+        type: 'SPARE',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'ITEM_TYPE_INVALID' } });
+    expect(tx.item.create).not.toHaveBeenCalled();
+  });
+
+  it('returns the type with the item, so a list can show it', () => {
+    const { service } = build();
+    const view = (service as any).toResponse({ ...item, type: 'FINISHED' });
+    expect(view.type).toBe('FINISHED');
+  });
+});
