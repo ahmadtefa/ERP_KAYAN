@@ -1,4 +1,4 @@
-import { orderCreationIdentity } from './order-creation-identity';
+import { orderCreationIdentity, orderCreationIdentityOrMint } from './order-creation-identity';
 
 describe('order creation retry identity', () => {
   it('keeps legacy requests optional but rejects invalid supplied keys', () => {
@@ -16,5 +16,19 @@ describe('order creation retry identity', () => {
     expect(one?.hash).not.toEqual(changed?.hash);
     expect(orderCreationIdentity({ idempotencyKey, lines: [1, 2] })?.hash)
       .not.toEqual(orderCreationIdentity({ idempotencyKey, lines: [2, 1] })?.hash);
+  });
+});
+
+describe('orderCreationIdentityOrMint', () => {
+  it('keeps the key the caller sent', () => {
+    const identity = orderCreationIdentityOrMint({ idempotencyKey: 'client-key-0123456789' });
+    expect(identity.key).toBe('client-key-0123456789');
+  });
+
+  it('mints a key when an old client sends none, instead of refusing a field no screen has', () => {
+    const identity = orderCreationIdentityOrMint({ orderId: 'o-1', note: 'x' });
+    expect(identity.key).toMatch(/^[a-zA-Z0-9._:-]{16,128}$/);
+    // Two calls mint different keys: nothing is silently deduplicated.
+    expect(orderCreationIdentityOrMint({ orderId: 'o-1' }).key).not.toBe(identity.key);
   });
 });

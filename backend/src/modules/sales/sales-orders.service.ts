@@ -15,7 +15,7 @@ import { companyToday, dayInZone } from '../../common/time/company-today';
 import { NotificationsService } from '../notifications/notifications.service';
 import { selectedOrderLineQuantities } from '../../common/units/order-conversion-selection';
 import { orderConversionIdentity } from '../../common/units/order-conversion-identity';
-import { orderCreationIdentity, OrderCreationDuplicateError } from '../../common/units/order-creation-identity';
+import { orderCreationIdentity, orderCreationIdentityOrMint, OrderCreationDuplicateError } from '../../common/units/order-creation-identity';
 import { planDraftOrderEdit } from '../../common/units/order-draft-edit';
 import { assertActiveOrderAllocations } from '../../common/units/order-amendment-allocation';
 import { historicalOrderUnit, TrustedOrderUnit } from '../../common/units/order-conversion-unit';
@@ -287,8 +287,10 @@ export class SalesOrdersService {
   private async updateOrder(companyId: string, branchId: string | null, userId: string, id: string,
     dto: Record<string, unknown>, approved: boolean) {
     if (!branchId) throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
-    const identity = orderCreationIdentity({ ...dto, orderId: id });
-    if (!identity) throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'idempotencyKey is required', field: 'idempotencyKey' });
+    // An edit is bookkeeping-identified, not user-identified: a client that
+    // sends no key gets one minted here instead of a refusal naming a field no
+    // screen has.
+    const identity = orderCreationIdentityOrMint({ ...dto, orderId: id });
     const operation = approved ? 's-amend' : 's-edit';
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`

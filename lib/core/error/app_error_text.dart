@@ -2024,6 +2024,54 @@ const _fieldLabelsAr = <String, String>{
   'items': 'البنود',
   'currency': 'العملة',
   'reason': 'السبب',
+  // The invoice and purchase forms. A refusal that names a field has to name
+  // it in the words printed on the screen beside it, not in the name the
+  // server uses: «storageLocationId» is a word nobody at the shop has seen.
+  'expectedUpdatedAt': 'نسخة الفاتورة المحفوظة',
+  'deliveryDate': 'تاريخ التسليم',
+  'exchangeRate': 'سعر التحويل',
+  'isCash': 'الدفع نقدًا',
+  'isAdditionalCharge': 'بند إضافي',
+  'unitName': 'الوحدة',
+  'unitId': 'الوحدة',
+  'taxRate': 'نسبة الضريبة',
+  'costCenterId': 'مركز التكلفة',
+  'discountType': 'نوع الخصم',
+  'discountPercent': 'نسبة الخصم',
+  'discountAmount': 'مبلغ الخصم',
+  'locationAllocations': 'توزيع الكمية على المواقع',
+  'storageLocationId': 'الرف/الموقع',
+  'idempotencyKey': 'مفتاح منع التكرار',
+  'isStockTracked': 'تتبّع المخزون',
+  'requiresBatch': 'تتبع اللوط',
+  'salePrice': 'سعر البيع',
+  'purchasePrice': 'سعر الشراء',
+  'reorderLevel': 'حد إعادة الطلب',
+  'leadTimeDays': 'مدة التوريد',
+  'barcode': 'الباركود',
+  'categoryId': 'التصنيف',
+  'countryOfOrigin': 'بلد المنشأ',
+  'type': 'نوع الصنف',
+};
+
+/// Where the field lives on the screen, for the ones a person cannot find by
+/// its name alone. Appended to a refused field's line: naming a field is only
+/// useful if the person can put their finger on it.
+const _fieldWhereAr = <String, String>{
+  'expectedUpdatedAt': 'ده بيتحفظ تلقائيًا مع الفاتورة. لو الرسالة دي ظهرت، اقفل الفاتورة وافتحها من القائمة تاني وهتتحفظ.',
+  'storageLocationId': 'مكانه في سطر البنود: عمود المخزن/الرف. اختار المخزن الأول وبعده الرف.',
+  'locationAllocations': 'مكانه في سطر البنود: توزيع الكمية على المواقع.',
+  'unitName': 'مكانه في سطر البنود: عمود الوحدة.',
+  'unitId': 'مكانه في سطر البنود: عمود الوحدة.',
+  'taxRate': 'مكانه في سطر البنود: عمود الضريبة.',
+  'costCenterId': 'مكانه في سطر البنود: عمود مركز التكلفة.',
+  'discountPercent': 'مكانه في سطر البنود: خانة الخصم.',
+  'discountAmount': 'مكانه في سطر البنود: خانة الخصم.',
+  'warehouseId': 'مكانه في أعلى الفاتورة: خانة المخزن. لو سبتها فاضية البرنامج بياخد المخزن الافتراضي للفرع.',
+  'cashAccountId': 'مكانه في أعلى الفاتورة: خانة الخزينة/البنك جانب «كاش».',
+  'customerId': 'مكانه في أعلى الفاتورة: خانة العميل.',
+  'supplierId': 'مكانه في أعلى الفاتورة: خانة المورد.',
+  'invoiceDate': 'مكانه في أعلى الفاتورة: تاريخ الفاتورة.',
 };
 
 /// One line per refused field: "الحقل: السبب". A path into a list
@@ -2052,7 +2100,9 @@ String describeFieldErrors(
       : 'Please check these fields:';
   return [
     header,
-    for (final entry in errors.entries) '• ${label(entry.key)}: ${entry.value}',
+    for (final entry in errors.entries)
+      '• ${label(entry.key)}: ${entry.value}'
+          '${isArabic && _fieldWhereAr[entry.key.split('.').last] != null ? ' — ${_fieldWhereAr[entry.key.split('.').last]}' : ''}',
   ].join('\n');
 }
 

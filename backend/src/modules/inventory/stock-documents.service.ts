@@ -22,7 +22,7 @@ import {
   parseFactor,
   resolveUnitSelection,
 } from '../../common/units/unit-math';
-import { orderCreationIdentity } from '../../common/units/order-creation-identity';
+import { orderCreationIdentity, orderCreationIdentityOrMint } from '../../common/units/order-creation-identity';
 import type { ItemUnitLike } from '../../common/units/unit-math';
 import { selectLotsFefo } from '../../common/warehouse/batch-policy';
 import { StockLedgerService } from '../../common/warehouse/stock-ledger.service';
@@ -939,8 +939,7 @@ export class StockDocumentsService {
       counterpartyName: string; reason: string; notes?: string | null; costCenterId?: string | null;
       lines: StockDocumentLineInput[] }, mayReadCost = true) {
     if (!branchId) throw new BadRequestException({ code: 'USER_NO_BRANCH', message: 'The signed-in user is not assigned to a branch' });
-    const identity = orderCreationIdentity(dto as unknown as Record<string, unknown>);
-    if (!identity) throw new BadRequestException({ code: 'FIELD_REQUIRED', message: 'idempotencyKey is required', field: 'idempotencyKey' });
+    const identity = orderCreationIdentityOrMint(dto as unknown as Record<string, unknown>);
     if (!Number.isSafeInteger(dto.expectedVersion) || dto.expectedVersion < 0) {
       throw new BadRequestException({ code: 'STOCKVOUCHER_VERSION_INVALID', message: 'expectedVersion must be a non-negative integer' });
     }

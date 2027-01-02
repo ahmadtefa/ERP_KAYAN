@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// of the DTOs, the business rules the server enforces, and a few shapes a
 /// stray exception can take.
 void main() {
+  _fieldNamingTests();
+
   _downloadFailures();
   test('missing transfer lot has fixed bilingual corrective guidance, never raw diagnostics', () {
     for (final arabic in [false, true]) {
@@ -743,5 +745,32 @@ void _downloadFailures() {
       const ApiFailure('raw', code: 'DOWNLOAD_SERVER_UNREACHABLE'),
     );
     expect(text.businessMessage, contains('ماعرفش يوصل للخادم'));
+  });
+}
+
+void _fieldNamingTests() {
+  test('a refused field is named in Arabic and its place on the screen', () {
+    final text = describeFieldErrors(
+      {
+        'lines.0.storageLocationId': 'هذا الحقل مطلوب',
+        'expectedUpdatedAt': 'هذا الحقل مطلوب',
+      },
+      isArabic: true,
+    );
+    // The words printed beside the control, not the server's own name.
+    expect(text, contains('الرف/الموقع'));
+    expect(text, isNot(contains('storageLocationId')));
+    expect(text, contains('البنود (1)'));
+    // And where to put a finger on it.
+    expect(text, contains('عمود المخزن/الرف'));
+    // A field the person never fills in still says what to do about it.
+    expect(text, contains('نسخة الفاتورة المحفوظة'));
+    expect(text, contains('اقفل الفاتورة وافتحها'));
+  });
+
+  test('an English reader gets the server name, never a half-translated sentence', () {
+    final text = describeFieldErrors({'storageLocationId': 'required'}, isArabic: false);
+    expect(text, contains('storageLocationId'));
+    expect(text, isNot(contains('الرف')));
   });
 }

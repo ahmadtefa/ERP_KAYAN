@@ -1,8 +1,24 @@
+import { randomUUID } from 'crypto';
+
 import { BadRequestException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 
 // A missing key preserves compatibility with existing clients. New clients must
 // always send one and retain the exact body until the outcome is known.
+/// The identity of an edit, minted when the caller sent none.
+///
+/// The key is bookkeeping, not something a person types: the screen sends one
+/// with every save so a retry after a dropped connection lands once. An old
+/// client that sends none used to be refused with "idempotencyKey is required"
+/// - a field that exists on no screen - and the shop's edit simply did not
+/// save. The edit is state-replacing, so running it twice writes the same
+/// document twice over; the person's work matters more than the retry window.
+export function orderCreationIdentityOrMint(dto: Record<string, unknown>): { key: string; hash: string } {
+  const given = orderCreationIdentity(dto);
+  if (given) return given;
+  return orderCreationIdentity({ ...dto, idempotencyKey: randomUUID() })!;
+}
+
 export function orderCreationIdentity(dto: Record<string, unknown>): { key: string; hash: string } | null {
   if (dto.idempotencyKey === undefined) return null;
   const key = typeof dto.idempotencyKey === 'string' ? dto.idempotencyKey.trim() : '';
