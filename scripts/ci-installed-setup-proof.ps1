@@ -831,6 +831,68 @@ try {
   $proof['port'] = $port
   Record 'the program serves again after the first run' $true "port $port, signed in as admin"
 
+  # ── The two buttons Ahmed reported as "the operation did not complete" ─────
+  # Downloading the customer/supplier template and the customer/supplier backup
+  # failed on his machine and left nothing to read. The program's download path
+  # words every failure it can meet, so the cause is either the ticket the
+  # button mints or the server's answer. This asks for exactly what the button
+  # asks for, with the same ticket, and records the status, the headers and the
+  # first bytes - so the next report names the cause instead of guessing at it.
+  try {
+    $ticket = ''
+    try {
+      $ticketAnswer = Invoke-RestMethod "$api/auth/download-ticket" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -TimeoutSec 30
+      $ticket = "$($ticketAnswer.ticket)"
+    } catch { Write-Host "no download ticket: $($_.Exception.Message)" }
+    foreach ($kind in @('customers', 'suppliers', 'items')) {
+      $label = "the $kind backup downloads the way the button asks for it"
+      if (-not $ticket) { RecordBlocked $label 'the program did not mint a download ticket'; continue }
+      $url = "$api/master-data-backups/$kind/download?ticket=$([uri]::EscapeDataString($ticket))"
+      try {
+        $answer = Invoke-WebRequest -Uri $url -TimeoutSec 60 -UseBasicParsing
+        $bytes = $answer.RawContentStream.ToArray()
+        $head = [Text.Encoding]::UTF8.GetString($bytes, 0, [Math]::Min(160, $bytes.Length))
+        Record $label ($answer.StatusCode -eq 200 -and $bytes.Length -gt 0) "status $($answer.StatusCode), $($bytes.Length) bytes, content-type $($answer.Headers['Content-Type']), starts: $head"
+      } catch {
+        $status = 0
+        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        $body = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+        # A product build on a runner is not licensed, and the program stops
+        # business work: that refusal is the program behaving as designed, not
+        # this button failing. Everything else is a real failure and is red.
+        if ($status -eq 403 -and $body -match 'LICENSE_REQUIRED') {
+          RecordBlocked $label "the program stops business work until a licence is applied on this runner: $body"
+        } else {
+          Record $label $false "status ${status}: $body"
+        }
+      }
+    }
+    foreach ($kind in @('customers', 'suppliers', 'items')) {
+      $label = "the $kind import template downloads the way the button asks for it"
+      if (-not $ticket) { RecordBlocked $label 'the program did not mint a download ticket'; continue }
+      $url = "$api/import/templates/$kind?lang=ar&ticket=$([uri]::EscapeDataString($ticket))"
+      try {
+        $answer = Invoke-WebRequest -Uri $url -TimeoutSec 60 -UseBasicParsing
+        $bytes = $answer.RawContentStream.ToArray()
+        Record $label ($answer.StatusCode -eq 200 -and $bytes.Length -gt 0) "status $($answer.StatusCode), $($bytes.Length) bytes, content-type $($answer.Headers['Content-Type'])"
+      } catch {
+        $status = 0
+        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        $body = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+        # A product build on a runner is not licensed, and the program stops
+        # business work: that refusal is the program behaving as designed, not
+        # this button failing. Everything else is a real failure and is red.
+        if ($status -eq 403 -and $body -match 'LICENSE_REQUIRED') {
+          RecordBlocked $label "the program stops business work until a licence is applied on this runner: $body"
+        } else {
+          Record $label $false "status ${status}: $body"
+        }
+      }
+    }
+  } catch {
+    Record 'the customer and supplier downloads answer the button' $false $_.Exception.Message
+  }
+
   if ($AddonSetup) {
     # The program installs the package itself on its own start. The proof is the
     # program's own doing: the package has left the inbox, and the program's log
