@@ -57,6 +57,10 @@ on:
         description: 'The SHA256 of the published Setup (lowercase hex), required with product_setup_url.'
         type: string
         default: ''
+      product_setup_commit:
+        description: 'The full commit the published Setup was built from, required with product_setup_url. The proof records this as the source of the file it installed.'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -2074,6 +2078,16 @@ jobs:
             throw "The downloaded Setup is not the published one: expected ${{ inputs.product_setup_sha256 }}, got $hash"
           }
           Write-Host 'The published Setup matches the hash the delivery quotes.'
+          # The proof reads an identity beside the Setup and refuses a file whose
+          # recorded source or hash disagrees with it. The published file was
+          # built from the delivery commit, which is not this run's commit: the
+          # identity records where the bytes really came from, and the proof is
+          # told the same commit, so the pair it checks is the honest one.
+          $commit = '${{ inputs.product_setup_commit }}'
+          if ($commit -notmatch '^[0-9a-f]{40}$') { throw 'product_setup_commit must be the full 40-character commit the published Setup was built from.' }
+          [ordered]@{ sourceCommit = $commit; sha256 = $hash; size = $size; mode = 'product' } |
+            ConvertTo-Json | Set-Content -LiteralPath 'candidate/identity.json' -Encoding utf8
+          Write-Host "identity written: commit $commit, $size bytes, SHA256 $hash"
 
       - name: Download the test-signed proof Setup when the build job made one
         # The add-on proof needs a program this machine can activate, so it runs on the
@@ -2123,6 +2137,7 @@ jobs:
           path: candidate
 
       - name: Download the throwaway licence keys made with the Setup
+        if: ${{ inputs.product_setup_url == '' }}
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
@@ -2150,7 +2165,7 @@ jobs:
         # and the screen proof builds the app for Windows and drives its window.
         timeout-minutes: 50
         run: |
-          $parameters = @{ CandidateDir = 'candidate'; ExpectedSourceCommit = '${{ inputs.proof_sha || github.sha }}' }
+          $parameters = @{ CandidateDir = 'candidate'; ExpectedSourceCommit = '${{ inputs.product_setup_commit || inputs.proof_sha || github.sha }}' }
           if (Test-Path -LiteralPath 'licence-keys/public-key.pem') { $parameters['LicenceKeysDir'] = 'licence-keys' }
           else { Write-Host 'no throwaway licence key beside this Setup: the add-on steps will be recorded as not proven' }
           $addons = @(Get-ChildItem -LiteralPath 'candidate' -Filter 'Almarwa-Addon-*.exe' -File -ErrorAction SilentlyContinue)
