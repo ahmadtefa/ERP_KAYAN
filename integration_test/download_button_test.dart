@@ -212,7 +212,7 @@ void main() {
     print('DOWNLOAD-PRESS ok file=$landed bytes=${bytes.length} head=$head folder=${folder.path} shot=$shot');
 
     expect(bytes.length, greaterThan(0), reason: 'a saved file cannot be empty');
-    expect(head == '{' || head.startsWith('PK'),
+    expect(head.startsWith('{') || head.startsWith('PK'),
         isTrue,
         reason: 'the saved file must be the backup or workbook the server sent, not a page: its first bytes were "$head"');
 

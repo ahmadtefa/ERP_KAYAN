@@ -842,13 +842,19 @@ try {
   # later steps, so building the address here from the port keeps this block
   # independent of where it sits.
   $proofApi = "http://127.0.0.1:$port/api/v1"
-  try {
-    $ticket = ''
+  # One ticket per file, minted just before the request: a ticket lives one
+  # minute, and six downloads outlast it - which is what answered the three
+  # import templates with 401 while the program itself, which mints a fresh
+  # ticket on every click, was fine.
+  function Get-DownloadTicket {
     try {
-      $ticketAnswer = Invoke-RestMethod "$proofApi/auth/download-ticket" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -TimeoutSec 30
-      $ticket = "$($ticketAnswer.ticket)"
-    } catch { Write-Host "no download ticket: $($_.Exception.Message)" }
+      $answer = Invoke-RestMethod "$proofApi/auth/download-ticket" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -TimeoutSec 30
+      return "$($answer.ticket)"
+    } catch { Write-Host "no download ticket: $($_.Exception.Message)"; return '' }
+  }
+  try {
     foreach ($kind in @('customers', 'suppliers', 'items')) {
+      $ticket = Get-DownloadTicket
       $label = "the $kind backup downloads the way the button asks for it"
       if (-not $ticket) { RecordBlocked $label 'the program did not mint a download ticket'; continue }
       $url = "$proofApi/master-data-backups/$kind/download?ticket=$([uri]::EscapeDataString($ticket))"
@@ -873,6 +879,7 @@ try {
     }
     foreach ($kind in @('customers', 'suppliers', 'items')) {
       $label = "the $kind import template downloads the way the button asks for it"
+      $ticket = Get-DownloadTicket
       if (-not $ticket) { RecordBlocked $label 'the program did not mint a download ticket'; continue }
       $url = "$proofApi/import/templates/$kind?lang=ar&ticket=$([uri]::EscapeDataString($ticket))"
       try {
