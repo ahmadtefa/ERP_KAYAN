@@ -838,16 +838,20 @@ try {
   # button mints or the server's answer. This asks for exactly what the button
   # asks for, with the same ticket, and records the status, the headers and the
   # first bytes - so the next report names the cause instead of guessing at it.
+  # The address the program itself talks to. $api is set further down for the
+  # later steps, so building the address here from the port keeps this block
+  # independent of where it sits.
+  $proofApi = "http://127.0.0.1:$port/api/v1"
   try {
     $ticket = ''
     try {
-      $ticketAnswer = Invoke-RestMethod "$api/auth/download-ticket" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -TimeoutSec 30
+      $ticketAnswer = Invoke-RestMethod "$proofApi/auth/download-ticket" -Method Post -Headers @{ authorization = "Bearer $token" } -ContentType 'application/json' -TimeoutSec 30
       $ticket = "$($ticketAnswer.ticket)"
     } catch { Write-Host "no download ticket: $($_.Exception.Message)" }
     foreach ($kind in @('customers', 'suppliers', 'items')) {
       $label = "the $kind backup downloads the way the button asks for it"
       if (-not $ticket) { RecordBlocked $label 'the program did not mint a download ticket'; continue }
-      $url = "$api/master-data-backups/$kind/download?ticket=$([uri]::EscapeDataString($ticket))"
+      $url = "$proofApi/master-data-backups/$kind/download?ticket=$([uri]::EscapeDataString($ticket))"
       try {
         $answer = Invoke-WebRequest -Uri $url -TimeoutSec 60 -UseBasicParsing
         $bytes = $answer.RawContentStream.ToArray()
@@ -870,7 +874,7 @@ try {
     foreach ($kind in @('customers', 'suppliers', 'items')) {
       $label = "the $kind import template downloads the way the button asks for it"
       if (-not $ticket) { RecordBlocked $label 'the program did not mint a download ticket'; continue }
-      $url = "$api/import/templates/$kind?lang=ar&ticket=$([uri]::EscapeDataString($ticket))"
+      $url = "$proofApi/import/templates/$kind?lang=ar&ticket=$([uri]::EscapeDataString($ticket))"
       try {
         $answer = Invoke-WebRequest -Uri $url -TimeoutSec 60 -UseBasicParsing
         $bytes = $answer.RawContentStream.ToArray()
@@ -914,7 +918,7 @@ try {
     $pressExit = 1
     try {
       $pressOut = (& flutter test integration_test/download_button_test.dart -d windows `
-        --dart-define=KAYAN_LIVE_API=$api `
+        --dart-define=KAYAN_LIVE_API=$proofApi `
         --dart-define=KAYAN_DOWNLOAD_PROOF_DIR=$pressDir `
         --dart-define=KAYAN_LOGIN_USER=admin `
         --dart-define=KAYAN_LOGIN_PASSWORD=Shop@12345 2>&1 | Out-String)
