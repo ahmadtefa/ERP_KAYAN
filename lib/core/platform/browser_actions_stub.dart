@@ -42,7 +42,7 @@ Future<void> openInNewTab(String url) => _openInBrowser(url);
 /// after a download that had already succeeded - with nothing saved and
 /// nothing to read. The dialog is now the platform's own, so there is no
 /// second program between the person and their file.
-Future<void> downloadFile(DownloadRequest request) async {
+Future<String?> downloadFile(DownloadRequest request) async {
   final uri = Uri.tryParse(request.url);
   if (uri == null) {
     throw const DownloadFailure('عنوان الملف غير صالح.');
@@ -84,12 +84,12 @@ Future<void> downloadFile(DownloadRequest request) async {
       final path = await saveLocationChooser(suggested);
       if (path == null) {
         throw const DownloadFailure(
-          'اتلغى حفظ الملف.',
-          code: 'DOWNLOAD_SAVE_CANCELLED',
+          'ما لقيناش مكان نحفظ فيه الملف على الجهاز.',
+          code: 'DOWNLOAD_SAVE_UNAVAILABLE',
         );
       }
       await writeDownloadedFile(bytes: payload, path: path);
-      return;
+      return path;
     }
     if (response.statusCode >= 400) {
       final body = await response
@@ -129,6 +129,7 @@ Future<void> downloadFile(DownloadRequest request) async {
   }
 
   await _openInBrowser(request.url);
+  return null;
 }
 
 /// Asks the operating system where the file should go.
@@ -139,7 +140,70 @@ Future<void> downloadFile(DownloadRequest request) async {
 /// download itself has already succeeded at this point, and the only thing
 /// missing is somewhere to put it.
 @visibleForTesting
-Future<String?> Function(String suggestedName) saveLocationChooser = _askWhereToSave;
+Future<String?> Function(String suggestedName) saveLocationChooser = _downloadsPath;
+
+/// Joins two path parts with the separator this machine uses.
+String _join(String folder, String name) =>
+    folder.endsWith(Platform.pathSeparator) ? '$folder$name' : '$folder${Platform.pathSeparator}$name';
+
+/// Where a downloaded file goes: the person's own Downloads folder, under the
+/// name the server gave it, with a number added if that name is taken.
+///
+/// It used to be a «حفظ باسم» window, and that window was one of the ways a
+/// download died: a machine where the dialogue could not open answered the
+/// button with an error and nothing on disk, and the shop reported it twice as
+/// «مش بتم العملية». Every accounting program saves to Downloads and says where
+/// the file went; this now does the same, so no download depends on a window
+/// the operating system may refuse to draw.
+Future<String?> _downloadsPath(String suggestedName) async {
+  final safe = _safeFileName(suggestedName);
+  final candidates = <String>[
+    if ((Platform.environment['USERPROFILE'] ?? '').isNotEmpty)
+      _join(Platform.environment['USERPROFILE']!, 'Downloads'),
+    if ((Platform.environment['HOME'] ?? '').isNotEmpty) _join(Platform.environment['HOME']!, 'Downloads'),
+  ];
+  String? folder;
+  for (final candidate in candidates) {
+    try {
+      await Directory(candidate).create(recursive: true);
+      folder = candidate;
+      break;
+    } on FileSystemException {
+      continue;
+    }
+  }
+  folder ??= Directory.systemTemp.path;
+  var path = _join(folder, safe);
+  final dot = safe.lastIndexOf('.');
+  final stem = dot > 0 ? safe.substring(0, dot) : safe;
+  final extension = dot > 0 ? safe.substring(dot) : '';
+  for (var attempt = 2; File(path).existsSync() && attempt < 1000; attempt += 1) {
+    path = _join(folder, '$stem-$attempt$extension');
+  }
+  return path;
+}
+
+/// Shows a saved file in the machine's own file window, with the file selected.
+///
+/// The button that says "the file is here" has to be able to open the folder it
+/// names; a message with no way to reach the file is the same dead end as an
+/// error.
+Future<void> revealInFolder(String path) async {
+  try {
+    if (Platform.isWindows) {
+      await Process.run('explorer.exe', ['/select,', path]);
+      return;
+    }
+    if (Platform.isMacOS) {
+      await Process.run('open', ['-R', path]);
+      return;
+    }
+    await Process.run('xdg-open', [File(path).parent.path]);
+  } on Object {
+    // Nothing to add: the file is already saved, and the person can open the
+    // folder themselves from the message.
+  }
+}
 
 /// The platform's own Save As window. Kept behind its own seam so a test can
 /// make it fail the way a locked-down machine does, and still see the sentence
@@ -186,31 +250,6 @@ Future<String?> _showSaveLocationDialog({
     acceptedTypeGroups: acceptedTypeGroups,
   );
   return location?.path;
-}
-
-Future<String?> _askWhereToSave(String suggestedName) async {
-  final extension = suggestedName.contains('.')
-      ? suggestedName.split('.').last.toLowerCase()
-      : '';
-  try {
-    return await saveLocationDialog(
-      suggestedName: suggestedName,
-      acceptedTypeGroups: extension.isEmpty
-          ? const <XTypeGroup>[]
-          : <XTypeGroup>[
-              XTypeGroup(
-                label: 'KAYAN file',
-                extensions: normalizeFileExtensions([extension]),
-              ),
-            ],
-    );
-  } on Object catch (error) {
-    throw DownloadFailure(
-      'تعذّر فتح نافذة «حفظ باسم» على الجهاز، فما اتحفظش الملف. ${error is Error ? '' : '$error '}'
-      'أعد المحاولة، ولو اتكرر احفظه من جهاز تاني.',
-      code: 'DOWNLOAD_SAVE_UNAVAILABLE',
-    );
-  }
 }
 
 /// Writes what the server sent, then confirms the file is really there.

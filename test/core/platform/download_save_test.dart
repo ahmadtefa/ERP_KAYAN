@@ -99,4 +99,19 @@ void main() {
       completion(isNull),
     );
   });
+
+  test('a download with no window lands in Downloads under the server name', () async {
+    // The reported defect: the button opened «حفظ باسم», the window did not
+    // come up on the shop's machine, and nothing reached the disk. The save
+    // path now picks the person's Downloads folder itself; this test asks it
+    // where it would put a file and checks the answer needs no window.
+    final previous = saveLocationChooser;
+    addTearDown(() => saveLocationChooser = previous);
+    // Nothing is stubbed here: this is the shipped default.
+    final name = 'kayan-customers-2027-01-02.json';
+    final where = await saveLocationChooser(name);
+    expect(where, isNotNull);
+    expect(where!.replaceAll('\\', '/'), endsWith(name));
+    expect(where.toLowerCase(), contains('downloads'));
+  });
 }

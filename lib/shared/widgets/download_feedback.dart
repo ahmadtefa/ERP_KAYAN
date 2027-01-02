@@ -14,7 +14,7 @@ import 'app_error_dialog.dart';
 /// the address a button asked for, and what the screen says afterwards, without
 /// pretending a file was saved.
 @visibleForTesting
-Future<void> Function(DownloadRequest request) downloadFileHandler = downloadFile;
+Future<String?> Function(DownloadRequest request) downloadFileHandler = downloadFile;
 
 @visibleForTesting
 Future<void> Function(String url) openInNewTabHandler = openInNewTab;
@@ -42,9 +42,12 @@ Future<bool> runDownload(
 }) async {
   onStart?.call();
   try {
-    await downloadFileHandler(await request);
+    final saved = await downloadFileHandler(await request);
     if (!context.mounted) return true;
-    _say(context, context.l10n.downloadStarted, isError: false);
+    // A saved file is worth nothing if the person cannot find it: the note says
+    // where it went and carries the way to the folder, instead of "the file is
+    // downloading" and a hunt through the machine.
+    _saySaved(context, saved ?? context.l10n.downloadStarted);
     return true;
   } catch (error) {
     if (context.mounted && reportErrors) {
@@ -112,6 +115,31 @@ String _message(Object error) {
     }
   }
   return error.toString();
+}
+
+void _saySaved(BuildContext context, String where) {
+  final arabic = Localizations.localeOf(context).languageCode == 'ar';
+  final saved = where.contains(RegExp(r'[\\/]'));
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.showSnackBar(
+    SnackBar(
+      content: Row(
+        children: [
+          const Icon(Icons.download_done_outlined, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text(saved ? (arabic ? 'اتحفظ في $where' : 'Saved to $where') : where)),
+        ],
+      ),
+      duration: const Duration(seconds: 8),
+      behavior: SnackBarBehavior.floating,
+      action: saved
+          ? SnackBarAction(
+              label: arabic ? 'افتح المجلد' : 'Open folder',
+              onPressed: () => revealInFolder(where),
+            )
+          : null,
+    ),
+  );
 }
 
 void _say(BuildContext context, Object message, {required bool isError}) {

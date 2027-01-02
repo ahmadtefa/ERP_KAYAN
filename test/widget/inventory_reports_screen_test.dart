@@ -343,7 +343,10 @@ void main() {
     tester,
   ) async {
     final asked = <String>[];
-    downloadFileHandler = (request) async => asked.add(request.url);
+    downloadFileHandler = (request) async {
+      asked.add(request.url);
+      return null;
+    };
     addTearDown(() => downloadFileHandler = downloadFile);
     await pump(tester, _ReportsApi());
     await tester.tap(find.text('All assigned warehouses'));
@@ -368,7 +371,10 @@ void main() {
   ) async {
     final files = <String>[];
     final pages = <String>[];
-    downloadFileHandler = (request) async => files.add(request.url);
+    downloadFileHandler = (request) async {
+      files.add(request.url);
+      return null;
+    };
     openInNewTabHandler = (url) async => pages.add(url);
     addTearDown(() => downloadFileHandler = downloadFile);
     addTearDown(() => openInNewTabHandler = openInNewTab);

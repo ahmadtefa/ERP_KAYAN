@@ -26,7 +26,7 @@ import 'picked_file.dart';
 /// served from an origin the server does not answer) cannot be read, so the
 /// address is handed to the browser as a navigation instead, where the
 /// browser's own download handling takes over.
-Future<void> downloadFile(DownloadRequest request) async {
+Future<String?> downloadFile(DownloadRequest request) async {
   try {
     await _fetchAndSave(request);
   } on DownloadFailure {
@@ -37,6 +37,8 @@ Future<void> downloadFile(DownloadRequest request) async {
     _navigateAndDownload(request.url);
     if (error is StateError) rethrow;
   }
+  // The browser owns the file on the web: there is no path to report.
+  return null;
 }
 
 Future<void> _fetchAndSave(DownloadRequest request) async {
