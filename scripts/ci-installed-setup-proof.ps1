@@ -2583,6 +2583,26 @@ try {
       $proof['bigRestoreShots'] = $shotsOut
       $shotLines = @(($shotsOut -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
       Record 'the restored company is photographed on its own screens' ($shotsExit -eq 0) $shotLines
+
+      # How an expense is recorded, in the program's own pictures: the shop asked
+      # for the steps, and a picture of a screen built by hand would answer a
+      # different question.
+      $expenseDir = Join-Path $restoreDir 'expense-shots'
+      New-Item -ItemType Directory -Force -Path $expenseDir | Out-Null
+      $expenseOut = ''
+      $expenseExit = 1
+      try {
+        $expenseOut = (& flutter test integration_test/expense_screens_test.dart -d windows `
+          --dart-define=KAYAN_LIVE_API=$api `
+          --dart-define=KAYAN_SHOT_DIR=$expenseDir `
+          --dart-define=KAYAN_LOGIN_USER=admin `
+          --dart-define=KAYAN_LOGIN_PASSWORD=Admin@12345 2>&1 | Out-String)
+        $expenseExit = $LASTEXITCODE
+      } catch { $expenseOut = $_.Exception.Message }
+      Write-Host $expenseOut
+      $proof['expenseShots'] = $expenseOut
+      $expenseLines = @(($expenseOut -split "`n") | Where-Object { $_ -match 'SHOT |NOTE |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+      Record 'recording an expense is photographed on the program own screens' ($expenseExit -eq 0) $expenseLines
     }
   }
 
