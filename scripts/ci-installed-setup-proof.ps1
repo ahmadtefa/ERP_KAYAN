@@ -1230,23 +1230,37 @@ try {
     # activation: before a licence the program stops business work, and a scenario that could
     # not post anything would prove nothing. The script asserts every figure it prints, so a
     # wrong number fails this proof.
+    # A product Setup cannot be activated on a runner: its licence is signed by
+    # the supplier, and this machine holds only the public half. The program
+    # therefore stops business work, and a scenario that cannot post anything
+    # proves nothing about the program - it is not a failure of the program. It
+    # is recorded as blocked, with the reason, exactly like the add-on steps
+    # that need the same activation.
+    $scenarioBlocked = -not ($licence.activated -and $state -and -not [bool]$state.blocked)
+    $scenarioBlockedReason = "the program is not activated on this runner (state $($state.state), blocked $($state.blocked)), so business work is stopped and the scenario cannot post anything"
     $scenarioExit = 1
     $scenarioOutput = ''
     $saved = @{}
     foreach ($envName in @('KAYAN_API_BASE', 'KAYAN_USERNAME', 'KAYAN_PASSWORD')) { $saved[$envName] = [Environment]::GetEnvironmentVariable($envName) }
     try {
-      $env:KAYAN_API_BASE = $api
-      $env:KAYAN_USERNAME = 'admin'
-      $env:KAYAN_PASSWORD = 'Shop@12345'
-      $scenarioOutput = (& node scripts/kayan-accounting-scenario-http.mjs 2>&1 | Out-String)
-      $scenarioExit = $LASTEXITCODE
+      if (-not $scenarioBlocked) {
+        $env:KAYAN_API_BASE = $api
+        $env:KAYAN_USERNAME = 'admin'
+        $env:KAYAN_PASSWORD = 'Shop@12345'
+        $scenarioOutput = (& node scripts/kayan-accounting-scenario-http.mjs 2>&1 | Out-String)
+        $scenarioExit = $LASTEXITCODE
+      }
     } finally {
       foreach ($envName in $saved.Keys) { [Environment]::SetEnvironmentVariable($envName, $saved[$envName]) }
     }
     Write-Host $scenarioOutput
     $scenarioSummary = (($scenarioOutput -split "`n") | Where-Object { $_ -match 'trial balance difference|profit and loss: net|balance sheet: difference|stock on hand|reconciliation |every check|FAIL' } | ForEach-Object { $_.Trim() }) -join ' | '
     $proof['accountingScenario'] = $scenarioOutput
-    Record 'the full accounting scenario passes on the installed program' ($scenarioExit -eq 0) $(if ($scenarioExit -eq 0) { $scenarioSummary } else { "the scenario failed: $scenarioSummary" })
+    if ($scenarioBlocked) {
+      RecordBlocked 'the full accounting scenario passes on the installed program' $scenarioBlockedReason
+    } else {
+      Record 'the full accounting scenario passes on the installed program' ($scenarioExit -eq 0) $(if ($scenarioExit -eq 0) { $scenarioSummary } else { "the scenario failed: $scenarioSummary" })
+    }
 
     # ── The maintenance add-on's own round, on the installed program ──────────
     # The workshop's loop is proved here the way the accounting scenario is: over
