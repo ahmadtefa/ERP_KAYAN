@@ -359,3 +359,9 @@ Uint8List _pickedBytes(Object? result) {
   if (result is List<int>) return Uint8List.fromList(result);
   throw StateError('unexpected file data (${result.runtimeType})');
 }
+
+/// The browser has no folder to open: the file it saved went wherever the
+/// person's download settings send it, and the page cannot point at a path.
+/// The button that shows a saved file is therefore absent on the web; the
+/// message says the download started instead.
+Future<void> revealInFolder(String path) async {}
