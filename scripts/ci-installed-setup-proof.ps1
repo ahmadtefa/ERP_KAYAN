@@ -179,6 +179,28 @@ function Invoke-ProofLicence([string]$Api, [hashtable]$Headers, [string]$KeysDir
 function Record([string]$name, [bool]$ok, [string]$note) {
   $proof.steps += [ordered]@{ name = $name; ok = $ok; note = $note }
   Write-Host "$(if ($ok) {'OK  '} else {'FAIL'}) $name$(if ($note) { ' - ' + $note })"
+  if (-not $ok) { Stop-ThisRunOnFailure $name }
+}
+
+# The shop's rule: a run that has a failed check is not worth carrying to the
+# end. The first failure stops the run where it is, so the next build starts
+# from a fixed cause instead of an hour of work that ends red anyway. Blocked
+# checks are not failures: they are checks this machine cannot reach, and the
+# run goes on to report the rest.
+function Stop-ThisRunOnFailure([string]$name) {
+  if ($env:KAYAN_STOP_ON_FAILURE -ne '1') { return }
+  if (-not $env:GITHUB_TOKEN -or -not $env:GITHUB_RUN_ID -or -not $env:GITHUB_REPOSITORY) {
+    Write-Host "the run is left to finish: no token to cancel it with"
+    return
+  }
+  Write-Host "::error title=Stopped on the first failure::$name"
+  try {
+    Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)/cancel" `
+      -Headers @{ Authorization = "Bearer $($env:GITHUB_TOKEN)"; Accept = 'application/vnd.github+json' } -TimeoutSec 30 | Out-Null
+    Write-Host "the run was cancelled after the first failure"
+  } catch { Write-Host "the run could not be cancelled: $($_.Exception.Message)" }
+  # Nothing after a cancelled run can report anywhere useful, so the script stops.
+  exit 1
 }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,UIAutomationTypes
 function Shot([string]$name) {

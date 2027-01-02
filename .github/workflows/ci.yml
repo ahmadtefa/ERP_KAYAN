@@ -65,11 +65,13 @@ on:
 permissions:
   contents: read
 
-# Nothing cancels a run that is already going. A cancelled run leaves its jobs
-# half done and its artifact missing, and a build only counts once every job in
-# it has finished. A new dispatch waits its turn in the same group; the only
-# thing a later dispatch may replace is a run that has not started yet. A full
-# load run keeps its own group so the numbers it reports are never lost.
+# A run that has already failed is stopped where it is: the installed proof
+# cancels its own run at the first failed check (the shop's rule - fix the cause
+# and start a new run instead of carrying an hour of work to a red end). That is
+# the only cancellation this workflow performs, it needs `actions: write` on that
+# one job, and a run with no failed check is never cancelled. A new dispatch
+# still waits its turn in the same group; a full load run keeps its own group so
+# the numbers it reports are never lost.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}-${{ inputs.full_k6 && 'full' || 'quick' }}
   cancel-in-progress: false
@@ -2051,6 +2053,13 @@ jobs:
   windows-install-proof:
     name: Installed Setup proven on a fresh machine (install, first run, home screen, uninstall)
     needs: [windows-install-smoke]
+    # The first failed check cancels this run: see the note above the concurrency
+    # group. Nothing else in the workflow has write access.
+    permissions:
+      contents: read
+      actions: write
+    env:
+      KAYAN_STOP_ON_FAILURE: '1'
     if: ${{ always() && (inputs.windows_install_smoke || inputs.proof_setup_run_id != '' || inputs.product_setup_url != '') && (inputs.proof_setup_run_id != '' || inputs.product_setup_url != '' || needs.windows-install-smoke.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 60
