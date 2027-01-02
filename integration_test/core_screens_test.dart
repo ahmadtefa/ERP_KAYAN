@@ -335,6 +335,13 @@ void main() {
     // belongs to is opened, then the whole column is scrolled and every label
     // collected. A plain text finder is not enough - the list builds its rows
     // lazily, so an entry below the fold is not in the tree to be found.
+    //
+    // The window is made tall first. A section with twenty-seven entries does
+    // not fit in a laptop's 768 pixels, and a column read a screenful at a time
+    // stopped collecting before it reached the entry it was looking for - which
+    // is why this step failed while the dump of the same menu passed.
+    tester.view.physicalSize = const Size(1440, 2400);
+    await tester.pump(const Duration(milliseconds: 800));
     final menuLabels = <String>{};
     for (final id in _names(_expectMenu)) {
       final section = _sectionOf[id] ?? id;
@@ -356,6 +363,11 @@ void main() {
       // ignore: avoid_print
       print('MENU has no $section');
     }
+
+    // Back to the laptop size the pictures are taken at: the tall window was
+    // only so the column could be read whole.
+    tester.view.physicalSize = const Size(_width, _height);
+    await tester.pump(const Duration(milliseconds: 600));
 
     final wanted = _only.isEmpty
         ? _screens
