@@ -396,6 +396,24 @@ const vmLacksDynamicImport = !(
       expect(invoice.rows[0].cash).toBe(BOX);
     });
 
+    it('posts a sale collected into a bank that started at zero, and the bank goes up', async () => {
+      // The shop's report: a sale collected on a bank was refused with
+      // CASH_BALANCE_NEGATIVE, as if the money were leaving. A sale collected
+      // into a bank is money in: the bank is debited, so a bank that starts at
+      // zero can take the whole total and end up holding it.
+      const before = await ledgerBalance(db, '1102');
+      expect(before.toFixed(2)).toBe('0.00');
+
+      await seedDraft(db, 'sales', { quantity: 4, unitPrice: 10, taxRate: 14, cashAccountId: BANK });
+      const { service } = salesService(db);
+      await service.post(COMPANY, USER, SALES_INVOICE);
+
+      // The bank is debited with the total and holds it: no payout happened.
+      expect((await ledgerBalance(db, '1102')).toFixed(2)).toBe('45.60');
+      // And the customer owes nothing, as with any settled invoice.
+      expect((await ledgerBalance(db, '1103')).toFixed(2)).toBe('0.00');
+    });
+
     it('posts a cash purchase the other way round and prints the payment', async () => {
       // 10 x 5 with 14% tax: 50 net, 7 tax, 57 paid out of the box.
       await seedBoxOpening(db, 1000);

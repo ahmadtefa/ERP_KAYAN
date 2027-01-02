@@ -442,4 +442,33 @@ describe('PostingService guards', () => {
       expect(created).toHaveLength(1);
     });
   });
+
+  it('names the document and the account in the refusal, so "which one?" is answered', async () => {
+    const bank = {
+      id: 'bank-1',
+      code: 'Bank - 03',
+      nameAr: 'البنك الأهلي',
+      nameEn: 'National Bank',
+      accountId: 'acc-bank',
+    };
+    const saleRequest = {
+      ...request,
+      sourceType: 'SALES_INVOICE' as const,
+      sourceNumber: 'SI-000007',
+      lines: [
+        { accountId: 'acc-bank', debit: '0', credit: '5500' },
+        { accountId: 'acc-revenue', debit: '5500', credit: '0' },
+      ],
+    };
+    const { service, tx } = makeService({ cashAccounts: [bank], balance: '0' });
+    const failure = await service.post(tx, saleRequest).catch((error) => error);
+    expect(failure).toBeInstanceOf(BadRequestException);
+    expect(failure.response.code).toBe('CASH_BALANCE_NEGATIVE');
+    // The document number is what the person has in front of them, and the
+    // account name is what they picked; both belong in the sentence.
+    expect(failure.response.message).toContain('SI-000007');
+    expect(failure.response.message).toContain('البنك الأهلي');
+    expect(failure.response.message).toContain('National Bank');
+  });
 });
+

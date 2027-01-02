@@ -265,6 +265,7 @@ export class PostingService {
     await this.assertCashBalancesCover(tx, request.companyId, lines, request.entryDate, {
       discloseBalance: request.discloseBalance,
       candidateNumber: entryNumber,
+      documentNumber: request.sourceNumber,
     });
 
     const entry = await tx.journalEntry.create({
@@ -610,6 +611,10 @@ export class PostingService {
       candidateNumber?: string;
       discloseBalance?: boolean;
       lock?: boolean;
+      /// The document the person is posting, so a refusal names it instead of
+      /// describing an anonymous entry: "SI-000007" answers "which one?" in
+      /// the sentence itself.
+      documentNumber?: string;
     } = {},
   ): Promise<void> {
     const netByAccount = new Map<string, Prisma.Decimal>();
@@ -649,15 +654,17 @@ export class PostingService {
       const movement = netByAccount.get(cashAccount.accountId)!;
       const requested = movement.abs();
       if (floor.minus(requested).isNegative()) {
+        const document = options.documentNumber ? ` في المستند ${options.documentNumber}` : '';
+        const documentEn = options.documentNumber ? ` on document ${options.documentNumber}` : '';
         // The account code is safe for anyone holding the voucher or entry:
         // they picked the account themselves. The figures are not.
         if (options.discloseBalance) {
           throw new BadRequestException({
             code: 'CASH_BALANCE_NEGATIVE',
             message:
-              `رصيد الخزنة أو البنك لا يمكن أن يصبح بالسالب في أي موضع: أدنى رصيد تصل إليه «${cashAccount.nameAr}» (${cashAccount.code}) من موضع هذا القيد في كشف الحساب فصاعدًا هو ${floor.toFixed(MONEY_SCALE)} والمطلوب صرفه ${requested.toFixed(MONEY_SCALE)}. ` +
+              `رصيد الخزنة أو البنك لا يمكن أن يصبح بالسالب في أي موضع${document}: أدنى رصيد تصل إليه «${cashAccount.nameAr}» (${cashAccount.code}) من موضع هذا القيد في كشف الحساب فصاعدًا هو ${floor.toFixed(MONEY_SCALE)} والمطلوب صرفه ${requested.toFixed(MONEY_SCALE)}. ` +
               `قلّل المبلغ إلى الرصيد المتاح أو سجّل سند قبض بتاريخ لا يتأخر عن هذا القيد. لم يُرحَّل أي قيد. / ` +
-              `A cash or bank balance can never go negative at any position: "${cashAccount.nameEn}" (${cashAccount.code}) runs as low as ${floor.toFixed(MONEY_SCALE)} from this entry's position in the statement onward and this pays out ${requested.toFixed(MONEY_SCALE)}. ` +
+              `A cash or bank balance can never go negative at any position${documentEn}: "${cashAccount.nameEn}" (${cashAccount.code}) runs as low as ${floor.toFixed(MONEY_SCALE)} from this entry's position in the statement onward and this pays out ${requested.toFixed(MONEY_SCALE)}. ` +
               `Lower the amount to the available balance or record a receipt dated no later than this entry. Nothing was posted.`,
             errors: {
               cashAccountCode: cashAccount.code,
@@ -669,9 +676,9 @@ export class PostingService {
         throw new BadRequestException({
           code: 'CASH_BALANCE_NEGATIVE',
           message:
-            `رصيد الخزنة أو البنك (${cashAccount.code}) لا يكفي لهذا الصرف: الرصيد لا يمكن أن يصبح بالسالب في أي تاريخ. ` +
+            `رصيد الخزنة أو البنك «${cashAccount.nameAr}» (${cashAccount.code}) لا يكفي لهذا الصرف${document}: الرصيد لا يمكن أن يصبح بالسالب في أي تاريخ. ` +
             `قلّل المبلغ أو سجّل سند قبض بتاريخ لا يتأخر عن هذا القيد. لم يُرحَّل أي قيد. / ` +
-            `The cash or bank account (${cashAccount.code}) cannot cover this payment: a balance can never go negative at any date. ` +
+            `The cash or bank account "${cashAccount.nameEn}" (${cashAccount.code}) cannot cover this payment${documentEn}: a balance can never go negative at any date. ` +
             `Lower the amount or record a receipt dated no later than this entry. Nothing was posted.`,
           errors: { cashAccountCode: cashAccount.code },
         });
