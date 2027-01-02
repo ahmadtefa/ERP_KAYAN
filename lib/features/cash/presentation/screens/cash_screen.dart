@@ -122,9 +122,9 @@ class _CashScreenState extends ConsumerState<CashScreen>
 
   /// Cash creation endpoints do not yet provide idempotency. After a lost
   /// response, refresh and prevent this form from issuing the same POST again.
-  Future<void> _submitCreation(String path, Json body) async {
+  Future<Json?> _submitCreation(String path, Json body) async {
     try {
-      await ref.read(apiClientProvider).post(path, body: body);
+      return await ref.read(apiClientProvider).post(path, body: body);
     } catch (error) {
       throw UncertainFormSubmission(error);
     } finally {
@@ -191,6 +191,7 @@ class _CashScreenState extends ConsumerState<CashScreen>
 
   Future<void> _newVoucher() async {
     final l10n = context.l10n;
+    Json? createdVoucher;
     List<Json> accounts;
     try {
       accounts = await ref.read(cashAccountsProvider.future);
@@ -403,10 +404,40 @@ class _CashScreenState extends ConsumerState<CashScreen>
           if (text(values, 'exchangeRate').trim().isEmpty) 'exchangeRate': null,
           if (allocations.isNotEmpty) 'allocations': allocations,
         };
-        await _submitCreation('/cash/vouchers', body);
+        final created = await _submitCreation('/cash/vouchers', body);
+        createdVoucher = created;
       },
     );
-    if (values != null && mounted) showMessage(context, l10n.saved);
+    // A voucher saves as a draft and the box does not move until it is posted:
+    // a person who reads "saved" and looks at the balance sees the same number
+    // and reports the receipt as lost. The message says what happened and
+    // carries the way to finish the job.
+    if (values != null && mounted) {
+      final id = asString(createdVoucher?['id']);
+      _saySavedAsDraft(
+        isArabic: Localizations.localeOf(context).languageCode == 'ar',
+        onPost: id == null ? null : () => _post('/cash/vouchers/$id/post', l10n.confirmPost, l10n.posted),
+      );
+    }
+  }
+
+  /// Says a saved voucher is a draft, and offers the post that moves the box.
+  void _saySavedAsDraft({required bool isArabic, required VoidCallback? onPost}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          isArabic
+              ? 'اتحفظ السند كمسودة. الخزنة ما بتتأثرش غير بعد الترحيل — رحّله دلوقتي أو من ✓ جنبه في القايمة.'
+              : 'The voucher is saved as a draft. The box is not affected until it is posted - post it now, or from the tick beside it in the list.',
+        ),
+        duration: const Duration(seconds: 10),
+        behavior: SnackBarBehavior.floating,
+        action: onPost == null
+            ? null
+            : SnackBarAction(label: isArabic ? 'رحّل الآن' : 'Post now', onPressed: onPost),
+      ),
+    );
   }
 
   Future<void> _newTransfer() async {
