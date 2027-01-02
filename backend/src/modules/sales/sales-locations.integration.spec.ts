@@ -317,7 +317,7 @@ const placedNow = async (db: PGlite) => {
   afterEach(async () => { await db.close(); });
 
   it('blocks posting with an actionable message when the item has placed stock and no source is chosen', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -334,7 +334,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('posts a split source (3 from A-01, 2 from B-01) and lowers exactly those shelves', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -351,7 +351,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('refuses a shelf that holds less than asked, names it, and leaves the invoice a draft with nothing moved', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -365,7 +365,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('refuses allocations that do not add up to the line quantity', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -376,7 +376,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('reversal puts the goods back on the shelves they left', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -390,7 +390,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('an item with no placed stock still sells with no location, as before', async () => {
-    await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedDraftInvoice(db, 4);
     const { service } = serviceWith(db);
@@ -400,7 +400,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('non-base unit: allocations are typed in the line unit, stored as typed, converted once at posting', async () => {
-    const lot = await seedLot(db, 'L1', 40, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 40, '2099-12-31', 5);
     await seedShelf(db, 40, 200);
     await seedPlaced(db, lot, 20, 20);
     await seedDraftInvoice(db, 24);
@@ -423,7 +423,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('persisted carton roundtrip: create, findOne, updateDraft, findOne, post', async () => {
-    const lot = await seedLot(db, 'L1', 40, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 40, '2099-12-31', 5);
     await seedShelf(db, 40, 200);
     await seedPlaced(db, lot, 20, 20);
     await db.query(`INSERT INTO item_units (id,"itemId",unit,factor,"isActive","updatedAt") VALUES (gen_random_uuid(),$1,'carton',12,true,now()),(gen_random_uuid(),$1,'piece',1,true,now())`, [ITEM]);
@@ -453,7 +453,7 @@ const placedNow = async (db: PGlite) => {
     expect(await shelf(db)).toBe(16);
   });
   (process.env.KAYAN_SALES_LOCATION_UI === '1' ? it : it.skip)('real Flutter draft read allocation edit save then SQL post and reverse', async () => {
-    const lot=await seedLot(db,'UI-LOT',40,'2027-01-01',5);
+    const lot=await seedLot(db,'UI-LOT',40,'2099-12-31',5);
     await seedShelf(db,40,200);await seedPlaced(db,lot,20,20);
     await db.query(`INSERT INTO item_units (id,"itemId",unit,factor,"isActive","updatedAt") VALUES (gen_random_uuid(),$1,'carton',12,true,now()),(gen_random_uuid(),$1,'piece',1,true,now())`,[ITEM]);
     const {service}=serviceWith(db);
@@ -484,12 +484,12 @@ const placedNow = async (db: PGlite) => {
 
 
   it('sales return restores original issue cost into a lot repriced by a later receipt', async () => {
-    const lot=await seedLot(db,'L1',10,'2027-01-01',4);await seedShelf(db,10,40);await seedPlaced(db,lot,10,0);
+    const lot=await seedLot(db,'L1',10,'2099-12-31',4);await seedShelf(db,10,40);await seedPlaced(db,lot,10,0);
     await seedDraftInvoice(db,2);await allocate(db,[{storageLocationId:LOC_A,quantity:'2'}]);
     const {service,prisma}=serviceWith(db);await service.post(COMPANY,USER,INVOICE);
     const numbers=new DocumentNumberService();const audit=new AuditService(prisma as never);const posting=new PostingService(numbers,new FiscalPeriodsService(prisma as never,audit as never),new CostCentersService(prisma as never,audit as never));
     const batches=new BatchesService(prisma as never,{} as never,posting,new AccountMapService(),numbers,audit as never,new StockLedgerService());
-    await batches.receive(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchNumber:'L1',expiryDate:'2027-01-01',quantity:8,unitCost:6,storageLocationId:LOC_A});
+    await batches.receive(COMPANY,USER,{branchId:BRANCH,warehouseId:WAREHOUSE,itemId:ITEM,batchNumber:'L1',expiryDate:'2099-12-31',quantity:8,unitCost:6,storageLocationId:LOC_A});
     await db.query(`INSERT INTO accounts (id,"companyId",code,"nameEn","nameAr",type,"isPostable","isActive","updatedAt") VALUES (gen_random_uuid(),$1,'4102','Sales returns','Sales returns','REVENUE',true,true,now())`,[COMPANY]);
     const returns=new ReturnsService(prisma as never,numbers,posting,new AccountMapService(),audit as never,new WarehouseService(prisma as never,audit as never));
     const ret=await returns.createSalesReturn(COMPANY,BRANCH,USER,{originalInvoiceId:INVOICE,returnDate:'2026-11-08',lines:[{originalLineId:LINE,quantity:'2'}]}) as unknown as {id:string};await returns.postSalesReturn(COMPANY,USER,ret.id);
@@ -503,7 +503,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('returning only the second same-item sales line restores that lines physical source', async () => {
-    const lot=await seedLot(db,'L1',10,'2027-01-01',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
+    const lot=await seedLot(db,'L1',10,'2099-12-31',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
     const {service,prisma}=serviceWith(db);
     const invoice=await service.create(COMPANY,BRANCH,USER,{customerId:CUSTOMER,invoiceDate:'2026-11-07',warehouseId:WAREHOUSE,lines:[
       {itemId:ITEM,quantity:'3',unitPrice:'10',taxRate:'0',locationAllocations:[{storageLocationId:LOC_A,quantity:'3'}]},
@@ -517,7 +517,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('reversing a sales return removes its restored lot and physical shelf', async () => {
-    const lot=await seedLot(db,'L1',10,'2027-01-01',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
+    const lot=await seedLot(db,'L1',10,'2099-12-31',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
     const {service,prisma}=serviceWith(db);
     const invoice=await service.create(COMPANY,BRANCH,USER,{customerId:CUSTOMER,invoiceDate:'2026-11-07',warehouseId:WAREHOUSE,lines:[
       {itemId:ITEM,quantity:'3',unitPrice:'10',taxRate:'0',locationAllocations:[{storageLocationId:LOC_A,quantity:'3'}]},
@@ -533,7 +533,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('return reversal refuses quantity-complete but cost-incomplete movement evidence', async () => {
-    const lot=await seedLot(db,'L1',10,'2027-01-01',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
+    const lot=await seedLot(db,'L1',10,'2099-12-31',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
     const {service,prisma}=serviceWith(db);
     const invoice=await service.create(COMPANY,BRANCH,USER,{customerId:CUSTOMER,invoiceDate:'2026-11-07',warehouseId:WAREHOUSE,lines:[
       {itemId:ITEM,quantity:'3',unitPrice:'10',taxRate:'0',locationAllocations:[{storageLocationId:LOC_A,quantity:'3'}]},
@@ -548,7 +548,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('sales return reversal refuses exact-source shortage and rolls back invoice and lot', async () => {
-    const lot=await seedLot(db,'L1',10,'2027-01-01',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
+    const lot=await seedLot(db,'L1',10,'2099-12-31',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
     const {service,prisma}=serviceWith(db);
     const invoice=await service.create(COMPANY,BRANCH,USER,{customerId:CUSTOMER,invoiceDate:'2026-11-07',warehouseId:WAREHOUSE,lines:[
       {itemId:ITEM,quantity:'3',unitPrice:'10',taxRate:'0',locationAllocations:[{storageLocationId:LOC_A,quantity:'3'}]},
@@ -566,7 +566,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('legacy unbound sales return reversal refuses without corrupting lot or shelf', async () => {
-    const lot=await seedLot(db,'L1',10,'2027-01-01',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
+    const lot=await seedLot(db,'L1',10,'2099-12-31',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
     const {service,prisma}=serviceWith(db);
     const invoice=await service.create(COMPANY,BRANCH,USER,{customerId:CUSTOMER,invoiceDate:'2026-11-07',warehouseId:WAREHOUSE,lines:[
       {itemId:ITEM,quantity:'3',unitPrice:'10',taxRate:'0',locationAllocations:[{storageLocationId:LOC_A,quantity:'3'}]},
@@ -581,7 +581,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('legacy unbound returning only the second same-item sales line restores that lines physical source', async () => {
-    const lot=await seedLot(db,'L1',10,'2027-01-01',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
+    const lot=await seedLot(db,'L1',10,'2099-12-31',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
     const {service,prisma}=serviceWith(db);
     const invoice=await service.create(COMPANY,BRANCH,USER,{customerId:CUSTOMER,invoiceDate:'2026-11-07',warehouseId:WAREHOUSE,lines:[
       {itemId:ITEM,quantity:'3',unitPrice:'10',taxRate:'0',locationAllocations:[{storageLocationId:LOC_A,quantity:'3'}]},
@@ -596,7 +596,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('mixed bound/unbound returning only the second same-item sales line restores that lines physical source', async () => {
-    const lot=await seedLot(db,'L1',10,'2027-01-01',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
+    const lot=await seedLot(db,'L1',10,'2099-12-31',5);await seedShelf(db,10,50);await seedPlaced(db,lot,6,4);
     const {service,prisma}=serviceWith(db);
     const invoice=await service.create(COMPANY,BRANCH,USER,{customerId:CUSTOMER,invoiceDate:'2026-11-07',warehouseId:WAREHOUSE,lines:[
       {itemId:ITEM,quantity:'3',unitPrice:'10',taxRate:'0',locationAllocations:[{storageLocationId:LOC_A,quantity:'3'}]},
@@ -611,7 +611,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('a sales return goes back to the shelves the sale took from, in the order they left', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -641,7 +641,7 @@ const placedNow = async (db: PGlite) => {
 
   });
   it('partial-bound sales return reversal refuses incomplete movement coverage', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -669,7 +669,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('partial original-line allocation refuses missing source slices', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -692,7 +692,7 @@ const placedNow = async (db: PGlite) => {
   });
 
   it('single-line legacy split sale can still be returned without guessed line identity', async () => {
-    const lot = await seedLot(db, 'L1', 10, '2027-01-01', 5);
+    const lot = await seedLot(db, 'L1', 10, '2099-12-31', 5);
     await seedShelf(db, 10, 50);
     await seedPlaced(db, lot, 6, 4);
     await seedDraftInvoice(db, 5);
@@ -733,7 +733,7 @@ const placedNow = async (db: PGlite) => {
     const failure = async (work: Promise<unknown>) => { try { await work; return null; } catch (e) { return e as { response?: { code?: string; message?: string; errors?: any } }; } };
 
     it('refuses create above the branch balance, writes nothing, then saves at the balance with gap-free numbering', async () => {
-      await seedLot(db, 'L1', 40, '2027-01-01', 5);
+      await seedLot(db, 'L1', 40, '2099-12-31', 5);
       await seedShelf(db, 40, 200);
       const { service } = serviceWith(db);
       const err = await failure(service.create(COMPANY, BRANCH, USER, body('41'), undefined, true, { mayReadStock: true }));
@@ -752,7 +752,7 @@ const placedNow = async (db: PGlite) => {
     });
 
     it('adds the lines of one item together', async () => {
-      await seedLot(db, 'L1', 40, '2027-01-01', 5);
+      await seedLot(db, 'L1', 40, '2099-12-31', 5);
       await seedShelf(db, 40, 200);
       const { service } = serviceWith(db);
       const err = await failure(service.create(COMPANY, BRANCH, USER, body('25', '25'), undefined, true, { mayReadStock: true }));
@@ -762,7 +762,7 @@ const placedNow = async (db: PGlite) => {
     });
 
     it('does not tell a caller without stock-read permission the balance', async () => {
-      await seedLot(db, 'L1', 40, '2027-01-01', 5);
+      await seedLot(db, 'L1', 40, '2099-12-31', 5);
       await seedShelf(db, 40, 200);
       const { service } = serviceWith(db);
       const err = await failure(service.create(COMPANY, BRANCH, USER, body('41'), undefined, true, { mayReadStock: false }));
@@ -773,7 +773,7 @@ const placedNow = async (db: PGlite) => {
     });
 
     it('checks the selected warehouse as well as the branch total', async () => {
-      await seedLot(db, 'L1', 40, '2027-01-01', 5);
+      await seedLot(db, 'L1', 40, '2099-12-31', 5);
       await seedShelf(db, 40, 200);
       // The branch holds 40 but this warehouse only 30 of it (the rest sits elsewhere).
       await db.query(`UPDATE warehouse_stock_balances SET quantity=30, value=150 WHERE "warehouseId"=$1 AND "itemId"=$2`, [WAREHOUSE, ITEM]);
@@ -791,7 +791,7 @@ const placedNow = async (db: PGlite) => {
     });
 
     it('is also enforced on the path order and quotation conversion use', async () => {
-      await seedLot(db, 'L1', 40, '2027-01-01', 5);
+      await seedLot(db, 'L1', 40, '2099-12-31', 5);
       await seedShelf(db, 40, 200);
       const { service, prisma } = serviceWith(db);
       // createInTransaction is what both conversions call. A caller that passes
@@ -807,7 +807,7 @@ const placedNow = async (db: PGlite) => {
     });
 
     it('refuses editing a draft above the balance and keeps the saved lines exactly', async () => {
-      await seedLot(db, 'L1', 40, '2027-01-01', 5);
+      await seedLot(db, 'L1', 40, '2099-12-31', 5);
       await seedShelf(db, 40, 200);
       const { service } = serviceWith(db);
       const created = (await service.create(COMPANY, BRANCH, USER, body('10'), undefined, true, { mayReadStock: true })) as { id: string };

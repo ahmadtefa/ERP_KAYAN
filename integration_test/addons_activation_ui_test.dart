@@ -445,7 +445,17 @@ void main() {
       if (device.evaluate().isNotEmpty) await tester.enterText(device, 'جهاز من الشاشة');
       await tester.pump(const Duration(milliseconds: 300));
 
-      final save = find.widgetWithText(FilledButton, 'حفظ');
+      // The button is labelled in the program's own language: the runner draws
+      // English unless the proof switches it, so "Save" is the label here.
+      Finder saveButton() {
+        for (final label in const ['حفظ', 'Save']) {
+          final button = find.widgetWithText(FilledButton, label);
+          if (button.evaluate().isNotEmpty) return button;
+        }
+        return find.widgetWithText(FilledButton, 'حفظ');
+      }
+
+      final save = saveButton();
       expect(save, findsWidgets, reason: 'the form must offer Save');
       await _reveal(tester, save);
       await tester.tap(save.first);
