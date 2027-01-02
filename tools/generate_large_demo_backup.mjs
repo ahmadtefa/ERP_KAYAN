@@ -23,6 +23,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { buildAgriculture } from './generate_agriculture_data.mjs';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const require = createRequire(new URL('../backend/package.json', import.meta.url));
@@ -1401,6 +1403,12 @@ const RAW_TABLE_NAMES = [
   'hr_employee_loans', 'hr_eos_payouts', 'hr_salary_structures', 'installments', 'payroll_runs', 'quotation_lines_legacy',
   'serial_events', 'voucher_withholdings', 'commission_entries', 'hr_eos_accruals', 'hr_loan_deductions', 'hr_salary_structure_items',
   'payroll_run_lines', 'hr_eos_accrual_lines',
+  // The agriculture add-on's own tables, named with their schema: the restore
+  // leaves them out on a machine without the add-on and says which one to
+  // install, instead of refusing the whole company.
+  'plugin_agriculture.lands_all', 'plugin_agriculture.cycles_all',
+  'plugin_agriculture.cycle_expenses_all', 'plugin_agriculture.cycle_harvests_all',
+  'plugin_agriculture.number_series_all', 'plugin_agriculture.settings_all',
 ];
 
 const tables = {
@@ -1433,6 +1441,17 @@ const tables = {
 };
 // Tables the program keeps outside its model list. A real backup names every one of them
 // (empty ones as []), and a restore over live data refuses a file that leaves one out.
+// Farming data for the add-on: lands, cycles, what each cycle cost, and what
+// came off it. Built from the company's own items so a harvest names a crop the
+// store really holds.
+Object.assign(rawExt, buildAgriculture({
+  companyId,
+  items: tables.item ?? [],
+  adminId: admin.id,
+  firstDay: openingDate,
+  lastDay: endDate,
+}));
+
 const rawTables = {};
 for (const name of RAW_TABLE_NAMES) rawTables[name] = rawExt[name] ?? [];
 // A restore over a company that already holds data refuses a file that lacks a table

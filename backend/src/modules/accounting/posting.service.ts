@@ -656,6 +656,11 @@ export class PostingService {
       if (floor.minus(requested).isNegative()) {
         const document = options.documentNumber ? ` في المستند ${options.documentNumber}` : '';
         const documentEn = options.documentNumber ? ` on document ${options.documentNumber}` : '';
+        // An account already in the red is a different problem from a payment
+        // that would take it there: the person is told which of the two it is,
+        // because "lower the amount" is useless when the balance was negative
+        // before this document existed.
+        const alreadyNegative = floor.isNegative();
         // The account code is safe for anyone holding the voucher or entry:
         // they picked the account themselves. The figures are not.
         if (options.discloseBalance) {
@@ -665,7 +670,10 @@ export class PostingService {
               `رصيد الخزنة أو البنك لا يمكن أن يصبح بالسالب في أي موضع${document}: أدنى رصيد تصل إليه «${cashAccount.nameAr}» (${cashAccount.code}) من موضع هذا القيد في كشف الحساب فصاعدًا هو ${floor.toFixed(MONEY_SCALE)} والمطلوب صرفه ${requested.toFixed(MONEY_SCALE)}. ` +
               `قلّل المبلغ إلى الرصيد المتاح أو سجّل سند قبض بتاريخ لا يتأخر عن هذا القيد. لم يُرحَّل أي قيد. / ` +
               `A cash or bank balance can never go negative at any position${documentEn}: "${cashAccount.nameEn}" (${cashAccount.code}) runs as low as ${floor.toFixed(MONEY_SCALE)} from this entry's position in the statement onward and this pays out ${requested.toFixed(MONEY_SCALE)}. ` +
-              `Lower the amount to the available balance or record a receipt dated no later than this entry. Nothing was posted.`,
+              `Lower the amount to the available balance or record a receipt dated no later than this entry. Nothing was posted.` +
+              (alreadyNegative
+                ? ` / الرصيد ده أصلاً بالسالب (أدنى رصيد ${floor.toFixed(MONEY_SCALE)})، فالسالب مش من الحركة دي: صلّح الرصيد بقيد افتتاحي أو سند قبض بتاريخ أقدم، وبعدها سجّل الصرف. / This account was already in the red (lowest balance ${floor.toFixed(MONEY_SCALE)}): the negative balance predates this entry, so correct it with an opening entry or an earlier receipt, then post the payment.`
+                : ''),
             errors: {
               cashAccountCode: cashAccount.code,
               requested: requested.toFixed(MONEY_SCALE),
@@ -679,7 +687,10 @@ export class PostingService {
             `رصيد الخزنة أو البنك «${cashAccount.nameAr}» (${cashAccount.code}) لا يكفي لهذا الصرف${document}: الرصيد لا يمكن أن يصبح بالسالب في أي تاريخ. ` +
             `قلّل المبلغ أو سجّل سند قبض بتاريخ لا يتأخر عن هذا القيد. لم يُرحَّل أي قيد. / ` +
             `The cash or bank account "${cashAccount.nameEn}" (${cashAccount.code}) cannot cover this payment${documentEn}: a balance can never go negative at any date. ` +
-            `Lower the amount or record a receipt dated no later than this entry. Nothing was posted.`,
+            `Lower the amount or record a receipt dated no later than this entry. Nothing was posted.` +
+            (alreadyNegative
+              ? ` / الحساب ده أصلاً بالسالب، فالسالب مش من الحركة دي: راجع رصيده في شاشة الخزائن وصلّحه بقيد افتتاحي أو سند قبض بتاريخ أقدم. / This account was already in the red, so the negative balance is not from this entry: check it on the cash screen and correct it with an opening entry or an earlier receipt.`
+              : ''),
           errors: { cashAccountCode: cashAccount.code },
         });
       }

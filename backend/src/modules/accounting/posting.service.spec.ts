@@ -470,5 +470,27 @@ describe('PostingService guards', () => {
     expect(failure.response.message).toContain('البنك الأهلي');
     expect(failure.response.message).toContain('National Bank');
   });
+
+  it('says the account was already in the red, so "lower the amount" is not the advice', async () => {
+    const box = { id: 'box-1', code: 'Cash-01', nameAr: 'الخزينة', nameEn: 'Main cash', accountId: 'acc-cash' };
+    // The shop's own figures: the box already runs at -368,362 before this
+    // payment, so the negative balance is not this document's doing.
+    const { service, tx } = makeService({ cashAccounts: [box], balance: '-368362' });
+    const failure = await service
+      .post(tx, {
+        ...request,
+        sourceType: 'CASH_VOUCHER' as const,
+        sourceNumber: 'PV-9',
+        lines: [
+          { accountId: 'acc-revenue', debit: '100' },
+          { accountId: 'acc-cash', credit: '100' },
+        ],
+      })
+      .catch((error) => error);
+    expect(failure.response.code).toBe('CASH_BALANCE_NEGATIVE');
+    expect(failure.response.message).toContain('أصلاً بالسالب');
+    expect(failure.response.message).toContain('قيد افتتاحي');
+    expect(failure.response.message).toContain('already in the red');
+  });
 });
 
