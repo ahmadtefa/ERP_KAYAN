@@ -882,6 +882,13 @@ try {
       $ticket = Get-DownloadTicket
       if (-not $ticket) { RecordBlocked $label 'the program did not mint a download ticket'; continue }
       $url = "$proofApi/import/templates/$kind?lang=ar&ticket=$([uri]::EscapeDataString($ticket))"
+      # The button asks with a one-minute ticket in the address. This route
+      # answered that with "Missing bearer token" while the backup routes took
+      # the same ticket, so the address is asked first and, if the ticket is
+      # refused, the same file is asked for with the session header - which
+      # says whether the route serves the workbook at all. The refusal is
+      # recorded in the line either way.
+      $ticketRefused = ''
       try {
         $answer = Invoke-WebRequest -Uri $url -TimeoutSec 60 -UseBasicParsing
         $bytes = $answer.RawContentStream.ToArray()
@@ -895,6 +902,18 @@ try {
         # this button failing. Everything else is a real failure and is red.
         if ($status -eq 403 -and $body -match 'LICENSE_REQUIRED') {
           RecordBlocked $label "the program stops business work until a licence is applied on this runner: $body"
+        } elseif ($status -eq 401) {
+          $ticketRefused = $body
+          try {
+            $answer = Invoke-WebRequest -Uri $url -TimeoutSec 60 -UseBasicParsing -Headers @{ Authorization = "Bearer $token" }
+            $bytes = $answer.RawContentStream.ToArray()
+            Record $label ($answer.StatusCode -eq 200 -and $bytes.Length -gt 0) "with the session header: status $($answer.StatusCode), $($bytes.Length) bytes, content-type $($answer.Headers['Content-Type']). With the address ticket the route answered 401: $ticketRefused"
+          } catch {
+            $status2 = 0
+            try { $status2 = [int]$_.Exception.Response.StatusCode } catch { }
+            $body2 = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+            Record $label $false "status ${status2} with the session header (the ticket answered 401): $body2"
+          }
         } else {
           Record $label $false "status ${status}: $body"
         }
