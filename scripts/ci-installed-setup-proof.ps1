@@ -2476,6 +2476,75 @@ try {
     Write-Host "removal report collected"
   }
 } catch { Write-Host "the program's log could not be collected: $($_.Exception.Message)" }
+
+  # ── The big company file: put it in, then read the books back ─────────────
+  # A company file that restores without an error still has to leave books a
+  # shop can work on: every box and bank positive, the trial balance balanced,
+  # and the farm carrying its cycles. This builds the file on the runner,
+  # restores it into the installed program through the program's own endpoint,
+  # reads the numbers back through the same API, and photographs the screens.
+  # Nothing here is sent anywhere: the file is made, restored and measured.
+  $node = Get-Command node -ErrorAction SilentlyContinue
+  $restoreFlutter = Get-Command flutter -ErrorAction SilentlyContinue
+  if (-not $node) {
+    RecordBlocked 'a big company file restores into the installed program and the books read back positive' 'node is not on this runner, so the file cannot be built'
+  } elseif (-not $restoreFlutter) {
+    RecordBlocked 'a big company file restores into the installed program and the books read back positive' 'the Flutter SDK is not on this runner, so the screens cannot be photographed'
+  } else {
+    $restoreDir = Join-Path $out 'big-restore'
+    New-Item -ItemType Directory -Force -Path $restoreDir | Out-Null
+    $restoreFile = Join-Path $restoreDir 'big-restore-company.json'
+    $genOut = ''
+    $genExit = 1
+    try {
+      $genOut = (& node tools\generate_large_demo_backup.mjs --items 3000 --days 330 --out $restoreFile 2>&1 | Out-String)
+      $genExit = $LASTEXITCODE
+    } catch { $genOut = $_.Exception.Message }
+    Write-Host $genOut
+    if ($genExit -ne 0 -or -not (Test-Path -LiteralPath $restoreFile)) {
+      Record 'a big company file restores into the installed program and the books read back positive' $false "the file was not built: $genOut"
+    } else {
+      $fileBytes = (Get-Item -LiteralPath $restoreFile).Length
+      $fileHash = (Get-FileHash -LiteralPath $restoreFile -Algorithm SHA256).Hash
+      Write-Host "big restore file: $fileBytes bytes, sha256 $fileHash"
+      $env:KAYAN_API_BASE = $api
+      $env:KAYAN_DISPOSABLE_INSTALLED_PROOF = '1'
+      $env:KAYAN_USERNAME = 'admin'
+      $env:KAYAN_PASSWORD = 'Shop@12345'
+      $env:KAYAN_RESTORE_FILE = $restoreFile
+      $env:KAYAN_RESTORE_USERNAME = 'admin'
+      $env:KAYAN_RESTORE_PASSWORD = 'Admin@12345'
+      $proofOut = ''
+      $proofExit = 1
+      try {
+        $proofOut = (& node scripts\kayan-restore-file-proof.mjs 2>&1 | Out-String)
+        $proofExit = $LASTEXITCODE
+      } catch { $proofOut = $_.Exception.Message }
+      Write-Host $proofOut
+      $proof['bigRestore'] = $proofOut
+      $proofLines = @(($proofOut -split "`n") | Where-Object { $_ -match '^\s{2}\S' -or $_ -match 'PASS|FAIL' } | ForEach-Object { $_.Trim() }) -join ' | '
+      Record 'a big company file restores into the installed program and the books read back positive' ($proofExit -eq 0) "$proofLines (file $fileBytes bytes, sha256 $fileHash)"
+
+      # The screens, from the installed program's own window.
+      $shotDir = Join-Path $restoreDir 'shots'
+      New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
+      $shotsOut = ''
+      $shotsExit = 1
+      try {
+        $shotsOut = (& flutter test integration_test/restore_screens_test.dart -d windows `
+          --dart-define=KAYAN_LIVE_API=$api `
+          --dart-define=KAYAN_SHOT_DIR=$shotDir `
+          --dart-define=KAYAN_LOGIN_USER=admin `
+          --dart-define=KAYAN_LOGIN_PASSWORD=Admin@12345 2>&1 | Out-String)
+        $shotsExit = $LASTEXITCODE
+      } catch { $shotsOut = $_.Exception.Message }
+      Write-Host $shotsOut
+      $proof['bigRestoreShots'] = $shotsOut
+      $shotLines = @(($shotsOut -split "`n") | Where-Object { $_ -match 'SHOT |All tests passed|Some tests failed|Exception|Expected:' } | ForEach-Object { $_.Trim() }) -join ' | '
+      Record 'the restored company is photographed on its own screens' ($shotsExit -eq 0) $shotLines
+    }
+  }
+
 try {
   $unins = Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($unins) {

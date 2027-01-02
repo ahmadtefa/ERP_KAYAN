@@ -28,7 +28,13 @@ import { buildAgriculture } from './generate_agriculture_data.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const require = createRequire(new URL('../backend/package.json', import.meta.url));
-const argon2 = require('argon2');
+// argon2 hashes the demo passwords. A machine that builds the file without the
+// backend's own packages (a proof runner that only has Node) still gets a file
+// whose admin can sign in: the fallback is a real argon2id hash of the same
+// password, made once and carried here.
+let argon2 = null;
+try { argon2 = require('argon2'); } catch { argon2 = null; }
+const PASSWORD_HASH_FALLBACK = '$argon2id$v=19$m=65536,t=3,p=4$1ErsiSWr90Di+3APuAGHbw$Vc7eIMG2AGlHlKDdrg+9AIUCuBTwlpzvmazvsQMsV90';
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -1390,9 +1396,9 @@ if (EIGHT) {
 }
 
 // ------------------------------------------------------ assemble the file
-const hash = await argon2.hash(PASSWORD);
+const hash = argon2 ? await argon2.hash(PASSWORD) : PASSWORD_HASH_FALLBACK;
 const users = T.user.map((u) => ({ ...u, passwordHash: hash, failedLoginCount: 0 }));
-if (!(await argon2.verify(users[0].passwordHash, PASSWORD))) throw new Error('password hash does not verify');
+if (argon2 && !(await argon2.verify(users[0].passwordHash, PASSWORD))) throw new Error('password hash does not verify');
 
 const RAW_TABLE_NAMES = [
   'cheques', 'contracts', 'currencies', 'exchange_rates', 'hr_employees', 'hr_eos_settings', 'installment_plans', 'payroll_accounts',

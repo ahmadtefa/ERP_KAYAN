@@ -26,6 +26,10 @@ assert(filePath, 'Missing KAYAN_RESTORE_FILE');
 const username = process.env.KAYAN_USERNAME;
 const password = process.env.KAYAN_PASSWORD;
 assert(username && password, 'Missing disposable proof credentials');
+// The file carries its own users, so the sign-in that reads the restored books
+// is the file's own account, not the one the empty program was set up with.
+const restoredUser = process.env.KAYAN_RESTORE_USERNAME ?? 'admin';
+const restoredPassword = process.env.KAYAN_RESTORE_PASSWORD ?? 'Admin@12345';
 
 const base = api.href.replace(/\/$/, '');
 const lines = [];
@@ -56,9 +60,9 @@ async function call(method, path, { token, body } = {}) {
   }
 }
 
-async function signIn() {
-  const login = await call('POST', '/auth/login', { body: { username, password } });
-  assert(login?.accessToken, 'the proof could not sign in');
+async function signIn(as = username, secret = password) {
+  const login = await call('POST', '/auth/login', { body: { username: as, password: secret } });
+  assert(login?.accessToken, `the proof could not sign in as ${as}`);
   return login.accessToken;
 }
 
@@ -76,7 +80,7 @@ async function main() {
   record('restore', `accepted with replace in ${Math.round((Date.now() - started) / 1000)}s`);
   // The restore replaces the company's own user rows, so the session that asked
   // for it is gone with them: every read below is a fresh sign-in.
-  token = await signIn();
+  token = await signIn(restoredUser, restoredPassword);
 
   // ── the boxes and the banks ─────────────────────────────────────────────
   const boxes = rows(await call('GET', '/cash/accounts', { token }));
